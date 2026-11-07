@@ -18,7 +18,7 @@ func TestReportSettingsDefaultAndRoundtrip(t *testing.T) {
 	ctx := context.Background()
 
 	// not-found: zero-value defaults (group_by = suite), not an error
-	cfg, aerr := s.GetReportSettings(ctx, "proj")
+	cfg, aerr := s.GetReportSettings(ctx, model.DefaultOrgID, "proj")
 	if aerr != nil {
 		t.Fatalf("get default: %v", aerr)
 	}
@@ -27,29 +27,29 @@ func TestReportSettingsDefaultAndRoundtrip(t *testing.T) {
 	}
 
 	// PUT roundtrip: set behaviors, read it back
-	set, aerr := s.SetReportSettings(ctx, "proj", "alice", model.ReportSettings{DefaultGroupBy: "behaviors"})
+	set, aerr := s.SetReportSettings(ctx, model.DefaultOrgID, "proj", "alice", model.ReportSettings{DefaultGroupBy: "behaviors"})
 	if aerr != nil {
 		t.Fatalf("set: %v", aerr)
 	}
 	if set.DefaultGroupBy != "behaviors" || set.UpdatedBy != "alice" || set.UpdatedAt == 0 {
 		t.Fatalf("set result: %+v", set)
 	}
-	got, aerr := s.GetReportSettings(ctx, "proj")
+	got, aerr := s.GetReportSettings(ctx, model.DefaultOrgID, "proj")
 	if aerr != nil || got.DefaultGroupBy != "behaviors" || got.UpdatedBy != "alice" {
 		t.Fatalf("read back: %+v %v", got, aerr)
 	}
 
 	// upsert again (ON CONFLICT path): value changes, row stays single
-	if _, aerr := s.SetReportSettings(ctx, "proj", "bob", model.ReportSettings{DefaultGroupBy: "file"}); aerr != nil {
+	if _, aerr := s.SetReportSettings(ctx, model.DefaultOrgID, "proj", "bob", model.ReportSettings{DefaultGroupBy: "file"}); aerr != nil {
 		t.Fatalf("upsert: %v", aerr)
 	}
-	got, _ = s.GetReportSettings(ctx, "proj")
+	got, _ = s.GetReportSettings(ctx, model.DefaultOrgID, "proj")
 	if got.DefaultGroupBy != "file" || got.UpdatedBy != "bob" {
 		t.Fatalf("upsert read back: %+v", got)
 	}
 
 	// empty value falls back to the suite default (not a validation error)
-	if set, aerr = s.SetReportSettings(ctx, "proj", "alice", model.ReportSettings{DefaultGroupBy: ""}); aerr != nil {
+	if set, aerr = s.SetReportSettings(ctx, model.DefaultOrgID, "proj", "alice", model.ReportSettings{DefaultGroupBy: ""}); aerr != nil {
 		t.Fatalf("empty set: %v", aerr)
 	}
 	if set.DefaultGroupBy != "suite" {
@@ -64,7 +64,7 @@ func TestReportSettingsBogusGrouperRejected(t *testing.T) {
 
 	// a bogus grouper is a client error (400), caught before the DB CHECK
 	// constraint turns it into an opaque 500
-	_, aerr := s.SetReportSettings(ctx, "proj", "alice", model.ReportSettings{DefaultGroupBy: "nonsense"})
+	_, aerr := s.SetReportSettings(ctx, model.DefaultOrgID, "proj", "alice", model.ReportSettings{DefaultGroupBy: "nonsense"})
 	if aerr == nil || aerr.Status != 400 {
 		t.Fatalf("bogus grouper not 400: %v", aerr)
 	}
@@ -73,7 +73,7 @@ func TestReportSettingsBogusGrouperRejected(t *testing.T) {
 	}
 
 	// the write never landed — the project still reads the suite default
-	got, _ := s.GetReportSettings(ctx, "proj")
+	got, _ := s.GetReportSettings(ctx, model.DefaultOrgID, "proj")
 	if got.DefaultGroupBy != "suite" {
 		t.Fatalf("rejected write leaked: %+v", got)
 	}
@@ -83,7 +83,7 @@ func TestReportSettingsBogusGrouperRejected(t *testing.T) {
 		if !ValidReportGroupBy(g) {
 			t.Fatalf("helper rejected known grouper %q", g)
 		}
-		if _, aerr := s.SetReportSettings(ctx, "proj", "alice", model.ReportSettings{DefaultGroupBy: g}); aerr != nil {
+		if _, aerr := s.SetReportSettings(ctx, model.DefaultOrgID, "proj", "alice", model.ReportSettings{DefaultGroupBy: g}); aerr != nil {
 			t.Fatalf("known grouper %q rejected: %v", g, aerr)
 		}
 	}

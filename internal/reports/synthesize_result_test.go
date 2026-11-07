@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/reports"
 )
 
@@ -341,7 +342,7 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if len(only) != 1 {
 		t.Fatal("fixture checkout result not found")
 	}
-	out, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	out, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "late", ExternalRef: "late-run", Live: true, Files: only})
 	if aerr != nil {
 		t.Fatalf("ingest result batch: %d %s", aerr.Status, aerr.Message)

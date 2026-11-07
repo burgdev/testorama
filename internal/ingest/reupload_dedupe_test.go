@@ -33,7 +33,7 @@ func TestReuploadDedupeByNaturalKey(t *testing.T) {
 	}
 
 	// First upload: creates the run under its minted id.
-	res1, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "ci#42", Files: files})
+	res1, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "ci#42", Files: files})
 	if aerr != nil {
 		t.Fatalf("first upload: %d %s", aerr.Status, aerr.Message)
 	}
@@ -48,7 +48,7 @@ func TestReuploadDedupeByNaturalKey(t *testing.T) {
 	// different candidate id WOULD be minted): the natural key resolves
 	// to the EXISTING run — one row, every file a noop, no duplication.
 	time.Sleep(2 * time.Millisecond) // guarantee a different millisecond
-	res2, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "ci#42", Files: files})
+	res2, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "ci#42", Files: files})
 	if aerr != nil {
 		t.Fatalf("re-upload: %d %s", aerr.Status, aerr.Message)
 	}

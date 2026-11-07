@@ -17,6 +17,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"fmt"
 	"net/http"
@@ -175,7 +177,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 			seedProject(t, users, proj)
 			_ = role
 		}
-		uidRec, err := users.CreateUser(ctx, NewUser{Login: m.login})
+		uidRec, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: m.login})
 		if err != nil {
 			t.Fatalf("create %s: %v", m.login, err)
 		}
@@ -187,7 +189,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 		}
 		for _, g := range m.groupRole {
 			seedProject(t, users, g[1]) // the group's project must exist too
-			gidRec, err := users.CreateGroup(ctx, g[0], "mono")
+			gidRec, err := users.CreateGroup(ctx, model.DefaultOrgID, g[0], "mono")
 			if err != nil {
 				t.Fatalf("group %s: %v", g[0], err)
 			}
@@ -202,7 +204,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 			// Through the store API (NOT the raw seedSpace insert — the
 			// orgs-tenancy schema carries NOT NULL columns the raw helper
 			// predates): same lane, slug handled by the store.
-			spRec, err := users.CreateSpace(ctx, m.space.space, "mono", 0)
+			spRec, err := users.CreateSpace(ctx, model.DefaultOrgID, m.space.space, "mono", 0)
 			if err != nil {
 				t.Fatalf("create space: %v", err)
 			}

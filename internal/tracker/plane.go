@@ -489,7 +489,7 @@ func (p *Plane) tailEvent(ctx context.Context, eventID, typ, project, payload st
 	if state == "" {
 		state = pl.State
 	}
-	defs, err := p.store.EffectiveFor(ctx, project)
+	defs, err := p.store.EffectiveFor(ctx, "", project)
 	if err != nil {
 		return err
 	}

@@ -125,7 +125,7 @@ func (s *Server) handleReqSourceGlobalDelete(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleReqSourcesProjectList(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.ListProjectRequirementSources(r.Context(), r.PathValue("project"))
+	items, aerr := s.q.ListProjectRequirementSources(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -139,7 +139,7 @@ func (s *Server) handleReqSourceProjectCreate(w http.ResponseWriter, r *http.Req
 		return
 	}
 	project := r.PathValue("project")
-	it, aerr := s.q.CreateProjectRequirementSource(r.Context(), project, actorOf(r), body)
+	it, aerr := s.q.CreateProjectRequirementSource(r.Context(), s.org(r), project, actorOf(r), body)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -158,7 +158,7 @@ func (s *Server) handleReqSourceProjectUpdate(w http.ResponseWriter, r *http.Req
 		return
 	}
 	project, id := r.PathValue("project"), r.PathValue("id")
-	it, aerr := s.q.UpdateProjectRequirementSource(r.Context(), project, id, actorOf(r), body)
+	it, aerr := s.q.UpdateProjectRequirementSource(r.Context(), s.org(r), project, id, actorOf(r), body)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -173,7 +173,7 @@ func (s *Server) handleReqSourceProjectUpdate(w http.ResponseWriter, r *http.Req
 
 func (s *Server) handleReqSourceProjectDelete(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
-	if aerr := s.q.DeleteProjectRequirementSource(r.Context(), project, id); aerr != nil {
+	if aerr := s.q.DeleteProjectRequirementSource(r.Context(), s.org(r), project, id); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -187,7 +187,7 @@ func (s *Server) handleReqSourceProjectDelete(w http.ResponseWriter, r *http.Req
 
 func (s *Server) handleReqSourceHide(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
-	it, aerr := s.q.HideGlobalRequirementSource(r.Context(), project, id, actorOf(r))
+	it, aerr := s.q.HideGlobalRequirementSource(r.Context(), s.org(r), project, id, actorOf(r))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -202,7 +202,7 @@ func (s *Server) handleReqSourceHide(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleReqSourceUnhide(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
-	if aerr := s.q.UnhideGlobalRequirementSource(r.Context(), project, id); aerr != nil {
+	if aerr := s.q.UnhideGlobalRequirementSource(r.Context(), s.org(r), project, id); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -220,7 +220,7 @@ func (s *Server) handleRequirementsList(w http.ResponseWriter, r *http.Request) 
 		s.writeErr(w, aerr)
 		return
 	}
-	items, total, aerr := s.q.ListRequirements(r.Context(), r.PathValue("project"), o)
+	items, total, aerr := s.q.ListRequirements(r.Context(), s.org(r), r.PathValue("project"), o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -247,7 +247,7 @@ func (s *Server) handleRequirementCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	project := r.PathValue("project")
-	it, aerr := s.q.CreateRequirement(r.Context(), project, actorOf(r),
+	it, aerr := s.q.CreateRequirement(r.Context(), s.org(r), project, actorOf(r),
 		body.Key, body.Title, body.Description, body.Status, body.ExternalURL)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -262,7 +262,7 @@ func (s *Server) handleRequirementCreate(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleRequirementGet(w http.ResponseWriter, r *http.Request) {
-	d, aerr := s.q.GetRequirement(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	d, aerr := s.q.GetRequirement(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("id"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -285,7 +285,7 @@ func (s *Server) handleRequirementUpdate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	project, id := r.PathValue("project"), r.PathValue("id")
-	it, aerr := s.q.UpdateRequirement(r.Context(), project, id, actorOf(r),
+	it, aerr := s.q.UpdateRequirement(r.Context(), s.org(r), project, id, actorOf(r),
 		body.Title, body.Description, body.Status, body.ExternalURL)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -301,7 +301,7 @@ func (s *Server) handleRequirementUpdate(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleRequirementDelete(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
-	if aerr := s.q.DeleteRequirement(r.Context(), project, id, actorOf(r)); aerr != nil {
+	if aerr := s.q.DeleteRequirement(r.Context(), s.org(r), project, id, actorOf(r)); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -332,7 +332,7 @@ func (s *Server) handleRequirementLinkAdd(w http.ResponseWriter, r *http.Request
 		return
 	}
 	project, id := r.PathValue("project"), r.PathValue("id")
-	linked, aerr := s.q.AddRequirementLinks(r.Context(), project, id, actorOf(r), body.CaseIds, body.Source)
+	linked, aerr := s.q.AddRequirementLinks(r.Context(), s.org(r), project, id, actorOf(r), body.CaseIds, body.Source)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -351,7 +351,7 @@ func (s *Server) handleRequirementLinkAdd(w http.ResponseWriter, r *http.Request
 func (s *Server) handleRequirementLinkDelete(w http.ResponseWriter, r *http.Request) {
 	source := r.URL.Query().Get("source")
 	project, id := r.PathValue("project"), r.PathValue("id")
-	if aerr := s.q.RemoveRequirementLink(r.Context(), project, id, r.PathValue("case"), source, actorOf(r)); aerr != nil {
+	if aerr := s.q.RemoveRequirementLink(r.Context(), s.org(r), project, id, r.PathValue("case"), source, actorOf(r)); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -373,13 +373,13 @@ func (s *Server) handleRequirementMatrix(w http.ResponseWriter, r *http.Request)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "requirements-matrix-"+project+".csv",
 			func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-				return s.q.WriteRequirementMatrixCSV(ctx, jw, project, o)
+				return s.q.WriteRequirementMatrixCSV(ctx, jw, auth.OrgFromContext(ctx), project, o)
 			}, func(ctx context.Context) (int64, *ingest.APIError) {
-				return s.q.RequirementCount(ctx, project, o)
+				return s.q.RequirementCount(ctx, auth.OrgFromContext(ctx), project, o)
 			})
 		return
 	}
-	m, aerr := s.q.RequirementMatrix(r.Context(), project, o)
+	m, aerr := s.q.RequirementMatrix(r.Context(), s.org(r), project, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -388,7 +388,7 @@ func (s *Server) handleRequirementMatrix(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleRequirementConfigGet(w http.ResponseWriter, r *http.Request) {
-	cfg, aerr := s.q.GetRequirementConfig(r.Context(), r.PathValue("project"))
+	cfg, aerr := s.q.GetRequirementConfig(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -403,7 +403,7 @@ func (s *Server) handleRequirementConfigSet(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	project := r.PathValue("project")
-	cfg, aerr := s.q.SetRequirementConfig(r.Context(), project, actorOf(r), body)
+	cfg, aerr := s.q.SetRequirementConfig(r.Context(), s.org(r), project, actorOf(r), body)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -421,7 +421,7 @@ func (s *Server) handleRequirementConfigSet(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleRequirementScanNotes(w http.ResponseWriter, r *http.Request) {
 	limit, _ := pageOpts(r.URL.Query().Get("limit"), "")
-	notes, aerr := s.q.ScanNotes(r.Context(), r.PathValue("project"), limit)
+	notes, aerr := s.q.ScanNotes(r.Context(), s.org(r), r.PathValue("project"), limit)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

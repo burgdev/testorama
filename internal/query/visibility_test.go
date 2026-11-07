@@ -7,6 +7,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"errors"
 	"fmt"
@@ -50,7 +52,7 @@ func withStanding(t *testing.T, s *Service, preds ...StandingPredicate) {
 
 func visListIDs(t *testing.T, s *Service, project, filter string) []string {
 	t.Helper()
-	res, aerr := s.ListTestRuns(context.Background(), project, ListOpts{Filter: filter, Limit: 100})
+	res, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, project, ListOpts{Filter: filter, Limit: 100})
 	if aerr != nil {
 		t.Fatalf("list: %v", aerr)
 	}
@@ -166,78 +168,78 @@ func TestStandingFilterSurfaces(t *testing.T) {
 	ctx := context.Background()
 
 	// Detail: invisible run = the same 404 as a missing one.
-	if _, _, aerr := s.GetTestRunDetail(ctx, "proj", "run-elara"); aerr == nil || aerr.Status != 404 {
+	if _, _, aerr := s.GetTestRunDetail(ctx, model.DefaultOrgID, "proj", "run-elara"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible detail: %v", aerr)
 	}
-	if _, _, aerr := s.GetTestRunDetail(ctx, "proj", "run-im910"); aerr != nil {
+	if _, _, aerr := s.GetTestRunDetail(ctx, model.DefaultOrgID, "proj", "run-im910"); aerr != nil {
 		t.Fatalf("visible detail: %v", aerr)
 	}
 	// RunVisible: the run-keyed check (viewer gate + SSE).
-	if ok, aerr := s.RunVisible(ctx, "proj", "run-im910"); !ok || aerr != nil {
+	if ok, aerr := s.RunVisible(ctx, model.DefaultOrgID, "proj", "run-im910"); !ok || aerr != nil {
 		t.Fatalf("runvisible im910: %v %v", ok, aerr)
 	}
-	if ok, _ := s.RunVisible(ctx, "proj", "run-elara"); ok {
+	if ok, _ := s.RunVisible(ctx, model.DefaultOrgID, "proj", "run-elara"); ok {
 		t.Fatal("runvisible elara: boundary bypassed")
 	}
-	if ok, _ := s.RunVisible(ctx, "proj", "no-such-run"); ok {
+	if ok, _ := s.RunVisible(ctx, model.DefaultOrgID, "proj", "no-such-run"); ok {
 		t.Fatal("runvisible missing: must be false (no oracle)")
 	}
 	// Results list + count: invisible run 404s like the detail.
-	if _, aerr := s.ListResults(ctx, "proj", "run-elara", ListOpts{}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.ListResults(ctx, model.DefaultOrgID, "proj", "run-elara", ListOpts{}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible results: %v", aerr)
 	}
-	if _, aerr := s.ResultCount(ctx, "proj", "run-elara", ListOpts{}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.ResultCount(ctx, model.DefaultOrgID, "proj", "run-elara", ListOpts{}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible result count: %v", aerr)
 	}
-	if _, aerr := s.ListResults(ctx, "proj", "run-im910", ListOpts{}); aerr != nil {
+	if _, aerr := s.ListResults(ctx, model.DefaultOrgID, "proj", "run-im910", ListOpts{}); aerr != nil {
 		t.Fatalf("visible results: %v", aerr)
 	}
 	// Tree: invisible run 404s.
-	if _, aerr := s.ResultsTree(ctx, "proj", "run-elara", TreeOpts{GroupBy: "suite"}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "proj", "run-elara", TreeOpts{GroupBy: "suite"}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible tree: %v", aerr)
 	}
-	if _, aerr := s.ResultsTree(ctx, "proj", "run-im910", TreeOpts{GroupBy: "suite"}); aerr != nil {
+	if _, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "proj", "run-im910", TreeOpts{GroupBy: "suite"}); aerr != nil {
 		t.Fatalf("visible tree: %v", aerr)
 	}
 	// Cases: only cases appearing in visible runs.
-	cases, aerr := s.ListCases(ctx, "proj", ListOpts{Limit: 50})
+	cases, aerr := s.ListCases(ctx, model.DefaultOrgID, "proj", ListOpts{Limit: 50})
 	if aerr != nil {
 		t.Fatalf("cases: %v", aerr)
 	}
 	if len(cases.Items) != 1 || cases.Items[0].ID != "case-run-im910" {
 		t.Fatalf("cases visible set: %+v", cases.Items)
 	}
-	if n, aerr := s.CaseCount(ctx, "proj", ListOpts{}); aerr != nil || n != 1 {
+	if n, aerr := s.CaseCount(ctx, model.DefaultOrgID, "proj", ListOpts{}); aerr != nil || n != 1 {
 		t.Fatalf("case count: %d %v", n, aerr)
 	}
 	// History: case outside the boundary = 404; inside = its visible rows.
-	if _, aerr := s.CaseHistory(ctx, "proj", "case-run-elara", ListOpts{}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "proj", "case-run-elara", ListOpts{}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible case history: %v", aerr)
 	}
-	hist, aerr := s.CaseHistory(ctx, "proj", "case-run-im910", ListOpts{Limit: 50})
+	hist, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "proj", "case-run-im910", ListOpts{Limit: 50})
 	if aerr != nil || len(hist.Items) != 1 {
 		t.Fatalf("visible history: %v %v", hist, aerr)
 	}
 	// Facets + properties reflect the boundary.
-	f, aerr := s.Facets(ctx, "proj", "label.platform", ListOpts{})
+	f, aerr := s.Facets(ctx, model.DefaultOrgID, "proj", "label.platform", ListOpts{})
 	if aerr != nil || f.Total != 1 {
 		t.Fatalf("facets: %v %v", f, aerr)
 	}
-	props, aerr := s.Properties(ctx, "proj")
+	props, aerr := s.Properties(ctx, model.DefaultOrgID, "proj")
 	if aerr != nil || len(props) != 1 || props[0].TestRuns != 1 {
 		t.Fatalf("properties: %v %v", props, aerr)
 	}
 	// CSV export + count.
-	if n, aerr := s.TestRunCount(ctx, "proj", ListOpts{}); aerr != nil || n != 1 {
+	if n, aerr := s.TestRunCount(ctx, model.DefaultOrgID, "proj", ListOpts{}); aerr != nil || n != 1 {
 		t.Fatalf("export count: %d %v", n, aerr)
 	}
 	var sb strings.Builder
-	if n, aerr := s.WriteTestRunsCSV(ctx, &sb, "proj", ListOpts{}); aerr != nil || n != 1 {
+	if n, aerr := s.WriteTestRunsCSV(ctx, &sb, model.DefaultOrgID, "proj", ListOpts{}); aerr != nil || n != 1 {
 		t.Fatalf("csv: %d %v", n, aerr)
 	}
 	// Suggestions: value histogram bounded; standing predicates surface
 	// in KEY position (the boundary is visible, read-only).
-	sugs, aerr := s.Suggest(ctx, "proj", "label.platform==", nil)
+	sugs, aerr := s.Suggest(ctx, model.DefaultOrgID, "proj", "label.platform==", nil)
 	if aerr != nil {
 		t.Fatalf("suggest: %v", aerr)
 	}
@@ -253,7 +255,7 @@ func TestStandingFilterSurfaces(t *testing.T) {
 	if !sawValue {
 		t.Fatalf("value suggestions: %+v", sugs)
 	}
-	keys, aerr := s.Suggest(ctx, "proj", "", nil)
+	keys, aerr := s.Suggest(ctx, model.DefaultOrgID, "proj", "", nil)
 	if aerr != nil {
 		t.Fatalf("suggest keys: %v", aerr)
 	}
@@ -270,7 +272,7 @@ func TestStandingFilterSurfaces(t *testing.T) {
 		t.Fatalf("standing predicates not surfaced: %+v", keys)
 	}
 	// The envelope hint.
-	if active, aerr := s.VisibilityActive(ctx, "proj"); !active || aerr != nil {
+	if active, aerr := s.VisibilityActive(ctx, model.DefaultOrgID, "proj"); !active || aerr != nil {
 		t.Fatalf("hint: %v %v", active, aerr)
 	}
 }
@@ -284,7 +286,7 @@ func TestStandingFilterFailClosed(t *testing.T) {
 	s.Standing = func(ctx context.Context, project string) (*Visibility, error) {
 		return nil, errors.New("store down")
 	}
-	if _, aerr := s.ListTestRuns(ctx, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-unavailable" {
+	if _, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-unavailable" {
 		t.Fatalf("resolver error: %v", aerr)
 	}
 	// A stored predicate that parses but does not COMPILE (write-time
@@ -292,10 +294,10 @@ func TestStandingFilterFailClosed(t *testing.T) {
 	s.Standing = func(ctx context.Context, project string) (*Visibility, error) {
 		return NewVisibility([]StandingPredicate{{Source: "user", Predicate: "lifecycle == bogus"}})
 	}
-	if _, aerr := s.ListTestRuns(ctx, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-invalid" {
+	if _, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-invalid" {
 		t.Fatalf("invalid predicate: %v", aerr)
 	}
-	if _, _, aerr := s.GetTestRunDetail(ctx, "proj", "run-1"); aerr == nil || aerr.Code != "visibility-invalid" {
+	if _, _, aerr := s.GetTestRunDetail(ctx, model.DefaultOrgID, "proj", "run-1"); aerr == nil || aerr.Code != "visibility-invalid" {
 		t.Fatalf("invalid predicate detail: %v", aerr)
 	}
 }
@@ -330,7 +332,7 @@ func TestSavedFilterScopes(t *testing.T) {
 	admin := &FilterViewer{Actor: "user:root", Admin: true}
 
 	// Editor saves personal by default and by name.
-	p1, aerr := s.CreateFilter(ctx, "proj", "mine", "lifecycle == finished", "", false, "", 0, "", "", editor)
+	p1, aerr := s.CreateFilter(ctx, model.DefaultOrgID, "proj", "mine", "lifecycle == finished", "", false, "", 0, "", "", editor)
 	if aerr != nil {
 		t.Fatalf("personal save: %v", aerr)
 	}
@@ -338,33 +340,33 @@ func TestSavedFilterScopes(t *testing.T) {
 		t.Fatalf("personal shape: %+v", p1)
 	}
 	// Editor CANNOT save group/project scope: 403, not a silent downgrade.
-	if _, aerr = s.CreateFilter(ctx, "proj", "shared", "lifecycle == finished", "", false, "", 0, FilterScopeProject, "", editor); aerr == nil || aerr.Status != 403 {
+	if _, aerr = s.CreateFilter(ctx, model.DefaultOrgID, "proj", "shared", "lifecycle == finished", "", false, "", 0, FilterScopeProject, "", editor); aerr == nil || aerr.Status != 403 {
 		t.Fatalf("editor project save: %v", aerr)
 	}
-	if _, aerr = s.CreateFilter(ctx, "proj", "shared", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "grp-a", editor); aerr == nil || aerr.Status != 403 {
+	if _, aerr = s.CreateFilter(ctx, model.DefaultOrgID, "proj", "shared", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "grp-a", editor); aerr == nil || aerr.Status != 403 {
 		t.Fatalf("editor group save: %v", aerr)
 	}
 	// Maintainer saves shared scopes.
-	shared, aerr := s.CreateFilter(ctx, "proj", "everyone", "lifecycle == finished", "", false, "", 0, FilterScopeProject, "", maintainer)
+	shared, aerr := s.CreateFilter(ctx, model.DefaultOrgID, "proj", "everyone", "lifecycle == finished", "", false, "", 0, FilterScopeProject, "", maintainer)
 	if aerr != nil {
 		t.Fatalf("maintainer project save: %v", aerr)
 	}
-	grouped, aerr := s.CreateFilter(ctx, "proj", "crew", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "grp-a", maintainer)
+	grouped, aerr := s.CreateFilter(ctx, model.DefaultOrgID, "proj", "crew", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "grp-a", maintainer)
 	if aerr != nil {
 		t.Fatalf("maintainer group save: %v", aerr)
 	}
 	// Group scope must name an existing group (404) and requires groupId (400).
-	if _, aerr = s.CreateFilter(ctx, "proj", "x", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "nope", maintainer); aerr == nil || aerr.Status != 404 {
+	if _, aerr = s.CreateFilter(ctx, model.DefaultOrgID, "proj", "x", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "nope", maintainer); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("unknown group: %v", aerr)
 	}
-	if _, aerr = s.CreateFilter(ctx, "proj", "x", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "", maintainer); aerr == nil || aerr.Status != 400 {
+	if _, aerr = s.CreateFilter(ctx, model.DefaultOrgID, "proj", "x", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, "", maintainer); aerr == nil || aerr.Status != 400 {
 		t.Fatalf("group without id: %v", aerr)
 	}
 
 	// Read visibility per scope.
 	see := func(fv *FilterViewer) map[string]string {
 		out := map[string]string{}
-		for _, f := range s.listFiltersSync(ctx, "proj", fv) {
+		for _, f := range s.listFiltersSync(ctx, model.DefaultOrgID, "proj", fv) {
 			out[f.Name] = f.Scope
 		}
 		return out
@@ -387,61 +389,61 @@ func TestSavedFilterScopes(t *testing.T) {
 		t.Fatalf("foreign group member sees: %v", got)
 	}
 	// GetFilter: invisible = 404.
-	if _, aerr = s.GetFilter(ctx, "proj", p1.ID, outsider); aerr == nil || aerr.Status != 404 {
+	if _, aerr = s.GetFilter(ctx, model.DefaultOrgID, "proj", p1.ID, outsider); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible get: %v", aerr)
 	}
 
 	// Edits: owner edits personal; others 404 (invisible) / 403 (visible,
 	// not theirs); shared edits are maintainer+.
 	newName := "mine2"
-	if _, aerr = s.UpdateFilter(ctx, "proj", p1.ID, &newName, nil, nil, nil, nil, nil, nil, nil, editor); aerr != nil {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", p1.ID, &newName, nil, nil, nil, nil, nil, nil, nil, editor); aerr != nil {
 		t.Fatalf("owner edit: %v", aerr)
 	}
 	// A maintainer cannot even SEE another user's personal filter
 	// (owner-only reads) — the honest 404, not a 403 oracle.
-	if _, aerr = s.UpdateFilter(ctx, "proj", p1.ID, &newName, nil, nil, nil, nil, nil, nil, nil, maintainer); aerr == nil || aerr.Status != 404 {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", p1.ID, &newName, nil, nil, nil, nil, nil, nil, nil, maintainer); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("maintainer edits foreign personal: %v", aerr)
 	}
-	if _, aerr = s.UpdateFilter(ctx, "proj", grouped.ID, &newName, nil, nil, nil, nil, nil, nil, nil, editor); aerr == nil || aerr.Status != 403 {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", grouped.ID, &newName, nil, nil, nil, nil, nil, nil, nil, editor); aerr == nil || aerr.Status != 403 {
 		t.Fatalf("member edits group filter: %v", aerr)
 	}
-	if _, aerr = s.UpdateFilter(ctx, "proj", shared.ID, &newName, nil, nil, nil, nil, nil, nil, nil, editor); aerr == nil || aerr.Status != 403 {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", shared.ID, &newName, nil, nil, nil, nil, nil, nil, nil, editor); aerr == nil || aerr.Status != 403 {
 		t.Fatalf("editor edits project filter: %v", aerr)
 	}
-	if _, aerr = s.UpdateFilter(ctx, "proj", shared.ID, &newName, nil, nil, nil, nil, nil, nil, nil, maintainer); aerr != nil {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", shared.ID, &newName, nil, nil, nil, nil, nil, nil, nil, maintainer); aerr != nil {
 		t.Fatalf("maintainer edits project filter: %v", aerr)
 	}
 
 	// Favorites are per-viewer: a member favorites the shared filter —
 	// only THEIR flag flips.
 	fav := true
-	if _, aerr = s.UpdateFilter(ctx, "proj", shared.ID, nil, nil, nil, &fav, nil, nil, nil, nil, member); aerr != nil {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", shared.ID, nil, nil, nil, &fav, nil, nil, nil, nil, member); aerr != nil {
 		t.Fatalf("member favorites shared: %v", aerr)
 	}
-	if f, _ := s.GetFilter(ctx, "proj", shared.ID, member); !f.Favorite {
+	if f, _ := s.GetFilter(ctx, model.DefaultOrgID, "proj", shared.ID, member); !f.Favorite {
 		t.Fatal("member favorite not stored")
 	}
-	if f, _ := s.GetFilter(ctx, "proj", shared.ID, editor); f.Favorite {
+	if f, _ := s.GetFilter(ctx, model.DefaultOrgID, "proj", shared.ID, editor); f.Favorite {
 		t.Fatal("favorite leaked across viewers")
 	}
 	// Un-favorite.
 	unfav := false
-	if _, aerr = s.UpdateFilter(ctx, "proj", shared.ID, nil, nil, nil, &unfav, nil, nil, nil, nil, member); aerr != nil {
+	if _, aerr = s.UpdateFilter(ctx, model.DefaultOrgID, "proj", shared.ID, nil, nil, nil, &unfav, nil, nil, nil, nil, member); aerr != nil {
 		t.Fatalf("unfavorite: %v", aerr)
 	}
-	if f, _ := s.GetFilter(ctx, "proj", shared.ID, member); f.Favorite {
+	if f, _ := s.GetFilter(ctx, model.DefaultOrgID, "proj", shared.ID, member); f.Favorite {
 		t.Fatal("unfavorite failed")
 	}
 
 	// Delete: personal owner yes; foreign personal 404/403; shared
 	// maintainer+.
-	if aerr = s.DeleteFilter(ctx, "proj", p1.ID, editor); aerr != nil {
+	if aerr = s.DeleteFilter(ctx, model.DefaultOrgID, "proj", p1.ID, editor); aerr != nil {
 		t.Fatalf("owner delete: %v", aerr)
 	}
-	if aerr = s.DeleteFilter(ctx, "proj", grouped.ID, editor); aerr == nil || aerr.Status != 403 {
+	if aerr = s.DeleteFilter(ctx, model.DefaultOrgID, "proj", grouped.ID, editor); aerr == nil || aerr.Status != 403 {
 		t.Fatalf("member deletes group filter: %v", aerr)
 	}
-	if aerr = s.DeleteFilter(ctx, "proj", grouped.ID, maintainer); aerr != nil {
+	if aerr = s.DeleteFilter(ctx, model.DefaultOrgID, "proj", grouped.ID, maintainer); aerr != nil {
 		t.Fatalf("maintainer deletes group filter: %v", aerr)
 	}
 }
@@ -465,7 +467,7 @@ func TestLegacySavedFiltersStayProjectScoped(t *testing.T) {
 		{Actor: "user:x"},
 		{Actor: "user:y", Groups: []string{"grp-a"}},
 	} {
-		f, aerr := s.GetFilter(ctx, "proj", "legacy", fv)
+		f, aerr := s.GetFilter(ctx, model.DefaultOrgID, "proj", "legacy", fv)
 		if aerr != nil || f.Scope != FilterScopeProject {
 			t.Fatalf("legacy visibility for %v: %v %+v", fv, aerr, f)
 		}
@@ -531,7 +533,7 @@ func TestStandingFilterRequirements(t *testing.T) {
 	link("case-run-elara")
 
 	// Unrestricted: both cases count.
-	items, _, aerr := s.ListRequirements(ctx, "proj", ListOpts{})
+	items, _, aerr := s.ListRequirements(ctx, model.DefaultOrgID, "proj", ListOpts{})
 	if aerr != nil || len(items) != 1 || items[0].Cases != 2 {
 		t.Fatalf("unrestricted list: %v %v", items, aerr)
 	}
@@ -539,25 +541,25 @@ func TestStandingFilterRequirements(t *testing.T) {
 	// Boundary: coverage counts visible cases only; filtering on cases
 	// and coverage uses the gated subqueries.
 	withStanding(t, s, StandingPredicate{Source: "group:im910", Predicate: "label.platform == im910"})
-	items, _, aerr = s.ListRequirements(ctx, "proj", ListOpts{})
+	items, _, aerr = s.ListRequirements(ctx, model.DefaultOrgID, "proj", ListOpts{})
 	if aerr != nil || len(items) != 1 || items[0].Cases != 1 || items[0].Passed != 1 {
 		t.Fatalf("bounded list: %+v %v", items, aerr)
 	}
-	items, _, aerr = s.ListRequirements(ctx, "proj", ListOpts{Filter: "cases == 2"})
+	items, _, aerr = s.ListRequirements(ctx, model.DefaultOrgID, "proj", ListOpts{Filter: "cases == 2"})
 	if aerr != nil || len(items) != 0 {
 		t.Fatalf("cases filter must use the gated count: %+v %v", items, aerr)
 	}
-	items, _, aerr = s.ListRequirements(ctx, "proj", ListOpts{Filter: "cases == 1"})
+	items, _, aerr = s.ListRequirements(ctx, model.DefaultOrgID, "proj", ListOpts{Filter: "cases == 1"})
 	if aerr != nil || len(items) != 1 {
 		t.Fatalf("gated cases filter: %+v %v", items, aerr)
 	}
 	// Detail: the invisible linked case is absent.
-	det, aerr := s.GetRequirement(ctx, "proj", "REQ-1")
+	det, aerr := s.GetRequirement(ctx, model.DefaultOrgID, "proj", "REQ-1")
 	if aerr != nil || len(det.Cases) != 1 || det.Cases[0].CaseID != "case-run-im910" {
 		t.Fatalf("bounded detail: %+v %v", det, aerr)
 	}
 	// Matrix: run columns ride the boundary.
-	m, aerr := s.RequirementMatrix(ctx, "proj", ListOpts{})
+	m, aerr := s.RequirementMatrix(ctx, model.DefaultOrgID, "proj", ListOpts{})
 	if aerr != nil {
 		t.Fatalf("matrix: %v", aerr)
 	}
@@ -565,25 +567,25 @@ func TestStandingFilterRequirements(t *testing.T) {
 		t.Fatalf("matrix runs: %+v", m.Runs)
 	}
 	// CSV pre-count rides the same gating (no error, one row).
-	n, aerr := s.RequirementCount(ctx, "proj", ListOpts{Filter: "cases == 1"})
+	n, aerr := s.RequirementCount(ctx, model.DefaultOrgID, "proj", ListOpts{Filter: "cases == 1"})
 	if aerr != nil || n != 1 {
 		t.Fatalf("count: %d %v", n, aerr)
 	}
 
 	// Write oracle closed: an invisible case id is the SAME case-not-found
 	// as a missing one.
-	if _, aerr = s.AddRequirementLinks(ctx, "proj", "REQ-1", "tester", []string{"case-run-elara"}, "manual"); aerr == nil || aerr.Code != "case-not-found" {
+	if _, aerr = s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "REQ-1", "tester", []string{"case-run-elara"}, "manual"); aerr == nil || aerr.Code != "case-not-found" {
 		t.Fatalf("invisible link write: %v", aerr)
 	}
-	if _, aerr = s.AddRequirementLinks(ctx, "proj", "REQ-1", "tester", []string{"case-missing"}, "manual"); aerr == nil || aerr.Code != "case-not-found" {
+	if _, aerr = s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "REQ-1", "tester", []string{"case-missing"}, "manual"); aerr == nil || aerr.Code != "case-not-found" {
 		t.Fatalf("missing link write: %v", aerr)
 	}
 	// The unlink path mirrors it (invisible = the link's 404).
-	if aerr = s.RemoveRequirementLink(ctx, "proj", "REQ-1", "case-run-elara", "manual", "tester"); aerr == nil || aerr.Status != 404 {
+	if aerr = s.RemoveRequirementLink(ctx, model.DefaultOrgID, "proj", "REQ-1", "case-run-elara", "manual", "tester"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("invisible unlink: %v", aerr)
 	}
 	// A VISIBLE case still links.
-	if linked, aerr := s.AddRequirementLinks(ctx, "proj", "REQ-1", "tester", []string{"case-run-im910"}, "manual"); aerr != nil || len(linked) != 0 {
+	if linked, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "REQ-1", "tester", []string{"case-run-im910"}, "manual"); aerr != nil || len(linked) != 0 {
 		t.Fatalf("visible idempotent link: %v %v", linked, aerr) // pair exists → no new claim
 	}
 }
@@ -598,13 +600,13 @@ func TestStandingFailureCodes(t *testing.T) {
 	s.Standing = func(context.Context, string) (*Visibility, error) {
 		return nil, ErrStandingParse
 	}
-	if _, aerr := s.ListTestRuns(ctx, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-invalid" {
+	if _, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-invalid" {
 		t.Fatalf("parse failure code: %v", aerr)
 	}
 	s.Standing = func(context.Context, string) (*Visibility, error) {
 		return nil, errors.New("store down")
 	}
-	if _, aerr := s.ListTestRuns(ctx, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-unavailable" {
+	if _, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "proj", ListOpts{}); aerr == nil || aerr.Code != "visibility-unavailable" {
 		t.Fatalf("store failure code: %v", aerr)
 	}
 	// The composed path (a real unparsable stored predicate) hits the

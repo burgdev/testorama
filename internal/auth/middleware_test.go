@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"encoding/json"
 	"fmt"
@@ -74,7 +76,7 @@ func bodyJSON(t *testing.T, resp *http.Response) map[string]any {
 // mint creates a key in the middleware's store and returns the token.
 func mint(t *testing.T, mw *Middleware, mutate func(nk *NewKey)) string {
 	t.Helper()
-	nk := NewKey{Name: "test", Projects: []string{"ci"}, Scopes: []string{"results:write", "read:*"}}
+	nk := NewKey{Org: model.DefaultOrgID, Name: "test", Projects: []string{"ci"}, Scopes: []string{"results:write", "read:*"}}
 	if mutate != nil {
 		mutate(&nk)
 	}

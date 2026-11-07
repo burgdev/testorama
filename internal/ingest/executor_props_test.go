@@ -9,6 +9,8 @@ package ingest
 // its keys (it knows the real CI context); file props fill the rest.
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"encoding/json"
 	"testing"
@@ -58,7 +60,7 @@ func rowCountOf(t *testing.T, s *Service, testRunID, key string) int {
 // path except the explicit one used to end with props:0).
 func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 	s := newBareService(t)
-	v, created, aerr := s.CreateTestRun(context.Background(), "proj", "ci#1", "",
+	v, created, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#1", "",
 		json.RawMessage(wrapperExec))
 	if aerr != nil {
 		t.Fatalf("CreateTestRun: %d %s", aerr.Status, aerr.Message)
@@ -80,7 +82,7 @@ func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 	}
 	// The idempotent re-create (wrapper re-prepared, CI retry) also lands
 	// the context: known keys keep their FIRST value, nothing duplicates.
-	if _, _, aerr := s.CreateTestRun(context.Background(), "proj", "ci#1", "",
+	if _, _, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#1", "",
 		json.RawMessage(`{"name":"other","buildOrder":99}`)); aerr != nil {
 		t.Fatalf("re-create: %d %s", aerr.Status, aerr.Message)
 	}
@@ -99,7 +101,7 @@ func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 // request) + environment.properties (file) and finishes with BOTH attached.
 func TestImplicitBatchFinishKeepsExecutorAndFileProps(t *testing.T) {
 	s := newBareService(t)
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#2",
 		Executor: json.RawMessage(wrapperExec),
 		Files: []FileInput{
@@ -139,11 +141,11 @@ func TestImplicitBatchFinishKeepsExecutorAndFileProps(t *testing.T) {
 func TestExplicitFinishDoesNotDuplicate(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
-	v, _, aerr := s.CreateTestRun(ctx, "proj", "ci#3", "", json.RawMessage(wrapperExec))
+	v, _, aerr := s.CreateTestRun(ctx, model.DefaultOrgID, "proj", "ci#3", "", json.RawMessage(wrapperExec))
 	if aerr != nil {
 		t.Fatalf("create: %d %s", aerr.Status, aerr.Message)
 	}
-	res, aerr := s.IngestBatch(ctx, BatchRequest{
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "proj", TestRunID: v.ID,
 		Files: []FileInput{{Name: "environment.properties", Content: []byte("ci.exit_code=0\n")}},
 	})
@@ -157,7 +159,7 @@ func TestExplicitFinishDoesNotDuplicate(t *testing.T) {
 	if props := propsOf(t, s, v.ID); props["build.name/executor"] != "ci-tests" || props["ci.exit_code/file"] != "0" {
 		t.Fatalf("props before finish = %v, want executor + file lanes attached", props)
 	}
-	if _, aerr := s.FinishTestRun(ctx, "proj", v.ID, "", json.RawMessage(wrapperExec)); aerr != nil {
+	if _, aerr := s.FinishTestRun(ctx, model.DefaultOrgID, "proj", v.ID, "", json.RawMessage(wrapperExec)); aerr != nil {
 		t.Fatalf("finish: %d %s", aerr.Status, aerr.Message)
 	}
 	for _, key := range []string{"executor.name", "executor.type", "build.name", "build.order", "build.url", "report.url"} {
@@ -179,7 +181,7 @@ func TestBatchExecutorAttachesMidRun(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
 	// Foreign client creates the run with env props only.
-	res, aerr := s.IngestBatch(ctx, BatchRequest{
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#4", Live: true,
 		Files: []FileInput{{Name: "environment.properties", Content: []byte("ci.exit_code=0\nhost=runner-7\n")}},
 	})
@@ -191,7 +193,7 @@ func TestBatchExecutorAttachesMidRun(t *testing.T) {
 	}
 	// Wrapper batch lands mid-run: executor context attaches on arrival —
 	// and CLAIMS its keys (build.url below) from the file lane.
-	res2, aerr := s.IngestBatch(ctx, BatchRequest{
+	res2, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "proj", TestRunID: res.TestRunID,
 		Executor: json.RawMessage(wrapperExec),
 		Files:    []FileInput{{Name: "environment.properties", Content: []byte("ci.exit_code=0\nhost=runner-7\nbuild.url=https://file.test/wrong\n")}},
@@ -227,7 +229,7 @@ func TestBatchExecutorAttachesMidRun(t *testing.T) {
 func TestWrapperExecutorBeatsEarlierFileProps(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
-	res, aerr := s.IngestBatch(ctx, BatchRequest{
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#5", Live: true,
 		Files: []FileInput{{Name: "environment.properties",
 			Content: []byte("build.url=https://file.test/wrong\nci.exit_code=1\n")}},
@@ -235,7 +237,7 @@ func TestWrapperExecutorBeatsEarlierFileProps(t *testing.T) {
 	if aerr != nil {
 		t.Fatalf("file-first batch: %d %s", aerr.Status, aerr.Message)
 	}
-	if _, aerr := s.IngestBatch(ctx, BatchRequest{
+	if _, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "proj", TestRunID: res.TestRunID, Executor: json.RawMessage(wrapperExec),
 		Files: []FileInput{{Name: "environment.properties",
 			Content: []byte("build.url=https://file.test/still-wrong\nci.exit_code=0\n")}},
@@ -260,14 +262,14 @@ func TestWrapperExecutorBeatsEarlierFileProps(t *testing.T) {
 // never silently swallowed.
 func TestBatchExecutorInvalidJSONRejected(t *testing.T) {
 	s := newBareService(t)
-	_, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	_, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#6", Executor: json.RawMessage(`{"name":`),
 		Files: []FileInput{{Name: "environment.properties", Content: []byte("a=b\n")}},
 	})
 	if aerr == nil || aerr.Status != 400 || aerr.Code != "bad-executor" {
 		t.Fatalf("invalid executor: %v, want 400 bad-executor", aerr)
 	}
-	if _, _, aerr := s.CreateTestRun(context.Background(), "proj", "ci#7", "", json.RawMessage(`nope`)); aerr == nil || aerr.Code != "bad-executor" {
+	if _, _, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#7", "", json.RawMessage(`nope`)); aerr == nil || aerr.Code != "bad-executor" {
 		t.Fatalf("invalid create executor: %v, want 400 bad-executor", aerr)
 	}
 }

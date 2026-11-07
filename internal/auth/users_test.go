@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"errors"
 	"strings"
@@ -97,7 +99,7 @@ func TestUserCRUD(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
 
-	u, err := s.CreateUser(ctx, NewUser{Login: "Alice", DisplayName: "Alice A",
+	u, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "Alice", DisplayName: "Alice A",
 		Email: "alice@example.test", Password: "hunter2hunter2", IsAdmin: false})
 	if err != nil {
 		t.Fatal(err)
@@ -105,16 +107,16 @@ func TestUserCRUD(t *testing.T) {
 	if u.Login != "alice" {
 		t.Fatalf("login not normalized to lowercase: %q", u.Login)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Login: "alice"}); !errors.Is(err, ErrLoginTaken) {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice"}); !errors.Is(err, ErrLoginTaken) {
 		t.Fatalf("duplicate login = %v, want ErrLoginTaken", err)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Login: "x"}); err == nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "x"}); err == nil {
 		t.Fatal("short login accepted")
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Login: "ok-login", Email: "not-an-email"}); err == nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "ok-login", Email: "not-an-email"}); err == nil {
 		t.Fatal("malformed email accepted")
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Login: "weak", Password: "short"}); err == nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "weak", Password: "short"}); err == nil {
 		t.Fatal("short password accepted")
 	}
 
@@ -150,7 +152,7 @@ func TestUserCRUD(t *testing.T) {
 		t.Fatal("password reset did not land")
 	}
 
-	list, err := s.ListUsers(ctx)
+	list, err := s.ListUsers(ctx, "")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %v %d", err, len(list))
 	}
@@ -184,14 +186,14 @@ func strp(s string) *string { return &s }
 func TestGroupMembership(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
-	u, _ := s.CreateUser(ctx, NewUser{Login: "member1"})
-	u2, _ := s.CreateUser(ctx, NewUser{Login: "member2"})
+	u, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "member1"})
+	u2, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "member2"})
 
-	g, err := s.CreateGroup(ctx, "platform", "the platform crew")
+	g, err := s.CreateGroup(ctx, model.DefaultOrgID, "platform", "the platform crew")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateGroup(ctx, "platform", ""); !errors.Is(err, ErrGroupNameTaken) {
+	if _, err := s.CreateGroup(ctx, model.DefaultOrgID, "platform", ""); !errors.Is(err, ErrGroupNameTaken) {
 		t.Fatalf("duplicate group name = %v", err)
 	}
 
@@ -208,7 +210,7 @@ func TestGroupMembership(t *testing.T) {
 		t.Fatalf("add to unknown group = %v", err)
 	}
 
-	detail, err := s.GetGroup(ctx, g.ID)
+	detail, err := s.GetGroup(ctx, "", g.ID)
 	if err != nil || len(detail.Members) != 1 || detail.Members[0].ID != u.ID {
 		t.Fatalf("group detail: %v %+v", err, detail)
 	}
@@ -230,7 +232,7 @@ func TestGroupMembership(t *testing.T) {
 	if ok, _ := s.DeleteGroup(ctx, g.ID); !ok {
 		t.Fatal("group delete failed")
 	}
-	if _, err := s.GetGroup(ctx, g.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.GetGroup(ctx, "", g.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get after delete = %v", err)
 	}
 }
@@ -249,8 +251,8 @@ func TestRoleAssignment(t *testing.T) {
 	ctx := context.Background()
 	seedProject(t, s, "alpha")
 	seedProject(t, s, "beta")
-	u, _ := s.CreateUser(ctx, NewUser{Login: "assignee"})
-	g, _ := s.CreateGroup(ctx, "crew", "")
+	u, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "assignee"})
+	g, _ := s.CreateGroup(ctx, model.DefaultOrgID, "crew", "")
 
 	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "label.platform == im910", "admin"); err != nil {
 		t.Fatal(err)
@@ -300,10 +302,10 @@ func TestEffectiveAccessUnion(t *testing.T) {
 	seedProject(t, s, "alpha")
 	seedProject(t, s, "beta")
 
-	u, _ := s.CreateUser(ctx, NewUser{Login: "resolver"})
-	g1, _ := s.CreateGroup(ctx, "im910", "")
-	g2, _ := s.CreateGroup(ctx, "elara", "")
-	gEmpty, _ := s.CreateGroup(ctx, "nofilter", "")
+	u, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "resolver"})
+	g1, _ := s.CreateGroup(ctx, model.DefaultOrgID, "im910", "")
+	g2, _ := s.CreateGroup(ctx, model.DefaultOrgID, "elara", "")
+	gEmpty, _ := s.CreateGroup(ctx, model.DefaultOrgID, "nofilter", "")
 	for _, g := range []string{g1.ID, g2.ID, gEmpty.ID} {
 		if err := s.AddMember(ctx, g, u.ID); err != nil {
 			t.Fatal(err)
@@ -366,7 +368,7 @@ func TestEffectiveAccessUnion(t *testing.T) {
 	}
 
 	// Global admin collapses to the flag.
-	adm, _ := s.CreateUser(ctx, NewUser{Login: "root", IsAdmin: true})
+	adm, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "root", IsAdmin: true})
 	eaAdm, err := s.EffectiveAccess(ctx, adm.ID)
 	if err != nil || !eaAdm.GlobalAdmin || len(eaAdm.Projects) != 0 {
 		t.Fatalf("global admin: %v %+v", err, eaAdm)
@@ -386,7 +388,7 @@ func TestPrincipalForProjectIsolation(t *testing.T) {
 	seedProject(t, s, "alpha")
 	seedProject(t, s, "beta")
 
-	roleless, _ := s.CreateUser(ctx, NewUser{Login: "nobody", Password: "password-1"})
+	roleless, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "nobody", Password: "password-1"})
 	p, err := s.PrincipalFor(ctx, roleless.ID)
 	if err != nil || p == nil {
 		t.Fatalf("roleless principal: %v %v", p, err)
@@ -398,8 +400,8 @@ func TestPrincipalForProjectIsolation(t *testing.T) {
 		t.Fatal("role-less user allowed into alpha")
 	}
 
-	scoped, _ := s.CreateUser(ctx, NewUser{Login: "scoped"})
-	g, _ := s.CreateGroup(ctx, "editors", "")
+	scoped, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "scoped"})
+	g, _ := s.CreateGroup(ctx, model.DefaultOrgID, "editors", "")
 	_ = s.AddMember(ctx, g.ID, scoped.ID)
 	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleEditor, "", "admin"); err != nil {
 		t.Fatal(err)
@@ -463,7 +465,7 @@ func TestSessionLifecycle(t *testing.T) {
 	sess := NewSessionStore(d, []byte("pepper"), users, 0)
 	ctx := context.Background()
 
-	u, err := users.CreateUser(ctx, NewUser{Login: "sessioneer", Password: "correct-horse-1"})
+	u, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "sessioneer", Password: "correct-horse-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,28 +511,28 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 
 	// Login shapes: wrong password, unknown login, disabled, no password.
-	if _, u2, _, err := sess.Login(ctx, "sessioneer", "wrong-password-x", ""); err != nil || u2 != nil {
+	if _, u2, _, err := sess.Login(ctx, "", "sessioneer", "wrong-password-x", ""); err != nil || u2 != nil {
 		t.Fatalf("wrong password login = %v %v, want (nil,nil)", u2, err)
 	}
-	if _, u3, _, err := sess.Login(ctx, "ghost", "whatever-pass", ""); err != nil || u3 != nil {
+	if _, u3, _, err := sess.Login(ctx, "", "ghost", "whatever-pass", ""); err != nil || u3 != nil {
 		t.Fatalf("unknown login = %v %v, want (nil,nil)", u3, err)
 	}
-	pw, _, _, err := sess.Login(ctx, "sessioneer", "correct-horse-1", "ci")
+	pw, _, _, err := sess.Login(ctx, "", "sessioneer", "correct-horse-1", "ci")
 	if err != nil || pw == "" {
 		t.Fatalf("good login: %v %q", err, pw)
 	}
 	if sess.Authenticate(ctx, pw) == nil {
 		t.Fatal("minted-by-login token does not authenticate")
 	}
-	if _, err := users.CreateUser(ctx, NewUser{Login: "nopassword"}); err != nil {
+	if _, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "nopassword"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, u4, _, err := sess.Login(ctx, "nopassword", "anything-at-all", ""); err != nil || u4 != nil {
+	if _, u4, _, err := sess.Login(ctx, "", "nopassword", "anything-at-all", ""); err != nil || u4 != nil {
 		t.Fatalf("no-password login = %v %v, want (nil,nil)", u4, err)
 	}
 	dis := true
 	_, _ = users.UpdateUser(ctx, u.ID, UserUpdate{Disabled: &dis})
-	if _, u5, _, err := sess.Login(ctx, "sessioneer", "correct-horse-1", ""); err != nil || u5 != nil {
+	if _, u5, _, err := sess.Login(ctx, "", "sessioneer", "correct-horse-1", ""); err != nil || u5 != nil {
 		t.Fatalf("disabled login = %v %v, want (nil,nil)", u5, err)
 	}
 }
@@ -543,7 +545,7 @@ func TestSessionExpiry(t *testing.T) {
 	sess := NewSessionStore(d, []byte("pepper"), users, -1) // negative → tiny? no: <=0 resets; use custom
 	sess.ttl = time.Millisecond
 	ctx := context.Background()
-	u, _ := users.CreateUser(ctx, NewUser{Login: "expiring"})
+	u, _ := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "expiring"})
 	tok, _, err := sess.Mint(ctx, u.ID, "")
 	if err != nil {
 		t.Fatal(err)
@@ -606,12 +608,12 @@ func TestLoginTimingEqualizedOnEveryRefusal(t *testing.T) {
 	sess := NewSessionStore(d, []byte("pepper"), users, 0)
 	ctx := context.Background()
 
-	nopw, err := users.CreateUser(ctx, NewUser{Login: "nopassword"})
+	nopw, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "nopassword"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = nopw
-	disabled, err := users.CreateUser(ctx, NewUser{Login: "disabled.one", Password: "password-one"})
+	disabled, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "disabled.one", Password: "password-one"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -619,7 +621,7 @@ func TestLoginTimingEqualizedOnEveryRefusal(t *testing.T) {
 	if _, err := users.UpdateUser(ctx, disabled.ID, UserUpdate{Disabled: &dis}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := users.CreateUser(ctx, NewUser{Login: "with.password", Password: "password-one"}); err != nil {
+	if _, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "with.password", Password: "password-one"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -638,7 +640,7 @@ func TestLoginTimingEqualizedOnEveryRefusal(t *testing.T) {
 	}
 	for _, sh := range shapes {
 		before := runs
-		tok, u, _, err := sess.Login(ctx, sh.login, sh.password, "")
+		tok, u, _, err := sess.Login(ctx, "", sh.login, sh.password, "")
 		if err != nil || tok != "" || u != nil {
 			t.Fatalf("%s: login = (%q, %v, %v), want the honest (nil,nil) refusal", sh.name, tok, u, err)
 		}
@@ -664,7 +666,7 @@ func TestSessionsEmptyTokenHashNotUnique(t *testing.T) {
 	d := testDB(t)
 	users := NewUserStore(d)
 	ctx := context.Background()
-	u, err := users.CreateUser(ctx, NewUser{Login: "emptyhashes"})
+	u, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "emptyhashes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -697,7 +699,7 @@ func TestSessionLastUsedMapTrimmed(t *testing.T) {
 	users := NewUserStore(d)
 	sess := NewSessionStore(d, []byte("pepper"), users, 0)
 	ctx := context.Background()
-	u, err := users.CreateUser(ctx, NewUser{Login: "trimmer", Password: "password-one"})
+	u, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "trimmer", Password: "password-one"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -105,9 +105,9 @@ func resolveRequirement(name string) (fieldDef, bool) {
 // resolve is the field registry — the boundary-gated map when a
 // standing filter applies (coverage subqueries count visible cases
 // only), the package consts otherwise.
-func requirementWhere(project string, ast node, resolve resolver) (string, []any, *ingest.APIError) {
-	where := "q.project_id = ?"
-	args := []any{project}
+func requirementWhere(org, project string, ast node, resolve resolver) (string, []any, *ingest.APIError) {
+	where := "q.project_id = ? AND q.org_id = ?"
+	args := []any{project, org}
 	if ast != nil {
 		fsql, fargs, err := compileFilter(ast, resolve)
 		if err != nil {
@@ -141,8 +141,8 @@ type reqBoundary struct {
 // reqBoundary resolves the request's boundary for the requirements
 // surface. The zero value (with == "") means unrestricted: callers fall
 // back to the ungated consts.
-func (s *Service) reqBoundary(ctx context.Context, project string) (*reqBoundary, *ingest.APIError) {
-	vis, aerr := s.visibility(ctx, project)
+func (s *Service) reqBoundary(ctx context.Context, org, project string) (*reqBoundary, *ingest.APIError) {
+	vis, aerr := s.visibility(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -160,8 +160,8 @@ func (s *Service) reqBoundary(ctx context.Context, project string) (*reqBoundary
 		// per-case predicate below).
 		with: "WITH visible_cases AS (SELECT DISTINCT r.case_id FROM test_results r " +
 			"JOIN testruns l ON l.id = r.testrun_id JOIN test_cases vc2 ON vc2.id = r.case_id AND vc2.hidden = 0 " +
-			"WHERE r.project_id = ? AND r.hidden = 0 AND l.hidden = 0 AND " + frag + ")",
-		withArgs: append([]any{project}, vargs...),
+			"WHERE r.project_id = ? AND r.org_id = ? AND r.hidden = 0 AND l.hidden = 0 AND " + frag + ")",
+		withArgs: append([]any{project, org}, vargs...),
 		runFrag:  frag,
 	}
 	cases := `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl ` +
@@ -241,16 +241,16 @@ func scanRequirement(sc interface{ Scan(...any) error }) (*RequirementItem, erro
 
 // ListRequirements serves GET /projects/{p}/requirements: RSQL filter
 // (status==active, untested==true, coverage=lt=50, …), order, offset paging.
-func (s *Service) ListRequirements(ctx context.Context, project string, o ListOpts) ([]RequirementItem, int64, *ingest.APIError) {
+func (s *Service) ListRequirements(ctx context.Context, org, project string, o ListOpts) ([]RequirementItem, int64, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return nil, 0, aerr
 	}
-	b, aerr := s.reqBoundary(ctx, project)
+	b, aerr := s.reqBoundary(ctx, org, project)
 	if aerr != nil {
 		return nil, 0, aerr
 	}
-	where, args, aerr := requirementWhere(project, ast, b.resolve())
+	where, args, aerr := requirementWhere(org, project, ast, b.resolve())
 	if aerr != nil {
 		return nil, 0, aerr
 	}
@@ -298,16 +298,16 @@ func (s *Service) ListRequirements(ctx context.Context, project string, o ListOp
 }
 
 // RequirementCount is the CSV-export pre-count for the list surface.
-func (s *Service) RequirementCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
+func (s *Service) RequirementCount(ctx context.Context, org, project string, o ListOpts) (int64, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return 0, aerr
 	}
-	b, aerr := s.reqBoundary(ctx, project)
+	b, aerr := s.reqBoundary(ctx, org, project)
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := requirementWhere(project, ast, b.resolve())
+	where, args, aerr := requirementWhere(org, project, ast, b.resolve())
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -327,13 +327,13 @@ func (s *Service) RequirementCount(ctx context.Context, project string, o ListOp
 // claim sources on each pair. {id} accepts the requirement id or its key.
 // Under a boundary the coverage rollup and the case list count visible
 // cases only.
-func (s *Service) GetRequirement(ctx context.Context, project, id string) (*RequirementDetail, *ingest.APIError) {
-	b, aerr := s.reqBoundary(ctx, project)
+func (s *Service) GetRequirement(ctx context.Context, org, project, id string) (*RequirementDetail, *ingest.APIError) {
+	b, aerr := s.reqBoundary(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
-	q := "SELECT " + requirementSelectCols(b) + " FROM requirements q WHERE q.project_id = ? AND (q.id = ? OR q.key = ?)"
-	args := []any{project, id, id}
+	q := "SELECT " + requirementSelectCols(b) + " FROM requirements q WHERE q.project_id = ? AND q.org_id = ? AND (q.id = ? OR q.key = ?)"
+	args := []any{project, org, id, id}
 	if b.with != "" {
 		q = b.with + q
 		args = append(append([]any{}, b.withArgs...), args...)
@@ -346,7 +346,7 @@ func (s *Service) GetRequirement(ctx context.Context, project, id string) (*Requ
 	if serr != nil {
 		return nil, s.internalQ(serr)
 	}
-	cases, cerr := s.requirementCases(ctx, project, it.ID, b)
+	cases, cerr := s.requirementCases(ctx, org, project, it.ID, b)
 	if cerr != nil {
 		return nil, s.internalQ(cerr)
 	}
@@ -356,7 +356,7 @@ func (s *Service) GetRequirement(ctx context.Context, project, id string) (*Requ
 // requirementCases lists the linked cases (deterministic order), with the
 // claim sources per pair aggregated. Under a boundary only cases in
 // visible testRuns are listed — invisible linked cases are simply absent.
-func (s *Service) requirementCases(ctx context.Context, project, reqID string, b *reqBoundary) ([]RequirementCase, error) {
+func (s *Service) requirementCases(ctx context.Context, org, project, reqID string, b *reqBoundary) ([]RequirementCase, error) {
 	q := `
 		SELECT c.id, c.stable_key, c.name, c.full_name,
 		       COALESCE(a.current_status, ''), COALESCE(a.last_seen, 0), rl.source
@@ -438,15 +438,15 @@ func (s *Service) emitReqEvent(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		return err
 	}
 	_, err = tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
-		VALUES (?, ?, ?, '', ?, ?, ?)`),
-		seq.Next(), typ, projectID, actor, raw, nowMsReq())
+		INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
+		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, '', ?, ?, ?)`),
+		seq.Next(), projectID, typ, projectID, actor, raw, nowMsReq())
 	return err
 }
 
 // CreateRequirement mints a manual-source entity (title/description/
 // status/external_url; status defaults to draft).
-func (s *Service) CreateRequirement(ctx context.Context, project, actor, key, title, description, status, externalURL string) (*RequirementItem, *ingest.APIError) {
+func (s *Service) CreateRequirement(ctx context.Context, org, project, actor, key, title, description, status, externalURL string) (*RequirementItem, *ingest.APIError) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return nil, badReq("bad-requirement-key", "a requirement needs a key (e.g. REQ-42)")
@@ -476,9 +476,9 @@ func (s *Service) CreateRequirement(ctx context.Context, project, actor, key, ti
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO requirements (id, project_id, key, title, description, status, source, external_url, created_at, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?)`),
-		id, project, key, title, description, status, externalURL, now, now, actor); err != nil {
+		INSERT INTO requirements (id, org_id, project_id, key, title, description, status, source, external_url, created_at, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?)`),
+		id, org, project, key, title, description, status, externalURL, now, now, actor); err != nil {
 		if isUniqueViolationReq(err) {
 			return nil, &ingest.APIError{Status: 409, Code: "requirement-exists",
 				Message:  fmt.Sprintf("requirement key %q already exists in this project", key),
@@ -497,7 +497,7 @@ func (s *Service) CreateRequirement(ctx context.Context, project, actor, key, ti
 	if err := tx.Commit(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	it, aerr := s.GetRequirement(ctx, project, id)
+	it, aerr := s.GetRequirement(ctx, org, project, id)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -507,9 +507,9 @@ func (s *Service) CreateRequirement(ctx context.Context, project, actor, key, ti
 // UpdateRequirement patches title/description/status/external_url (nil =
 // keep). Manual edits to code-provisioned stubs are exactly the supported
 // enrichment path — they are never overwritten by re-provisioning.
-func (s *Service) UpdateRequirement(ctx context.Context, project, id, actor string,
+func (s *Service) UpdateRequirement(ctx context.Context, org, project, id, actor string,
 	title, description, status, externalURL *string) (*RequirementItem, *ingest.APIError) {
-	cur, aerr := s.GetRequirement(ctx, project, id)
+	cur, aerr := s.GetRequirement(ctx, org, project, id)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -565,7 +565,7 @@ func (s *Service) UpdateRequirement(ctx context.Context, project, id, actor stri
 	if err := tx.Commit(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	updated, aerr := s.GetRequirement(ctx, project, cur.ID)
+	updated, aerr := s.GetRequirement(ctx, org, project, cur.ID)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -579,8 +579,8 @@ func (s *Service) UpdateRequirement(ctx context.Context, project, id, actor stri
 // claim) — the same guidance pattern as the code-link delete 409.
 // Manual/import-only entities (and code-stubbed entities whose claims
 // are gone) delete freely; their links never resurrect.
-func (s *Service) DeleteRequirement(ctx context.Context, project, id, actor string) *ingest.APIError {
-	cur, aerr := s.GetRequirement(ctx, project, id)
+func (s *Service) DeleteRequirement(ctx context.Context, org, project, id, actor string) *ingest.APIError {
+	cur, aerr := s.GetRequirement(ctx, org, project, id)
 	if aerr != nil {
 		return aerr
 	}
@@ -600,7 +600,7 @@ func (s *Service) DeleteRequirement(ctx context.Context, project, id, actor stri
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`DELETE FROM requirements WHERE id = ? AND project_id = ?`), cur.ID, project); err != nil {
+		`DELETE FROM requirements WHERE id = ? AND project_id = ? AND org_id = ?`), cur.ID, project, org); err != nil {
 		return s.internalQ(err)
 	}
 	seq := ids.NewEventSequencer()
@@ -617,7 +617,7 @@ func (s *Service) DeleteRequirement(ctx context.Context, project, id, actor stri
 // AddRequirementLinks links cases to a requirement with source manual or
 // import (the plugin/script tier). Code is ingest-owned: the API refuses
 // it. Idempotent — existing pairs are kept, only new claims emit events.
-func (s *Service) AddRequirementLinks(ctx context.Context, project, id, actor string,
+func (s *Service) AddRequirementLinks(ctx context.Context, org, project, id, actor string,
 	caseIDs []string, source string) ([]string, *ingest.APIError) {
 	if source == "" {
 		source = model.ReqLinkManual
@@ -626,11 +626,11 @@ func (s *Service) AddRequirementLinks(ctx context.Context, project, id, actor st
 		return nil, badReq("bad-link-source",
 			"source must be manual or import (code links are managed by result reconciliation)")
 	}
-	cur, aerr := s.GetRequirement(ctx, project, id)
+	cur, aerr := s.GetRequirement(ctx, org, project, id)
 	if aerr != nil {
 		return nil, aerr
 	}
-	b, aerr := s.reqBoundary(ctx, project)
+	b, aerr := s.reqBoundary(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -655,10 +655,10 @@ func (s *Service) AddRequirementLinks(ctx context.Context, project, id, actor st
 			return nil, s.internalQ(err)
 		}
 		res, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO requirement_links (requirement_id, case_id, project_id, source, created_at, created_by)
-			VALUES (?, ?, ?, ?, ?, ?)
+			INSERT INTO requirement_links (org_id, requirement_id, case_id, project_id, source, created_at, created_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (requirement_id, case_id, source) DO NOTHING`),
-			cur.ID, caseID, project, source, now, actor)
+			org, cur.ID, caseID, project, source, now, actor)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -685,7 +685,7 @@ func (s *Service) AddRequirementLinks(ctx context.Context, project, id, actor st
 // freely; a source='code' row is refused — the test code (or the
 // extraction config) owns it, and a manual delete would be re-created at
 // the next ingest.
-func (s *Service) RemoveRequirementLink(ctx context.Context, project, id, caseID, source, actor string) *ingest.APIError {
+func (s *Service) RemoveRequirementLink(ctx context.Context, org, project, id, caseID, source, actor string) *ingest.APIError {
 	if source == "" {
 		source = model.ReqLinkManual
 	}
@@ -697,11 +697,11 @@ func (s *Service) RemoveRequirementLink(ctx context.Context, project, id, caseID
 	if source != model.ReqLinkManual && source != model.ReqLinkImport {
 		return badReq("bad-link-source", "source must be manual or import, got %q", source)
 	}
-	cur, aerr := s.GetRequirement(ctx, project, id)
+	cur, aerr := s.GetRequirement(ctx, org, project, id)
 	if aerr != nil {
 		return aerr
 	}
-	b, aerr := s.reqBoundary(ctx, project)
+	b, aerr := s.reqBoundary(ctx, org, project)
 	if aerr != nil {
 		return aerr
 	}
@@ -775,12 +775,12 @@ const matrixRunsCap = 100
 
 // RequirementMatrix builds the grid. Only testRuns with ≥1 result among
 // ANY linked case become columns (newest first, capped at 100).
-func (s *Service) RequirementMatrix(ctx context.Context, project string, o ListOpts) (*RequirementMatrix, *ingest.APIError) {
-	items, _, aerr := s.ListRequirements(ctx, project, o)
+func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o ListOpts) (*RequirementMatrix, *ingest.APIError) {
+	items, _, aerr := s.ListRequirements(ctx, org, project, o)
 	if aerr != nil {
 		return nil, aerr
 	}
-	b, aerr := s.reqBoundary(ctx, project)
+	b, aerr := s.reqBoundary(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -801,7 +801,9 @@ func (s *Service) RequirementMatrix(ctx context.Context, project string, o ListO
 	runArgs := []any{project, project}
 	if b.runFrag != "" {
 		runQ += " AND " + b.runFrag
-		runArgs = append(runArgs, b.withArgs[1:]...)
+		// withArgs = [project, org, frag args...] — the run walker binds
+		// project itself; the org rides the CTE, not this fragment.
+		runArgs = append(runArgs, b.withArgs[2:]...)
 	}
 	runQ += " ORDER BY l.created_at DESC, l.id DESC LIMIT ?"
 	runArgs = append(runArgs, matrixRunsCap)
@@ -875,8 +877,8 @@ func (s *Service) RequirementMatrix(ctx context.Context, project string, o ListO
 // WriteRequirementMatrixCSV streams the matrix as CSV: one row per
 // requirement, one column per testRun (cell "p/t"; empty when the run has
 // no linked-case results), coverage columns last.
-func (s *Service) WriteRequirementMatrixCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
-	m, aerr := s.RequirementMatrix(ctx, project, o)
+func (s *Service) WriteRequirementMatrixCSV(ctx context.Context, w io.Writer, org, project string, o ListOpts) (int, *ingest.APIError) {
+	m, aerr := s.RequirementMatrix(ctx, org, project, o)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -1030,7 +1032,7 @@ func (s *Service) getReqSourceRow(ctx context.Context, id string) (*RequirementS
 
 // insertReqSource writes one source row; unique name collisions in the
 // same plane answer 409 with rename guidance.
-func (s *Service) insertReqSource(ctx context.Context, tx *sql.Tx, plane, id string, name string,
+func (s *Service) insertReqSource(ctx context.Context, tx *sql.Tx, org, plane, id string, name string,
 	cfg model.RequirementExtractionConfig, enabled bool, position int, actor string) *ingest.APIError {
 	flag := 0
 	if enabled {
@@ -1038,9 +1040,9 @@ func (s *Service) insertReqSource(ctx context.Context, tx *sql.Tx, plane, id str
 	}
 	now := nowMsReq()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		id, plane, name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate,
+		INSERT INTO requirement_sources (id, org_id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, org, plane, name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate,
 		flag, position, now, now, actor); err != nil {
 		if isUniqueViolationReq(err) {
 			return &ingest.APIError{Status: 409, Code: "source-exists",
@@ -1062,6 +1064,11 @@ func (s *Service) ListGlobalRequirementSources(ctx context.Context) ([]Requireme
 // CreateGlobalRequirementSource serves POST /config/requirements-sources
 // (appends at the plane's tail).
 func (s *Service) CreateGlobalRequirementSource(ctx context.Context, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	// The global plane is INSTANCE-level config (the base list every
+	// project inherits, admin-gated); its rows sit in the default org
+	// like the migration-seeded defaults until the settings-tiers slice
+	// moves the plane org-scope.
+	org := model.DefaultOrgID
 	name, cfg, aerr := normalizeReqSource(in)
 	if aerr != nil {
 		return nil, aerr
@@ -1085,7 +1092,7 @@ func (s *Service) CreateGlobalRequirementSource(ctx context.Context, actor strin
 		return nil, s.internalQ(err)
 	}
 	id := ids.New()
-	if aerr := s.insertReqSource(ctx, tx, "", id, name, cfg, enabled, position, actor); aerr != nil {
+	if aerr := s.insertReqSource(ctx, tx, org, "", id, name, cfg, enabled, position, actor); aerr != nil {
 		return nil, aerr
 	}
 	if err := tx.Commit(); err != nil {
@@ -1135,8 +1142,8 @@ func (s *Service) DeleteGlobalRequirementSource(ctx context.Context, id string) 
 // sources: the project's own sources plus every global source (provenance
 // global) with its hidden flag — one list, the order the engine walks
 // (globals first, then the project's adds).
-func (s *Service) ListProjectRequirementSources(ctx context.Context, project string) ([]RequirementSource, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) ListProjectRequirementSources(ctx context.Context, org, project string) ([]RequirementSource, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	return s.listReqSources(ctx, project, project)
@@ -1193,8 +1200,8 @@ func (s *Service) listReqSources(ctx context.Context, plane, hideProject string)
 
 // CreateProjectRequirementSource serves POST /projects/{p}/requirements/
 // sources — the project's own add (appends at the tail).
-func (s *Service) CreateProjectRequirementSource(ctx context.Context, project, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) CreateProjectRequirementSource(ctx context.Context, org, project, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	name, cfg, aerr := normalizeReqSource(in)
@@ -1220,7 +1227,7 @@ func (s *Service) CreateProjectRequirementSource(ctx context.Context, project, a
 		return nil, s.internalQ(err)
 	}
 	id := ids.New()
-	if aerr := s.insertReqSource(ctx, tx, project, id, name, cfg, enabled, position, actor); aerr != nil {
+	if aerr := s.insertReqSource(ctx, tx, org, project, id, name, cfg, enabled, position, actor); aerr != nil {
 		return nil, aerr
 	}
 	if err := tx.Commit(); err != nil {
@@ -1237,7 +1244,7 @@ func (s *Service) CreateProjectRequirementSource(ctx context.Context, project, a
 // sources/{id}. Only the project's OWN source may be patched — a global
 // id is refused (the decided model: a project hides or adds, never
 // modifies a global).
-func (s *Service) UpdateProjectRequirementSource(ctx context.Context, project, id, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+func (s *Service) UpdateProjectRequirementSource(ctx context.Context, org, project, id, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
 	cur, err := s.getReqSourceRow(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("requirement-source", id)
@@ -1258,7 +1265,7 @@ func (s *Service) UpdateProjectRequirementSource(ctx context.Context, project, i
 	if cur.plane != project {
 		return nil, notFound("requirement-source", id)
 	}
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	return s.updateReqSource(ctx, project, cur, actor, in)
@@ -1326,7 +1333,7 @@ func (s *Service) updateReqSource(ctx context.Context, plane string, cur *Requir
 // sources/{id} — the project's own source only (a global id is refused
 // with the same never-modify guidance; deleting it belongs to the global
 // plane).
-func (s *Service) DeleteProjectRequirementSource(ctx context.Context, project, id string) *ingest.APIError {
+func (s *Service) DeleteProjectRequirementSource(ctx context.Context, org, project, id string) *ingest.APIError {
 	cur, err := s.getReqSourceRow(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return notFound("requirement-source", id)
@@ -1339,7 +1346,7 @@ func (s *Service) DeleteProjectRequirementSource(ctx context.Context, project, i
 			Message:  fmt.Sprintf("source %q is global — a project never deletes it", cur.Name),
 			Guidance: "hide it for this project (POST /requirements/sources/{id}/hide) or manage it on the global plane (/api/v1/config/requirements-sources)"}
 	}
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return aerr
 	}
 	return s.deleteReqSource(ctx, project, id)
@@ -1369,8 +1376,8 @@ func (s *Service) deleteReqSource(ctx context.Context, plane, id string) *ingest
 // sources/{id}/hide: the project's ONLY say over a global source. Only a
 // global source can be hidden (hiding a project source is a no-op with
 // the source itself — refuse with guidance). Idempotent.
-func (s *Service) HideGlobalRequirementSource(ctx context.Context, project, id, actor string) (*RequirementSource, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) HideGlobalRequirementSource(ctx context.Context, org, project, id, actor string) (*RequirementSource, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	src, err := s.getReqSourceRow(ctx, id)
@@ -1399,10 +1406,10 @@ func (s *Service) HideGlobalRequirementSource(ctx context.Context, project, id, 
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-	INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
-	VALUES (?, ?, ?, ?)
+	INSERT INTO requirement_source_hides (org_id, project_id, source_id, hidden_at, hidden_by)
+	VALUES (?, ?, ?, ?, ?)
 	ON CONFLICT (project_id, source_id) DO NOTHING`),
-		project, id, nowMsReq(), actor); err != nil {
+		org, project, id, nowMsReq(), actor); err != nil {
 		// The source's hide-FK fires when the global was deleted between
 		// the load and this write — the honest answer is the same 404 a
 		// fresh load would give (the internalQ/unique-violation mapping
@@ -1422,8 +1429,8 @@ func (s *Service) HideGlobalRequirementSource(ctx context.Context, project, id, 
 // UnhideGlobalRequirementSource serves DELETE /projects/{p}/requirements/
 // sources/{id}/hide (idempotent-per-GUIDANCE: a missing hide is the
 // honest 404, mirroring the link-delete posture).
-func (s *Service) UnhideGlobalRequirementSource(ctx context.Context, project, id string) *ingest.APIError {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) UnhideGlobalRequirementSource(ctx context.Context, org, project, id string) *ingest.APIError {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return aerr
 	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
@@ -1463,7 +1470,7 @@ var ReqConfigNamespaces = []string{template.GroupNamespace, "var"}
 // effectiveReqSources reads the project's effective source rows (the
 // same walk the ingest engine performs: enabled, global minus hidden +
 // project, global-first).
-func (s *Service) effectiveReqSources(ctx context.Context, project string) ([]RequirementSource, *ingest.APIError) {
+func (s *Service) effectiveReqSources(ctx context.Context, org, project string) ([]RequirementSource, *ingest.APIError) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT s.id, s.name, s.label_name, s.link_type, s.key_pattern, s.url_template,
 		       s.enabled, s.position, s.updated_at, s.updated_by
@@ -1501,11 +1508,11 @@ func (s *Service) effectiveReqSources(ctx context.Context, project string) ([]Re
 // empty (default-empty — nothing extracts until a source exists). An
 // unknown PROJECT 404s (aligned with PUT) — defaults are a per-project
 // surface, not an existence oracle.
-func (s *Service) GetRequirementConfig(ctx context.Context, project string) (model.RequirementExtractionConfig, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) GetRequirementConfig(ctx context.Context, org, project string) (model.RequirementExtractionConfig, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return model.RequirementExtractionConfig{}, aerr
 	}
-	srcs, aerr := s.effectiveReqSources(ctx, project)
+	srcs, aerr := s.effectiveReqSources(ctx, org, project)
 	if aerr != nil {
 		return model.RequirementExtractionConfig{}, aerr
 	}
@@ -1522,9 +1529,9 @@ func (s *Service) GetRequirementConfig(ctx context.Context, project string) (mod
 // migration's mapping, inverted) and hide the seeded global 'requirement'
 // default when present — the old contract was "an explicit row IS the
 // extraction", not "row plus inherited default".
-func (s *Service) SetRequirementConfig(ctx context.Context, project, actor string,
+func (s *Service) SetRequirementConfig(ctx context.Context, org, project, actor string,
 	cfg model.RequirementExtractionConfig) (*model.RequirementExtractionConfig, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	stored, aerr := normalizeReqConfig(cfg)
@@ -1538,23 +1545,23 @@ func (s *Service) SetRequirementConfig(ctx context.Context, project, actor strin
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
-		VALUES (?, ?, 'requirement', ?, ?, ?, ?, 1, 0, ?, ?, ?)
+		INSERT INTO requirement_sources (id, org_id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES (?, ?, ?, 'requirement', ?, ?, ?, ?, 1, 0, ?, ?, ?)
 		ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
 			link_type = excluded.link_type, key_pattern = excluded.key_pattern,
 			url_template = excluded.url_template, updated_at = excluded.updated_at,
 			updated_by = excluded.updated_by`),
-		ids.New(), project, stored.LabelName, stored.LinkType, stored.KeyPattern, stored.URLTemplate, now, now, actor); err != nil {
+		ids.New(), org, project, stored.LabelName, stored.LinkType, stored.KeyPattern, stored.URLTemplate, now, now, actor); err != nil {
 		return nil, s.internalQ(err)
 	}
 	// Preserve the old single-config semantics against the seeded global
 	// default: the explicit row replaced the implicit default entirely.
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
-		SELECT ?, s.id, ?, ? FROM requirement_sources s
+		INSERT INTO requirement_source_hides (org_id, project_id, source_id, hidden_at, hidden_by)
+		SELECT ?, s.id, ?, ?, ? FROM requirement_sources s
 		WHERE s.project_id = '' AND s.name = 'requirement'
 		ON CONFLICT (project_id, source_id) DO NOTHING`),
-		project, now, actor); err != nil {
+		org, project, now, actor); err != nil {
 		return nil, s.internalQ(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -1600,7 +1607,7 @@ func normalizeReqConfig(cfg model.RequirementExtractionConfig) (model.Requiremen
 
 // ScanNotes lists the ignored extraction values (operator surface: why did
 // my label not become a requirement?).
-func (s *Service) ScanNotes(ctx context.Context, project string, limit int) ([]map[string]any, *ingest.APIError) {
+func (s *Service) ScanNotes(ctx context.Context, org, project string, limit int) ([]map[string]any, *ingest.APIError) {
 	if limit <= 0 {
 		limit = 100
 	}

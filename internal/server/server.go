@@ -67,6 +67,7 @@ type Server struct {
 	users          *auth.UserStore     // user/group/role store (add-user-management)
 	sessions       *auth.SessionStore  // nil in none mode (login plane)
 	loginLimiter   *auth.IPRateLimiter // per-IP login cap (mount-public route)
+	orgLimiter     *auth.IPRateLimiter // per-org-hint login cap (slice 2 no-enumeration)
 	accountLimiter *auth.IPRateLimiter // per-ACCOUNT login cap: IP rotation cannot reset the brute-force budget
 	settings       *config.Settings    // runtime settings (secret write-only)
 	audit          *auth.AuditWriter   // append-only audit log

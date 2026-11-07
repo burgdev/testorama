@@ -63,7 +63,7 @@ func newPlaneHarness(t *testing.T, stub *ghStub) *planeHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ReplaceAPI(ctx, []Def{def}, "test"); err != nil {
+	if err := store.ReplaceAPI(ctx, "", []Def{def}, "test"); err != nil {
 		t.Fatal(err)
 	}
 	// Seed a defect (state new — create_on=known must NOT fire yet).
@@ -413,7 +413,7 @@ func TestPlaneClientCacheInvalidatedOnDefChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.store.ReplaceAPI(ctx, []Def{edited}, "test"); err != nil {
+	if err := h.store.ReplaceAPI(ctx, "", []Def{edited}, "test"); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_TOKEN", "ghp_rotated")
@@ -719,7 +719,7 @@ func TestPlaneNetguardRoutesFetchesThroughGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ReplaceAPI(ctx, []Def{def}, "test"); err != nil {
+	if err := store.ReplaceAPI(ctx, "", []Def{def}, "test"); err != nil {
 		t.Fatal(err)
 	}
 	defect, err := tri.CreateDefect(ctx, "tester", "p1", "checkout broken", "product", "", nil, nil, "seed")

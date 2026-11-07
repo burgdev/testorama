@@ -7,6 +7,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"testing"
 	"time"
@@ -33,7 +35,7 @@ func hidEnv(t *testing.T) *Service {
 
 func hidListIDs(t *testing.T, s *Service, project string, o ListOpts) []string {
 	t.Helper()
-	res, aerr := s.ListTestRuns(context.Background(), project, o)
+	res, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, project, o)
 	if aerr != nil {
 		t.Fatalf("list: %v", aerr)
 	}
@@ -53,7 +55,7 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 	}
 
 	// The list drops it; the total is honest.
-	res, aerr := s.ListTestRuns(ctx, "hp", ListOpts{Limit: 100})
+	res, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "hp", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -61,12 +63,12 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 		t.Fatalf("list wrong: total=%d ids=%v", res.Total, hidListIDs(t, s, "hp", ListOpts{Limit: 100}))
 	}
 	// Counts (export sizing) drop it.
-	n, aerr := s.TestRunCount(ctx, "hp", ListOpts{})
+	n, aerr := s.TestRunCount(ctx, model.DefaultOrgID, "hp", ListOpts{})
 	if aerr != nil || n != 1 {
 		t.Fatalf("count: %d %v", n, aerr)
 	}
 	// Facets drop it from the population and the histogram.
-	f, aerr := s.Facets(ctx, "hp", "label.platform", ListOpts{})
+	f, aerr := s.Facets(ctx, model.DefaultOrgID, "hp", "label.platform", ListOpts{})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -79,7 +81,7 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 		}
 	}
 	// Properties: the hidden run contributes no keys.
-	props, aerr := s.Properties(ctx, "hp")
+	props, aerr := s.Properties(ctx, model.DefaultOrgID, "hp")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -89,14 +91,14 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 		}
 	}
 	// Detail 404s; RunVisible (SSE/report gate) denies.
-	if _, _, aerr := s.GetTestRunDetail(ctx, "hp", "run-a"); aerr == nil || aerr.Status != 404 {
+	if _, _, aerr := s.GetTestRunDetail(ctx, model.DefaultOrgID, "hp", "run-a"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("detail: %+v", aerr)
 	}
-	if ok, aerr := s.RunVisible(ctx, "hp", "run-a"); aerr != nil || ok {
+	if ok, aerr := s.RunVisible(ctx, model.DefaultOrgID, "hp", "run-a"); aerr != nil || ok {
 		t.Fatalf("RunVisible: %v %v", ok, aerr)
 	}
 	// Suggestions never hint at hidden values.
-	sugs, aerr := s.Suggest(ctx, "hp", "label.platform==", nil)
+	sugs, aerr := s.Suggest(ctx, model.DefaultOrgID, "hp", "label.platform==", nil)
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -107,7 +109,7 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 	}
 
 	// show=hidden (the maintainer view): the row returns WITH its flags.
-	res, aerr = s.ListTestRuns(ctx, "hp", ListOpts{Limit: 100, ShowHidden: true})
+	res, aerr = s.ListTestRuns(ctx, model.DefaultOrgID, "hp", ListOpts{Limit: 100, ShowHidden: true})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -127,7 +129,7 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 		t.Fatal("hidden run missing from show=hidden view")
 	}
 	// Detail under the maintainer view loads.
-	if d, _, aerr := s.GetTestRunDetailForView(ctx, "hp", "run-a", true); aerr != nil || d.ID != "run-a" {
+	if d, _, aerr := s.GetTestRunDetailForView(ctx, model.DefaultOrgID, "hp", "run-a", true); aerr != nil || d.ID != "run-a" {
 		t.Fatalf("detail show=hidden: %+v", aerr)
 	}
 }
@@ -141,7 +143,7 @@ func TestHiddenResultVanishesFromSurfaces(t *testing.T) {
 	}
 
 	// The results list drops it (and the total with it).
-	res, aerr := s.ListResults(ctx, "hp", "run-b", ListOpts{Limit: 100})
+	res, aerr := s.ListResults(ctx, model.DefaultOrgID, "hp", "run-b", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -149,7 +151,7 @@ func TestHiddenResultVanishesFromSurfaces(t *testing.T) {
 		t.Fatalf("results list wrong: %+v", res)
 	}
 	// show=hidden brings it back flagged.
-	res, aerr = s.ListResults(ctx, "hp", "run-b", ListOpts{Limit: 100, ShowHidden: true})
+	res, aerr = s.ListResults(ctx, model.DefaultOrgID, "hp", "run-b", ListOpts{Limit: 100, ShowHidden: true})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -157,7 +159,7 @@ func TestHiddenResultVanishesFromSurfaces(t *testing.T) {
 		t.Fatalf("show=hidden results total: %d", res.Total)
 	}
 	// Case history of the hidden result's case drops it.
-	h, aerr := s.CaseHistory(ctx, "hp", "case-c2", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-c2", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -165,7 +167,7 @@ func TestHiddenResultVanishesFromSurfaces(t *testing.T) {
 		t.Fatalf("case history leaked hidden result: %+v", h)
 	}
 	// The tree drops it.
-	tree, aerr := s.ResultsTree(ctx, "hp", "run-b", TreeOpts{GroupBy: "suite"})
+	tree, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "hp", "run-b", TreeOpts{GroupBy: "suite"})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -183,7 +185,7 @@ func TestHiddenRunHidesItsResultsAndCaseStats(t *testing.T) {
 		`UPDATE testruns SET hidden = 1, hidden_at = 500 WHERE id = 'run-b'`)); err != nil {
 		t.Fatal(err)
 	}
-	h, aerr := s.CaseHistory(ctx, "hp", "case-run-b", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-run-b", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -202,7 +204,7 @@ func TestHiddenCaseVanishesFromCaseList(t *testing.T) {
 		`UPDATE test_cases SET hidden = 1, hidden_at = 500 WHERE id = 'case-c2'`)); err != nil {
 		t.Fatal(err)
 	}
-	res, aerr := s.ListCases(ctx, "hp", ListOpts{Limit: 100})
+	res, aerr := s.ListCases(ctx, model.DefaultOrgID, "hp", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -215,11 +217,11 @@ func TestHiddenCaseVanishesFromCaseList(t *testing.T) {
 		}
 	}
 	// History of the hidden case is the honest 404.
-	if _, aerr := s.CaseHistory(ctx, "hp", "case-c2", ListOpts{}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-c2", ListOpts{}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("hidden case history: %+v", aerr)
 	}
 	// show=hidden restores.
-	res, aerr = s.ListCases(ctx, "hp", ListOpts{Limit: 100, ShowHidden: true})
+	res, aerr = s.ListCases(ctx, model.DefaultOrgID, "hp", ListOpts{Limit: 100, ShowHidden: true})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -252,7 +254,7 @@ func TestStaleAfterDays(t *testing.T) {
 	must(`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, runs, updated_at, updated_reason)
 		VALUES ('case-c2', 'hp', 'failed', ?, 1, 1, 'ingest')`, fresh)
 
-	res, aerr := s.ListCases(ctx, "hp", ListOpts{Limit: 100})
+	res, aerr := s.ListCases(ctx, model.DefaultOrgID, "hp", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -273,10 +275,10 @@ func TestStaleAfterDays(t *testing.T) {
 		 VALUES ('hp', 'stale_after_days', '0', 1, 'test')`)); err != nil {
 		t.Fatal(err)
 	}
-	if days := s.StaleAfterDays(ctx, "hp"); days != 0 {
+	if days := s.StaleAfterDays(ctx, model.DefaultOrgID, "hp"); days != 0 {
 		t.Fatalf("setting not honored: %d", days)
 	}
-	res, aerr = s.ListCases(ctx, "hp", ListOpts{Limit: 100})
+	res, aerr = s.ListCases(ctx, model.DefaultOrgID, "hp", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}

@@ -8,6 +8,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"encoding/json"
 	"strings"
@@ -209,30 +211,30 @@ func TestDashboardCRUDScoping(t *testing.T) {
 	admin := &DashboardViewer{Actor: "admin", Admin: true}
 
 	// maintainer ships a project dashboard
-	shared, aerr := s.CreateDashboard(ctx, "proj", maint, "Team board", DashboardScopeProject, 0, sampleDoc())
+	shared, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", maint, "Team board", DashboardScopeProject, 0, sampleDoc())
 	if aerr != nil {
 		t.Fatalf("maintainer project create: %v", aerr)
 	}
 	// editor: personal OK, project refused
-	mine, aerr := s.CreateDashboard(ctx, "proj", editor, "My board", DashboardScopePersonal, 1, sampleDoc())
+	mine, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", editor, "My board", DashboardScopePersonal, 1, sampleDoc())
 	if aerr != nil {
 		t.Fatalf("editor personal create: %v", aerr)
 	}
-	if _, aerr := s.CreateDashboard(ctx, "proj", editor, "Nope", DashboardScopeProject, 0, sampleDoc()); aerr == nil || aerr.Code != "dashboard-scope-forbidden" {
+	if _, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", editor, "Nope", DashboardScopeProject, 0, sampleDoc()); aerr == nil || aerr.Code != "dashboard-scope-forbidden" {
 		t.Fatalf("editor project create: %v", aerr)
 	}
 	// default scope is personal
-	implicit, aerr := s.CreateDashboard(ctx, "proj", editor, "Implicit", "", 0, sampleDoc())
+	implicit, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", editor, "Implicit", "", 0, sampleDoc())
 	if aerr != nil || implicit.Scope != DashboardScopePersonal || implicit.Owner != "user:dev" {
 		t.Fatalf("implicit scope: %+v %v", implicit, aerr)
 	}
 
 	// reads: editor sees project + own personal, never the other editor's
 	other := &DashboardViewer{Actor: "user:other"}
-	if _, aerr := s.CreateDashboard(ctx, "proj", other, "Other board", DashboardScopePersonal, 0, sampleDoc()); aerr != nil {
+	if _, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", other, "Other board", DashboardScopePersonal, 0, sampleDoc()); aerr != nil {
 		t.Fatalf("other personal create: %v", aerr)
 	}
-	list, aerr := s.ListDashboards(ctx, "proj", editor)
+	list, aerr := s.ListDashboards(ctx, model.DefaultOrgID, "proj", editor)
 	if aerr != nil {
 		t.Fatalf("list: %v", aerr)
 	}
@@ -244,58 +246,58 @@ func TestDashboardCRUDScoping(t *testing.T) {
 		t.Fatalf("editor list scoping: %v", names)
 	}
 	// a maintainer (no admin) still does not see others' personal rows
-	mlist, _ := s.ListDashboards(ctx, "proj", maint)
+	mlist, _ := s.ListDashboards(ctx, model.DefaultOrgID, "proj", maint)
 	for _, d := range mlist {
 		if d.Name == "Other board" {
 			t.Fatal("maintainer sees another user's personal dashboard")
 		}
 	}
 	// admin sees everything
-	alist, _ := s.ListDashboards(ctx, "proj", admin)
+	alist, _ := s.ListDashboards(ctx, model.DefaultOrgID, "proj", admin)
 	if len(alist) != 4 {
 		t.Fatalf("admin list: %d rows, want 4", len(alist))
 	}
 
 	// direct read of a missing row is a 404
-	if _, aerr := s.GetDashboard(ctx, "proj", "whatever", editor); aerr == nil || aerr.Code != "dashboard-not-found" {
+	if _, aerr := s.GetDashboard(ctx, model.DefaultOrgID, "proj", "whatever", editor); aerr == nil || aerr.Code != "dashboard-not-found" {
 		t.Fatalf("missing dashboard: %v", aerr)
 	}
 	otherID := ""
-	if l, _ := s.ListDashboards(ctx, "proj", admin); true {
+	if l, _ := s.ListDashboards(ctx, model.DefaultOrgID, "proj", admin); true {
 		for _, d := range l {
 			if d.Name == "Other board" {
 				otherID = d.ID
 			}
 		}
 	}
-	if _, aerr := s.GetDashboard(ctx, "proj", otherID, editor); aerr == nil || aerr.Code != "dashboard-not-found" {
+	if _, aerr := s.GetDashboard(ctx, model.DefaultOrgID, "proj", otherID, editor); aerr == nil || aerr.Code != "dashboard-not-found" {
 		t.Fatalf("foreign personal read: %v", aerr)
 	}
 
 	// edits: owner edits own; editor cannot edit the project board
-	_, aerr = s.UpdateDashboard(ctx, "proj", mine.ID, editor, strPtr("My board 2"), nil, nil, sampleDoc())
+	_, aerr = s.UpdateDashboard(ctx, model.DefaultOrgID, "proj", mine.ID, editor, strPtr("My board 2"), nil, nil, sampleDoc())
 	if aerr != nil {
 		t.Fatalf("owner edit: %v", aerr)
 	}
-	if _, aerr := s.UpdateDashboard(ctx, "proj", shared.ID, editor, strPtr("hijack"), nil, nil, sampleDoc()); aerr == nil || aerr.Code != "dashboard-forbidden" {
+	if _, aerr := s.UpdateDashboard(ctx, model.DefaultOrgID, "proj", shared.ID, editor, strPtr("hijack"), nil, nil, sampleDoc()); aerr == nil || aerr.Code != "dashboard-forbidden" {
 		t.Fatalf("editor project edit: %v", aerr)
 	}
 	// maintainer edits the project board
-	if _, aerr := s.UpdateDashboard(ctx, "proj", shared.ID, maint, strPtr("Team board v2"), nil, nil, sampleDoc()); aerr != nil {
+	if _, aerr := s.UpdateDashboard(ctx, model.DefaultOrgID, "proj", shared.ID, maint, strPtr("Team board v2"), nil, nil, sampleDoc()); aerr != nil {
 		t.Fatalf("maintainer project edit: %v", aerr)
 	}
 	// editor re-scoping own personal to project: refused
-	if _, aerr := s.UpdateDashboard(ctx, "proj", mine.ID, editor, nil, strPtr(DashboardScopeProject), nil, sampleDoc()); aerr == nil || aerr.Code != "dashboard-scope-forbidden" {
+	if _, aerr := s.UpdateDashboard(ctx, model.DefaultOrgID, "proj", mine.ID, editor, nil, strPtr(DashboardScopeProject), nil, sampleDoc()); aerr == nil || aerr.Code != "dashboard-scope-forbidden" {
 		t.Fatalf("editor re-scope: %v", aerr)
 	}
 	// a maintainer cannot even READ another user's personal row — the
 	// promote path is the OWNER who is also a maintainer (maintainer
 	// creates a personal scratch board, then promotes it)
-	scratch, aerr := s.CreateDashboard(ctx, "proj", maint, "Boss scratch", DashboardScopePersonal, 0, sampleDoc())
+	scratch, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", maint, "Boss scratch", DashboardScopePersonal, 0, sampleDoc())
 	if aerr != nil {
 		t.Fatalf("maintainer personal scratch: %v", aerr)
 	}
-	promoted, aerr := s.UpdateDashboard(ctx, "proj", scratch.ID, maint, nil, strPtr(DashboardScopeProject), nil, sampleDoc())
+	promoted, aerr := s.UpdateDashboard(ctx, model.DefaultOrgID, "proj", scratch.ID, maint, nil, strPtr(DashboardScopeProject), nil, sampleDoc())
 	if aerr != nil {
 		t.Fatalf("owner-maintainer promote: %v", aerr)
 	}
@@ -303,18 +305,18 @@ func TestDashboardCRUDScoping(t *testing.T) {
 		t.Fatalf("promoted row: %+v", promoted)
 	}
 	// once project-scoped, the (non-maintainer) editor still cannot edit it
-	if _, aerr := s.UpdateDashboard(ctx, "proj", promoted.ID, editor, strPtr("hijack"), nil, nil, sampleDoc()); aerr == nil || aerr.Code != "dashboard-forbidden" {
+	if _, aerr := s.UpdateDashboard(ctx, model.DefaultOrgID, "proj", promoted.ID, editor, strPtr("hijack"), nil, nil, sampleDoc()); aerr == nil || aerr.Code != "dashboard-forbidden" {
 		t.Fatalf("editor edit of promoted board: %v", aerr)
 	}
 
 	// delete: owner deletes own; editor cannot delete the project board
-	if aerr := s.DeleteDashboard(ctx, "proj", implicit.ID, editor); aerr != nil {
+	if aerr := s.DeleteDashboard(ctx, model.DefaultOrgID, "proj", implicit.ID, editor); aerr != nil {
 		t.Fatalf("owner delete: %v", aerr)
 	}
-	if aerr := s.DeleteDashboard(ctx, "proj", promoted.ID, editor); aerr == nil || aerr.Code != "dashboard-forbidden" {
+	if aerr := s.DeleteDashboard(ctx, model.DefaultOrgID, "proj", promoted.ID, editor); aerr == nil || aerr.Code != "dashboard-forbidden" {
 		t.Fatalf("editor project delete: %v", aerr)
 	}
-	if aerr := s.DeleteDashboard(ctx, "proj", shared.ID, maint); aerr != nil {
+	if aerr := s.DeleteDashboard(ctx, model.DefaultOrgID, "proj", shared.ID, maint); aerr != nil {
 		t.Fatalf("maintainer delete: %v", aerr)
 	}
 
@@ -329,7 +331,7 @@ func TestDashboardCRUDScoping(t *testing.T) {
 	}
 
 	// unknown project 404s
-	if _, aerr := s.ListDashboards(ctx, "nope", editor); aerr == nil || aerr.Code != "project-not-found" {
+	if _, aerr := s.ListDashboards(ctx, model.DefaultOrgID, "nope", editor); aerr == nil || aerr.Code != "project-not-found" {
 		t.Fatalf("unknown project: %v", aerr)
 	}
 }
@@ -351,7 +353,7 @@ func TestWidgetDataAggregates(t *testing.T) {
 	seedDashRuns(t, s)
 	ctx := context.Background()
 
-	res, aerr := s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "trend", Type: WidgetVerdictTrend, Query: WidgetQuery{Source: WidgetSourceRuns, Window: WidgetWindow{Limit: 10}}},
 		{Ref: "pie", Type: WidgetVerdictPie, Query: WidgetQuery{Source: WidgetSourceRuns}},
 		{Ref: "kpi", Type: WidgetKpi, Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "pass_rate"}},
@@ -442,7 +444,7 @@ func TestWidgetDataAggregates(t *testing.T) {
 	}
 
 	// widget RSQL composes (the filter narrows the population)
-	res, aerr = s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr = s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "only-im910", Type: WidgetVerdictTrend, Query: WidgetQuery{Source: WidgetSourceRuns, Filters: "label.platform == im910"}},
 	})
 	if aerr != nil {
@@ -455,7 +457,7 @@ func TestWidgetDataAggregates(t *testing.T) {
 
 	// per-item errors: unknown type + unknown label kind answer their own
 	// error; good queries in the same batch still succeed
-	res, aerr = s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr = s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "bad-type", Type: "sparkline"},
 		{Ref: "bad-kind", Type: WidgetCountsBar, Query: WidgetQuery{Source: WidgetSourceResults, GroupBy: "nosuchkind"}},
 		{Ref: "ok", Type: WidgetKpi, Query: WidgetQuery{}},
@@ -474,14 +476,14 @@ func TestWidgetDataAggregates(t *testing.T) {
 	}
 
 	// batch guards
-	if _, aerr := s.WidgetData(ctx, "proj", nil); aerr == nil || aerr.Code != "bad-widget-data" {
+	if _, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", nil); aerr == nil || aerr.Code != "bad-widget-data" {
 		t.Fatalf("empty batch: %v", aerr)
 	}
 	tooMany := make([]WidgetDataQuery, MaxWidgetDataBatch+1)
 	for i := range tooMany {
 		tooMany[i] = WidgetDataQuery{Type: WidgetKpi}
 	}
-	if _, aerr := s.WidgetData(ctx, "proj", tooMany); aerr == nil || aerr.Code != "bad-widget-data" {
+	if _, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", tooMany); aerr == nil || aerr.Code != "bad-widget-data" {
 		t.Fatalf("batch cap: %v", aerr)
 	}
 }
@@ -504,7 +506,7 @@ func TestWidgetDataMetricLine(t *testing.T) {
 	seed("m1", "r-old", 10.0, 1500)
 	seed("m2", "r-new", 20.0, 2500)
 
-	res, aerr := s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "line", Type: WidgetMetricLine, Query: WidgetQuery{Source: WidgetSourceMetric, Metric: "duration"}},
 	})
 	if aerr != nil {
@@ -520,7 +522,7 @@ func TestWidgetDataMetricLine(t *testing.T) {
 
 	// an unknown metric answers an EMPTY series (the metric surface's own
 	// posture — no points in this project), not a batch failure
-	res, aerr = s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr = s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "x", Type: WidgetMetricLine, Query: WidgetQuery{Source: WidgetSourceMetric, Metric: "nosuch"}},
 	})
 	if aerr != nil {
@@ -545,7 +547,7 @@ func TestWidgetDataVisibility(t *testing.T) {
 	s.Standing = func(ctx context.Context, project string) (*Visibility, error) {
 		return NewVisibility([]StandingPredicate{{Source: "user", Predicate: "label.platform == im910"}})
 	}
-	res, aerr := s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "trend", Type: WidgetVerdictTrend, Query: WidgetQuery{}},
 		{Ref: "kpi", Type: WidgetKpi, Query: WidgetQuery{Metric: "new_fails"}},
 		{Ref: "byplat", Type: WidgetCountsBar, Query: WidgetQuery{Source: WidgetSourceRuns, GroupBy: "label.platform"}},
@@ -579,7 +581,7 @@ func TestWidgetDataVisibility(t *testing.T) {
 	}
 
 	// a widget filter cannot WIDEN the boundary (AND composition)
-	res, aerr = s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr = s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "widen", Type: WidgetVerdictTrend, Query: WidgetQuery{Filters: "label.platform != im910"}},
 	})
 	if aerr != nil {
@@ -596,7 +598,7 @@ func TestWidgetDataVisibility(t *testing.T) {
 		VALUES (abs(random()), 'm-elara', 'proj', 'r-new', 'r', 'c', '', 'duration', 'ms', 'number', 99, '', 2500, '{}', '{}', 0, 0, 1, 'case')`)); err != nil {
 		t.Fatal(err)
 	}
-	res, aerr = s.WidgetData(ctx, "proj", []WidgetDataQuery{
+	res, aerr = s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
 		{Ref: "line", Type: WidgetMetricLine, Query: WidgetQuery{Source: WidgetSourceMetric, Metric: "duration"}},
 	})
 	if aerr != nil {
@@ -611,14 +613,14 @@ func TestWidgetDataVisibility(t *testing.T) {
 	s.Standing = func(ctx context.Context, project string) (*Visibility, error) {
 		return nil, &ingest.APIError{Status: 500, Code: "visibility-unavailable"}
 	}
-	if _, aerr := s.WidgetData(ctx, "proj", []WidgetDataQuery{{Type: WidgetKpi}}); aerr == nil || aerr.Status != 500 {
+	if _, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{{Type: WidgetKpi}}); aerr == nil || aerr.Status != 500 {
 		t.Fatalf("fail-closed: %v", aerr)
 	}
 	// a stored predicate that no longer parses: visibility-invalid, closed
 	s.Standing = func(ctx context.Context, project string) (*Visibility, error) {
 		return NewVisibility([]StandingPredicate{{Source: "user", Predicate: "start =="}})
 	}
-	if _, aerr := s.WidgetData(ctx, "proj", []WidgetDataQuery{{Type: WidgetKpi}}); aerr == nil || aerr.Status != 500 {
+	if _, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{{Type: WidgetKpi}}); aerr == nil || aerr.Status != 500 {
 		t.Fatalf("invalid boundary: %v", aerr)
 	}
 }

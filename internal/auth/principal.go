@@ -22,6 +22,16 @@ type Principal struct {
 	// user id.
 	ID   string
 	Name string
+	// OrgID is the resolved TENANT (add-orgs-tenancy slice 2): the org
+	// every org-scoped query this principal runs is pinned to. "" marks
+	// the INSTANCE scope — the operator principals (bootstrap admin
+	// token, none-mode anonymous) that predate the root plane (slice 3);
+	// they see every org. Users and keys are ALWAYS org-bound (a user
+	// lives in exactly one org; a PAT never works across orgs — rule
+	// B6), and the middleware's project-org cross-check makes the
+	// org-bound answer a byte-identical 404 for foreign-org projects no
+	// matter what scopes the principal holds.
+	OrgID string
 	// Scopes is the parsed resource:action set held by this principal.
 	// For KindUser principals WITHOUT the global-admin flag this is the
 	// UNION across assigned projects — the authoritative per-project set
@@ -123,6 +133,7 @@ func (p *Principal) Actor() string {
 // --- context ----------------------------------------------------------------------
 
 type ctxKey struct{}
+type orgCtxKey struct{}
 
 // WithPrincipal attaches the resolved principal to the request context.
 func WithPrincipal(ctx context.Context, p *Principal) context.Context {
@@ -134,6 +145,27 @@ func WithPrincipal(ctx context.Context, p *Principal) context.Context {
 func PrincipalFromContext(ctx context.Context) *Principal {
 	p, _ := ctx.Value(ctxKey{}).(*Principal)
 	return p
+}
+
+// WithOrg stamps the RESOLVED org on the request context (add-orgs-
+// tenancy slice 2, design rule 7: the org is resolved BEFORE any query
+// runs — the middleware, never per-handler). The value is the concrete
+// org every org-scoped read/write of this request binds to: the
+// principal's org (session membership / PAT org), or the project's org
+// for project-bound routes (the project chain). "" = the instance
+// scope (operator principal on a non-project surface) and disables
+// nothing in-zone: the empty org is only ever minted by the middleware
+// for instance-scope principals.
+func WithOrg(ctx context.Context, org string) context.Context {
+	return context.WithValue(ctx, orgCtxKey{}, org)
+}
+
+// OrgFromContext returns the middleware-stamped org ("" when absent —
+// public routes and background contexts; callers that NEED an org must
+// resolve it through the project chain instead, never assume a default).
+func OrgFromContext(ctx context.Context) string {
+	org, _ := ctx.Value(orgCtxKey{}).(string)
+	return org
 }
 
 // --- request helpers ------------------------------------------------------------

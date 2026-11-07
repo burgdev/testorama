@@ -64,7 +64,7 @@ func settingsActor(r *http.Request) string {
 // --- project plane: KV properties ------------------------------------------------
 
 func (s *Server) handleProjectSettingsGet(w http.ResponseWriter, r *http.Request) {
-	entries, aerr := s.q.ListProjectSettings(r.Context(), r.PathValue("project"))
+	entries, aerr := s.q.ListProjectSettings(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -86,7 +86,7 @@ func (s *Server) handleProjectSettingsSet(w http.ResponseWriter, r *http.Request
 		return
 	}
 	project := r.PathValue("project")
-	if aerr := s.q.SetProjectSettings(r.Context(), project, settingsActor(r), body.Values); aerr != nil {
+	if aerr := s.q.SetProjectSettings(r.Context(), s.org(r), project, settingsActor(r), body.Values); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -94,7 +94,7 @@ func (s *Server) handleProjectSettingsSet(w http.ResponseWriter, r *http.Request
 		Actor: settingsActor(r), Action: "project.settings.set", Target: "project-settings:" + project,
 		After: map[string]any{"keys": sortedJSONKeys(body.Values)}, SourceIP: s.clientIP(r),
 	})
-	entries, aerr := s.q.ListProjectSettings(r.Context(), project)
+	entries, aerr := s.q.ListProjectSettings(r.Context(), s.org(r), project)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -104,7 +104,7 @@ func (s *Server) handleProjectSettingsSet(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleProjectSettingsDelete(w http.ResponseWriter, r *http.Request) {
 	project, key := r.PathValue("project"), r.PathValue("key")
-	if aerr := s.q.DeleteProjectSetting(r.Context(), project, key); aerr != nil {
+	if aerr := s.q.DeleteProjectSetting(r.Context(), s.org(r), project, key); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -118,7 +118,7 @@ func (s *Server) handleProjectSettingsDelete(w http.ResponseWriter, r *http.Requ
 // --- project plane: label-kind registry --------------------------------------------
 
 func (s *Server) handleLabelKindsList(w http.ResponseWriter, r *http.Request) {
-	kinds, aerr := s.q.ListLabelKinds(r.Context(), r.PathValue("project"))
+	kinds, aerr := s.q.ListLabelKinds(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -134,7 +134,7 @@ func (s *Server) handleLabelKindUpsert(w http.ResponseWriter, r *http.Request) {
 	}
 	project := r.PathValue("project")
 	body.Kind = r.PathValue("kind") // the path names the kind (idempotent PUT shape)
-	stored, aerr := s.q.UpsertLabelKind(r.Context(), project, settingsActor(r), body)
+	stored, aerr := s.q.UpsertLabelKind(r.Context(), s.org(r), project, settingsActor(r), body)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -149,7 +149,7 @@ func (s *Server) handleLabelKindUpsert(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLabelKindDelete(w http.ResponseWriter, r *http.Request) {
 	project, kind := r.PathValue("project"), r.PathValue("kind")
-	if aerr := s.q.DeleteLabelKind(r.Context(), project, kind); aerr != nil {
+	if aerr := s.q.DeleteLabelKind(r.Context(), s.org(r), project, kind); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -163,7 +163,7 @@ func (s *Server) handleLabelKindDelete(w http.ResponseWriter, r *http.Request) {
 // --- project plane: filter groups ---------------------------------------------------
 
 func (s *Server) handleFilterGroupsList(w http.ResponseWriter, r *http.Request) {
-	groups, aerr := s.q.ListFilterGroups(r.Context(), r.PathValue("project"))
+	groups, aerr := s.q.ListFilterGroups(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -180,7 +180,7 @@ func (s *Server) handleFilterGroupCreate(w http.ResponseWriter, r *http.Request)
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	g, aerr := s.q.CreateFilterGroup(r.Context(), r.PathValue("project"), body.Name, body.Position)
+	g, aerr := s.q.CreateFilterGroup(r.Context(), s.org(r), r.PathValue("project"), body.Name, body.Position)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -201,7 +201,7 @@ func (s *Server) handleFilterGroupUpdate(w http.ResponseWriter, r *http.Request)
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	g, aerr := s.q.UpdateFilterGroup(r.Context(), r.PathValue("project"), r.PathValue("id"),
+	g, aerr := s.q.UpdateFilterGroup(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("id"),
 		body.Name, body.Position)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -216,7 +216,7 @@ func (s *Server) handleFilterGroupUpdate(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleFilterGroupDelete(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
-	if aerr := s.q.DeleteFilterGroup(r.Context(), project, id); aerr != nil {
+	if aerr := s.q.DeleteFilterGroup(r.Context(), s.org(r), project, id); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -230,7 +230,7 @@ func (s *Server) handleFilterGroupDelete(w http.ResponseWriter, r *http.Request)
 // --- effective settings --------------------------------------------------------------
 
 func (s *Server) handleEffectiveSettings(w http.ResponseWriter, r *http.Request) {
-	entries, aerr := s.q.EffectiveSettings(r.Context(), settingsActor(r), r.PathValue("project"))
+	entries, aerr := s.q.EffectiveSettings(r.Context(), s.org(r), settingsActor(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -241,7 +241,7 @@ func (s *Server) handleEffectiveSettings(w http.ResponseWriter, r *http.Request)
 // --- group_by options -----------------------------------------------------------------
 
 func (s *Server) handleGroupByOptions(w http.ResponseWriter, r *http.Request) {
-	opts, aerr := s.q.GroupByOptions(r.Context(), r.PathValue("project"))
+	opts, aerr := s.q.GroupByOptions(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -349,7 +349,7 @@ func (s *Server) decodeImportBody(w http.ResponseWriter, r *http.Request, plane 
 }
 
 func (s *Server) handleProjectSettingsExport(w http.ResponseWriter, r *http.Request) {
-	doc, aerr := s.q.ExportProject(r.Context(), r.PathValue("project"))
+	doc, aerr := s.q.ExportProject(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -363,7 +363,7 @@ func (s *Server) handleProjectSettingsImport(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	project := r.PathValue("project")
-	diff, aerr := s.q.ImportProject(r.Context(), project, settingsActor(r), doc, apply)
+	diff, aerr := s.q.ImportProject(r.Context(), s.org(r), project, settingsActor(r), doc, apply)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

@@ -15,6 +15,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/triage"
 )
@@ -56,12 +57,23 @@ func (s *Server) initAuth() {
 		// production default "keys".
 		mode = config.AuthNone
 	}
+	// Default org for EMPTY installs only (add-orgs-tenancy task 2.4):
+	// the boot stamp before anything can write. The migration seeds the
+	// row on fresh databases; this covers the empty-table edge. A
+	// multi-org table is never re-defaulted.
+	if err := s.db.EnsureDefaultOrg(context.Background()); err != nil {
+		s.log.Error("orgs: default-org boot check failed", "err", err.Error())
+	}
 	s.settings = config.NewSettings(s.db, s.settingsAuditHook)
 	s.initUserManagement()
 	if mode == config.AuthNone {
 		s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
 			Mode: mode, Log: s.log, IPRatePerMin: s.opt.IPRatePerMin,
 			TrustedProxies: s.trust,
+			// Org resolution runs in EVERY mode (slice 2): the anonymous
+			// principal is the operator, and project-bound routes still
+			// resolve their org through the project chain.
+			ResolveProjectOrg: s.db.ProjectOrg,
 		})
 		return
 	}
@@ -119,6 +131,7 @@ func (s *Server) initAuth() {
 		AnonymousRead:         s.cfg.AnonymousRead,
 		ResolveUploadProject:  s.resolveUploadProject,
 		ResolveVirtualProject: s.resolveVirtualMembers, // virtual ids (add-virtual-projects)
+		ResolveProjectOrg:     s.db.ProjectOrg,         // org resolution: the project chain (add-orgs-tenancy slice 2)
 		IPRatePerMin:          s.opt.IPRatePerMin,
 		TrustedProxies:        s.trust,
 		Log:                   s.log,
@@ -149,6 +162,9 @@ func (s *Server) initUserManagement() {
 	// LOGIN being guessed (the same object semantics - keyed by the
 	// lowercased login string, bounded by the limiter's cardinality cap).
 	s.accountLimiter = auth.NewIPRateLimiter(loginPerMin)
+	// Per-ORG login cap (slice 2 no-enumeration): the org hint's failure
+	// budget — keyed by the hinted slug, existing or not.
+	s.orgLimiter = auth.NewIPRateLimiter(loginPerMin)
 }
 
 // clientIP resolves the request's client IP: the peer address, or the
@@ -156,6 +172,16 @@ func (s *Server) initUserManagement() {
 // Nil trust (the default) keeps the peer exactly as before the knob.
 func (s *Server) clientIP(r *http.Request) string {
 	return s.trust.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
+}
+
+// org resolves the request's TENANT from the auth middleware's stamp
+// (add-orgs-tenancy slice 2): the principal's org (session membership /
+// PAT org) or the project's org on project-bound routes — resolved
+// BEFORE any query runs, never per-handler. "" is the instance scope
+// (the operator principal on a non-project surface). Every org-scoped
+// service call takes this value as its required org argument.
+func (s *Server) org(r *http.Request) string {
+	return auth.OrgFromContext(r.Context())
 }
 
 // settingsAuditHook bridges settings changes into the audit writer.
@@ -203,4 +229,15 @@ func (s *Server) limits() config.Limits {
 		return s.cfgMgr.Effective().Limits
 	}
 	return s.cfg.Limits
+}
+
+// orgOrDefault normalizes the operator's instance scope for org-owning
+// writes (groups, spaces): until the root plane (slice 3) grows explicit
+// org addressing, the operator keys the default org — the same law as
+// user/key/project create.
+func orgOrDefault(org string) string {
+	if org == "" {
+		return model.DefaultOrgID
+	}
+	return org
 }

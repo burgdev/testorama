@@ -28,6 +28,7 @@ var ErrSpaceNameTaken = errors.New("auth: space name already taken")
 // and role assignments; list rows carry the project count only).
 type SpaceRecord struct {
 	ID          string `json:"id"`
+	OrgID       string `json:"org_id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Position    int    `json:"position"`
@@ -68,24 +69,29 @@ func validateSpaceName(name string) error {
 	return nil
 }
 
-// CreateSpace validates and inserts a space.
-func (s *UserStore) CreateSpace(ctx context.Context, name, description string, position int) (*SpaceRecord, error) {
+// CreateSpace validates and inserts a space in one org (required — a
+// space is an org-owned container; the org comes from the creating
+// principal's resolved context).
+func (s *UserStore) CreateSpace(ctx context.Context, org, name, description string, position int) (*SpaceRecord, error) {
 	if err := validateSpaceName(name); err != nil {
 		return nil, err
 	}
 	if position < 0 || position > 100000 {
 		return nil, fmt.Errorf("auth: position must be 0..100000")
 	}
+	if model.IDKind(org) != model.PrefixOrg {
+		return nil, fmt.Errorf("auth: create space: org must be an org_ id (got %q)", org)
+	}
 	// spc_-grammar id + slug (rule 1/6b: spaces carry slugs; slice 1
 	// derives the slug from the name — slice 3 owns the slug rules and
-	// the rename forwarding). org_id: the slice-1 default-org stamp.
-	rec := &SpaceRecord{ID: model.NewID(model.PrefixSpace), Name: strings.TrimSpace(name),
+	// the rename forwarding).
+	rec := &SpaceRecord{ID: model.NewID(model.PrefixSpace), OrgID: org, Name: strings.TrimSpace(name),
 		Description: strings.TrimSpace(description), Position: position,
 		CreatedAt: s.now().UnixMilli()}
 	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
 		`INSERT INTO spaces (id, org_id, slug, name, description, position, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		rec.ID, model.DefaultOrgID, rec.Name, rec.Name, rec.Description, rec.Position, rec.CreatedAt)
+		rec.ID, rec.OrgID, rec.Name, rec.Name, rec.Description, rec.Position, rec.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrSpaceNameTaken
@@ -97,22 +103,29 @@ func (s *UserStore) CreateSpace(ctx context.Context, name, description string, p
 
 // spaceCols selects space rows with the member-project count. Correlated
 // subquery on the alias sp — queries must alias `FROM spaces sp`.
-const spaceCols = `sp.id, sp.name, sp.description, sp.position, sp.created_at,
+const spaceCols = `sp.id, sp.org_id, sp.name, sp.description, sp.position, sp.created_at,
 	(SELECT COUNT(*) FROM projects p WHERE p.space_id = sp.id)`
 
 func scanSpace(sc interface{ Scan(...any) error }) (*SpaceRecord, error) {
 	var r SpaceRecord
-	if err := sc.Scan(&r.ID, &r.Name, &r.Description, &r.Position, &r.CreatedAt, &r.ProjectCount); err != nil {
+	if err := sc.Scan(&r.ID, &r.OrgID, &r.Name, &r.Description, &r.Position, &r.CreatedAt, &r.ProjectCount); err != nil {
 		return nil, err
 	}
 	return &r, nil
 }
 
 // GetSpace returns one space with its member projects (id order) and
-// every space-grant assignment (groups first, then users).
-func (s *UserStore) GetSpace(ctx context.Context, id string) (*SpaceRecord, error) {
+// every space-grant assignment (groups first, then users). org (when
+// non-empty) scopes the read — a foreign-org space is the same
+// ErrSpaceNotFound as an unknown one (no existence oracle).
+func (s *UserStore) GetSpace(ctx context.Context, org, id string) (*SpaceRecord, error) {
+	where, args := `sp.id = ?`, []any{id}
+	if org != "" {
+		where += ` AND sp.org_id = ?`
+		args = append(args, org)
+	}
 	rec, err := scanSpace(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
-		`SELECT `+spaceCols+` FROM spaces sp WHERE sp.id = ?`), id))
+		`SELECT `+spaceCols+` FROM spaces sp WHERE `+where), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSpaceNotFound
 	}
@@ -146,10 +159,16 @@ func (s *UserStore) GetSpace(ctx context.Context, id string) (*SpaceRecord, erro
 	return rec, nil
 }
 
-// ListSpaces returns every space with its project count (position, name).
-func (s *UserStore) ListSpaces(ctx context.Context) ([]*SpaceRecord, error) {
+// ListSpaces returns the org's spaces with their project count ("" org
+// = every org, the instance/operator scope).
+func (s *UserStore) ListSpaces(ctx context.Context, org string) ([]*SpaceRecord, error) {
+	where, args := "", []any{}
+	if org != "" {
+		where = ` WHERE sp.org_id = ?`
+		args = append(args, org)
+	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT `+spaceCols+` FROM spaces sp ORDER BY sp.position, sp.name`))
+		`SELECT `+spaceCols+` FROM spaces sp`+where+` ORDER BY sp.position, sp.name`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +220,7 @@ func (s *UserStore) UpdateSpace(ctx context.Context, id string, name, descriptio
 			return nil, ErrSpaceNotFound
 		}
 	}
-	return s.GetSpace(ctx, id)
+	return s.GetSpace(ctx, "", id)
 }
 
 // DeleteSpace removes a space: member projects become ungrouped (the FK's
@@ -231,13 +250,27 @@ func (s *UserStore) spaceExists(ctx context.Context, id string) error {
 	return err
 }
 
+func (s *UserStore) spaceOrg(ctx context.Context, id string) (string, error) {
+	var org string
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT org_id FROM spaces WHERE id = ?`), id).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrSpaceNotFound
+	}
+	return org, err
+}
+
 // AssignProject puts a project into a space (one hop: any previous space
-// membership is replaced — a project belongs to at most one space).
+// membership is replaced — a project belongs to at most one space). The
+// project must be in the SPACE's org (a space is an org-owned container;
+// a cross-org assignment answers the same not-found as an unknown
+// project — no existence oracle).
 func (s *UserStore) AssignProject(ctx context.Context, spaceID, project, actor string) error {
-	if err := s.spaceExists(ctx, spaceID); err != nil {
+	sorg, err := s.spaceOrg(ctx, spaceID)
+	if err != nil {
 		return err
 	}
-	if err := s.projectExists(ctx, project); err != nil {
+	if err := s.checkProjectInOrg(ctx, project, sorg); err != nil {
 		return err
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
@@ -323,24 +356,30 @@ func (s *UserStore) listSpaceRoles(ctx context.Context, spaceID string) ([]Space
 }
 
 // SetGroupSpaceRole upserts a group's role (and standing filter) on one
-// space — the one-grant-covers-many lane.
+// space — the one-grant-covers-many lane. The space must be in the
+// GROUP's org.
 func (s *UserStore) SetGroupSpaceRole(ctx context.Context, groupID, spaceID, role, standingFilter, actor string) error {
-	if err := s.groupExists(ctx, groupID); err != nil {
+	gorg, err := s.groupOrg(ctx, groupID)
+	if err != nil {
 		return err
 	}
-	if err := s.spaceExists(ctx, spaceID); err != nil {
+	sorg, err := s.spaceOrg(ctx, spaceID)
+	if err != nil {
 		return err
+	}
+	if gorg != sorg {
+		return ErrSpaceNotFound // no org-existence oracle
 	}
 	if err := s.validateAssignment(role, standingFilter); err != nil {
 		return err
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO group_space_roles (group_id, space_id, role, standing_filter, updated_at, updated_by)
-			 VALUES (?, ?, ?, ?, ?, ?)
+		`INSERT INTO group_space_roles (org_id, group_id, space_id, role, standing_filter, updated_at, updated_by)
+			 VALUES ((SELECT org_id FROM spaces WHERE id = ?), ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (group_id, space_id) DO UPDATE SET
-				role = excluded.role, standing_filter = excluded.standing_filter,
-				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		groupID, spaceID, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
+			role = excluded.role, standing_filter = excluded.standing_filter,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		spaceID, groupID, spaceID, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
 		return fmt.Errorf("auth: set group space role: %w", err)
 	}
 	s.invalidateAll()
@@ -360,24 +399,30 @@ func (s *UserStore) ClearGroupSpaceRole(ctx context.Context, groupID, spaceID st
 	return nil
 }
 
-// SetUserSpaceRole upserts the user's DIRECT grant on one space.
+// SetUserSpaceRole upserts the user's DIRECT grant on one space. The
+// space must be in the USER's org.
 func (s *UserStore) SetUserSpaceRole(ctx context.Context, userID, spaceID, role, standingFilter, actor string) error {
-	if _, err := s.GetUser(ctx, userID); err != nil {
+	u, err := s.GetUser(ctx, userID)
+	if err != nil {
 		return err
 	}
-	if err := s.spaceExists(ctx, spaceID); err != nil {
+	sorg, err := s.spaceOrg(ctx, spaceID)
+	if err != nil {
 		return err
+	}
+	if u.OrgID != sorg {
+		return ErrSpaceNotFound // no org-existence oracle
 	}
 	if err := s.validateAssignment(role, standingFilter); err != nil {
 		return err
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO user_space_roles (user_id, space_id, role, standing_filter, updated_at, updated_by)
-			 VALUES (?, ?, ?, ?, ?, ?)
+		`INSERT INTO user_space_roles (org_id, user_id, space_id, role, standing_filter, updated_at, updated_by)
+			 VALUES ((SELECT org_id FROM spaces WHERE id = ?), ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (user_id, space_id) DO UPDATE SET
-				role = excluded.role, standing_filter = excluded.standing_filter,
-				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		userID, spaceID, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
+			role = excluded.role, standing_filter = excluded.standing_filter,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		spaceID, userID, spaceID, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
 		return fmt.Errorf("auth: set user space role: %w", err)
 	}
 	s.invalidate(userID)
@@ -426,14 +471,17 @@ func (s *UserStore) ListUserSpaceRoles(ctx context.Context, userID string) ([]Sp
 // resolveSpaceAssignments loads every space grant for one user: the
 // group lane (via membership) plus the direct lane, keyed by space id.
 // Standing predicates ride along (group predicates OR, user ANDs on top
-// — the same shape as the project lane).
-func (s *UserStore) resolveSpaceAssignments(ctx context.Context, userID string) (map[string][]rawAssignment, error) {
+// — the same shape as the project lane). Org-aware (slice 2): only
+// spaces in the USER's org resolve — a foreign-org grant is dead weight
+// (writes refuse it; this is the read-side backstop).
+func (s *UserStore) resolveSpaceAssignments(ctx context.Context, userID, org string) (map[string][]rawAssignment, error) {
 	perSpace := map[string][]rawAssignment{}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT gsr.space_id, gsr.role, gsr.standing_filter, gsr.group_id
-		 FROM group_members gm
-		 JOIN group_space_roles gsr ON gsr.group_id = gm.group_id
-		 WHERE gm.user_id = ?`), userID)
+			 FROM group_members gm
+			 JOIN group_space_roles gsr ON gsr.group_id = gm.group_id
+			 JOIN spaces sp ON sp.id = gsr.space_id AND sp.org_id = ?
+			 WHERE gm.user_id = ?`), org, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve group space roles: %w", err)
 	}
@@ -452,7 +500,9 @@ func (s *UserStore) resolveSpaceAssignments(ctx context.Context, userID string) 
 	rows.Close()
 
 	rows, err = s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT space_id, role, standing_filter FROM user_space_roles WHERE user_id = ?`), userID)
+		`SELECT usr.space_id, usr.role, usr.standing_filter FROM user_space_roles usr
+			 JOIN spaces sp ON sp.id = usr.space_id AND sp.org_id = ?
+			 WHERE usr.user_id = ?`), org, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve user space roles: %w", err)
 	}

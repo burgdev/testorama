@@ -19,7 +19,7 @@ func (s *Server) routesReportSettings(m *http.ServeMux) {
 }
 
 func (s *Server) handleReportSettingsGet(w http.ResponseWriter, r *http.Request) {
-	cfg, aerr := s.q.GetReportSettings(r.Context(), r.PathValue("project"))
+	cfg, aerr := s.q.GetReportSettings(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -34,7 +34,7 @@ func (s *Server) handleReportSettingsSet(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	project := r.PathValue("project")
-	cfg, aerr := s.q.SetReportSettings(r.Context(), project, actorOf(r), body)
+	cfg, aerr := s.q.SetReportSettings(r.Context(), s.org(r), project, actorOf(r), body)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

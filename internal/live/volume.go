@@ -83,7 +83,7 @@ func VolumeJobName(mapping string) string { return "volume:" + mapping }
 // VolumeIngester is the ingest pipeline entry the watcher drives directly
 // (no HTTP hop). *ingest.Service satisfies it.
 type VolumeIngester interface {
-	IngestBatch(ctx context.Context, req ingest.BatchRequest) (*ingest.BatchResult, *ingest.APIError)
+	IngestBatch(ctx context.Context, org string, req ingest.BatchRequest) (*ingest.BatchResult, *ingest.APIError)
 }
 
 // VolumeDeps wires the supervisor into the server.
@@ -98,6 +98,12 @@ type VolumeDeps struct {
 	// Mappings returns the current volumes.yaml snapshot (hot-reloaded:
 	// the config manager's Current().Dir.Volumes).
 	Mappings func() []config.VolumeMapping
+	// OrgOf resolves a project id to its org (add-orgs-tenancy slice 2:
+	// the background watcher derives its tenancy through the project
+	// chain — no principal exists here). ok=false covers both the
+	// vanished project and a store failure (fail closed: the batch is
+	// skipped either way). Required.
+	OrgOf func(ctx context.Context, project string) (string, bool, error)
 	// ReconcileInterval is the mapping diff cadence (default 5 s).
 	ReconcileInterval time.Duration
 	Metrics           *obs.Metrics
@@ -483,7 +489,18 @@ func (w *mappingWatcher) flush(ctx context.Context, m config.VolumeMapping, st *
 		if len(inputs) == 0 {
 			continue
 		}
-		res, aerr := w.sup.dep.Ingest.IngestBatch(ctx, ingest.BatchRequest{
+		org, ok, oerr := w.sup.dep.OrgOf(ctx, m.Project)
+		if oerr != nil {
+			// Store failure: fail closed — skip this pass (the watcher
+			// retries on its next sweep; a blip must not guess tenancy).
+			continue
+		}
+		if !ok {
+			// The project vanished (or never existed): the honest
+			// project-not-found shape, no batch, no event noise.
+			continue
+		}
+		res, aerr := w.sup.dep.Ingest.IngestBatch(ctx, org, ingest.BatchRequest{
 			Project:           m.Project,
 			ExternalRef:       ref,
 			Live:              true, // quiet-volume timeout owns finishing (spec 05)

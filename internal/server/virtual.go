@@ -37,7 +37,7 @@ type virtualCache struct {
 	entries map[string]*virtualEntry
 }
 
-func (c *virtualCache) get(ctx context.Context, s *Server, id string) (*query.VirtualProject, bool, error) {
+func (c *virtualCache) get(ctx context.Context, s *Server, org, id string) (*query.VirtualProject, bool, error) {
 	c.mu.Lock()
 	if e, ok := c.entries[id]; ok && time.Since(e.at) < virtualTTL {
 		c.mu.Unlock()
@@ -47,7 +47,7 @@ func (c *virtualCache) get(ctx context.Context, s *Server, id string) (*query.Vi
 		return e.vp, true, nil
 	}
 	c.mu.Unlock()
-	vp, err := s.vstore.Get(ctx, id)
+	vp, err := s.vstore.Get(ctx, org, id)
 	if err != nil {
 		var ae *ingest.APIError
 		if errors.As(err, &ae) && ae.Status == 404 {
@@ -77,11 +77,11 @@ func (c *virtualCache) invalidate(id string) {
 }
 
 // virtualProject loads one virtual project through the cache.
-func (s *Server) virtualProject(ctx context.Context, id string) (*query.VirtualProject, error) {
+func (s *Server) virtualProject(ctx context.Context, org, id string) (*query.VirtualProject, error) {
 	if s.vstore == nil || s.vcache == nil {
 		return nil, nil // unwired (hand-built test servers)
 	}
-	vp, _, err := s.vcache.get(ctx, s, id)
+	vp, _, err := s.vcache.get(ctx, s, org, id)
 	return vp, err
 }
 
@@ -101,7 +101,7 @@ func (s *Server) resolveVirtualMembers(ctx context.Context, id string) ([]string
 	if s.vstore == nil {
 		return nil, false
 	}
-	vp, err := s.virtualProject(ctx, id)
+	vp, err := s.virtualProject(ctx, auth.OrgFromContext(ctx), id)
 	if err != nil || vp == nil {
 		return nil, false
 	}
@@ -125,8 +125,8 @@ func memberAllowed(p *auth.Principal, member string) bool {
 // composition law's source data: the viewer sees exactly the union of
 // what they may see in each member, narrowed by the virtual predicate.
 func (s *Server) virtualScopeFor(standing *standingCache) query.VirtualResolver {
-	return func(ctx context.Context, project string) (*query.VirtualScope, error) {
-		vp, err := s.virtualProject(ctx, project)
+	return func(ctx context.Context, org, project string) (*query.VirtualScope, error) {
+		vp, err := s.virtualProject(ctx, org, project)
 		if err != nil {
 			return nil, err
 		}
@@ -177,7 +177,7 @@ func (s *Server) expandVirtualTopics(ctx context.Context, topics []string) []str
 			add(t)
 			continue
 		}
-		vp, verr := s.virtualProject(ctx, id)
+		vp, verr := s.virtualProject(ctx, auth.OrgFromContext(ctx), id)
 		if verr != nil || vp == nil {
 			add(t) // a real project (or a store error): the topic is literal
 			continue
@@ -202,7 +202,7 @@ func (s *Server) virtualProjectItems(ctx context.Context, q string) ([]query.Pro
 	if s.vstore == nil {
 		return nil, nil // unwired (hand-built test servers)
 	}
-	vps, err := s.vstore.List(ctx, q)
+	vps, err := s.vstore.List(ctx, auth.OrgFromContext(ctx), q)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +286,7 @@ func (s *Server) virtualCoverage(ctx context.Context, vp *query.VirtualProject) 
 		gaps[m] = &VirtualMemberGap{Project: m}
 	}
 
-	users, err := s.users.ListUsers(ctx)
+	users, err := s.users.ListUsers(ctx, auth.OrgFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func (s *Server) virtualCoverage(ctx context.Context, vp *query.VirtualProject) 
 		out.Users = append(out.Users, uc)
 	}
 
-	groups, err := s.users.ListGroups(ctx)
+	groups, err := s.users.ListGroups(ctx, auth.OrgFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}

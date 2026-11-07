@@ -892,7 +892,15 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		var lastBatchID string
 		var ingestErr *ingest.APIError // a failed batch's envelope (surfaced verbatim)
 		sink := func(bctx context.Context, b *importfmt.StreamBatch) error {
-			res, aerr := s.svc.IngestBatch(bctx, ingest.BatchRequest{
+			org, _, oerr := s.db.ProjectOrg(bctx, st.Project)
+			if oerr != nil {
+				// Fail CLOSED (fix round): a store blip must not guess
+				// tenancy — the batch refuses with the 503 envelope.
+				ingestErr = &ingest.APIError{Status: 503, Code: "org-resolution-unavailable",
+					Message: "the org for this import could not be resolved"}
+				return errors.New(ingestErr.Message)
+			}
+			res, aerr := s.svc.IngestBatch(bctx, org, ingest.BatchRequest{
 				Project: st.Project,
 				// Late binding (project-scoped lane): TestRunID stays empty
 				// until the FIRST batch resolves-or-creates the run; every
@@ -980,7 +988,7 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		// the state must say so.
 		if body.Finish == nil || *body.Finish {
 			s.imports.mutate(st, func(x *importState) { x.Phase = "finish" })
-			if _, ferr := s.svc.FinishTestRun(ctx, st.Project, st.TestRunID, events.ReasonImplicitBatch, nil); ferr != nil && ferr.Status != http.StatusConflict {
+			if _, ferr := s.svc.FinishTestRun(ctx, orgOfImport(ctx, s, st.Project), st.Project, st.TestRunID, events.ReasonImplicitBatch, nil); ferr != nil && ferr.Status != http.StatusConflict {
 				return fail(errors.New(ferr.Message), ferr.Status, "finish-failed")
 			}
 			s.imports.mutate(st, func(x *importState) { x.Finished = true })
@@ -1038,7 +1046,7 @@ func (s *Server) finalizeFailedImport(ctx context.Context, st *importState, body
 	if body.Finish != nil && !*body.Finish {
 		return // finish:false — the operator-owned contract stays live
 	}
-	if _, ferr := s.svc.FinishTestRun(ctx, st.Project, st.TestRunID, events.ReasonImplicitBatch, nil); ferr != nil {
+	if _, ferr := s.svc.FinishTestRun(ctx, orgOfImport(ctx, s, st.Project), st.Project, st.TestRunID, events.ReasonImplicitBatch, nil); ferr != nil {
 		if ferr.Status != http.StatusConflict {
 			slog.Warn("failed import: run finalize failed — heartbeat auto-finish remains the backstop",
 				"job", st.ID, "testrunId", st.TestRunID, "err", ferr.Message)
@@ -1349,7 +1357,7 @@ func (s *Server) refSaltEnabled(ctx context.Context, project string, global bool
 	if s.q == nil {
 		return global
 	}
-	entries, aerr := s.q.ListProjectSettings(ctx, project)
+	entries, aerr := s.q.ListProjectSettings(ctx, orgOfImport(ctx, s, project), project)
 	if aerr != nil {
 		return global
 	}
@@ -1735,4 +1743,18 @@ func (s *Server) pruneImportJobRows(ctx context.Context) {
 	_, _ = s.db.Write.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM jobs WHERE name LIKE 'remote-import:%' AND last_run_at < ?`),
 		time.Now().Add(-importJobRowRetention).UnixMilli())
+}
+
+// orgOfImport resolves the org for the remote-import plane's detached
+// job contexts: the project chain (the import owns its project for the
+// job's lifetime). Falls back to the request stamp when one rides the
+// ctx (the synchronous legs).
+func orgOfImport(ctx context.Context, s *Server, project string) string {
+	if org := auth.OrgFromContext(ctx); org != "" {
+		return org
+	}
+	if org, _, err := s.db.ProjectOrg(ctx, project); err == nil && org != "" {
+		return org
+	}
+	return ""
 }

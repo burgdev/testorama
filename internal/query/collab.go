@@ -95,8 +95,8 @@ type ChangelogEntry struct {
 // a missing case. Returns the query plus its ARG PREFIX (the CTE's
 // project + boundary args when a boundary applies; empty otherwise) —
 // the caller appends (caseID, project).
-func (s *Service) caseCheck(ctx context.Context, project string) (string, []any, *ingest.APIError) {
-	vis, aerr := s.visibility(ctx, project)
+func (s *Service) caseCheck(ctx context.Context, org, project string) (string, []any, *ingest.APIError) {
+	vis, aerr := s.visibility(ctx, org, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
@@ -108,25 +108,26 @@ func (s *Service) caseCheck(ctx context.Context, project string) (string, []any,
 		// The hidden-entity seam (add-deletion-hiding): a hidden case is a
 		// missing case on every case surface — comments/members/changelog
 		// included ("a hidden case's rows leave the case surfaces").
-		return `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0`, nil, nil
+		return `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0 AND org_id = ?`, nil, nil
 	}
 	// Boundary CTE mirrors visCaseFragment (query/visibility.go): hidden
 	// runs' results and hidden results never make a case visible.
 	q := "WITH visible_cases AS (SELECT DISTINCT r.case_id FROM test_results r " +
-		"JOIN testruns l ON l.id = r.testrun_id WHERE r.project_id = ? AND r.hidden = 0 AND l.hidden = 0 AND " + frag + ") " +
-		"SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0 " +
+		"JOIN testruns l ON l.id = r.testrun_id WHERE r.project_id = ? AND r.hidden = 0 AND l.hidden = 0 AND r.org_id = ? AND " + frag + ") " +
+		"SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0 AND org_id = ? " +
 		"AND id IN (SELECT case_id FROM visible_cases)"
-	return q, append([]any{project}, vargs...), nil
+	return q, append(append([]any{project}, orgArgs(org)...), vargs...), nil
 }
 
 // caseVisible resolves the lookup on the read pool: 404 for missing AND
 // boundary-invisible cases alike.
-func (s *Service) caseVisible(ctx context.Context, project, caseID string) *ingest.APIError {
-	q, cargs, aerr := s.caseCheck(ctx, project)
+func (s *Service) caseVisible(ctx context.Context, org, project, caseID string) *ingest.APIError {
+	q, cargs, aerr := s.caseCheck(ctx, org, project)
 	if aerr != nil {
 		return aerr
 	}
 	args := append(append([]any{}, cargs...), caseID, project)
+	args = append(args, orgArgs(org)...)
 	var one int
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -156,7 +157,7 @@ type CommentInput struct {
 // refs) with its ledger bumps and the case.comment.created event in one
 // transaction. actor is the principal actor string; authorName the
 // captured display name.
-func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, authorName string,
+func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor, authorName string,
 	body string, atts []CommentInput) (*CommentItem, *ingest.APIError) {
 	body = strings.TrimSpace(body)
 	if body == "" {
@@ -168,7 +169,7 @@ func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, aut
 	if len(atts) > model.MaxCommentAttachments {
 		return nil, badReq("bad-comment-attachments", "at most %d attachments per comment", model.MaxCommentAttachments)
 	}
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, aerr
 	}
 	if authorName = trimTo(authorName, model.MaxAuthorNameLen); authorName == "" {
@@ -182,9 +183,9 @@ func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, aut
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO case_comments (id, project_id, case_id, author, author_name, body, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		id, project, caseID, actor, authorName, body, now); err != nil {
+		INSERT INTO case_comments (id, org_id, project_id, case_id, author, author_name, body, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, org, project, caseID, actor, authorName, body, now); err != nil {
 		if isForeignKeyErrReq(err) {
 			return nil, notFound("case", caseID)
 		}
@@ -195,7 +196,7 @@ func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, aut
 			INSERT INTO case_comment_attachments (comment_id, name, mime, size, hash, ref)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (comment_id, name, hash) DO NOTHING`),
-			id, a.Name, a.Mime, a.Size, a.Hash, storage.BlobKey(model.DefaultOrgID, a.Hash))
+			id, a.Name, a.Mime, a.Size, a.Hash, storage.BlobKey(org, a.Hash))
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -208,7 +209,7 @@ func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, aut
 				ON CONFLICT (org_id, hash) DO UPDATE SET
 					refcount = blobs.refcount + 1,
 					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END`),
-				model.DefaultOrgID, a.Hash, a.Size, now); err != nil {
+				org, a.Hash, a.Size, now); err != nil {
 				return nil, s.internalQ(err)
 			}
 		}
@@ -221,19 +222,19 @@ func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, aut
 	if err := tx.Commit(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	return s.GetComment(ctx, project, caseID, id)
+	return s.GetComment(ctx, org, project, caseID, id)
 }
 
 // GetComment reads one live-or-deleted comment with its attachment refs.
-func (s *Service) GetComment(ctx context.Context, project, caseID, commentID string) (*CommentItem, *ingest.APIError) {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) GetComment(ctx context.Context, org, project, caseID, commentID string) (*CommentItem, *ingest.APIError) {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, aerr
 	}
-	it, aerr := s.getCommentRow(ctx, project, caseID, commentID)
+	it, aerr := s.getCommentRow(ctx, org, project, caseID, commentID)
 	if aerr != nil {
 		return nil, aerr
 	}
-	atts, aerr := s.commentAttachments(ctx, []string{commentID}, !it.Deleted)
+	atts, aerr := s.commentAttachments(ctx, org, []string{commentID}, !it.Deleted)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -245,12 +246,12 @@ func (s *Service) GetComment(ctx context.Context, project, caseID, commentID str
 }
 
 // getCommentRow reads the bare row (no attachments).
-func (s *Service) getCommentRow(ctx context.Context, project, caseID, commentID string) (*CommentItem, *ingest.APIError) {
+func (s *Service) getCommentRow(ctx context.Context, org, project, caseID, commentID string) (*CommentItem, *ingest.APIError) {
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT id, case_id, author, author_name, body, created_at, edited_at, edited,
 		       deleted_at, deleted_by
-		FROM case_comments WHERE id = ? AND case_id = ? AND project_id = ?`),
-		commentID, caseID, project)
+		FROM case_comments WHERE id = ? AND case_id = ? AND project_id = ? AND org_id = ?`),
+		commentID, caseID, project, org)
 	var it CommentItem
 	var edited int
 	var deletedAt sql.NullInt64
@@ -273,7 +274,7 @@ func (s *Service) getCommentRow(ctx context.Context, project, caseID, commentID 
 // commentAttachments loads the refs of the given comment ids and resolves
 // each hash's blob presence (the honest missing flag). includeRef=false
 // (deleted comments) answers an empty set.
-func (s *Service) commentAttachments(ctx context.Context, commentIDs []string, includeRef bool) (map[string][]CommentAttachment, *ingest.APIError) {
+func (s *Service) commentAttachments(ctx context.Context, org string, commentIDs []string, includeRef bool) (map[string][]CommentAttachment, *ingest.APIError) {
 	out := map[string][]CommentAttachment{}
 	if !includeRef || len(commentIDs) == 0 {
 		return out, nil
@@ -318,7 +319,7 @@ func (s *Service) commentAttachments(ctx context.Context, commentIDs []string, i
 			hargs[i] = h
 		}
 		hq := `SELECT hash FROM blobs WHERE org_id = ? AND hash IN (` + strings.Join(hph, ", ") + `)`
-		hargs = append([]any{model.DefaultOrgID}, hargs...)
+		hargs = append([]any{org}, hargs...)
 		hrows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(hq), hargs...)
 		if err != nil {
 			return nil, s.internalQ(err)
@@ -340,7 +341,7 @@ func (s *Service) commentAttachments(ctx context.Context, commentIDs []string, i
 		list := make([]CommentAttachment, 0, len(refs))
 		for _, a := range refs {
 			if live[a.Hash] {
-				a.Ref = storage.BlobKey(model.DefaultOrgID, a.Hash)
+				a.Ref = storage.BlobKey(org, a.Hash)
 			} else {
 				a.Missing = true
 			}
@@ -355,8 +356,8 @@ func (s *Service) commentAttachments(ctx context.Context, commentIDs []string, i
 // (oldest first; order=desc flips newest-first), deleted rows render as
 // placeholders. total counts live + deleted (the feed is honest about
 // deletions).
-func (s *Service) ListComments(ctx context.Context, project, caseID string, limit, offset int, desc bool) ([]CommentItem, int64, *ingest.APIError) {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) ListComments(ctx context.Context, org, project, caseID string, limit, offset int, desc bool) ([]CommentItem, int64, *ingest.APIError) {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, 0, aerr
 	}
 	if limit <= 0 {
@@ -364,8 +365,8 @@ func (s *Service) ListComments(ctx context.Context, project, caseID string, limi
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT COUNT(*) FROM case_comments WHERE case_id = ? AND project_id = ?`),
-		caseID, project).Scan(&total); err != nil {
+		`SELECT COUNT(*) FROM case_comments WHERE case_id = ? AND project_id = ? AND org_id = ?`),
+		caseID, project, org).Scan(&total); err != nil {
 		return nil, 0, s.internalQ(err)
 	}
 	dir := "ASC"
@@ -404,7 +405,7 @@ func (s *Service) ListComments(ctx context.Context, project, caseID string, limi
 	if err := rows.Err(); err != nil {
 		return nil, 0, s.internalQ(err)
 	}
-	atts, aerr := s.commentAttachments(ctx, ids, true)
+	atts, aerr := s.commentAttachments(ctx, org, ids, true)
 	if aerr != nil {
 		return nil, 0, aerr
 	}
@@ -425,7 +426,7 @@ func (s *Service) ListComments(ctx context.Context, project, caseID string, limi
 // EditComment patches the body (author only). The row's edited flag and
 // edited_at record the change; the event and the audit row carry the
 // before/after.
-func (s *Service) EditComment(ctx context.Context, project, caseID, commentID, actor, body string) (*CommentItem, *ingest.APIError) {
+func (s *Service) EditComment(ctx context.Context, org, project, caseID, commentID, actor, body string) (*CommentItem, *ingest.APIError) {
 	body = strings.TrimSpace(body)
 	if body == "" {
 		return nil, badReq("bad-comment-body", "a comment needs a body")
@@ -433,10 +434,10 @@ func (s *Service) EditComment(ctx context.Context, project, caseID, commentID, a
 	if len(body) > model.MaxCommentBodyBytes {
 		return nil, badReq("bad-comment-body", "body longer than %d chars", model.MaxCommentBodyBytes)
 	}
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, aerr
 	}
-	cur, aerr := s.getCommentRow(ctx, project, caseID, commentID)
+	cur, aerr := s.getCommentRow(ctx, org, project, caseID, commentID)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -458,8 +459,8 @@ func (s *Service) EditComment(ctx context.Context, project, caseID, commentID, a
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 		UPDATE case_comments SET body = ?, edited = 1, edited_at = ?
-		WHERE id = ? AND case_id = ? AND project_id = ? AND deleted_at IS NULL`),
-		body, now, commentID, caseID, project); err != nil {
+		WHERE id = ? AND case_id = ? AND project_id = ? AND org_id = ? AND deleted_at IS NULL`),
+		body, now, commentID, caseID, project, org); err != nil {
 		return nil, s.internalQ(err)
 	}
 	seq := ids.NewEventSequencer()
@@ -470,17 +471,17 @@ func (s *Service) EditComment(ctx context.Context, project, caseID, commentID, a
 	if err := tx.Commit(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	return s.GetComment(ctx, project, caseID, commentID)
+	return s.GetComment(ctx, org, project, caseID, commentID)
 }
 
 // DeleteComment soft-deletes (author or moderator). The refs drop and the
 // ledger decrements in the same transaction — a deleted comment pins no
 // storage; the row stays as the honest placeholder.
-func (s *Service) DeleteComment(ctx context.Context, project, caseID, commentID, actor string, moderator bool) *ingest.APIError {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) DeleteComment(ctx context.Context, org, project, caseID, commentID, actor string, moderator bool) *ingest.APIError {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return aerr
 	}
-	cur, aerr := s.getCommentRow(ctx, project, caseID, commentID)
+	cur, aerr := s.getCommentRow(ctx, org, project, caseID, commentID)
 	if aerr != nil {
 		return aerr
 	}
@@ -501,8 +502,8 @@ func (s *Service) DeleteComment(ctx context.Context, project, caseID, commentID,
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 		UPDATE case_comments SET deleted_at = ?, deleted_by = ?
-		WHERE id = ? AND case_id = ? AND project_id = ? AND deleted_at IS NULL`),
-		now, actor, commentID, caseID, project); err != nil {
+		WHERE id = ? AND case_id = ? AND project_id = ? AND org_id = ? AND deleted_at IS NULL`),
+		now, actor, commentID, caseID, project, org); err != nil {
 		return s.internalQ(err)
 	}
 	// Drop the refs + decrement the ledger per live ref.
@@ -533,7 +534,7 @@ func (s *Service) DeleteComment(ctx context.Context, project, caseID, commentID,
 		for _, h := range hashes {
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(
 				`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE org_id = ? AND hash = ?`),
-				model.DefaultOrgID, h); err != nil {
+				org, h); err != nil {
 				return s.internalQ(err)
 			}
 		}
@@ -551,8 +552,8 @@ func (s *Service) DeleteComment(ctx context.Context, project, caseID, commentID,
 
 // CommentAttachmentRef resolves one ref by (comment, hash) for the byte
 // stream — the serve path; missing blobs are the caller's honest 404.
-func (s *Service) CommentAttachmentRef(ctx context.Context, project, caseID, commentID, hash string) (*CommentAttachment, *ingest.APIError) {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) CommentAttachmentRef(ctx context.Context, org, project, caseID, commentID, hash string) (*CommentAttachment, *ingest.APIError) {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, aerr
 	}
 	var a CommentAttachment
@@ -561,8 +562,8 @@ func (s *Service) CommentAttachmentRef(ctx context.Context, project, caseID, com
 		SELECT a.name, a.mime, a.size, a.hash, c.deleted_at
 		FROM case_comment_attachments a
 		JOIN case_comments c ON c.id = a.comment_id
-		WHERE a.comment_id = ? AND a.hash = ? AND c.case_id = ? AND c.project_id = ?`),
-		commentID, hash, caseID, project).Scan(&a.Name, &a.Mime, &a.Size, &a.Hash, &deletedAt)
+		WHERE a.comment_id = ? AND a.hash = ? AND c.case_id = ? AND c.project_id = ? AND c.org_id = ?`),
+		commentID, hash, caseID, project, org).Scan(&a.Name, &a.Mime, &a.Size, &a.Hash, &deletedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("comment-attachment", hash)
 	}
@@ -588,8 +589,8 @@ func memberRoleRank(role string) int {
 }
 
 // ListMembers reads the case's membership (deterministic order).
-func (s *Service) ListMembers(ctx context.Context, project, caseID string) ([]CaseMemberItem, *ingest.APIError) {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) ListMembers(ctx context.Context, org, project, caseID string) ([]CaseMemberItem, *ingest.APIError) {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
@@ -632,12 +633,12 @@ func (s *Service) ListMembers(ctx context.Context, project, caseID string) ([]Ca
 // caller demotes or replaces the existing owner first — no silent
 // transfer). Returns the member item, whether the row was created, and
 // the previous role ("" when created).
-func (s *Service) PutMember(ctx context.Context, project, caseID, userID, role, actor string) (*CaseMemberItem, bool, string, *ingest.APIError) {
+func (s *Service) PutMember(ctx context.Context, org, project, caseID, userID, role, actor string) (*CaseMemberItem, bool, string, *ingest.APIError) {
 	if !model.ValidCaseMemberRole(role) {
 		return nil, false, "", badReq("bad-member-role",
 			"role must be owner|reviewer|watcher, got %q", role)
 	}
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, false, "", aerr
 	}
 	// User existence + the write-time display-name capture (auth=none
@@ -685,12 +686,12 @@ func (s *Service) PutMember(ctx context.Context, project, caseID, userID, role, 
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO case_members (case_id, user_id, role, display_name, added_at, added_by, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, 0, '')
+		INSERT INTO case_members (org_id, case_id, user_id, role, display_name, added_at, added_by, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')
 		ON CONFLICT (case_id, user_id) DO UPDATE SET
 			role = excluded.role, display_name = excluded.display_name,
 			updated_at = excluded.added_at, updated_by = excluded.added_by`),
-		caseID, userID, role, displayName, now, actor); err != nil {
+		org, caseID, userID, role, displayName, now, actor); err != nil {
 		return nil, false, "", s.internalQ(err)
 	}
 	typ := model.EventCaseMemberAdded
@@ -724,8 +725,8 @@ func (s *Service) PutMember(ctx context.Context, project, caseID, userID, role, 
 }
 
 // RemoveMember drops one membership row (404 when absent).
-func (s *Service) RemoveMember(ctx context.Context, project, caseID, userID, actor string) *ingest.APIError {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) RemoveMember(ctx context.Context, org, project, caseID, userID, actor string) *ingest.APIError {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return aerr
 	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
@@ -803,8 +804,8 @@ func changelogTargets(caseID string) []any { return []any{"case:" + caseID, "tes
 // link-mutation rows mentioning it, newest-first, paginated. Audit rows
 // are append-only and actor-attributed — this read never edits, never
 // summarizes.
-func (s *Service) CaseChangelog(ctx context.Context, project, caseID string, limit, offset int) ([]ChangelogEntry, int64, *ingest.APIError) {
-	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
+func (s *Service) CaseChangelog(ctx context.Context, org, project, caseID string, limit, offset int) ([]ChangelogEntry, int64, *ingest.APIError) {
+	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, 0, aerr
 	}
 	if limit <= 0 {

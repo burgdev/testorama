@@ -6,6 +6,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"fmt"
 	"runtime"
@@ -75,7 +77,7 @@ func cmpRes(t *testing.T, s *Service, rid, run, caseID string, seq int64, status
 
 func cmpGet(t *testing.T, s *Service, project, current string, o CompareOpts) (*CompareResult, *ingest.APIError) {
 	t.Helper()
-	return s.CompareRuns(context.Background(), project, current, o)
+	return s.CompareRuns(context.Background(), model.DefaultOrgID, project, current, o)
 }
 
 func cmpByCase(res *CompareResult) map[string]ComparePair {

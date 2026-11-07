@@ -228,7 +228,7 @@ func validateKV(values map[string]json.RawMessage) *ingest.APIError {
 
 // projectExistsRow is the shared existence check (404s unknown projects —
 // the settings surfaces are per-project, not existence oracles).
-func (s *Service) projectExistsRow(ctx context.Context, project string) *ingest.APIError {
+func (s *Service) projectExistsRow(ctx context.Context, org, project string) *ingest.APIError {
 	var one int
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT 1 FROM projects WHERE id = ?`), project).Scan(&one)
@@ -242,8 +242,8 @@ func (s *Service) projectExistsRow(ctx context.Context, project string) *ingest.
 }
 
 // ListProjectSettings reads the project-plane KV (absent project 404s).
-func (s *Service) ListProjectSettings(ctx context.Context, project string) ([]SettingEntry, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) ListProjectSettings(ctx context.Context, org, project string) ([]SettingEntry, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
@@ -271,19 +271,19 @@ func (s *Service) ListProjectSettings(ctx context.Context, project string) ([]Se
 // SetProjectSettings merges validated keys into the project KV (one
 // transaction; keys absent from the body stay untouched — deletion is the
 // DELETE route).
-func (s *Service) SetProjectSettings(ctx context.Context, project, actor string,
+func (s *Service) SetProjectSettings(ctx context.Context, org, project, actor string,
 	values map[string]json.RawMessage) *ingest.APIError {
 	if aerr := validateKV(values); aerr != nil {
 		return aerr
 	}
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return aerr
 	}
 	return s.writeSettingsKV(ctx, "project_settings", "project_id", project, actor, values)
 }
 
 // DeleteProjectSetting removes one project KV row (404 when absent).
-func (s *Service) DeleteProjectSetting(ctx context.Context, project, key string) *ingest.APIError {
+func (s *Service) DeleteProjectSetting(ctx context.Context, org, project, key string) *ingest.APIError {
 	if aerr := validateSettingKey(key); aerr != nil {
 		return aerr
 	}
@@ -472,7 +472,7 @@ type EffectiveEntry struct {
 // space fills the gap) > global (settings rows named "ui.<key>") >
 // built-in default. table_columns/default_project have no built-in
 // default — an unset key answers value null, source "default".
-func (s *Service) EffectiveSettings(ctx context.Context, principal, project string) ([]EffectiveEntry, *ingest.APIError) {
+func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project string) ([]EffectiveEntry, *ingest.APIError) {
 	user := map[string]json.RawMessage{}
 	for _, e := range mustEntries(s.ListUserPrefs(ctx, principal)) {
 		user[e.Key] = e.Value
@@ -480,7 +480,7 @@ func (s *Service) EffectiveSettings(ctx context.Context, principal, project stri
 	// ListProjectSettings 404s an unknown project (and surfaces DB errors) —
 	// propagate it so a nonexistent project 404s like every sibling surface
 	// instead of answering 200 + defaults.
-	projEntries, aerr := s.ListProjectSettings(ctx, project)
+	projEntries, aerr := s.ListProjectSettings(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -573,8 +573,8 @@ func mustEntries(entries []SettingEntry, _ *ingest.APIError) []SettingEntry {
 // (materialized rows with status 'default' win over the built-in values)
 // plus stored draft/confirmed entries, ordered by (position, kind). Drafts
 // sort at position 1000+ by default so they land below the fold.
-func (s *Service) ListLabelKinds(ctx context.Context, project string) ([]model.LabelKind, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) ListLabelKinds(ctx context.Context, org, project string) ([]model.LabelKind, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
@@ -622,7 +622,7 @@ func (s *Service) ListLabelKinds(ctx context.Context, project string) ([]model.L
 // defaults to status confirmed (operator-created); drafts keep draft until
 // the body says otherwise; 'default' is never accepted by hand — it is
 // what a materialized default kind carries.
-func (s *Service) UpsertLabelKind(ctx context.Context, project, actor string, k model.LabelKind) (*model.LabelKind, *ingest.APIError) {
+func (s *Service) UpsertLabelKind(ctx context.Context, org, project, actor string, k model.LabelKind) (*model.LabelKind, *ingest.APIError) {
 	kind := strings.TrimSpace(k.Kind)
 	if !model.ValidLabelKind(kind) {
 		return nil, badReq("bad-label-kind",
@@ -645,7 +645,7 @@ func (s *Service) UpsertLabelKind(ctx context.Context, project, actor string, k 
 	default:
 		return nil, badReq("bad-label-kind", "status must be draft|confirmed")
 	}
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	// An existing row keeps its status unless the body explicitly changes
@@ -675,9 +675,9 @@ func (s *Service) UpsertLabelKind(ctx context.Context, project, actor string, k 
 		UseTree: k.UseTree, UseMetadata: k.UseMetadata, UseFacet: k.UseFacet, Hidden: k.Hidden, Status: status}
 	now := time.Now().UnixMilli()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO label_kinds (project_id, kind, display_name, position, use_tree, use_metadata,
+		INSERT INTO label_kinds (org_id, project_id, kind, display_name, position, use_tree, use_metadata,
 			use_facet, hidden, status, first_seen_at, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
 			position = excluded.position, use_tree = excluded.use_tree,
 			use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
@@ -685,7 +685,7 @@ func (s *Service) UpsertLabelKind(ctx context.Context, project, actor string, k 
 			first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
 			                     ELSE label_kinds.first_seen_at END,
 			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		project, kind, stored.DisplayName, stored.Position, b2iSettings(stored.UseTree),
+		org, project, kind, stored.DisplayName, stored.Position, b2iSettings(stored.UseTree),
 		b2iSettings(stored.UseMetadata), b2iSettings(stored.UseFacet), b2iSettings(stored.Hidden),
 		stored.Status, k.FirstSeenAt, now, actor); err != nil {
 		return nil, s.internalQ(err)
@@ -696,7 +696,7 @@ func (s *Service) UpsertLabelKind(ctx context.Context, project, actor string, k 
 // DeleteLabelKind removes one registry entry. Default kinds fall back to
 // their built-in values (the code-level registry reappears); drafts and
 // custom kinds disappear entirely.
-func (s *Service) DeleteLabelKind(ctx context.Context, project, kind string) *ingest.APIError {
+func (s *Service) DeleteLabelKind(ctx context.Context, org, project, kind string) *ingest.APIError {
 	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM label_kinds WHERE project_id = ? AND kind = ?`), project, kind)
 	if err != nil {
@@ -867,8 +867,8 @@ type GroupingTab struct {
 // ListCustomGroupings reads the project's custom hierarchy definitions
 // (absent → nil; a malformed stored row renders nothing — shapes are
 // validated at write, and self-healing beats a 500 on every report).
-func (s *Service) ListCustomGroupings(ctx context.Context, project string) ([]CustomGrouping, *ingest.APIError) {
-	entries, aerr := s.ListProjectSettings(ctx, project)
+func (s *Service) ListCustomGroupings(ctx context.Context, org, project string) ([]CustomGrouping, *ingest.APIError) {
+	entries, aerr := s.ListProjectSettings(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -894,13 +894,13 @@ var defaultGroupings = []GroupingTab{{Key: "suite", Label: "Suites"}}
 // arrays client-side. VIRTUAL scopes compose the same way: they carry
 // no settings rows (the settings surface refuses virtual ids), so they
 // land on the default — the same resolution, one plane shorter.
-func (s *Service) EffectiveGroupings(ctx context.Context, project string) ([]GroupingTab, *ingest.APIError) {
-	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+func (s *Service) EffectiveGroupings(ctx context.Context, org, project string) ([]GroupingTab, *ingest.APIError) {
+	if sc, aerr := s.resolveScope(ctx, org, project); aerr != nil {
 		return nil, aerr
 	} else if sc.virtual != nil {
 		return defaultGroupings, nil
 	}
-	entries, aerr := s.ListProjectSettings(ctx, project)
+	entries, aerr := s.ListProjectSettings(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -960,11 +960,11 @@ type GroupByOption struct {
 }
 
 // GroupByOptions lists the tree group_by options for a project.
-func (s *Service) GroupByOptions(ctx context.Context, project string) ([]GroupByOption, *ingest.APIError) {
+func (s *Service) GroupByOptions(ctx context.Context, org, project string) ([]GroupByOption, *ingest.APIError) {
 	// Custom label kinds are per-project settings rows: on a VIRTUAL
 	// scope the builtin options serve and the members' kinds stay in
 	// their real projects (the settings surface refuses virtual ids).
-	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+	if sc, aerr := s.resolveScope(ctx, org, project); aerr != nil {
 		return nil, aerr
 	} else if sc.virtual != nil {
 		// Group-by-member (add-virtual-projects): the registry's `group`
@@ -986,7 +986,7 @@ func (s *Service) GroupByOptions(ctx context.Context, project string) ([]GroupBy
 		{Key: "package", Label: "Packages", Source: "builtin"},
 		{Key: "file", Label: "Files", Source: "builtin"},
 	}
-	kinds, aerr := s.ListLabelKinds(ctx, project)
+	kinds, aerr := s.ListLabelKinds(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1011,7 +1011,7 @@ func (s *Service) GroupByOptions(ctx context.Context, project string) ([]GroupBy
 	// report-v3 custom hierarchies ride after the registry kinds: the
 	// definitions live in the project KV (name/icon/levels); the tree
 	// resolves the same "custom:<id>" token
-	customs, aerr := s.ListCustomGroupings(ctx, project)
+	customs, aerr := s.ListCustomGroupings(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1047,8 +1047,8 @@ func validateFilterGroupName(name string) *ingest.APIError {
 }
 
 // ListFilterGroups lists a project's groups (position, name).
-func (s *Service) ListFilterGroups(ctx context.Context, project string) ([]FilterGroup, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) ListFilterGroups(ctx context.Context, org, project string) ([]FilterGroup, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
@@ -1073,19 +1073,19 @@ func (s *Service) ListFilterGroups(ctx context.Context, project string) ([]Filte
 }
 
 // CreateFilterGroup persists one group.
-func (s *Service) CreateFilterGroup(ctx context.Context, project, name string, position int) (*FilterGroup, *ingest.APIError) {
+func (s *Service) CreateFilterGroup(ctx context.Context, org, project, name string, position int) (*FilterGroup, *ingest.APIError) {
 	if aerr := validateFilterGroupName(name); aerr != nil {
 		return nil, aerr
 	}
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	now := time.Now().UnixMilli()
 	g := &FilterGroup{ID: ids.New(), ProjectID: project, Name: strings.TrimSpace(name),
 		Position: position, CreatedAt: now, UpdatedAt: now}
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO filter_groups (id, project_id, name, position, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`), g.ID, g.ProjectID, g.Name, g.Position, g.CreatedAt, g.UpdatedAt)
+		`INSERT INTO filter_groups (id, org_id, project_id, name, position, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`), g.ID, org, g.ProjectID, g.Name, g.Position, g.CreatedAt, g.UpdatedAt)
 	if err != nil {
 		if isUniqueViolationReq(err) {
 			return nil, badReq("filter-group-exists", "group %q already exists", g.Name)
@@ -1096,7 +1096,7 @@ func (s *Service) CreateFilterGroup(ctx context.Context, project, name string, p
 }
 
 // UpdateFilterGroup merges changes into one group.
-func (s *Service) UpdateFilterGroup(ctx context.Context, project, id string,
+func (s *Service) UpdateFilterGroup(ctx context.Context, org, project, id string,
 	name *string, position *int) (*FilterGroup, *ingest.APIError) {
 	var g FilterGroup
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -1152,7 +1152,7 @@ func (s *Service) UpdateFilterGroup(ctx context.Context, project, id string,
 
 // DeleteFilterGroup removes one group and clears the assignment from the
 // saved filters carrying its name (they keep existing, ungrouped).
-func (s *Service) DeleteFilterGroup(ctx context.Context, project, id string) *ingest.APIError {
+func (s *Service) DeleteFilterGroup(ctx context.Context, org, project, id string) *ingest.APIError {
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return s.internalQ(err)
@@ -1328,19 +1328,19 @@ func jsonEqualValue(a, b any) bool {
 
 // ExportProject builds the project-plane document: every section this
 // build stores, current values, drafts included.
-func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsExportDoc, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) ExportProject(ctx context.Context, org, project string) (*SettingsExportDoc, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	doc := &SettingsExportDoc{SchemaVersion: SettingsSchemaVersion, Plane: "project", Project: project}
 	doc.Settings = map[string]json.RawMessage{}
-	for _, e := range mustEntries(s.ListProjectSettings(ctx, project)) {
+	for _, e := range mustEntries(s.ListProjectSettings(ctx, org, project)) {
 		doc.Settings[e.Key] = e.Value
 	}
 	if len(doc.Settings) == 0 {
 		doc.Settings = nil
 	}
-	kinds, aerr := s.ListLabelKinds(ctx, project)
+	kinds, aerr := s.ListLabelKinds(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1355,7 +1355,7 @@ func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsE
 	if len(doc.LabelKinds) == 0 {
 		doc.LabelKinds = nil
 	}
-	groups, aerr := s.ListFilterGroups(ctx, project)
+	groups, aerr := s.ListFilterGroups(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1430,12 +1430,12 @@ func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsE
 		}
 		_ = rows.Close()
 	}
-	if mode, dims, ok, err := s.readMetricsConfig(ctx, project); err != nil {
+	if mode, dims, ok, err := s.readMetricsConfig(ctx, org, project); err != nil {
 		return nil, s.internalQ(err)
 	} else if ok {
 		doc.MetricsSettings = &metrics.Config{Mode: metrics.Mode(mode), Dims: dims}
 	}
-	if gates, ok, err := s.readGatePolicyRow(ctx, project); err != nil {
+	if gates, ok, err := s.readGatePolicyRow(ctx, org, project); err != nil {
 		return nil, s.internalQ(err)
 	} else if ok {
 		doc.Gates = gates
@@ -1446,7 +1446,7 @@ func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsE
 // readGatePolicyRow reads a project's gate_policies row (present flag;
 // absent = not in the doc — a project without a policy exports no
 // gates section, exactly like an unset metrics config).
-func (s *Service) readGatePolicyRow(ctx context.Context, project string) (*ingest.GatePolicyView, bool, error) {
+func (s *Service) readGatePolicyRow(ctx context.Context, org, project string) (*ingest.GatePolicyView, bool, error) {
 	var raw, updatedBy string
 	var updatedAt int64
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -1468,7 +1468,7 @@ func (s *Service) readGatePolicyRow(ctx context.Context, project string) (*inges
 
 // readMetricsConfig reads a project's metrics_config row (present flag;
 // absent = not in the doc).
-func (s *Service) readMetricsConfig(ctx context.Context, project string) (mode string, dims []metrics.DimRule, ok bool, err error) {
+func (s *Service) readMetricsConfig(ctx context.Context, org, project string) (mode string, dims []metrics.DimRule, ok bool, err error) {
 	var dimsJSON string
 	err = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT mode, dims_json FROM metrics_config WHERE project_id = ?`), project).Scan(&mode, &dimsJSON)
@@ -1493,9 +1493,9 @@ var varNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // project-plane document. Import is UPSERT-BY-KEY per section: rows and
 // keys absent from the doc are left untouched (no destructive deletes —
 // alpha honesty); the preview states every add/update and the kept counts.
-func (s *Service) ImportProject(ctx context.Context, project, actor string,
+func (s *Service) ImportProject(ctx context.Context, org, project, actor string,
 	doc *SettingsExportDoc, apply bool) (*ImportDiff, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	diff := &ImportDiff{Plane: "project", Apply: apply, Changes: []ImportChange{}, Counts: map[string]int{}}
@@ -1600,7 +1600,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 
 	// --- diff against current state ---
 	current := map[string]json.RawMessage{}
-	for _, e := range mustEntries(s.ListProjectSettings(ctx, project)) {
+	for _, e := range mustEntries(s.ListProjectSettings(ctx, org, project)) {
 		current[e.Key] = e.Value
 	}
 	for k, v := range doc.Settings {
@@ -1616,7 +1616,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 		}
 	}
 	currentKinds := map[string]model.LabelKind{}
-	if kinds, aerr := s.ListLabelKinds(ctx, project); aerr == nil {
+	if kinds, aerr := s.ListLabelKinds(ctx, org, project); aerr == nil {
 		for _, k := range kinds {
 			if k.Status != model.LabelKindDefault {
 				currentKinds[k.Kind] = k
@@ -1638,7 +1638,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 		}
 	}
 	currentGroups := map[string]FilterGroup{}
-	for _, g := range mustGroups(s.ListFilterGroups(ctx, project)) {
+	for _, g := range mustGroups(s.ListFilterGroups(ctx, org, project)) {
 		currentGroups[g.Name] = g
 	}
 	for _, g := range doc.FilterGroups {
@@ -1681,7 +1681,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			diff.count("vars", "keep")
 		}
 	}
-	if cfg, aerr := s.GetRequirementConfig(ctx, project); aerr != nil {
+	if cfg, aerr := s.GetRequirementConfig(ctx, org, project); aerr != nil {
 		return nil, aerr
 	} else if doc.RequirementsConfig != nil && doc.RequirementSources == nil && !reqConfigEqual(cfg, *doc.RequirementsConfig) {
 		diff.Changes = append(diff.Changes, ImportChange{Section: "requirements_config", Op: "update",
@@ -1695,7 +1695,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	// warn and skip — an export from another deployment is not an error).
 	if len(doc.RequirementSources) > 0 {
 		current := map[string]RequirementSourceExport{}
-		for _, src := range mustReqSourcesForImport(s, ctx, project) {
+		for _, src := range mustReqSourcesForImport(s, ctx, org, project) {
 			current[src.Name] = src
 		}
 		for _, src := range doc.RequirementSources {
@@ -1715,7 +1715,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	}
 	if len(doc.RequirementHidden) > 0 {
 		hiddenNow := map[string]bool{}
-		for _, name := range mustHiddenGlobalNames(s, ctx, project) {
+		for _, name := range mustHiddenGlobalNames(s, ctx, org, project) {
 			hiddenNow[name] = true
 		}
 		for _, name := range doc.RequirementHidden {
@@ -1728,7 +1728,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			diff.count("requirement_hidden", "add")
 		}
 	}
-	if mode, dims, ok, err := s.readMetricsConfig(ctx, project); err != nil {
+	if mode, dims, ok, err := s.readMetricsConfig(ctx, org, project); err != nil {
 		return nil, s.internalQ(err)
 	} else if doc.MetricsSettings != nil {
 		cur := metrics.Config{Mode: metrics.Mode(mode), Dims: dims}
@@ -1743,7 +1743,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			diff.count("metrics_settings", "keep")
 		}
 	}
-	if curGates, ok, err := s.readGatePolicyRow(ctx, project); err != nil {
+	if curGates, ok, err := s.readGatePolicyRow(ctx, org, project); err != nil {
 		return nil, s.internalQ(err)
 	} else if doc.Gates != nil {
 		switch {
@@ -1773,18 +1773,19 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	for k, v := range doc.Settings {
 		raw, _ := json.Marshal(v)
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
-			`INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)
+			`INSERT INTO project_settings (org_id, project_id, key, value, updated_at, updated_by)
+				 VALUES ((SELECT org_id FROM projects WHERE id = ?), ?, ?, ?, ?, ?)
 			 ON CONFLICT(project_id, key) DO UPDATE SET value = excluded.value,
 			 updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-			project, k, string(raw), now, actor); err != nil {
+			project, project, k, string(raw), now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
 	for _, k := range doc.LabelKinds {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO label_kinds (project_id, kind, display_name, position, use_tree, use_metadata,
+			INSERT INTO label_kinds (org_id, project_id, kind, display_name, position, use_tree, use_metadata,
 				use_facet, hidden, status, first_seen_at, updated_at, updated_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
 				position = excluded.position, use_tree = excluded.use_tree,
 				use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
@@ -1792,7 +1793,7 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 				first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
 				                     ELSE label_kinds.first_seen_at END,
 				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-			project, k.Kind, k.DisplayName, k.Position, b2iSettings(k.UseTree), b2iSettings(k.UseMetadata),
+			org, project, k.Kind, k.DisplayName, k.Position, b2iSettings(k.UseTree), b2iSettings(k.UseMetadata),
 			b2iSettings(k.UseFacet), b2iSettings(k.Hidden), k.Status, k.FirstSeenAt, now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -1805,8 +1806,8 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 		if errors.Is(err, sql.ErrNoRows) {
 			id = ids.New()
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(
-				`INSERT INTO filter_groups (id, project_id, name, position, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?)`), id, project, name, g.Position, now, now); err != nil {
+				`INSERT INTO filter_groups (id, org_id, project_id, name, position, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?)`), id, org, project, name, g.Position, now, now); err != nil {
 				return nil, s.internalQ(err)
 			}
 			continue
@@ -1822,12 +1823,12 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	}
 	for _, v := range doc.Vars {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
-			`INSERT INTO project_vars (project_id, name, value, description, updated_at, updated_by)
-			 VALUES (?, ?, ?, ?, ?, ?)
+			`INSERT INTO project_vars (org_id, project_id, name, value, description, updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(project_id, name) DO UPDATE SET value = excluded.value,
 			 description = excluded.description, updated_at = excluded.updated_at,
 			 updated_by = excluded.updated_by`),
-			project, v.Name, v.Value, v.Description, now, actor); err != nil {
+			org, project, v.Name, v.Value, v.Description, now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -1841,21 +1842,21 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			return nil, aerr
 		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
-			VALUES (?, ?, 'requirement', ?, ?, ?, ?, 1, 0, ?, ?, ?)
+			INSERT INTO requirement_sources (id, org_id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+			VALUES (?, ?, ?, 'requirement', ?, ?, ?, ?, 1, 0, ?, ?, ?)
 			ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
 				link_type = excluded.link_type, key_pattern = excluded.key_pattern,
 				url_template = excluded.url_template, updated_at = excluded.updated_at,
 				updated_by = excluded.updated_by`),
-			ids.New(), project, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate, now, now, actor); err != nil {
+			ids.New(), org, project, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate, now, now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
-			SELECT ?, s.id, ?, ? FROM requirement_sources s
+			INSERT INTO requirement_source_hides (org_id, project_id, source_id, hidden_at, hidden_by)
+			SELECT ?, ?, s.id, ?, ? FROM requirement_sources s
 			WHERE s.project_id = '' AND s.name = 'requirement'
 			ON CONFLICT (project_id, source_id) DO NOTHING`),
-			project, now, actor); err != nil {
+			org, project, now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -1869,14 +1870,14 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			enabled = 1
 		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO requirement_sources (id, org_id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
 				link_type = excluded.link_type, key_pattern = excluded.key_pattern,
 				url_template = excluded.url_template, enabled = excluded.enabled,
 				position = excluded.position, updated_at = excluded.updated_at,
 				updated_by = excluded.updated_by`),
-			ids.New(), project, name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern,
+			ids.New(), org, project, name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern,
 			cfg.URLTemplate, enabled, src.Position, now, now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -1884,11 +1885,11 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	for _, rawName := range doc.RequirementHidden {
 		name := strings.TrimSpace(rawName)
 		res, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
-			SELECT ?, s.id, ?, ? FROM requirement_sources s
+			INSERT INTO requirement_source_hides (org_id, project_id, source_id, hidden_at, hidden_by)
+			SELECT ?, ?, s.id, ?, ? FROM requirement_sources s
 			WHERE s.project_id = '' AND s.name = ?
 			ON CONFLICT (project_id, source_id) DO NOTHING`),
-			project, now, actor, name)
+			org, project, now, actor, name)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -1904,11 +1905,11 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			dimsJSON = string(raw)
 		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
-			`INSERT INTO metrics_config (project_id, mode, dims_json, updated_at)
-			 VALUES (?, ?, ?, ?)
+			`INSERT INTO metrics_config (org_id, project_id, mode, dims_json, updated_at)
+			 VALUES (?, ?, ?, ?, ?)
 			 ON CONFLICT (project_id) DO UPDATE SET mode = excluded.mode,
 				dims_json = excluded.dims_json, updated_at = excluded.updated_at`),
-			project, string(doc.MetricsSettings.Mode), dimsJSON, now); err != nil {
+			org, project, string(doc.MetricsSettings.Mode), dimsJSON, now); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -1916,11 +1917,11 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 		policy := ingest.GatePolicy{Rules: doc.Gates.Rules, Downgrade: doc.Gates.Downgrade}
 		raw, _ := json.Marshal(policy)
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO gate_policies (project_id, policy_json, updated_at, updated_by)
-			VALUES (?, ?, ?, ?)
+			INSERT INTO gate_policies (org_id, project_id, policy_json, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT(project_id) DO UPDATE SET policy_json = excluded.policy_json,
 				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-			project, string(raw), now, actor); err != nil {
+			org, project, string(raw), now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -1993,7 +1994,7 @@ func reqConfigEqual(a, b model.RequirementExtractionConfig) bool {
 // mustReqSourcesForImport reads the project's own sources for the import
 // diff (best-effort read: an empty list on error, matching the
 // mustEntries/mustGroups posture — the apply pass still validates).
-func mustReqSourcesForImport(s *Service, ctx context.Context, project string) []RequirementSourceExport {
+func mustReqSourcesForImport(s *Service, ctx context.Context, org, project string) []RequirementSourceExport {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT name, label_name, link_type, key_pattern, url_template, enabled, position
 		FROM requirement_sources WHERE project_id = ?
@@ -2018,7 +2019,7 @@ func mustReqSourcesForImport(s *Service, ctx context.Context, project string) []
 
 // mustHiddenGlobalNames reads the global source names this project hides
 // (best-effort read for the import diff).
-func mustHiddenGlobalNames(s *Service, ctx context.Context, project string) []string {
+func mustHiddenGlobalNames(s *Service, ctx context.Context, org, project string) []string {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT g.name FROM requirement_source_hides h
 		JOIN requirement_sources g ON g.id = h.source_id AND g.project_id = ''

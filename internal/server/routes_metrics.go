@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+
+	"github.com/burgdev/testorama/internal/auth"
 	"strings"
 	"time"
 
@@ -27,7 +29,7 @@ func (s *Server) routesMetrics(m *http.ServeMux) {
 	// points, and run-level deltas never resolve an invisible previous
 	// run. Resolution failures fail closed (visibility-unavailable 500).
 	q.StandingFilter = func(ctx context.Context, project string) (string, []any, error) {
-		frag, args, aerr := s.q.RunBoundary(ctx, project)
+		frag, args, aerr := s.q.RunBoundary(ctx, auth.OrgFromContext(ctx), project)
 		if aerr != nil {
 			return "", nil, aerr
 		}

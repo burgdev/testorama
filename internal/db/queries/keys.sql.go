@@ -11,13 +11,14 @@ import (
 
 const createAPIKey = `-- name: CreateAPIKey :exec
 
-INSERT INTO api_keys (id, name, key_hash, prefix, projects, scopes,
+INSERT INTO api_keys (id, org_id, name, key_hash, prefix, projects, scopes,
                       pinned_api_version, expires_at, created_by, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAPIKeyParams struct {
 	ID               string
+	OrgID            string
 	Name             string
 	KeyHash          string
 	Prefix           string
@@ -35,6 +36,7 @@ type CreateAPIKeyParams struct {
 func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) error {
 	_, err := q.db.ExecContext(ctx, createAPIKey,
 		arg.ID,
+		arg.OrgID,
 		arg.Name,
 		arg.KeyHash,
 		arg.Prefix,
@@ -49,7 +51,7 @@ func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) erro
 }
 
 const getAPIKey = `-- name: GetAPIKey :one
-SELECT id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys WHERE id = ?
+SELECT id, org_id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys WHERE id = ?
 `
 
 func (q *Queries) GetAPIKey(ctx context.Context, id string) (ApiKey, error) {
@@ -57,6 +59,7 @@ func (q *Queries) GetAPIKey(ctx context.Context, id string) (ApiKey, error) {
 	var i ApiKey
 	err := row.Scan(
 		&i.ID,
+		&i.OrgID,
 		&i.Name,
 		&i.KeyHash,
 		&i.Prefix,
@@ -75,7 +78,7 @@ func (q *Queries) GetAPIKey(ctx context.Context, id string) (ApiKey, error) {
 }
 
 const listAPIKeys = `-- name: ListAPIKeys :many
-SELECT id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys ORDER BY created_at DESC, id
+SELECT id, org_id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys ORDER BY created_at DESC, id
 `
 
 func (q *Queries) ListAPIKeys(ctx context.Context) ([]ApiKey, error) {
@@ -89,6 +92,7 @@ func (q *Queries) ListAPIKeys(ctx context.Context) ([]ApiKey, error) {
 		var i ApiKey
 		if err := rows.Scan(
 			&i.ID,
+			&i.OrgID,
 			&i.Name,
 			&i.KeyHash,
 			&i.Prefix,
@@ -117,7 +121,7 @@ func (q *Queries) ListAPIKeys(ctx context.Context) ([]ApiKey, error) {
 }
 
 const lookupAPIKeyByHash = `-- name: LookupAPIKeyByHash :one
-SELECT id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys WHERE key_hash = ?
+SELECT id, org_id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys WHERE key_hash = ?
 `
 
 func (q *Queries) LookupAPIKeyByHash(ctx context.Context, keyHash string) (ApiKey, error) {
@@ -125,6 +129,7 @@ func (q *Queries) LookupAPIKeyByHash(ctx context.Context, keyHash string) (ApiKe
 	var i ApiKey
 	err := row.Scan(
 		&i.ID,
+		&i.OrgID,
 		&i.Name,
 		&i.KeyHash,
 		&i.Prefix,

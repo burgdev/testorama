@@ -50,6 +50,15 @@ type MiddlewareConfig struct {
 	// lookup) so GET /api/v1/uploads/{id} can be project-isolated in the
 	// middleware - the ONLY scope-check point stays the middleware.
 	ResolveUploadProject func(ctx context.Context, id string) (string, bool)
+	// ResolveProjectOrg maps a project id to its org (add-orgs-tenancy
+	// slice 2, DB lookup): the project-chain half of the org resolution.
+	// The middleware resolves and stamps the request's org BEFORE any
+	// handler query runs (design rule 7) and cross-checks it against the
+	// PRINCIPAL's org — a mismatch answers the same byte-identical
+	// no-leak 404 as a foreign project, so an org-B principal cannot
+	// even learn that an org-A project exists. nil = no org gate (bare
+	// tests, single-org none-mode servers).
+	ResolveProjectOrg func(ctx context.Context, project string) (string, bool, error)
 	// ResolveVirtualProject maps a project id to its virtual project's
 	// raw member list (add-virtual-projects); false = a real project.
 	// The middleware needs the raw list for the access check (≥1 member),
@@ -149,6 +158,35 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			return
 		}
 
+		// ORG RESOLUTION (add-orgs-tenancy slice 2, design rule 7): the
+		// org is resolved BEFORE any query runs — here, not per-handler.
+		// Order: the principal's org (session membership / PAT org), then
+		// the project chain for project-bound routes. An org-bound
+		// principal naming a foreign-org project gets the SAME no-leak
+		// 404 as a foreign project (the cross-project isolation law,
+		// extended one level up); the instance scope ("", the operator
+		// principals) rides the project's org on project routes and stays
+		// instance-wide on global ones. The stamped org is required input
+		// for every org-scoped query the handlers run (WithOrg).
+		org := p.OrgID
+		if route.Kind == KindProject {
+			po, exists, rerr := m.resolveProjectOrg(r, project)
+			if rerr != nil {
+				// Store failure: fail CLOSED — the tenancy gate refuses
+				// rather than guessing (a DB blip must not open it).
+				writeAuthErr(w, http.StatusServiceUnavailable, "org-resolution-unavailable",
+					"the org for this request could not be resolved", "retry; if this persists, an operator must check the database")
+				return
+			}
+			if exists {
+				if org != "" && org != po {
+					writeNoLeakProject(w, project)
+					return
+				}
+				org = po // the project chain wins (never the schema default)
+			}
+		}
+
 		// Per-key rate caps sit between authn and authorization (spec 09
 		// limits; admin/anonymous principals are not key-rate-capped).
 		if p.Kind == KindKey && m.cfg.Limiter != nil {
@@ -177,7 +215,9 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 
 		// Project isolation BEFORE the scope check - a foreign project is a
 		// 404 without existence leak, never a 403 that reveals it exists.
-		if !m.checkProject(w, r, route, project, p, vmembers, isVirtual) {
+		// The org cross-check rides the same gate on every derived project
+		// lane (upload batches, event topics, suggest params).
+		if !m.checkProject(w, r, route, project, p, vmembers, isVirtual, org) {
 			return
 		}
 
@@ -229,7 +269,7 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			}
 		}
 
-		next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
+		next.ServeHTTP(w, r.WithContext(WithPrincipal(WithOrg(r.Context(), org), p)))
 	})
 }
 
@@ -278,7 +318,7 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 				return nil
 			}
 			return &Principal{
-				Kind: KindKey, ID: rec.ID, Name: rec.Name, Scopes: set,
+				Kind: KindKey, ID: rec.ID, Name: rec.Name, OrgID: rec.OrgID, Scopes: set,
 				Projects: rec.Projects, PinnedVersion: rec.PinnedVersion, KeyID: rec.ID,
 			}
 		}
@@ -288,11 +328,42 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 	return nil
 }
 
+// resolveProjectOrg runs the configured project-chain resolver (nil
+// config = org gate off: bare tests, none-mode single-org servers).
+func (m *Middleware) resolveProjectOrg(r *http.Request, project string) (string, bool, error) {
+	if m.cfg.ResolveProjectOrg == nil {
+		return "", false, nil // no org gate configured (bare tests)
+	}
+	return m.cfg.ResolveProjectOrg(r.Context(), project)
+}
+
+// orgGate cross-checks one derived project lane (upload batch, event
+// topic, suggest param) against the principal's org: a foreign-org
+// project answers the same byte-identical no-leak 404. Returns false
+// when it wrote the response.
+func (m *Middleware) orgGate(w http.ResponseWriter, r *http.Request, org, project string) bool {
+	if org == "" || m.cfg.ResolveProjectOrg == nil {
+		return true
+	}
+	po, exists, rerr := m.cfg.ResolveProjectOrg(r.Context(), project)
+	if rerr != nil {
+		writeAuthErr(w, http.StatusServiceUnavailable, "org-resolution-unavailable",
+			"the org for this request could not be resolved", "retry; if this persists, an operator must check the database")
+		return false
+	}
+	if exists && po != org {
+		writeNoLeakProject(w, project)
+		return false
+	}
+	return true
+}
+
 // checkProject enforces isolation; it returns false when it wrote the
 // response (404-no-leak for foreign projects). vmembers/isVirtual carry
 // the KindProject virtual resolution from Wrap (one lookup, three
-// checks).
-func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route Route, project string, p *Principal, vmembers []string, isVirtual bool) bool {
+// checks). org is the resolved request org ("" = instance scope — the
+// operator passes every org gate by design).
+func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route Route, project string, p *Principal, vmembers []string, isVirtual bool, org string) bool {
 	switch route.Kind {
 	case KindProject:
 		if isVirtual {
@@ -315,10 +386,15 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 		}
 	case KindUploadStatus:
 		if m.cfg.ResolveUploadProject != nil {
-			if bp, ok := m.cfg.ResolveUploadProject(r.Context(), lastSegment(r.URL.Path)); ok && !p.AllowedProject(bp) {
-				// Same shape as the handler's own batch-not-found.
-				writeAuthErr(w, http.StatusNotFound, "batch-not-found", "no such upload batch", "")
-				return false
+			if bp, ok := m.cfg.ResolveUploadProject(r.Context(), lastSegment(r.URL.Path)); ok {
+				if !m.orgGate(w, r, org, bp) {
+					return false
+				}
+				if !p.AllowedProject(bp) {
+					// Same shape as the handler's own batch-not-found.
+					writeAuthErr(w, http.StatusNotFound, "batch-not-found", "no such upload batch", "")
+					return false
+				}
 			}
 		}
 	case KindEvents:
@@ -345,21 +421,30 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 					continue
 				}
 				explicit = true
-				if pid, ok := topicProject(topic); ok && !p.AllowedProject(pid) {
-					// Virtual topics (add-virtual-projects): admitted with access
-					// to ≥1 member - the SSE handler fans project.<vp> over the
-					// effective member topics; the frame gate then gates per
-					// member exactly as today.
-					if m.cfg.ResolveVirtualProject != nil {
-						if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
-							if !virtualAccess(w, p, pid, ms) {
-								return false
-							}
-							continue
-						}
+				if pid, ok := topicProject(topic); ok {
+					// ORG FIRST (slice 2): every explicit project topic is org-
+					// gated — even an UNRESTRICTED principal (empty project
+					// list) never streams a foreign org's frames; the gate is
+					// byte-identical to the foreign-project 404.
+					if !m.orgGate(w, r, org, pid) {
+						return false
 					}
-					writeNoLeakProject(w, pid)
-					return false
+					if !p.AllowedProject(pid) {
+						// Virtual topics (add-virtual-projects): admitted with access
+						// to ≥1 member - the SSE handler fans project.<vp> over the
+						// effective member topics; the frame gate then gates per
+						// member exactly as today.
+						if m.cfg.ResolveVirtualProject != nil {
+							if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
+								if !virtualAccess(w, p, pid, ms) {
+									return false
+								}
+								continue
+							}
+						}
+						writeNoLeakProject(w, pid)
+						return false
+					}
 				}
 				// testRun.<id> topics: testRun ids are caller-chosen strings with
 				// no testRun→project mapping on the stream, so a project-scoped
@@ -388,19 +473,26 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 			return false
 		}
 	case KindSuggest:
-		if pid := r.URL.Query().Get("project"); pid != "" && !p.AllowedProject(pid) {
-			// Virtual ids ride the same ≥1-member law (the suggestion lane
-			// reads run data through the query seam).
-			if m.cfg.ResolveVirtualProject != nil {
-				if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
-					if !virtualAccess(w, p, pid, ms) {
-						return false
-					}
-					break
-				}
+		if pid := r.URL.Query().Get("project"); pid != "" {
+			// ORG FIRST (slice 2): same law as events — every named project
+			// is org-gated before the access check.
+			if !m.orgGate(w, r, org, pid) {
+				return false
 			}
-			writeNoLeakProject(w, pid)
-			return false
+			if !p.AllowedProject(pid) {
+				// Virtual ids ride the same ≥1-member law (the suggestion lane
+				// reads run data through the query seam).
+				if m.cfg.ResolveVirtualProject != nil {
+					if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
+						if !virtualAccess(w, p, pid, ms) {
+							return false
+						}
+						break
+					}
+				}
+				writeNoLeakProject(w, pid)
+				return false
+			}
 		}
 	}
 	return true

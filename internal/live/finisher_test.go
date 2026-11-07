@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // TestTimeoutFinisherPreservesExecutorAndProps: create a run with the
@@ -32,7 +33,7 @@ func TestTimeoutFinisherPreservesExecutorAndProps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v, created, aerr := core.svc.CreateTestRun(ctx, "acme", "nightly#9", "",
+	v, created, aerr := core.svc.CreateTestRun(ctx, model.DefaultOrgID, "acme", "nightly#9", "",
 		json.RawMessage(`{"type":"testorama-agent","name":"testorama-agent","buildName":"ci-tests","buildOrder":9,"buildUrl":"https://ci.test/runs/9"}`))
 	if aerr != nil {
 		t.Fatalf("create: %d %s", aerr.Status, aerr.Message)
@@ -40,7 +41,7 @@ func TestTimeoutFinisherPreservesExecutorAndProps(t *testing.T) {
 	if !created {
 		t.Fatal("expected a fresh create")
 	}
-	if _, aerr := core.svc.IngestBatch(ctx, ingest.BatchRequest{
+	if _, aerr := core.svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "acme", TestRunID: v.ID, Live: true,
 		Files: []ingest.FileInput{{
 			Name: "environment.properties", Content: []byte("ci.exit_code=0\nhost=runner-9\n"),

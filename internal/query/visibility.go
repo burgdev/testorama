@@ -127,7 +127,7 @@ func visibilityErr(code, msg, guidance string) *ingest.APIError {
 // (store failures, stored predicates that no longer parse or compile)
 // refuse the query — a broken boundary must never degrade to "no
 // boundary".
-func (s *Service) visibility(ctx context.Context, project string) (*Visibility, *ingest.APIError) {
+func (s *Service) visibility(ctx context.Context, org, project string) (*Visibility, *ingest.APIError) {
 	if s.Standing == nil {
 		return nil, nil // resolver unwired (hand-built servers): no user principals to bound
 	}
@@ -181,19 +181,19 @@ func visFragment(v *Visibility) (string, []any, *ingest.APIError) {
 // per-member and composes at the WHERE builders (compileTestRunWhere /
 // scopeBoundary) — composing the caller's own (virtual-id) boundary here
 // would be wrong-project and double-composed.
-func (s *Service) filterAST(ctx context.Context, project string, o ListOpts) (node, *ingest.APIError) {
+func (s *Service) filterAST(ctx context.Context, org, project string, o ListOpts) (node, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return nil, aerr
 	}
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
 	if sc.virtual != nil {
 		return ast, nil
 	}
-	vis, aerr := s.visibility(ctx, project)
+	vis, aerr := s.visibility(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -236,8 +236,8 @@ func visCaseFragment(v *Visibility, project string) (string, []any, *ingest.APIE
 // VisibilityActive reports whether a standing-filter boundary applies to
 // the request in this project (the list-envelope hint; honest totals
 // already reflect the boundary — they are computed post-AND).
-func (s *Service) VisibilityActive(ctx context.Context, project string) (bool, *ingest.APIError) {
-	vis, aerr := s.visibility(ctx, project)
+func (s *Service) VisibilityActive(ctx context.Context, org, project string) (bool, *ingest.APIError) {
+	vis, aerr := s.visibility(ctx, org, project)
 	if aerr != nil {
 		return false, aerr
 	}
@@ -252,15 +252,15 @@ func (s *Service) VisibilityActive(ctx context.Context, project string) (bool, *
 // A VIRTUAL project id refuses here (fail-closed): those surfaces bind
 // their own project equality and cannot compose a member-set expansion;
 // the middleware already refuses them — this is the in-depth guard.
-func (s *Service) RunBoundary(ctx context.Context, project string) (string, []any, *ingest.APIError) {
-	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+func (s *Service) RunBoundary(ctx context.Context, org, project string) (string, []any, *ingest.APIError) {
+	if sc, aerr := s.resolveScope(ctx, org, project); aerr != nil {
 		return "", nil, aerr
 	} else if sc.virtual != nil {
 		return "", nil, &ingest.APIError{Status: 400, Code: "virtual-project-readonly",
 			Message:  "this surface is not available on a virtual project",
 			Guidance: "metrics and snapshots are per real project — open a member project (see the project list)"}
 	}
-	vis, aerr := s.visibility(ctx, project)
+	vis, aerr := s.visibility(ctx, org, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
@@ -270,7 +270,7 @@ func (s *Service) RunBoundary(ctx context.Context, project string) (string, []an
 // RunProject resolves one testRun's project id (the SSE frame gate's
 // keying aid: run-keyed frames may carry an empty project id — legacy
 // producers — while the boundary itself is per project).
-func (s *Service) RunProject(ctx context.Context, testRun string) (string, bool) {
+func (s *Service) RunProject(ctx context.Context, org, testRun string) (string, bool) {
 	var project string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT project_id FROM testruns WHERE id = ?`), testRun).Scan(&project)
@@ -286,8 +286,8 @@ func (s *Service) RunProject(ctx context.Context, testRun string) (string, bool)
 // seam by construction (data keyed by run id). On a VIRTUAL scope this
 // IS the existence check: the run must live in an effective member,
 // clear that member's boundary, and satisfy the virtual predicate.
-func (s *Service) RunVisible(ctx context.Context, project, testRun string) (bool, *ingest.APIError) {
-	sc, aerr := s.resolveScope(ctx, project)
+func (s *Service) RunVisible(ctx context.Context, org, project, testRun string) (bool, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return false, aerr
 	}
@@ -314,7 +314,7 @@ func (s *Service) RunVisible(ctx context.Context, project, testRun string) (bool
 		}
 		return true, nil
 	}
-	vis, aerr := s.visibility(ctx, project)
+	vis, aerr := s.visibility(ctx, org, project)
 	if aerr != nil {
 		return false, aerr
 	}

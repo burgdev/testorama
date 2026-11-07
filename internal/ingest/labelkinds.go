@@ -42,11 +42,11 @@ func (s *Service) discoverLabelKinds(ctx context.Context, tx *sql.Tx,
 	sort.Strings(kinds) // deterministic write order
 	for _, kind := range kinds {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO label_kinds (project_id, kind, display_name, position, use_tree,
+			INSERT INTO label_kinds (org_id, project_id, kind, display_name, position, use_tree,
 				use_metadata, use_facet, hidden, status, first_seen_at, updated_at, updated_by)
-			VALUES (?, ?, '', ?, 1, 1, 1, 0, 'draft', ?, ?, 'system')
+			VALUES ((SELECT org_id FROM projects WHERE id = ?), ?, ?, '', ?, 1, 1, 1, 0, 'draft', ?, ?, 'system')
 			ON CONFLICT(project_id, kind) DO NOTHING`),
-			projectID, kind, draftLabelKindPosition, now, now); err != nil {
+			projectID, projectID, kind, draftLabelKindPosition, now, now); err != nil {
 			return fmt.Errorf("label kind discovery %s: %w", kind, err)
 		}
 	}

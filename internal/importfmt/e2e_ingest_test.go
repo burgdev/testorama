@@ -9,6 +9,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 	"github.com/burgdev/testorama/internal/units"
 )
@@ -59,7 +60,7 @@ func TestIdempotentDoubleImportModelLayer(t *testing.T) {
 				if err != nil {
 					t.Fatalf("import: %v", err)
 				}
-				res, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{
+				res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 					Project: "e2e", // external ref comes from the batch's executor.json
 					Files:   out.Files,
 				})
@@ -120,7 +121,7 @@ func TestReportImportVerdictAtModelLayer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	res, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{Project: "e2e", Files: out.Files})
+	res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{Project: "e2e", Files: out.Files})
 	if aerr != nil {
 		t.Fatalf("IngestBatch: %d %s", aerr.Status, aerr.Message)
 	}

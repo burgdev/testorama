@@ -8,6 +8,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"errors"
 	"sort"
@@ -21,7 +23,7 @@ import (
 // every other id — real projects).
 func withVirtual(t *testing.T, s *Service, vp *VirtualScope) {
 	t.Helper()
-	s.Virtual = func(ctx context.Context, project string) (*VirtualScope, error) {
+	s.Virtual = func(ctx context.Context, org, project string) (*VirtualScope, error) {
 		if vp != nil && project == vp.ID {
 			return vp, nil
 		}
@@ -44,7 +46,7 @@ func vpScope(id string, members ...VirtualMember) *VirtualScope {
 
 func vListIDs(t *testing.T, s *Service, project, filter string) []string {
 	t.Helper()
-	res, aerr := s.ListTestRuns(context.Background(), project, ListOpts{Filter: filter, Limit: 100})
+	res, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, project, ListOpts{Filter: filter, Limit: 100})
 	if aerr != nil {
 		t.Fatalf("list: %v", aerr)
 	}
@@ -78,14 +80,14 @@ func TestVirtualStoreValidation(t *testing.T) {
 	seed("beta")
 
 	// Happy path: create → get → update → delete round-trip.
-	vp, err := vs.Create(ctx, "Combined", []string{"alpha", "beta"}, "label.platform==web", 3, "admin")
+	vp, err := vs.Create(ctx, model.DefaultOrgID, "Combined", []string{"alpha", "beta"}, "label.platform==web", 3, "admin")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	if !strings.HasPrefix(vp.ID, "pro_") || len(vp.ID) != 30 {
 		t.Fatalf("id %q lacks the pro_ grammar shape (add-orgs-tenancy rule 6)", vp.ID)
 	}
-	got, err := vs.Get(ctx, vp.ID)
+	got, err := vs.Get(ctx, model.DefaultOrgID, vp.ID)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -94,55 +96,55 @@ func TestVirtualStoreValidation(t *testing.T) {
 		t.Fatalf("round-trip mismatch: %+v", got)
 	}
 	name := "Renamed"
-	if _, err = vs.Update(ctx, vp.ID, &name, []string{"beta"}, nil, nil, "admin"); err != nil {
+	if _, err = vs.Update(ctx, model.DefaultOrgID, vp.ID, &name, []string{"beta"}, nil, nil, "admin"); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	if got, _ = vs.Get(ctx, vp.ID); strings.Join(got.Members, ",") != "beta" || got.Name != "Renamed" {
+	if got, _ = vs.Get(ctx, model.DefaultOrgID, vp.ID); strings.Join(got.Members, ",") != "beta" || got.Name != "Renamed" {
 		t.Fatalf("update mismatch: %+v", got)
 	}
-	if ok, err := vs.Delete(ctx, vp.ID); err != nil || !ok {
+	if ok, err := vs.Delete(ctx, model.DefaultOrgID, vp.ID); err != nil || !ok {
 		t.Fatalf("delete: %v %v", ok, err)
 	}
 
 	// Virtual-of-virtual refuses (the cycle guard).
-	first, err := vs.Create(ctx, "First", []string{"alpha"}, "", 0, "admin")
+	first, err := vs.Create(ctx, model.DefaultOrgID, "First", []string{"alpha"}, "", 0, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = vs.Create(ctx, "Nested", []string{first.ID}, "", 0, "admin")
+	_, err = vs.Create(ctx, model.DefaultOrgID, "Nested", []string{first.ID}, "", 0, "admin")
 	var ae *ingest.APIError
 	if !errors.As(err, &ae) || ae.Status != 400 || !strings.Contains(ae.Message, "virtual-of-virtual") {
 		t.Fatalf("virtual-of-virtual: %v", err)
 	}
 
 	// Unknown member refuses.
-	if _, err = vs.Create(ctx, "Ghost", []string{"nope"}, "", 0, "admin"); !errors.As(err, &ae) || ae.Status != 400 {
+	if _, err = vs.Create(ctx, model.DefaultOrgID, "Ghost", []string{"nope"}, "", 0, "admin"); !errors.As(err, &ae) || ae.Status != 400 {
 		t.Fatalf("unknown member: %v", err)
 	}
 
 	// Duplicate members are DEDUPLICATED preserving first-seen order
 	// (the spec's law — both write shapes: create and update).
-	vpDup, err := vs.Create(ctx, "Dup", []string{"alpha", "beta", "alpha"}, "", 0, "admin")
+	vpDup, err := vs.Create(ctx, model.DefaultOrgID, "Dup", []string{"alpha", "beta", "alpha"}, "", 0, "admin")
 	if err != nil {
 		t.Fatalf("create with duplicates: %v", err)
 	}
-	if got, _ := vs.Get(ctx, vpDup.ID); strings.Join(got.Members, ",") != "alpha,beta" {
+	if got, _ := vs.Get(ctx, model.DefaultOrgID, vpDup.ID); strings.Join(got.Members, ",") != "alpha,beta" {
 		t.Fatalf("create did not dedupe preserving order: %v", got.Members)
 	}
-	if _, err = vs.Update(ctx, vpDup.ID, nil, []string{"beta", "alpha", "beta"}, nil, nil, "admin"); err != nil {
+	if _, err = vs.Update(ctx, model.DefaultOrgID, vpDup.ID, nil, []string{"beta", "alpha", "beta"}, nil, nil, "admin"); err != nil {
 		t.Fatalf("update with duplicates: %v", err)
 	}
-	if got, _ := vs.Get(ctx, vpDup.ID); strings.Join(got.Members, ",") != "beta,alpha" {
+	if got, _ := vs.Get(ctx, model.DefaultOrgID, vpDup.ID); strings.Join(got.Members, ",") != "beta,alpha" {
 		t.Fatalf("update did not dedupe preserving order: %v", got.Members)
 	}
 
 	// Bad predicate refuses at write time.
-	if _, err = vs.Create(ctx, "BadPred", []string{"alpha"}, "label.platform==", 0, "admin"); !errors.As(err, &ae) || ae.Code != "bad-predicate" {
+	if _, err = vs.Create(ctx, model.DefaultOrgID, "BadPred", []string{"alpha"}, "label.platform==", 0, "admin"); !errors.As(err, &ae) || ae.Code != "bad-predicate" {
 		t.Fatalf("bad predicate: %v", err)
 	}
 
 	// Empty member list refuses.
-	if _, err = vs.Create(ctx, "Empty", nil, "", 0, "admin"); !errors.As(err, &ae) || !strings.Contains(ae.Message, "at least one member") {
+	if _, err = vs.Create(ctx, model.DefaultOrgID, "Empty", nil, "", 0, "admin"); !errors.As(err, &ae) || !strings.Contains(ae.Message, "at least one member") {
 		t.Fatalf("empty members: %v", err)
 	}
 }
@@ -165,7 +167,7 @@ func TestVirtualListUnion(t *testing.T) {
 	wantIDs(t, vListIDs(t, s, "vp_x", ""), "b1", "a2", "a1")
 
 	// Rows carry their REAL project.
-	res, aerr := s.ListTestRuns(context.Background(), "vp_x", ListOpts{Limit: 10})
+	res, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, "vp_x", ListOpts{Limit: 10})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -213,7 +215,7 @@ func TestVirtualExcludedMember(t *testing.T) {
 	// Zero effective members: 1=0 — empty list, honest zero total.
 	withVirtual(t, s, vpScope("vp_x"))
 	wantIDs(t, vListIDs(t, s, "vp_x", ""))
-	res, aerr := s.TestRunCount(context.Background(), "vp_x", ListOpts{})
+	res, aerr := s.TestRunCount(context.Background(), model.DefaultOrgID, "vp_x", ListOpts{})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -235,30 +237,30 @@ func TestVirtualRunKeyedSurfaces(t *testing.T) {
 
 	// Run detail: member run visible with its real project; foreign run
 	// is a missing run.
-	d, _, aerr := s.GetTestRunDetail(context.Background(), "vp_x", "b1")
+	d, _, aerr := s.GetTestRunDetail(context.Background(), model.DefaultOrgID, "vp_x", "b1")
 	if aerr != nil {
 		t.Fatalf("detail: %v", aerr)
 	}
 	if d.ProjectID != "beta" {
 		t.Fatalf("detail project: %s", d.ProjectID)
 	}
-	if ok, rerr := s.RunVisible(context.Background(), "vp_x", "g1"); rerr != nil || ok {
+	if ok, rerr := s.RunVisible(context.Background(), model.DefaultOrgID, "vp_x", "g1"); rerr != nil || ok {
 		t.Fatalf("foreign run visible: %v %v", ok, rerr)
 	}
-	if _, _, aerr := s.GetTestRunDetail(context.Background(), "vp_x", "g1"); aerr == nil || aerr.Status != 404 {
+	if _, _, aerr := s.GetTestRunDetail(context.Background(), model.DefaultOrgID, "vp_x", "g1"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("foreign detail: %v", aerr)
 	}
 
 	// Results list + tree under a member run.
-	if _, aerr := s.ListResults(context.Background(), "vp_x", "a1", ListOpts{Limit: 10}); aerr != nil {
+	if _, aerr := s.ListResults(context.Background(), model.DefaultOrgID, "vp_x", "a1", ListOpts{Limit: 10}); aerr != nil {
 		t.Fatalf("results: %v", aerr)
 	}
-	if _, aerr := s.ResultsTree(context.Background(), "vp_x", "a1", TreeOpts{GroupBy: "suite"}); aerr != nil {
+	if _, aerr := s.ResultsTree(context.Background(), model.DefaultOrgID, "vp_x", "a1", TreeOpts{GroupBy: "suite"}); aerr != nil {
 		t.Fatalf("tree: %v", aerr)
 	}
 
 	// Cases: union of both members' cases.
-	cases, aerr := s.ListCases(context.Background(), "vp_x", ListOpts{Limit: 100})
+	cases, aerr := s.ListCases(context.Background(), model.DefaultOrgID, "vp_x", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatalf("cases: %v", aerr)
 	}
@@ -267,14 +269,14 @@ func TestVirtualRunKeyedSurfaces(t *testing.T) {
 	}
 
 	// Case history through the virtual id (case lives in alpha).
-	if _, aerr := s.CaseHistory(context.Background(), "vp_x", "case-a1", ListOpts{Limit: 10}); aerr != nil {
+	if _, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "vp_x", "case-a1", ListOpts{Limit: 10}); aerr != nil {
 		t.Fatalf("history: %v", aerr)
 	}
 
 	// Group-by options: the member `group` key is offered on the
 	// VIRTUAL scope only — real projects keep their registry-driven set
 	// (a real project's rows all share one project id).
-	gbo, aerr := s.GroupByOptions(context.Background(), "vp_x")
+	gbo, aerr := s.GroupByOptions(context.Background(), model.DefaultOrgID, "vp_x")
 	if aerr != nil {
 		t.Fatalf("group-by options (virtual): %v", aerr)
 	}
@@ -287,7 +289,7 @@ func TestVirtualRunKeyedSurfaces(t *testing.T) {
 	if !hasGroup {
 		t.Fatalf("virtual scope lacks the group key: %v", gbo)
 	}
-	gbo, aerr = s.GroupByOptions(context.Background(), "alpha")
+	gbo, aerr = s.GroupByOptions(context.Background(), model.DefaultOrgID, "alpha")
 	if aerr != nil {
 		t.Fatalf("group-by options (real): %v", aerr)
 	}
@@ -298,7 +300,7 @@ func TestVirtualRunKeyedSurfaces(t *testing.T) {
 	}
 
 	// Facets over the union.
-	f, aerr := s.Facets(context.Background(), "vp_x", "label.platform", ListOpts{})
+	f, aerr := s.Facets(context.Background(), model.DefaultOrgID, "vp_x", "label.platform", ListOpts{})
 	if aerr != nil {
 		t.Fatalf("facets: %v", aerr)
 	}
@@ -307,7 +309,7 @@ func TestVirtualRunKeyedSurfaces(t *testing.T) {
 	}
 
 	// Suggestions over the union (property-key lane).
-	sug, aerr := s.Suggest(context.Background(), "vp_x", "label.platform==", nil)
+	sug, aerr := s.Suggest(context.Background(), model.DefaultOrgID, "vp_x", "label.platform==", nil)
 	if aerr != nil {
 		t.Fatalf("suggest: %v", aerr)
 	}
@@ -332,7 +334,7 @@ func TestVirtualPredicateDerivedSurfaces(t *testing.T) {
 
 	caseIDs := func() (string, int64) {
 		t.Helper()
-		res, aerr := s.ListCases(ctx, "vp_x", ListOpts{Limit: 100})
+		res, aerr := s.ListCases(ctx, model.DefaultOrgID, "vp_x", ListOpts{Limit: 100})
 		if aerr != nil {
 			t.Fatalf("cases: %v", aerr)
 		}
@@ -351,22 +353,22 @@ func TestVirtualPredicateDerivedSurfaces(t *testing.T) {
 	if ids, total := caseIDs(); ids != "case-a1,case-b1" || total != 2 {
 		t.Fatalf("predicated cases: %s total=%d", ids, total)
 	}
-	if n, aerr := s.CaseCount(ctx, "vp_x", ListOpts{}); aerr != nil || n != 2 {
+	if n, aerr := s.CaseCount(ctx, model.DefaultOrgID, "vp_x", ListOpts{}); aerr != nil || n != 2 {
 		t.Fatalf("predicated case count: %d %v", n, aerr)
 	}
-	props, aerr := s.Properties(ctx, "vp_x")
+	props, aerr := s.Properties(ctx, model.DefaultOrgID, "vp_x")
 	if aerr != nil {
 		t.Fatalf("properties: %v", aerr)
 	}
 	if len(props) != 1 || props[0].Key != "label.platform" || props[0].TestRuns != 2 {
 		t.Fatalf("predicated properties: %+v", props)
 	}
-	if h, aerr := s.CaseHistory(ctx, "vp_x", "case-a1", ListOpts{Limit: 10}); aerr != nil || len(h.Items) != 1 {
+	if h, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "vp_x", "case-a1", ListOpts{Limit: 10}); aerr != nil || len(h.Items) != 1 {
 		t.Fatalf("predicated history: %d %v", len(h.Items), aerr)
 	}
 	// A case whose only run fails the predicate through EVERY member is
 	// the honest 404, never a leaky empty 200.
-	if _, aerr := s.CaseHistory(ctx, "vp_x", "case-b2", ListOpts{Limit: 10}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "vp_x", "case-b2", ListOpts{Limit: 10}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("predicated history 404: %v", aerr)
 	}
 
@@ -390,31 +392,31 @@ func TestVirtualFailClosed(t *testing.T) {
 	s := newReqTestService(t)
 	visSeedRun(t, s, "alpha", "a1", "")
 
-	s.Virtual = func(ctx context.Context, project string) (*VirtualScope, error) {
+	s.Virtual = func(ctx context.Context, org, project string) (*VirtualScope, error) {
 		return nil, errors.New("store down")
 	}
-	if _, aerr := s.ListTestRuns(context.Background(), "vp_x", ListOpts{}); aerr == nil || aerr.Code != "virtual-unavailable" {
+	if _, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, "vp_x", ListOpts{}); aerr == nil || aerr.Code != "virtual-unavailable" {
 		t.Fatalf("resolver error: %v", aerr)
 	}
 
-	s.Virtual = func(ctx context.Context, project string) (*VirtualScope, error) {
+	s.Virtual = func(ctx context.Context, org, project string) (*VirtualScope, error) {
 		return &VirtualScope{ID: project, Name: "v", Predicate: "label.platform=="}, nil
 	}
-	if _, aerr := s.ListTestRuns(context.Background(), "vp_x", ListOpts{}); aerr == nil || aerr.Code != "visibility-invalid" {
+	if _, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, "vp_x", ListOpts{}); aerr == nil || aerr.Code != "visibility-invalid" {
 		t.Fatalf("broken predicate: %v", aerr)
 	}
 
-	s.Virtual = func(ctx context.Context, project string) (*VirtualScope, error) {
+	s.Virtual = func(ctx context.Context, org, project string) (*VirtualScope, error) {
 		if project != "vp_x" {
 			return nil, nil // real projects (alpha) — the resolver is id-scoped
 		}
 		return &VirtualScope{ID: project, Name: "v", Members: []VirtualMember{{Project: "alpha"}}}, nil
 	}
-	if _, _, aerr := s.RunBoundary(context.Background(), "vp_x"); aerr == nil || aerr.Code != "virtual-project-readonly" {
+	if _, _, aerr := s.RunBoundary(context.Background(), model.DefaultOrgID, "vp_x"); aerr == nil || aerr.Code != "virtual-project-readonly" {
 		t.Fatalf("run boundary: %v", aerr)
 	}
 	// Real ids keep the ordinary boundary behavior ("" = unrestricted).
-	if frag, _, aerr := s.RunBoundary(context.Background(), "alpha"); aerr != nil || frag != "" {
+	if frag, _, aerr := s.RunBoundary(context.Background(), model.DefaultOrgID, "alpha"); aerr != nil || frag != "" {
 		t.Fatalf("real boundary: %q %v", frag, aerr)
 	}
 }

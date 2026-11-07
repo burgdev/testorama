@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"path/filepath"
 	"testing"
@@ -30,6 +32,7 @@ func TestKeyLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	tok, rec, err := s.Create(ctx, NewKey{
+		Org: model.DefaultOrgID,
 		Name: "ci", Projects: []string{"ci"}, PinnedVersion: "2024-03-01", CreatedBy: "admin",
 	}, nil)
 	if err != nil {
@@ -74,7 +77,7 @@ func TestKeyExpiry(t *testing.T) {
 	ctx := context.Background()
 
 	past := time.Now().Add(-time.Hour)
-	tok, _, err := s.Create(ctx, NewKey{Name: "old", ExpiresAt: &past}, nil)
+	tok, _, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "old", ExpiresAt: &past}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +85,7 @@ func TestKeyExpiry(t *testing.T) {
 		t.Fatal("expired key authenticates")
 	}
 	future := time.Now().Add(time.Hour)
-	tok2, rec2, err := s.Create(ctx, NewKey{Name: "fresh", ExpiresAt: &future}, nil)
+	tok2, rec2, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "fresh", ExpiresAt: &future}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,25 +102,25 @@ func TestKeyCreateRoleAndScopeValidation(t *testing.T) {
 	s := NewKeyStore(d, nil)
 	ctx := context.Background()
 
-	if _, _, err := s.Create(ctx, NewKey{Name: "v", Role: "viewer"}, nil); err != nil {
+	if _, _, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "v", Role: "viewer"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, rec, err := s.Create(ctx, NewKey{Name: "t", Role: "triager"}, nil)
+	_, rec, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "t", Role: "triager"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !rec.Grants(parse(t, "mutes:write")) {
 		t.Fatalf("triager scopes wrong: %v", rec.Scopes)
 	}
-	if _, _, err := s.Create(ctx, NewKey{Name: "x", Role: "god"}, nil); err == nil {
+	if _, _, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "x", Role: "god"}, nil); err == nil {
 		t.Fatal("unknown role accepted")
 	}
-	if _, _, err := s.Create(ctx, NewKey{Name: "x", Scopes: []string{"nope"}}, nil); err == nil {
+	if _, _, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "x", Scopes: []string{"nope"}}, nil); err == nil {
 		t.Fatal("invalid scope accepted")
 	}
 	// pin validation hook
 	validate := func(v string) error { return errBadPin }
-	if _, _, err := s.Create(ctx, NewKey{Name: "x", PinnedVersion: "1999-01-01"}, validate); err == nil {
+	if _, _, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "x", PinnedVersion: "1999-01-01"}, validate); err == nil {
 		t.Fatal("invalid pin accepted")
 	}
 }
@@ -126,19 +129,19 @@ func TestKeyLastUsedThrottled(t *testing.T) {
 	d := testDB(t)
 	s := NewKeyStore(d, nil)
 	ctx := context.Background()
-	tok, rec, err := s.Create(ctx, NewKey{Name: "u"}, nil)
+	tok, rec, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "u"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Authenticate(tok)
 	waitFor(t, func() bool {
-		r, err := s.Get(ctx, rec.ID)
+		r, err := s.Get(ctx, "", rec.ID)
 		return err == nil && r != nil && r.LastUsedAt != nil
 	})
-	first, _ := s.Get(ctx, rec.ID)
+	first, _ := s.Get(ctx, "", rec.ID)
 	s.Authenticate(tok) // within the throttle window: no new write
 	time.Sleep(50 * time.Millisecond)
-	second, _ := s.Get(ctx, rec.ID)
+	second, _ := s.Get(ctx, "", rec.ID)
 	if first.LastUsedAt == nil || second.LastUsedAt == nil || *first.LastUsedAt != *second.LastUsedAt {
 		t.Fatal("last_used write not throttled")
 	}
@@ -149,11 +152,11 @@ func TestKeyList(t *testing.T) {
 	s := NewKeyStore(d, nil)
 	ctx := context.Background()
 	for _, name := range []string{"a", "b"} {
-		if _, _, err := s.Create(ctx, NewKey{Name: name}, nil); err != nil {
+		if _, _, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: name}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	keys, err := s.List(ctx)
+	keys, err := s.List(ctx, "")
 	if err != nil || len(keys) != 2 {
 		t.Fatalf("list = %v (err %v)", keys, err)
 	}

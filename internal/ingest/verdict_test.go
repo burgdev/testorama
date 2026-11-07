@@ -107,7 +107,7 @@ func storedSnapshot(t *testing.T, s *Service, testRunID string) storedRow {
 
 func uploadLive(t *testing.T, s *Service, ref string, files ...FileInput) string {
 	t.Helper()
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: ref, Live: true, Files: files,
 	})
 	if aerr != nil {
@@ -118,7 +118,7 @@ func uploadLive(t *testing.T, s *Service, ref string, files ...FileInput) string
 
 func finishRun(t *testing.T, s *Service, testRunID string) *TestRunView {
 	t.Helper()
-	v, aerr := s.FinishTestRun(context.Background(), "proj", testRunID, "", nil)
+	v, aerr := s.FinishTestRun(context.Background(), model.DefaultOrgID, "proj", testRunID, "", nil)
 	if aerr != nil {
 		t.Fatalf("FinishTestRun: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
 	}
@@ -233,7 +233,7 @@ func TestVerdictSnapshotBranches(t *testing.T) {
 			s := newBareService(t)
 			var testRunID string
 			if tc.files == nil {
-				v, created, aerr := s.CreateTestRun(context.Background(), "proj", "empty#1", "", nil)
+				v, created, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "empty#1", "", nil)
 				if aerr != nil || !created {
 					t.Fatalf("CreateTestRun: %v %v", aerr, created)
 				}
@@ -301,7 +301,7 @@ func TestVerdictSnapshotImmutableOnResolution(t *testing.T) {
 	if after != snap {
 		t.Errorf("stored snapshot rewrote after resolution: %+v -> %+v", snap, after)
 	}
-	if v2, aerr := s.FinishTestRun(context.Background(), "proj", testRunID, "", nil); aerr != nil {
+	if v2, aerr := s.FinishTestRun(context.Background(), model.DefaultOrgID, "proj", testRunID, "", nil); aerr != nil {
 		t.Fatalf("re-finish: %v", aerr)
 	} else if v2.Verdict != res.Verdict || v2.Counts.KnownFails != res.Counts.KnownFails {
 		t.Errorf("re-finish recomputed the snapshot: %q %d -> %q %d", res.Verdict, res.Counts.KnownFails, v2.Verdict, v2.Counts.KnownFails)
@@ -392,7 +392,7 @@ func TestVerdictFrozenOnStragglerBatch(t *testing.T) {
 	// Straggler batch: same external_ref, run already finished — a third,
 	// defect-less failing result. Accepted (not quarantined): only closed
 	// runs reject; the plain counters grow, the snapshot stays frozen.
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: ref, Live: true,
 		Files: []FileInput{mkResult("late.json", "case-late", "failed")},
 	})

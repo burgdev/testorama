@@ -232,7 +232,7 @@ func TestIngestStepScopedAttachmentEndToEnd(t *testing.T) {
 	carrier := []byte("metric,value,unit\nlong_run_ms,42,ms\n")
 	carrier2 := []byte("metric,value,unit\ncounter,3,\n")
 
-	res, aerr := s.IngestBatch(ctx, BatchRequest{
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "p-stepatt", ExternalRef: "ci#stepatt", Files: []FileInput{
 			{Name: "9f1e2d3c-test-random-result.json", Content: result},
 			{Name: "9f1e2d3c-attachment.csv", Content: carrier},

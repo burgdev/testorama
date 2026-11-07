@@ -6,6 +6,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"encoding/json"
 	"errors"
@@ -282,18 +284,18 @@ func TestCustomTreeGrouper(t *testing.T) {
 	seedSettingsProject(t, s)
 	ctx := context.Background()
 	// pi-lens-ignore: typecheck
-	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+	if aerr := s.SetProjectSettings(ctx, model.DefaultOrgID, "proj", "alice", map[string]json.RawMessage{
 		CustomGroupingKey: mustJSON(t, []CustomGrouping{{
 			ID: "plat", Name: "Platform tree", Levels: []string{"platform", "subplatform"},
 		}})}); aerr != nil {
 		t.Fatal(aerr)
 	}
 
-	levels, aerr := s.resolveCustomTreeGrouper(ctx, "proj", "custom:plat")
+	levels, aerr := s.resolveCustomTreeGrouper(ctx, model.DefaultOrgID, "proj", "custom:plat")
 	if aerr != nil || len(levels) != 2 || levels[0].key != "platform" || levels[1].key != "subplatform" {
 		t.Fatalf("custom grouper = %+v err=%v, want platform > subplatform", levels, aerr)
 	}
-	if _, aerr := s.resolveCustomTreeGrouper(ctx, "proj", "custom:gone"); aerr == nil || aerr.Code != "bad-group-by" {
+	if _, aerr := s.resolveCustomTreeGrouper(ctx, model.DefaultOrgID, "proj", "custom:gone"); aerr == nil || aerr.Code != "bad-group-by" {
 		t.Fatalf("unknown custom id err = %v, want bad-group-by", aerr)
 	}
 

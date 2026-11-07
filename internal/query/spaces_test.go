@@ -1,6 +1,8 @@
 package query
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"encoding/json"
 	"testing"
@@ -41,7 +43,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	eff, aerr := s.EffectiveSettings(ctx, "admin", "proj")
+	eff, aerr := s.EffectiveSettings(ctx, model.DefaultOrgID, "admin", "proj")
 	if aerr != nil {
 		t.Fatalf("effective: %v", aerr)
 	}
@@ -54,12 +56,12 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 	}
 
 	// The project plane beats the space; the user plane beats both.
-	if aerr := s.SetProjectSettings(ctx, "proj", "admin", map[string]json.RawMessage{
+	if aerr := s.SetProjectSettings(ctx, model.DefaultOrgID, "proj", "admin", map[string]json.RawMessage{
 		"theme": mustJSON(t, "light"),
 	}); aerr != nil {
 		t.Fatalf("project set: %v", aerr)
 	}
-	eff, _ = s.EffectiveSettings(ctx, "admin", "proj")
+	eff, _ = s.EffectiveSettings(ctx, model.DefaultOrgID, "admin", "proj")
 	for _, e := range eff {
 		if e.Key == "theme" {
 			if e.Source != "project" {
@@ -72,7 +74,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 	}); aerr != nil {
 		t.Fatalf("prefs set: %v", aerr)
 	}
-	eff, _ = s.EffectiveSettings(ctx, "user:u1", "proj")
+	eff, _ = s.EffectiveSettings(ctx, model.DefaultOrgID, "user:u1", "proj")
 	for _, e := range eff {
 		if e.Key == "theme" && e.Source != "user" {
 			t.Fatalf("user did not beat the stack: %+v", e)
@@ -84,10 +86,10 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 	if aerr := s.DeleteSpaceSetting(ctx, "sp-pay", "theme"); aerr != nil {
 		t.Fatalf("space delete: %v", aerr)
 	}
-	if aerr := s.DeleteProjectSetting(ctx, "proj", "theme"); aerr != nil {
+	if aerr := s.DeleteProjectSetting(ctx, model.DefaultOrgID, "proj", "theme"); aerr != nil {
 		t.Fatalf("project delete: %v", aerr)
 	}
-	eff, _ = s.EffectiveSettings(ctx, "admin", "proj")
+	eff, _ = s.EffectiveSettings(ctx, model.DefaultOrgID, "admin", "proj")
 	for _, e := range eff {
 		if e.Key == "theme" && e.Source != "global" {
 			t.Fatalf("global did not catch the fall-through: %+v", e)
@@ -99,7 +101,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 		`INSERT INTO projects (id, name, created_at) VALUES ('loner', 'loner', 1)`); err != nil {
 		t.Fatal(err)
 	}
-	eff, _ = s.EffectiveSettings(ctx, "admin", "loner")
+	eff, _ = s.EffectiveSettings(ctx, model.DefaultOrgID, "admin", "loner")
 	for _, e := range eff {
 		if e.Key == "theme" && e.Source == "space" {
 			t.Fatal("ungrouped project resolved a space value")
@@ -134,7 +136,7 @@ func TestProjectsListingGroupsBySpace(t *testing.T) {
 	exec(`UPDATE projects SET space_id = 'sp-early' WHERE id IN ('zeta', 'alpha')`)
 	exec(`UPDATE projects SET space_id = 'sp-late' WHERE id = 'mid'`)
 
-	items, aerr := s.Projects(ctx, "")
+	items, aerr := s.Projects(ctx, model.DefaultOrgID, "")
 	if aerr != nil {
 		t.Fatalf("projects: %v", aerr)
 	}

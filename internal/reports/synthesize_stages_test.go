@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/reports"
 )
 
@@ -51,7 +52,7 @@ func stagedFiles() []ingest.FileInput {
 
 func TestStagedBodySplitsStageGroups(t *testing.T) {
 	e := newReportEnv(t)
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "p", ExternalRef: "staged-run", Files: stagedFiles()})
 	if aerr != nil {
 		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)
@@ -152,7 +153,7 @@ func TestStagedBodyClassicArrayUnchanged(t *testing.T) {
 // (the awesome style's filtered view renders Set up/Tear down too).
 func TestStagedBodySurvivesDimsFilter(t *testing.T) {
 	e := newReportEnv(t)
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "p", ExternalRef: "staged-run", Files: stagedFiles()})
 	if aerr != nil {
 		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)
@@ -204,7 +205,7 @@ func stepTimesFiles() []ingest.FileInput {
 // their own; timing-less steps add no fields.
 func TestStepTimesCarryThroughSynthesis(t *testing.T) {
 	e := newReportEnv(t)
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "p", ExternalRef: "timed-run", Files: stepTimesFiles()})
 	if aerr != nil {
 		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)

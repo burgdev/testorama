@@ -79,7 +79,7 @@ func (s *Server) canModerateComments(r *http.Request, project string) bool {
 func (s *Server) handleCommentsList(w http.ResponseWriter, r *http.Request) {
 	limit, offset := pageOpts(r.URL.Query().Get("limit"), r.URL.Query().Get("offset"))
 	desc := strings.EqualFold(r.URL.Query().Get("order"), "desc")
-	items, total, aerr := s.q.ListComments(r.Context(), r.PathValue("project"), r.PathValue("case"), limit, offset, desc)
+	items, total, aerr := s.q.ListComments(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"), limit, offset, desc)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -146,7 +146,7 @@ func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 		sum := sha256.Sum256(raw)
 		hash := hex.EncodeToString(sum[:])
 		if _, _, err := s.store.PutIfAbsent(r.Context(),
-			storage.BlobKey(model.DefaultOrgID, hash), strings.NewReader(string(raw))); err != nil {
+			storage.BlobKey(reqOrg(r), hash), strings.NewReader(string(raw))); err != nil {
 			s.writeErr(w, err)
 			return
 		}
@@ -154,7 +154,7 @@ func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	actor, name := commentAuthor(r)
 	project, caseID := r.PathValue("project"), r.PathValue("case")
-	it, aerr := s.q.CreateComment(r.Context(), project, caseID, actor, name, body.Body, refs)
+	it, aerr := s.q.CreateComment(r.Context(), s.org(r), project, caseID, actor, name, body.Body, refs)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -176,12 +176,12 @@ func (s *Server) handleCommentEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	actor, _ := commentAuthor(r)
 	project, caseID, id := r.PathValue("project"), r.PathValue("case"), r.PathValue("id")
-	before, aerr := s.q.GetComment(r.Context(), project, caseID, id)
+	before, aerr := s.q.GetComment(r.Context(), s.org(r), project, caseID, id)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
-	it, aerr := s.q.EditComment(r.Context(), project, caseID, id, actor, body.Body)
+	it, aerr := s.q.EditComment(r.Context(), s.org(r), project, caseID, id, actor, body.Body)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -198,7 +198,7 @@ func (s *Server) handleCommentDelete(w http.ResponseWriter, r *http.Request) {
 	project, caseID, id := r.PathValue("project"), r.PathValue("case"), r.PathValue("id")
 	moderator := s.canModerateComments(r, project)
 	actor, _ := commentAuthor(r)
-	if aerr := s.q.DeleteComment(r.Context(), project, caseID, id, actor, moderator); aerr != nil {
+	if aerr := s.q.DeleteComment(r.Context(), s.org(r), project, caseID, id, actor, moderator); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -219,12 +219,12 @@ func (s *Server) handleCommentAttachment(w http.ResponseWriter, r *http.Request)
 			Message: "attachment ids are sha256 hex"})
 		return
 	}
-	ref, aerr := s.q.CommentAttachmentRef(r.Context(), r.PathValue("project"), r.PathValue("case"), r.PathValue("id"), hash)
+	ref, aerr := s.q.CommentAttachmentRef(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"), r.PathValue("id"), hash)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
-	rc, err := s.store.Get(r.Context(), storage.BlobKey(model.DefaultOrgID, hash))
+	rc, err := s.store.Get(r.Context(), storage.BlobKey(reqOrg(r), hash))
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -271,7 +271,7 @@ func (s *Server) handleCommentAttachment(w http.ResponseWriter, r *http.Request)
 // --- membership --------------------------------------------------------------------
 
 func (s *Server) handleMembersList(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.ListMembers(r.Context(), r.PathValue("project"), r.PathValue("case"))
+	items, aerr := s.q.ListMembers(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -292,7 +292,7 @@ func (s *Server) handleMemberPut(w http.ResponseWriter, r *http.Request) {
 	}
 	project, caseID, userID := r.PathValue("project"), r.PathValue("case"), r.PathValue("user")
 	actor := actorOf(r)
-	it, created, prevRole, aerr := s.q.PutMember(r.Context(), project, caseID, userID, body.Role, actor)
+	it, created, prevRole, aerr := s.q.PutMember(r.Context(), s.org(r), project, caseID, userID, body.Role, actor)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -316,7 +316,7 @@ func (s *Server) handleMemberPut(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMemberRemove(w http.ResponseWriter, r *http.Request) {
 	project, caseID, userID := r.PathValue("project"), r.PathValue("case"), r.PathValue("user")
 	actor := actorOf(r)
-	if aerr := s.q.RemoveMember(r.Context(), project, caseID, userID, actor); aerr != nil {
+	if aerr := s.q.RemoveMember(r.Context(), s.org(r), project, caseID, userID, actor); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -331,7 +331,7 @@ func (s *Server) handleMemberRemove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCaseChangelog(w http.ResponseWriter, r *http.Request) {
 	limit, offset := pageOpts(r.URL.Query().Get("limit"), r.URL.Query().Get("offset"))
-	items, total, aerr := s.q.CaseChangelog(r.Context(), r.PathValue("project"), r.PathValue("case"), limit, offset)
+	items, total, aerr := s.q.CaseChangelog(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"), limit, offset)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -340,4 +340,14 @@ func (s *Server) handleCaseChangelog(w http.ResponseWriter, r *http.Request) {
 		"data": items,
 		"page": map[string]any{"limit": limit, "offset": offset, "total": total},
 	})
+}
+
+// reqOrg resolves the request org for the comment-attachment blob lane:
+// the middleware stamp, with the default-org fallback (the write-org
+// law — a write never stamps an empty org).
+func reqOrg(r *http.Request) string {
+	if org := auth.OrgFromContext(r.Context()); org != "" {
+		return org
+	}
+	return model.DefaultOrgID
 }

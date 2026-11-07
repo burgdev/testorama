@@ -594,7 +594,7 @@ func TestGatesStragglerNeverReEvaluates(t *testing.T) {
 	}
 	// The policy appears AFTER the finish: the run predates it.
 	putPolicy(t, s, "proj", GatePolicy{Rules: []GateRule{{Kind: GateNewFails, Value: 0}}})
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: ref, Live: true,
 		Files: []FileInput{mkResult("late", "case-late", "failed")},
 	})

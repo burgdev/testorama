@@ -55,14 +55,14 @@ func TestRequirementRSQLFields(t *testing.T) {
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
-	if _, aerr := s.CreateRequirement(ctx, "proj", "tester", "S001", "one", "", model.RequirementActive, ""); aerr != nil {
+	if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "tester", "S001", "one", "", model.RequirementActive, ""); aerr != nil {
 		t.Fatalf("create: %v", aerr.Message)
 	}
-	if _, aerr := s.CreateRequirement(ctx, "proj", "tester", "S002", "two", "", model.RequirementActive, ""); aerr != nil {
+	if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "tester", "S002", "two", "", model.RequirementActive, ""); aerr != nil {
 		t.Fatalf("create2: %v", aerr.Message)
 	}
 	// Link S001 to the passing case.
-	if _, aerr := s.AddRequirementLinks(ctx, "proj", "S001", "tester", []string{caseID}, model.ReqLinkManual); aerr != nil {
+	if _, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "tester", []string{caseID}, model.ReqLinkManual); aerr != nil {
 		t.Fatalf("link: %v", aerr.Message)
 	}
 
@@ -81,7 +81,7 @@ func TestRequirementRSQLFields(t *testing.T) {
 		{"key==S001", 1},
 	}
 	for _, c := range cases {
-		items, total, aerr := s.ListRequirements(ctx, "proj", ListOpts{Filter: c.filter, Limit: 10})
+		items, total, aerr := s.ListRequirements(ctx, model.DefaultOrgID, "proj", ListOpts{Filter: c.filter, Limit: 10})
 		if aerr != nil {
 			t.Errorf("filter %q: %d %s", c.filter, aerr.Status, aerr.Message)
 			continue
@@ -97,25 +97,25 @@ func TestRequirementLinkTiers(t *testing.T) {
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
-	s.CreateRequirement(ctx, "proj", "tester", "S001", "", "", model.RequirementActive, "")
+	s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "tester", "S001", "", "", model.RequirementActive, "")
 
-	if _, aerr := s.AddRequirementLinks(ctx, "proj", "S001", "tester", []string{caseID}, model.ReqLinkCode); aerr == nil || aerr.Status != 400 {
+	if _, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "tester", []string{caseID}, model.ReqLinkCode); aerr == nil || aerr.Status != 400 {
 		t.Fatalf("code-source add must 400, got %v", aerr)
 	}
-	if aerr := s.RemoveRequirementLink(ctx, "proj", "S001", caseID, model.ReqLinkCode, "tester"); aerr == nil || aerr.Status != 409 {
+	if aerr := s.RemoveRequirementLink(ctx, model.DefaultOrgID, "proj", "S001", caseID, model.ReqLinkCode, "tester"); aerr == nil || aerr.Status != 409 {
 		t.Fatalf("code-source remove must 409, got %v", aerr)
 	}
-	if _, aerr := s.AddRequirementLinks(ctx, "proj", "S001", "tester", []string{caseID}, model.ReqLinkImport); aerr != nil {
+	if _, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "tester", []string{caseID}, model.ReqLinkImport); aerr != nil {
 		t.Fatalf("import link: %v", aerr.Message)
 	}
 	// Idempotent second add: no error, no new claim.
-	if linked, aerr := s.AddRequirementLinks(ctx, "proj", "S001", "tester", []string{caseID}, model.ReqLinkImport); aerr != nil || len(linked) != 0 {
+	if linked, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "tester", []string{caseID}, model.ReqLinkImport); aerr != nil || len(linked) != 0 {
 		t.Fatalf("re-add must be a no-op: %v %v", linked, aerr)
 	}
-	if aerr := s.RemoveRequirementLink(ctx, "proj", "S001", caseID, model.ReqLinkImport, "tester"); aerr != nil {
+	if aerr := s.RemoveRequirementLink(ctx, model.DefaultOrgID, "proj", "S001", caseID, model.ReqLinkImport, "tester"); aerr != nil {
 		t.Fatalf("import unlink: %v", aerr.Message)
 	}
-	if aerr := s.RemoveRequirementLink(ctx, "proj", "S001", caseID, model.ReqLinkManual, "tester"); aerr == nil || aerr.Status != 404 {
+	if aerr := s.RemoveRequirementLink(ctx, model.DefaultOrgID, "proj", "S001", caseID, model.ReqLinkManual, "tester"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("unlinking a missing claim must 404, got %v", aerr)
 	}
 }
@@ -126,7 +126,7 @@ func TestRequirementConfigValidation(t *testing.T) {
 	seedReqProject(t, s)
 	ctx := context.Background()
 
-	if _, aerr := s.SetRequirementConfig(ctx, "proj", "t", model.RequirementExtractionConfig{
+	if _, aerr := s.SetRequirementConfig(ctx, model.DefaultOrgID, "proj", "t", model.RequirementExtractionConfig{
 		LabelName: "req", KeyPattern: `S(\d+)`, URLTemplate: "https://x/{g1}"}); aerr != nil {
 		t.Fatalf("valid config: %v", aerr.Message)
 	}
@@ -136,7 +136,7 @@ func TestRequirementConfigValidation(t *testing.T) {
 		{LabelName: "req", URLTemplate: "https://x/{g1"},           // stray brace
 	}
 	for i, cfg := range bad {
-		if _, aerr := s.SetRequirementConfig(ctx, "proj", "t", cfg); aerr == nil || aerr.Status != 400 {
+		if _, aerr := s.SetRequirementConfig(ctx, model.DefaultOrgID, "proj", "t", cfg); aerr == nil || aerr.Status != 400 {
 			t.Errorf("bad config %d must 400, got %v", i, aerr)
 		}
 	}
@@ -146,7 +146,7 @@ func TestRequirementConfigValidation(t *testing.T) {
 	// source seeded only by the 00025 upgrade migration).
 	s2 := newReqTestService(t)
 	seedReqProject(t, s2)
-	got, aerr := s2.GetRequirementConfig(ctx, "proj")
+	got, aerr := s2.GetRequirementConfig(ctx, model.DefaultOrgID, "proj")
 	if aerr != nil {
 		t.Fatal(aerr.Message)
 	}
@@ -160,7 +160,7 @@ func TestRequirementConfigValidation(t *testing.T) {
 		Name: "default", LabelName: "req", LinkType: "req"}); aerr != nil {
 		t.Fatal(aerr.Message)
 	}
-	got, aerr = s2.GetRequirementConfig(ctx, "proj")
+	got, aerr = s2.GetRequirementConfig(ctx, model.DefaultOrgID, "proj")
 	if aerr != nil {
 		t.Fatal(aerr.Message)
 	}
@@ -169,7 +169,7 @@ func TestRequirementConfigValidation(t *testing.T) {
 	}
 	// Unknown project: 404 aligned with PUT (which 404s via its own
 	// project check), not a defaults-200.
-	if _, aerr := s2.GetRequirementConfig(ctx, "ghost"); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s2.GetRequirementConfig(ctx, model.DefaultOrgID, "ghost"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("config on unknown project must 404, got %v", aerr)
 	}
 }
@@ -182,7 +182,7 @@ func TestRequirementDeleteCodeClaim409(t *testing.T) {
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
-	if _, aerr := s.CreateRequirement(ctx, "proj", "t", "S001", "", "", model.RequirementActive, ""); aerr != nil {
+	if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "t", "S001", "", "", model.RequirementActive, ""); aerr != nil {
 		t.Fatal(aerr.Message)
 	}
 	// A live code claim (the ingest-owned tier).
@@ -191,7 +191,7 @@ func TestRequirementDeleteCodeClaim409(t *testing.T) {
 		 SELECT id, ?, 'proj', 'code', 1, 'system' FROM requirements WHERE project_id = 'proj' AND key = 'S001'`, caseID); err != nil {
 		t.Fatal(err)
 	}
-	aerr := s.DeleteRequirement(ctx, "proj", "S001", "t")
+	aerr := s.DeleteRequirement(ctx, model.DefaultOrgID, "proj", "S001", "t")
 	if aerr == nil || aerr.Status != 409 || aerr.Code != "requirement-in-code-use" {
 		t.Fatalf("code-claim delete must 409 requirement-in-code-use, got %v", aerr)
 	}
@@ -209,7 +209,7 @@ func TestRequirementDeleteCodeClaim409(t *testing.T) {
 		 SELECT id, ?, 'proj', 'manual', 1, 't' FROM requirements WHERE project_id = 'proj' AND key = 'S001'`, caseID); err != nil {
 		t.Fatal(err)
 	}
-	if aerr := s.DeleteRequirement(ctx, "proj", "S001", "t"); aerr != nil {
+	if aerr := s.DeleteRequirement(ctx, model.DefaultOrgID, "proj", "S001", "t"); aerr != nil {
 		t.Fatalf("manual-only delete: %v", aerr.Message)
 	}
 	var n int
@@ -227,8 +227,8 @@ func TestRequirementMatrix(t *testing.T) {
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
-	s.CreateRequirement(ctx, "proj", "t", "S001", "", "", model.RequirementActive, "")
-	s.AddRequirementLinks(ctx, "proj", "S001", "t", []string{caseID}, model.ReqLinkManual)
+	s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "t", "S001", "", "", model.RequirementActive, "")
+	s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "t", []string{caseID}, model.ReqLinkManual)
 
 	// Two testruns; the case passes in run1 and fails in run2 (its in-run
 	// latest result). is_latest stays 1 on both (one per run).
@@ -249,7 +249,7 @@ func TestRequirementMatrix(t *testing.T) {
 		}
 	}
 
-	m, aerr := s.RequirementMatrix(ctx, "proj", ListOpts{})
+	m, aerr := s.RequirementMatrix(ctx, model.DefaultOrgID, "proj", ListOpts{})
 	if aerr != nil {
 		t.Fatal(aerr.Message)
 	}
@@ -282,10 +282,10 @@ func TestRequirementMatrixBoundedCells(t *testing.T) {
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
 	for _, key := range []string{"S001", "S002"} {
-		if _, aerr := s.CreateRequirement(ctx, "proj", "t", key, "", "", model.RequirementActive, ""); aerr != nil {
+		if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "t", key, "", "", model.RequirementActive, ""); aerr != nil {
 			t.Fatal(aerr.Message)
 		}
-		if _, aerr := s.AddRequirementLinks(ctx, "proj", key, "t", []string{caseID}, model.ReqLinkManual); aerr != nil {
+		if _, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", key, "t", []string{caseID}, model.ReqLinkManual); aerr != nil {
 			t.Fatal(aerr.Message)
 		}
 	}
@@ -304,7 +304,7 @@ func TestRequirementMatrixBoundedCells(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m, aerr := s.RequirementMatrix(ctx, "proj", ListOpts{})
+	m, aerr := s.RequirementMatrix(ctx, model.DefaultOrgID, "proj", ListOpts{})
 	if aerr != nil {
 		t.Fatal(aerr.Message)
 	}
@@ -345,21 +345,21 @@ func TestReqSourcesPlaneOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	src, aerr := s.CreateProjectRequirementSource(ctx, "beta", "t", RequirementSourceInput{
+	src, aerr := s.CreateProjectRequirementSource(ctx, model.DefaultOrgID, "beta", "t", RequirementSourceInput{
 		Name: "beta-source", LabelName: "req"})
 	if aerr != nil {
 		t.Fatal(aerr.Message)
 	}
 
 	// Cross-project PATCH → 404, an error body — never the foreign row.
-	got, aerr := s.UpdateProjectRequirementSource(ctx, "alpha", src.ID, "t", RequirementSourceInput{
+	got, aerr := s.UpdateProjectRequirementSource(ctx, model.DefaultOrgID, "alpha", src.ID, "t", RequirementSourceInput{
 		Name: "hijacked", LabelName: "stolen"})
 	if got != nil || aerr == nil || aerr.Status != 404 {
 		t.Fatalf("cross-project patch must 404 without a row, got row=%+v err=%v", got, aerr)
 	}
 	// Cross-project DELETE → 404 (already guarded by the DELETE's
 	// RowsAffected check; pinned so it stays that way).
-	if aerr := s.DeleteProjectRequirementSource(ctx, "alpha", src.ID); aerr == nil || aerr.Status != 404 {
+	if aerr := s.DeleteProjectRequirementSource(ctx, model.DefaultOrgID, "alpha", src.ID); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("cross-project delete must 404, got %v", aerr)
 	}
 	var name string

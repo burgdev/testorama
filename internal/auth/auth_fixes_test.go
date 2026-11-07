@@ -4,6 +4,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -26,7 +28,7 @@ func TestEventsTestRunTopicDeniedToProjectKeys(t *testing.T) {
 	var store *KeyStore
 	_, _, c := mwEnv(t, ModeKeys, func(mc *MiddlewareConfig) { store = mc.Store })
 	ctx := context.Background()
-	tok, _, err := store.Create(ctx, NewKey{Name: "scoped", Projects: []string{"own"}}, nil)
+	tok, _, err := store.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "scoped", Projects: []string{"own"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +87,7 @@ func TestIPRateLimitPreAuth429(t *testing.T) {
 	// valid traffic under the cap is unaffected (fresh middleware).
 	var store *KeyStore
 	_, _, c2 := mwEnv(t, ModeKeys, func(mc *MiddlewareConfig) { mc.IPRatePerMin = 3; store = mc.Store })
-	tok, _, err := store.Create(context.Background(), NewKey{Name: "ok", Projects: []string{"own"}}, nil)
+	tok, _, err := store.Create(context.Background(), NewKey{Org: model.DefaultOrgID, Name: "ok", Projects: []string{"own"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +145,7 @@ func TestNegativeCacheStopsUnknownTokenDBReads(t *testing.T) {
 		t.Fatalf("malformed token hit the DB: %d", n)
 	}
 	// known keys still resolve through the same store
-	tok, _, err := s.Create(context.Background(), NewKey{Name: "real"}, nil)
+	tok, _, err := s.Create(context.Background(), NewKey{Org: model.DefaultOrgID, Name: "real"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +163,7 @@ func TestRevokeImmediateUnderConcurrentAuthn(t *testing.T) {
 	d := testDB(t)
 	s := NewKeyStore(d, []byte("pepper"))
 	ctx := context.Background()
-	tok, rec, err := s.Create(ctx, NewKey{Name: "hammered", Projects: []string{"ci"}}, nil)
+	tok, rec, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "hammered", Projects: []string{"ci"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

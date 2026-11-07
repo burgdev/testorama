@@ -6,6 +6,8 @@
 package tracker
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -90,11 +92,21 @@ func (s *Store) ResolveSecrets(d *Def) {
 }
 
 // APIDefs loads the editable layer (secrets never stored — env only).
-func (s *Store) APIDefs(ctx context.Context) ([]Def, error) {
+// org predicates the rows (fix round: another org's tracker config is
+// not this org's business — "" = the operator's instance scope). NOTE
+// (slice 3 task 3.2): trackers.name is a GLOBAL primary key today — the
+// full per-org surface (org-scoped names) lands with the settings
+// tiers; this is the minimal predicate the current schema carries.
+func (s *Store) APIDefs(ctx context.Context, org string) ([]Def, error) {
+	where, args := "", []any{}
+	if org != "" {
+		where = " WHERE org_id = ?"
+		args = append(args, org)
+	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT name, type, enabled, base_url, repo, project, projects, issue_title, issue_body,
 		        comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min
-		 FROM trackers ORDER BY name`))
+		 FROM trackers`+where+` ORDER BY name`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -124,12 +136,12 @@ func (s *Store) APIDefs(ctx context.Context) ([]Def, error) {
 // Effective merges the layers: file entries win over same-named API rows;
 // secrets resolve from file+env for both layers (an API row may carry an
 // env-minted token — that is its only secret channel).
-func (s *Store) Effective(ctx context.Context) ([]Def, error) {
+func (s *Store) Effective(ctx context.Context, org string) ([]Def, error) {
 	merged := map[string]Def{}
 	for _, d := range s.FileDefs() {
 		merged[d.Name] = d
 	}
-	api, err := s.APIDefs(ctx)
+	api, err := s.APIDefs(ctx, org)
 	if err != nil {
 		return nil, err
 	}
@@ -149,9 +161,19 @@ func (s *Store) Effective(ctx context.Context) ([]Def, error) {
 	return out, nil
 }
 
-// EffectiveFor projects one effective set.
-func (s *Store) EffectiveFor(ctx context.Context, project string) ([]Def, error) {
-	defs, err := s.Effective(ctx)
+// EffectiveFor projects one effective set. The org resolves through the
+// PROJECT CHAIN (fix round: the project plane never sees another org's
+// tracker rows); a resolution failure answers NO defs (fail closed —
+// the sync simply finds nothing to drive).
+func (s *Store) EffectiveFor(ctx context.Context, org, project string) ([]Def, error) {
+	if org == "" {
+		var err error
+		org, _, err = s.d.ProjectOrg(ctx, project)
+		if err != nil {
+			return nil, nil
+		}
+	}
+	defs, err := s.Effective(ctx, org)
 	if err != nil {
 		return nil, err
 	}
@@ -164,9 +186,10 @@ func (s *Store) EffectiveFor(ctx context.Context, project string) ([]Def, error)
 	return out, nil
 }
 
-// Def finds one effective definition by name.
+// Def finds one effective definition by name (the webhook + issue
+// lanes: name-keyed, globally unique until slice 3's per-org names).
 func (s *Store) Def(ctx context.Context, name string) (*Def, bool) {
-	defs, err := s.Effective(ctx)
+	defs, err := s.Effective(ctx, "")
 	if err != nil {
 		return nil, false
 	}
@@ -182,13 +205,21 @@ func (s *Store) Def(ctx context.Context, name string) (*Def, bool) {
 // semantics). Locked names were refused by the caller (409) — defense in
 // depth: the delete skips nothing (the whole layer is replaced) and file
 // names win at read time anyway.
-func (s *Store) ReplaceAPI(ctx context.Context, defs []Def, actor string) error {
+func (s *Store) ReplaceAPI(ctx context.Context, org string, defs []Def, actor string) error {
 	tx, err := s.d.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, s.d.Rebind(`DELETE FROM trackers`)); err != nil {
+	// ORG-SCOPED replace (fix round): the swap touches ONLY the caller's
+	// org's rows ("" = the operator's instance-wide layer). The insert
+	// below stamps the same org on every row.
+	delWhere, delArgs := "", []any{}
+	if org != "" {
+		delWhere = " WHERE org_id = ?"
+		delArgs = append(delArgs, org)
+	}
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(`DELETE FROM trackers`+delWhere), delArgs...); err != nil {
 		return err
 	}
 	now := nowMillis()
@@ -218,11 +249,11 @@ func (s *Store) ReplaceAPI(ctx context.Context, defs []Def, actor string) error 
 			}
 		}
 		if _, err := tx.ExecContext(ctx, s.d.Rebind(
-			`INSERT INTO trackers (name, type, enabled, base_url, repo, project, projects, issue_title,
+			`INSERT INTO trackers (org_id, name, type, enabled, base_url, repo, project, projects, issue_title,
 			       issue_body, comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min,
 			       updated_at, updated_by)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			d.Name, d.Type, b2i(d.Enabled), d.BaseURL, d.Repo, d.Project, projects,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			orgIfSet(org), d.Name, d.Type, b2i(d.Enabled), d.BaseURL, d.Repo, d.Project, projects,
 			d.IssueTitle, d.IssueBody, d.CommentTpl, labels, d.CreateOn, closeMap, stateMap,
 			d.TimeoutMS, d.RatePerMin, now, actor); err != nil {
 			return err
@@ -232,9 +263,14 @@ func (s *Store) ReplaceAPI(ctx context.Context, defs []Def, actor string) error 
 }
 
 // DeleteAPI drops one API row (locked names refused by the handler).
-func (s *Store) DeleteAPI(ctx context.Context, name string) (bool, error) {
+func (s *Store) DeleteAPI(ctx context.Context, org, name string) (bool, error) {
+	where, args := "name = ?", []any{name}
+	if org != "" {
+		where += " AND org_id = ?"
+		args = append(args, org)
+	}
 	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`DELETE FROM trackers WHERE name = ?`), name)
+		`DELETE FROM trackers WHERE `+where), args...)
 	if err != nil {
 		return false, err
 	}
@@ -386,4 +422,14 @@ func badReq(format string, a ...any) *ingest.APIError {
 func notFound(what, id string) *ingest.APIError {
 	return &ingest.APIError{Status: 404, Code: what + "-not-found",
 		Message: fmt.Sprintf("no such %s: %s", what, id)}
+}
+
+// orgIfSet renders the org for a tracker row stamp: the caller's org,
+// or the default org for the operator's instance-wide layer (the
+// pre-slice-3 home of the operator plane).
+func orgIfSet(org string) string {
+	if org != "" {
+		return org
+	}
+	return model.DefaultOrgID
 }

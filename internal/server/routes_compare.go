@@ -44,7 +44,7 @@ func (s *Server) handleTestRunCompare(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	res, aerr := s.q.CompareRuns(r.Context(), project, run, query.CompareOpts{
+	res, aerr := s.q.CompareRuns(r.Context(), s.org(r), project, run, query.CompareOpts{
 		Base:       q.Get("base"),
 		Cursor:     q.Get("cursor"),
 		Limit:      limit,

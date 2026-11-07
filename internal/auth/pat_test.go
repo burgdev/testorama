@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"errors"
 	"net/http"
@@ -16,7 +18,7 @@ func principalWith(t *testing.T, s *UserStore, login string, roles map[string]st
 	for proj := range roles {
 		seedProject(t, s, proj)
 	}
-	u, err := s.CreateUser(ctx, NewUser{Login: login})
+	u, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: login})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +254,7 @@ func TestPATCeilingAdminPlaneWildcardRefused(t *testing.T) {
 	seedSpace(t, s, "sp1")
 	seedProject(t, s, "beta")
 	assignSeed(t, s, "beta", "sp1")
-	u, err := s.CreateUser(context.Background(), NewUser{Login: "space-admin"})
+	u, err := s.CreateUser(context.Background(), NewUser{Org: model.DefaultOrgID, Login: "space-admin"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,6 +312,7 @@ func TestPATWildcardMintContainedAtMiddleware(t *testing.T) {
 	// sink. Only an admin-issued GLOBAL star key (projects empty) passes.
 	mk := func(scopes ...string) string {
 		tok, _, err := storeOf(mw).Create(context.Background(), NewKey{
+			Org:  model.DefaultOrgID,
 			Name: "star", Projects: []string{"alpha"}, Scopes: scopes}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -330,6 +333,7 @@ func TestPATWildcardMintContainedAtMiddleware(t *testing.T) {
 	// Contrast: an admin-issued GLOBAL partial-wildcard key (no project
 	// bound) is a deliberate delegation and keeps reaching the plane.
 	gtok, _, err := storeOf(mw).Create(context.Background(), NewKey{
+		Org:  model.DefaultOrgID,
 		Name: "global-star", Projects: nil, Scopes: []string{"*:write"}}, nil)
 	if err != nil {
 		t.Fatal(err)

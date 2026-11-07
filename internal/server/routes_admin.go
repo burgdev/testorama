@@ -17,6 +17,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 func (s *Server) routesAdmin(m *http.ServeMux) {
@@ -42,6 +43,11 @@ type keyCreateBody struct {
 	Role             string   `json:"role"`
 	PinnedAPIVersion string   `json:"pinned_api_version"`
 	ExpiresAt        string   `json:"expires_at"` // RFC3339; empty = no expiry
+	// Org names the tenant (slice 2): the stamped caller context supplies
+	// it; the INSTANCE-scope operator may override it explicitly (rule B6:
+	// a key never works across orgs — the middleware's org gate enforces
+	// it at use whatever scopes the key carries).
+	Org string `json:"org"`
 }
 
 // keysAvailable guards the key admin surface: none mode has no key
@@ -82,8 +88,20 @@ func (s *Server) handleKeyCreate(w http.ResponseWriter, r *http.Request) {
 		expires = &t
 	}
 	p := auth.PrincipalFromContext(r.Context())
+	org := s.org(r)
+	if o := strings.TrimSpace(body.Org); o != "" {
+		if org != "" && o != org {
+			s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403, Code: "forbidden",
+				Message: "an org-bound admin mints keys in their own org only"})
+			return
+		}
+		org = o
+	}
+	if org == "" {
+		org = model.DefaultOrgID // the operator plane keys the default org until the root plane (slice 3)
+	}
 	token, rec, err := s.keys.Create(r.Context(), auth.NewKey{
-		Name: body.Name, Projects: body.Projects, Scopes: body.Scopes, Role: body.Role,
+		Name: body.Name, Org: org, Projects: body.Projects, Scopes: body.Scopes, Role: body.Role,
 		PinnedVersion: body.PinnedAPIVersion, ExpiresAt: expires,
 		CreatedBy: p.Actor(),
 	}, s.versions.ValidateDefault)
@@ -105,7 +123,7 @@ func (s *Server) handleKeyList(w http.ResponseWriter, r *http.Request) {
 	if !s.keysAvailable(w) {
 		return
 	}
-	keys, err := s.keys.List(r.Context())
+	keys, err := s.keys.List(r.Context(), s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -117,7 +135,7 @@ func (s *Server) handleKeyGet(w http.ResponseWriter, r *http.Request) {
 	if !s.keysAvailable(w) {
 		return
 	}
-	rec, err := s.keys.Get(r.Context(), r.PathValue("id"))
+	rec, err := s.keys.Get(r.Context(), s.org(r), r.PathValue("id"))
 	if err != nil {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "key-not-found", Message: "no such key"})
 		return

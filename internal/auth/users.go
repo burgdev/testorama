@@ -47,7 +47,9 @@ var ErrGroupNameTaken = errors.New("auth: group name already taken")
 
 // ErrProjectNotFound marks a role assignment against a project that does
 // not exist (the FK would catch it — this answers with an honest 404
-// instead of a raw constraint error).
+// instead of a raw constraint error). A project OUTSIDE the assignee's
+// org answers the same error (add-orgs-tenancy slice 2: cross-org grants
+// are refused with the same no-leak shape as unknown projects).
 var ErrProjectNotFound = errors.New("auth: no such project")
 
 // UserRecord is the user row as the domain sees it — the password hash is
@@ -57,6 +59,11 @@ type UserRecord struct {
 	Login       string `json:"login"`
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email"`
+	// OrgID is the user's ONE org (add-orgs-tenancy slice 2: a user
+	// exists in exactly one org — users.org_id, NOT NULL). Multi-org
+	// membership (the user_org table) is slice 4; until then this is
+	// the tenant every session/PAT of the user is pinned to.
+	OrgID string `json:"org_id"`
 	// Disabled blocks login and invalidates live sessions at resolve time
 	// (the principal cache shortens the window to its TTL).
 	Disabled  bool  `json:"disabled"`
@@ -67,6 +74,7 @@ type UserRecord struct {
 // GroupRecord is one group row.
 type GroupRecord struct {
 	ID          string `json:"id"`
+	OrgID       string `json:"org_id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	CreatedAt   int64  `json:"created_at"`
@@ -126,7 +134,7 @@ func (ea *EffectiveAccess) Principal() *Principal {
 	}
 	u := ea.User
 	p := &Principal{Kind: KindUser, ID: u.ID, Name: u.DisplayName,
-		GlobalAdmin: ea.GlobalAdmin, BypassesStandingFilters: ea.GlobalAdmin}
+		OrgID: u.OrgID, GlobalAdmin: ea.GlobalAdmin, BypassesStandingFilters: ea.GlobalAdmin}
 	if ea.GlobalAdmin {
 		p.Scopes = ScopeSet{ScopeAll}
 		p.Projects = nil // unrestricted
@@ -157,13 +165,16 @@ func (ea *EffectiveAccess) Principal() *Principal {
 
 // NewUser is the creation request. Password may be empty — a user without
 // a password cannot log in (service accounts, identity-provider-only
-// principals); the login path simply refuses.
+// principals); the login path simply refuses. Org is REQUIRED (a user
+// lives in exactly one org; the store refuses an org-less create — the
+// schema default never stamps a user).
 type NewUser struct {
 	Login       string
 	DisplayName string
 	Email       string
 	Password    string
 	IsAdmin     bool
+	Org         string
 }
 
 // UserUpdate is a partial admin update (nil fields keep their values).
@@ -257,7 +268,9 @@ func canonicalEmail(email string) string {
 }
 
 // CreateUser validates and inserts a user. The password (when non-empty)
-// is bcrypt-hashed; it is never stored or logged in plaintext.
+// is bcrypt-hashed; it is never stored or logged in plaintext. The org is
+// REQUIRED — org-less creates are refused (the tenancy law: no row is
+// ever stamped by the schema default from the API lane).
 func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, error) {
 	login := strings.ToLower(strings.TrimSpace(nu.Login))
 	if err := validateLogin(login); err != nil {
@@ -265,6 +278,9 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 	}
 	if err := validateEmail(nu.Email); err != nil {
 		return nil, err
+	}
+	if model.IDKind(nu.Org) != model.PrefixOrg {
+		return nil, fmt.Errorf("auth: create user: org must be an org_ id (got %q)", nu.Org)
 	}
 	hash := ""
 	if nu.Password != "" {
@@ -276,15 +292,15 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 	}
 	rec := &UserRecord{ID: model.NewID(model.PrefixUser), Login: login,
 		DisplayName: strings.TrimSpace(nu.DisplayName), Email: canonicalEmail(nu.Email),
-		IsAdmin: nu.IsAdmin, CreatedAt: s.now().UnixMilli()}
+		OrgID: nu.Org, IsAdmin: nu.IsAdmin, CreatedAt: s.now().UnixMilli()}
 	admin := 0
 	if nu.IsAdmin {
 		admin = 1
 	}
 	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO users (id, login, display_name, email, password_hash, disabled, is_admin, created_at)
-		 VALUES (?, ?, ?, ?, ?, 0, ?, ?)`),
-		rec.ID, rec.Login, rec.DisplayName, rec.Email, hash, admin, rec.CreatedAt)
+		`INSERT INTO users (id, org_id, login, display_name, email, password_hash, disabled, is_admin, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`),
+		rec.ID, rec.OrgID, rec.Login, rec.DisplayName, rec.Email, hash, admin, rec.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
 			// Which unique key tripped: the login or the email identity?
@@ -304,19 +320,36 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 func scanUser(sc interface{ Scan(...any) error }) (*UserRecord, error) {
 	var u UserRecord
 	var disabled, admin int
-	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &disabled, &admin, &u.CreatedAt); err != nil {
+	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt); err != nil {
 		return nil, err
 	}
 	u.Disabled, u.IsAdmin = disabled != 0, admin != 0
 	return &u, nil
 }
 
-const userCols = `id, login, display_name, email, disabled, is_admin, created_at`
+const userCols = `id, login, display_name, email, org_id, disabled, is_admin, created_at`
 
 // GetUser returns one user by id.
 func (s *UserStore) GetUser(ctx context.Context, id string) (*UserRecord, error) {
 	u, err := scanUser(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
 		`SELECT `+userCols+` FROM users WHERE id = ?`), id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return u, err
+}
+
+// GetUserInOrg returns one user by id, org-scoped: a foreign-org user
+// is the same ErrNotFound as an unknown one (the admin plane's no-leak
+// read; "" org = the operator's unrestricted scope).
+func (s *UserStore) GetUserInOrg(ctx context.Context, org, id string) (*UserRecord, error) {
+	where, args := `id = ?`, []any{id}
+	if org != "" {
+		where += ` AND org_id = ?`
+		args = append(args, org)
+	}
+	u, err := scanUser(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users WHERE `+where), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -438,10 +471,16 @@ func (s *UserStore) PasswordHash(ctx context.Context, id string) (string, error)
 	return hash, err
 }
 
-// ListUsers returns every user (admin surface; newest first).
-func (s *UserStore) ListUsers(ctx context.Context) ([]*UserRecord, error) {
+// ListUsers returns the org's users (admin surface; newest first). ""
+// org = every org (the instance/operator scope).
+func (s *UserStore) ListUsers(ctx context.Context, org string) ([]*UserRecord, error) {
+	where, args := "", []any{}
+	if org != "" {
+		where = ` WHERE org_id = ?`
+		args = append(args, org)
+	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT `+userCols+` FROM users ORDER BY created_at DESC, id`))
+		`SELECT `+userCols+` FROM users`+where+` ORDER BY created_at DESC, id`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -554,17 +593,22 @@ func (s *UserStore) DeleteUser(ctx context.Context, id string) (bool, error) {
 
 // --- groups ---------------------------------------------------------------------
 
-// CreateGroup validates and inserts a group.
-func (s *UserStore) CreateGroup(ctx context.Context, name, description string) (*GroupRecord, error) {
+// CreateGroup validates and inserts a group in one org (required — a
+// group is an org-internal permission container; the org comes from the
+// creating principal's resolved context).
+func (s *UserStore) CreateGroup(ctx context.Context, org, name, description string) (*GroupRecord, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 128 {
 		return nil, fmt.Errorf("auth: group name must be 1-128 characters")
 	}
-	rec := &GroupRecord{ID: model.NewID(model.PrefixGroup), Name: name,
+	if model.IDKind(org) != model.PrefixOrg {
+		return nil, fmt.Errorf("auth: create group: org must be an org_ id (got %q)", org)
+	}
+	rec := &GroupRecord{ID: model.NewID(model.PrefixGroup), OrgID: org, Name: name,
 		Description: strings.TrimSpace(description), CreatedAt: s.now().UnixMilli()}
 	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO groups (id, name, description, created_at) VALUES (?, ?, ?, ?)`),
-		rec.ID, rec.Name, rec.Description, rec.CreatedAt)
+		`INSERT INTO groups (id, org_id, name, description, created_at) VALUES (?, ?, ?, ?, ?)`),
+		rec.ID, rec.OrgID, rec.Name, rec.Description, rec.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrGroupNameTaken
@@ -578,21 +622,27 @@ func (s *UserStore) CreateGroup(ctx context.Context, name, description string) (
 // correlates on the table ALIAS g — every query using groupCols must
 // alias `FROM groups g` (SQLite resolves the alias, not the table name,
 // once one exists).
-const groupCols = `g.id, g.name, g.description, g.created_at,
+const groupCols = `g.id, g.org_id, g.name, g.description, g.created_at,
 	(SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id)`
 
 func scanGroup(sc interface{ Scan(...any) error }) (*GroupRecord, error) {
 	var g GroupRecord
-	if err := sc.Scan(&g.ID, &g.Name, &g.Description, &g.CreatedAt, &g.MemberCount); err != nil {
+	if err := sc.Scan(&g.ID, &g.OrgID, &g.Name, &g.Description, &g.CreatedAt, &g.MemberCount); err != nil {
 		return nil, err
 	}
 	return &g, nil
 }
 
-// GetGroup returns one group by id.
-func (s *UserStore) GetGroup(ctx context.Context, id string) (*GroupRecord, error) {
+// GetGroup returns one group by id. org (when non-empty) scopes the
+// read — a foreign-org group is the same ErrNotFound as an unknown one.
+func (s *UserStore) GetGroup(ctx context.Context, org, id string) (*GroupRecord, error) {
+	where, args := `g.id = ?`, []any{id}
+	if org != "" {
+		where += ` AND g.org_id = ?`
+		args = append(args, org)
+	}
 	g, err := scanGroup(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
-		`SELECT `+groupCols+` FROM groups g WHERE g.id = ?`), id))
+		`SELECT `+groupCols+` FROM groups g WHERE `+where), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -608,10 +658,16 @@ func (s *UserStore) GetGroup(ctx context.Context, id string) (*GroupRecord, erro
 	return g, nil
 }
 
-// ListGroups returns every group with its member count.
-func (s *UserStore) ListGroups(ctx context.Context) ([]*GroupRecord, error) {
+// ListGroups returns the org's groups with their member counts ("" org =
+// every org, the operator scope).
+func (s *UserStore) ListGroups(ctx context.Context, org string) ([]*GroupRecord, error) {
+	where, args := "", []any{}
+	if org != "" {
+		where = ` WHERE g.org_id = ?`
+		args = append(args, org)
+	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT `+groupCols+` FROM groups g ORDER BY g.name`))
+		`SELECT `+groupCols+` FROM groups g`+where+` ORDER BY g.name`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -658,7 +714,7 @@ func (s *UserStore) UpdateGroup(ctx context.Context, id string, name, descriptio
 		}
 		s.invalidateAll() // group rows surface in resolutions
 	}
-	return s.GetGroup(ctx, id)
+	return s.GetGroup(ctx, "", id)
 }
 
 // DeleteGroup removes a group and, by FK cascade, its memberships and
@@ -678,17 +734,24 @@ func (s *UserStore) DeleteGroup(ctx context.Context, id string) (bool, error) {
 }
 
 // AddMember puts a user in a group (idempotent — a duplicate insert is
-// the desired end state, not an error).
+// the desired end state, not an error). The user must belong to the
+// group's org (a group is an org-internal permission container).
 func (s *UserStore) AddMember(ctx context.Context, groupID, userID string) error {
-	if _, err := s.GetUser(ctx, userID); err != nil {
+	u, err := s.GetUser(ctx, userID)
+	if err != nil {
 		return err
 	}
-	if err := s.groupExists(ctx, groupID); err != nil {
+	gorg, err := s.groupOrg(ctx, groupID)
+	if err != nil {
 		return err
+	}
+	if u.OrgID != gorg {
+		return ErrNotFound // no org-existence oracle: same shape as an unknown group
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO group_members (group_id, user_id, added_at) VALUES (?, ?, ?)`),
-		groupID, userID, s.now().UnixMilli()); err != nil {
+		`INSERT INTO group_members (org_id, group_id, user_id, added_at)
+			 VALUES ((SELECT org_id FROM groups WHERE id = ?), ?, ?, ?)`),
+		groupID, groupID, userID, s.now().UnixMilli()); err != nil {
 		if isUniqueViolation(err) {
 			return nil // already a member — idempotent admin UX
 		}
@@ -719,7 +782,8 @@ func (s *UserStore) ListMembers(ctx context.Context, groupID string) ([]UserReco
 		return nil, err
 	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT `+userCols+` FROM users u
+		`SELECT u.id, u.login, u.display_name, u.email, u.org_id, u.disabled, u.is_admin, u.created_at
+			FROM users u
 			JOIN group_members m ON m.user_id = u.id
 			WHERE m.group_id = ? ORDER BY u.login`), groupID)
 	if err != nil {
@@ -768,6 +832,17 @@ func (s *UserStore) groupExists(ctx context.Context, id string) error {
 	return err
 }
 
+// groupOrg resolves a group's org (ErrNotFound for an unknown group).
+func (s *UserStore) groupOrg(ctx context.Context, id string) (string, error) {
+	var org string
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT org_id FROM groups WHERE id = ?`), id).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return org, err
+}
+
 // --- per-project role assignment ----------------------------------------------
 
 // projectExists checks the FK target for a readable error.
@@ -779,6 +854,31 @@ func (s *UserStore) projectExists(ctx context.Context, id string) error {
 		return ErrProjectNotFound
 	}
 	return err
+}
+
+// projectOrg resolves a project's org ("" = no such project).
+func (s *UserStore) projectOrg(ctx context.Context, id string) string {
+	var org string
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT org_id FROM projects WHERE id = ?`), id).Scan(&org)
+	if err != nil {
+		return ""
+	}
+	return org
+}
+
+// checkProjectInOrg enforces the org-aware grant lane (add-orgs-tenancy
+// slice 2): a role assignment may only name a project in the ASSIGNEE'S
+// org — a cross-org project answers the same ErrProjectNotFound as an
+// unknown one (grants gain org awareness; byte-identical refusal).
+func (s *UserStore) checkProjectInOrg(ctx context.Context, project, org string) error {
+	if err := s.projectExists(ctx, project); err != nil {
+		return err
+	}
+	if s.projectOrg(ctx, project) != org {
+		return ErrProjectNotFound
+	}
+	return nil
 }
 
 // validateAssignment checks role + standing predicate shape.
@@ -800,24 +900,25 @@ func (s *UserStore) validateAssignment(role, standingFilter string) error {
 }
 
 // SetGroupProjectRole upserts a group's role (and standing filter) in one
-// project.
+// project. The project must be in the GROUP's org (org-aware grants).
 func (s *UserStore) SetGroupProjectRole(ctx context.Context, groupID, project, role, standingFilter, actor string) error {
-	if err := s.groupExists(ctx, groupID); err != nil {
+	gorg, err := s.groupOrg(ctx, groupID)
+	if err != nil {
 		return err
 	}
-	if err := s.projectExists(ctx, project); err != nil {
+	if err := s.checkProjectInOrg(ctx, project, gorg); err != nil {
 		return err
 	}
 	if err := s.validateAssignment(role, standingFilter); err != nil {
 		return err
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO group_project_roles (group_id, project_id, role, standing_filter, updated_at, updated_by)
-			 VALUES (?, ?, ?, ?, ?, ?)
+		`INSERT INTO group_project_roles (org_id, group_id, project_id, role, standing_filter, updated_at, updated_by)
+			 VALUES ((SELECT org_id FROM projects WHERE id = ?), ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (group_id, project_id) DO UPDATE SET
-				role = excluded.role, standing_filter = excluded.standing_filter,
-				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		groupID, project, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
+			role = excluded.role, standing_filter = excluded.standing_filter,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		project, groupID, project, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
 		return fmt.Errorf("auth: set group role: %w", err)
 	}
 	s.invalidateAll()
@@ -847,24 +948,26 @@ func (s *UserStore) ListGroupProjectRoles(ctx context.Context, groupID string) (
 }
 
 // SetUserProjectRole upserts the user's DIRECT role (and standing filter)
-// in one project.
+// in one project. The project must be in the USER's org (org-aware
+// grants: a cross-org assignment is refused like an unknown project).
 func (s *UserStore) SetUserProjectRole(ctx context.Context, userID, project, role, standingFilter, actor string) error {
-	if _, err := s.GetUser(ctx, userID); err != nil {
+	u, err := s.GetUser(ctx, userID)
+	if err != nil {
 		return err
 	}
-	if err := s.projectExists(ctx, project); err != nil {
+	if err := s.checkProjectInOrg(ctx, project, u.OrgID); err != nil {
 		return err
 	}
 	if err := s.validateAssignment(role, standingFilter); err != nil {
 		return err
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO user_project_roles (user_id, project_id, role, standing_filter, updated_at, updated_by)
-			 VALUES (?, ?, ?, ?, ?, ?)
+		`INSERT INTO user_project_roles (org_id, user_id, project_id, role, standing_filter, updated_at, updated_by)
+			 VALUES ((SELECT org_id FROM projects WHERE id = ?), ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (user_id, project_id) DO UPDATE SET
-				role = excluded.role, standing_filter = excluded.standing_filter,
-				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		userID, project, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
+			role = excluded.role, standing_filter = excluded.standing_filter,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		project, userID, project, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
 		return fmt.Errorf("auth: set user role: %w", err)
 	}
 	s.invalidate(userID)
@@ -939,9 +1042,10 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT gpr.project_id, gpr.role, gpr.standing_filter, gpr.group_id
-			FROM group_members gm
-			JOIN group_project_roles gpr ON gpr.group_id = gm.group_id
-			WHERE gm.user_id = ?`), userID)
+			 FROM group_members gm
+			 JOIN group_project_roles gpr ON gpr.group_id = gm.group_id
+			 JOIN projects p ON p.id = gpr.project_id AND p.org_id = ?
+			 WHERE gm.user_id = ?`), u.OrgID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve group roles: %w", err)
 	}
@@ -960,7 +1064,9 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 	rows.Close()
 
 	rows, err = s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT project_id, role, standing_filter FROM user_project_roles WHERE user_id = ?`), userID)
+		`SELECT r.project_id, r.role, r.standing_filter FROM user_project_roles r
+			 JOIN projects p ON p.id = r.project_id AND p.org_id = ?
+			 WHERE r.user_id = ?`), u.OrgID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve user roles: %w", err)
 	}
@@ -985,7 +1091,7 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 	// grants never widen powers beyond member projects: the membership
 	// map below keys on projects.space_id, so an unassigned project is
 	// unreachable by construction.
-	if perSpace, err := s.resolveSpaceAssignments(ctx, userID); err != nil {
+	if perSpace, err := s.resolveSpaceAssignments(ctx, userID, u.OrgID); err != nil {
 		return nil, err
 	} else if len(perSpace) > 0 {
 		members, err := s.spaceMembers(ctx, perSpace)

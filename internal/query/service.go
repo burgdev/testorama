@@ -272,8 +272,8 @@ type TestRunListResult struct {
 // per surface — AST-side for real projects, fragment-side for virtual
 // scopes where the boundary is per member). Used by the list, groups,
 // facets, counts and CSV surfaces.
-func (s *Service) compileTestRunWhere(ctx context.Context, project string, ast node, showHidden bool) (string, []any, *ingest.APIError) {
-	sc, aerr := s.resolveScope(ctx, project)
+func (s *Service) compileTestRunWhere(ctx context.Context, org, project string, ast node, showHidden bool) (string, []any, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
@@ -307,7 +307,7 @@ func (s *Service) compileTestRunWhere(ctx context.Context, project string, ast n
 }
 
 // ListTestRuns serves GET /projects/{p}/testruns (list, group_by, cursor).
-func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) (*TestRunListResult, *ingest.APIError) {
+func (s *Service) ListTestRuns(ctx context.Context, org, project string, o ListOpts) (*TestRunListResult, *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
@@ -319,11 +319,11 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 	// carries the explicit filter only: the per-member boundary composes
 	// at compileTestRunWhere (filterAST is scope-aware and skips the
 	// caller's own — virtual — boundary to avoid double composition).
-	ast, aerr := s.filterAST(ctx, project, o)
+	ast, aerr := s.filterAST(ctx, org, project, o)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
+	where, args, aerr := s.compileTestRunWhere(ctx, org, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -365,7 +365,7 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 	// best-effort like the detail path — one failed read logs and skips
 	// that row's badge; the rest of the page keeps its badges and the
 	// rows always serve.
-	s.enrichResolvedSince(ctx, project, items)
+	s.enrichResolvedSince(ctx, org, project, items)
 	return &TestRunListResult{Items: items, Total: total, NextAfter: next,
 		Limit: o.Limit, Offset: o.Offset}, nil
 }
@@ -376,7 +376,7 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 // one bad read must not zero the badges of the rest of the page. Each
 // row's badge computes in the row's REAL project (virtual pages span
 // members; the item carries its own projectId).
-func (s *Service) enrichResolvedSince(ctx context.Context, project string, items []TestRunItem) {
+func (s *Service) enrichResolvedSince(ctx context.Context, org, project string, items []TestRunItem) {
 	for i := range items {
 		if items[i].FinishedAt <= 0 {
 			continue // live run: no snapshot to resolve against
@@ -593,16 +593,16 @@ func (s *Service) TestRunETag(ctx context.Context, testRunID string) (string, er
 // GetTestRunDetail loads one testRun. Conditional-GET matching (ETag /
 // ?since=) rides the latest event_outbox id. showHidden=false: a hidden
 // run is a missing run (the maintainer view calls with true).
-func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string) (*TestRunDetail, string, *ingest.APIError) {
-	return s.GetTestRunDetailForView(ctx, project, testRun, false)
+func (s *Service) GetTestRunDetail(ctx context.Context, org, project, testRun string) (*TestRunDetail, string, *ingest.APIError) {
+	return s.GetTestRunDetailForView(ctx, org, project, testRun, false)
 }
 
 // GetTestRunDetailForView is GetTestRunDetail with the hidden-entity
 // seam's maintainer override (openspec add-deletion-hiding): a hidden
 // run loads only when showHidden is set — the handler role-checks it
 // (maintainer+admin), every internal caller keeps the default.
-func (s *Service) GetTestRunDetailForView(ctx context.Context, project, testRun string, showHidden bool) (*TestRunDetail, string, *ingest.APIError) {
-	sc, aerr := s.resolveScope(ctx, project)
+func (s *Service) GetTestRunDetailForView(ctx context.Context, org, project, testRun string, showHidden bool) (*TestRunDetail, string, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, "", aerr
 	}
@@ -750,8 +750,8 @@ type ListResult[T any] struct {
 // fragment — the surface grammar is results RSQL, the boundary's is
 // testRun RSQL, but the joined `l` alias keeps the fragment compilable
 // in scope (same security property as the AST composition).
-func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast node, showHidden bool) (string, []any, *ingest.APIError) {
-	sc, aerr := s.resolveScope(ctx, project)
+func (s *Service) resultsWhere(ctx context.Context, org, project, testRun string, ast node, showHidden bool) (string, []any, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
@@ -789,7 +789,7 @@ func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast
 }
 
 // ListResults serves GET /testruns/{l}/results (paged, filter incl. testRun.*).
-func (s *Service) ListResults(ctx context.Context, project, testRun string, o ListOpts) (*ListResult[ResultItem], *ingest.APIError) {
+func (s *Service) ListResults(ctx context.Context, org, project, testRun string, o ListOpts) (*ListResult[ResultItem], *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
@@ -801,12 +801,12 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 	// never a leaky empty 200). Virtual scope: RunVisible IS the existence
 	// check (member set + virtual predicate + per-member boundary in one
 	// query).
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
 	if sc.virtual != nil {
-		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+		if ok, rerr := s.RunVisible(ctx, sc.org, project, testRun); rerr != nil {
 			return nil, rerr
 		} else if !ok {
 			return nil, notFound("test run", testRun)
@@ -821,10 +821,10 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
-		if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+		if vis, vaerr := s.visibility(ctx, org, project); vaerr != nil {
 			return nil, vaerr
 		} else if vis.Active() {
-			if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+			if ok, rerr := s.RunVisible(ctx, sc.org, project, testRun); rerr != nil {
 				return nil, rerr
 			} else if !ok {
 				return nil, notFound("test run", testRun)
@@ -839,7 +839,7 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast, o.ShowHidden)
+	where, args, aerr := s.resultsWhere(ctx, org, project, testRun, ast, o.ShowHidden)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -967,7 +967,7 @@ func resolveHistoryField(name string) (fieldDef, bool) {
 // visible iff it appears in at least one run inside the caller's
 // boundary (the boundary grammar is testRun RSQL — the cases registry
 // has no run join of its own).
-func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o ListOpts) (string, []any, *ingest.APIError) {
+func (s *Service) caseWhere(ctx context.Context, nowMs int64, org, project string, o ListOpts) (string, []any, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return "", nil, aerr
@@ -1003,7 +1003,7 @@ func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o 
 	if walkErr != nil {
 		return "", nil, walkErr
 	}
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
@@ -1038,7 +1038,7 @@ func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o 
 			args = append(args, cargs...)
 		}
 	} else {
-		vis, aerr := s.visibility(ctx, project)
+		vis, aerr := s.visibility(ctx, org, project)
 		if aerr != nil {
 			return "", nil, aerr
 		}
@@ -1054,9 +1054,9 @@ func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o 
 	return where, args, nil
 }
 
-func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, paging bool) ([]CaseItem, []orderCol, string, *ingest.APIError) {
+func (s *Service) caseQuery(ctx context.Context, org, project string, o ListOpts, paging bool) ([]CaseItem, []orderCol, string, *ingest.APIError) {
 	nowMs := time.Now().UnixMilli()
-	where, args, aerr := s.caseWhere(ctx, nowMs, project, o)
+	where, args, aerr := s.caseWhere(ctx, nowMs, org, project, o)
 	if aerr != nil {
 		return nil, nil, "", aerr
 	}
@@ -1161,7 +1161,7 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 // nearest-rank formula at maintenance time.
 
 // ListCases serves GET /projects/{p}/testcases.
-func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*ListResult[CaseItem], *ingest.APIError) {
+func (s *Service) ListCases(ctx context.Context, org, project string, o ListOpts) (*ListResult[CaseItem], *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
@@ -1171,7 +1171,7 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 	// Honest totals (the virtual-projects law): a virtual scope counts
 	// over the same member set + case-visibility boundary the list
 	// serves. Real scope keeps today's shape.
-	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+	if sc, aerr := s.resolveScope(ctx, org, project); aerr != nil {
 		return nil, aerr
 	} else if sc.virtual != nil {
 		twhere, targs := sc.projectWhere("c", "")
@@ -1190,7 +1190,7 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 		`SELECT COUNT(*) FROM test_cases WHERE project_id = ?`+map[bool]string{true: "", false: " AND hidden = 0"}[o.ShowHidden]), project).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
-	items, _, next, aerr := s.caseQuery(ctx, project, o, true)
+	items, _, next, aerr := s.caseQuery(ctx, org, project, o, true)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1198,7 +1198,7 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 	// over the maintained last_seen — the removed-tests surface, a facet
 	// per the proposal (never a state change). Computed here, Go-side,
 	// from the project's stale_after_days setting (default 30).
-	staleCutoff := s.staleCutoffMs(ctx, project)
+	staleCutoff := s.staleCutoffMs(ctx, org, project)
 	if staleCutoff > 0 {
 		for i := range items {
 			items[i].Stale = items[i].lastSeenAgg > 0 && items[i].lastSeenAgg < staleCutoff
@@ -1265,14 +1265,14 @@ func (s *Service) caseHasAnyCarrier(ctx context.Context, caseID string) bool {
 
 // CaseHistory serves GET /projects/{p}/testcases/{id}/results — the full
 // cross-testRun history (PoC's core query).
-func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o ListOpts) (*ListResult[HistoryItem], *ingest.APIError) {
+func (s *Service) CaseHistory(ctx context.Context, org, project, caseID string, o ListOpts) (*ListResult[HistoryItem], *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
 	var one int
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1294,7 +1294,7 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 			cq += " AND " + cfrag
 			cargs = append(cargs, cfragArgs...)
 		}
-	} else if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+	} else if vis, vaerr := s.visibility(ctx, org, project); vaerr != nil {
 		return nil, vaerr
 	} else if vis.Active() {
 		cfrag, vargs, ferr := visCaseFragment(vis, project)
@@ -1570,8 +1570,8 @@ type PropKeyInfo struct {
 // several sources (or with several values) counts once. The visibility
 // boundary applies to BOTH the per-key CTE and the sample scan — counts
 // and samples stay honest under a boundary.
-func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo, *ingest.APIError) {
-	sc, aerr := s.resolveScope(ctx, project)
+func (s *Service) Properties(ctx context.Context, org, project string) ([]PropKeyInfo, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1662,12 +1662,12 @@ type FacetResult struct {
 }
 
 // Facets computes the value histogram of one key over the filtered set.
-func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts) (*FacetResult, *ingest.APIError) {
-	ast, aerr := s.filterAST(ctx, project, o)
+func (s *Service) Facets(ctx context.Context, org, project, facet string, o ListOpts) (*FacetResult, *ingest.APIError) {
+	ast, aerr := s.filterAST(ctx, org, project, o)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
+	where, args, aerr := s.compileTestRunWhere(ctx, org, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1752,14 +1752,21 @@ type ProjectItem struct {
 // Projects lists (and substring-searches) projects. Ordering groups by
 // space (position, then name — add-spaces); ungrouped projects sit at
 // the end (NULL = the root bucket). Within a bucket, project id.
-func (s *Service) Projects(ctx context.Context, q string) ([]ProjectItem, *ingest.APIError) {
+func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *ingest.APIError) {
 	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0),
 			COALESCE(p.space_id, ''), COALESCE(sp.name, '')
 		FROM projects p
 		LEFT JOIN testruns l ON l.project_id = p.id
 		LEFT JOIN spaces sp ON sp.id = p.space_id`
 	var args []any
-	if q != "" {
+	switch {
+	case org != "" && q != "":
+		sqlStr += " WHERE p.org_id = ? AND (p.id LIKE ? OR p.name LIKE ?)"
+		args = append(args, org, "%"+q+"%", "%"+q+"%")
+	case org != "":
+		sqlStr += " WHERE p.org_id = ?"
+		args = append(args, org)
+	case q != "":
 		sqlStr += " WHERE p.id LIKE ? OR p.name LIKE ?"
 		args = append(args, "%"+q+"%", "%"+q+"%")
 	}
@@ -1808,15 +1815,15 @@ var narrowOps = []string{"==", "!=", "=gt=", "=ge=", "=lt=", "=le="}
 // visibility boundary applies; the saved-filter lane is scoped to the
 // viewer (fv) and the standing predicates surface read-only so members
 // can see (never edit) their boundary.
-func (s *Service) Suggest(ctx context.Context, project, q string, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
-	sc, aerr := s.resolveScope(ctx, project)
+func (s *Service) Suggest(ctx context.Context, org, project, q string, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
 	tail, _ := splitTail(q)
 	key, rest, hasOp := cutOp(tail)
 	if !hasOp {
-		return s.suggestKeys(ctx, project, tail, sc, fv)
+		return s.suggestKeys(ctx, org, project, tail, sc, fv)
 	}
 	if key != "" && !validFieldName(key) {
 		return nil, nil
@@ -1827,7 +1834,7 @@ func (s *Service) Suggest(ctx context.Context, project, q string, fv *FilterView
 	}
 	// Complete operator?
 	if _, valPrefix, complete := matchCompleteOp(rest); complete {
-		return s.suggestValues(ctx, project, key, def, valPrefix, sc)
+		return s.suggestValues(ctx, org, project, key, def, valPrefix, sc)
 	}
 	if partialOp(rest) {
 		return s.suggestOperators(key, def, rest), nil
@@ -1907,7 +1914,7 @@ func partialOp(rest string) bool {
 	return false
 }
 
-func (s *Service) suggestKeys(ctx context.Context, project, prefix string, sc *pscope, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
+func (s *Service) suggestKeys(ctx context.Context, org, project, prefix string, sc *pscope, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
 	var out []Suggestion
 	for _, name := range sortedTestRunFieldNames() {
 		if strings.HasPrefix(name, prefix) {
@@ -1953,7 +1960,7 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string, sc *p
 		// Saved-filter favorites surface inline in key position (spec 04);
 		// the group rides along so the builder can group suggestions
 		// (add-project-properties). Favorites are the VIEWER's (slice 4).
-		for _, f := range s.listFiltersSync(ctx, project, fv) {
+		for _, f := range s.listFiltersSync(ctx, org, project, fv) {
 			if f.Favorite && (prefix == "" || strings.HasPrefix(strings.ToLower(f.Name), strings.ToLower(prefix))) {
 				out = append(out, Suggestion{Kind: "saved-filter", Value: f.Name, Label: f.Filter, Group: f.Group})
 			}
@@ -1966,7 +1973,7 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string, sc *p
 		var preds []StandingPredicate
 		if sc.virtual != nil {
 			preds = sc.scopePredicates()
-		} else if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+		} else if vis, vaerr := s.visibility(ctx, org, project); vaerr != nil {
 			return nil, vaerr
 		} else {
 			preds = vis.Predicates()
@@ -2008,7 +2015,7 @@ func (s *Service) suggestOperators(key string, def fieldDef, partial string) []S
 	return out
 }
 
-func (s *Service) suggestValues(ctx context.Context, project, key string, def fieldDef, prefix string, sc *pscope) ([]Suggestion, *ingest.APIError) {
+func (s *Service) suggestValues(ctx context.Context, org, project, key string, def fieldDef, prefix string, sc *pscope) ([]Suggestion, *ingest.APIError) {
 	if project == "" {
 		return nil, nil
 	}
@@ -2221,9 +2228,10 @@ func TestRunWhere(f string) (string, []any, error) {
 
 // GetTestRunItem loads one testRun row by id (any project) — the
 // link-template preview renders against it (add-link-templates).
-func (s *Service) GetTestRunItem(ctx context.Context, testRun string) (*TestRunItem, error) {
+func (s *Service) GetTestRunItem(ctx context.Context, org, testRun string) (*TestRunItem, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		"SELECT "+testRunCols+" FROM testruns l WHERE l.id = ?"), testRun)
+		"SELECT "+testRunCols+" FROM testruns l WHERE l.id = ?"+orgEq(org, "l")),
+		append([]any{testRun}, orgArgs(org)...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -2242,7 +2250,7 @@ func (s *Service) GetTestRunItem(ctx context.Context, testRun string) (*TestRunI
 // last source wins per key; internal `_` keys hidden — same posture as
 // GetTestRunDetail). The link-template render context for {props.*}
 // (add-link-templates).
-func (s *Service) TestRunProps(ctx context.Context, testRun string) (map[string]string, error) {
+func (s *Service) TestRunProps(ctx context.Context, org, testRun string) (map[string]string, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT key, value FROM testrun_properties WHERE testrun_id = ? ORDER BY key, source`), testRun)
 	if err != nil {
@@ -2277,7 +2285,7 @@ func (s *Service) TestRunProps(ctx context.Context, testRun string) (map[string]
 // group. Omitted scope saves personal (the safe default — the shared
 // plane is opt-in). A nil FilterViewer is the unrestricted none-mode
 // caller.
-func (s *Service) CreateFilter(ctx context.Context, project, name, filter, description string,
+func (s *Service) CreateFilter(ctx context.Context, org, project, name, filter, description string,
 	favorite bool, group string, groupOrder int, scope, groupID string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "name is required"}
@@ -2328,9 +2336,9 @@ func (s *Service) CreateFilter(ctx context.Context, project, name, filter, descr
 		Scope: scope, Owner: owner, FilterGroupID: groupID,
 		CreatedAt: now, UpdatedAt: now}
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO saved_filters (id, project_id, name, filter, description, group_name, group_order, created_at, updated_at, scope, owner, group_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		f.ID, f.ProjectID, f.Name, f.Filter, f.Description,
+		`INSERT INTO saved_filters (id, org_id, project_id, name, filter, description, group_name, group_order, created_at, updated_at, scope, owner, group_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		f.ID, org, f.ProjectID, f.Name, f.Filter, f.Description,
 		f.Group, f.GroupOrder, f.CreatedAt, f.UpdatedAt, f.Scope, f.Owner, f.FilterGroupID)
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -2355,9 +2363,9 @@ func (s *Service) CreateFilter(ctx context.Context, project, name, filter, descr
 // VIEWER's own (anyone who can see the filter may favorite it — a
 // personal act on a shared object). Re-scoping is management: a scope
 // or groupId change requires maintainer+.
-func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, filter, description *string,
+func (s *Service) UpdateFilter(ctx context.Context, org, project, id string, name, filter, description *string,
 	favorite *bool, group *string, groupOrder *int, scope, groupID *string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
-	f, ok := s.getFilterRow(ctx, project, id, fv)
+	f, ok := s.getFilterRow(ctx, org, project, id, fv)
 	if !ok {
 		return nil, notFound("filter", id)
 	}
@@ -2461,8 +2469,8 @@ func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, fi
 
 // DeleteFilter removes a saved filter (favorites cascade with it).
 // Invisible filters 404; non-deletable visible ones 403.
-func (s *Service) DeleteFilter(ctx context.Context, project, id string, fv *FilterViewer) *ingest.APIError {
-	f, ok := s.getFilterRow(ctx, project, id, fv)
+func (s *Service) DeleteFilter(ctx context.Context, org, project, id string, fv *FilterViewer) *ingest.APIError {
+	f, ok := s.getFilterRow(ctx, org, project, id, fv)
 	if !ok {
 		return notFound("filter", id)
 	}
@@ -2483,8 +2491,8 @@ func (s *Service) DeleteFilter(ctx context.Context, project, id string, fv *Filt
 
 // GetFilter loads one saved filter (scoped to the viewer; an invisible
 // filter is a plain 404).
-func (s *Service) GetFilter(ctx context.Context, project, id string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
-	f, ok := s.getFilterRow(ctx, project, id, fv)
+func (s *Service) GetFilter(ctx context.Context, org, project, id string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
+	f, ok := s.getFilterRow(ctx, org, project, id, fv)
 	if !ok {
 		return nil, notFound("filter", id)
 	}
@@ -2493,11 +2501,11 @@ func (s *Service) GetFilter(ctx context.Context, project, id string, fv *FilterV
 
 // ListFilters lists a project's saved filters, scoped to the viewer with
 // per-viewer favorite flags.
-func (s *Service) ListFilters(ctx context.Context, project string, fv *FilterViewer) ([]SavedFilter, *ingest.APIError) {
-	return s.listFiltersSync(ctx, project, fv), nil
+func (s *Service) ListFilters(ctx context.Context, org, project string, fv *FilterViewer) ([]SavedFilter, *ingest.APIError) {
+	return s.listFiltersSync(ctx, org, project, fv), nil
 }
 
-func (s *Service) listFiltersSync(ctx context.Context, project string, fv *FilterViewer) []SavedFilter {
+func (s *Service) listFiltersSync(ctx context.Context, org, project string, fv *FilterViewer) []SavedFilter {
 	// Per-viewer favorite projection (SELECT-list ? binds before WHERE ?s).
 	favSel := "0"
 	args := []any{}
@@ -2541,7 +2549,7 @@ func (s *Service) listFiltersSync(ctx context.Context, project string, fv *Filte
 
 // getFilterRow loads one row for the viewer (invisible → not found;
 // the favorite flag resolves for the viewer when one is given).
-func (s *Service) getFilterRow(ctx context.Context, project, id string, fv *FilterViewer) (*SavedFilter, bool) {
+func (s *Service) getFilterRow(ctx context.Context, org, project, id string, fv *FilterViewer) (*SavedFilter, bool) {
 	favSel := "0"
 	args := []any{}
 	if fv != nil {
@@ -2577,8 +2585,8 @@ func (s *Service) ExportCap() int { return s.exportCap }
 // by exportCap rows) and returns it immediately. The write runs detached
 // from any request (context.Background) — jobs must outlive their request.
 // Rejected with 429-style guidance when the live-job cap is reached.
-func (s *Service) NewExportJob(filename string, write func(ctx context.Context, jw io.Writer) (int, *ingest.APIError)) (*ExportJob, *ingest.APIError) {
-	return s.createExport(filename, "text/csv; charset=utf-8", func(j *ExportJob) error {
+func (s *Service) NewExportJob(org, filename string, write func(ctx context.Context, jw io.Writer) (int, *ingest.APIError)) (*ExportJob, *ingest.APIError) {
+	return s.createExport(org, filename, "text/csv; charset=utf-8", func(j *ExportJob) error {
 		n, aerr := write(context.Background(), &j.buf)
 		j.mu.Lock()
 		j.rows = n
@@ -2597,6 +2605,12 @@ func (s *Service) NewExportJob(filename string, write func(ctx context.Context, 
 type ExportJob struct {
 	ID       string `json:"id"`
 	Filename string `json:"-"`
+	// Org is the tenant the job was created under (fix round: the
+	// registry is keyed by id alone — the org predicate below is what
+	// keeps a foreign org from polling or downloading another tenant's
+	// CSV). "" never occurs in production (the middleware always
+	// stamps); it admits the operator's instance scope.
+	Org string `json:"-"`
 
 	mu          sync.Mutex
 	status      string // queued | running | done | failed
@@ -2635,7 +2649,7 @@ func (j *ExportJob) bytes() (body []byte, contentType, filename string, ok bool)
 // createExport registers the job and runs it detached. The job map is
 // bounded: expired jobs are evicted first, then the live-job cap is
 // enforced (429 guidance — download or wait, then retry).
-func (s *Service) createExport(filename, contentType string, run func(j *ExportJob) error) (*ExportJob, *ingest.APIError) {
+func (s *Service) createExport(org, filename, contentType string, run func(j *ExportJob) error) (*ExportJob, *ingest.APIError) {
 	now := time.Now()
 	s.mu.Lock()
 	s.sweepExpiredLocked(now)
@@ -2645,7 +2659,7 @@ func (s *Service) createExport(filename, contentType string, run func(j *ExportJ
 			Message:  fmt.Sprintf("export job limit reached (%d live jobs)", s.maxJobs),
 			Guidance: "download the finished exports or wait for them to expire, then retry"}
 	}
-	j := &ExportJob{ID: ids.New(), Filename: filename, contentType: contentType,
+	j := &ExportJob{ID: ids.New(), Org: org, Filename: filename, contentType: contentType,
 		status: "queued", expiresAt: now.Add(s.exportTTL)}
 	s.jobs[j.ID] = j
 	s.mu.Unlock()
@@ -2671,22 +2685,33 @@ func (s *Service) sweepExpiredLocked(now time.Time) {
 }
 
 // ExportStatus returns the job view (expired jobs read as not found).
-func (s *Service) ExportStatus(id string) (*ExportJob, bool) {
+// org predicates the read (fix round: a foreign org's job is the SAME
+// not-found as an unknown/expired id — no cross-tenant polling oracle;
+// "" = the operator's instance scope).
+func (s *Service) ExportStatus(org, id string) (*ExportJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweepExpiredLocked(time.Now())
 	j, ok := s.jobs[id]
+	if ok && org != "" && j.Org != org {
+		return nil, false
+	}
 	return j, ok
 }
 
 // ExportBytes returns the finished CSV body and deletes the job
-// (delete-after-download: the buffer is freed once served).
-func (s *Service) ExportBytes(id string) ([]byte, string, string, bool) {
+// (delete-after-download: the buffer is freed once served). org
+// predicates the download exactly like ExportStatus (fix round: a
+// foreign org NEVER receives another tenant's rows).
+func (s *Service) ExportBytes(org, id string) ([]byte, string, string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweepExpiredLocked(time.Now())
 	j, ok := s.jobs[id]
 	if !ok {
+		return nil, "", "", false
+	}
+	if org != "" && j.Org != org {
 		return nil, "", "", false
 	}
 	body, contentType, filename, done := j.bytes()
@@ -2697,12 +2722,12 @@ func (s *Service) ExportBytes(id string) ([]byte, string, string, bool) {
 }
 
 // TestRunCount runs the shared filter/count for export sizing.
-func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
-	ast, aerr := s.filterAST(ctx, project, o)
+func (s *Service) TestRunCount(ctx context.Context, org, project string, o ListOpts) (int64, *ingest.APIError) {
+	ast, aerr := s.filterAST(ctx, org, project, o)
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
+	where, args, aerr := s.compileTestRunWhere(ctx, org, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2716,14 +2741,14 @@ func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) 
 
 // ResultCount runs the shared results filter/count for export sizing
 // (async-job decision, spec 04: any list endpoint over the cap → job).
-func (s *Service) ResultCount(ctx context.Context, project, testRun string, o ListOpts) (int64, *ingest.APIError) {
+func (s *Service) ResultCount(ctx context.Context, org, project, testRun string, o ListOpts) (int64, *ingest.APIError) {
 	var one int
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return 0, aerr
 	}
 	if sc.virtual != nil {
-		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+		if ok, rerr := s.RunVisible(ctx, sc.org, project, testRun); rerr != nil {
 			return 0, rerr
 		} else if !ok {
 			return 0, notFound("test run", testRun)
@@ -2738,10 +2763,10 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 		if err != nil {
 			return 0, s.internalQ(err)
 		}
-		if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+		if vis, vaerr := s.visibility(ctx, org, project); vaerr != nil {
 			return 0, vaerr
 		} else if vis.Active() {
-			if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+			if ok, rerr := s.RunVisible(ctx, sc.org, project, testRun); rerr != nil {
 				return 0, rerr
 			} else if !ok {
 				return 0, notFound("test run", testRun)
@@ -2753,7 +2778,7 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast, o.ShowHidden)
+	where, args, aerr := s.resultsWhere(ctx, org, project, testRun, ast, o.ShowHidden)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2767,8 +2792,8 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 }
 
 // CaseCount runs the shared cases filter/count for export sizing.
-func (s *Service) CaseCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
-	where, args, aerr := s.caseWhere(ctx, time.Now().UnixMilli(), project, o)
+func (s *Service) CaseCount(ctx context.Context, org, project string, o ListOpts) (int64, *ingest.APIError) {
+	where, args, aerr := s.caseWhere(ctx, time.Now().UnixMilli(), org, project, o)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2782,12 +2807,12 @@ func (s *Service) CaseCount(ctx context.Context, project string, o ListOpts) (in
 }
 
 // WriteTestRunsCSV streams the filtered testRun set as CSV (no paging).
-func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
-	ast, aerr := s.filterAST(ctx, project, o)
+func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, org, project string, o ListOpts) (int, *ingest.APIError) {
+	ast, aerr := s.filterAST(ctx, org, project, o)
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
+	where, args, aerr := s.compileTestRunWhere(ctx, org, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2837,12 +2862,12 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 }
 
 // WriteResultsCSV streams a testRun's filtered results as CSV.
-func (s *Service) WriteResultsCSV(ctx context.Context, w io.Writer, project, testRun string, o ListOpts) (int, *ingest.APIError) {
+func (s *Service) WriteResultsCSV(ctx context.Context, w io.Writer, org, project, testRun string, o ListOpts) (int, *ingest.APIError) {
 	q := *(&o)
 	q.Limit = s.exportCap
 	q.After = "" // exports bypass paging
 	q.Offset = 0
-	res, aerr := s.ListResults(ctx, project, testRun, q)
+	res, aerr := s.ListResults(ctx, org, project, testRun, q)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2864,8 +2889,8 @@ func writeResultsItems(w io.Writer, items []ResultItem) int {
 }
 
 // WriteCasesCSV streams the stable-case set as CSV (with percentiles).
-func (s *Service) WriteCasesCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
-	items, _, _, aerr := s.caseQuery(ctx, project, o, false)
+func (s *Service) WriteCasesCSV(ctx context.Context, w io.Writer, org, project string, o ListOpts) (int, *ingest.APIError) {
+	items, _, _, aerr := s.caseQuery(ctx, org, project, o, false)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2894,4 +2919,23 @@ func boolStr(b bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+// orgEq renders the tenancy predicate for a table alias ("" org = the
+// instance scope — no predicate). Query-package convenience over the
+// pscope seam for id-lookup sites that walk no pscope.
+func orgEq(org, alias string) string {
+	if org == "" {
+		return ""
+	}
+	return " AND " + alias + ".org_id = ?"
+}
+
+// orgArgs mirrors orgEq for bound arguments (nil when the org is the
+// instance scope).
+func orgArgs(org string) []any {
+	if org == "" {
+		return nil
+	}
+	return []any{org}
 }

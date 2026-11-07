@@ -40,6 +40,9 @@ type spaceBody struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Position    *int   `json:"position"`
+	// Org targets the create (operator-only, org_ grammar validated at
+	// the store; org-bound admins naming a foreign org get the 403).
+	Org string `json:"org"`
 }
 
 func (s *Server) handleSpaceCreate(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +55,11 @@ func (s *Server) handleSpaceCreate(w http.ResponseWriter, r *http.Request) {
 	if body.Position != nil {
 		pos = *body.Position
 	}
-	rec, err := s.users.CreateSpace(r.Context(), body.Name, body.Description, pos)
+	org := resolveCreateOrg(w, r, s, body.Org)
+	if org == "" {
+		return // response written
+	}
+	rec, err := s.users.CreateSpace(r.Context(), org, body.Name, body.Description, pos)
 	if err != nil {
 		s.writeSpaceErr(w, err)
 		return
@@ -66,7 +73,7 @@ func (s *Server) handleSpaceCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSpaceList(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.users.ListSpaces(r.Context())
+	rows, err := s.users.ListSpaces(r.Context(), s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -75,7 +82,7 @@ func (s *Server) handleSpaceList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
-	rec, err := s.users.GetSpace(r.Context(), r.PathValue("id"))
+	rec, err := s.users.GetSpace(r.Context(), s.org(r), r.PathValue("id"))
 	if err != nil {
 		s.writeSpaceErr(w, err)
 		return
@@ -91,6 +98,10 @@ func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if _, serr := s.users.GetSpace(r.Context(), s.org(r), r.PathValue("id")); serr != nil {
+		s.writeUserErr(w, serr, "space")
 		return
 	}
 	rec, err := s.users.UpdateSpace(r.Context(), r.PathValue("id"), body.Name, body.Description, body.Position)
@@ -111,9 +122,13 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	// The pre-delete read names the members in the audit row (the FK's
 	// SET NULL ungroups them silently otherwise).
-	rec, err := s.users.GetSpace(r.Context(), id)
+	rec, err := s.users.GetSpace(r.Context(), s.org(r), id)
 	if err != nil {
 		s.writeSpaceErr(w, err)
+		return
+	}
+	if _, serr := s.users.GetSpace(r.Context(), s.org(r), id); serr != nil {
+		s.writeUserErr(w, serr, "space")
 		return
 	}
 	ok, err := s.users.DeleteSpace(r.Context(), id)
@@ -143,6 +158,10 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSpaceProjectAssign(w http.ResponseWriter, r *http.Request) {
 	spaceID, project := r.PathValue("id"), r.PathValue("project")
 	p := auth.PrincipalFromContext(r.Context())
+	if _, serr := s.users.GetSpace(r.Context(), s.org(r), spaceID); serr != nil {
+		s.writeUserErr(w, serr, "space")
+		return
+	}
 	if err := s.users.AssignProject(r.Context(), spaceID, project, p.Actor()); err != nil {
 		s.writeSpaceErr(w, err)
 		return
@@ -161,6 +180,10 @@ func (s *Server) handleSpaceProjectAssign(w http.ResponseWriter, r *http.Request
 func (s *Server) handleSpaceProjectUnassign(w http.ResponseWriter, r *http.Request) {
 	spaceID, project := r.PathValue("id"), r.PathValue("project")
 	p := auth.PrincipalFromContext(r.Context())
+	if _, serr := s.users.GetSpace(r.Context(), s.org(r), spaceID); serr != nil {
+		s.writeUserErr(w, serr, "space")
+		return
+	}
 	if err := s.users.UnassignProject(r.Context(), spaceID, project); err != nil {
 		s.writeSpaceErr(w, err)
 		return

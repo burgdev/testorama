@@ -475,7 +475,7 @@ func (s *Service) ensureRequirementStub(ctx context.Context, tx *sql.Tx, project
 // an already-finished run refreshes the snapshot instead of duplicating
 // it. Best-effort by contract: post-commit, own transaction, log-and-drop
 // (coverage history must never fail or retry an upload).
-func (s *Service) SnapshotRequirementCoverage(ctx context.Context, projectID, testRunID string) {
+func (s *Service) SnapshotRequirementCoverage(ctx context.Context, org, projectID, testRunID string) {
 	type covRow struct {
 		id, key       string
 		cases, passed int64

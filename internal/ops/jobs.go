@@ -444,9 +444,9 @@ func (r *Registry) recordRun(ctx context.Context, name, outcome string, dur time
 	}
 	e := events.New(events.JobFinished, "", "", summary)
 	if _, err := r.d.Write.ExecContext(ctx, r.d.Rebind(`
-		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payload, e.CreatedAt); err != nil {
+		INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
+		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, ?, ?, ?, ?)`),
+		e.ID, e.ProjectID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payload, e.CreatedAt); err != nil {
 		r.log.Error("job: event write failed", "job", name, "err", err.Error())
 	}
 	newVal := string(payload)

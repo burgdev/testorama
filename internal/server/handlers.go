@@ -23,7 +23,7 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
+		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
 			Project:     project,
 			ExternalRef: form.testRunRef,
 			Title:       form.title,
@@ -48,7 +48,7 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
+		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
 			Project:   project,
 			TestRunID: testRun,
 			Files:     files,
@@ -73,7 +73,7 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
+		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
 			Project:   project,
 			TestRunID: testRun,
 			Files:     files,
@@ -102,7 +102,7 @@ func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	view, created, err := s.svc.CreateTestRun(r.Context(), r.PathValue("project"), body.ExternalRef, body.Title, body.Executor)
+	view, created, err := s.svc.CreateTestRun(r.Context(), s.org(r), r.PathValue("project"), body.ExternalRef, body.Title, body.Executor)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -140,7 +140,7 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	view, err := s.svc.FinishTestRun(r.Context(), r.PathValue("project"), r.PathValue("testRun"),
+	view, err := s.svc.FinishTestRun(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"),
 		body.FinishReason, body.Executor)
 	if err != nil {
 		s.writeErr(w, err)
@@ -151,7 +151,7 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 
 // handleClose moves a testRun to closed (API action; uploads then 409+quarantine).
 func (s *Server) handleClose(w http.ResponseWriter, r *http.Request) {
-	view, err := s.svc.CloseTestRun(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
+	view, err := s.svc.CloseTestRun(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -161,7 +161,7 @@ func (s *Server) handleClose(w http.ResponseWriter, r *http.Request) {
 
 // handleBatchStatus reports per-file outcomes of a batch (agent acks).
 func (s *Server) handleBatchStatus(w http.ResponseWriter, r *http.Request) {
-	view, err := s.svc.BatchView(r.Context(), r.PathValue("id"))
+	view, err := s.svc.BatchView(r.Context(), s.org(r), r.PathValue("id"))
 	if err != nil {
 		s.writeErr(w, err)
 		return

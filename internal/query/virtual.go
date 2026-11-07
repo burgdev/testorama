@@ -52,13 +52,17 @@ type VirtualScope struct {
 // VirtualResolver resolves a project id to its per-principal virtual
 // scope; nil (with nil error) = the id is a real project. Errors fail
 // closed — the seam refuses the read (virtual-unavailable).
-type VirtualResolver func(ctx context.Context, project string) (*VirtualScope, error)
+type VirtualResolver func(ctx context.Context, org, project string) (*VirtualScope, error)
 
 // pscope is the resolved project scope for one read: a real project
 // (virtual == nil) or a virtual project with its predicate precompiled
 // once (parse + compile at resolution, fail-closed — the WHERE builders
-// only ever splice compiled fragments).
+// only ever splice compiled fragments). org is the request's resolved
+// org (add-orgs-tenancy slice 2): "" = the instance scope (operator),
+// any other value compiles `org_id = ?` into EVERY project predicate —
+// compiler-enforced tenancy at the one seam every read walks.
 type pscope struct {
+	org      string
 	project  string
 	virtual  *VirtualScope
 	predSQL  string
@@ -68,12 +72,12 @@ type pscope struct {
 // resolveScope resolves the scope for one project id. Virtual == nil on
 // the Service (hand-built test servers) means every id is real — the
 // seam degrades to today's behavior exactly.
-func (s *Service) resolveScope(ctx context.Context, project string) (*pscope, *ingest.APIError) {
-	sc := &pscope{project: project}
+func (s *Service) resolveScope(ctx context.Context, org, project string) (*pscope, *ingest.APIError) {
+	sc := &pscope{org: org, project: project}
 	if s.Virtual == nil {
 		return sc, nil
 	}
-	vs, err := s.Virtual(ctx, project)
+	vs, err := s.Virtual(ctx, org, project)
 	if err != nil {
 		return nil, &ingest.APIError{Status: 500, Code: "virtual-unavailable",
 			Message:  "the virtual project could not be resolved: " + err.Error(),
@@ -104,10 +108,22 @@ func (s *Service) resolveScope(ctx context.Context, project string) (*pscope, *i
 	return sc, nil
 }
 
+// orgPred renders the tenancy predicate for one table alias: a real org
+// pins the alias to it; "" (the instance scope) adds nothing — the
+// operator principal sees every org. Prefixed with AND by callers that
+// have a preceding predicate (or used standalone).
+func (sc *pscope) orgPred(alias string) (string, []any) {
+	if sc.org == "" {
+		return "", nil
+	}
+	return alias + ".org_id = ?", []any{sc.org}
+}
+
 // projectWhere compiles the project predicate for one table alias:
-// real — `alias.project_id = ?`; virtual — the member-set IN plus the
-// virtual predicate when the query hosts a testruns row (callers AND
-// it after their own conditions). runsAlias names that row's alias —
+// real — `alias.org_id = ? AND alias.project_id = ?`; virtual — the
+// member-set IN plus the virtual predicate when the query hosts a
+// testruns row (callers AND it after their own conditions). runsAlias
+// names that row's alias —
 // "l" on every run-walking surface (the list/CSV/facet/suggest seams
 // walk testruns AS l; the results/history seams JOIN l); the
 // Properties per-key CTE walks testruns as l2 and the predicate
@@ -117,8 +133,14 @@ func (s *Service) resolveScope(ctx context.Context, project string) (*pscope, *i
 // it inside their run-subqueries instead (virtualCaseFragment). A
 // zero-member effective set is the empty relation.
 func (sc *pscope) projectWhere(alias, runsAlias string) (string, []any) {
+	orgSQL, orgArgs := sc.orgPred(alias)
 	if sc.virtual == nil {
-		return alias + ".project_id = ?", []any{sc.project}
+		w := alias + ".project_id = ?"
+		args := append(orgArgs, sc.project)
+		if orgSQL != "" {
+			w = orgSQL + " AND " + w
+		}
+		return w, args
 	}
 	ms := sc.virtual.Members
 	if len(ms) == 0 {
@@ -144,7 +166,12 @@ func (sc *pscope) projectWhere(alias, runsAlias string) (string, []any) {
 		w += " AND (" + pred + ")"
 		args = append(args, sc.predArgs...)
 	}
-	return w + ")", args
+	w += ")"
+	if orgSQL != "" {
+		w = "(" + orgSQL + " AND " + w + ")"
+		args = append(orgArgs, args...)
+	}
+	return w, args
 }
 
 // scopeBoundary compiles the standing-boundary half of the scope for a
@@ -156,7 +183,7 @@ func (sc *pscope) projectWhere(alias, runsAlias string) (string, []any) {
 // together. "" when no boundary applies anywhere.
 func (s *Service) scopeBoundary(ctx context.Context, sc *pscope) (string, []any, *ingest.APIError) {
 	if sc.virtual == nil {
-		vis, aerr := s.visibility(ctx, sc.project)
+		vis, aerr := s.visibility(ctx, sc.org, sc.project)
 		if aerr != nil {
 			return "", nil, aerr
 		}
@@ -333,12 +360,13 @@ func validatePredicate(pred string) *ingest.APIError {
 	return nil
 }
 
-// validateMembers refuses empty ids, unknown projects and
-// virtual-of-virtual (the cycle guard): members must be REAL projects.
-// Duplicate entries are DEDUPLICATED preserving first-seen order (the
-// spec's law) — the deduped list is returned and callers store exactly
-// what was validated.
-func (v *VirtualStore) validateMembers(ctx context.Context, members []string) ([]string, *ingest.APIError) {
+// validateMembers refuses empty ids, unknown projects, cross-org
+// members (rule B3: a virtual project spans ONLY its own org) and
+// virtual-of-virtual (the cycle guard): members must be REAL projects
+// of the SAME org. Duplicate entries are DEDUPLICATED preserving
+// first-seen order (the spec's law) — the deduped list is returned and
+// callers store exactly what was validated.
+func (v *VirtualStore) validateMembers(ctx context.Context, org string, members []string) ([]string, *ingest.APIError) {
 	if len(members) == 0 {
 		return nil, virtualErr(400, "bad-members", "a virtual project needs at least one member project",
 			"list the real project ids this view spans")
@@ -353,9 +381,9 @@ func (v *VirtualStore) validateMembers(ctx context.Context, members []string) ([
 			continue // deduplicated, first occurrence wins
 		}
 		seen[m] = true
-		var kind string
+		var kind, morg string
 		err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
-			`SELECT kind FROM projects WHERE id = ?`), m).Scan(&kind)
+			`SELECT kind, org_id FROM projects WHERE id = ?`), m).Scan(&kind, &morg)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, virtualErr(400, "bad-members", "member project "+m+" does not exist",
 				"create the project first, or check the id")
@@ -367,22 +395,32 @@ func (v *VirtualStore) validateMembers(ctx context.Context, members []string) ([
 			return nil, virtualErr(400, "bad-members", "member "+m+" is a virtual project — virtual-of-virtual is refused (cycle)",
 				"list only REAL projects as members")
 		}
+		if org != "" && morg != org {
+			return nil, virtualErr(400, "bad-members", "member "+m+" belongs to another org — cross-org virtual projects are refused",
+				"a virtual project may only join projects within its own org")
+		}
 		out = append(out, m)
 	}
 	return out, nil
 }
 
-// Create validates and stores a virtual project (admin action; actor is
-// the audit actor string). The id is minted vp_-prefixed.
-func (v *VirtualStore) Create(ctx context.Context, name string, members []string, predicate string, position int, actor string) (*VirtualProject, error) {
+// Create validates and stores a virtual project in one org (admin
+// action; actor is the audit actor string; the org comes from the
+// creating principal's resolved context — members must live in it,
+// rule B3). The id is minted pro_-prefixed.
+func (v *VirtualStore) Create(ctx context.Context, org, name string, members []string, predicate string, position int, actor string) (*VirtualProject, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, virtualErr(400, "bad-name", "name must not be empty", "")
 	}
+	if model.IDKind(org) != model.PrefixOrg {
+		return nil, virtualErr(400, "bad-org", "org must be an org_ id (got "+org+")",
+			"the virtual project is created in the caller's org")
+	}
 	if aerr := validatePredicate(predicate); aerr != nil {
 		return nil, aerr
 	}
-	members, aerr := v.validateMembers(ctx, members)
+	members, aerr := v.validateMembers(ctx, org, members)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -398,7 +436,7 @@ func (v *VirtualStore) Create(ctx context.Context, name string, members []string
 	if _, err := tx.ExecContext(ctx, v.db.Rebind(
 		`INSERT INTO projects (id, org_id, slug, kind, name, created_at)
 		 VALUES (?, ?, ?, 'virtual', ?, ?)`),
-		vp.ID, model.DefaultOrgID, vp.Name, vp.Name, vp.CreatedAt); err != nil {
+		vp.ID, org, vp.Name, vp.Name, vp.CreatedAt); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return nil, virtualErr(409, "name-taken", "a virtual project named "+name+" already exists", "")
 		}
@@ -407,7 +445,7 @@ func (v *VirtualStore) Create(ctx context.Context, name string, members []string
 	if _, err := tx.ExecContext(ctx, v.db.Rebind(
 		`INSERT INTO virtual_project_defs (project_id, org_id, predicate, position, created_by, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		vp.ID, model.DefaultOrgID, vp.Predicate, vp.Position, vp.CreatedBy, vp.CreatedAt, vp.UpdatedAt); err != nil {
+		vp.ID, org, vp.Predicate, vp.Position, vp.CreatedBy, vp.CreatedAt, vp.UpdatedAt); err != nil {
 		return nil, err
 	}
 	for i, m := range members {
@@ -425,8 +463,10 @@ func (v *VirtualStore) Create(ctx context.Context, name string, members []string
 
 // Update patches a virtual project (nil fields unchanged; members nil =
 // unchanged, else fully replaced). UpdatedAt bumps; CreatedBy stays.
-func (v *VirtualStore) Update(ctx context.Context, id string, name *string, members []string, predicate *string, position *int, actor string) (*VirtualProject, error) {
-	cur, err := v.Get(ctx, id)
+// org scopes the row: a foreign-org virtual project is the same 404 as
+// an unknown one ("" = the operator scope).
+func (v *VirtualStore) Update(ctx context.Context, org, id string, name *string, members []string, predicate *string, position *int, actor string) (*VirtualProject, error) {
+	cur, err := v.Get(ctx, org, id)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +490,7 @@ func (v *VirtualStore) Update(ctx context.Context, id string, name *string, memb
 	}
 	replaceMembers := members != nil
 	if replaceMembers {
-		if deduped, vaerr := v.validateMembers(ctx, members); vaerr != nil {
+		if deduped, vaerr := v.validateMembers(ctx, firstNonEmpty(org, v.orgOfVirtual(ctx, id)), members); vaerr != nil {
 			return nil, vaerr
 		} else {
 			cur.Members = deduped
@@ -494,10 +534,16 @@ func (v *VirtualStore) Update(ctx context.Context, id string, name *string, memb
 	return cur, nil
 }
 
-// Delete removes a virtual project (members cascade). False = no such id.
-func (v *VirtualStore) Delete(ctx context.Context, id string) (bool, error) {
+// Delete removes a virtual project (members cascade). False = no such
+// id in the caller's org.
+func (v *VirtualStore) Delete(ctx context.Context, org, id string) (bool, error) {
+	where, args := `id = ? AND kind = 'virtual'`, []any{id}
+	if org != "" {
+		where += ` AND org_id = ?`
+		args = append(args, org)
+	}
 	res, err := v.db.Write.ExecContext(ctx, v.db.Rebind(
-		`DELETE FROM projects WHERE id = ? AND kind = 'virtual'`), id)
+		`DELETE FROM projects WHERE `+where), args...)
 	if err != nil {
 		return false, err
 	}
@@ -511,13 +557,20 @@ func (v *VirtualStore) Delete(ctx context.Context, id string) (bool, error) {
 // ErrVirtualNotFound names a missing virtual project.
 var ErrVirtualNotFound = errors.New("virtual project not found")
 
-// Get loads one virtual project with its members in order.
-func (v *VirtualStore) Get(ctx context.Context, id string) (*VirtualProject, error) {
+// Get loads one virtual project with its members in order. org (when
+// non-empty) scopes the read — a foreign-org virtual project is the same
+// 404 as an unknown one.
+func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject, error) {
 	vp := &VirtualProject{}
+	where, args := `p.id = ?`, []any{id}
+	if org != "" {
+		where += ` AND p.org_id = ?`
+		args = append(args, org)
+	}
 	err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
 		`SELECT p.id, p.name, d.predicate, d.position, d.created_at, d.updated_at, d.created_by
-		 FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
-		 WHERE p.id = ? AND p.kind = 'virtual'`), id).
+			 FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
+			 WHERE `+where+` AND p.kind = 'virtual'`), args...).
 		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, virtualErr(404, "virtual-project-not-found",
@@ -551,11 +604,16 @@ func (v *VirtualStore) members(ctx context.Context, id string) ([]string, error)
 	return out, rows.Err()
 }
 
-// List loads all virtual projects (substring search over id+name).
-func (v *VirtualStore) List(ctx context.Context, q string) ([]*VirtualProject, error) {
+// List loads the org's virtual projects (substring search over
+// id+name; "" org = every org, the operator scope).
+func (v *VirtualStore) List(ctx context.Context, org, q string) ([]*VirtualProject, error) {
 	sqlStr := `SELECT p.id FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
 		WHERE p.kind = 'virtual'`
 	var args []any
+	if org != "" {
+		sqlStr += ` AND p.org_id = ?`
+		args = append(args, org)
+	}
 	if q != "" {
 		sqlStr += ` AND (p.id LIKE ? OR p.name LIKE ?)`
 		args = append(args, "%"+q+"%", "%"+q+"%")
@@ -579,11 +637,27 @@ func (v *VirtualStore) List(ctx context.Context, q string) ([]*VirtualProject, e
 	}
 	out := make([]*VirtualProject, 0, len(idsList))
 	for _, id := range idsList {
-		vp, err := v.Get(ctx, id)
+		vp, err := v.Get(ctx, org, id)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, vp)
 	}
 	return out, nil
+}
+
+// orgOfVirtual resolves a virtual project's org ("" when unknown — the
+// operator path falls back to per-member org checks).
+func (v *VirtualStore) orgOfVirtual(ctx context.Context, id string) string {
+	var org string
+	_ = v.db.Read.QueryRowContext(ctx, v.db.Rebind(
+		`SELECT org_id FROM projects WHERE id = ? AND kind = 'virtual'`), id).Scan(&org)
+	return org
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

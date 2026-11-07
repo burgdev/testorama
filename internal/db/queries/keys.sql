@@ -3,9 +3,9 @@
 -- dbqueries.Rebind so Postgres sees $n.
 
 -- name: CreateAPIKey :exec
-INSERT INTO api_keys (id, name, key_hash, prefix, projects, scopes,
+INSERT INTO api_keys (id, org_id, name, key_hash, prefix, projects, scopes,
                       pinned_api_version, expires_at, created_by, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetAPIKey :one
 SELECT * FROM api_keys WHERE id = ?;

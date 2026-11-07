@@ -68,7 +68,7 @@ const StaleKey = "stale_after_days"
 // (setting > default). The setting's shape is validated on every
 // project-settings write (validateSettingValue); a hand-corrupted row
 // falls back to the default rather than refusing every case list.
-func (s *Service) StaleAfterDays(ctx context.Context, project string) int {
+func (s *Service) StaleAfterDays(ctx context.Context, org, project string) int {
 	days := DefaultStaleAfterDays
 	var raw []byte
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -84,8 +84,8 @@ func (s *Service) StaleAfterDays(ctx context.Context, project string) int {
 
 // staleCutoffMs is the last_seen timestamp under which a case reads
 // stale (0 = the facet is off: the project set stale_after_days = 0).
-func (s *Service) staleCutoffMs(ctx context.Context, project string) int64 {
-	days := s.StaleAfterDays(ctx, project)
+func (s *Service) staleCutoffMs(ctx context.Context, org, project string) int64 {
+	days := s.StaleAfterDays(ctx, org, project)
 	if days <= 0 {
 		return 0
 	}

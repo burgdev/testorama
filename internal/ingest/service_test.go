@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -61,7 +62,7 @@ func fixtureFiles(t *testing.T) []FileInput {
 
 func uploadBatch(t *testing.T, s *Service) *BatchResult {
 	t.Helper()
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#1", Files: fixtureFiles(t),
 	})
 	if aerr != nil {
@@ -153,7 +154,7 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 	}
 	// aa-new-result.json sorts (and is staged) FIRST but carries the NEWER
 	// attempt; zz-old-result.json stages LAST with the OLDER attempt.
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#1",
 		Files: []FileInput{mk("aa-new-result.json", "failed", 2000, 2500), mk("zz-old-result.json", "passed", 1000, 1500)},
 	})
@@ -233,7 +234,7 @@ func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 	}
 	upload := func(f FileInput) *BatchResult {
 		t.Helper()
-		res, aerr := s.IngestBatch(ctx, BatchRequest{
+		res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 			Project: "proj", ExternalRef: "ci-retry#7", Files: []FileInput{f},
 		})
 		if aerr != nil {
@@ -287,7 +288,7 @@ func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 func TestVirtualPrefixNoLongerReserved(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
-	_, aerr := s.IngestBatch(ctx, BatchRequest{
+	_, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "vp_shadow", ExternalRef: "ci#1", Files: fixtureFiles(t),
 	})
 	if aerr != nil {

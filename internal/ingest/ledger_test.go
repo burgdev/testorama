@@ -12,6 +12,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/model"
 )
 
 func ledgerRow(t *testing.T, s *Service, hash string) (size, compressed, refcount int64, ok bool) {
@@ -65,7 +67,7 @@ func TestStoreAttachmentBlobMaintainsLedger(t *testing.T) {
 	hash := hex.EncodeToString(sum[:])
 
 	// New blob + new ref: ledger row appears with refcount 1.
-	s.storeAttachmentBlob(ctx, "p1", "L1", content, hash, "log", "text/plain", "r1", "f.json", now)
+	s.storeAttachmentBlob(ctx, model.DefaultOrgID, "p1", "L1", content, hash, "log", "text/plain", "r1", "f.json", now)
 	if n := countRows(t, s, `SELECT COUNT(*) FROM attachments`); n != 1 {
 		t.Fatalf("attachment refs = %d, want 1", n)
 	}
@@ -80,7 +82,7 @@ func TestStoreAttachmentBlobMaintainsLedger(t *testing.T) {
 
 	// Same (result, name, hash) ref again: the unique ref dedupes and the
 	// refcount must NOT bump.
-	s.storeAttachmentBlob(ctx, "p1", "L1", content, hash, "log", "text/plain", "r1", "f.json", now)
+	s.storeAttachmentBlob(ctx, model.DefaultOrgID, "p1", "L1", content, hash, "log", "text/plain", "r1", "f.json", now)
 	if n := countRows(t, s, `SELECT COUNT(*) FROM attachments`); n != 1 {
 		t.Fatalf("attachment refs after re-put = %d, want 1 (unique ref)", n)
 	}
@@ -90,7 +92,7 @@ func TestStoreAttachmentBlobMaintainsLedger(t *testing.T) {
 
 	// Same blob under a second project: one blob on disk, refcount 2, and
 	// the dedup-aware sums see it once globally / fully per project.
-	s.storeAttachmentBlob(ctx, "p2", "L2", content, hash, "log", "text/plain", "r2", "f.json", now)
+	s.storeAttachmentBlob(ctx, model.DefaultOrgID, "p2", "L2", content, hash, "log", "text/plain", "r2", "f.json", now)
 	if _, _, rc, _ := ledgerRow(t, s, hash); rc != 2 {
 		t.Fatalf("refcount after second project's ref = %d, want 2", rc)
 	}

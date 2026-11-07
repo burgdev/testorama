@@ -32,6 +32,7 @@ const sessionLastUsedThrottle = 5 * time.Minute
 // at mint time).
 type SessionRecord struct {
 	ID         string `json:"id"`
+	OrgID      string `json:"org_id"`
 	UserID     string `json:"user_id"`
 	Name       string `json:"name,omitempty"` // device/label hint ("ci-laptop")
 	CreatedAt  int64  `json:"created_at"`
@@ -72,20 +73,26 @@ func NewSessionStore(d *db.DB, pepper []byte, users *UserStore, ttl time.Duratio
 }
 
 // Mint creates a session for userID and returns the bearer token exactly
-// once (never stored or logged in plaintext).
+// once (never stored or logged in plaintext). The session row carries the
+// user's org (org_id NOT NULL — the middleware resolves the org from the
+// session's principal, but the row stays honest on its own).
 func (s *SessionStore) Mint(ctx context.Context, userID, name string) (string, *SessionRecord, error) {
 	token, err := NewToken()
 	if err != nil {
 		return "", nil, err
 	}
+	u, err := s.users.GetUser(ctx, userID)
+	if err != nil {
+		return "", nil, err
+	}
 	now := Now()
-	rec := &SessionRecord{ID: ids.New(), UserID: userID,
+	rec := &SessionRecord{ID: ids.New(), UserID: userID, OrgID: u.OrgID,
 		Name: strings.TrimSpace(name), CreatedAt: now.UnixMilli(),
 		ExpiresAt: now.Add(s.ttl).UnixMilli()}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO sessions (id, user_id, csrf, created_at, expires_at, token_hash, name, last_used_at)
-		 VALUES (?, ?, '', ?, ?, ?, ?, ?)`),
-		rec.ID, rec.UserID, rec.CreatedAt, rec.ExpiresAt,
+		`INSERT INTO sessions (id, org_id, user_id, csrf, created_at, expires_at, token_hash, name, last_used_at)
+		 VALUES (?, ?, ?, '', ?, ?, ?, ?, ?)`),
+		rec.ID, rec.OrgID, rec.UserID, rec.CreatedAt, rec.ExpiresAt,
 		HashToken(s.pepper, token), rec.Name, nil); err != nil {
 		return "", nil, fmt.Errorf("auth: mint session: %w", err)
 	}
@@ -98,12 +105,16 @@ func (s *SessionStore) Mint(ctx context.Context, userID, name string) (string, *
 var timingEqualize = CheckPasswordTimingDummy
 
 // Login verifies login + password and mints a session. A wrong password,
-// unknown login, disabled user or unset password all answer the same
-// (nil, nil) — the caller renders one honest 401, no oracle which part
-// failed — and all four cost one bcrypt-shaped comparison (the three
-// non-bcrypt paths run the timing dummy). Brute force is bounded by the
-// login route's per-IP limiter.
-func (s *SessionStore) Login(ctx context.Context, login, password, sessionName string) (string, *UserRecord, *SessionRecord, error) {
+// unknown login, disabled user, unset password — and, orgs slice 2, a
+// login belonging to a DIFFERENT org than the (optional) org hint — all
+// answer the same (nil, nil): the caller renders one honest 401, no
+// oracle which part failed, and every non-bcrypt path runs the timing
+// dummy so the wrong-org shape costs exactly what a wrong password
+// costs. Brute force is bounded by the login route's per-IP and per-org
+// limiters. orgHint "" accepts any org (the single-surface default);
+// a non-empty hint pins the login surface to that org WITHOUT ever
+// revealing whether the account exists elsewhere.
+func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sessionName string) (string, *UserRecord, *SessionRecord, error) {
 	u, err := s.users.GetUserByLogin(ctx, login)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -114,6 +125,13 @@ func (s *SessionStore) Login(ctx context.Context, login, password, sessionName s
 			return "", nil, nil, nil
 		}
 		return "", nil, nil, err
+	}
+	if orgHint != "" && u.OrgID != orgHint {
+		// Wrong-org login: byte-identical failure to a no-such-user —
+		// one bcrypt-shaped cost, no oracle that the account exists
+		// in another org (design: login without enumeration).
+		timingEqualize(password)
+		return "", nil, nil, nil
 	}
 	if u.Disabled {
 		// Same honest cost as a wrong password — a disabled account must

@@ -87,7 +87,7 @@ const hiddenCols = "hidden, hidden_by, hidden_at, hidden_reason, purge"
 // unhiding always clears it — a delete undone is a hidden row no more).
 // actor/reason land in the columns and the audit row; the audit row also
 // carries the before-values, counters included.
-func (s *Service) SetHidden(ctx context.Context, target HideTarget, project, id string,
+func (s *Service) SetHidden(ctx context.Context, org string, target HideTarget, project, id string,
 	hidden, purge bool, actor, reason string) (*HideOutcome, *APIError) {
 	if len(reason) > 2000 {
 		return nil, apiErr(400, "bad-reason", "reason exceeds 2000 characters", "shorten the reason")

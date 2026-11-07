@@ -24,6 +24,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -68,7 +69,7 @@ func TestSynthesizedReportRoundTripsAsAllure3(t *testing.T) {
 		}
 		files = append(files, ingest.FileInput{Name: e.Name(), Content: data})
 	}
-	res, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{
+	res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "roundtrip", ExternalRef: "rt-1", Files: files})
 	if aerr != nil {
 		t.Fatalf("seed ingest: %d %s", aerr.Status, aerr.Message)
@@ -152,7 +153,7 @@ func TestSynthesizedReportRoundTripsAsAllure3(t *testing.T) {
 	// not the shell) — the ref names the testRun, as any re-import
 	// caller would.
 	svc2 := newIngestService(t)
-	res2, aerr := svc2.IngestBatch(ctx, ingest.BatchRequest{
+	res2, aerr := svc2.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "roundtrip-2", ExternalRef: "rt-2", Files: out.Files})
 	if aerr != nil {
 		t.Fatalf("IngestBatch: %d %s", aerr.Status, aerr.Message)

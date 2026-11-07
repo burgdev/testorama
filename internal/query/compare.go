@@ -192,14 +192,14 @@ func pairTransition(base, cur *compareRow) (trans string, changed bool) {
 // CompareRuns pairs two runs' final attempts (specs/compare). current
 // is the run in the path; base is explicit (opts.Base) or the previous
 // finished run under the current run's history policy.
-func (s *Service) CompareRuns(ctx context.Context, project, current string, o CompareOpts) (*CompareResult, *ingest.APIError) {
+func (s *Service) CompareRuns(ctx context.Context, org, project, current string, o CompareOpts) (*CompareResult, *ingest.APIError) {
 	if o.Limit <= 0 {
 		o.Limit = DefaultLimit
 	}
 	if o.Limit > MaxLimit {
 		o.Limit = MaxLimit
 	}
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -365,7 +365,7 @@ func ptrOfString(v string) *string { return &v }
 // from a missing one.
 func (s *Service) gateCompareRun(ctx context.Context, sc *pscope, project, run string, showHidden bool) *ingest.APIError {
 	if sc.virtual != nil {
-		ok, aerr := s.RunVisible(ctx, project, run)
+		ok, aerr := s.RunVisible(ctx, sc.org, project, run)
 		if aerr != nil {
 			return aerr
 		}
@@ -384,10 +384,10 @@ func (s *Service) gateCompareRun(ctx context.Context, sc *pscope, project, run s
 	if err != nil {
 		return s.internalQ(err)
 	}
-	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+	if vis, aerr := s.visibility(ctx, sc.org, project); aerr != nil {
 		return aerr
 	} else if vis.Active() {
-		ok, rerr := s.RunVisible(ctx, project, run)
+		ok, rerr := s.RunVisible(ctx, sc.org, project, run)
 		if rerr != nil {
 			return rerr
 		}

@@ -166,15 +166,17 @@ func patCeiling(p *Principal, scopes, projects []string) ([]string, []string, er
 
 // MintPAT mints a personal access token for the login-session principal:
 // ceiling-validated, keyed to the minter (created_by = user:<id> - the
-// me-plane lists and revokes filter on it). The token returns exactly
-// once.
+// me-plane lists and revokes filter on it). The PAT is ORG-SCOPED to
+// the minter (rule B6: a PAT never works across orgs — the middleware's
+// org gate enforces it at use even for wildcard scopes). The token
+// returns exactly once.
 func (s *KeyStore) MintPAT(ctx context.Context, p *Principal, name string, scopes, projects []string) (string, *KeyRecord, error) {
 	finalScopes, finalProjects, err := patCeiling(p, scopes, projects)
 	if err != nil {
 		return "", nil, err
 	}
 	return s.Create(ctx, NewKey{
-		Name: name, Projects: finalProjects, Scopes: finalScopes,
+		Name: name, Org: p.OrgID, Projects: finalProjects, Scopes: finalScopes,
 		CreatedBy: p.Actor(),
 	}, nil)
 }
@@ -182,7 +184,7 @@ func (s *KeyStore) MintPAT(ctx context.Context, p *Principal, name string, scope
 // ListPATs returns the principal's own keys (created_by == the actor; no
 // hashes, no tokens).
 func (s *KeyStore) ListPATs(ctx context.Context, p *Principal) ([]*KeyRecord, error) {
-	keys, err := s.List(ctx)
+	keys, err := s.List(ctx, p.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +202,7 @@ func (s *KeyStore) ListPATs(ctx context.Context, p *Principal) ([]*KeyRecord, er
 // path). Returns false for unknown AND foreign keys alike - no oracle
 // which one it was.
 func (s *KeyStore) RevokePAT(ctx context.Context, p *Principal, id string) (bool, error) {
-	rec, err := s.Get(ctx, id)
+	rec, err := s.Get(ctx, p.OrgID, id)
 	if err != nil || rec.CreatedBy != p.Actor() {
 		return false, nil
 	}

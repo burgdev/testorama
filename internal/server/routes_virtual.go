@@ -67,6 +67,9 @@ type virtualCreateBody struct {
 	Members   []string `json:"members"`
 	Predicate string   `json:"predicate"`
 	Position  int      `json:"position"`
+	// Org targets the create (operator-only, org_ grammar validated at
+	// the store; org-bound admins naming a foreign org get the 403).
+	Org string `json:"org"`
 }
 
 // virtualUpdateBody is the PUT shape (nil = unchanged).
@@ -88,7 +91,11 @@ func (s *Server) handleVirtualProjectCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	actor := auth.PrincipalFromContext(r.Context()).Actor()
-	vp, err := s.vstore.Create(r.Context(), body.Name, body.Members, body.Predicate, body.Position, actor)
+	org := resolveCreateOrg(w, r, s, body.Org)
+	if org == "" {
+		return // response written
+	}
+	vp, err := s.vstore.Create(r.Context(), org, body.Name, body.Members, body.Predicate, body.Position, actor)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -105,7 +112,7 @@ func (s *Server) handleVirtualProjectList(w http.ResponseWriter, r *http.Request
 		s.virtualUnavailable(w)
 		return
 	}
-	vps, err := s.vstore.List(r.Context(), r.URL.Query().Get("q"))
+	vps, err := s.vstore.List(r.Context(), s.org(r), r.URL.Query().Get("q"))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -125,7 +132,7 @@ func (s *Server) virtualFromPath(w http.ResponseWriter, r *http.Request) (*query
 			Code: "virtual-projects-unavailable", Message: "virtual-project plane not wired on this server"})
 		return nil, false
 	}
-	vp, err := s.vstore.Get(r.Context(), r.PathValue("id"))
+	vp, err := s.vstore.Get(r.Context(), s.org(r), r.PathValue("id"))
 	if err != nil {
 		s.writeErr(w, err)
 		return nil, false
@@ -176,7 +183,7 @@ func (s *Server) handleVirtualProjectUpdate(w http.ResponseWriter, r *http.Reque
 		members = *body.Members
 	}
 	actor := auth.PrincipalFromContext(r.Context()).Actor()
-	vp, err := s.vstore.Update(r.Context(), id, body.Name, members, body.Predicate, body.Position, actor)
+	vp, err := s.vstore.Update(r.Context(), s.org(r), id, body.Name, members, body.Predicate, body.Position, actor)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -195,7 +202,7 @@ func (s *Server) handleVirtualProjectDelete(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	id := r.PathValue("id")
-	gone, err := s.vstore.Delete(r.Context(), id)
+	gone, err := s.vstore.Delete(r.Context(), s.org(r), id)
 	if err != nil {
 		s.writeErr(w, err)
 		return

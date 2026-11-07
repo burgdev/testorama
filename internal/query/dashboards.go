@@ -440,20 +440,23 @@ func scanDashboard(sc interface{ Scan(...any) error }) (*Dashboard, error) {
 // ListDashboards serves the dashboard menu: the project dashboards
 // (everyone) plus the caller's own personal ones, ordered by scope,
 // position, name.
-func (s *Service) ListDashboards(ctx context.Context, project string, dv *DashboardViewer) ([]Dashboard, *ingest.APIError) {
+func (s *Service) ListDashboards(ctx context.Context, org, project string, dv *DashboardViewer) ([]Dashboard, *ingest.APIError) {
 	// A virtual id has no dashboards of its own — the honestly empty
 	// list (writes refuse at the middleware; widget data stays keyed by
 	// real-project dashboard ids).
-	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+	if sc, aerr := s.resolveScope(ctx, org, project); aerr != nil {
 		return nil, aerr
 	} else if sc.virtual != nil {
 		return []Dashboard{}, nil
 	}
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
-	where := `project_id = ?`
-	args := []any{project}
+	where, args := `project_id = ?`, []any{project}
+	if org != "" {
+		where += ` AND org_id = ?`
+		args = append(args, org)
+	}
 	if dv != nil && !dv.Admin {
 		where += ` AND (scope = 'project' OR (scope = 'personal' AND owner = ?))`
 		args = append(args, dv.Actor)
@@ -481,9 +484,9 @@ func (s *Service) ListDashboards(ctx context.Context, project string, dv *Dashbo
 
 // GetDashboard reads one dashboard (scope-gated: a personal dashboard of
 // another user is a 404, never a leak).
-func (s *Service) GetDashboard(ctx context.Context, project, id string, dv *DashboardViewer) (*Dashboard, *ingest.APIError) {
+func (s *Service) GetDashboard(ctx context.Context, org, project, id string, dv *DashboardViewer) (*Dashboard, *ingest.APIError) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT `+dashboardCols+` FROM dashboards WHERE project_id = ? AND id = ?`), project, id)
+		`SELECT `+dashboardCols+` FROM dashboards WHERE project_id = ? AND id = ? AND org_id = ?`), project, id, org)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -504,9 +507,9 @@ func (s *Service) GetDashboard(ctx context.Context, project, id string, dv *Dash
 // CreateDashboard saves a new dashboard. The owner binds to the creating
 // actor; project-scope creation is maintainer-gated (the saved-filter
 // shared-write rule).
-func (s *Service) CreateDashboard(ctx context.Context, project string, dv *DashboardViewer,
+func (s *Service) CreateDashboard(ctx context.Context, org, project string, dv *DashboardViewer,
 	name, scope string, position int, doc *DashboardDoc) (*Dashboard, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	if scope == "" {
@@ -541,9 +544,9 @@ func (s *Service) CreateDashboard(ctx context.Context, project string, dv *Dashb
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO dashboards (id, project_id, scope, owner, name, position, doc, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		d.ID, d.ProjectID, d.Scope, d.Owner, d.Name, d.Position, string(raw), d.CreatedAt, d.UpdatedAt); err != nil {
+		INSERT INTO dashboards (id, org_id, project_id, scope, owner, name, position, doc, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		d.ID, org, d.ProjectID, d.Scope, d.Owner, d.Name, d.Position, string(raw), d.CreatedAt, d.UpdatedAt); err != nil {
 		return nil, s.internalQ(err)
 	}
 	if err := s.emitDashEvent(ctx, tx, EventDashboardCreated, project, owner, d); err != nil {
@@ -558,9 +561,9 @@ func (s *Service) CreateDashboard(ctx context.Context, project string, dv *Dashb
 // UpdateDashboard replaces a dashboard (name, position, doc; scope moves
 // are maintainer-gated like the saved-filter re-scope rule). Personal
 // dashboards stay owner-editable; project dashboards maintainer-editable.
-func (s *Service) UpdateDashboard(ctx context.Context, project, id string, dv *DashboardViewer,
+func (s *Service) UpdateDashboard(ctx context.Context, org, project, id string, dv *DashboardViewer,
 	name, scope *string, position *int, doc *DashboardDoc) (*Dashboard, *ingest.APIError) {
-	cur, aerr := s.GetDashboard(ctx, project, id, dv)
+	cur, aerr := s.GetDashboard(ctx, org, project, id, dv)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -624,8 +627,8 @@ func (s *Service) UpdateDashboard(ctx context.Context, project, id string, dv *D
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 		UPDATE dashboards SET scope = ?, name = ?, position = ?, doc = ?, owner = ?, updated_at = ?
-		WHERE project_id = ? AND id = ?`),
-		cur.Scope, cur.Name, cur.Position, string(raw), cur.Owner, cur.UpdatedAt, project, id); err != nil {
+		WHERE project_id = ? AND id = ? AND org_id = ?`),
+		cur.Scope, cur.Name, cur.Position, string(raw), cur.Owner, cur.UpdatedAt, project, id, org); err != nil {
 		return nil, s.internalQ(err)
 	}
 	actor := ""
@@ -642,8 +645,8 @@ func (s *Service) UpdateDashboard(ctx context.Context, project, id string, dv *D
 }
 
 // DeleteDashboard removes one dashboard (owner / maintainer, per scope).
-func (s *Service) DeleteDashboard(ctx context.Context, project, id string, dv *DashboardViewer) *ingest.APIError {
-	cur, aerr := s.GetDashboard(ctx, project, id, dv)
+func (s *Service) DeleteDashboard(ctx context.Context, org, project, id string, dv *DashboardViewer) *ingest.APIError {
+	cur, aerr := s.GetDashboard(ctx, org, project, id, dv)
 	if aerr != nil {
 		return aerr
 	}
@@ -657,7 +660,7 @@ func (s *Service) DeleteDashboard(ctx context.Context, project, id string, dv *D
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`DELETE FROM dashboards WHERE project_id = ? AND id = ?`), project, id); err != nil {
+		`DELETE FROM dashboards WHERE project_id = ? AND id = ? AND org_id = ?`), project, id, org); err != nil {
 		return s.internalQ(err)
 	}
 	actor := ""
@@ -688,9 +691,9 @@ func (s *Service) emitDashEvent(ctx context.Context, tx *sql.Tx, typ, projectID,
 	}
 	seq := ids.NewEventSequencer()
 	_, err = tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
-		VALUES (?, ?, ?, '', ?, ?, ?)`),
-		seq.Next(), typ, projectID, actor, string(payload), time.Now().UnixMilli())
+		INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
+		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, '', ?, ?, ?)`),
+		seq.Next(), projectID, typ, projectID, actor, string(payload), time.Now().UnixMilli())
 	return err
 }
 
@@ -851,8 +854,8 @@ type CountsBarData struct {
 // data through ONE surface, each query composed with the caller's
 // standing-filter boundary (fail closed on resolution errors — the whole
 // request refuses, never a silently unbounded widget).
-func (s *Service) WidgetData(ctx context.Context, project string, queries []WidgetDataQuery) ([]WidgetDataResult, *ingest.APIError) {
-	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+func (s *Service) WidgetData(ctx context.Context, org, project string, queries []WidgetDataQuery) ([]WidgetDataResult, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
 	if len(queries) == 0 {
@@ -887,17 +890,17 @@ func (s *Service) WidgetData(ctx context.Context, project string, queries []Widg
 		var err *ingest.APIError
 		switch q.Type {
 		case WidgetVerdictTrend:
-			data, err = s.widgetTrend(ctx, project, q.Query, false)
+			data, err = s.widgetTrend(ctx, org, project, q.Query, false)
 		case WidgetQualityStack:
-			data, err = s.widgetTrend(ctx, project, q.Query, true)
+			data, err = s.widgetTrend(ctx, org, project, q.Query, true)
 		case WidgetVerdictPie:
-			data, err = s.widgetLatestRun(ctx, project, q.Query)
+			data, err = s.widgetLatestRun(ctx, org, project, q.Query)
 		case WidgetKpi:
-			data, err = s.widgetKpi(ctx, project, q.Query)
+			data, err = s.widgetKpi(ctx, org, project, q.Query)
 		case WidgetCountsBar:
-			data, err = s.widgetCountsBar(ctx, project, q.Query)
+			data, err = s.widgetCountsBar(ctx, org, project, q.Query)
 		case WidgetMetricLine:
-			data, err = s.widgetMetricLine(ctx, project, q.Query)
+			data, err = s.widgetMetricLine(ctx, org, project, q.Query)
 		}
 		if err != nil {
 			if err.Status >= 500 {
@@ -924,7 +927,7 @@ func refOr(q WidgetDataQuery) string {
 // widgetWhere composes the widget's RSQL + window with the caller's
 // standing-filter boundary (the D5 seam, the same composition point the
 // lists use) and compiles the testruns WHERE.
-func (s *Service) widgetWhere(ctx context.Context, project string, q WidgetQuery) (string, []any, *ingest.APIError) {
+func (s *Service) widgetWhere(ctx context.Context, org, project string, q WidgetQuery) (string, []any, *ingest.APIError) {
 	o := ListOpts{Filter: q.Filters}
 	if q.Window.From > 0 {
 		o.StartFrom = strconv.FormatInt(q.Window.From, 10)
@@ -932,11 +935,11 @@ func (s *Service) widgetWhere(ctx context.Context, project string, q WidgetQuery
 	if q.Window.To > 0 {
 		o.StartTo = strconv.FormatInt(q.Window.To, 10)
 	}
-	ast, aerr := s.filterAST(ctx, project, o)
+	ast, aerr := s.filterAST(ctx, org, project, o)
 	if aerr != nil {
 		return "", nil, aerr
 	}
-	return s.compileTestRunWhere(ctx, project, ast, false)
+	return s.compileTestRunWhere(ctx, org, project, ast, false)
 }
 
 // runWindowLimit bounds trend series length (default 30, cap 200).
@@ -953,8 +956,8 @@ func runWindowLimit(w WidgetWindow) int {
 // widgetTrend serves verdict-trend (stacked status counts per run) and
 // quality-stack (known/new/flaky per run): the same bounded run window,
 // oldest first.
-func (s *Service) widgetTrend(ctx context.Context, project string, q WidgetQuery, quality bool) (any, *ingest.APIError) {
-	where, args, aerr := s.widgetWhere(ctx, project, q)
+func (s *Service) widgetTrend(ctx context.Context, org, project string, q WidgetQuery, quality bool) (any, *ingest.APIError) {
+	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1011,8 +1014,8 @@ func (s *Service) widgetTrend(ctx context.Context, project string, q WidgetQuery
 // with zero results would render pass_rate 0% as if everything failed —
 // the newest run WITH data is the honest latest. All-empty windows keep
 // the empty shape below.
-func (s *Service) widgetLatestRun(ctx context.Context, project string, q WidgetQuery) (any, *ingest.APIError) {
-	where, args, aerr := s.widgetWhere(ctx, project, q)
+func (s *Service) widgetLatestRun(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
+	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1039,12 +1042,12 @@ func (s *Service) widgetLatestRun(ctx context.Context, project string, q WidgetQ
 
 // widgetKpi serves the kpi tile: one vocabulary metric over the newest
 // run inside the composed filter + boundary.
-func (s *Service) widgetKpi(ctx context.Context, project string, q WidgetQuery) (any, *ingest.APIError) {
+func (s *Service) widgetKpi(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
 	kpi := q.Metric
 	if kpi == "" {
 		kpi = "pass_rate"
 	}
-	raw, aerr := s.widgetLatestRun(ctx, project, q)
+	raw, aerr := s.widgetLatestRun(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1086,7 +1089,7 @@ func kpiUnit(kpi string) string {
 // key (built-in testRun field or property), or result counts grouped by
 // a label kind (the project's label registry) — both over the composed
 // filter + boundary population.
-func (s *Service) widgetCountsBar(ctx context.Context, project string, q WidgetQuery) (any, *ingest.APIError) {
+func (s *Service) widgetCountsBar(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
 	limit := q.Window.Limit
 	if limit <= 0 {
 		limit = 20
@@ -1095,9 +1098,9 @@ func (s *Service) widgetCountsBar(ctx context.Context, project string, q WidgetQ
 		limit = 50
 	}
 	if q.Source == WidgetSourceResults {
-		return s.widgetCountsByLabel(ctx, project, q, limit)
+		return s.widgetCountsByLabel(ctx, org, project, q, limit)
 	}
-	where, args, aerr := s.widgetWhere(ctx, project, q)
+	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1147,9 +1150,9 @@ func (s *Service) widgetCountsBar(ctx context.Context, project string, q WidgetQ
 // visible run population, grouped by one label kind from the project's
 // registry (the run boundary gates via a testruns subquery over the
 // composed WHERE — the results surface never sees an invisible run).
-func (s *Service) widgetCountsByLabel(ctx context.Context, project string, q WidgetQuery, limit int) (any, *ingest.APIError) {
+func (s *Service) widgetCountsByLabel(ctx context.Context, org, project string, q WidgetQuery, limit int) (any, *ingest.APIError) {
 	kind := strings.TrimSpace(q.GroupBy)
-	kinds, aerr := s.ListLabelKinds(ctx, project)
+	kinds, aerr := s.ListLabelKinds(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1166,7 +1169,7 @@ func (s *Service) widgetCountsByLabel(ctx context.Context, project string, q Wid
 		return nil, badReq("bad-widget-group-by",
 			"groupBy %q is not an available label kind in this project (hidden and draft kinds are not chartable)", kind)
 	}
-	where, args, aerr := s.widgetWhere(ctx, project, q)
+	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1210,10 +1213,10 @@ func (s *Service) widgetCountsByLabel(ctx context.Context, project string, q Wid
 // surface (registry, series, grouping): the widget's standing boundary
 // rides the metrics service's run gate, resolved through THIS service's
 // seam so the batch shares one boundary resolution shape.
-func (s *Service) widgetMetricLine(ctx context.Context, project string, q WidgetQuery) (any, *ingest.APIError) {
+func (s *Service) widgetMetricLine(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
 	mq := mh.NewQueryService(s.db)
 	mq.StandingFilter = func(ctx context.Context, proj string) (string, []any, error) {
-		frag, args, aerr := s.RunBoundary(ctx, proj)
+		frag, args, aerr := s.RunBoundary(ctx, org, proj)
 		if aerr != nil {
 			return "", nil, errors.New(aerr.Message)
 		}

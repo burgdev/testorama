@@ -42,15 +42,15 @@ number below cites it; nothing here relitigates.
 
 ## Slice 2 — Tenancy plane (org_id discipline, Decisions)
 
-- [ ] 2.1 Org resolution middleware: session membership, PAT org, or
+- [x] 2.1 Org resolution middleware: session membership, PAT org, or
        project chain -> org stamped on the request context
-- [ ] 2.2 Query functions take orgID as a REQUIRED parameter -
+- [x] 2.2 Query functions take orgID as a REQUIRED parameter -
        compiler-enforced tenancy, grep-verifiable; the full internal/
        query + ingest sweep
-- [ ] 2.3 Login without enumeration (uniform failures, org hints
+- [x] 2.3 Login without enumeration (uniform failures, org hints
        accepted but uninformative); rate-limited per IP + per org
-- [ ] 2.4 Default-org creation on boot for EMPTY installs only
-- [ ] 2.5 The adversarial tenancy test battery: cross-org 404-no-leak
+- [x] 2.4 Default-org creation on boot for EMPTY installs only
+- [x] 2.5 The adversarial tenancy test battery: cross-org 404-no-leak
        on every plane (the it_files_isolation_test pattern, scaled) -
        byte assertions, not just statuses
 

@@ -23,7 +23,7 @@ func (q *Queries) DeleteSetting(ctx context.Context, name string) (int64, error)
 
 const getSetting = `-- name: GetSetting :one
 
-SELECT name, value, secret, updated_at, updated_by FROM settings WHERE name = ?
+SELECT name, org_id, value, secret, updated_at, updated_by FROM settings WHERE name = ?
 `
 
 // Static settings + audit queries (specs 08/09). Settings rows named
@@ -34,6 +34,7 @@ func (q *Queries) GetSetting(ctx context.Context, name string) (Setting, error) 
 	var i Setting
 	err := row.Scan(
 		&i.Name,
+		&i.OrgID,
 		&i.Value,
 		&i.Secret,
 		&i.UpdatedAt,
@@ -73,7 +74,7 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 }
 
 const listAudit = `-- name: ListAudit :many
-SELECT id, actor, "action", target, old_value, new_value, source_ip, created_at FROM audit_log ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+SELECT id, org_id, actor, "action", target, old_value, new_value, source_ip, created_at FROM audit_log ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
 `
 
 func (q *Queries) ListAudit(ctx context.Context, limit int64, offset int64) ([]AuditLog, error) {
@@ -87,6 +88,7 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64, offset int64) ([]A
 		var i AuditLog
 		if err := rows.Scan(
 			&i.ID,
+			&i.OrgID,
 			&i.Actor,
 			&i.Action,
 			&i.Target,
@@ -109,7 +111,7 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64, offset int64) ([]A
 }
 
 const listConfigOverrides = `-- name: ListConfigOverrides :many
-SELECT name, value, secret, updated_at, updated_by FROM settings WHERE name LIKE 'config.%' ORDER BY name
+SELECT name, org_id, value, secret, updated_at, updated_by FROM settings WHERE name LIKE 'config.%' ORDER BY name
 `
 
 func (q *Queries) ListConfigOverrides(ctx context.Context) ([]Setting, error) {
@@ -123,6 +125,7 @@ func (q *Queries) ListConfigOverrides(ctx context.Context) ([]Setting, error) {
 		var i Setting
 		if err := rows.Scan(
 			&i.Name,
+			&i.OrgID,
 			&i.Value,
 			&i.Secret,
 			&i.UpdatedAt,
@@ -142,7 +145,7 @@ func (q *Queries) ListConfigOverrides(ctx context.Context) ([]Setting, error) {
 }
 
 const listSettings = `-- name: ListSettings :many
-SELECT name, value, secret, updated_at, updated_by FROM settings ORDER BY name
+SELECT name, org_id, value, secret, updated_at, updated_by FROM settings ORDER BY name
 `
 
 func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
@@ -156,6 +159,7 @@ func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
 		var i Setting
 		if err := rows.Scan(
 			&i.Name,
+			&i.OrgID,
 			&i.Value,
 			&i.Secret,
 			&i.UpdatedAt,

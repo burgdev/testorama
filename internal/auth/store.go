@@ -15,12 +15,14 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // KeyRecord is the API-key row as the domain sees it (never the plaintext
 // token — that exists only at creation time).
 type KeyRecord struct {
 	ID            string   `json:"id"`
+	OrgID         string   `json:"org_id"` // the key's ONE org (B6: a PAT never works across orgs)
 	Name          string   `json:"name"`
 	Prefix        string   `json:"prefix"`
 	Projects      []string `json:"projects"` // empty = all projects (admin-issued)
@@ -36,9 +38,12 @@ type KeyRecord struct {
 
 // NewKey is the creation request. Scopes, Role and Projects are mutually
 // combinable: explicit Scopes win, else Role expands, else the spec-08
-// default (results:write read:*).
+// default (results:write read:*). Org is REQUIRED (the tenancy law: the
+// org is stamped from the resolved context, never the schema default —
+// the middleware's project-org gate enforces it at use).
 type NewKey struct {
 	Name          string
+	Org           string
 	Projects      []string
 	Scopes        []string
 	Role          string
@@ -111,6 +116,9 @@ func NewKeyStore(d *db.DB, pepper []byte) *KeyStore {
 // validatePin (optional) gates PinnedVersion (the server passes the
 // apiversion registry check: supported or removed, never never-existing).
 func (s *KeyStore) Create(ctx context.Context, nk NewKey, validatePin func(string) error) (string, *KeyRecord, error) {
+	if model.IDKind(nk.Org) != model.PrefixOrg {
+		return "", nil, fmt.Errorf("auth: create key: org must be an org_ id (got %q)", nk.Org)
+	}
 	scopes := nk.Scopes
 	if len(scopes) == 0 && nk.Role != "" {
 		rs, ok := RoleScopes(nk.Role)
@@ -145,6 +153,7 @@ func (s *KeyStore) Create(ctx context.Context, nk NewKey, validatePin func(strin
 	now := Now().UnixMilli()
 	rec := &KeyRecord{
 		ID:            ids.New(),
+		OrgID:         nk.Org,
 		Name:          strings.TrimSpace(nk.Name),
 		Projects:      projects,
 		Scopes:        ScopeSet(set).Strings(),
@@ -156,7 +165,7 @@ func (s *KeyStore) Create(ctx context.Context, nk NewKey, validatePin func(strin
 	}
 	sj, _ := json.Marshal(rec.Scopes)
 	if err := s.w.CreateAPIKey(ctx, dbqueries.CreateAPIKeyParams{
-		ID: rec.ID, Name: rec.Name, KeyHash: HashToken(s.pepper, token),
+		ID: rec.ID, OrgID: rec.OrgID, Name: rec.Name, KeyHash: HashToken(s.pepper, token),
 		Prefix: token[:displayPrefixChars], Projects: string(pj),
 		Scopes:           string(sj),
 		PinnedApiVersion: rec.PinnedVersion, ExpiresAt: expires,
@@ -177,24 +186,32 @@ func (k *KeyRecord) Grants(required Scope) bool {
 	return set.Grants(required)
 }
 
-// List returns all keys (admin surface; no hashes involved).
-func (s *KeyStore) List(ctx context.Context) ([]*KeyRecord, error) {
+// List returns the org's keys (admin surface; no hashes involved).
+// "" org = every org (the operator scope).
+func (s *KeyStore) List(ctx context.Context, org string) ([]*KeyRecord, error) {
 	rows, err := s.r.ListAPIKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*KeyRecord, 0, len(rows))
 	for i := range rows {
+		if org != "" && rows[i].OrgID != org {
+			continue
+		}
 		out = append(out, record(&rows[i]))
 	}
 	return out, nil
 }
 
-// Get returns one key by id.
-func (s *KeyStore) Get(ctx context.Context, id string) (*KeyRecord, error) {
+// Get returns one key by id. org (when non-empty) scopes the read — a
+// foreign-org key is the same not-found as an unknown one.
+func (s *KeyStore) Get(ctx context.Context, org, id string) (*KeyRecord, error) {
 	row, err := s.r.GetAPIKey(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if org != "" && row.OrgID != org {
+		return nil, sql.ErrNoRows
 	}
 	return record(&row), nil
 }
@@ -386,7 +403,7 @@ func record(row *dbqueries.ApiKey) *KeyRecord {
 	var scopes []string
 	_ = json.Unmarshal([]byte(row.Scopes), &scopes)
 	return &KeyRecord{
-		ID: row.ID, Name: row.Name, Prefix: row.Prefix,
+		ID: row.ID, OrgID: row.OrgID, Name: row.Name, Prefix: row.Prefix,
 		Projects: projects, Scopes: scopes,
 		PinnedVersion: row.PinnedApiVersion, ExpiresAt: row.ExpiresAt,
 		Revoked: row.Revoked != 0, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt,

@@ -6,6 +6,7 @@ package dbqueries
 
 type ApiKey struct {
 	ID               string
+	OrgID            string
 	Name             string
 	KeyHash          string
 	Prefix           string
@@ -22,7 +23,9 @@ type ApiKey struct {
 }
 
 type Attachment struct {
+	Rid       int64
 	ID        string
+	OrgID     string
 	ProjectID string
 	TestrunID string
 	ResultID  string
@@ -37,6 +40,7 @@ type Attachment struct {
 
 type AuditLog struct {
 	ID        string
+	OrgID     string
 	Actor     string
 	Action    string
 	Target    string
@@ -47,6 +51,7 @@ type AuditLog struct {
 }
 
 type Blob struct {
+	OrgID          string
 	Hash           string
 	Size           int64
 	CompressedSize int64
@@ -56,6 +61,7 @@ type Blob struct {
 
 type CaseAggregate struct {
 	CaseID              string
+	OrgID               string
 	ProjectID           string
 	CurrentStatus       string
 	LastSeen            int64
@@ -72,8 +78,46 @@ type CaseAggregate struct {
 	UpdatedReason       string
 }
 
+type CaseComment struct {
+	ID         string
+	OrgID      string
+	ProjectID  string
+	CaseID     string
+	Author     string
+	AuthorName string
+	Body       string
+	CreatedAt  int64
+	EditedAt   int64
+	Edited     int64
+	DeletedAt  *int64
+	DeletedBy  string
+}
+
+type CaseCommentAttachment struct {
+	CommentID string
+	OrgID     string
+	Name      string
+	Mime      string
+	Size      int64
+	Hash      string
+	Ref       string
+}
+
+type CaseMember struct {
+	CaseID      string
+	UserID      string
+	OrgID       string
+	Role        string
+	DisplayName string
+	AddedAt     int64
+	AddedBy     string
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
 type CaseReconcileRun struct {
 	ID               string
+	OrgID            string
 	StartedAt        int64
 	FinishedAt       int64
 	CasesChecked     int64
@@ -86,6 +130,7 @@ type CaseReconcileRun struct {
 
 type CaseStatusHistory struct {
 	ID         string
+	OrgID      string
 	CaseID     string
 	ProjectID  string
 	TestrunID  string
@@ -98,12 +143,27 @@ type CaseStatusHistory struct {
 
 type CaseWindowConfig struct {
 	ProjectID      string
+	OrgID          string
 	WindowTestruns int64
 	WindowDays     int64
 }
 
+type Dashboard struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	Scope     string
+	Owner     string
+	Name      string
+	Position  int64
+	Doc       string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type Defect struct {
 	ID               string
+	OrgID            string
 	ProjectID        string
 	Title            string
 	State            string
@@ -117,17 +177,28 @@ type Defect struct {
 	VerifiedAt       *int64
 	Occurrences      int64
 	LastOccurrenceAt *int64
+	Signature        string
+	MessageKey       string
+	MatchSource      string
+	OverrideMessage  string
+	OverrideTrace    string
+	OverriddenBy     string
+	OverriddenAt     *int64
+	VerifyOverride   string
+	VerifyExempt     int64
 }
 
 type DefectLink struct {
 	DefectID  string
 	CaseID    string
+	OrgID     string
 	CreatedAt int64
 }
 
 type DefectOccurrence struct {
 	DefectID  string
 	ResultID  string
+	OrgID     string
 	ProjectID string
 	CaseID    string
 	TestrunID string
@@ -136,6 +207,7 @@ type DefectOccurrence struct {
 
 type DefectScope struct {
 	ID         string
+	OrgID      string
 	DefectID   string
 	ScopeType  string
 	ScopeValue string
@@ -143,6 +215,7 @@ type DefectScope struct {
 
 type EventOutbox struct {
 	ID        string
+	OrgID     string
 	EventType string
 	ProjectID string
 	TestrunID string
@@ -151,16 +224,69 @@ type EventOutbox struct {
 	CreatedAt int64
 }
 
-type Identity struct {
-	ID        string
-	UserID    string
-	Provider  string
-	Subject   string
+type FilterFavorite struct {
+	FilterID  string
+	OrgID     string
+	Viewer    string
 	CreatedAt int64
+}
+
+type FilterGroup struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	Name      string
+	Position  int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type GatePolicy struct {
+	ProjectID  string
+	OrgID      string
+	PolicyJson string
+	UpdatedAt  int64
+	UpdatedBy  string
+}
+
+type Group struct {
+	ID          string
+	OrgID       string
+	Name        string
+	Description string
+	CreatedAt   int64
+}
+
+type GroupMember struct {
+	GroupID string
+	UserID  string
+	OrgID   string
+	AddedAt int64
+}
+
+type GroupProjectRole struct {
+	GroupID        string
+	ProjectID      string
+	OrgID          string
+	Role           string
+	StandingFilter string
+	UpdatedAt      int64
+	UpdatedBy      string
+}
+
+type GroupSpaceRole struct {
+	GroupID        string
+	SpaceID        string
+	OrgID          string
+	Role           string
+	StandingFilter string
+	UpdatedAt      int64
+	UpdatedBy      string
 }
 
 type Job struct {
 	Name           string
+	OrgID          string
 	Owner          string
 	LeaseUntil     int64
 	HeartbeatAt    int64
@@ -170,15 +296,47 @@ type Job struct {
 	LastDurationMs int64
 }
 
+type LabelKind struct {
+	ProjectID   string
+	OrgID       string
+	Kind        string
+	DisplayName string
+	Position    int64
+	UseTree     int64
+	UseMetadata int64
+	UseFacet    int64
+	Hidden      int64
+	Status      string
+	FirstSeenAt int64
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
+type LinkTemplate struct {
+	Name        string
+	OrgID       string
+	Scope       string
+	Label       *string
+	Icon        *string
+	UrlTemplate string
+	Condition   *string
+	Description *string
+	SortOrder   int64
+	Enabled     int64
+}
+
 type MetricChartPref struct {
 	ProjectID string
+	OrgID     string
 	Name      string
 	PrefJson  string
 	UpdatedAt int64
 }
 
 type MetricRow struct {
+	Rid          int64
 	ID           string
+	OrgID        string
 	ProjectID    string
 	TestrunID    string
 	ResultID     string
@@ -195,10 +353,13 @@ type MetricRow struct {
 	Dense        int64
 	Quarantine   int64
 	CreatedAt    int64
+	Scope        string
+	StopAt       int64
 }
 
 type MetricRunSummary struct {
 	ID           string
+	OrgID        string
 	ProjectID    string
 	TestrunID    string
 	CaseID       string
@@ -213,29 +374,88 @@ type MetricRunSummary struct {
 	FirstAt      int64
 	LastAt       int64
 	UpdatedAt    int64
+	Scope        string
 }
 
 type MetricsConfig struct {
-	ProjectID string
-	Mode      string
-	DimsJson  string
-	UpdatedAt int64
+	ProjectID  string
+	OrgID      string
+	Mode       string
+	DimsJson   string
+	BetterJson string
+	UpdatedAt  int64
 }
 
 type Mute struct {
 	ID        string
+	OrgID     string
 	ProjectID string
 	CaseID    string
 	Scope     string
 	Reason    string
 	Until     *int64
-	CreatedAt int64
 	DefectID  string
 	CreatedBy string
+	CreatedAt int64
+}
+
+type NotifyConsumer struct {
+	ID          int64
+	OrgID       string
+	LastEventID string
+	UpdatedAt   int64
+}
+
+type NotifyDigest struct {
+	ID             string
+	OrgID          string
+	SubscriptionID string
+	Digest         string
+	EventID        string
+	EventType      string
+	ProjectID      string
+	TestrunID      string
+	Payload        string
+	CreatedAt      int64
+}
+
+type NotifySubscription struct {
+	ID         string
+	OrgID      string
+	Audience   string
+	ProjectID  string
+	EventType  string
+	Channel    string
+	Recipient  string
+	Predicate  string
+	Digest     string
+	QuietStart int64
+	QuietEnd   int64
+	Muted      int64
+	CreatedBy  string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type OidcIdentity struct {
+	Issuer   string
+	Sub      string
+	OrgID    string
+	UserID   string
+	Email    string
+	LinkedAt int64
+}
+
+type Org struct {
+	ID        string
+	Slug      string
+	Name      string
+	CreatedAt int64
 }
 
 type PluginRegistration struct {
 	ID           string
+	OrgID        string
 	Kind         string
 	Version      string
 	ConfigHash   string
@@ -245,47 +465,218 @@ type PluginRegistration struct {
 
 type PluginState struct {
 	Plugin    string
+	OrgID     string
 	Key       string
 	Value     string
 	UpdatedAt int64
 }
 
+type PluginToken struct {
+	PluginID    string
+	OrgID       string
+	TokenDigest string
+	Scopes      string
+	IssuedAt    int64
+	IssuedBy    string
+	LastUsedAt  int64
+}
+
 type Project struct {
 	ID          string
+	OrgID       string
+	Slug        string
+	SpaceID     *string
+	Kind        string
 	Name        string
 	Description string
 	CreatedAt   int64
 }
 
+type ProjectSetting struct {
+	ProjectID string
+	OrgID     string
+	Key       string
+	Value     string
+	UpdatedAt int64
+	UpdatedBy string
+}
+
+type ProjectVar struct {
+	ProjectID   string
+	OrgID       string
+	Name        string
+	Value       string
+	Description string
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
+type ReportSetting struct {
+	ProjectID      string
+	OrgID          string
+	DefaultGroupBy string
+	UpdatedAt      int64
+	UpdatedBy      string
+}
+
+type Requirement struct {
+	ID          string
+	OrgID       string
+	ProjectID   string
+	Key         string
+	Title       string
+	Description string
+	Status      string
+	Source      string
+	ExternalUrl string
+	CreatedAt   int64
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
+type RequirementLink struct {
+	RequirementID string
+	CaseID        string
+	OrgID         string
+	ProjectID     string
+	Source        string
+	CreatedAt     int64
+	CreatedBy     string
+}
+
+type RequirementScanNote struct {
+	ProjectID    string
+	OrgID        string
+	Source       string
+	Value        string
+	Occurrences  int64
+	FirstSeenAt  int64
+	LastSeenAt   int64
+	LastResultID string
+	LastCaseID   string
+}
+
+type RequirementSource struct {
+	ID          string
+	OrgID       string
+	ProjectID   string
+	Name        string
+	LabelName   string
+	LinkType    string
+	KeyPattern  string
+	UrlTemplate string
+	Enabled     int64
+	Position    int64
+	CreatedAt   int64
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
+type RequirementSourceHide struct {
+	ProjectID string
+	SourceID  string
+	OrgID     string
+	HiddenAt  int64
+	HiddenBy  string
+}
+
+type RunPurgeTombstone struct {
+	RunID     string
+	OrgID     string
+	ProjectID string
+	PurgedAt  int64
+}
+
 type SavedFilter struct {
 	ID          string
+	OrgID       string
 	ProjectID   string
 	Name        string
 	Filter      string
 	Description string
 	Favorite    int64
+	GroupName   string
+	GroupOrder  int64
+	Scope       string
+	Owner       string
+	GroupID     string
 	CreatedAt   int64
 	UpdatedAt   int64
 }
 
+type Schedule struct {
+	ID                  string
+	OrgID               string
+	ProjectID           string
+	Name                string
+	Cron                string
+	EveryMs             int64
+	Anchor              string
+	Action              string
+	Enabled             int64
+	LastRunAt           int64
+	NextRunAt           int64
+	LastOutcome         string
+	ConsecutiveFailures int64
+	PendingJob          string
+	PendingSince        int64
+	CreatedBy           string
+	CreatedAt           int64
+	UpdatedAt           int64
+}
+
 type Session struct {
-	ID        string
-	UserID    string
-	Csrf      string
-	CreatedAt int64
-	ExpiresAt int64
+	ID         string
+	OrgID      string
+	UserID     string
+	Csrf       string
+	TokenHash  string
+	Name       string
+	CreatedAt  int64
+	ExpiresAt  int64
+	LastUsedAt *int64
 }
 
 type Setting struct {
 	Name      string
+	OrgID     string
 	Value     string
 	Secret    int64
 	UpdatedAt int64
 	UpdatedBy string
 }
 
+type Space struct {
+	ID          string
+	OrgID       string
+	Slug        string
+	Name        string
+	Description string
+	Position    int64
+	CreatedAt   int64
+}
+
+type SpaceSetting struct {
+	SpaceID   string
+	OrgID     string
+	Key       string
+	Value     string
+	UpdatedAt int64
+	UpdatedBy string
+}
+
+type TemplateVar struct {
+	Name        string
+	OrgID       string
+	Value       string
+	Description *string
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
 type TestCase struct {
 	ID                 string
+	OrgID              string
 	ProjectID          string
 	StableKey          string
 	KeyKind            string
@@ -293,16 +684,26 @@ type TestCase struct {
 	Name               string
 	FirstSeenTestrunID string
 	FirstSeenAt        int64
+	Hidden             int64
+	HiddenBy           string
+	HiddenAt           *int64
+	HiddenReason       string
+	Purge              int64
 }
 
 type TestLabel struct {
-	ResultID string
-	Name     string
-	Value    string
+	Lid       int64
+	OrgID     string
+	ResultID  string
+	Name      string
+	Value     string
+	CreatedAt int64
 }
 
 type TestResult struct {
+	Rid             int64
 	ID              string
+	OrgID           string
 	TestrunID       string
 	ProjectID       string
 	CaseID          string
@@ -331,10 +732,16 @@ type TestResult struct {
 	AttachmentsJson string
 	CreatedAt       int64
 	RawDeletedAt    *int64
+	Hidden          int64
+	HiddenBy        string
+	HiddenAt        *int64
+	HiddenReason    string
+	Purge           int64
 }
 
 type Testrun struct {
 	ID             string
+	OrgID          string
 	ProjectID      string
 	ExternalRef    *string
 	Title          string
@@ -353,19 +760,97 @@ type Testrun struct {
 	CntUnknown     int64
 	CntTotal       int64
 	CntFlaky       int64
+	CntKnownFails  int64
+	CntNewFails    int64
 	Normalizer     string
 	TransformChain string
+	GateOutcome    string
+	GateJson       string
+	Hidden         int64
+	HiddenBy       string
+	HiddenAt       *int64
+	HiddenReason   string
+	Purge          int64
+	Pinned         int64
 }
 
 type TestrunProperty struct {
 	TestrunID string
+	OrgID     string
 	Key       string
 	Value     string
 	Source    string
 }
 
+type Tracker struct {
+	Name       string
+	OrgID      string
+	Type       string
+	Enabled    int64
+	BaseUrl    string
+	Repo       string
+	Project    string
+	Projects   string
+	IssueTitle string
+	IssueBody  string
+	CommentTpl string
+	Labels     string
+	CreateOn   string
+	CloseMap   string
+	StateMap   string
+	TimeoutMs  int64
+	RatePerMin int64
+	UpdatedAt  int64
+	UpdatedBy  string
+}
+
+type TrackerConsumer struct {
+	ID          int64
+	OrgID       string
+	LastEventID string
+	UpdatedAt   int64
+}
+
+type TrackerIssue struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	Tracker   string
+	DefectID  string
+	IssueKey  string
+	IssueUrl  string
+	State     string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type TrackerJob struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	Tracker   string
+	DefectID  string
+	Op        string
+	Payload   string
+	State     string
+	Attempts  int64
+	LastError string
+	DedupeKey string
+	CreatedAt int64
+	UpdatedAt int64
+	DoneAt    *int64
+}
+
+type TrackerWebhookEvent struct {
+	Tracker    string
+	EventID    string
+	OrgID      string
+	ReceivedAt int64
+}
+
 type Triage struct {
 	ID        string
+	OrgID     string
 	ProjectID string
 	DefectID  *string
 	ResultID  *string
@@ -376,18 +861,20 @@ type Triage struct {
 
 type TriageConsumer struct {
 	ID          int64
+	OrgID       string
 	LastEventID string
 	UpdatedAt   int64
 }
 
 type TriageSuggestion struct {
 	ID            string
+	OrgID         string
 	ProjectID     string
 	Kind          string
 	Fingerprint   string
 	DefectID      *string
-	CaseID        string
-	ResultID      string
+	CaseID        *string
+	ResultID      *string
 	Category      string
 	State         string
 	SampleStatus  string
@@ -400,10 +887,14 @@ type TriageSuggestion struct {
 	ResolvedBy    string
 	UpdatedAt     int64
 	LastResultID  string
+	Confidence    string
+	Signature     string
+	AnchorAt      int64
 }
 
 type UploadBatch struct {
 	ID               string
+	OrgID            string
 	ProjectID        string
 	TestrunID        string
 	Live             int64
@@ -414,6 +905,7 @@ type UploadBatch struct {
 
 type UploadFile struct {
 	ID          string
+	OrgID       string
 	BatchID     string
 	TestrunID   string
 	ProjectID   string
@@ -427,12 +919,72 @@ type UploadFile struct {
 	CreatedAt   int64
 }
 
+type UsageSnapshot struct {
+	BucketDay       string
+	ProjectID       string
+	OrgID           string
+	BlobBytes       int64
+	DbBytes         int64
+	ResultRows      int64
+	AttachmentCount int64
+	PinnedBlobBytes int64
+	CreatedAt       int64
+}
+
 type User struct {
 	ID           string
+	OrgID        string
 	Login        string
 	DisplayName  string
 	Email        string
 	PasswordHash string
 	Disabled     int64
+	IsAdmin      int64
 	CreatedAt    int64
+}
+
+type UserPref struct {
+	Principal string
+	OrgID     string
+	Key       string
+	Value     string
+	UpdatedAt int64
+	UpdatedBy string
+}
+
+type UserProjectRole struct {
+	UserID         string
+	ProjectID      string
+	OrgID          string
+	Role           string
+	StandingFilter string
+	UpdatedAt      int64
+	UpdatedBy      string
+}
+
+type UserSpaceRole struct {
+	UserID         string
+	SpaceID        string
+	OrgID          string
+	Role           string
+	StandingFilter string
+	UpdatedAt      int64
+	UpdatedBy      string
+}
+
+type VirtualProjectDef struct {
+	ProjectID string
+	OrgID     string
+	Predicate string
+	Position  int64
+	CreatedBy string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type VirtualProjectMember struct {
+	VpID      string
+	ProjectID string
+	OrgID     string
+	Position  int64
 }

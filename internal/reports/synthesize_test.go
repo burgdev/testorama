@@ -16,6 +16,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/storage"
@@ -85,7 +86,7 @@ func allureFiles(t *testing.T, branch string) []ingest.FileInput {
 // the testRun id.
 func (e *rEnv) seed(project, ref, branch string, live bool) string {
 	e.t.Helper()
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: project, ExternalRef: ref, Live: live, Files: allureFiles(e.t, branch)})
 	if aerr != nil {
 		e.t.Fatalf("ingest %s: %d %s", ref, aerr.Status, aerr.Message)
@@ -96,7 +97,7 @@ func (e *rEnv) seed(project, ref, branch string, live bool) string {
 // appendToProject ingests additional files into an existing (live) testRun.
 func (e *rEnv) appendToProject(project, testRun string, files []ingest.FileInput) {
 	e.t.Helper()
-	if _, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	if _, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: project, TestRunID: testRun, Live: true, Files: files}); aerr != nil {
 		e.t.Fatalf("append to %s: %d %s", testRun, aerr.Status, aerr.Message)
 	}
@@ -523,7 +524,7 @@ func TestETagMovesWithResults(t *testing.T) {
 			checkout = append(checkout, f)
 		}
 	}
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "etag", ExternalRef: "live-1", Live: true, Files: login})
 	if aerr != nil {
 		t.Fatalf("first batch: %d %s", aerr.Status, aerr.Message)
@@ -663,7 +664,7 @@ func TestSnapshotForMemoizes(t *testing.T) {
 			checkout = append(checkout, f)
 		}
 	}
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "memo", ExternalRef: "live-1", Live: true, Files: login})
 	if aerr != nil {
 		t.Fatalf("first batch: %d %s", aerr.Status, aerr.Message)

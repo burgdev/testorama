@@ -16,7 +16,7 @@ import (
 
 func (s *Server) routesGates(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/projects/{project}/gates", func(w http.ResponseWriter, r *http.Request) {
-		view, aerr := s.svc.LoadGatePolicy(r.Context(), r.PathValue("project"))
+		view, aerr := s.svc.LoadGatePolicy(r.Context(), s.org(r), r.PathValue("project"))
 		if aerr != nil {
 			s.writeErr(w, aerr)
 			return
@@ -37,7 +37,7 @@ func (s *Server) routesGates(m *http.ServeMux) {
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 			return
 		}
-		view, aerr := s.svc.SaveGatePolicy(r.Context(), r.PathValue("project"),
+		view, aerr := s.svc.SaveGatePolicy(r.Context(), s.org(r), r.PathValue("project"),
 			settingsActor(r), body, s.cfg.Gates.MaxRules)
 		if aerr != nil {
 			s.writeErr(w, aerr)
@@ -46,7 +46,7 @@ func (s *Server) routesGates(m *http.ServeMux) {
 		writeJSONRaw(w, http.StatusOK, map[string]any{"data": view})
 	})
 	m.HandleFunc("DELETE /api/v1/projects/{project}/gates", func(w http.ResponseWriter, r *http.Request) {
-		if aerr := s.svc.DeleteGatePolicy(r.Context(), r.PathValue("project")); aerr != nil {
+		if aerr := s.svc.DeleteGatePolicy(r.Context(), s.org(r), r.PathValue("project")); aerr != nil {
 			s.writeErr(w, aerr)
 			return
 		}

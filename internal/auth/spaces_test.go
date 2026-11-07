@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"errors"
 	"testing"
@@ -35,20 +37,20 @@ func TestSpaceCRUD(t *testing.T) {
 	ctx := context.Background()
 	seedProject(t, s, "payments-api")
 
-	rec, err := s.CreateSpace(ctx, "Payments", "the payments lane", 10)
+	rec, err := s.CreateSpace(ctx, model.DefaultOrgID, "Payments", "the payments lane", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rec.Name != "Payments" || rec.Position != 10 {
 		t.Fatalf("record mismatch: %+v", rec)
 	}
-	if _, err := s.CreateSpace(ctx, "Payments", "", 0); !errors.Is(err, ErrSpaceNameTaken) {
+	if _, err := s.CreateSpace(ctx, model.DefaultOrgID, "Payments", "", 0); !errors.Is(err, ErrSpaceNameTaken) {
 		t.Fatalf("duplicate name = %v, want ErrSpaceNameTaken", err)
 	}
-	if _, err := s.CreateSpace(ctx, "  ", "", 0); err == nil {
+	if _, err := s.CreateSpace(ctx, model.DefaultOrgID, "  ", "", 0); err == nil {
 		t.Fatal("blank name accepted")
 	}
-	if _, err := s.CreateSpace(ctx, "x", "", -1); err == nil {
+	if _, err := s.CreateSpace(ctx, model.DefaultOrgID, "x", "", -1); err == nil {
 		t.Fatal("negative position accepted")
 	}
 
@@ -64,21 +66,21 @@ func TestSpaceCRUD(t *testing.T) {
 	}
 
 	// One hop: assigning to another space replaces the membership.
-	other, err := s.CreateSpace(ctx, "Other", "", 0)
+	other, err := s.CreateSpace(ctx, model.DefaultOrgID, "Other", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AssignProject(ctx, other.ID, "payments-api", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := s.GetSpace(ctx, other.ID)
+	detail, err := s.GetSpace(ctx, "", other.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(detail.Members) != 1 || detail.Members[0].ProjectID != "payments-api" {
 		t.Fatalf("member after move: %+v", detail.Members)
 	}
-	if prev, err := s.GetSpace(ctx, rec.ID); err != nil || prev.ProjectCount != 0 {
+	if prev, err := s.GetSpace(ctx, "", rec.ID); err != nil || prev.ProjectCount != 0 {
 		t.Fatalf("previous space still holds the project: %v %d", err, prev.ProjectCount)
 	}
 
@@ -89,7 +91,7 @@ func TestSpaceCRUD(t *testing.T) {
 	if err := s.UnassignProject(ctx, other.ID, "payments-api"); err != nil {
 		t.Fatal(err)
 	}
-	detail, err = s.GetSpace(ctx, other.ID)
+	detail, err = s.GetSpace(ctx, "", other.ID)
 	if err != nil || len(detail.Members) != 0 {
 		t.Fatalf("unassign left members: %+v", detail.Members)
 	}
@@ -114,7 +116,7 @@ func TestSpaceCRUD(t *testing.T) {
 	if err := s.AssignProject(ctx, other.ID, "payments-api", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	g, err := s.CreateGroup(ctx, "pay-viewers", "")
+	g, err := s.CreateGroup(ctx, model.DefaultOrgID, "pay-viewers", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,11 +162,11 @@ func TestSpaceGrantResolution(t *testing.T) {
 	assignSeed(t, s, "pay-web", "sp-pay")
 	// shop-api stays ungrouped (the root bucket)
 
-	u, err := s.CreateUser(ctx, NewUser{Login: "dev.one", DisplayName: "Dev One"})
+	u, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "dev.one", DisplayName: "Dev One"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := s.CreateGroup(ctx, "payments", "")
+	g, err := s.CreateGroup(ctx, model.DefaultOrgID, "payments", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,15 +306,15 @@ func TestSpaceGrantStandingFilters(t *testing.T) {
 	seedProject(t, s, "pay-api")
 	seedSpace(t, s, "sp-pay")
 	assignSeed(t, s, "pay-api", "sp-pay")
-	u, err := s.CreateUser(ctx, NewUser{Login: "dev.two", DisplayName: "Dev Two"})
+	u, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "dev.two", DisplayName: "Dev Two"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ga, err := s.CreateGroup(ctx, "g-a", "")
+	ga, err := s.CreateGroup(ctx, model.DefaultOrgID, "g-a", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	gb, err := s.CreateGroup(ctx, "g-b", "")
+	gb, err := s.CreateGroup(ctx, model.DefaultOrgID, "g-b", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,15 +368,15 @@ func TestSpaceRolesList(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
 	seedProject(t, s, "pay-api")
-	rec, err := s.CreateSpace(ctx, "Payments", "", 0)
+	rec, err := s.CreateSpace(ctx, model.DefaultOrgID, "Payments", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.CreateUser(ctx, NewUser{Login: "dev.three", DisplayName: "Dev Three"})
+	u, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "dev.three", DisplayName: "Dev Three"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := s.CreateGroup(ctx, "viewers", "")
+	g, err := s.CreateGroup(ctx, model.DefaultOrgID, "viewers", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +386,7 @@ func TestSpaceRolesList(t *testing.T) {
 	if err := s.SetUserSpaceRole(ctx, u.ID, rec.ID, RoleMaintainer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := s.GetSpace(ctx, rec.ID)
+	detail, err := s.GetSpace(ctx, "", rec.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +409,7 @@ func TestSpaceRolesList(t *testing.T) {
 	if err := s.ClearGroupSpaceRole(ctx, g.ID, rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	detail, err = s.GetSpace(ctx, rec.ID)
+	detail, err = s.GetSpace(ctx, "", rec.ID)
 	if err != nil || len(detail.Roles) != 0 {
 		t.Fatalf("roles after clear = %+v %v", detail.Roles, err)
 	}

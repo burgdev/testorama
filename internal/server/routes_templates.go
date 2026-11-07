@@ -561,7 +561,7 @@ func missingOrEmpty(m []string) []string {
 func (s *Server) previewRun(ctx context.Context, id string) (*query.TestRunItem, map[string]string, bool) {
 	var it *query.TestRunItem
 	if id != "" {
-		item, err := s.q.GetTestRunItem(ctx, id)
+		item, err := s.q.GetTestRunItem(ctx, auth.OrgFromContext(ctx), id)
 		if err != nil {
 			return nil, nil, false
 		}
@@ -580,13 +580,13 @@ func (s *Server) previewRun(ctx context.Context, id string) (*query.TestRunItem,
 		if latest == "" {
 			return nil, nil, false
 		}
-		item, err := s.q.GetTestRunItem(ctx, latest)
+		item, err := s.q.GetTestRunItem(ctx, auth.OrgFromContext(ctx), latest)
 		if err != nil {
 			return nil, nil, false
 		}
 		it = item
 	}
-	props, err := s.q.TestRunProps(ctx, it.ID)
+	props, err := s.q.TestRunProps(ctx, auth.OrgFromContext(ctx), it.ID)
 	if err != nil {
 		return nil, nil, false
 	}

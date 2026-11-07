@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -222,7 +223,7 @@ func TestBatchWaitsForForeignWriter(t *testing.T) {
 	}()
 
 	files := fixtureFiles(t)
-	res, aerr := s.IngestBatch(ctx, BatchRequest{
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "busy#1", Live: true, Files: files,
 	})
 	wg.Wait()

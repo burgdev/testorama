@@ -140,7 +140,7 @@ func seedGlobalDefaultReqSource(t *testing.T, s *Service) {
 
 func ingestReqBatch(t *testing.T, s *Service, project, ref string, files ...FileInput) *BatchResult {
 	t.Helper()
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{Project: project, ExternalRef: ref, Files: files})
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{Project: project, ExternalRef: ref, Files: files})
 	if aerr != nil {
 		t.Fatalf("IngestBatch %s: %d %s (%s)", ref, aerr.Status, aerr.Message, aerr.Code)
 	}

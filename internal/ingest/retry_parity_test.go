@@ -11,6 +11,8 @@
 package ingest
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"os"
 	"path/filepath"
@@ -49,7 +51,7 @@ func TestUncleanedDirReuploadLandsAsRetries(t *testing.T) {
 	ctx := context.Background()
 	files := parityFiles(t)
 
-	resA, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "run-a", Files: files})
+	resA, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "run-a", Files: files})
 	if aerr != nil {
 		t.Fatalf("run A: %d %s", aerr.Status, aerr.Message)
 	}
@@ -60,7 +62,7 @@ func TestUncleanedDirReuploadLandsAsRetries(t *testing.T) {
 	// The uncleaned dir lands wholesale in the fresh run: every file STORES
 	// (byte-identical content under another run is NOT a noop — Allure
 	// parity: the dir is the boundary, the accumulated attempts are real).
-	resB, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "run-b", Files: files})
+	resB, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "run-b", Files: files})
 	if aerr != nil {
 		t.Fatalf("run B: %d %s", aerr.Status, aerr.Message)
 	}
@@ -151,7 +153,7 @@ func TestSharedRunAppendChainsNewAttempts(t *testing.T) {
 	ctx := context.Background()
 	files := parityFiles(t)
 
-	res1, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "shared", Files: files})
+	res1, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "shared", Files: files})
 	if aerr != nil {
 		t.Fatalf("first batch: %d %s", aerr.Status, aerr.Message)
 	}
@@ -171,7 +173,7 @@ func TestSharedRunAppendChainsNewAttempts(t *testing.T) {
 			`"uuid": "9a0f6c3e-2222-4bbb-9002-000000000002"`,
 			`"uuid": "ddddeeee-4444-4ddd-9004-000000000004"`, 1)),
 	}
-	res2, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "shared",
+	res2, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "shared",
 		Files: append(files, newAttempt)})
 	if aerr != nil {
 		t.Fatalf("second batch: %d %s", aerr.Status, aerr.Message)
@@ -232,7 +234,7 @@ func outcomeForBatch(res *BatchResult, filename string) *FileOutcome {
 func TestFlakyRowFlagMatchesCounter(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
-	res, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "flaky-flag", Files: parityFiles(t)})
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "p", ExternalRef: "flaky-flag", Files: parityFiles(t)})
 	if aerr != nil {
 		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)
 	}
@@ -284,7 +286,7 @@ func TestFlakyRowFlagMatchesCounter(t *testing.T) {
 		WHERE l.external_ref = 'flaky-flag' AND r.status = 'failed'`).Scan(&failedID); err != nil {
 		t.Fatal(err)
 	}
-	out, aerr := s.SetHidden(ctx, HideResult, "p", failedID, true, false, "user:u1", "flaky infra")
+	out, aerr := s.SetHidden(ctx, model.DefaultOrgID, HideResult, "p", failedID, true, false, "user:u1", "flaky infra")
 	if aerr != nil {
 		t.Fatalf("hide: %d %s", aerr.Status, aerr.Message)
 	}

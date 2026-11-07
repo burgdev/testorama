@@ -8,6 +8,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"encoding/hex"
 	"io"
@@ -26,7 +28,7 @@ import (
 func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	tok, _, err := storeOf(mw).Create(context.Background(),
-		NewKey{Name: "scoped", Projects: []string{"own"}}, nil)
+		NewKey{Org: model.DefaultOrgID, Name: "scoped", Projects: []string{"own"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
 func TestSSEStarShapesAllowedForUnrestrictedPrincipals(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	global, _, err := storeOf(mw).Create(context.Background(),
-		NewKey{Name: "global"}, nil) // no project list → all projects
+		NewKey{Org: model.DefaultOrgID, Name: "global"}, nil) // no project list → all projects
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +110,7 @@ func TestSSEStarShapesAllowedForUnrestrictedPrincipals(t *testing.T) {
 func TestSSECaseVariantTopicIsNotATestRunTopic(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	tok, _, err := storeOf(mw).Create(context.Background(),
-		NewKey{Name: "scoped", Projects: []string{"own"}}, nil)
+		NewKey{Org: model.DefaultOrgID, Name: "scoped", Projects: []string{"own"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +237,7 @@ func TestRevokeBarrierSectionsHoldRevMu(t *testing.T) {
 	d := testDB(t)
 	s := NewKeyStore(d, []byte("pepper"))
 	ctx := context.Background()
-	tok, rec, err := s.Create(ctx, NewKey{Name: "barrier", Projects: []string{"ci"}}, nil)
+	tok, rec, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "barrier", Projects: []string{"ci"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +301,7 @@ func TestRevokeImmediateUnderColdCacheStress(t *testing.T) {
 	ctx := context.Background()
 
 	for round := 0; round < 25; round++ {
-		tok, rec, err := s.Create(ctx, NewKey{Name: "stress", Projects: []string{"ci"}}, nil)
+		tok, rec, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "stress", Projects: []string{"ci"}}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

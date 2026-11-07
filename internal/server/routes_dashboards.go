@@ -47,7 +47,7 @@ func (s *Server) dashboardViewer(ctx context.Context, r *http.Request, project s
 }
 
 func (s *Server) handleDashboardsList(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.ListDashboards(r.Context(), r.PathValue("project"),
+	items, aerr := s.q.ListDashboards(r.Context(), s.org(r), r.PathValue("project"),
 		s.dashboardViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -72,7 +72,7 @@ func (s *Server) handleDashboardCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project := r.PathValue("project")
-	d, aerr := s.q.CreateDashboard(r.Context(), project,
+	d, aerr := s.q.CreateDashboard(r.Context(), s.org(r), project,
 		s.dashboardViewer(r.Context(), r, project), body.Name, body.Scope, body.Position, body.Doc)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -87,7 +87,7 @@ func (s *Server) handleDashboardCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDashboardGet(w http.ResponseWriter, r *http.Request) {
-	d, aerr := s.q.GetDashboard(r.Context(), r.PathValue("project"), r.PathValue("id"),
+	d, aerr := s.q.GetDashboard(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("id"),
 		s.dashboardViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -108,7 +108,7 @@ func (s *Server) handleDashboardUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project := r.PathValue("project")
-	d, aerr := s.q.UpdateDashboard(r.Context(), project, r.PathValue("id"),
+	d, aerr := s.q.UpdateDashboard(r.Context(), s.org(r), project, r.PathValue("id"),
 		s.dashboardViewer(r.Context(), r, project), body.Name, body.Scope, body.Position, body.Doc)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -124,13 +124,13 @@ func (s *Server) handleDashboardUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDashboardDelete(w http.ResponseWriter, r *http.Request) {
 	project := r.PathValue("project")
-	d, gaerr := s.q.GetDashboard(r.Context(), project, r.PathValue("id"),
+	d, gaerr := s.q.GetDashboard(r.Context(), s.org(r), project, r.PathValue("id"),
 		s.dashboardViewer(r.Context(), r, project))
 	if gaerr != nil {
 		s.writeErr(w, gaerr)
 		return
 	}
-	if aerr := s.q.DeleteDashboard(r.Context(), project, r.PathValue("id"),
+	if aerr := s.q.DeleteDashboard(r.Context(), s.org(r), project, r.PathValue("id"),
 		s.dashboardViewer(r.Context(), r, project)); aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -155,7 +155,7 @@ func (s *Server) handleDashboardsData(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	res, aerr := s.q.WidgetData(r.Context(), r.PathValue("project"), body.Queries)
+	res, aerr := s.q.WidgetData(r.Context(), s.org(r), r.PathValue("project"), body.Queries)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

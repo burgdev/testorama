@@ -32,7 +32,7 @@ func ValidReportGroupBy(v string) bool {
 // GetReportSettings reads the per-project report settings; not-found
 // returns the zero-value defaults (group_by = suite), matching the
 // requirements-config pattern.
-func (s *Service) GetReportSettings(ctx context.Context, project string) (model.ReportSettings, *ingest.APIError) {
+func (s *Service) GetReportSettings(ctx context.Context, org, project string) (model.ReportSettings, *ingest.APIError) {
 	var s2 model.ReportSettings
 	s2.ProjectID = project
 	s2.DefaultGroupBy = "suite" // zero-value default
@@ -51,7 +51,7 @@ func (s *Service) GetReportSettings(ctx context.Context, project string) (model.
 }
 
 // SetReportSettings upserts the per-project report settings.
-func (s *Service) SetReportSettings(ctx context.Context, project, actor string, cfg model.ReportSettings) (model.ReportSettings, *ingest.APIError) {
+func (s *Service) SetReportSettings(ctx context.Context, org, project, actor string, cfg model.ReportSettings) (model.ReportSettings, *ingest.APIError) {
 	cfg.ProjectID = project
 	if cfg.DefaultGroupBy == "" {
 		cfg.DefaultGroupBy = "suite"
@@ -67,15 +67,15 @@ func (s *Service) SetReportSettings(ctx context.Context, project, actor string, 
 	}
 	now := time.Now().UnixMilli()
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO report_settings (project_id, default_group_by, updated_at, updated_by)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO report_settings (org_id, project_id, default_group_by, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (project_id) DO UPDATE SET
 			default_group_by = excluded.default_group_by,
 			updated_at = excluded.updated_at,
 			updated_by = excluded.updated_by`),
-		project, cfg.DefaultGroupBy, now, actor)
+		org, project, cfg.DefaultGroupBy, now, actor)
 	if err != nil {
 		return cfg, &ingest.APIError{Status: 500, Code: "internal", Message: err.Error()}
 	}
-	return s.GetReportSettings(ctx, project)
+	return s.GetReportSettings(ctx, org, project)
 }

@@ -42,7 +42,7 @@ func newHideEnv(t *testing.T) *hideEnv {
 		e.audits = append(e.audits, auditEntry{actor, action, target, b, a})
 	}
 	for i, ref := range []string{"run-one", "run-two"} {
-		res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+		res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 			Project: e.project, ExternalRef: ref, Files: []FileInput{
 				mkResult("login", "hist-login", "passed"),
 				mkResult("checkout", "hist-checkout", "failed"),
@@ -91,7 +91,7 @@ func TestHideResultReDerivesCounters(t *testing.T) {
 		t.Fatalf("setup: unexpected counts %+v", before)
 	}
 
-	out, aerr := e.s.SetHidden(ctx, HideResult, e.project, e.res1Fail, true, false, "user:u1", "flaky infra")
+	out, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideResult, e.project, e.res1Fail, true, false, "user:u1", "flaky infra")
 	if aerr != nil {
 		t.Fatalf("hide result: %v", aerr)
 	}
@@ -134,7 +134,7 @@ func TestHideResultReDerivesCounters(t *testing.T) {
 	}
 
 	// Unhide re-derives back.
-	if _, aerr := e.s.SetHidden(ctx, HideResult, e.project, e.res1Fail, false, false, "user:u1", ""); aerr != nil {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideResult, e.project, e.res1Fail, false, false, "user:u1", ""); aerr != nil {
 		t.Fatalf("unhide: %v", aerr)
 	}
 	if c := e.runCounts(t, e.run1); c.Total != 2 || c.Failed != 1 {
@@ -149,7 +149,7 @@ func TestHideRunTouchesNothingElse(t *testing.T) {
 	c1Before := e.runCounts(t, e.run1)
 	c2Before := e.runCounts(t, e.run2)
 
-	out, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, true, false, "user:u1", "noise run")
+	out, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, true, false, "user:u1", "noise run")
 	if aerr != nil {
 		t.Fatalf("hide run: %v", aerr)
 	}
@@ -180,13 +180,13 @@ func TestHideCaseResurrectsOnNewIngest(t *testing.T) {
 	e := newHideEnv(t)
 	ctx := context.Background()
 
-	if _, aerr := e.s.SetHidden(ctx, HideCase, e.project, e.caseID, true, false, "user:u1", "obsolete"); aerr != nil {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideCase, e.project, e.caseID, true, false, "user:u1", "obsolete"); aerr != nil {
 		t.Fatalf("hide case: %v", aerr)
 	}
 	n := len(e.audits)
 
 	// A NEW ingest touching the same stable key resurrects the case.
-	if _, aerr := e.s.IngestBatch(ctx, BatchRequest{
+	if _, aerr := e.s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: e.project, ExternalRef: "run-three", Files: []FileInput{
 			mkResult("checkout", "hist-checkout", "passed"),
 		}}); aerr != nil {
@@ -218,10 +218,10 @@ func TestHiddenResultDoesNotResurrectOnReingest(t *testing.T) {
 
 	// Hide the RESULT. Runs/results never resurrect: a re-ingest of
 	// OTHER files under the same run leaves the hidden row untouched.
-	if _, aerr := e.s.SetHidden(ctx, HideResult, e.project, e.res1Fail, true, false, "user:u1", ""); aerr != nil {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideResult, e.project, e.res1Fail, true, false, "user:u1", ""); aerr != nil {
 		t.Fatalf("hide: %v", aerr)
 	}
-	if _, aerr := e.s.IngestBatch(ctx, BatchRequest{
+	if _, aerr := e.s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: e.project, ExternalRef: "run-one", Live: true, Files: []FileInput{
 			mkResult("login2", "hist-login2", "passed"),
 		}}); aerr != nil {
@@ -241,7 +241,7 @@ func TestHiddenResultDoesNotResurrectOnReingest(t *testing.T) {
 	// the replacement is a NEW visible fact. Deterministic ids can repeat
 	// (the occurrence counter restarts when the supersede deletes the
 	// prior rows), so the assertions key on the flag, not the id.
-	if _, aerr := e.s.IngestBatch(ctx, BatchRequest{
+	if _, aerr := e.s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
 		Project: e.project, ExternalRef: "run-one", Live: true, Files: []FileInput{
 			mkResult("checkout", "hist-checkout", "passed"),
 		}}); aerr != nil {
@@ -272,15 +272,15 @@ func TestSetHiddenProjectIsolationAndErrors(t *testing.T) {
 	ctx := context.Background()
 
 	// Foreign project: a plain 404, never a cross-project write.
-	if _, aerr := e.s.SetHidden(ctx, HideRun, "other-proj", e.run1, true, false, "user:u1", ""); aerr == nil || aerr.Status != 404 {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, "other-proj", e.run1, true, false, "user:u1", ""); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("foreign project: %+v", aerr)
 	}
 	// Unknown entity: 404.
-	if _, aerr := e.s.SetHidden(ctx, HideRun, e.project, "l-nope", true, false, "user:u1", ""); aerr == nil || aerr.Status != 404 {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, "l-nope", true, false, "user:u1", ""); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("unknown run: %+v", aerr)
 	}
 	// Bad reason: 400.
-	if _, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, true, false, "user:u1", string(make([]byte, 3000))); aerr == nil || aerr.Status != 400 {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, true, false, "user:u1", string(make([]byte, 3000))); aerr == nil || aerr.Status != 400 {
 		t.Fatalf("long reason: %+v", aerr)
 	}
 }
@@ -291,7 +291,7 @@ func TestPurgeMarkerColumns(t *testing.T) {
 	e := newHideEnv(t)
 	ctx := context.Background()
 
-	if _, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, true, true, "user:u1", "junk"); aerr != nil {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, true, true, "user:u1", "junk"); aerr != nil {
 		t.Fatalf("delete alias: %v", aerr)
 	}
 	var hidden, purge int
@@ -306,7 +306,7 @@ func TestPurgeMarkerColumns(t *testing.T) {
 		t.Fatalf("flag columns: %d %d %q %d", hidden, purge, by, at)
 	}
 	// Unhide clears the purge intent with the flag.
-	if _, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, false, false, "user:u1", ""); aerr != nil {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, false, false, "user:u1", ""); aerr != nil {
 		t.Fatalf("unhide: %v", aerr)
 	}
 	if err := e.s.db.Read.QueryRowContext(ctx, e.s.db.Rebind(
@@ -352,7 +352,7 @@ func TestRehideKeepsGraceAnchor(t *testing.T) {
 	e := newHideEnv(t)
 	ctx := context.Background()
 
-	first, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, true, true, "user:u1", "first")
+	first, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, true, true, "user:u1", "first")
 	if aerr != nil {
 		t.Fatalf("hide: %v", aerr)
 	}
@@ -362,7 +362,7 @@ func TestRehideKeepsGraceAnchor(t *testing.T) {
 	}
 	// A later re-hide (different actor/reason, same purge intent): the
 	// anchor and the reported outcome keep the ORIGINAL hidden_at.
-	second, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, true, true, "user:u2", "again")
+	second, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, true, true, "user:u2", "again")
 	if aerr != nil {
 		t.Fatalf("re-hide: %v", aerr)
 	}
@@ -375,10 +375,10 @@ func TestRehideKeepsGraceAnchor(t *testing.T) {
 		t.Fatalf("stored anchor changed: %d (want %d) err=%v", at, at1, err)
 	}
 	// Unhide clears the anchor; a FRESH hide then anchors at the new time.
-	if _, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, false, false, "user:u2", ""); aerr != nil {
+	if _, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, false, false, "user:u2", ""); aerr != nil {
 		t.Fatalf("unhide: %v", aerr)
 	}
-	third, aerr := e.s.SetHidden(ctx, HideRun, e.project, e.run1, true, true, "user:u2", "fresh")
+	third, aerr := e.s.SetHidden(ctx, model.DefaultOrgID, HideRun, e.project, e.run1, true, true, "user:u2", "fresh")
 	if aerr != nil {
 		t.Fatalf("fresh hide: %v", aerr)
 	}

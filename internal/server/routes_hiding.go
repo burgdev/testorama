@@ -69,7 +69,7 @@ func (s *Server) setHidden(w http.ResponseWriter, r *http.Request, target ingest
 		return
 	}
 	purge := purgeAlias || (hidden && b.Purge)
-	out, aerr := s.svc.SetHidden(r.Context(), target, r.PathValue("project"), id, hidden, purge, actorOfHiding(r), b.Reason)
+	out, aerr := s.svc.SetHidden(r.Context(), s.org(r), target, r.PathValue("project"), id, hidden, purge, actorOfHiding(r), b.Reason)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

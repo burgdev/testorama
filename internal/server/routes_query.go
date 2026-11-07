@@ -17,6 +17,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
 )
 
@@ -278,10 +279,18 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	// ORG STAMP (slice 2): the project is created in the CALLER's org —
+	// the middleware-stamped context, never a literal default. The
+	// instance scope (operator token) keys the default org until the
+	// root plane (slice 3) grows explicit org addressing.
+	org := s.org(r)
+	if org == "" {
+		org = model.DefaultOrgID
+	}
 	createdAt := time.Now().UnixMilli()
 	if _, ierr := s.db.Write.ExecContext(r.Context(), s.db.Rebind(
-		`INSERT INTO projects (id, slug, name, description, created_at) VALUES (?, ?, ?, ?, ?)`),
-		id, id, name, description, createdAt); ierr != nil {
+		`INSERT INTO projects (id, org_id, slug, name, description, created_at) VALUES (?, ?, ?, ?, ?, ?)`),
+		id, org, id, name, description, createdAt); ierr != nil {
 		// A concurrent create won the row between check and insert (the
 		// projects table has no name UNIQUE index - the id PK is the race
 		// surface): the same honest 409, never a 500.
@@ -300,9 +309,9 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	e := events.New(events.ProjectCreated, id, "", map[string]any{"project": id, "actor": actorOf(r)})
 	if raw, merr := json.Marshal(e.Payload); merr == nil {
 		_, _ = s.db.Write.ExecContext(r.Context(), s.db.Rebind(
-			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-			e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, raw, e.CreatedAt)
+			`INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
+			 VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, ?, ?, ?, ?)`),
+			e.ID, e.ProjectID, e.Type, e.ProjectID, e.TestRunID, e.Actor, raw, e.CreatedAt)
 	}
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
@@ -316,7 +325,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.Projects(r.Context(), r.URL.Query().Get("q"))
+	items, aerr := s.q.Projects(r.Context(), s.org(r), r.URL.Query().Get("q"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -364,13 +373,13 @@ func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 	o.ShowHidden = s.showHidden(r, project)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "testRuns-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-			return s.q.WriteTestRunsCSV(ctx, jw, project, o)
+			return s.q.WriteTestRunsCSV(ctx, jw, auth.OrgFromContext(ctx), project, o)
 		}, func(ctx context.Context) (int64, *ingest.APIError) {
-			return s.q.TestRunCount(ctx, project, o)
+			return s.q.TestRunCount(ctx, auth.OrgFromContext(ctx), project, o)
 		})
 		return
 	}
-	res, aerr := s.q.ListTestRuns(r.Context(), project, o)
+	res, aerr := s.q.ListTestRuns(r.Context(), s.org(r), project, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -413,7 +422,7 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 	if since == "" {
 		since = r.Header.Get("If-None-Match")
 	}
-	d, etag, aerr := s.q.GetTestRunDetailForView(r.Context(), r.PathValue("project"), r.PathValue("testRun"), s.showHidden(r, r.PathValue("project")))
+	d, etag, aerr := s.q.GetTestRunDetailForView(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"), s.showHidden(r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -447,13 +456,13 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 	o.ShowHidden = s.showHidden(r, project)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "results-"+testRun+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-			return s.q.WriteResultsCSV(ctx, jw, project, testRun, o)
+			return s.q.WriteResultsCSV(ctx, jw, auth.OrgFromContext(ctx), project, testRun, o)
 		}, func(ctx context.Context) (int64, *ingest.APIError) {
-			return s.q.ResultCount(ctx, project, testRun, o)
+			return s.q.ResultCount(ctx, auth.OrgFromContext(ctx), project, testRun, o)
 		})
 		return
 	}
-	res, aerr := s.q.ListResults(r.Context(), project, testRun, o)
+	res, aerr := s.q.ListResults(r.Context(), s.org(r), project, testRun, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -481,7 +490,7 @@ func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	res, aerr := s.q.ResultsTree(r.Context(), r.PathValue("project"), r.PathValue("testRun"), query.TreeOpts{
+	res, aerr := s.q.ResultsTree(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"), query.TreeOpts{
 		GroupBy: q.Get("group_by"), Node: q.Get("node"), Filter: q.Get("filter"), Limit: limit,
 	})
 	if aerr != nil {
@@ -497,7 +506,7 @@ func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 // default Suites only. The web derives its tabs from THIS list; no
 // hard-coded tab arrays client-side.
 func (s *Server) handleResultsGroupings(w http.ResponseWriter, r *http.Request) {
-	tabs, aerr := s.q.EffectiveGroupings(r.Context(), r.PathValue("project"))
+	tabs, aerr := s.q.EffectiveGroupings(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -517,13 +526,13 @@ func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
 	o.ShowHidden = s.showHidden(r, project)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "cases-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-			return s.q.WriteCasesCSV(ctx, jw, project, o)
+			return s.q.WriteCasesCSV(ctx, jw, auth.OrgFromContext(ctx), project, o)
 		}, func(ctx context.Context) (int64, *ingest.APIError) {
-			return s.q.CaseCount(ctx, project, o)
+			return s.q.CaseCount(ctx, auth.OrgFromContext(ctx), project, o)
 		})
 		return
 	}
-	res, aerr := s.q.ListCases(r.Context(), project, o)
+	res, aerr := s.q.ListCases(r.Context(), s.org(r), project, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -539,7 +548,7 @@ func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
 	// The stale facet's window rides the envelope (openspec
 	// add-deletion-hiding): the UI labels "not seen in N days" with the
 	// effective setting (0 = the facet is off).
-	page["stale_after_days"] = s.q.StaleAfterDays(r.Context(), project)
+	page["stale_after_days"] = s.q.StaleAfterDays(r.Context(), s.org(r), project)
 	writeJSONRaw(w, http.StatusOK, map[string]any{
 		"data":  res.Items,
 		"page":  page,
@@ -554,7 +563,7 @@ func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.ShowHidden = s.showHidden(r, r.PathValue("project"))
-	res, aerr := s.q.CaseHistory(r.Context(), r.PathValue("project"), r.PathValue("case"), o)
+	res, aerr := s.q.CaseHistory(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"), o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -572,7 +581,7 @@ func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
 // --- properties / facets / suggest ---------------------------------------------------
 
 func (s *Server) handleProperties(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.Properties(r.Context(), r.PathValue("project"))
+	items, aerr := s.q.Properties(r.Context(), s.org(r), r.PathValue("project"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -592,7 +601,7 @@ func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	res, aerr := s.q.Facets(r.Context(), r.PathValue("project"), facet, o)
+	res, aerr := s.q.Facets(r.Context(), s.org(r), r.PathValue("project"), facet, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -602,7 +611,7 @@ func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSuggest(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
-	sugs, aerr := s.q.Suggest(r.Context(), r.URL.Query().Get("project"), q, s.filterViewer(r.Context(), r, r.URL.Query().Get("project")))
+	sugs, aerr := s.q.Suggest(r.Context(), s.org(r), r.URL.Query().Get("project"), q, s.filterViewer(r.Context(), r, r.URL.Query().Get("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -627,7 +636,7 @@ type filterBody struct {
 }
 
 func (s *Server) handleFiltersList(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.ListFilters(r.Context(), r.PathValue("project"), s.filterViewer(r.Context(), r, r.PathValue("project")))
+	items, aerr := s.q.ListFilters(r.Context(), s.org(r), r.PathValue("project"), s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -644,7 +653,7 @@ func (s *Server) handleFilterCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	f, aerr := s.q.CreateFilter(r.Context(), r.PathValue("project"), body.Name, body.Filter,
+	f, aerr := s.q.CreateFilter(r.Context(), s.org(r), r.PathValue("project"), body.Name, body.Filter,
 		body.Description, body.Favorite, body.Group, body.GroupOrder, body.Scope, body.GroupID,
 		s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
@@ -655,7 +664,7 @@ func (s *Server) handleFilterCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleFilterGet(w http.ResponseWriter, r *http.Request) {
-	f, aerr := s.q.GetFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
+	f, aerr := s.q.GetFilter(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("id"),
 		s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -679,7 +688,7 @@ func (s *Server) handleFilterUpdate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	f, aerr := s.q.UpdateFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
+	f, aerr := s.q.UpdateFilter(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("id"),
 		body.Name, body.Filter, body.Description, body.Favorite, body.Group, body.GroupOrder,
 		body.Scope, body.GroupID, s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
@@ -690,7 +699,7 @@ func (s *Server) handleFilterUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleFilterDelete(w http.ResponseWriter, r *http.Request) {
-	if aerr := s.q.DeleteFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
+	if aerr := s.q.DeleteFilter(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("id"),
 		s.filterViewer(r.Context(), r, r.PathValue("project"))); aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -724,7 +733,7 @@ func (s *Server) exportOrStreamCSV(w http.ResponseWriter, r *http.Request, filen
 			if p := auth.PrincipalFromContext(r.Context()); p != nil {
 				jobCtx = auth.WithPrincipal(jobCtx, p)
 			}
-			j, jerr := s.q.NewExportJob(filename, func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			j, jerr := s.q.NewExportJob(s.org(r), filename, func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
 				return write(jobCtx, jw)
 			})
 			if jerr != nil {
@@ -752,7 +761,7 @@ func (s *Server) exportOrStreamCSV(w http.ResponseWriter, r *http.Request, filen
 }
 
 func (s *Server) handleExportStatus(w http.ResponseWriter, r *http.Request) {
-	j, ok := s.q.ExportStatus(r.PathValue("id"))
+	j, ok := s.q.ExportStatus(s.org(r), r.PathValue("id"))
 	if !ok {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "export-not-found", Message: "no such export job"})
 		return
@@ -765,7 +774,7 @@ func (s *Server) handleExportStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExportDownload(w http.ResponseWriter, r *http.Request) {
-	body, contentType, filename, ok := s.q.ExportBytes(r.PathValue("id"))
+	body, contentType, filename, ok := s.q.ExportBytes(s.org(r), r.PathValue("id"))
 	if !ok {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "export-not-ready",
 			Message: "export not found or not finished; poll the job status"})

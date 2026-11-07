@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // assertGenuineA3ReportImport pins allure3-report fidelity against the
@@ -282,7 +283,7 @@ func TestAllure3E2EModelLayer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	res, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{Project: "e2e", Files: out.Files})
+	res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{Project: "e2e", Files: out.Files})
 	if aerr != nil {
 		t.Fatalf("IngestBatch: %d %s", aerr.Status, aerr.Message)
 	}
@@ -312,7 +313,7 @@ func TestAllure3IdempotentDoubleImportModelLayer(t *testing.T) {
 		if err != nil {
 			t.Fatalf("import: %v", err)
 		}
-		res, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{Project: "e2e", Files: out.Files})
+		res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{Project: "e2e", Files: out.Files})
 		if aerr != nil {
 			t.Fatalf("IngestBatch: %d %s", aerr.Status, aerr.Message)
 		}

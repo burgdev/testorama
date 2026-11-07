@@ -7,6 +7,8 @@
 package auth
 
 import (
+	"github.com/burgdev/testorama/internal/model"
+
 	"context"
 	"testing"
 )
@@ -19,7 +21,7 @@ func TestUserEmailCanonicalStorage(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
 
-	a, err := s.CreateUser(ctx, NewUser{Login: "alice", Email: "  Alice@Corp.com "})
+	a, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "  Alice@Corp.com "})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,22 +47,22 @@ func TestUserEmailCanonicalStorage(t *testing.T) {
 func TestUserEmailUniqueCollision(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
-	if _, err := s.CreateUser(ctx, NewUser{Login: "alice", Email: "alice@corp.com"}); err != nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "alice@corp.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Login: "mallory", Email: "ALICE@corp.com"}); err != ErrEmailTaken {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "mallory", Email: "ALICE@corp.com"}); err != ErrEmailTaken {
 		t.Fatalf("duplicate email = %v, want ErrEmailTaken", err)
 	}
 	// A different email is fine; an empty email is fine (many accounts
 	// legitimately carry none — the unique index is partial).
-	if _, err := s.CreateUser(ctx, NewUser{Login: "mallory", Email: "mallory@corp.com"}); err != nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "mallory", Email: "mallory@corp.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Login: "service"}); err != nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "service"}); err != nil {
 		t.Fatal(err)
 	}
 	// The UPDATE path collides too.
-	a, _ := s.CreateUser(ctx, NewUser{Login: "third"})
+	a, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "third"})
 	if _, err := s.UpdateUser(ctx, a.ID, UserUpdate{Email: strPtr("alice@corp.com")}); err != ErrEmailTaken {
 		t.Fatalf("duplicate email on update = %v, want ErrEmailTaken", err)
 	}
@@ -74,10 +76,10 @@ func TestGetUserByEmailFailsClosedOnDuplicates(t *testing.T) {
 	d := testDB(t)
 	s := NewUserStore(d)
 	ctx := context.Background()
-	if _, err := s.CreateUser(ctx, NewUser{Login: "alice", Email: "shared@corp.com"}); err != nil {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "shared@corp.com"}); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := s.CreateUser(ctx, NewUser{Login: "bob", IsAdmin: true})
+	admin, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "bob", IsAdmin: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +103,7 @@ func TestGetUserByEmailFailsClosedOnDuplicates(t *testing.T) {
 		t.Fatalf("duplicate-email lookup resolved to %q — it must fail CLOSED", u.Login)
 	}
 	// A single-owner email still maps normally.
-	carol, err := s.CreateUser(ctx, NewUser{Login: "carol", Email: "carol@corp.com"})
+	carol, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "carol", Email: "carol@corp.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,11 +120,11 @@ func TestGetUserByEmailFailsClosedOnDuplicates(t *testing.T) {
 func TestOIDCIdentityBinding(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
-	a, err := s.CreateUser(ctx, NewUser{Login: "alice", Email: "alice@corp.com"})
+	a, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "alice@corp.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := s.CreateUser(ctx, NewUser{Login: "bob", Email: "bob@corp.com"})
+	b, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "bob", Email: "bob@corp.com"})
 	if err != nil {
 		t.Fatal(err)
 	}

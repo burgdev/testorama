@@ -10,6 +10,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	mh "github.com/burgdev/testorama/internal/metrics"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -100,7 +101,7 @@ func TestPerfFileEndToEndRunAnchoredMetrics(t *testing.T) {
 
 	// Batch 1 creates the project with metrics still OFF (the default):
 	// the wired perf pass must extract nothing.
-	res1, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{
+	res1, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "e2e", ExternalRef: "perf-e2e#1", Files: out.Files,
 	})
 	if aerr != nil {
@@ -115,7 +116,7 @@ func TestPerfFileEndToEndRunAnchoredMetrics(t *testing.T) {
 	if err := mh.SaveConfig(ctx, d, "e2e", mh.Config{Mode: mh.ModeAuto}, 1); err != nil {
 		t.Fatalf("metrics config: %v", err)
 	}
-	res2, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{
+	res2, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "e2e", ExternalRef: "perf-e2e#2", Files: out.Files,
 	})
 	if aerr != nil {

@@ -131,7 +131,7 @@ func TestPluginTransformActivationE2E(t *testing.T) {
 	s := newBareService(t)
 	s.AttachPluginTransforms(d)
 
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#1", Files: []FileInput{{
 			Name:    "login-result.json",
 			Content: []byte(`{"historyId":"hist-e2e","name":"login","fullName":"Suite.login","status":"passed","labels":[{"name":"severity","value":"critical"}]}`),
@@ -212,7 +212,7 @@ func TestPluginSlowTransformDoesNotBlockIngest(t *testing.T) {
 
 	start := time.Now()
 	for i := 0; i < 4; i++ {
-		res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+		res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 			Project: "proj", ExternalRef: "ci#slow", Files: []FileInput{{
 				Name:    fmt.Sprintf("slow-%d-result.json", i),
 				Content: []byte(fmt.Sprintf(`{"historyId":"hist-slow-%d","name":"slow case %d","fullName":"Suite.slow case","status":"passed"}`, i, i)),
@@ -289,7 +289,7 @@ func TestPluginFailClosedRejectsBatch(t *testing.T) {
 	s.AttachPluginTransforms(d)
 
 	start := time.Now()
-	_, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	_, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#closed", Files: []FileInput{{
 			Name:    "closed-result.json",
 			Content: []byte(`{"historyId":"hist-closed","name":"closed case","fullName":"Suite.closed case","status":"passed"}`),
@@ -326,7 +326,7 @@ func TestPluginActivationZeroOverheadWithoutSource(t *testing.T) {
 	if chain := s.batchChain(); len(chain) != len(s.opt.Transforms) {
 		t.Fatalf("batchChain with no source changed the chain: %v", chain)
 	}
-	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
 		Project: "proj", ExternalRef: "ci#plain", Files: []FileInput{{
 			Name:    "plain-result.json",
 			Content: []byte(`{"historyId":"hist-plain","name":"plain","fullName":"Suite.plain","status":"passed"}`),

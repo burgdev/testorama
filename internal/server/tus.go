@@ -566,6 +566,10 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 		return
 	}
 	base := sanitizeUploadName(name)
+	// ORG (slice 2): the tus finish hook runs off-request — the project
+	// chain resolves the tenancy (default-org fallback for the none-mode
+	// auto-create shapes, the write-org law).
+	org := p.orgOf(ctx, project)
 
 	// Hash the finished staged file (streaming; large artifacts never
 	// buffer) and verify the declared checksum when present.
@@ -626,7 +630,7 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 		log.Error("tus: staged file vanished before promote", "id", id, "err", err.Error())
 		return
 	}
-	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(model.DefaultOrgID, hash), f)
+	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(org, hash), f)
 	f.Close()
 	if err != nil {
 		log.Error("tus: blob promote failed (staged file kept until TTL sweep)", "id", id, "err", err.Error())
@@ -636,7 +640,7 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 	}
 	storedAny := false
 	for _, link := range links {
-		if p.insertAttachment(ctx, project, testRun, link.resultID, link.name, mime, size, hash, obj.Size, existed) {
+		if p.insertAttachment(ctx, org, project, testRun, link.resultID, link.name, mime, size, hash, obj.Size, existed) {
 			storedAny = true
 		}
 	}
@@ -657,7 +661,7 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 		return
 	}
 	p.srv.audit.Record(ctx, auth.AuditEntry{
-		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(model.DefaultOrgID, hash),
+		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(org, hash),
 		After: map[string]any{"id": id, "name": base, "size": size, "testRun": testRun, "project": project},
 	})
 	log.Info("tus: upload stored", "id", id, "name", base, "size", size,
@@ -736,7 +740,7 @@ func decodeAttachmentRefs(refsJSON string) []attRef {
 // (mirrored from ingest storeAttachmentBlob; parity pinned by tests):
 // ON CONFLICT (result_id, name, hash) DO NOTHING dedupes, the blobs
 // ledger increments only on a NEW ref row.
-func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resultID, name, mime string,
+func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, resultID, name, mime string,
 	size int64, hash string, storedSize int64, dedup bool) bool {
 	now := nowMillis()
 	tx, terr := p.srv.db.Write.BeginTx(ctx, nil)
@@ -749,7 +753,7 @@ func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resul
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (result_id, name, hash) DO NOTHING`),
 		model.InternalRid(resultID, name, hash), ids.New(), project, testRun, resultID, name, mime,
-		size, hash, blobKeyTus(model.DefaultOrgID, hash), now)
+		size, hash, blobKeyTus(org, hash), now)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {
 			_, ierr = tx.ExecContext(ctx, q(`
@@ -759,7 +763,7 @@ func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resul
 					refcount = blobs.refcount + 1,
 					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
 					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
-				model.DefaultOrgID, hash, size, storedSize, now)
+				org, hash, size, storedSize, now)
 		}
 	}
 	if ierr != nil {
@@ -770,7 +774,7 @@ func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resul
 		return false
 	}
 	p.emit(ctx, events.AttachmentStored, project, testRun,
-		map[string]any{"name": name, "hash": hash, "ref": blobKeyTus(model.DefaultOrgID, hash),
+		map[string]any{"name": name, "hash": hash, "ref": blobKeyTus(org, hash),
 			"dedup": dedup, "resultId": resultID, "via": "tus"})
 	return true
 }
@@ -994,4 +998,21 @@ func mapTusLevel(lvl xslog.Level) slog.Level {
 	default:
 		return slog.LevelDebug
 	}
+}
+
+// orgOf resolves the tenancy for the tus plane's off-request paths: the
+// project chain, with the default-org fallback (the write-org law — a
+// write never stamps an empty org).
+func (p *tusPlane) orgOf(ctx context.Context, project string) string {
+	org, _, err := p.srv.db.ProjectOrg(ctx, project)
+	if err != nil {
+		// Store failure: fail CLOSED to the default org would be a
+		// tenancy guess — the promote path refuses instead (the staged
+		// file survives for the TTL sweep; a retry resolves cleanly).
+		return ""
+	}
+	if org != "" {
+		return org
+	}
+	return model.DefaultOrgID
 }

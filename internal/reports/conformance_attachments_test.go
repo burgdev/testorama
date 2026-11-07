@@ -179,7 +179,7 @@ func collectDocLinks(doc map[string]any) []attLink {
 func TestAttachmentConservationEveryFieldClass(t *testing.T) {
 	e := newReportEnv(t)
 	files, contents := attConsFixture(t)
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "attcons", ExternalRef: "att-cons-run", Files: files})
 	if aerr != nil {
 		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)

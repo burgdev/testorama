@@ -147,14 +147,14 @@ func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {
 // paths (empty level values dropped), so a result missing a mid-level
 // key attaches to its nearest known ancestor — no "Unknown <level>"
 // nodes, exactly like the built-in composites.
-func (s *Service) resolveCustomTreeGrouper(ctx context.Context, project, gb string) ([]treeLevel, *ingest.APIError) {
+func (s *Service) resolveCustomTreeGrouper(ctx context.Context, org, project, gb string) ([]treeLevel, *ingest.APIError) {
 	bad := &ingest.APIError{Status: 400, Code: "bad-group-by",
 		Message: fmt.Sprintf("invalid group_by %q (unknown custom hierarchy)", gb)}
 	id, ok := parseCustomGroupingToken(gb)
 	if !ok {
 		return nil, bad
 	}
-	customs, aerr := s.ListCustomGroupings(ctx, project)
+	customs, aerr := s.ListCustomGroupings(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -379,7 +379,7 @@ func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb 
 // grouped tree (root without ?node=), over the testRun's LATEST attempts
 // (retries stay per-result detail, matching the viewer tree) after any
 // RSQL filter.
-func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o TreeOpts) (*TreeResult, *ingest.APIError) {
+func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string, o TreeOpts) (*TreeResult, *ingest.APIError) {
 	gb := strings.TrimSpace(o.GroupBy)
 	if gb == "" {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
@@ -388,7 +388,7 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 	var levels []treeLevel
 	var aerr *ingest.APIError
 	if _, custom := parseCustomGroupingToken(gb); custom {
-		levels, aerr = s.resolveCustomTreeGrouper(ctx, project, gb)
+		levels, aerr = s.resolveCustomTreeGrouper(ctx, org, project, gb)
 	} else {
 		levels, aerr = resolveTreeGrouper(gb)
 	}
@@ -416,12 +416,12 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 	// (slice 3). A VIRTUAL scope folds both into RunVisible (member set +
 	// predicate + per-member boundary in one query).
 	var one int
-	sc, aerr := s.resolveScope(ctx, project)
+	sc, aerr := s.resolveScope(ctx, org, project)
 	if aerr != nil {
 		return nil, aerr
 	}
 	if sc.virtual != nil {
-		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+		if ok, rerr := s.RunVisible(ctx, org, project, testRun); rerr != nil {
 			return nil, rerr
 		} else if !ok {
 			return nil, notFound("test run", testRun)
@@ -435,10 +435,10 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
-		if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+		if vis, vaerr := s.visibility(ctx, org, project); vaerr != nil {
 			return nil, vaerr
 		} else if vis.Active() {
-			if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+			if ok, rerr := s.RunVisible(ctx, org, project, testRun); rerr != nil {
 				return nil, rerr
 			} else if !ok {
 				return nil, notFound("test run", testRun)
@@ -456,7 +456,7 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast, false)
+	where, args, aerr := s.resultsWhere(ctx, org, project, testRun, ast, false)
 	if aerr != nil {
 		return nil, aerr
 	}

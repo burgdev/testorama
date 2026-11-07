@@ -138,7 +138,7 @@ func (s *Server) keyMinter(ctx context.Context, cache *keyMinterCache, keyID str
 		return e.minter, nil
 	}
 	cache.mu.Unlock()
-	rec, err := s.keys.Get(ctx, keyID)
+	rec, err := s.keys.Get(ctx, "", keyID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, auth.ErrNotFound) {
 			// A key that no longer resolves names no minter - cacheable.
@@ -253,7 +253,7 @@ func (s *Server) visibilityActive(ctx context.Context, project string) bool {
 	if s.q == nil {
 		return false
 	}
-	active, aerr := s.q.VisibilityActive(ctx, project)
+	active, aerr := s.q.VisibilityActive(ctx, auth.OrgFromContext(ctx), project)
 	return aerr == nil && active
 }
 
@@ -388,7 +388,7 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 	// group broadcast: deliver when ANY member can see the run (an
 	// unknown group name is admin free text - visible, like project
 	// broadcasts; an empty group has no one to protect).
-	groups, err := s.users.ListGroups(ctx)
+	groups, err := s.users.ListGroups(ctx, auth.OrgFromContext(ctx))
 	if err != nil {
 		return false, err
 	}
@@ -460,7 +460,7 @@ func (s *Server) machineAudienceVisible(ctx context.Context, id, project string)
 	if s.keys == nil {
 		return false, nil // no key plane wired (none mode): nothing to resolve - fail closed
 	}
-	rec, err := s.keys.Get(ctx, id)
+	rec, err := s.keys.Get(ctx, "", id)
 	if err != nil {
 		// Unknown id (or store error): no boundary to grant - fail closed.
 		// Deliberately not an error return: an audience that names nothing

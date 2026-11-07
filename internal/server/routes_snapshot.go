@@ -136,7 +136,7 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	frag, vargs, aerr := s.q.RunBoundary(ctx, project)
+	frag, vargs, aerr := s.q.RunBoundary(ctx, auth.OrgFromContext(ctx), project)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

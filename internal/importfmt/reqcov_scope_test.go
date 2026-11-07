@@ -9,6 +9,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	mh "github.com/burgdev/testorama/internal/metrics"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -58,7 +59,7 @@ func TestRequirementCoverageSnapshotScopeRunRegistryHonest(t *testing.T) {
 		"fullName": "suite.ok", "status": "passed", "stage": "finished",
 		"start": 1700000000000, "stop": 1700000001000, "labels": labels,
 	})
-	res, aerr := svc.IngestBatch(ctx, ingest.BatchRequest{
+	res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "proj", ExternalRef: "ci#1",
 		Files: []ingest.FileInput{{Name: "ok-result.json", Content: raw}},
 	})

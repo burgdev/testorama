@@ -20,6 +20,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // loginPerMin caps login attempts per client IP (brute-force bound; the
@@ -62,6 +63,11 @@ type loginBody struct {
 	Login    string `json:"login"`
 	Password string `json:"password"`
 	Name     string `json:"session_name"` // device/label hint ("ci-laptop")
+	// Org is the OPTIONAL org hint (slice 2 no-enumeration): accepted,
+	// never informative — a login belonging to another org answers the
+	// same honest 401 as an unknown one (wrong-org == no-such-user,
+	// body AND timing). Absent = the single-surface default (any org).
+	Org string `json:"org"`
 }
 
 // userPlaneActive guards the login plane: auth mode none has no login
@@ -124,7 +130,25 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				strconv.Itoa(loginPerMin) + "/min)"})
 		return false
 	}
-	token, user, session, err := s.sessions.Login(r.Context(), body.Login, body.Password, body.Name)
+	// Per-ORG cap (slice 2): the org hint carries its own failure budget
+	// (the per-IP and per-account caps stay) — brute-forcing THROUGH the
+	// org field is bounded like the login itself. Hint value as keyed:
+	// existing or not, failures spend it either way (no oracle).
+	orgHint := strings.ToLower(strings.TrimSpace(body.Org))
+	if orgHint != "" {
+		if len(orgHint) > 128 {
+			orgHint = orgHint[:128]
+		}
+		if ok, wait := s.orgLimiter.Allow(orgHint, auth.Now()); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+			s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
+				Code: "rate-limited", Message: "too many failed login attempts for this org",
+				Guidance: "retry after the Retry-After interval (per-org failure cap, " +
+					strconv.Itoa(loginPerMin) + "/min)"})
+			return
+		}
+	}
+	token, user, session, err := s.sessions.Login(r.Context(), orgHint, body.Login, body.Password, body.Name)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -464,6 +488,11 @@ type userCreateBody struct {
 	Email       string `json:"email"`
 	Password    string `json:"password"`
 	IsAdmin     bool   `json:"is_admin"`
+	// Org names the tenant (slice 2): a user lives in exactly one org.
+	// The stamped caller context supplies it; the INSTANCE-scope operator
+	// may override it explicitly (an org_ id) — the pre-root-plane way
+	// to administer a second org.
+	Org string `json:"org"`
 }
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
@@ -475,9 +504,24 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
+	org := s.org(r)
+	if o := strings.TrimSpace(body.Org); o != "" {
+		// An explicit org target: only meaningful for the operator (an
+		// org-bound admin naming a foreign org gets the honest refusal —
+		// the store validates the org_ grammar, the org gate owns the rest).
+		if org != "" && o != org {
+			s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403, Code: "forbidden",
+				Message: "an org-bound admin creates users in their own org only"})
+			return
+		}
+		org = o
+	}
+	if org == "" {
+		org = model.DefaultOrgID // the operator plane keys the default org until the root plane (slice 3)
+	}
 	rec, err := s.users.CreateUser(r.Context(), auth.NewUser{
 		Login: body.Login, DisplayName: body.DisplayName, Email: body.Email,
-		Password: body.Password, IsAdmin: body.IsAdmin,
+		Password: body.Password, IsAdmin: body.IsAdmin, Org: org,
 	})
 	if err != nil {
 		s.writeUserErr(w, err, "user")
@@ -496,7 +540,7 @@ func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
 		return
 	}
-	rows, err := s.users.ListUsers(r.Context())
+	rows, err := s.users.ListUsers(r.Context(), s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -510,7 +554,9 @@ func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	rec, err := s.users.GetUser(r.Context(), id)
+	// ORG-SCOPED (fix round): a foreign-org user is the same honest 404
+	// as an unknown id — by-id must not leak what the list hides.
+	rec, err := s.users.GetUserInOrg(r.Context(), s.org(r), id)
 	if err != nil {
 		s.writeUserErr(w, err, "user")
 		return
@@ -552,6 +598,10 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if _, err := s.users.GetUserInOrg(r.Context(), s.org(r), id); err != nil {
+		s.writeUserErr(w, err, "user")
 		return
 	}
 	rec, err := s.users.UpdateUser(r.Context(), id, auth.UserUpdate{
@@ -599,6 +649,10 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 	if p != nil && p.Kind == auth.KindUser && p.ID == id {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "self-delete",
 			Message: "delete your own account through another admin (a self-delete locks the audit trail's actor)"})
+		return
+	}
+	if _, err := s.users.GetUserInOrg(r.Context(), s.org(r), id); err != nil {
+		s.writeUserErr(w, err, "user")
 		return
 	}
 	ok, err := s.users.DeleteUser(r.Context(), id)
@@ -674,6 +728,9 @@ func (s *Server) handleUserRoleClear(w http.ResponseWriter, r *http.Request) {
 type groupBody struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Org targets the create (operator-only, org_ grammar validated at
+	// the store; org-bound admins naming a foreign org get the 403).
+	Org string `json:"org"`
 }
 
 func (s *Server) handleGroupCreate(w http.ResponseWriter, r *http.Request) {
@@ -685,7 +742,11 @@ func (s *Server) handleGroupCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	rec, err := s.users.CreateGroup(r.Context(), body.Name, body.Description)
+	org := resolveCreateOrg(w, r, s, body.Org)
+	if org == "" {
+		return // response written
+	}
+	rec, err := s.users.CreateGroup(r.Context(), org, body.Name, body.Description)
 	if err != nil {
 		s.writeUserErr(w, err, "group")
 		return
@@ -702,7 +763,7 @@ func (s *Server) handleGroupList(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
 		return
 	}
-	rows, err := s.users.ListGroups(r.Context())
+	rows, err := s.users.ListGroups(r.Context(), s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -714,7 +775,7 @@ func (s *Server) handleGroupGet(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
 		return
 	}
-	rec, err := s.users.GetGroup(r.Context(), r.PathValue("id"))
+	rec, err := s.users.GetGroup(r.Context(), s.org(r), r.PathValue("id"))
 	if err != nil {
 		s.writeUserErr(w, err, "group")
 		return
@@ -732,6 +793,10 @@ func (s *Server) handleGroupUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if _, gerr := s.users.GetGroup(r.Context(), s.org(r), r.PathValue("id")); gerr != nil {
+		s.writeUserErr(w, gerr, "group")
 		return
 	}
 	rec, err := s.users.UpdateGroup(r.Context(), r.PathValue("id"), body.Name, body.Description)
@@ -752,6 +817,10 @@ func (s *Server) handleGroupDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if _, gerr := s.users.GetGroup(r.Context(), s.org(r), id); gerr != nil {
+		s.writeUserErr(w, gerr, "group")
+		return
+	}
 	ok, err := s.users.DeleteGroup(r.Context(), id)
 	if err != nil {
 		s.writeErr(w, err)
@@ -773,6 +842,10 @@ func (s *Server) handleGroupMemberAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groupID, member := r.PathValue("id"), r.PathValue("member")
+	if _, gerr := s.users.GetGroup(r.Context(), s.org(r), groupID); gerr != nil {
+		s.writeUserErr(w, gerr, "group")
+		return
+	}
 	if err := s.users.AddMember(r.Context(), groupID, member); err != nil {
 		s.writeMemberErr(w, err)
 		return
@@ -792,6 +865,10 @@ func (s *Server) handleGroupMemberRemove(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	groupID, member := r.PathValue("id"), r.PathValue("member")
+	if _, gerr := s.users.GetGroup(r.Context(), s.org(r), groupID); gerr != nil {
+		s.writeUserErr(w, gerr, "group")
+		return
+	}
 	if err := s.users.RemoveMember(r.Context(), groupID, member); err != nil {
 		s.writeMemberErr(w, err)
 		return
@@ -910,4 +987,21 @@ func (s *Server) writeMemberErr(w http.ResponseWriter, err error) {
 		return
 	}
 	s.writeUserErr(w, err, "group")
+}
+
+// resolveCreateOrg resolves the org for an org-owning CREATE (groups,
+// spaces, virtual projects): the stamped caller context, an explicit
+// operator override (org_ id), else the default org. Returns "" when
+// the response was written (an org-bound admin naming a foreign org).
+func resolveCreateOrg(w http.ResponseWriter, r *http.Request, s *Server, bodyOrg string) string {
+	org := s.org(r)
+	if o := strings.TrimSpace(bodyOrg); o != "" {
+		if org != "" && o != org {
+			s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403, Code: "forbidden",
+				Message: "an org-bound admin creates in their own org only"})
+			return ""
+		}
+		org = o
+	}
+	return orgOrDefault(org)
 }

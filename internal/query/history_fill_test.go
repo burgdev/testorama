@@ -55,7 +55,7 @@ func TestCaseHistoryCarriesLabelsAndProperties(t *testing.T) {
 		[][2]string{{"build.name", "nightly-42"}, {"deploy.region", "eu"}},
 		[][2]string{{"platform", "im910"}})
 
-	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -105,7 +105,7 @@ func TestCaseHistoryPropsHiddenScoped(t *testing.T) {
 	}
 
 	// Plain view: the hidden run's row AND its labels/props never ride.
-	h, aerr := s.CaseHistory(ctx, "hp", "case-h", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -117,7 +117,7 @@ func TestCaseHistoryPropsHiddenScoped(t *testing.T) {
 	}
 
 	// Maintainer view: both rows back, each with its own props.
-	h, aerr = s.CaseHistory(ctx, "hp", "case-h", ListOpts{Limit: 100, ShowHidden: true})
+	h, aerr = s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100, ShowHidden: true})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -142,7 +142,7 @@ func TestCaseHistoryPropsProjectScoped(t *testing.T) {
 	// read only the page's runs; the foreign value never rides).
 	seedHistRun(t, s, "other", "run-x", [][2]string{{"build.name", "foreign-build"}}, [][2]string{{"platform", "foreign"}})
 
-	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -154,7 +154,7 @@ func TestCaseHistoryPropsProjectScoped(t *testing.T) {
 	}
 	// the foreign case is a different case row (project-scoped): its
 	// history is the honest 404 from THIS project
-	if _, aerr := s.CaseHistory(context.Background(), "hp", "case-x", ListOpts{}); aerr == nil || aerr.Status != 404 {
+	if _, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-x", ListOpts{}); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("foreign case history: %+v", aerr)
 	}
 }
@@ -170,7 +170,7 @@ func TestCaseHistoryPropsLastSourceWins(t *testing.T) {
 		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES ('run-a', 'build.name', 'from-transform', 'transform:t1')`)); err != nil {
 		t.Fatal(err)
 	}
-	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 10})
+	h, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 10})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -211,7 +211,7 @@ func TestCaseHistoryPurgedState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -224,7 +224,7 @@ func TestCaseHistoryPurgedState(t *testing.T) {
 
 	// A filter shaping the emptiness keeps the state silent (the honest
 	// answer is "no matches under the filter", not a purge claim).
-	h, aerr = s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100, Filter: "status==failed"})
+	h, aerr = s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100, Filter: "status==failed"})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -251,7 +251,7 @@ func TestCaseHistoryHiddenCarrierIsNotPurged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -262,7 +262,7 @@ func TestCaseHistoryHiddenCarrierIsNotPurged(t *testing.T) {
 		t.Fatalf("hidden carrier: state = %q, want none (hidden ≠ purged)", h.State)
 	}
 	// The maintainer view still sees the attempt (and no purged claim).
-	h, aerr = s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100, ShowHidden: true})
+	h, aerr = s.CaseHistory(context.Background(), model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100, ShowHidden: true})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -301,7 +301,7 @@ func TestCaseHistoryVisibilityEmptyStaysSilent(t *testing.T) {
 	// The bounded caller: the case does not exist for them — 404, never
 	// an empty listing, never a purged claim (page.state is a listing
 	// field; it must never materialize for a boundary-shaped emptiness).
-	_, aerr := s.CaseHistory(ctx, "hp", "case-h", ListOpts{Limit: 100})
+	_, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr == nil || aerr.Status != 404 {
 		t.Fatalf("bounded caller: %+v — want the honest missing-case 404, no state surface", aerr)
 	}
@@ -310,7 +310,7 @@ func TestCaseHistoryVisibilityEmptyStaysSilent(t *testing.T) {
 	// (the carriers were alive all along — this is the "stays silent"
 	// half: nothing anywhere claimed a purge).
 	s.Standing = nil
-	h, aerr := s.CaseHistory(ctx, "hp", "case-h", ListOpts{Limit: 100})
+	h, aerr := s.CaseHistory(ctx, model.DefaultOrgID, "hp", "case-h", ListOpts{Limit: 100})
 	if aerr != nil {
 		t.Fatal(aerr)
 	}

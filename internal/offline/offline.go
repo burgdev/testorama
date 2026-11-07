@@ -268,9 +268,15 @@ func (s *Scratch) ingest(ctx context.Context, srcDir string, opts BootOptions) e
 	}
 
 	ref := offlineRef(srcDir)
+	// Org via the project chain (slice 2: the scratch workspace's own
+	// project — no principal exists in the offline lane).
+	org, _, oerr := s.dbh.ProjectOrg(ctx, s.Project)
+	if oerr != nil {
+		return fmt.Errorf("offline: org resolution: %w", oerr)
+	}
 	var firstErr error
 	sink := func(bctx context.Context, b *importfmt.StreamBatch) error {
-		res, aerr := s.Svc.IngestBatch(bctx, ingest.BatchRequest{
+		res, aerr := s.Svc.IngestBatch(bctx, org, ingest.BatchRequest{
 			Project:     s.Project,
 			ExternalRef: ref,
 			Live:        true, // the finish is ours, after the last batch
@@ -305,7 +311,7 @@ func (s *Scratch) ingest(ctx context.Context, srcDir string, opts BootOptions) e
 	}
 	// Implicit-batch finish — the same normative finish a project-level
 	// upload gets. Conflict (already finished) is success.
-	if _, ferr := s.Svc.FinishTestRun(ctx, s.Project, s.TestRun, events.ReasonImplicitBatch, nil); ferr != nil && ferr.Status != http.StatusConflict {
+	if _, ferr := s.Svc.FinishTestRun(ctx, org, s.Project, s.TestRun, events.ReasonImplicitBatch, nil); ferr != nil && ferr.Status != http.StatusConflict {
 		return fmt.Errorf("offline: finish: %s", ferr.Message)
 	}
 	slog.Info("offline: ingested", "source", srcDir, "format", f.ID(),

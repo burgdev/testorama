@@ -208,7 +208,7 @@ func ValidateGatePolicy(p *GatePolicy, maxRules int) *APIError {
 
 // SaveGatePolicy validates and replaces the project's policy
 // (whole-list replace: order IS the policy).
-func (s *Service) SaveGatePolicy(ctx context.Context, project string, actor string,
+func (s *Service) SaveGatePolicy(ctx context.Context, org, project string, actor string,
 	p GatePolicy, maxRules int) (*GatePolicyView, *APIError) {
 	if aerr := ValidateGatePolicy(&p, maxRules); aerr != nil {
 		return nil, aerr
@@ -222,11 +222,11 @@ func (s *Service) SaveGatePolicy(ctx context.Context, project string, actor stri
 	}
 	now := time.Now().UnixMilli()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO gate_policies (project_id, policy_json, updated_at, updated_by)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO gate_policies (org_id, project_id, policy_json, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(project_id) DO UPDATE SET policy_json = excluded.policy_json,
 			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		project, string(raw), now, actor); err != nil {
+		org, project, string(raw), now, actor); err != nil {
 		return nil, s.internalErr(err)
 	}
 	return &GatePolicyView{ProjectID: project, Rules: p.Rules, Downgrade: p.Downgrade,
@@ -234,7 +234,7 @@ func (s *Service) SaveGatePolicy(ctx context.Context, project string, actor stri
 }
 
 // LoadGatePolicy loads the project's policy (nil, nil when none).
-func (s *Service) LoadGatePolicy(ctx context.Context, project string) (*GatePolicyView, *APIError) {
+func (s *Service) LoadGatePolicy(ctx context.Context, org, project string) (*GatePolicyView, *APIError) {
 	var raw string
 	var view GatePolicyView
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -255,7 +255,7 @@ func (s *Service) LoadGatePolicy(ctx context.Context, project string) (*GatePoli
 }
 
 // DeleteGatePolicy removes the policy (404 when absent).
-func (s *Service) DeleteGatePolicy(ctx context.Context, project string) *APIError {
+func (s *Service) DeleteGatePolicy(ctx context.Context, org, project string) *APIError {
 	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM gate_policies WHERE project_id = ?`), project)
 	if err != nil {

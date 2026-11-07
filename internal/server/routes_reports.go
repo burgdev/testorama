@@ -105,9 +105,56 @@ func (s *Server) handleBareAttachmentShell(w http.ResponseWriter, r *http.Reques
 // missing one. The returned request carries the resolved principal IN
 // CONTEXT — the standing-filter boundary (slice 3) reads it downstream
 // (viewerRunVisible); callers must use the returned request.
+
+// viewerNoLeak renders the viewer tree's ONE refusal shape: the run-miss
+// body (fix round — a foreign PROJECT or ORG is indistinguishable from a
+// missing testRun on this tree; the entry handlers resolve unknown runs
+// to exactly these bytes, so every refusal must match them).
+func (s *Server) viewerNoLeak(w http.ResponseWriter) {
+	reportUnavailable(w, http.StatusNotFound, "no such test run",
+		"the testRun does not exist (or belongs to another project)")
+}
+
+// viewerOrgGate resolves the project's org (fail CLOSED on store errors)
+// and cross-checks an org-bound principal against it: a foreign org is
+// the same byte-identical no-leak 404 as the middleware's gate. Returns
+// the org to stamp on the request context ("" only when unresolvable —
+// the caller refused).
+func (s *Server) viewerOrgGate(w http.ResponseWriter, r *http.Request, p *auth.Principal, project string) (string, bool) {
+	po, exists, err := s.db.ProjectOrg(r.Context(), project)
+	if err != nil {
+		// Store failure: refuse (never guess tenancy open).
+		s.writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"status": 503, "error": "org-resolution-unavailable",
+			"message":  "the org for this request could not be resolved",
+			"guidance": "retry; if this persists, an operator must check the database"})
+		return "", false
+	}
+	if exists {
+		if p != nil && p.OrgID != "" && p.OrgID != po {
+			s.viewerNoLeak(w)
+			return "", false
+		}
+		return po, true // the project chain (instance principals ride it)
+	}
+	// Unknown project: the entry handlers' own run lookup 404s first;
+	// pass through with the principal's org (org-bound) or "" (operator).
+	if p != nil {
+		return p.OrgID, true
+	}
+	return "", true
+}
+
 func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project string) (*http.Request, bool) {
 	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
-		return r, true // loopback/dev none mode (the bind guard refuses non-loopback)
+		// loopback/dev none mode (the bind guard refuses non-loopback):
+		// still org-stamped through the project chain (single org, but
+		// the downstream predicates ride the real value).
+		org, ok := s.viewerOrgGate(w, r, nil, project)
+		if !ok {
+			return r, false
+		}
+		return r.WithContext(auth.WithOrg(r.Context(), org)), true
 	}
 	if name := auth.QueryStringKeyViolation(r); name != "" {
 		s.writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -121,7 +168,11 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 		// single-admin's optional anonymous read (spec 08 auth modes) —
 		// GET only, never a write surface anyway.
 		if s.authmw.Mode() == auth.ModeSingleAdmin && s.cfg.AnonymousRead && r.Method == http.MethodGet {
-			return r, true
+			org, ok := s.viewerOrgGate(w, r, nil, project)
+			if !ok {
+				return r, false
+			}
+			return r.WithContext(auth.WithOrg(r.Context(), org)), true
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
 		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
@@ -135,7 +186,11 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 	// both land there, the settings row alone would miss env tokens.
 	if digest := s.authmw.AdminDigest(); len(digest) > 0 &&
 		auth.ConstantTimeEqual(auth.DigestToken(token), digest) {
-		return r, true
+		org, ok := s.viewerOrgGate(w, r, nil, project)
+		if !ok {
+			return r, false
+		}
+		return r.WithContext(auth.WithOrg(r.Context(), org)), true
 	}
 	// Login sessions (add-user-management): the session lane resolves
 	// BEFORE the key lane (the middleware's resolution order). Project
@@ -146,11 +201,13 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 	if s.sessions != nil {
 		if p := s.sessions.Authenticate(r.Context(), token); p != nil {
 			if !p.AllowedProject(project) {
-				// Byte-identical to the middleware's no-leak 404.
-				s.writeJSON(w, http.StatusNotFound, map[string]any{
-					"status": 404, "error": "project-not-found",
-					"message":  quote(project) + " does not exist",
-					"guidance": "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
+				s.viewerNoLeak(w)
+				return r, false
+			}
+			// ORG GATE (fix round): an org-bound session NEVER reads a
+			// foreign org's report tree — byte-identical no-leak 404.
+			org, ok := s.viewerOrgGate(w, r, p, project)
+			if !ok {
 				return r, false
 			}
 			if !p.GrantsIn(project, viewerScope) {
@@ -160,7 +217,7 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 					"guidance": "this principal does not carry testRuns:read in this project; ask an admin for a role with read access"})
 				return r, false
 			}
-			return r.WithContext(auth.WithPrincipal(r.Context(), p)), true
+			return r.WithContext(auth.WithOrg(auth.WithPrincipal(r.Context(), p), org)), true
 		}
 	}
 	if s.keys != nil {
@@ -171,14 +228,17 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 					"status": 401, "error": "unauthorized", "message": "invalid API key"})
 				return r, false
 			}
+			// ORG-BOUND (fix round): the key principal carries its org
+			// (api_keys.org_id) — the org gate below and every
+			// downstream org predicate read the REAL tenant, never "".
 			p := &auth.Principal{Kind: auth.KindKey, ID: rec.ID, Name: rec.Name,
-				Scopes: set, Projects: rec.Projects, KeyID: rec.ID}
+				OrgID: rec.OrgID, Scopes: set, Projects: rec.Projects, KeyID: rec.ID}
 			if !p.AllowedProject(project) {
-				// Byte-identical to the middleware's no-leak 404.
-				s.writeJSON(w, http.StatusNotFound, map[string]any{
-					"status": 404, "error": "project-not-found",
-					"message":  "project " + quote(project) + " does not exist",
-					"guidance": "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
+				s.viewerNoLeak(w)
+				return r, false
+			}
+			org, ok := s.viewerOrgGate(w, r, p, project)
+			if !ok {
 				return r, false
 			}
 			if !p.Grants(viewerScope) {
@@ -188,7 +248,7 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 					"guidance": "this principal does not carry testRuns:read; ask an admin to extend the key's scopes"})
 				return r, false
 			}
-			return r.WithContext(auth.WithPrincipal(r.Context(), p)), true
+			return r.WithContext(auth.WithOrg(auth.WithPrincipal(r.Context(), p), org)), true
 		}
 	}
 	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
@@ -220,7 +280,7 @@ func reportUnavailable(w http.ResponseWriter, status int, reason, guidance strin
 // artifacts and attachments all serve below this gate. Invisible → the
 // same 404 a build miss produces (the boundary never leaks existence).
 func (s *Server) viewerRunVisible(w http.ResponseWriter, r *http.Request, project, testRun string) bool {
-	ok, aerr := s.q.RunVisible(r.Context(), project, testRun)
+	ok, aerr := s.q.RunVisible(r.Context(), s.org(r), project, testRun)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return false
@@ -888,7 +948,7 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 	// The same detail read fills the live knownFailsResolvedSince badge
 	// (add-run-verdict-known-fails) — the snapshot fields themselves come
 	// from StatusOf.
-	if d, _, aerr := s.q.GetTestRunDetail(r.Context(), r.PathValue("project"), r.PathValue("testRun")); aerr == nil {
+	if d, _, aerr := s.q.GetTestRunDetail(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun")); aerr == nil {
 		st.Links = append(st.Links, s.renderStatusLinks(r.Context(), &d.TestRunItem, d.Properties)...)
 		st.KnownFailsResolvedSince = d.TestRunItem.KnownFailsResolvedSince
 	}

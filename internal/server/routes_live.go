@@ -75,7 +75,7 @@ func (g *sseGate) refresh(ctx context.Context) {
 	}
 	gated := map[string]bool{}
 	for id := range g.projects {
-		if active, aerr := g.s.q.VisibilityActive(ctx, id); aerr != nil || active {
+		if active, aerr := g.s.q.VisibilityActive(ctx, auth.OrgFromContext(ctx), id); aerr != nil || active {
 			gated[id] = true // fail-closed: a broken boundary denies frames
 		}
 	}
@@ -99,7 +99,7 @@ func (g *sseGate) allow(ctx context.Context, f live.Frame) bool {
 		// run-keyed check: resolve the run's project, then the boundary. An
 		// unknown run under a gated session is fail-closed; a session with
 		// no boundary anywhere passes (it always did).
-		pid, ok := g.s.q.RunProject(ctx, f.TestRunID)
+		pid, ok := g.s.q.RunProject(ctx, auth.OrgFromContext(ctx), f.TestRunID)
 		if !ok {
 			for _, gated := range g.gated {
 				if gated {
@@ -116,7 +116,7 @@ func (g *sseGate) allow(ctx context.Context, f live.Frame) bool {
 	if ok, cached := g.seen[f.TestRunID]; cached {
 		return ok
 	}
-	ok, aerr := g.s.q.RunVisible(ctx, project, f.TestRunID)
+	ok, aerr := g.s.q.RunVisible(ctx, auth.OrgFromContext(ctx), project, f.TestRunID)
 	if aerr != nil {
 		ok = false // fail-closed
 	}

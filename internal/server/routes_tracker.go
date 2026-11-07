@@ -53,7 +53,7 @@ func (s *Server) routesTracker(m *http.ServeMux) {
 // --- config plane -------------------------------------------------------------
 
 func (s *Server) handleTrackersList(w http.ResponseWriter, r *http.Request) {
-	defs, err := s.trkStore.Effective(r.Context())
+	defs, err := s.trkStore.Effective(r.Context(), s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -122,7 +122,7 @@ func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 		defs = append(defs, d)
 	}
 	p := auth.PrincipalFromContext(r.Context())
-	if err := s.trkStore.ReplaceAPI(r.Context(), defs, p.Actor()); err != nil {
+	if err := s.trkStore.ReplaceAPI(r.Context(), s.org(r), defs, p.Actor()); err != nil {
 		s.writeErr(w, err)
 		return
 	}
@@ -143,7 +143,7 @@ func (s *Server) handleTrackerDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	deleted, err := s.trkStore.DeleteAPI(r.Context(), name)
+	deleted, err := s.trkStore.DeleteAPI(r.Context(), s.org(r), name)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -247,7 +247,7 @@ func (s *Server) handleTrackerPreview(w http.ResponseWriter, r *http.Request) {
 // --- project plane ---------------------------------------------------------------
 
 func (s *Server) handleProjectTrackers(w http.ResponseWriter, r *http.Request) {
-	defs, err := s.trkStore.EffectiveFor(r.Context(), r.PathValue("project"))
+	defs, err := s.trkStore.EffectiveFor(r.Context(), s.org(r), r.PathValue("project"))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -398,7 +398,7 @@ func writeBounded(w http.ResponseWriter, status int, v any) {
 }
 
 func mustTrackerViews(s *Server, r *http.Request) []tracker.View {
-	defs, err := s.trkStore.Effective(r.Context())
+	defs, err := s.trkStore.Effective(r.Context(), s.org(r))
 	if err != nil {
 		s.log.Error("trackers list", "err", err.Error())
 		return []tracker.View{}

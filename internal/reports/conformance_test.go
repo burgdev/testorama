@@ -30,6 +30,7 @@ import (
 	"testing"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/reports"
 )
 
@@ -100,7 +101,7 @@ func refJSON(t *testing.T, rel string) map[string]any {
 // ingestCorpus seeds one run from a corpus dir and builds the snapshot.
 func ingestCorpus(t *testing.T, e *rEnv, project, ref, corpusDir string) *reports.Snapshot {
 	t.Helper()
-	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: project, ExternalRef: ref, Files: loadCorpusFiles(t, corpusDir)})
 	if aerr != nil {
 		t.Fatalf("ingest corpus: %d %s", aerr.Status, aerr.Message)
