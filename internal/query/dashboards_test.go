@@ -12,9 +12,11 @@ import (
 
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	mh "github.com/burgdev/testorama/internal/metrics"
 )
@@ -103,7 +105,8 @@ func TestDashboardDocValidation(t *testing.T) {
 	if _, aerr := ValidateDashboardDoc(nil, "x"); aerr == nil || aerr.Code != "bad-dashboard-doc" {
 		t.Fatalf("nil doc: %v", aerr)
 	}
-	bad(t, &DashboardDoc{Version: 2, Widgets: nil}, "n", "bad-dashboard-doc")
+	bad(t, &DashboardDoc{Version: 3, Widgets: nil}, "n", "bad-dashboard-doc") // only 1|2
+	bad(t, &DashboardDoc{Version: 0}, "n", "bad-dashboard-doc")
 	bad(t, &DashboardDoc{Version: 1}, "", "bad-dashboard-name")
 	bad(t, &DashboardDoc{Version: 1}, strings.Repeat("x", 129), "bad-dashboard-name")
 
@@ -169,6 +172,235 @@ func TestDashboardDocValidation(t *testing.T) {
 	}
 }
 
+// TestDashboardDocV2 (add-dashboard-refactoring §3.1/§4, slice C): the
+// 24-column bounds, the v1→v2 migration at save, the filter-layer
+// validation, and the display/ignore opt-out enums.
+func TestDashboardDocV2(t *testing.T) {
+	base := Widget{ID: "w1", Type: WidgetKpi, GridPos: GridPos{X: 0, Y: 0, W: 6, H: 4},
+		Query: WidgetQuery{Source: WidgetSourceRuns}}
+	mk := func(mutate func(*Widget)) *DashboardDoc {
+		w := base
+		if mutate != nil {
+			mutate(&w)
+		}
+		return &DashboardDoc{Version: DashboardDocVersion, Widgets: []Widget{w}}
+	}
+	bad := func(doc *DashboardDoc, wantCode string) {
+		t.Helper()
+		_, aerr := ValidateDashboardDoc(doc, "n")
+		if aerr == nil {
+			t.Fatalf("doc accepted, want %s", wantCode)
+		}
+		if aerr.Code != wantCode {
+			t.Fatalf("got %s (%s), want %s", aerr.Code, aerr.Message, wantCode)
+		}
+	}
+
+	// the 24-column bounds (x ∈ [0,24), w ∈ [1,24], x+w ≤ 24, h ≤ 44)
+	bad(mk(func(w *Widget) { w.GridPos = GridPos{X: 24, Y: 0, W: 4, H: 4} }), "bad-grid-pos")
+	bad(mk(func(w *Widget) { w.GridPos = GridPos{X: 0, Y: 0, W: 25, H: 4} }), "bad-grid-pos")
+	bad(mk(func(w *Widget) { w.GridPos = GridPos{X: 20, Y: 0, W: 6, H: 4} }), "bad-grid-pos") // 20+6 > 24
+	bad(mk(func(w *Widget) { w.GridPos = GridPos{X: 0, Y: 0, W: 6, H: MaxWidgetH + 1} }), "bad-grid-pos")
+	// x=23 with w=1 is the last legal column
+	norm, aerr := ValidateDashboardDoc(mk(func(w *Widget) { w.GridPos = GridPos{X: 23, Y: 0, W: 1, H: 2} }), "n")
+	if aerr != nil {
+		t.Fatalf("edge column rejected: %v", aerr)
+	}
+	if norm.Version != DashboardDocVersion || norm.Widgets[0].GridPos.X != 23 {
+		t.Fatalf("edge column: %+v", norm)
+	}
+
+	// v1 saves: accepted, migrated to v2 (x*2, w*2, y/h rounded, h≥2)
+	v1 := &DashboardDoc{Version: DashboardDocVersionV1, Widgets: []Widget{
+		{ID: "a", Type: WidgetVerdictTrend, GridPos: GridPos{X: 1, Y: 2, W: 6, H: 3},
+			Query: WidgetQuery{Source: WidgetSourceRuns}},
+	}}
+	mig, aerr := ValidateDashboardDoc(v1, "legacy")
+	if aerr != nil {
+		t.Fatalf("v1 save rejected: %v", aerr)
+	}
+	if mig.Version != DashboardDocVersion {
+		t.Fatalf("v1 not migrated: version %d", mig.Version)
+	}
+	gp := mig.Widgets[0].GridPos
+	if gp.X != 2 || gp.W != 12 || gp.Y != 3 || gp.H != 5 { // 2*84/52=3.23→3, 3*84/52=4.85→5
+		t.Fatalf("v1 migration geometry: %+v", gp)
+	}
+	// v1 bounds still enforced BEFORE migration (the old error surface)
+	badV1 := &DashboardDoc{Version: DashboardDocVersionV1, Widgets: []Widget{
+		{ID: "a", Type: WidgetKpi, GridPos: GridPos{X: 0, Y: 0, W: 13, H: 2}, Query: WidgetQuery{Source: WidgetSourceRuns}},
+	}}
+	bad(badV1, "bad-grid-pos")
+
+	// the filter layers (§4): pinned parses, vars ≤ 6 with shaped keys,
+	// time preset/range
+	doc := mk(nil)
+	doc.Filters = &DashboardFilters{Pinned: "verdict == "} // unparsable
+	bad(doc, "bad-dashboard-filters")
+	doc.Filters = &DashboardFilters{Pinned: "lifecycle==finished;verdict==failed"}
+	if _, aerr := ValidateDashboardDoc(doc, "n"); aerr != nil {
+		t.Fatalf("valid pinned rejected: %v", aerr)
+	}
+	doc.Filters = &DashboardFilters{Vars: make([]DashboardFilterVar, MaxDashboardVars+1)}
+	bad(doc, "bad-dashboard-filters")
+	doc.Filters = &DashboardFilters{Vars: []DashboardFilterVar{{Key: "_internal"}}}
+	bad(doc, "bad-dashboard-filters")
+	doc.Filters = &DashboardFilters{Vars: []DashboardFilterVar{{Key: "label.platform"}, {Key: "label.platform"}}}
+	bad(doc, "bad-dashboard-filters") // duplicate key
+	doc.Filters = &DashboardFilters{Vars: []DashboardFilterVar{{Key: "label.platform", Label: "Platform", Default: "im910", Multi: true}}}
+	if _, aerr := ValidateDashboardDoc(doc, "n"); aerr != nil {
+		t.Fatalf("valid var rejected: %v", aerr)
+	}
+	doc.Filters = &DashboardFilters{Time: &DashboardTimeRange{Preset: "13mo"}}
+	bad(doc, "bad-dashboard-filters")
+	doc.Filters = &DashboardFilters{Time: &DashboardTimeRange{From: 99, To: 5}}
+	bad(doc, "bad-dashboard-filters")
+	doc.Filters = &DashboardFilters{Time: &DashboardTimeRange{Preset: "30d"}}
+	if _, aerr := ValidateDashboardDoc(doc, "n"); aerr != nil {
+		t.Fatalf("valid time preset rejected: %v", aerr)
+	}
+
+	// display enums + the opt-out subset
+	doc = mk(func(w *Widget) { w.Display = &WidgetDisplay{XLabels: "diagonal"} })
+	bad(doc, "bad-widget-display")
+	doc = mk(func(w *Widget) { w.Display = &WidgetDisplay{XLabels: "angled", RunLabel: "title+date", Legend: "hide"} })
+	if _, aerr := ValidateDashboardDoc(doc, "n"); aerr != nil {
+		t.Fatalf("valid display rejected: %v", aerr)
+	}
+	doc = mk(func(w *Widget) { w.Query.IgnoreDashboardFilters = []string{"pinned"} })
+	bad(doc, "bad-widget-query") // pinned is never opt-out-able
+	doc = mk(func(w *Widget) { w.Query.IgnoreDashboardFilters = []string{"vars", "time"} })
+	if _, aerr := ValidateDashboardDoc(doc, "n"); aerr != nil {
+		t.Fatalf("valid opt-outs rejected: %v", aerr)
+	}
+
+	// refresh bounds: 0 (off), 30..86400
+	doc = mk(nil)
+	doc.Refresh = 10
+	bad(doc, "bad-dashboard-refresh")
+	doc.Refresh = 60
+	if _, aerr := ValidateDashboardDoc(doc, "n"); aerr != nil {
+		t.Fatalf("valid refresh rejected: %v", aerr)
+	}
+}
+
+// TestDashboardMigrationGeometry (§3.1): the v1→v2 migration keeps the
+// rendered geometry within one v2 row (40px + 12px gap) — the golden
+// bound the client migration test mirrors.
+func TestDashboardMigrationGeometry(t *testing.T) {
+	doc := &DashboardDoc{Version: DashboardDocVersionV1, Widgets: []Widget{
+		{ID: "a", Type: WidgetKpi, GridPos: GridPos{X: 0, Y: 0, W: 3, H: 2}, Query: WidgetQuery{Source: WidgetSourceRuns}},
+		{ID: "b", Type: WidgetVerdictTrend, GridPos: GridPos{X: 3, Y: 2, W: 9, H: 5}, Query: WidgetQuery{Source: WidgetSourceRuns}},
+		{ID: "c", Type: WidgetCountsBar, GridPos: GridPos{X: 0, Y: 7, W: 12, H: 4},
+			Query: WidgetQuery{Source: WidgetSourceRuns, GroupBy: "verdict"}},
+	}}
+	// SNAPSHOT first (the caller's doc — which ValidateDashboardDoc must
+	// NOT mutate: the snapshot also pins that smaller-fix)
+	type rect struct{ x, y, w, h int }
+	before := make([]rect, len(doc.Widgets))
+	for i, w := range doc.Widgets {
+		before[i] = rect{w.GridPos.X, w.GridPos.Y, w.GridPos.W, w.GridPos.H}
+	}
+	mig, aerr := ValidateDashboardDoc(doc, "golden")
+	if aerr != nil {
+		t.Fatalf("golden v1 rejected: %v", aerr)
+	}
+	// the CALLER'S doc is untouched (migrateDocV1 returns a fresh doc)
+	if doc.Version != DashboardDocVersionV1 || doc.Widgets[0].GridPos.W != 3 {
+		t.Fatalf("caller's v1 doc mutated by validation: version %d, w %d", doc.Version, doc.Widgets[0].GridPos.W)
+	}
+	const rowTol = 52 // one v2 row + gap, in px
+	px := func(y, h, rowH, gap int) (top, height int) {
+		return y * (rowH + gap), h*rowH + (h-1)*gap
+	}
+	for i, w := range before {
+		n := mig.Widgets[i]
+		oldTop, oldH := px(w.y, w.h, 72, 12)
+		newTop, newH := px(n.GridPos.Y, n.GridPos.H, 40, 12)
+		if abs(newTop-oldTop) > rowTol || abs(newH-oldH) > rowTol {
+			t.Fatalf("widget %s geometry drifted: v1 top %d h %d → v2 top %d h %d",
+				doc.Widgets[i].ID, oldTop, oldH, newTop, newH)
+		}
+		if n.GridPos.X != w.x*2 || n.GridPos.W != w.w*2 {
+			t.Fatalf("widget %s columns: %d,%d → %d,%d", doc.Widgets[i].ID, w.x, w.w, n.GridPos.X, n.GridPos.W)
+		}
+	}
+	// no overlaps in the migrated grid, everything in bounds
+	for i, a := range mig.Widgets {
+		if err := validGrid(a.GridPos); err != nil {
+			t.Fatalf("migrated widget %s out of bounds: %v", a.ID, err)
+		}
+		for j, b := range mig.Widgets {
+			if i != j && gridOverlaps(a.GridPos, []GridPos{b.GridPos}) {
+				t.Fatalf("migrated widgets %s and %s overlap", a.ID, b.ID)
+			}
+		}
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// TestDashboardMigrationDeepStacks (review should-fix 5): the flat
+// ±1-row claim holds at ANY depth for stacks whose heights map without
+// the h ≥ 2 floor (h=2 maps exactly: 3 rows = 156px), and is FALSE BY
+// CONSTRUCTION for h=1 stacks (the floor maps 84px of source onto
+// 104px, +20px per stacked widget) — the documented bound there is
+// 52 + 20·i px. Both deep-stack cases pin the arithmetic.
+func TestDashboardMigrationDeepStacks(t *testing.T) {
+	// h=2 stack: exact mapping, ±1 row at depth 24
+	doc2, src2 := stackV1(2)
+	mig2, aerr := ValidateDashboardDoc(doc2, "deep2")
+	if aerr != nil {
+		t.Fatalf("deep h=2 stack rejected: %v", aerr)
+	}
+	for i := range mig2.Widgets {
+		oldTop := src2[i].y * 84
+		newTop := mig2.Widgets[i].GridPos.Y * 52
+		if abs(newTop-oldTop) > 52 {
+			t.Fatalf("h=2 stack widget %d drifted %dpx (> 52)", i, newTop-oldTop)
+		}
+	}
+
+	// h=1 stack: the floor inflates each widget (+20px); the documented
+	// bound is 52 + 20·i px, monotonically downward compaction only
+	doc1, src1 := stackV1(1)
+	mig1, aerr := ValidateDashboardDoc(doc1, "deep1")
+	if aerr != nil {
+		t.Fatalf("deep h=1 stack rejected: %v", aerr)
+	}
+	for i := range mig1.Widgets {
+		oldTop := src1[i].y * 84
+		newTop := mig1.Widgets[i].GridPos.Y * 52
+		drift := newTop - oldTop
+		if drift < 0 {
+			t.Fatalf("h=1 stack widget %d moved UP (%dpx)", i, drift)
+		}
+		if drift > 52+20*i {
+			t.Fatalf("h=1 stack widget %d drifted %dpx (bound %d)", i, drift, 52+20*i)
+		}
+		if mig1.Widgets[i].GridPos.H < 2 {
+			t.Fatalf("h=1 stack widget %d below the h≥2 floor", i)
+		}
+	}
+}
+
+func stackV1(h int) (*DashboardDoc, []struct{ y, h int }) {
+	doc := &DashboardDoc{Version: DashboardDocVersionV1}
+	src := make([]struct{ y, h int }, 24)
+	for i := 0; i < 24; i++ {
+		y := i * h
+		doc.Widgets = append(doc.Widgets, Widget{ID: fmt.Sprintf("s%d", i), Type: WidgetKpi,
+			GridPos: GridPos{X: 0, Y: y, W: 4, H: h}, Query: WidgetQuery{Source: WidgetSourceRuns}})
+		src[i] = struct{ y, h int }{y: y, h: h}
+	}
+	return doc, src
+}
+
 // TestDashboardTemplatesValidate pins the shipped defaults: every
 // template doc passes the same validation a saved doc passes, keys are
 // unique, and the served copies never share state with the constants.
@@ -197,6 +429,36 @@ func TestDashboardTemplatesValidate(t *testing.T) {
 			t.Fatalf("template %s leaked a mutation", tpl.Key)
 		}
 	}
+	// v1 saves inside a stored row normalize AT READ (scanDashboard) —
+	// TestDashboardReadNormalizesV1 below owns that contract
+}
+
+// TestDashboardReadNormalizesV1: a legacy v1 row stored before doc v2
+// serves as v2 (scanDashboard migrates at read, §3.1) — old docs keep
+// working with zero migration ceremony for the reader.
+func TestDashboardReadNormalizesV1(t *testing.T) {
+	s := newDashTestService(t)
+	seedDashProject(t, s)
+	ctx := context.Background()
+	legacy := &DashboardDoc{Version: DashboardDocVersionV1, Widgets: []Widget{
+		{ID: "a", Type: WidgetKpi, GridPos: GridPos{X: 0, Y: 0, W: 3, H: 2}, Query: WidgetQuery{Source: WidgetSourceRuns}},
+	}}
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO dashboards (id, org_id, project_id, scope, owner, name, position, doc, created_at, updated_at)
+		VALUES ('legacy', ?, 'proj', 'project', '', 'Legacy', 0, ?, 1, 1)`), model.DefaultOrgID, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	got, aerr := s.GetDashboard(ctx, model.DefaultOrgID, "proj", "legacy", nil)
+	if aerr != nil {
+		t.Fatalf("legacy read: %v", aerr)
+	}
+	if got.Doc.Version != DashboardDocVersion || got.Doc.Widgets[0].GridPos.W != 6 {
+		t.Fatalf("legacy row not normalized at read: %+v", got.Doc)
+	}
 }
 
 // --- CRUD + scoping ----------------------------------------------------------------
@@ -214,6 +476,11 @@ func TestDashboardCRUDScoping(t *testing.T) {
 	shared, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", maint, "Team board", DashboardScopeProject, 0, sampleDoc())
 	if aerr != nil {
 		t.Fatalf("maintainer project create: %v", aerr)
+	}
+	// the dsh_ prefix (the URL grammar — ids.PrefixDashboard): every
+	// minted dashboard id reads dsh_…; legacy unprefixed ids stay valid
+	if !strings.HasPrefix(shared.ID, ids.PrefixDashboard) {
+		t.Fatalf("dashboard id %q lacks the %s prefix", shared.ID, ids.PrefixDashboard)
 	}
 	// editor: personal OK, project refused
 	mine, aerr := s.CreateDashboard(ctx, model.DefaultOrgID, "proj", editor, "My board", DashboardScopePersonal, 1, sampleDoc())

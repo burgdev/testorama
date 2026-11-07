@@ -15,7 +15,7 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import DashboardTabs from '@/components/dashboards/DashboardTabs.vue'
-import { useDashboardsStore, lastViewedKey } from '@/stores/dashboards'
+import { useDashboardsStore, lastViewedKey, lastDashboardKey } from '@/stores/dashboards'
 
 const route = useRoute()
 const store = useDashboardsStore()
@@ -33,13 +33,16 @@ watch(
 )
 
 // the session restore mirror: whichever board the route shows is the
-// last-viewed one (view or edit mode both count)
+// last-viewed one (view or edit mode both count). The CROSS-SESSION
+// mirror (UX batch 5b) rides the same watcher: localStorage keeps the
+// last board per project, so reopening the app lands back on it.
 watch(
   () => [route.name, route.params.dashboardId, project.value] as const,
   ([name, id, p]) => {
     if ((name === 'board' || name === 'board-edit') && p && typeof id === 'string' && id) {
       try {
         sessionStorage.setItem(lastViewedKey(p), id)
+        localStorage.setItem(lastDashboardKey(p), id)
       } catch {
         /* storage blocked: fresh landings only */
       }

@@ -213,8 +213,10 @@ describe('the nested dashboards routes (§2.1)', () => {
     world({})
     const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
-    // dirty the draft: add a widget through the palette (a real mutation)
-    await w.find('[data-testid="palette-kpi"]').trigger('click')
+    // dirty the draft: add a widget through the palette popover (a real mutation)
+    await w.find('[data-testid="add-widget"]').trigger('click')
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement).click()
     await flushPromises()
     // try to leave: the guard blocks, the INLINE bar appears (never a modal)
     await router.push('/projects/demo/dashboards/p2')
@@ -234,7 +236,9 @@ describe('the nested dashboards routes (§2.1)', () => {
   it('Keep editing stays; Save-and-leave saves the doc and follows the original target', async () => {
     world({})
     const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
-    await w.find('[data-testid="palette-kpi"]').trigger('click')
+    await w.find('[data-testid="add-widget"]').trigger('click')
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement).click()
     await flushPromises()
     await router.push('/projects/demo/dashboards/p2')
     await flushPromises()
@@ -265,12 +269,15 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  it('the session last-viewed mirror is written while browsing boards', async () => {
+  it('the session last-viewed mirror is written while browsing boards (and the CROSS-SESSION lastDashboard mirror rides along, UX batch 5b)', async () => {
     world({})
     const { router, w } = await boot('/projects/demo/dashboards/p1')
     await router.push('/projects/demo/dashboards/me1')
     await flushPromises()
     expect(sessionStorage.getItem('testorama.dash.demo.last')).toBe('me1')
+    // the cross-session mirror: reopening the app lands back on the
+    // last-viewed board (read by the store's landingId, 5c)
+    expect(localStorage.getItem('testorama.lastDashboard.demo')).toBe('me1')
     w.unmount()
   })
 })

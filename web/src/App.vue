@@ -26,6 +26,7 @@ import ToastStack from '@/components/ToastStack.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
+import { useDashboardsStore } from '@/stores/dashboards'
 import { useAuthStore } from '@/stores/auth'
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
@@ -36,6 +37,7 @@ const { resolved } = useTheme()
 const route = useRoute()
 const router = useRouter()
 const projects = useProjectsStore()
+const dashboardsStore = useDashboardsStore()
 const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
@@ -86,7 +88,11 @@ function setFilter(v: string) {
 
 /** one option row: virtual projects (M6) carry the (view) marker */
 function projectLabel(id: string): string {
-  return id.startsWith('vp_') ? `${id} (view)` : id
+  // the crumb shows the project NAME (UX batch 2a): the selector's
+  // selected label reads “Project demo”, not the raw id; unknown ids
+  // (not yet loaded, virtual) fall back to the id
+  if (id.startsWith('vp_')) return `${id} (view)`
+  return projects.items.find((p) => p.id === id)?.name ?? id
 }
 
 /**
@@ -153,6 +159,15 @@ function navTarget(item: { name: string; global?: boolean }): string {
   return p ? router.resolve({ name: item.name, params: { project: p } }).href : '/projects'
 }
 
+// ── the nav split (UX batch 2): main sections first, Storage + Settings
+// as the separated "not commonly used" tail pinned at the rail's bottom
+const TAIL_SETTINGS: (typeof NAV_ITEMS)[number] = { name: 'settings', label: 'Settings', icon: 'settings', global: true }
+const mainNavItems = computed(() => NAV_ITEMS.filter((i) => !i.global))
+const tailNavItems = computed(() => [...NAV_ITEMS.filter((i) => i.global), TAIL_SETTINGS])
+function isNavActive(item: { name: string }): boolean {
+  return item.name === 'settings' ? route.name === 'settings' : isActive(item.name)
+}
+
 /** nav highlight: a detail view highlights its section */
 function isActive(name?: string): boolean {
   if (!name) return false
@@ -175,6 +190,25 @@ const sectionLabel = computed(() => {
   const item = NAV_ITEMS.find((i) => isActive(i.name))
   return item?.label ?? ''
 })
+
+// ── the board crumb segments (UX batch 2–4): on a board route the
+// section segment becomes a LINK into the dashboards section (charts
+// icon, same weight as the Projects root) and a FOURTH segment — the
+// dashboard selector — shows the active board's name (all visible
+// boards in the dropdown; selecting navigates). On board-edit the
+// fourth segment stays the board name (edit is the shell's state)
+const onBoard = computed(() => route.name === 'board' || route.name === 'board-edit')
+const dashboardId = computed(() => (route.params.dashboardId as string) ?? '')
+const boardOptions = computed(() => {
+  const list = dashboardsStore.projects[project.value]?.list ?? []
+  return [...list]
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+    .map((d) => ({ label: d.doc?.name ?? d.name, value: d.id }))
+})
+function switchBoard(id: string | null) {
+  if (!id || !project.value) return
+  void router.push({ name: 'board', params: { project: project.value, dashboardId: id } })
+}
 
 /** theme overrides: surface/typography slots read the shared CSS vars
  *  (they land verbatim in Naive's CSS), but the COLOR family goes through
@@ -242,15 +276,22 @@ onUnmounted(() => {
 })
 
 /** remember the last visited project (§1.3): AppLanding's 2nd
- *  resolution step reads it when no user pref pins a default */
-watch(project, (p) => {
-  if (!p) return
-  try {
-    localStorage.setItem('testorama.lastProject', p)
-  } catch {
-    /* private mode: resolution falls through to projects[0] */
-  }
-})
+ *  resolution step reads it when no user pref pins a default.
+ *  IMMEDIATE: a direct entry (fresh load onto /projects/demo/…) counts
+ *  as a project entry too (UX batch 5a — the write fires on EVERY
+ *  project entry, initial load included) */
+watch(
+  project,
+  (p) => {
+    if (!p) return
+    try {
+      localStorage.setItem('testorama.lastProject', p)
+    } catch {
+      /* private mode: resolution falls through to projects[0] */
+    }
+  },
+  { immediate: true },
+)
 
 function onUnauthorized() {
   // the credential died (revoked session/key): the identity door is the
@@ -340,10 +381,11 @@ function initials(name: string): string {
             >
             <span class="brand-name">Testorama</span>
           </router-link>
-          <!-- the collapse toggle (user ruling): next-to-logo, before the
-               Projects link. The standard sidebar-collapse position; the
-               quiet icon button carries the tooltip, the chevron flips
-               with the mini state. -->
+          <!-- the collapse toggle (user ruling): next-to-logo. The icon is
+               the DOUBLE chevron pointing where the action goes (« collapses
+               the rail leftward, » expands it rightward); in the collapsed
+               rail the toggle sits RIGHT OF THE LOGO (the [logo][toggle]
+               top row of the user's sketch — never stacked below it). -->
           <button
             class="collapse-toggle"
             type="button"
@@ -353,36 +395,50 @@ function initials(name: string): string {
             data-testid="nav-collapse-toggle"
             @click="setNavCollapsed(!navCollapsed)"
           >
-            <TorIcon :name="navCollapsed ? 'chevron-right' : 'chevron-down'" />
+            <TorIcon :name="navCollapsed ? 'chevrons-right' : 'chevrons-left'" />
           </button>
         </div>
+        <!-- the main items: icon at a FIXED left inset — the label sits at
+             a fixed offset right of it and the mini state only clips the
+             label; the icons never move (UX batch 3) -->
         <ul>
           <li
-            v-for="item in NAV_ITEMS"
+            v-for="item in mainNavItems"
             :key="item.label"
           >
             <router-link
               class="nav-item"
               :to="navTarget(item)"
-              :class="{ active: isActive(item.name) }"
-              :aria-current="isActive(item.name) ? 'page' : undefined"
+              :class="isNavActive(item) ? 'active' : undefined"
+              :aria-current="isNavActive(item) ? 'page' : undefined"
               :title="item.label"
             >
               <TorIcon :name="item.icon" />
               <span>{{ item.label }}</span>
             </router-link>
           </li>
+        </ul>
+        <!-- the tail group (UX batch 2): Storage + Settings are the
+             "not commonly used" bottom cluster — same separator pattern,
+             pinned above the build stamp -->
+        <ul
+          class="nav-tail"
+          data-testid="nav-tail"
+        >
           <li class="nav-sep" />
-          <li>
+          <li
+            v-for="item in tailNavItems"
+            :key="item.label"
+          >
             <router-link
               class="nav-item"
-              to="/settings"
-              :class="{ active: route.name === 'settings' }"
-              :aria-current="route.name === 'settings' ? 'page' : undefined"
-              title="Settings"
+              :to="navTarget(item)"
+              :class="isNavActive(item) ? 'active' : undefined"
+              :aria-current="isNavActive(item) ? 'page' : undefined"
+              :title="item.label"
             >
-              <TorIcon name="settings" />
-              <span>Settings</span>
+              <TorIcon :name="item.icon" />
+              <span>{{ item.label }}</span>
             </router-link>
           </li>
         </ul>
@@ -453,11 +509,46 @@ function initials(name: string): string {
             class="crumb-sep"
             aria-hidden="true"
           >/</span>
+          <!-- UX batch 2b/2c/4: on a board route the section segment is a
+               LINK into the dashboards section (charts icon, the same
+               weight as the Projects root icon) and a FOURTH segment —
+               the dashboard selector — carries the active board's name.
+               Other sections keep the plain aria-current leaf. -->
+          <router-link
+            v-if="project && sectionLabel && onBoard"
+            class="crumb-section link"
+            :to="{ name: 'dashboards', params: { project } }"
+          >
+            <TorIcon
+              name="charts"
+              :size="13"
+            />
+            <span>{{ sectionLabel }}</span>
+          </router-link>
           <span
-            v-if="project && sectionLabel"
+            v-else-if="project && sectionLabel"
             class="crumb-section"
             aria-current="page"
           >{{ sectionLabel }}</span>
+          <template v-if="onBoard && boardOptions.length">
+            <span
+              class="crumb-sep"
+              aria-hidden="true"
+            >/</span>
+            <span
+              id="dashboard-label"
+              class="tor-sr"
+            >Dashboard</span>
+            <NSelect
+              :value="dashboardId || null"
+              :options="boardOptions"
+              size="small"
+              class="crumb-project"
+              aria-labelledby="dashboard-label"
+              data-testid="dashboard-switcher"
+              @update:value="switchBoard"
+            />
+          </template>
         </nav>
 
         <!-- the global filter: in-box chip builder, exactly on filterable
@@ -595,7 +686,22 @@ function initials(name: string): string {
 }
 
 .shell.mini-nav {
-  grid-template-columns: 56px 1fr;
+  /* the collapsed rail: 76px fits the [logo][toggle] top row of the
+   * user's sketch (24 + 4 + 28 + the rail's own padding) with the icon
+   * items below — icons stay at their FIXED left inset (UX batch 1+3) */
+  grid-template-columns: 76px 1fr;
+}
+/* the rail resize animates the COLUMN, never the icons inside (UX
+ * batch 3): progressive enhancement — engines without animatable grid
+ * tracks just snap (no motion, still correct); reduced motion snaps
+ * everywhere */
+.shell {
+  transition: grid-template-columns var(--tor-motion-base) var(--tor-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    transition: none;
+  }
 }
 .sidenav {
   grid-area: sidenav;
@@ -642,8 +748,14 @@ function initials(name: string): string {
   gap: 2px;
 }
 .sidenav-footer {
-  margin-top: auto;
+  /* the tail group owns the bottom pin (margin-top auto); the stamp
+   * follows it directly (UX batch 2) */
   padding: var(--tor-space-2) var(--tor-space-2) 0;
+}
+/* the tail group: Storage + Settings, the separated "not commonly
+ * used" cluster pinned above the build stamp */
+.nav-tail {
+  margin-top: auto;
 }
 .nav-item {
   display: flex;
@@ -735,6 +847,26 @@ function initials(name: string): string {
   font-size: var(--tor-text-sm);
   font-weight: 500;
   white-space: nowrap;
+}
+/* UX batch 2b/4: the dashboards section segment as a LINK — the same
+ * quiet style as the Projects root (icon + label, hover lift) */
+.crumb-section.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.crumb-section.link:hover,
+.crumb-section.link:focus-visible {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+}
+.crumb-section.link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .topbar-spacer {
   flex: 1;
@@ -835,12 +967,12 @@ function initials(name: string): string {
 }
 
 
-/* the COLLAPSIBLE mini view (item 5): logo + icons only — the same
- * icon-only rules the narrow breakpoint applies, driven by the
- * per-user nav_collapsed pref; icons carry title tooltips */
-.sidenav.mini {
-  padding: var(--tor-space-3) var(--tor-space-1);
-}
+/* the COLLAPSIBLE mini view: logo + icons only — the per-user
+ * nav_collapsed pref. THE ICON-LOCK LAW (UX batch 3): the icons sit at
+ * a FIXED left inset (the sidenav's padding + the item's padding are
+ * state-INVARIANT); the mini state only clips the labels out of flow
+ * (absolute sr-only) — nothing re-centers, nothing shifts. The rail's
+ * WIDTH is the only thing that changes (the .shell column transition). */
 .sidenav.mini .brand-name,
 .sidenav.mini .nav-item span {
   position: absolute;
@@ -849,21 +981,11 @@ function initials(name: string): string {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-.sidenav.mini .nav-item,
-.sidenav.mini .brand {
-  justify-content: center;
-}
-.sidenav.mini .sidenav-footer {
-  /* icon rail (collapsed nav): center the stamp; tooltip carries the full value */
-  text-align: center;
-}
-.sidenav.mini .nav-head {
-  flex-direction: column;
-  gap: var(--tor-space-1);
-}
+/* the head row NEVER stacks (UX batch 1): collapsed shows [logo][toggle]
+ * side by side — the space-between row in the 76px rail IS that sketch */
 /* the collapse toggle: a quiet icon button (tooltip + aria-label name
- * it; the label text never fit next-to-logo and the mini rail clipped
- * it anyway). Same hover vocabulary as nav items. */
+ * it; the double chevron points where the action goes). Same hover
+ * vocabulary as nav items. */
 .collapse-toggle {
   display: inline-flex;
   align-items: center;
@@ -888,36 +1010,21 @@ function initials(name: string): string {
 
 @media (max-width: 860px) {
   .shell {
-    grid-template-columns: 56px 1fr;
+    grid-template-columns: 76px 1fr;
     grid-template-areas: 'sidenav topbar' 'sidenav content';
-  }
-  .nav-head {
-    flex-direction: column;
-    gap: var(--tor-space-1);
   }
   .brand-name,
   .nav-item span {
+    /* the icon-lock law holds at the narrow breakpoint too: labels
+     * clip, icons keep their fixed inset, nothing centers */
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .sidenav {
-    padding: var(--tor-space-3) var(--tor-space-1);
-  }
-  .nav-item {
-    justify-content: center;
-  }
-  .brand {
-    justify-content: center;
-  }
   .content {
     padding: var(--tor-space-4);
-  }
-  .sidenav-footer {
-    /* icon rail: the stamp text does not fit — the tooltip keeps it */
-    text-align: center;
   }
 }
 </style>

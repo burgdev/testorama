@@ -132,10 +132,158 @@ lanes (tasks appended as they start).
 
 ## Slice C — doc v2, filters, config panel, keyboard, undo
 
-- [ ] 11. 24×40 grid + migration (client + server + templates, design 3.1)
-- [ ] 12. filter layers + DashboardFilterBar (design 4)
-- [ ] 13. WidgetConfigPanel upgrade + builder split + first-fit (design 3.4)
-- [ ] 14. keyboard move/resize + undo stack + live-region announcements
+- [x] 11. 24×40 grid + migration (client + server + templates, design
+      3.1). Delivered: lib/dashboardLayout.ts (constants, firstFit,
+      migrateDoc) + the store migrating at load/upsert; the builder
+      saves v2; DashboardRuntime renders repeat(24, minmax(0,1fr)) /
+      40px rows / 12px gap. SERVER (internal/query/dashboards.go — the
+      rbac lane verified NOT editing internal/query before the touch):
+      version 2 accepted (x∈[0,24), w∈[1,24], x+w≤24, h≤44), v1 saves
+      meet the v1 bounds then migrate; reads normalize v1 rows to v2 at
+      scan; templates rewritten as v2. DEVIATION FROM THE LITERAL
+      FORMULA (design 3.1 says round(n*72/40)): the y/h scale is
+      PIXEL-TRUE 84/52 — the literal formula ignores the 12px gap and
+      drifts ~6% with depth, breaking the design's own ±1-row golden
+      bound at y=7; both migrations carry the pixel scale, golden-
+      tested client (dashboardLayout.spec) and server
+      (TestDashboardMigrationGeometry) side
+- [x] 12. filter layers + DashboardFilterBar (design 4). Delivered:
+      lib/dashboardFilters.ts (andCompose with OR-group parenthesizing,
+      composeWidgetQuery, selectionFromQuery ?v.*/?filter/?from/?to,
+      deviatesFromDefault with rolling-window tolerance, presetRange),
+      DashboardFilterBar.vue (pinned lock chips + tooltip, quick-var
+      dropdown chips fed by the facets query scoped by pinned, the +
+      Filter ad-hoc popover on the SHARED FilterBuilder with Pin to
+      dashboard in edit mode, the time-range picker, Reset on
+      deviation, the single-+ Filter collapse). Runtime composition:
+      DashboardRuntime composes per-widget (metric sources join time
+      only — the server takes dims, not RSQL), keeps last data + dims
+      0.6 + the 2px hairline, drops stale responses via the sequence
+      id, and marks opted-out widgets ("Ignores time range"). Doc v2
+      types + validation: filters (pinned parses, vars ≤ 6 shaped keys,
+      time preset/range), widget.display enums,
+      query.ignoreDashboardFilters ⊆ {vars,adhoc,time}, doc.refresh
+      (30–86400s, slice D reads it). The cannot-widen contract tested
+      exhaustively over the toy selection space
+      (dashboardFilters.spec) + server-side validation matrix
+      (TestDashboardDocV2)
+- [x] 13. WidgetConfigPanel upgrade + builder split + first-fit
+      (design 3.4). Delivered: DashboardGridEditor (glp on v2 with an
+      OWN layout array synced draft⇄glp through guarded watchers — glp
+      clones + compacts the prop, so a computed wired into v-model
+      fights its loop; vertical-compact OFF so arrow moves are
+      precise), WidgetConfigPanel (FilterBuilder reuse + the
+      "Also filtered by" pinned line, group-by NSelect over registry
+      keys + label kinds from /settings/label-kinds, the Display
+      section storing widget.display, per-layer opt-out checkboxes),
+      DashboardSettingsPanel (name, visibility note, pinned + quick
+      filters ≤ 6, default time range, auto-refresh default, set as
+      project default gated, delete with an INLINE confirm),
+      WidgetPalette (a popover LIST, never a card grid),
+      composables/useDashboardDraft (50-op snapshot history, safe
+      restore, v2 normalization). First-fit placement + selection +
+      config-open + scrollIntoView + the 320ms accent pulse (reduced
+      motion: a static outline). Config previews debounce 400ms IN
+      PLACE; the builder's edit bar carries Editing name · Unsaved
+      changes · + Add widget · Dashboard settings · Cancel · Save with
+      Ctrl+S / Ctrl+Z / Shift+Z global keys; a save 400 selects the
+      NAMED widget via selectWidgetFromError
+- [x] 14. keyboard move/resize + undo stack + live-region announcements
+      (design 3.3). Delivered: the §3.3 contract on the grid items
+      (tabindex + role=gridcell + aria geometry), arrows/Shift+arrows
+      with min-size clamps and collision denial, Delete + undo toast,
+      Enter config, Esc deselect-never-discard, the polite live region
+      ("moved to column N, row M", blocked/grow announcements), the
+      50-op history with redo, all golden-tested in
+      dashboardKeyboardUndo.spec
+
+## Slice C — FIX-FIRST review round (delivered)
+
+- [x] U1. the severed display pipe: WidgetRenderer never passed
+      widget.display into the builders — ChartContext carries display
+      now (xLabels forces the rotation, runLabel forces the label mode,
+      legend hide/show; metric-line legend included); wired through
+      every builder + golden-tested in dashboardDisplay.spec (the
+      override CHANGES the option the chart receives)
+- [x] U2. left/top resize: .tor-rz-l/.tor-rz-t handles + edges config +
+      hit strips + cursors (glp adjusts x/w and y/h together natively);
+      keyboard Shift+arrows keep right/bottom semantics (left/top ≡
+      move on the keyboard)
+- [x] 1. clampRect clamps x against the rect's OWN width (x + w ≤ 24,
+      also after resize) — the old min-width clamp let a wide widget
+      land past the right edge and fail the server save; edge tests in
+      dashboardKeyboardUndo.spec
+- [x] 2. Shift+Left/Up SHRINK (floored at the type minimum, x/y never
+      move); Right/Down grow — the old code moved x and grew both ways
+- [x] 3. the item keydown guards e.target === e.currentTarget — inner
+      buttons keep Enter/Delete (test included)
+- [x] 4. the toast store gained an ACTION API (a button in the toast,
+      8s TTL); Delete wires Undo → undo(); tested through the store
+- [x] 5. the ±1-row claim relaxed to the precise bound (one row PLUS
+      accumulated floor inflation of stacked min-height widgets,
+      ≤ 20–26px each) — documented in both migrations, deep-stack
+      goldens BOTH sides (h=2 stack: exact ±1 row at depth 24; h=1
+      stack: the 52 + 20·i bound, monotonic-down compaction)
+- [x] 6. andCompose parenthesizes EVERY layer unconditionally;
+      unbalanced-paren layers ride verbatim for the server's per-widget
+      400; the cannot-widen test got the REAL grammar (top-level , →
+      or-branches, ; conjuncts, parenthesized groups) + the structural
+      single-chain assertion via fromRsqlChains
+- [x] 7. the time layer INTERSECTS the widget window (from = max,
+      to = min, empty intersection collapses to a zero-width instant) —
+      the narrow-only law; spec delta + docs reworded (design 4's
+      "override" narrowed per the review)
+- [x] 8. the builder's global Ctrl+Z/Ctrl+S skip input/textarea/
+      select/contenteditable targets
+- [x] smaller: addWidget uses lib firstFit (no local re-run); the
+      gesture checkpoint lands on the FIRST move/resize event (the
+      drag-undo test proves the PRE-gesture state restores — the old
+      @moved checkpoint was a no-op undo); server migrateDocV1 returns
+      a FRESH doc (the caller's pointer is never mutated — pinned by
+      TestDashboardMigrationGeometry)
+
+## Owner UX batch 1 (live-demo feedback — user-law, delivered)
+
+- [x] 1. dsh_ id prefix: internal/ids gained NewWithPrefix +
+      PrefixDashboard (no prefix minter existed — the dispatch's
+      premise; the additive constants live in ids.go as expected) and
+      CreateDashboard mints prefixed ids (template instantiation rides
+      the same create). Legacy unprefixed ids stay valid; pinned by the
+      CRUD-scoping create test
+- [x] 2. breadcrumb: the project crumb shows the project NAME
+      (projectLabel reads the projects store, id fallback), the
+      Dashboards segment is a LINK into the section (same quiet style
+      as the Projects root), and a FOURTH segment — the active
+      dashboard — rides the crumb (stays the board name on board-edit:
+      edit is the shell's state)
+- [x] 3. dashboard selector: data-testid=dashboard-switcher on the
+      fourth crumb segment (the project-switcher pattern), listing ALL
+      visible boards, selecting navigates to the board route
+- [x] 4. charts icon on the Dashboards crumb segment (the left-nav
+      item already carried it — nav.ts unchanged)
+- [x] 5. landing memory: the lastProject write is now IMMEDIATE
+      (initial load counts); the shell writes localStorage
+      testorama.lastDashboard.<project> beside the session mirror;
+      landingId resolves session restore → cross-session lastDashboard
+      (when visible) → defaultId — spec scenario updated
+
+## Owner UX batch 2 (sidebar/chrome — user-law, delivered)
+
+- [x] 1. the collapse toggle carries the DOUBLE chevron (« collapses
+      leftward when expanded, » expands rightward when collapsed);
+      the collapsed rail is [logo][toggle] side by side (the nav-head
+      NEVER stacks — mini or the 860px breakpoint), icons below
+- [x] 2. Storage + Settings are the separated "not commonly used"
+      tail, pinned at the rail bottom (nav-tail, above the stamp); the
+      BuildBadge text stamp is REPLACED by an info-icon button with a
+      proper tooltip (hover/focus opens, Escape dismisses,
+      aria-describedby, transform/opacity motion, reduced-motion off)
+      — the nav.e2e journey assertion updated to the tooltip contract
+- [x] 3. THE ICON-LOCK LAW: the item icons sit at a FIXED left inset
+      (state-invariant paddings; the mini state only clips the labels
+      out of flow — no centering rules anywhere); the rail width (76px
+      collapsed) animates through the grid-template-columns transition
+      (never the icons), snapping where unsupported
 
 ## Slice D — fullscreen, TV, same-origin embed (design 5.1–5.2)
 
@@ -143,6 +291,6 @@ lanes (tasks appended as they start).
 
 ## Per-slice ship gates (every slice)
 
-- [ ] docs: how-to build-a-dashboard page + zensical nav + spec delta
-      (slice A: spec delta shipped; the how-to page rides the slice B
-      lane that owns the new create/edit surfaces end-to-end)
+- [x] docs: how-to build-a-dashboard page + zensical nav (shipped with
+      slice C; the spec delta shipped slice A and is EXTENDED for
+      slices B/C in specs/dashboards/spec.md)

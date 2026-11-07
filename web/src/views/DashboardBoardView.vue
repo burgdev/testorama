@@ -16,8 +16,10 @@ import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
+import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
+import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
 import type { Dashboard } from '@/api/types'
 
@@ -103,7 +105,10 @@ async function saveDoc(doc: Dashboard['doc'], target?: RouteLocationNormalized |
     if (target) await router.push(target)
     else await router.push({ name: 'board', params: { project: project.value, dashboardId: dashboard.value.id } })
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    // §3.4: a 400 highlights the NAMED widget inline (no hint copy)
+    const msg = (err as Error).message
+    toast.error(`Not saved: ${msg}`)
+    builder.value?.selectWidgetFromError(msg)
   } finally {
     saving.value = false
     leaveBypass = false
@@ -196,6 +201,14 @@ async function onBoardMenu(key: string) {
 }
 
 defineExpose({ startEdit, onBoardMenu, saveDoc, cancelEdit, editing })
+
+// ── the filter bar (§4): the viewer's selections live in the URL — a
+// filtered board is shareable; the runtime composes them client-side
+const filterSelection = computed<FilterSelection>(() =>
+  dashboard.value?.doc
+    ? selectionFromQuery(route.query as Record<string, unknown>, dashboard.value.doc)
+    : { vars: {}, adhoc: '' },
+)
 </script>
 
 <template>
@@ -314,16 +327,28 @@ defineExpose({ startEdit, onBoardMenu, saveDoc, cancelEdit, editing })
         :key="`rt-${dashboard.id}-${dashboard.updatedAt}`"
         :project="project"
         :doc="dashboard.doc"
+        :selection="filterSelection"
       />
       <DashboardBuilder
         v-else-if="!editIsCopy"
         ref="builder"
         :project="project"
         :doc="dashboard.doc"
+        :dashboard-id="dashboard.id"
         @save="(doc: Dashboard['doc']) => saveDoc(doc)"
         @cancel="cancelEdit"
       />
     </template>
+
+    <!-- the filter bar (§4.1): one row directly under the tabs; collapses
+         to a single + Filter when the board declares nothing. Edit mode
+         mounts its own draft-bound bar inside the builder. -->
+    <DashboardFilterBar
+      v-if="dashboard?.doc && !editing"
+      :project="project"
+      :doc="dashboard.doc"
+      data-testid="board-filter-bar"
+    />
     <p
       v-if="dashboard && !editing"
       class="foot-meta"

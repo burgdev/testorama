@@ -1,0 +1,492 @@
+<script setup lang="ts">
+/**
+ * DashboardSettingsPanel (add-dashboard-refactoring §3.4, slice C): the
+ * edit-mode settings — the config area's mode when NO widget is
+ * selected. Owns: name, visibility (scope §2.5), the dashboard filter
+ * declarations (§4: pinned RSQL + quick-filter vars + the default time
+ * range), the auto-refresh default (slice D reads it), Set as project
+ * default (maintainers), and Delete with an INLINE confirm row (never a
+ * modal). The doc rides a defineModel: mutations hit the caller's draft
+ * composable working copy.
+ */
+import { computed, ref } from 'vue'
+import { NSelect } from 'naive-ui'
+import type { DashboardDoc, DashboardTimePreset } from '@/api/types'
+import TorIcon from '@/components/TorIcon.vue'
+import FilterBuilder from '@/components/FilterBuilder.vue'
+
+const doc = defineModel<DashboardDoc>({ required: true })
+
+defineProps<{
+  scope: 'project' | 'personal'
+  canMaintain: boolean
+  isProjectDefault: boolean
+}>()
+const emit = defineEmits<{ 'set-default': []; delete: []; change: [] }>()
+
+// (visibility/scope is NOT a doc field: it rides the row PUT through
+// the store's scope moves — the panel only SHOWS the current scope)
+
+// ── the pinned filter (§4): FilterBuilder, the same surface viewers read ──
+const pinned = computed({
+  get: () => doc.value.filters?.pinned ?? '',
+  set: (v: string) => {
+    if (!doc.value.filters) doc.value.filters = {}
+    doc.value.filters.pinned = v || undefined
+    emit('change')
+  },
+})
+
+// ── quick-filter vars (§4): ≤ 6 rows, each a facets key + label ───────
+const vars = computed(() => doc.value.filters?.vars ?? [])
+const MAX_VARS = 6
+function addVar() {
+  if (vars.value.length >= MAX_VARS) return
+  if (!doc.value.filters) doc.value.filters = {}
+  if (!doc.value.filters.vars) doc.value.filters.vars = []
+  doc.value.filters.vars.push({ key: '', label: '' })
+  emit('change')
+}
+function removeVar(i: number) {
+  doc.value.filters?.vars?.splice(i, 1)
+  emit('change')
+}
+function varChanged() {
+  emit('change')
+}
+
+// ── the default time range (§4) ────────────────────────────────────────
+const TIME_PRESETS: { value: string; label: string }[] = [
+  { value: '', label: 'Each widget its own window' },
+  { value: '24h', label: 'Last 24 hours' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '90d', label: 'Last 90 days' },
+  { value: 'all', label: 'All time' },
+]
+const timePreset = computed({
+  get: () => doc.value.filters?.time?.preset ?? '',
+  set: (v: string) => {
+    if (!doc.value.filters) doc.value.filters = {}
+    if (v) doc.value.filters.time = { preset: v as DashboardTimePreset }
+    else if (doc.value.filters.time?.from || doc.value.filters.time?.to) {
+      // a custom range stays until its from/to are cleared
+      const t = { ...doc.value.filters.time }
+      delete t.preset
+      doc.value.filters.time = t
+    } else {
+      delete doc.value.filters.time
+    }
+    emit('change')
+  },
+})
+
+// ── auto-refresh default (§5.1; slice D consumes) ──────────────────────
+const REFRESH_OPTIONS = [
+  { value: 0, label: 'Off' },
+  { value: 30, label: 'Every 30 seconds' },
+  { value: 60, label: 'Every minute' },
+  { value: 300, label: 'Every 5 minutes' },
+]
+const refresh = computed({
+  get: () => doc.value.refresh ?? 0,
+  set: (v: number) => {
+    doc.value.refresh = v || undefined
+    emit('change')
+  },
+})
+
+// ── delete: the INLINE confirm row (never a modal) ─────────────────────
+const confirmDelete = ref(false)
+function requestDelete() {
+  confirmDelete.value = true
+}
+function doDelete() {
+  confirmDelete.value = false
+  emit('delete')
+}
+</script>
+
+<template>
+  <div
+    class="settings"
+    data-testid="dashboard-settings"
+  >
+    <h3 class="s-title">
+      Dashboard settings
+    </h3>
+
+    <label class="f">
+      <span>Name</span>
+      <input
+        v-model="doc.name"
+        type="text"
+        maxlength="80"
+        data-testid="settings-name"
+        @change="emit('change')"
+      >
+    </label>
+
+    <div class="f">
+      <span>Visibility</span>
+      <p class="scope-line">
+        <TorIcon
+          :name="scope === 'project' ? 'users' : 'user'"
+          :size="13"
+        />
+        {{ scope === 'project' ? 'Shared with the project' : 'Only you' }}
+      </p>
+      <p class="hint">
+        {{
+          scope === 'project'
+            ? 'Everyone in the project sees this board. Maintainers curate it.'
+            : 'A personal board. Publish it to the project from the board menu when it is ready.'
+        }}
+      </p>
+    </div>
+
+    <div class="f">
+      <span>Pinned filter (every widget, viewers cannot remove it)</span>
+      <FilterBuilder
+        :filter="pinned"
+        data-testid="settings-pinned"
+        @update:filter="pinned = $event"
+      />
+    </div>
+
+    <div class="f">
+      <span>Quick filters ({{ vars.length }} of {{ MAX_VARS }})</span>
+      <p
+        v-if="!vars.length"
+        class="hint"
+      >
+        No quick filters. Viewers only see the pinned filter.
+      </p>
+      <div
+        v-for="(v, i) in vars"
+        :key="i"
+        class="var-row"
+      >
+        <input
+          v-model="v.key"
+          class="tor-mono"
+          type="text"
+          maxlength="128"
+          placeholder="key, e.g. label.platform"
+          :aria-label="`Quick filter ${i + 1} key`"
+          :data-testid="`settings-var-key-${i}`"
+          @change="varChanged"
+        >
+        <input
+          v-model="v.label"
+          type="text"
+          maxlength="80"
+          placeholder="Label"
+          :aria-label="`Quick filter ${i + 1} label`"
+          :data-testid="`settings-var-label-${i}`"
+          @change="varChanged"
+        >
+        <input
+          v-model="v.default"
+          type="text"
+          maxlength="256"
+          placeholder="Default value"
+          :aria-label="`Quick filter ${i + 1} default`"
+          :data-testid="`settings-var-default-${i}`"
+          @change="varChanged"
+        >
+        <label class="multi">
+          <input
+            v-model="v.multi"
+            type="checkbox"
+            :data-testid="`settings-var-multi-${i}`"
+            @change="varChanged"
+          >
+          multi
+        </label>
+        <button
+          class="rm"
+          type="button"
+          :aria-label="`Remove quick filter ${i + 1}`"
+          :data-testid="`settings-var-rm-${i}`"
+          @click="removeVar(i)"
+        >
+          <TorIcon
+            name="x"
+            :size="12"
+          />
+        </button>
+      </div>
+      <button
+        v-if="vars.length < MAX_VARS"
+        class="add-var"
+        type="button"
+        data-testid="settings-var-add"
+        @click="addVar"
+      >
+        <TorIcon
+          name="plus"
+          :size="13"
+        />
+        Add quick filter
+      </button>
+    </div>
+
+    <label class="f">
+      <span>Default time range</span>
+      <NSelect
+        :value="timePreset"
+        :options="TIME_PRESETS"
+        size="small"
+        data-testid="settings-time"
+        @update:value="(v: string) => timePreset = v"
+      />
+    </label>
+
+    <label class="f">
+      <span>Auto-refresh</span>
+      <NSelect
+        :value="refresh"
+        :options="REFRESH_OPTIONS"
+        size="small"
+        data-testid="settings-refresh"
+        @update:value="(v: number) => refresh = v"
+      />
+    </label>
+
+    <div class="f">
+      <span>Project default</span>
+      <button
+        class="ghost"
+        type="button"
+        :disabled="!canMaintain || isProjectDefault"
+        :title="canMaintain ? undefined : 'Maintainers set the project default'"
+        data-testid="settings-set-default"
+        @click="emit('set-default')"
+      >
+        {{ isProjectDefault ? 'This is the project default' : 'Set as project default' }}
+      </button>
+    </div>
+
+    <div class="f danger-zone">
+      <span>Delete this dashboard</span>
+      <!-- the INLINE confirm row (never a modal) -->
+      <div
+        v-if="!confirmDelete"
+        class="row"
+      >
+        <button
+          class="ghost danger"
+          type="button"
+          data-testid="settings-delete"
+          @click="requestDelete"
+        >
+          <TorIcon
+            name="trash"
+            :size="13"
+          />
+          Delete
+        </button>
+      </div>
+      <div
+        v-else
+        class="row confirm"
+        data-testid="settings-delete-confirm"
+      >
+        <span>Delete "{{ doc.name }}" for good?</span>
+        <button
+          class="ghost"
+          type="button"
+          data-testid="settings-delete-cancel"
+          @click="confirmDelete = false"
+        >
+          Keep
+        </button>
+        <button
+          class="primary danger"
+          type="button"
+          data-testid="settings-delete-go"
+          @click="doDelete"
+        >
+          Delete for good
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+}
+.s-title {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+}
+.f {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.f > span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.f input {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+}
+.f input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.scope-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+.hint {
+  margin: 0;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.var-row {
+  display: grid;
+  grid-template-columns: 1fr 80px 90px auto auto;
+  gap: 4px;
+  align-items: center;
+}
+.multi {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.rm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.rm:hover,
+.rm:focus-visible {
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+.rm:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.add-var {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.add-var:hover,
+.add-var:focus-visible {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+}
+.add-var:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.ghost,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.ghost {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+}
+.ghost:hover:not(:disabled),
+.ghost:focus-visible:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.ghost:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.ghost:focus-visible,
+.primary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.danger-zone {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--tor-space-3);
+}
+.ghost.danger {
+  color: var(--color-status-failed-text);
+  border-color: var(--color-border-default);
+}
+.ghost.danger:hover,
+.ghost.danger:focus-visible {
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+.row.confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-status-failed-border, var(--color-border-default));
+  border-radius: var(--tor-radius-control);
+  background: var(--color-status-failed-bg-subtle);
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-primary);
+}
+.primary.danger {
+  border-color: var(--color-status-failed-border, var(--color-border-default));
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+</style>

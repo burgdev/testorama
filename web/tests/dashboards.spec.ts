@@ -152,9 +152,15 @@ describe('DashboardRuntime — the batched load', () => {
 })
 
 describe('DashboardBuilder — the grid builder', () => {
-  it('the palette adds a widget with the type defaults; save emits the normalized doc', async () => {
+  it('the palette adds a widget with the type defaults; save emits the normalized v2 doc', async () => {
     const w = mount(DashboardBuilder, { props: { project: 'demo', doc: { version: 1, name: 'New', widgets: [] } }, attachTo: document.body })
-    await w.find('[data-testid="palette-kpi"]').trigger('click')
+    await flushPromises()
+    // the palette is a popover list (§3.4): open it, pick a type
+    await w.find('[data-testid="add-widget"]').trigger('click')
+    await flushPromises()
+    const kpiBtn = document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement
+    expect(kpiBtn).toBeTruthy()
+    kpiBtn.click()
     await flushPromises()
     expect(w.findAll('.vgl-item:not(.vgl-item--placeholder)')).toHaveLength(1)
     const save = w.find('[data-testid="builder-save"]')
@@ -162,8 +168,10 @@ describe('DashboardBuilder — the grid builder', () => {
     const emitted = w.emitted('save')
     expect(emitted).toBeTruthy()
     const doc = emitted![0][0] as DashboardDoc
+    expect(doc.version).toBe(2) // edit mode saves v2 (§3.1)
     expect(doc.widgets[0].type).toBe('kpi')
     expect(doc.widgets[0].query.metric).toBe('pass_rate') // the type default
+    expect(doc.widgets[0].gridPos).toEqual({ x: 0, y: 0, w: 4, h: 2 }) // first-fit + the kpi default size
     expect(doc.widgets[0].query.filters).toBeUndefined() // trimmed empties drop
     w.unmount()
   })
@@ -171,7 +179,7 @@ describe('DashboardBuilder — the grid builder', () => {
   it('the config panel edits the selected widget (title + kpi metric)', async () => {
     const w = mount(DashboardBuilder, { props: { project: 'demo', doc: DOC }, attachTo: document.body })
     await flushPromises()
-    // select the kpi widget (click its grid cell)
+    // §3.3: the body is click-to-select, which OPENS the config panel
     await w.find('.vgl-item').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="config-title"]').exists()).toBe(true)

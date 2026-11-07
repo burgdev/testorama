@@ -25,7 +25,7 @@ import {
 import type { Widget, WidgetDataResult } from '@/api/types'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 
-const props = defineProps<{ widget: Widget; result?: WidgetDataResult }>()
+const props = defineProps<{ widget: Widget; result?: WidgetDataResult; mark?: string }>()
 
 const { resolved } = useTheme()
 const { chartTheme } = useChartTheme()
@@ -63,8 +63,11 @@ const option = computed<Record<string, unknown> | null>(() => {
   if (!r || r.error) return null
   const d = r.data
   // the scheme rides the context so status colors + rich label styles
-  // recolor on a theme flip (reactive: resolved changes → new option)
-  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value }
+  // recolor on a theme flip (reactive: resolved changes → new option);
+  // the DISPLAY preferences (doc v2 §3.4) ride it too — xLabels /
+  // runLabel / legend overrides reach the builders through ctx.display
+  // (U1: the pipe is complete, no display mode is silently dropped)
+  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, display: props.widget.display }
   switch (props.widget.type) {
     case 'verdict-trend':
       return verdictTrendOption((d ?? []) as never, ctx)
@@ -75,7 +78,7 @@ const option = computed<Record<string, unknown> | null>(() => {
     case 'counts-bar':
       return countsBarOption((d ?? { buckets: [] }) as never, ctx)
     case 'metric-line':
-      return metricLineOption((d ?? {}) as never)
+      return metricLineOption((d ?? {}) as never, ctx)
     default:
       return null
   }
@@ -120,10 +123,21 @@ const finalOption = computed(() => {
     :data-testid="`widget-${widget.id}`"
   >
     <header
-      v-if="widget.title"
+      v-if="widget.title || mark"
       class="wtitle"
     >
-      {{ widget.title }}
+      <span
+        v-if="widget.title"
+        class="wtitle-text"
+      >{{ widget.title }}</span>
+      <!-- the opt-out mark (§4.2): "ignores time range" — muted, never a
+           status hue; visible so the opt-out is not silent -->
+      <span
+        v-if="mark"
+        class="wmark"
+        :title="mark"
+        data-testid="widget-filter-mark"
+      >{{ mark }}</span>
     </header>
     <div
       ref="bodyEl"
@@ -175,13 +189,29 @@ const finalOption = computed(() => {
 }
 .wtitle {
   flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   padding: 8px 12px 0;
+  min-width: 0;
+}
+.wtitle-text {
   font-size: var(--tor-text-sm);
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.wmark {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 .wbody {
   flex: 1;

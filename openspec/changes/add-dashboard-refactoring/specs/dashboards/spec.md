@@ -1,9 +1,11 @@
 # add-dashboard-refactoring: slice A (quick wins) — spec deltas
 
-Status: implementing (slice B). Sources: proposal.md (user, verbatim),
+Status: implementing (slice C). Sources: proposal.md (user, verbatim),
 design.md (claude-opus-5-5). Slice A shipped the theme/type/nav/scope/
-edit-visibility deltas below; slice B extends with the IA requirements
-(store resolution, shell + nested routes, tabs, preferences).
+edit-visibility deltas below; slice B added the IA requirements (store
+resolution, shell + nested routes, tabs, preferences); slice C adds the
+flexibility requirements (doc v2 grid, the filter layers, keyboard +
+undo, first-fit placement, the builder split).
 
 ## ADDED Requirements
 
@@ -89,6 +91,14 @@ Discard / Save.
   route; a project with no visible boards renders the template-picker
   empty state instead of redirecting
 
+#### Scenario: The landing remembers the last-viewed board (owner UX
+law, batch 5): the sessionStorage session restore stays FIRST; after
+it, the CROSS-SESSION `localStorage testorama.lastDashboard.<project>`
+mirror (written by the shell whenever a board route is active — view or
+edit) wins over defaultId when the id is still visible; a stale or
+invisible id falls through to defaultId. Reopening the app lands on
+the board the caller was last viewing, not always the default.
+
 #### Scenario: The session restores the last-viewed board
 - **WHEN** the caller returns to the dashboards section from another
   section within the same tab session
@@ -163,6 +173,128 @@ is a NOTED follow-up (orgs-slice-2 owns internal/*).
 - **THEN** the preference plane moves local: reads consult the
   per-project mirror and writes persist there, with the session state
   standing in the UI
+
+### Requirement: The dashboard document is v2 (24×40 grid)
+
+The dashboard document SHALL carry `version: 2` with a 24-column,
+40-pixel-row, 12-pixel-gap grid (`x ∈ [0,24)`, `w ∈ [1,24]`, `x+w ≤ 24`);
+newly MINTED dashboard ids carry the `dsh_` prefix (the URL grammar —
+`/projects/p/dashboards/dsh_…`; legacy unprefixed ids stay valid
+forever, both forms opaque to every reader). v1 (12×72) documents SHALL remain valid forever: saves accept v1 (after
+v1-bounds checks) and stores them migrated to v2, reads normalize v1
+  rows to v2 at scan time, and the client migrates at load. The v1→v2
+  mapping SHALL be x×2, w×2, and y/h scaled PIXEL-TRUE
+  ((72+12)/(40+12) = 84/52) with h ≥ 2 and collision compaction in
+  reading order — the rendered geometry of every widget SHALL stay
+  within ±1 v2 row (52px) of the v1 rendering, at ANY depth (the naive
+  n×72/40 drifts with depth and breaks the bound by y=7; the pixel
+  scale is the contract, golden-tested client and server side).
+  Templates SHALL ship as v2. Minimum sizes per type SHALL be enforced
+  by the editor's resize clamps: kpi 4×2, verdict-pie 6×6, every chart
+  8×5.
+
+#### Scenario: A v1 dashboard opens after the upgrade
+- **WHEN** a v1 row is read (list, get, or template copy)
+- **THEN** the served doc is v2 with geometry within the ±1-row golden
+  bound, no overlaps, and everything inside the 24-column bounds; a
+  second migration of the same doc changes nothing (idempotent)
+
+#### Scenario: The v1 error surface stays
+- **WHEN** a caller saves a v1 doc that violates the v1 bounds (w=13)
+- **THEN** the save is refused with the v1 grid error, not silently
+  clamped into v2
+
+### Requirement: Filter layers compose client-side and cannot widen
+
+A dashboard MAY declare filter layers: `filters.pinned` (RSQL over the
+  testRun grammar, parsed at save), `filters.vars` (≤ 6 quick-filter
+  menus: key, label, default, multi), and `filters.time` (a preset
+  24h/7d/30d/90d/all or a custom epoch-ms range). Viewers add an ad-hoc
+  filter and a time range through the filter bar, with every selection
+  in the URL (`?v.<key>=`, `?filter=`, `?from`/`?to`) so a filtered
+  board is shareable. Each widget request composes client-side as the
+  RSQL AND of: pinned + selected quick values + ad-hoc + the widget's
+  own filter, with the time range INTERSECTED onto the widget window
+  (narrow-only: from = max of the froms, to = min of the tos — a
+  dashboard range can never widen a widget's own tighter window; this
+  NARROWS design 4's "overrides the widget window start" wording per
+  the narrow-only law); layers are parenthesized unconditionally so the
+  composition stays a pure AND. The server's standing-filter boundary
+  ANDs on top: a composed filter can NEVER widen the boundary or drop
+  the widget's own filter (exhaustively tested over the selection
+  space). Per-widget opt-outs (`ignoreDashboardFilters`: vars, adhoc,
+  time — never pinned) skip exactly the opted layers and mark the
+  widget header so nothing is silent. On any filter change widgets KEEP
+  their last data, dim to 0.6, and show a 2px progress hairline in the
+  intent color instead of a loading replace; stale responses are
+  dropped by the request sequence id. In edit mode the ad-hoc popover
+  offers Pin to dashboard, promoting the RSQL into filters.pinned.
+
+#### Scenario: A filter can never widen the boundary
+- **WHEN** any combination of quick values, ad-hoc filters, and time
+  range is composed into a widget request for a bounded caller
+- **THEN** the effective population is a subset of the boundary's (the
+  pinned layer and the widget's own filter survive every opt-out; OR
+  groups stay parenthesized so the AND never flips), and the time
+  range only ever narrows a widget's own window
+
+#### Scenario: A filtered board is shareable
+- **WHEN** a viewer picks quick values, builds an ad-hoc filter, or
+  sets a time range
+- **THEN** the selections live in the URL, Reset appears only once the
+  viewer deviated from the board's defaults, and opening the link
+  elsewhere restores the same view
+
+#### Scenario: Widgets keep their data while refetching
+- **WHEN** any filter layer changes
+- **THEN** widgets dim to 0.6 with the progress hairline over their
+  LAST data (no layout jump), and a response from a superseded request
+  is dropped by the sequence id
+
+### Requirement: Keyboard, undo, and first-fit placement in the builder
+
+The grid editor SHALL be keyboard-operable per the a11y law: Tab
+  reaches widgets (tabindex on grid items, aria geometry in the label),
+  arrows move one cell, Shift+arrows resize one cell (minimum sizes per
+  type, collisions denied with an announcement), Delete removes (with
+  an undo toast), Enter opens the config panel, Esc deselects and never
+  discards. Every move/resize/add/remove SHALL announce through a
+  polite live region ("Nightly trend moved to column 9, row 4").
+  Ctrl/Cmd+Z and Shift+Z drive a 50-op snapshot history over the draft
+  (undo/redo work from anywhere in edit mode); Ctrl/Cmd+S saves. + Add
+  widget SHALL place the new widget at the FIRST free slot large enough
+  for the type's default size (not always the bottom), select it, open
+  its config, scroll it into view, and play a one-shot 320ms accent
+  outline pulse (skipped under reduced motion). The builder SHALL be
+  split: DashboardGridEditor (grid + gestures), WidgetConfigPanel (the
+  shared FilterBuilder with raw-RSQL text mode, the pinned-filters
+  read-only line, a group-by select fed by registry keys + label kinds,
+  and a Display section: x-axis labels / run label / legend, stored as
+  widget.display), DashboardSettingsPanel (name, visibility, pinned +
+  quick filters, auto-refresh default, set-as-project-default, delete
+  with an inline confirm), WidgetPalette (a LIST of types, never a card
+  grid), and a useDashboardDraft composable owning the draft + history.
+  Config changes preview debounced at 400ms in place on the grid; a
+  save 400 highlights the NAMED widget's panel inline (no hint copy).
+
+#### Scenario: The keyboard contract
+- **WHEN** a focused widget receives ArrowDown, Shift+ArrowRight,
+  Delete, Enter, or Esc
+- **THEN** it moves one cell, grows one column, is removed with an undo
+  toast + announcement, opens its config, or deselects (respectively);
+  a blocked move announces the block and mutates nothing
+
+#### Scenario: Undo over the draft history
+- **WHEN** the caller presses Ctrl/Cmd+Z (or Shift+Z) anywhere in edit
+  mode after layout or config edits
+- **THEN** the last semantic operation is undone (redone), up to 50
+  operations; Esc never discards the draft
+
+#### Scenario: First-fit placement
+- **WHEN** a widget type is picked from the palette
+- **THEN** it lands at the first free slot fitting its default size,
+  is selected with its config open, scrolls into view, and pulses once
+  in the accent color
 
 ## MODIFIED Requirements
 

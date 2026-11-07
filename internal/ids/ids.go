@@ -22,6 +22,23 @@ func New() string {
 	return hex.EncodeToString(b[:])
 }
 
+// Entity id prefixes (the URL grammar): a prefixed id names its entity
+// kind at a glance in URLs, logs, and audit rows. Legacy unprefixed ids
+// from before a kind adopted its prefix stay valid forever (both forms
+// are opaque strings to every reader; nothing parses the prefix).
+const (
+	// PrefixDashboard prefixes dashboard ids (dsh_<32 hex>) — the
+	// dashboards section's URLs read /dashboards/dsh_… instead of a raw
+	// hex blob.
+	PrefixDashboard = "dsh_"
+)
+
+// NewWithPrefix returns a new random entity id carrying the entity-kind
+// prefix (prefix + 32 hex chars). See the Prefix* constants.
+func NewWithPrefix(prefix string) string {
+	return prefix + New()
+}
+
 // NewEvent returns a time-ordered id: 48-bit unix-millisecond prefix plus
 // 80 random bits (32 hex chars). Lexical order approximates event order —
 // but two events minted in the same millisecond order randomly (the 80

@@ -1,0 +1,611 @@
+<script setup lang="ts">
+/**
+ * DashboardFilterBar (add-dashboard-refactoring §4, slice C): one 40px
+ * row directly under the tab strip — the pinned chips (lock glyph,
+ * author-fixed), the quick-filter dropdown chips (≤ 6 author-declared
+ * menus whose values come from the facets query, scoped by the pinned
+ * filter), the + Filter ad-hoc popover (the SHARED FilterBuilder), the
+ * time-range picker, and Reset when the viewer deviated from defaults.
+ *
+ * Selections live in the URL (?v.<key>=, ?filter=, ?from/&to=) so a
+ * filtered board is shareable; composition into widget queries happens
+ * client-side in lib/dashboardFilters.ts (the server boundary still
+ * ANDs on top — a filter can never widen it).
+ *
+ * The bar collapses to a single + Filter control when the board
+ * declares nothing and nothing ad-hoc is applied (§4.1). In edit mode
+ * (editable) the ad-hoc popover offers Pin to dashboard.
+ */
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { NPopover } from 'naive-ui'
+import { api } from '@/api/client'
+import {
+  deviatesFromDefault,
+  selectionFromQuery,
+  type FilterSelection,
+} from '@/lib/dashboardFilters'
+import { fromRsqlChains, isChip } from '@/lib/rsql'
+import type { DashboardDoc, FacetValue } from '@/api/types'
+import TorIcon from '@/components/TorIcon.vue'
+import FilterBuilder from '@/components/FilterBuilder.vue'
+
+const props = defineProps<{
+  project: string
+  doc: DashboardDoc
+  /** edit mode: the ad-hoc popover offers "Pin to dashboard" (§4.1) */
+  editable?: boolean
+}>()
+const emit = defineEmits<{
+  changed: [selection: FilterSelection]
+  pin: [rsql: string]
+}>()
+
+const route = useRoute()
+const router = useRouter()
+
+const filters = computed(() => props.doc.filters ?? {})
+const vars = computed(() => filters.value.vars ?? [])
+const pinned = computed(() => (filters.value.pinned ?? '').trim())
+
+/** the selection from the URL (with var defaults applied) */
+const selection = computed<FilterSelection>(() => selectionFromQuery(route.query as Record<string, unknown>, props.doc))
+const deviated = computed(() => deviatesFromDefault(selection.value, props.doc))
+
+/** does the bar carry ANY content? (collapsed = only + Filter, §4.1) */
+const hasContent = computed(
+  () => Boolean(pinned.value || vars.value.length || filters.value.time || selection.value.adhoc || deviated.value),
+)
+
+watch(selection, (s) => emit('changed', s), { immediate: true, deep: true })
+
+/** one URL write per change (router.replace keeps history clean) */
+function setQuery(mutate: (q: Record<string, unknown>) => void) {
+  const q: Record<string, unknown> = { ...route.query }
+  mutate(q)
+  // SAFETY: only strings/numbers/undefined are ever written into q
+  void router.replace({ query: q as Record<string, string | number | undefined> })
+}
+
+function reset() {
+  setQuery((q) => {
+    for (const v of vars.value) delete q[`v.${v.key}`]
+    delete q.filter
+    delete q.from
+    delete q.to
+  })
+}
+
+// ── pinned chips (§4.1): lock glyph, muted, never removable ────────────
+
+interface PinnedChip { key: string; op: string; values: string; raw?: string }
+const pinnedChips = computed<PinnedChip[]>(() => {
+  if (!pinned.value) return []
+  const chains = fromRsqlChains(pinned.value)
+  const chips: PinnedChip[] = []
+  for (const chain of chains) {
+    for (const t of chain) {
+      if (isChip(t)) chips.push({ key: t.key, op: t.op, values: t.value })
+      else chips.push({ key: t.raw, op: '', values: '', raw: t.raw })
+    }
+  }
+  return chips
+})
+
+// ── quick filters (§4.1): dropdown chips fed by the facets query ───────
+
+const openVar = ref<string | null>(null)
+const varValues = ref<Record<string, FacetValue[]>>({})
+const varLoading = ref<Record<string, boolean>>({})
+const varError = ref<Record<string, string>>({})
+
+async function loadVarValues(key: string) {
+  if (varValues.value[key] || varLoading.value[key]) return
+  varLoading.value = { ...varLoading.value, [key]: true }
+  try {
+    const params = new URLSearchParams({ facet: key })
+    if (pinned.value) params.set('filter', pinned.value)
+    const res = await api<{ data?: { values?: FacetValue[] } }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/facets?${params.toString()}`,
+    )
+    varValues.value = { ...varValues.value, [key]: res.data?.values ?? [] }
+  } catch (err) {
+    varError.value = { ...varError.value, [key]: (err as Error).message }
+  } finally {
+    varLoading.value = { ...varLoading.value, [key]: false }
+  }
+}
+
+function toggleVarValue(key: string, value: string, multi: boolean) {
+  const cur = selection.value.vars[key] ?? []
+  let next: string[]
+  if (multi) next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value]
+  else next = cur.includes(value) ? [] : [value]
+  setQuery((q) => {
+    q[`v.${key}`] = next.join(',')
+  })
+}
+
+function varLabel(v: { key: string; label?: string }): string {
+  return v.label || v.key
+}
+
+// ── + Filter: the ad-hoc popover (shared FilterBuilder) ────────────────
+
+const adhocOpen = ref(false)
+const adhocDraft = ref('')
+watch(adhocOpen, (open) => {
+  if (open) adhocDraft.value = selection.value.adhoc
+})
+function applyAdhoc(rsql: string) {
+  adhocDraft.value = rsql
+}
+function commitAdhoc() {
+  adhocOpen.value = false
+  setQuery((q) => {
+    if (adhocDraft.value.trim()) q.filter = adhocDraft.value.trim()
+    else delete q.filter
+  })
+}
+function pinAdhoc() {
+  if (adhocDraft.value.trim()) emit('pin', adhocDraft.value.trim())
+  adhocOpen.value = false
+}
+
+// ── the time-range picker (§4.1) ───────────────────────────────────────
+
+const timeOpen = ref(false)
+const MS = { h24: 24 * 3600_000, d7: 7 * 24 * 3600_000, d30: 30 * 24 * 3600_000, d90: 90 * 24 * 3600_000 }
+function setTimeRange(range: '24h' | '7d' | '30d' | '90d' | 'all') {
+  timeOpen.value = false
+  const now = Date.now()
+  setQuery((q) => {
+    if (range === 'all') {
+      q.from = 0
+      q.to = now
+    } else {
+      q.from = now - MS[range === '24h' ? 'h24' : range === '7d' ? 'd7' : range === '30d' ? 'd30' : 'd90']
+      q.to = now
+    }
+  })
+}
+function setCustom(from?: string, to?: string) {
+  const f = from ? new Date(from).getTime() : undefined
+  const t = to ? new Date(to).getTime() : undefined
+  setQuery((q) => {
+    if (f) q.from = f
+    else delete q.from
+    if (t) q.to = t
+    else delete q.to
+  })
+}
+
+const timeSummary = computed(() => {
+  const from = selection.value.from
+  const to = selection.value.to
+  if (!from && !to) return ''
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (from && to) return `${fmt(from)} to ${fmt(to)}`
+  if (from) return `since ${fmt(from)}`
+  return `until ${fmt(to ?? Date.now())}`
+})
+</script>
+
+<template>
+  <div
+    class="fbar"
+    :class="{ collapsed: !hasContent }"
+    data-testid="dashboard-filter-bar"
+  >
+    <!-- pinned chips: lock glyph, muted, fixed by the author -->
+    <span
+      v-for="(c, i) in pinnedChips"
+      :key="`p${i}`"
+      class="chip pinned"
+      title="Fixed by the dashboard author"
+      data-testid="filter-pinned-chip"
+    >
+      <TorIcon
+        name="lock"
+        :size="11"
+      />
+      <span class="tor-mono">{{ c.raw || `${c.key} ${c.values}` }}</span>
+    </span>
+
+    <!-- quick-filter dropdown chips (≤ 6, values from the facets query) -->
+    <NPopover
+      v-for="v in vars"
+      :key="v.key"
+      trigger="click"
+      placement="bottom-start"
+      :show-arrow="false"
+      @update:show="(open: boolean) => { if (open) { openVar = v.key; loadVarValues(v.key) } }"
+    >
+      <template #trigger>
+        <button
+          class="chip qvar"
+          :class="{ active: (selection.vars[v.key] ?? []).length > 0 }"
+          type="button"
+          :data-testid="`filter-var-${v.key}`"
+        >
+          {{ varLabel(v) }}:
+          <span class="qval">{{ (selection.vars[v.key] ?? []).join(', ') || 'All' }}</span>
+          <TorIcon
+            name="chevron-down"
+            :size="11"
+          />
+        </button>
+      </template>
+      <div class="var-pop">
+        <p class="var-title">
+          {{ varLabel(v) }}
+        </p>
+        <p
+          v-if="varLoading[v.key]"
+          class="var-state"
+        >
+          Loading values…
+        </p>
+        <p
+          v-else-if="varError[v.key]"
+          class="var-state bad"
+        >
+          {{ varError[v.key] }}
+        </p>
+        <ul
+          v-else
+          class="var-list"
+        >
+          <li v-if="!(varValues[v.key] ?? []).length">
+            <span class="var-state">No values yet</span>
+          </li>
+          <li
+            v-for="val in varValues[v.key] ?? []"
+            :key="val.value"
+          >
+            <label class="var-opt">
+              <input
+                type="checkbox"
+                :checked="(selection.vars[v.key] ?? []).includes(val.value)"
+                @change="toggleVarValue(v.key, val.value, !!v.multi)"
+              >
+              <span class="var-name">{{ val.value }}</span>
+              <span class="var-count tor-nums">{{ val.count }}</span>
+            </label>
+          </li>
+        </ul>
+      </div>
+    </NPopover>
+
+    <!-- + Filter: the shared FilterBuilder popover (ad-hoc, ?filter=) -->
+    <NPopover
+      v-model:show="adhocOpen"
+      trigger="click"
+      placement="bottom-start"
+      :show-arrow="false"
+    >
+      <template #trigger>
+        <button
+          class="chip add"
+          type="button"
+          :class="{ active: !!selection.adhoc }"
+          data-testid="filter-adhoc-trigger"
+        >
+          <TorIcon
+            name="filter"
+            :size="11"
+          />
+          Filter
+        </button>
+      </template>
+      <div class="adhoc-pop">
+        <FilterBuilder
+          :filter="adhocDraft"
+          data-testid="filter-adhoc-builder"
+          @update:filter="applyAdhoc"
+        />
+        <div class="adhoc-actions">
+          <button
+            v-if="editable && adhocDraft.trim()"
+            class="pin-btn"
+            type="button"
+            data-testid="filter-pin"
+            @click="pinAdhoc"
+          >
+            <TorIcon
+              name="lock"
+              :size="12"
+            />
+            Pin to dashboard
+          </button>
+          <span class="spacer" />
+          <button
+            class="apply"
+            type="button"
+            data-testid="filter-apply"
+            @click="commitAdhoc"
+          >
+            Apply
+          </button>
+        </div>
+      </div>
+    </NPopover>
+
+    <span class="spacer" />
+
+    <!-- the time-range picker (dashboard-wide, ?from/&to) — hidden in
+         the collapsed state (§4.1: nothing declared = only + Filter) -->
+    <NPopover
+      v-if="hasContent"
+      v-model:show="timeOpen"
+      trigger="click"
+      placement="bottom-end"
+      :show-arrow="false"
+    >
+      <template #trigger>
+        <button
+          class="chip time"
+          :class="{ active: !!timeSummary }"
+          type="button"
+          data-testid="filter-time-trigger"
+        >
+          <TorIcon
+            name="clock"
+            :size="12"
+          />
+          {{ timeSummary || 'Time range' }}
+        </button>
+      </template>
+      <div class="time-pop">
+        <button
+          v-for="r in (['24h', '7d', '30d', '90d', 'all'] as const)"
+          :key="r"
+          class="time-opt"
+          type="button"
+          :data-testid="`filter-time-${r}`"
+          @click="setTimeRange(r)"
+        >
+          {{ r === '24h' ? 'Last 24 hours' : r === '7d' ? 'Last 7 days' : r === '30d' ? 'Last 30 days' : r === '90d' ? 'Last 90 days' : 'All time' }}
+        </button>
+        <div class="time-custom">
+          <span>Custom</span>
+          <input
+            type="date"
+            aria-label="From date"
+            @change="setCustom(($event.target as HTMLInputElement).value, undefined)"
+          >
+          <input
+            type="date"
+            aria-label="To date"
+            @change="setCustom(undefined, ($event.target as HTMLInputElement).value)"
+          >
+        </div>
+      </div>
+    </NPopover>
+
+    <!-- Reset: only when the viewer deviated from the board's defaults -->
+    <button
+      v-if="deviated"
+      class="chip reset"
+      type="button"
+      data-testid="filter-reset"
+      @click="reset"
+    >
+      Reset
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.fbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  white-space: nowrap;
+  cursor: default;
+}
+button.chip {
+  cursor: pointer;
+}
+button.chip:hover,
+button.chip:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+button.chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+button.chip.active {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+.chip.pinned {
+  color: var(--color-text-muted);
+  border-style: dashed;
+}
+.chip.pinned .tor-mono {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qval {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip.add {
+  border-style: dashed;
+}
+
+/* the var popover */
+.var-pop {
+  min-width: 240px;
+  max-height: 320px;
+  overflow: auto;
+}
+.var-title {
+  margin: 0 0 6px;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.var-state {
+  margin: 0;
+  padding: 6px 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.var-state.bad {
+  color: var(--color-status-failed-text);
+}
+.var-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.var-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--tor-radius-control);
+  cursor: pointer;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+}
+.var-opt:hover {
+  background: var(--color-control-bg-hover);
+}
+.var-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.var-count {
+  color: var(--color-text-muted);
+}
+
+/* the ad-hoc popover */
+.adhoc-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 440px;
+  max-width: 70vw;
+}
+.adhoc-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pin-btn,
+.apply {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.pin-btn {
+  border: 1px dashed var(--color-border-default);
+  background: none;
+  color: var(--color-text-secondary);
+}
+.pin-btn:hover,
+.pin-btn:focus-visible {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  border-style: solid;
+}
+.apply {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.apply:hover {
+  background: var(--color-intent-primary-bg-hover);
+}
+.pin-btn:focus-visible,
+.apply:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* the time popover */
+.time-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+}
+.time-opt {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.time-opt:hover,
+.time-opt:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.time-opt:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.time-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.time-custom input {
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+}
+</style>

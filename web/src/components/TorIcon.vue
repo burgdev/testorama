@@ -66,6 +66,13 @@ import {
   House,
   Pin,
   PinOff,
+  Lock,
+  Clock3,
+  Funnel,
+  ChartPie,
+  Activity,
+  ChevronsLeft,
+  ChevronsRight,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -126,6 +133,13 @@ const REGISTRY: Record<string, Component> = {
   home: House,
   pin: Pin,
   'pin-off': PinOff,
+  lock: Lock,
+  clock: Clock3,
+  filter: Funnel,
+  pie: ChartPie,
+  activity: Activity,
+  'chevrons-left': ChevronsLeft,
+  'chevrons-right': ChevronsRight,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

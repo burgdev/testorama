@@ -21,6 +21,7 @@ import type {
   TrendPoint,
   Widget,
   WidgetDataResult,
+  WidgetDisplay,
   WidgetQuery,
 } from '@/api/types'
 
@@ -51,11 +52,14 @@ const theme = (): 'light' | 'dark' =>
   document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 
 /** the context every builder accepts: the resolved scheme (reactive
- *  recolor on theme flips — §6.2) and the measured body width (rotation
- *  escalation — §6.4). Both optional so bare calls keep working. */
+ *  recolor on theme flips — §6.2), the measured body width (rotation
+ *  escalation — §6.4), and the widget's DISPLAY preferences (doc v2,
+ *  §3.4: xLabels/runLabel/legend overrides — the renderer passes
+ *  widget.display through; absent = Auto everywhere). */
 export interface ChartContext {
   scheme?: 'light' | 'dark'
   widthPx?: number
+  display?: WidgetDisplay
 }
 
 // STATUS_PALETTE is the two-scheme status hex map keyed [scheme][status]
@@ -91,14 +95,26 @@ export function axisLabelRotation(labels: string[], widthPx: number | undefined)
   return 90
 }
 
+/** the x-label display mode → the forced rotation (auto = escalate) */
+function forcedRotation(mode: WidgetDisplay['xLabels']): AxisLabelRotation | undefined {
+  switch (mode) {
+    case 'horizontal': return 0
+    case 'angled': return 45
+    case 'vertical': return 90
+    default: return undefined // auto (and unset)
+  }
+}
+
 /** the category axisLabel block: truncated to 120px, overlap-hiding,
  *  never silently dropped in favor of rotation (the full label rides
- *  the axis tooltip). */
+ *  the axis tooltip). The display mode (§3.4) FORCES the rotation;
+ *  absent/auto escalates 0/45/90 by measured width. */
 export function categoryAxisLabel(
   labels: string[],
   widthPx: number | undefined,
+  mode?: WidgetDisplay['xLabels'],
 ): Record<string, unknown> {
-  const rotate = axisLabelRotation(labels, widthPx)
+  const rotate = forcedRotation(mode) ?? axisLabelRotation(labels, widthPx)
   return {
     rotate,
     width: 120,
@@ -137,9 +153,10 @@ function richSafe(s: string): string {
   return s.replace(/[{}]/g, '')
 }
 
-/** run x-axis labels. auto = title+date when titles exist and the
- *  window spans more than one day; date when titles are missing or all
- *  identical; title otherwise (§6.4). */
+/** the run x-axis labels: the display mode (§3.4) forces title/date/
+ *  title+date; auto = title+date when titles exist and the window spans
+ *  more than one day; date when titles are missing or all identical;
+ *  title otherwise (§6.4). */
 export function runLabels(
   points: { title?: string; createdAt: number }[],
   mode: RunLabelMode = 'auto',
@@ -179,22 +196,33 @@ export function runLabels(
 }
 
 /** the category axis block shared by the run-over-run builders */
-function runAxis(labels: RunLabelRender, widthPx: number | undefined): Record<string, unknown> {
-  const axisLabel: Record<string, unknown> = categoryAxisLabel(labels.data, widthPx)
+function runAxis(labels: RunLabelRender, widthPx: number | undefined, mode?: WidgetDisplay['xLabels']): Record<string, unknown> {
+  const axisLabel: Record<string, unknown> = categoryAxisLabel(labels.data, widthPx, mode)
   if (labels.rich) axisLabel.rich = labels.rich
   if (labels.formatter) axisLabel.formatter = labels.formatter
   return { type: 'category' as const, data: labels.data, axisLabel }
 }
 
+/** the legend block per the display mode (§3.4): hide drops it, show
+ *  forces it, auto keeps the builder's natural choice. */
+function legendBlock(
+  natural: Record<string, unknown> | undefined,
+  mode: WidgetDisplay['legend'],
+): Record<string, unknown> | undefined {
+  if (mode === 'hide') return undefined
+  if (mode === 'show') return natural ?? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }
+  return natural
+}
+
 /** verdict-trend: native stacked bars per status over runs */
 export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
-  const labels = runLabels(points)
+  const labels = runLabels(points, ctx.display?.runLabel ?? 'auto')
   return {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
-    xAxis: runAxis(labels, ctx.widthPx),
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
+    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels),
     yAxis: { type: 'value' as const },
     series: STACK_STATUSES.map((s) => ({
       name: s,
@@ -209,7 +237,7 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
 
 /** quality-stack: known/new/flaky per run */
 export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
-  const labels = runLabels(points)
+  const labels = runLabels(points, ctx.display?.runLabel ?? 'auto')
   const fields = [
     { key: 'knownFails', name: 'known fails', color: statusColor('skipped', ctx.scheme) },
     { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
@@ -219,8 +247,8 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
-    xAxis: runAxis(labels, ctx.widthPx),
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
+    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels),
     yAxis: { type: 'value' as const },
     series: fields.map((f) => ({
       name: f.name,
@@ -271,7 +299,7 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
     xAxis: {
       type: 'category' as const,
       data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx),
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
     },
     yAxis: { type: 'value' as const },
     series: [
@@ -286,13 +314,19 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
 }
 
 /** metric-line: the metric series surface (grouped numeric series) */
-export function metricLineOption(data: { series?: { group?: string; points?: { capturedAt: number; value?: number }[] }[] }) {
+export function metricLineOption(
+  data: { series?: { group?: string; points?: { capturedAt: number; value?: number }[] }[] },
+  ctx: ChartContext = {},
+) {
   const series = data.series ?? []
   return {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const },
-    legend: series.length > 1 ? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 } : undefined,
+    legend: legendBlock(
+      series.length > 1 ? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 } : undefined,
+      ctx.display?.legend,
+    ),
     xAxis: { type: 'time' as const, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value' as const },
     series: series.map((s) => ({

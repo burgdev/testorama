@@ -166,7 +166,29 @@ describe('resolution: tabs / defaultId / landing (design 2.4)', () => {
     sessionStorage.setItem('testorama.dash.demo.last', 'ghost')
     expect(store.landingId('demo')).toBe('p2')
   })
+
+  it('landing (UX batch 5c): the CROSS-SESSION lastDashboard mirror wins over defaultId', async () => {
+    world({ projectDefault: 'p2' })
+    const store = useDashboardsStore()
+    await store.load('demo')
+    // reopening the app (no session mirror) lands on the board the
+    // caller was last VIEWING, not always the default
+    localStorage.setItem('testorama.lastDashboard.demo', 'me1')
+    expect(store.landingId('demo')).toBe('me1')
+    // the SESSION restore still outranks the cross-session mirror
+    sessionStorage.setItem('testorama.dash.demo.last', 'p2')
+    expect(store.landingId('demo')).toBe('p2')
+    // a stale cross-session id (deleted / no longer visible) falls
+    // through to defaultId
+    sessionStorage.removeItem('testorama.dash.demo.last')
+    localStorage.setItem('testorama.lastDashboard.demo', 'ghost')
+    expect(store.landingId('demo')).toBe('p2')
+  })
 })
+
+// the shell's WRITE side (which key lands in localStorage on a board
+// route) is pinned in dashboardShellRoutes.spec — it boots the real
+// shell under a real router there
 
 describe('prefs writes: pin / unpin / reorder / my default', () => {
   it('Set as my default PUTs the dashboards key with the per-project map', async () => {

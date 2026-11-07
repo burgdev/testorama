@@ -1045,7 +1045,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
           "
           :title="flat.gaps[i] === 'and' ? 'AND. Activate to switch to OR' : 'OR. Activate to switch to AND'"
           @click.stop="toggleGap(i)"
-        >{{ flat.gaps[i] }}</button>
+        >
+          {{ flat.gaps[i] }}
+        </button>
       </template>
 
       <!-- after a term, pick the connector, start again: this pill sets
@@ -1063,7 +1065,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         "
         :title="nextConn === 'and' ? 'Next: AND. Activate for OR' : 'Next: OR. Activate for AND'"
         @click.stop="nextConn = nextConn === 'and' ? 'or' : 'and'"
-      >{{ nextConn }}</button>
+      >
+        {{ nextConn }}
+      </button>
 
       <button
         class="add-btn"
@@ -1195,7 +1199,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
           />
         </button>
       </div>
-      <p class="pop-note tor-mono save-preview">{{ filter || '(empty)' }}</p>
+      <p class="pop-note tor-mono save-preview">
+        {{ filter || '(empty)' }}
+      </p>
       <input
         v-model="saveName"
         class="pop-search"
@@ -1334,7 +1340,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
             class="tpl-chip-btn"
             type="button"
             @click="addSessionGroup"
-          >Add</button>
+          >
+            Add
+          </button>
         </div>
         <template v-if="templatesOpen">
           <div
@@ -1358,7 +1366,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
                   class="tpl-chip-btn"
                   type="button"
                   @click="commitRenameGroup"
-                >Rename</button>
+                >
+                  Rename
+                </button>
               </template>
               <template v-else>
                 <span class="tpl-group-name">{{ g.label }}</span>

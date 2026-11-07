@@ -36,7 +36,18 @@ import { defineStore } from 'pinia'
 import { api, ApiError } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { canMaintainProject } from '@/lib/collab'
+import { migrateDoc } from '@/lib/dashboardLayout'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
+
+/**
+ * migrate one dashboard row's doc to v2 at the store boundary (design
+ * 3.1: the client migration runs on load — the server normalizes at
+ * read too, so this is belt-and-suspenders for templates/older rows;
+ * idempotent: a v2 doc passes through unchanged)
+ */
+function v2(d: Dashboard): Dashboard {
+  return d.doc ? { ...d, doc: migrateDoc(d.doc) } : d
+}
 
 /** the user-pref value shape (design 2.3) */
 export interface DashPrefsEntry {
@@ -58,6 +69,10 @@ const MAX_PREF_BYTES = 3800
 
 const localMirrorKey = (project: string) => `testorama.dash.${project}.prefs`
 const lastViewedKey = (project: string) => `testorama.dash.${project}.last`
+/** the CROSS-SESSION last-viewed board (UX batch 5b): written by the
+ *  shell whenever a board route is active, read by the landing AFTER
+ *  the session restore and BEFORE defaultId */
+const lastDashboardKey = (project: string) => `testorama.lastDashboard.${project}`
 /** localStorage keys that are dashboards prefs mirrors (capture the project id) */
 const mirrorKeyRe = /^testorama\.dash\.(.+)\.prefs$/
 
@@ -222,12 +237,17 @@ export const useDashboardsStore = defineStore('dashboards', {
     },
 
     /** the '' shell child target: the session's last-viewed board when
-     *  still visible (same-session return), else defaultId (fresh land) */
+     *  still visible (same-session return), else the CROSS-SESSION
+     *  lastDashboard mirror (UX batch 5c — reopening the app lands on
+     *  the board the caller was last viewing, not always the default;
+     *  stale/invisible ids fall through), else defaultId (fresh land) */
     landingId(): (project: string) => string | null {
       return (project: string) => {
         try {
           const last = sessionStorage.getItem(lastViewedKey(project))
           if (last && this.visible(project, last)) return last
+          const cross = localStorage.getItem(lastDashboardKey(project))
+          if (cross && this.visible(project, cross)) return cross
         } catch {
           /* storage blocked: a fresh landing it is */
         }
@@ -273,8 +293,8 @@ export const useDashboardsStore = defineStore('dashboards', {
         // Array.isArray guard: a malformed envelope (or a future shape
         // change) must never wedge the whole slice into the error state
         // via .slice() on a non-array
-        st.list = (Array.isArray(list.data) ? list.data : []).slice().sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
-        st.templates = Array.isArray(tpl.data) ? tpl.data : []
+        st.list = (Array.isArray(list.data) ? [...list.data] : []).map(v2).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+        st.templates = Array.isArray(tpl.data) ? tpl.data.map((t) => ({ ...t, doc: migrateDoc(t.doc) })) : []
         const def = (settings.data ?? []).find((e) => e.key === PROJECT_DEFAULT_KEY)
         st.projectDefault = typeof def?.value === 'string' ? def.value : ''
         const tabsRow = (settings.data ?? []).find((e) => e.key === PROJECT_TABS_KEY)
@@ -362,9 +382,10 @@ export const useDashboardsStore = defineStore('dashboards', {
       // the resolution getters would cache their first (empty) evaluation
       if (!this.projects[project]) this.projects[project] = blankProject()
       const st = this.projects[project]
-      const i = st.list.findIndex((x) => x.id === d.id)
-      if (i >= 0) st.list.splice(i, 1, d)
-      else st.list.push(d)
+      const row = v2(d)
+      const i = st.list.findIndex((x) => x.id === row.id)
+      if (i >= 0) st.list.splice(i, 1, row)
+      else st.list.push(row)
     },
 
     drop(project: string, id: string) {
@@ -586,4 +607,4 @@ function sanitizeProjectTabs(v: unknown): string[] | null {
   return [...new Set(tabs)].slice(0, MAX_TABS)
 }
 
-export { lastViewedKey }
+export { lastViewedKey, lastDashboardKey }

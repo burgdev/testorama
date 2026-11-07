@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -53,13 +55,19 @@ func validDashboardScope(scope string) bool {
 
 // --- the JSON document -----------------------------------------------------------
 
-// DashboardDocVersion is the current dashboard document version. Older or
-// newer versions are refused at save (alpha honesty, the settings planes'
-// export rule — no cross-version ceremony).
-const DashboardDocVersion = 1
+// DashboardDocVersion is the current dashboard document version
+// (add-dashboard-refactoring §3.1, doc v2: 24×40 grid + filters).
+// v1 (12×72) docs stay valid forever: saves migrate them to v2 and
+// reads normalize them at scan time, so old docs and exports keep
+// working. Versions older than 1 or newer than 2 are refused (alpha
+// honesty, the settings planes' export rule — no cross-version ceremony).
+const DashboardDocVersion = 2
+const DashboardDocVersionV1 = 1
 
 // Doc bounds: enough for a dense grid (24 widgets), a raw ECharts option
 // override per widget, and a whole-document cap that keeps rows small.
+// The v2 grid doubles horizontal resolution (24 columns, 40px rows);
+// the height cap keeps the v1 ceiling in pixels (24×72 → 44×40).
 const (
 	MaxDashboardWidgets  = 24
 	MaxWidgetOptionBytes = 16384
@@ -70,32 +78,85 @@ const (
 	MaxWidgetGroupByLen  = 128
 	MaxWidgetMetricLen   = 128
 	MaxWidgetDataBatch   = 16
+	DashboardGridCols    = 24
+	MaxWidgetH           = 44
+	MaxDashboardVars     = 6
 )
 
 // DashboardDoc is the stored JSON document: version, name (mirrored from
-// the row's name at save time — the row is authoritative), and the widget
-// grid. Widgets carry a gridPos on a 12-column grid (x in [0,12), w in
-// [1,12], x+w <= 12; y/h unbounded above but capped for sanity).
+// the row's name at save time — the row is authoritative), the widget
+// grid, the dashboard filter layers (§4), and the auto-refresh default.
+// Widgets carry a gridPos on the 24-column grid (x in [0,24), w in [1,24],
+// x+w <= 24; y/h unbounded above but capped for sanity).
 type DashboardDoc struct {
-	Version int      `json:"version"`
-	Name    string   `json:"name"`
-	Widgets []Widget `json:"widgets"`
+	Version int               `json:"version"`
+	Name    string            `json:"name"`
+	Widgets []Widget          `json:"widgets"`
+	Filters *DashboardFilters `json:"filters,omitempty"`
+	// Refresh is the board's auto-refresh default in seconds (0 = off;
+	// min 30). The URL overrides it at view time (§5.1).
+	Refresh int `json:"refresh,omitempty"`
 }
 
+// DashboardFilters are the author-declared filter layers (§4): the
+// pinned RSQL (every widget, never opt-out-able), the quick-filter
+// menus (viewer picks values from the facets query), and the default
+// time range. The viewer's ad-hoc filter and the URL time range live
+// in the URL, never the doc.
+type DashboardFilters struct {
+	Pinned string               `json:"pinned,omitempty"` // RSQL over the testRun grammar
+	Vars   []DashboardFilterVar `json:"vars,omitempty"`   // ≤ 6
+	Time   *DashboardTimeRange  `json:"time,omitempty"`
+}
+
+// DashboardFilterVar is one quick-filter menu: a facets key, a label,
+// an optional default selection, and multi-select.
+type DashboardFilterVar struct {
+	Key     string `json:"key"`
+	Label   string `json:"label,omitempty"`
+	Default string `json:"default,omitempty"`
+	Multi   bool   `json:"multi,omitempty"`
+}
+
+// DashboardTimeRange is the board's default time range: a named preset
+// (rolling at read time) or a custom epoch-ms range.
+type DashboardTimeRange struct {
+	Preset string `json:"preset,omitempty"` // 24h | 7d | 30d | 90d | all
+	From   int64  `json:"from,omitempty"`   // epoch ms (custom)
+	To     int64  `json:"to,omitempty"`     // epoch ms (custom)
+}
+
+// The dashboard filter layers a widget may opt out of (§4.2). 'pinned'
+// is not among them: the pinned filter defines what the board IS.
+const (
+	IgnoreFilterVars  = "vars"
+	IgnoreFilterAdhoc = "adhoc"
+	IgnoreFilterTime  = "time"
+)
+
 // Widget is one grid cell: a registered type, a title, its position, the
-// guided query config, and an optional raw ECharts option override (the
-// advanced lane — merged over the generated option client-side; opaque
-// JSON here, bounded in size only).
+// guided query config, the display preferences (doc v2, §3.4), and an
+// optional raw ECharts option override (the advanced lane — merged over
+// the generated option client-side; opaque JSON here, bounded in size only).
 type Widget struct {
 	ID      string          `json:"id"`
 	Type    string          `json:"type"`
 	Title   string          `json:"title,omitempty"`
 	GridPos GridPos         `json:"gridPos"`
 	Query   WidgetQuery     `json:"query"`
+	Display *WidgetDisplay  `json:"display,omitempty"`
 	Option  json.RawMessage `json:"option,omitempty"`
 }
 
-// GridPos is the cell rectangle on the 12-column grid.
+// WidgetDisplay (doc v2, §3.4): the per-widget display preferences the
+// chart builders read — x-axis label mode, run label mode, legend mode.
+type WidgetDisplay struct {
+	XLabels  string `json:"xLabels,omitempty"`  // auto | horizontal | angled | vertical
+	RunLabel string `json:"runLabel,omitempty"` // auto | title | date | title+date
+	Legend   string `json:"legend,omitempty"`   // auto | show | hide
+}
+
+// GridPos is the cell rectangle on the 24-column grid.
 type GridPos struct {
 	X int `json:"x"`
 	Y int `json:"y"`
@@ -114,7 +175,8 @@ const (
 )
 
 // WidgetQuery is the guided config every widget type reads (the v2
-// builder's semantics: source + filter + group-by + window).
+// builder's semantics: source + filter + group-by + window + the
+// dashboard-filter opt-outs).
 type WidgetQuery struct {
 	Source  string            `json:"source"`
 	Filters string            `json:"filters,omitempty"` // RSQL over the testRun grammar
@@ -122,6 +184,9 @@ type WidgetQuery struct {
 	Metric  string            `json:"metric,omitempty"`  // metric-line series name; kpi vocabulary for kpi tiles
 	Dims    map[string]string `json:"dims,omitempty"`    // metric-line dimension filters
 	Window  WidgetWindow      `json:"window,omitempty"`
+	// IgnoreDashboardFilters opts this widget out of dashboard filter
+	// layers (§4.2): any of vars | adhoc | time. Pinned is not opt-out-able.
+	IgnoreDashboardFilters []string `json:"ignoreDashboardFilters,omitempty"`
 }
 
 // WidgetWindow bounds the query: start-time range (epoch ms, applied to
@@ -187,16 +252,30 @@ func validWidgetSource(typ, source string) bool {
 // --- document validation ----------------------------------------------------------
 
 // ValidateDashboardDoc checks the whole document (shape, registry
-// membership, grid sanity, RSQL parseability at save time) and returns a
-// normalized copy: trimmed name, default source/metric fills, doc.name
-// set from the row name. The stored doc always round-trips valid.
+// membership, grid sanity, RSQL parseability at save time) and returns
+// a normalized copy: trimmed name, default source/metric fills, doc.name
+// set from the row name. v1 docs are accepted and MIGRATED to v2 here
+// (x*2, w*2, y/h rounded with collision compaction — §3.1), so a v1
+// save stores as v2. The stored doc always round-trips valid.
 func ValidateDashboardDoc(doc *DashboardDoc, name string) (*DashboardDoc, *ingest.APIError) {
 	if doc == nil {
 		return nil, badReq("bad-dashboard-doc", "the dashboard needs a doc object {version, name, widgets}")
 	}
-	if doc.Version != DashboardDocVersion {
-		return nil, badReq("bad-dashboard-doc", "doc.version must be %d (got %d)",
-			DashboardDocVersion, doc.Version)
+	if doc.Version != DashboardDocVersion && doc.Version != DashboardDocVersionV1 {
+		return nil, badReq("bad-dashboard-doc", "doc.version must be %d or %d (got %d)",
+			DashboardDocVersion, DashboardDocVersionV1, doc.Version)
+	}
+	// v1 saves meet the v1 bounds FIRST (the old error surface), then
+	// migrate: the migration's arithmetic lands inside the v2 bounds.
+	// migrateDocV1 returns a FRESH doc — the caller's pointer is never
+	// mutated (a later validation failure must not corrupt it)
+	if doc.Version == DashboardDocVersionV1 {
+		for i, w := range doc.Widgets {
+			if err := validGridV1(w.GridPos); err != nil {
+				return nil, badReq("bad-grid-pos", "widget %d: %v", i, err)
+			}
+		}
+		doc = migrateDocV1(doc)
 	}
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > MaxDashboardNameLen {
@@ -228,6 +307,12 @@ func ValidateDashboardDoc(doc *DashboardDoc, name string) (*DashboardDoc, *inges
 		if err := validGrid(w.GridPos); err != nil {
 			return nil, badReq("bad-grid-pos", "widget %s: %v", w.ID, err)
 		}
+		if err := validWidgetDisplay(w.Display); err != nil {
+			return nil, badReq("bad-widget-display", "widget %s: %v", w.ID, err)
+		}
+		if err := validateIgnoreFilters(w.ID, w.Query.IgnoreDashboardFilters); err != nil {
+			return nil, err
+		}
 		if len(w.Option) > MaxWidgetOptionBytes {
 			return nil, badReq("bad-widget-option", "widget %s: option exceeds %d bytes", w.ID, MaxWidgetOptionBytes)
 		}
@@ -247,6 +332,14 @@ func ValidateDashboardDoc(doc *DashboardDoc, name string) (*DashboardDoc, *inges
 		}
 		out.Widgets = append(out.Widgets, w)
 	}
+	if aerr := validateDashboardFilters(doc.Filters); aerr != nil {
+		return nil, aerr
+	}
+	out.Filters = doc.Filters
+	out.Refresh = doc.Refresh
+	if doc.Refresh < 0 || (doc.Refresh > 0 && doc.Refresh < 30) || doc.Refresh > 86400 {
+		return nil, badReq("bad-dashboard-refresh", "refresh must be 0 (off) or 30-86400 seconds")
+	}
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return nil, badReq("bad-dashboard-doc", "doc does not serialize: %v", err)
@@ -257,22 +350,225 @@ func ValidateDashboardDoc(doc *DashboardDoc, name string) (*DashboardDoc, *inges
 	return out, nil
 }
 
-// validGrid checks one cell on the 12-column grid.
+// validGrid checks one cell on the 24-column grid (doc v2).
 func validGrid(g GridPos) error {
-	if g.X < 0 || g.X > 11 {
-		return fmt.Errorf("gridPos.x must be 0-11 (got %d)", g.X)
+	if g.X < 0 || g.X >= DashboardGridCols {
+		return fmt.Errorf("gridPos.x must be 0-%d (got %d)", DashboardGridCols-1, g.X)
 	}
 	if g.Y < 0 {
 		return fmt.Errorf("gridPos.y must be >= 0 (got %d)", g.Y)
 	}
-	if g.W < 1 || g.W > 12 {
-		return fmt.Errorf("gridPos.w must be 1-12 (got %d)", g.W)
+	if g.W < 1 || g.W > DashboardGridCols {
+		return fmt.Errorf("gridPos.w must be 1-%d (got %d)", DashboardGridCols, g.W)
 	}
-	if g.H < 1 || g.H > 24 {
-		return fmt.Errorf("gridPos.h must be 1-24 (got %d)", g.H)
+	if g.H < 1 || g.H > MaxWidgetH {
+		return fmt.Errorf("gridPos.h must be 1-%d (got %d)", MaxWidgetH, g.H)
 	}
-	if g.X+g.W > 12 {
-		return fmt.Errorf("gridPos extends past the 12-column grid (x %d + w %d)", g.X, g.W)
+	if g.X+g.W > DashboardGridCols {
+		return fmt.Errorf("gridPos extends past the %d-column grid (x %d + w %d)", DashboardGridCols, g.X, g.W)
+	}
+	return nil
+}
+
+// validGridV1 checks one cell against the v1 (12-column) bounds — the
+// gate v1 saves meet before migration.
+func validGridV1(g GridPos) error {
+	if g.X < 0 || g.X > 11 {
+		return fmt.Errorf("gridPos.x must be 0-11 (got %d)", g.X)
+	}
+	if g.W < 1 || g.W > 12 || g.X+g.W > 12 {
+		return fmt.Errorf("v1 gridPos must fit the 12-column grid (x %d, w %d)", g.X, g.W)
+	}
+	if g.Y < 0 || g.H < 1 || g.H > 24 {
+		return fmt.Errorf("v1 gridPos.y/h must be >= 0 / 1-24 (got %d/%d)", g.Y, g.H)
+	}
+	return nil
+}
+
+// v1RowScale maps v1 rows onto v2 rows PIXEL-TRUE: (72+12)/(40+12) =
+// 84/52. The literal n*72/40 drifts ~6% with depth (the gap compounds
+// differently) and breaks the ±1-row bound by y=7; the pixel scale
+// keeps every y/h within half a unit of rounding. The client migration
+// (lib/dashboardLayout.ts) carries the SAME constant.
+//
+// GEOMETRY BOUND, precisely stated (review should-fix 5 — the flat
+// ±1-row claim is false for stacks of min-height widgets): a widget's
+// rendered top stays within ONE v2 row (52px) of its v1 rendering PLUS
+// the accumulated height inflation of widgets stacked above it whose
+// mapped height exceeds their source height (≤ 26px each from
+// rounding; h=1 widgets are the worst case at +20px each — the v2
+// h ≥ 2 floor maps 84px of source onto 104px, so a 24-stack of h=1
+// widgets drifts ~20px per widget BY CONSTRUCTION). Deep-stack goldens
+// pin the bound on both sides (TestDashboardMigrationGeometry + the
+// vitest twin in dashboardLayout.spec).
+const v1RowScale = 84.0 / 52.0
+
+// migrateDocV1 rewrites a v1 doc onto the v2 grid (§3.1) and returns
+// a FRESH doc — the CALLER'S document is never mutated (review
+// smaller-fix: ValidateDashboardDoc receives caller-owned pointers, and
+// an in-place rewrite could corrupt the caller's copy mid-validation
+// on a later failure path). x*2, w*2; y/h scaled PIXEL-TRUE
+// ((72+12)/(40+52… see v1RowScale) with h ≥ 2; then collision
+// compaction in reading order (each pushed to the lowest non-
+// overlapping y). The same arithmetic the client migration runs
+// (lib/dashboardLayout.ts).
+func migrateDocV1(src *DashboardDoc) *DashboardDoc {
+	out := &DashboardDoc{Version: DashboardDocVersion, Name: src.Name,
+		Widgets: make([]Widget, len(src.Widgets)), Filters: src.Filters, Refresh: src.Refresh}
+	copy(out.Widgets, src.Widgets)
+	doc := out
+	type mapped struct {
+		id  string
+		pos GridPos
+	}
+	ms := make([]mapped, 0, len(doc.Widgets))
+	for _, w := range doc.Widgets {
+		p := GridPos{
+			X: w.GridPos.X * 2,
+			Y: int(math.Round(float64(w.GridPos.Y) * v1RowScale)),
+			W: w.GridPos.W * 2,
+			H: int(math.Round(float64(w.GridPos.H) * v1RowScale)),
+		}
+		if p.H < 2 {
+			p.H = 2
+		}
+		ms = append(ms, mapped{id: w.ID, pos: p})
+	}
+	sort.SliceStable(ms, func(i, j int) bool {
+		if ms[i].pos.Y != ms[j].pos.Y {
+			return ms[i].pos.Y < ms[j].pos.Y
+		}
+		return ms[i].pos.X < ms[j].pos.X
+	})
+	placed := make([]GridPos, 0, len(ms))
+	for i := range ms {
+		p := ms[i].pos
+		floor := p.Y
+		for _, q := range placed {
+			if q.Y+q.H > floor {
+				floor = q.Y + q.H
+			}
+		}
+		floor++
+		for p.Y < floor && gridOverlaps(p, placed) {
+			p.Y++
+		}
+		ms[i].pos = p
+		placed = append(placed, p)
+	}
+	byID := make(map[string]GridPos, len(ms))
+	for _, m := range ms {
+		byID[m.id] = m.pos
+	}
+	for i := range doc.Widgets {
+		if p, ok := byID[doc.Widgets[i].ID]; ok {
+			doc.Widgets[i].GridPos = p
+		}
+	}
+	return doc
+}
+
+func gridOverlaps(p GridPos, others []GridPos) bool {
+	for _, q := range others {
+		if p.X < q.X+q.W && q.X < p.X+p.W && p.Y < q.Y+q.H && q.Y < p.Y+p.H {
+			return true
+		}
+	}
+	return false
+}
+
+// validateDashboardFilters checks the author-declared filter layers
+// (§4): the pinned RSQL parses at save (a stored doc never carries an
+// unparsable filter), vars are ≤ 6 with well-shaped keys, and the time
+// range is a preset or a sane custom range.
+func validateDashboardFilters(f *DashboardFilters) *ingest.APIError {
+	if f == nil {
+		return nil
+	}
+	f.Pinned = strings.TrimSpace(f.Pinned)
+	if len(f.Pinned) > 2048 {
+		return badReq("bad-dashboard-filters", "filters.pinned longer than 2048 chars")
+	}
+	if f.Pinned != "" {
+		if _, err := ParseFilter(f.Pinned); err != nil {
+			return badReq("bad-dashboard-filters", "filters.pinned does not parse as RSQL: %v", err)
+		}
+	}
+	if len(f.Vars) > MaxDashboardVars {
+		return badReq("bad-dashboard-filters", "at most %d quick filters (got %d)", MaxDashboardVars, len(f.Vars))
+	}
+	seen := map[string]bool{}
+	for i, v := range f.Vars {
+		v.Key = strings.TrimSpace(v.Key)
+		if v.Key == "" || len(v.Key) > MaxWidgetGroupByLen {
+			return badReq("bad-dashboard-filters", "vars[%d].key must be 1-%d chars", i, MaxWidgetGroupByLen)
+		}
+		if strings.HasPrefix(v.Key, "_") || strings.ContainsAny(v.Key, " \x00\r\n\t") {
+			return badReq("bad-dashboard-filters", "vars[%d].key %q is not a chartable key (internal or malformed)", i, v.Key)
+		}
+		if seen[v.Key] {
+			return badReq("bad-dashboard-filters", "duplicate quick-filter key %q", v.Key)
+		}
+		seen[v.Key] = true
+		if len(v.Label) > MaxWidgetTitleLen || len(v.Default) > 256 {
+			return badReq("bad-dashboard-filters", "vars[%d] label/default too long", i)
+		}
+		f.Vars[i] = v
+	}
+	if f.Time != nil {
+		switch f.Time.Preset {
+		case "", "24h", "7d", "30d", "90d", "all":
+		default:
+			return badReq("bad-dashboard-filters", "filters.time.preset must be 24h|7d|30d|90d|all")
+		}
+		if f.Time.From < 0 || f.Time.To < 0 {
+			return badReq("bad-dashboard-filters", "filters.time from/to must be epoch ms >= 0")
+		}
+		if f.Time.From > 0 && f.Time.To > 0 && f.Time.From > f.Time.To {
+			return badReq("bad-dashboard-filters", "filters.time from is after to")
+		}
+	}
+	return nil
+}
+
+// validWidgetDisplay checks the display enums (doc v2, §3.4); empty = unset.
+func validWidgetDisplay(d *WidgetDisplay) error {
+	if d == nil {
+		return nil
+	}
+	switch d.XLabels {
+	case "", "auto", "horizontal", "angled", "vertical":
+	default:
+		return fmt.Errorf("display.xLabels must be auto|horizontal|angled|vertical (got %q)", d.XLabels)
+	}
+	switch d.RunLabel {
+	case "", "auto", "title", "date", "title+date":
+	default:
+		return fmt.Errorf("display.runLabel must be auto|title|date|title+date (got %q)", d.RunLabel)
+	}
+	switch d.Legend {
+	case "", "auto", "show", "hide":
+	default:
+		return fmt.Errorf("display.legend must be auto|show|hide (got %q)", d.Legend)
+	}
+	return nil
+}
+
+// validateIgnoreFilters: the opt-out set is a subset of the three
+// layers, no duplicates ('pinned' is not opt-out-able by design).
+func validateIgnoreFilters(id string, layers []string) *ingest.APIError {
+	if len(layers) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, l := range layers {
+		if l != IgnoreFilterVars && l != IgnoreFilterAdhoc && l != IgnoreFilterTime {
+			return badReq("bad-widget-query", "widget %s: ignoreDashboardFilters entries must be vars|adhoc|time (got %q)", id, l)
+		}
+		if seen[l] {
+			return badReq("bad-widget-query", "widget %s: duplicate ignoreDashboardFilters entry %q", id, l)
+		}
+		seen[l] = true
 	}
 	return nil
 }
@@ -431,8 +727,28 @@ func scanDashboard(sc interface{ Scan(...any) error }) (*Dashboard, error) {
 	if err := json.Unmarshal([]byte(raw), doc); err != nil {
 		return nil, err
 	}
+	// v1 docs normalize to v2 AT READ (§3.1): every consumer — the UI,
+	// exports, templates — sees the 24×40 grid. The arithmetic is the
+	// same migrateDocV1 runs at save. A legacy row that fails even the
+	// shallow v1 bounds (hand-built storage) serves as-is: the CLIENT
+	// migration clamps it (lib/dashboardLayout.ts migrateDoc).
+	if doc.Version == DashboardDocVersionV1 && validDashboardDocShallow(doc) == nil {
+		doc = migrateDocV1(doc)
+	}
 	d.Doc = doc
 	return &d, nil
+}
+
+// validDashboardDocShallow checks the v1-bounds gates the read-time
+// migration needs to be safe (grid bounds only; full validation is the
+// save-time job).
+func validDashboardDocShallow(doc *DashboardDoc) error {
+	for _, w := range doc.Widgets {
+		if err := validGridV1(w.GridPos); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // --- CRUD -------------------------------------------------------------------------
@@ -532,7 +848,9 @@ func (s *Service) CreateDashboard(ctx context.Context, org, project string, dv *
 		return nil, aerr
 	}
 	now := time.Now().UnixMilli()
-	d := &Dashboard{ID: ids.New(), ProjectID: project, Name: norm.Name, Scope: scope,
+	// the dsh_ prefix (the URL grammar — ids.PrefixDashboard): new boards
+	// read /dashboards/dsh_… in URLs; legacy unprefixed ids stay valid
+	d := &Dashboard{ID: ids.NewWithPrefix(ids.PrefixDashboard), ProjectID: project, Name: norm.Name, Scope: scope,
 		Owner: owner, Position: position, Doc: norm, CreatedAt: now, UpdatedAt: now}
 	raw, err := json.Marshal(norm)
 	if err != nil {
@@ -715,16 +1033,16 @@ var dashboardTemplates = []DashboardTemplate{
 		Key:         "last-test-runs",
 		Name:        "Last test runs",
 		Description: "The latest run at a glance: KPI tiles over the newest run plus the stacked verdict trend.",
-		Doc: DashboardDoc{Version: 1, Name: "Last test runs", Widgets: []Widget{
-			{ID: "w1", Type: WidgetKpi, Title: "Pass rate", GridPos: GridPos{X: 0, Y: 0, W: 3, H: 2},
+		Doc: DashboardDoc{Version: DashboardDocVersion, Name: "Last test runs", Widgets: []Widget{
+			{ID: "w1", Type: WidgetKpi, Title: "Pass rate", GridPos: GridPos{X: 0, Y: 0, W: 6, H: 4},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "pass_rate"}},
-			{ID: "w2", Type: WidgetKpi, Title: "New fails", GridPos: GridPos{X: 3, Y: 0, W: 3, H: 2},
+			{ID: "w2", Type: WidgetKpi, Title: "New fails", GridPos: GridPos{X: 6, Y: 0, W: 6, H: 4},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "new_fails"}},
-			{ID: "w3", Type: WidgetKpi, Title: "Flaky cases", GridPos: GridPos{X: 6, Y: 0, W: 3, H: 2},
+			{ID: "w3", Type: WidgetKpi, Title: "Flaky cases", GridPos: GridPos{X: 12, Y: 0, W: 6, H: 4},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "flaky"}},
-			{ID: "w4", Type: WidgetKpi, Title: "Results", GridPos: GridPos{X: 9, Y: 0, W: 3, H: 2},
+			{ID: "w4", Type: WidgetKpi, Title: "Results", GridPos: GridPos{X: 18, Y: 0, W: 6, H: 4},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "total"}},
-			{ID: "w5", Type: WidgetVerdictTrend, Title: "Verdicts over the last runs", GridPos: GridPos{X: 0, Y: 2, W: 12, H: 4},
+			{ID: "w5", Type: WidgetVerdictTrend, Title: "Verdicts over the last runs", GridPos: GridPos{X: 0, Y: 4, W: 24, H: 7},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Window: WidgetWindow{Limit: 30}}},
 		}},
 	},
@@ -732,10 +1050,10 @@ var dashboardTemplates = []DashboardTemplate{
 		Key:         "trends",
 		Name:        "Trends",
 		Description: "Run history: the stacked verdict trend and the known/new/flaky quality stack.",
-		Doc: DashboardDoc{Version: 1, Name: "Trends", Widgets: []Widget{
-			{ID: "w1", Type: WidgetVerdictTrend, Title: "Verdict trend", GridPos: GridPos{X: 0, Y: 0, W: 12, H: 5},
+		Doc: DashboardDoc{Version: DashboardDocVersion, Name: "Trends", Widgets: []Widget{
+			{ID: "w1", Type: WidgetVerdictTrend, Title: "Verdict trend", GridPos: GridPos{X: 0, Y: 0, W: 24, H: 9},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Window: WidgetWindow{Limit: 60}}},
-			{ID: "w2", Type: WidgetQualityStack, Title: "Known / new / flaky per run", GridPos: GridPos{X: 0, Y: 5, W: 12, H: 5},
+			{ID: "w2", Type: WidgetQualityStack, Title: "Known / new / flaky per run", GridPos: GridPos{X: 0, Y: 9, W: 24, H: 9},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Window: WidgetWindow{Limit: 60}}},
 		}},
 	},
@@ -743,16 +1061,16 @@ var dashboardTemplates = []DashboardTemplate{
 		Key:         "quality",
 		Name:        "Quality",
 		Description: "Defect-aware quality: the quality stack, severity mix and per-verdict run counts.",
-		Doc: DashboardDoc{Version: 1, Name: "Quality", Widgets: []Widget{
-			{ID: "w1", Type: WidgetQualityStack, Title: "Known / new / flaky per run", GridPos: GridPos{X: 0, Y: 0, W: 7, H: 5},
+		Doc: DashboardDoc{Version: DashboardDocVersion, Name: "Quality", Widgets: []Widget{
+			{ID: "w1", Type: WidgetQualityStack, Title: "Known / new / flaky per run", GridPos: GridPos{X: 0, Y: 0, W: 14, H: 9},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Window: WidgetWindow{Limit: 30}}},
-			{ID: "w2", Type: WidgetCountsBar, Title: "Results by severity", GridPos: GridPos{X: 7, Y: 0, W: 5, H: 5},
+			{ID: "w2", Type: WidgetCountsBar, Title: "Results by severity", GridPos: GridPos{X: 14, Y: 0, W: 10, H: 9},
 				Query: WidgetQuery{Source: WidgetSourceResults, GroupBy: "severity"}},
-			{ID: "w3", Type: WidgetKpi, Title: "New fails", GridPos: GridPos{X: 0, Y: 5, W: 3, H: 2},
+			{ID: "w3", Type: WidgetKpi, Title: "New fails", GridPos: GridPos{X: 0, Y: 9, W: 6, H: 4},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "new_fails"}},
-			{ID: "w4", Type: WidgetKpi, Title: "Known fails", GridPos: GridPos{X: 3, Y: 5, W: 3, H: 2},
+			{ID: "w4", Type: WidgetKpi, Title: "Known fails", GridPos: GridPos{X: 6, Y: 9, W: 6, H: 4},
 				Query: WidgetQuery{Source: WidgetSourceRuns, Metric: "known_fails"}},
-			{ID: "w5", Type: WidgetCountsBar, Title: "testRuns by verdict", GridPos: GridPos{X: 6, Y: 5, W: 6, H: 4},
+			{ID: "w5", Type: WidgetCountsBar, Title: "testRuns by verdict", GridPos: GridPos{X: 12, Y: 9, W: 12, H: 7},
 				Query: WidgetQuery{Source: WidgetSourceRuns, GroupBy: "verdict", Window: WidgetWindow{Limit: 20}}},
 		}},
 	},

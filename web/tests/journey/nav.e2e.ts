@@ -99,8 +99,13 @@ test('nav: Settings renders with the build badge (layer 4)', async ({ page, clea
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
   // the UI build stamp in the About footer — stale-serving at a glance
   await expect(page.getByTestId('about-ui-build')).toBeVisible()
-  // the sidenav footer badge renders on every page
-  await expect(page.getByTestId('build-badge')).toContainText(/build /)
+  // the sidenav footer build badge renders on every page — the UX
+  // batch 2 form: an info-icon button whose TOOLTIP carries the stamp
+  // (hover/focus opens it; the full sha + build time ride the tip)
+  await expect(page.getByTestId('build-badge')).toBeVisible()
+  await page.getByTestId('build-badge').hover()
+  await expect(page.getByTestId('build-tip')).toBeVisible()
+  await expect(page.getByTestId('build-tip')).toContainText(/\b[0-9a-f]{7,}\b/)
   clean('nav Settings')
 })
 

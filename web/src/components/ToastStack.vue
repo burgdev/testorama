@@ -26,6 +26,15 @@ const { toasts } = storeToRefs(store)
       />
       <span class="toast-text">{{ t.text }}</span>
       <button
+        v-if="t.action"
+        class="toast-action"
+        type="button"
+        :data-testid="`toast-action-${t.action.label.toLowerCase()}`"
+        @click="store.runAction(t.id)"
+      >
+        {{ t.action.label }}
+      </button>
+      <button
         class="toast-close"
         type="button"
         aria-label="Dismiss"
@@ -82,6 +91,29 @@ const { toasts } = storeToRefs(store)
 .toast-text {
   flex: 1;
   overflow-wrap: anywhere;
+}
+.toast-action {
+  flex: none;
+  align-self: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-action:hover,
+.toast-action:focus-visible {
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+}
+.toast-action:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .toast-close {
   border: 0;
