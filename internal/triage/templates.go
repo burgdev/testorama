@@ -12,7 +12,7 @@ import (
 )
 
 // Prefill-link templates (spec 12 "Prefill-link tier"): the zero-integration
-// path — link templates with test/defect-scope placeholders open the
+// path - link templates with test/defect-scope placeholders open the
 // tracker's new-issue URL with title/body prefilled; the human submits.
 // The marker `<!-- testorama-defect:{id} -->` is mandatory whenever a
 // defect is in scope (idempotent matching primitive, survives renames).
@@ -34,7 +34,7 @@ type LinkTemplate struct {
 	Scope string `json:"scope,omitempty"` // test | defect (informational grouping)
 }
 
-// LoadLinksFile reads a links.yaml directly (the no-manager path — the
+// LoadLinksFile reads a links.yaml directly (the no-manager path - the
 // config manager surfaces the same file as DirConfig.Links).
 func LoadLinksFile(path string) ([]LinkTemplate, error) {
 	raw, err := os.ReadFile(path)
@@ -52,18 +52,18 @@ func LoadLinksFile(path string) ([]LinkTemplate, error) {
 // the config dir) into templates. Accepted keys: name, url (alias
 // url_template), title, body, scope; unknown keys are loud (spec 09
 // validation-on-load posture). Entries with scope "run" belong to the
-// run-link-templates surface (add-link-templates) and are skipped — one
+// run-link-templates surface (add-link-templates) and are skipped - one
 // links.yaml can carry both kinds (run links carry their own keys:
 // label, icon, condition, …). A scope-LESS entry carrying any run-only
 // key is skipped too: the run surface treats absent scope as run (the
-// PoC default), so such an entry is a run link — without this skip its
+// PoC default), so such an entry is a run link - without this skip its
 // run-only keys would fail the whole prefill layer with unknown-key
 // errors (parseRunLinks mirrors: case "", "run").
 func ParseTemplates(raw []map[string]any) ([]LinkTemplate, error) {
 	var out []LinkTemplate
 	for i, m := range raw {
 		if isRunEntry(m) {
-			continue // run link templates (add-link-templates) — not prefills
+			continue // run link templates (add-link-templates) - not prefills
 		}
 		t := LinkTemplate{}
 		for k, v := range m {
@@ -101,7 +101,7 @@ func ParseTemplates(raw []map[string]any) ([]LinkTemplate, error) {
 // run surface's vocabulary minus the shared name/url/url_template/scope).
 // Every one of them is an unknown key to the prefill surface, so an
 // entry skipped for carrying one could never have parsed as a prefill
-// anyway — the skip can only add coexistence, never mask a real prefill.
+// anyway - the skip can only add coexistence, never mask a real prefill.
 var runOnlyKeys = []string{"label", "icon", "condition", "description", "sort_order", "enabled"}
 
 // isRunEntry reports whether a links.yaml entry belongs to the run-link
@@ -151,7 +151,7 @@ type RenderNS struct {
 var placeholderRe = regexp.MustCompile(`\{([a-zA-Z0-9_.]+)(\|first_line)?\}`)
 
 // Render substitutes one template. Inside the URL, EVERY substituted
-// value — {title}, {body}, and all namespace placeholders — is
+// value - {title}, {body}, and all namespace placeholders - is
 // percent-encoded: a substituted value is data and must never inject
 // URL structure (branch=x&y stays one query-parameter value, never a
 // second parameter; # cannot mint a fragment). Title and body render
@@ -159,14 +159,23 @@ var placeholderRe = regexp.MustCompile(`\{([a-zA-Z0-9_.]+)(\|first_line)?\}`)
 func (t LinkTemplate) Render(ns RenderNS) (title, body, urlOut string, aerr *ingest.APIError) {
 	title = substitute(t.Title, ns, false)
 	body = substitute(t.Body, ns, false)
-	if ns.Defect != nil && !strings.Contains(body, MarkerPrefix) {
-		// Marker injection (spec 12: mandatory in created-issue templates —
-		// prefill links are the hand-created-issue path it must catch).
-		marker := fmt.Sprintf("%s%s -->", MarkerPrefix, ns.Defect.ID)
-		if body != "" {
-			body += "\n"
+	// Marker law (run-5 MED + fix round, spec 12): the append guard
+	// requires THIS defect's EXACT marker as the TRAILING token — presence
+	// anywhere is not enough. Untrusted rendered text (defect titles carry
+	// failure messages) can contain the genuine marker for THIS defect
+	// followed by a forged marker naming a DIFFERENT id; suppressing the
+	// append then would leave the FORGED marker last, and DefectFromMarker
+	// takes the LAST one (adoption hijack). Appending whenever the exact
+	// marker is not the trailing token keeps the authoritative marker
+	// last, always.
+	if ns.Defect != nil {
+		marker := MarkerPrefix + ns.Defect.ID + " -->"
+		if !strings.HasSuffix(strings.TrimRight(body, " \n"), marker) {
+			if body != "" {
+				body += "\n"
+			}
+			body += marker
 		}
-		body += marker
 	}
 	urlOut = t.URL
 	// {title}/{body} first: the encoded result cannot contain '{' (it is

@@ -38,6 +38,7 @@ vi.mock('@/composables/useTheme', async () => {
 const DashboardRuntime = (await import('@/components/dashboards/DashboardRuntime.vue')).default
 const DashboardBuilder = (await import('@/components/dashboards/DashboardBuilder.vue')).default
 const DashboardsView = (await import('@/views/DashboardsView.vue')).default
+const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue')).default
 const { verdictTrendOption, verdictPieOption, qualityStackOption, kpiDisplay } = await import('@/lib/dashboardCharts')
 import type { DashboardDoc, WidgetDataResult } from '@/api/types'
 
@@ -226,6 +227,89 @@ describe('DashboardsView — the top menu', () => {
     await flushPromises()
     const put = apiMock.mock.calls.find(([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT')
     expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { default_dashboard: 'd1' } } }))
+    w.unmount()
+  })
+})
+
+// run-6 (widgetrenderer-stored-option-echarts-tooltip-html-injection):
+// the stored raw widget.option is author-controlled (project-settings:
+// write) and renders for EVERY viewer of a shared dashboard — it rides
+// the same render-sanitize pass stored metric prefs use: every tooltip
+// at any depth is forced to renderMode 'richText' + confine (ECharts'
+// only HTML sink stays closed), and an option that fails the
+// function-safety walk falls back to the safe built option instead of
+// blanking the widget.
+describe('stored widget option — the render-sanitize closure (run-6)', () => {
+  const trend: WidgetDataResult = {
+    ref: 'wx', type: 'verdict-trend',
+    data: [
+      { testrunId: 'l1', createdAt: 1, counts: { passed: 80, failed: 10, broken: 2, skipped: 3, unknown: 0, total: 95, flaky: 1 } },
+      { testrunId: 'l2', createdAt: 2, counts: { passed: 85, failed: 5, broken: 0, skipped: 2, unknown: 0, total: 92, flaky: 0 } },
+    ],
+  }
+  const mkWidget = (option: unknown) => ({
+    id: 'wx', type: 'verdict-trend', title: 'T',
+    gridPos: { x: 0, y: 0, w: 6, h: 4 },
+    query: { source: 'runs', window: { limit: 2 } },
+    option,
+  })
+  const chartOption = (w: ReturnType<typeof mount>): Record<string, unknown> => {
+    const stub = w.findComponent('.chart-stub') as unknown as { props: (name: string) => unknown }
+    return stub.props('option') as Record<string, unknown>
+  }
+
+  it('a stored HTML tooltip formatter renders richText + confine — never the ECharts HTML sink', async () => {
+    const w = mount(WidgetRenderer, {
+      props: { widget: mkWidget({
+        tooltip: { formatter: '<img src=x onerror=alert(1)>' },
+        axisPointer: { tooltip: { formatter: '<script>alert(1)</script>' } },
+      }), result: trend },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const opt = chartOption(w)
+    // top-level + nested tooltips are both hardened BEFORE VChart
+    const tt = opt.tooltip as Record<string, unknown>
+    expect(tt.renderMode).toBe('richText')
+    expect(tt.confine).toBe(true)
+    // the hostile string rides as INERT TEXT (richText canvas), never markup
+    expect(tt.formatter).toBe('<img src=x onerror=alert(1)>')
+    const nested = (opt.axisPointer as Record<string, unknown>).tooltip as Record<string, unknown>
+    expect(nested.renderMode).toBe('richText')
+    expect(nested.confine).toBe(true)
+    w.unmount()
+  })
+
+  it('an eval-ish stored option falls back to the SAFE built option (no crash, no blanked widget)', async () => {
+    const w = mount(WidgetRenderer, {
+      props: { widget: mkWidget({ tooltip: { formatter: 'v => alert(v)' } }), result: trend },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const opt = chartOption(w)
+    // the built verdict-trend option stands (its own series stack), the
+    // hostile override never merged
+    const series = opt.series as Array<Record<string, unknown>>
+    expect(series.length).toBeGreaterThan(0)
+    expect((opt.tooltip as Record<string, unknown>)?.formatter).toBeUndefined()
+    w.unmount()
+  })
+
+  it('prototype-polluting stored keys are rejected before the merge', async () => {
+    const before = Object.getPrototypeOf({})
+    // the wire shape: JSON.parse keeps "__proto__" a PLAIN KEY (an object
+    // literal would trigger the JS setter instead)
+    const hostile = JSON.parse('{"__proto__":{"polluted":true},"constructor":{"x":1}}')
+    const w = mount(WidgetRenderer, {
+      props: { widget: mkWidget(hostile), result: trend },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const opt = chartOption(w)
+    expect(Object.getPrototypeOf({})).toBe(before)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    // and the chart still renders the safe built option
+    expect(Array.isArray(opt.series)).toBe(true)
     w.unmount()
   })
 })

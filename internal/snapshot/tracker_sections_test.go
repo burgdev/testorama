@@ -67,7 +67,8 @@ func TestTrackerSectionsRoundTrip(t *testing.T) {
 	fresh := openDB(t)
 	seedProject(t, fresh, "proj")
 	seedDefect(t, fresh, "proj", "def-1")
-	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true})
+	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true,
+		GlobalAuth: func(string) bool { return true }}) // round-trip lane: the denial has its own suite
 	doc, err := json.Marshal(snap)
 	if err != nil {
 		t.Fatal(err)

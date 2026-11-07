@@ -276,12 +276,113 @@ func runDuration(r RunRow, now time.Time) int64 {
 	return 0
 }
 
+// sanitizeText strips terminal control sequences and non-printable
+// control characters from an UNTRUSTED server string before it enters
+// the render path (run-5 rider: terminal escape injection). Server
+// strings — testrun titles, external refs, step names, failure messages,
+// attachment names — are uploader-controlled; rendered verbatim they
+// could emit CSI/OSC sequences into the bubbletea frame (cursor moves,
+// clipboard writes via OSC 52, screen clears) that the standard renderer
+// writes to stdout raw. Whole sequences are consumed (an OSC body's
+// printable payload never reaches the output either — only its visible
+// text does), C0 (except the frame's own \n separators, which this
+// helper never sees), DEL and UTF-8 C1 bytes are dropped. This runs at
+// the render boundary: truncateRunes/padRunes gate every table cell and
+// pane line, so styling (lipgloss's own SGR) is applied AFTER, never
+// before.
+func sanitizeText(s string) string {
+	// Fast path: no control byte of any class (C0, DEL, or a UTF-8 C1
+	// lead pair) — the common case for well-formed server text.
+	clean := true
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c == 0x7f || (c == 0xc2 && i+1 < len(s) && s[i+1] >= 0x80 && s[i+1] <= 0x9f) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == 0x1b: // ESC — consume the whole sequence
+			i = skipEscape(s, i+1)
+		case c < 0x20 || c == 0x7f: // other C0/DEL — strip
+			i++
+		case c == 0xc2 && i+1 < len(s) && s[i+1] >= 0x80 && s[i+1] <= 0x9f: // C1 (UTF-8)
+			i += 2
+		default:
+			b.WriteByte(c)
+			i++
+		}
+	}
+	return b.String()
+}
+
+// skipEscape returns the index just past the escape sequence whose
+// introducer ESC was at s[esc-1] (i.e. esc points at the byte after
+// ESC). Malformed/dangling introducers consume what is there — never
+// more than the sequence shape allows.
+func skipEscape(s string, i int) int {
+	if i >= len(s) {
+		return i
+	}
+	switch c := s[i]; {
+	case c == '[': // CSI — params/intermediates then a final 0x40–0x7E
+		i++
+		for i < len(s) && s[i] >= 0x20 && s[i] <= 0x3f {
+			i++
+		}
+		if i < len(s) && s[i] >= 0x40 && s[i] <= 0x7e {
+			i++
+		}
+		return i
+	case c == ']': // OSC — BEL or ST (ESC \) terminated
+		i++
+		for i < len(s) {
+			if s[i] == 0x07 {
+				return i + 1
+			}
+			if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {
+				return i + 2
+			}
+			i++
+		}
+		return i
+	case c == 'P' || c == 'X' || c == '^' || c == '_': // DCS/SOS/PM/APC — ST terminated
+		i++
+		for i < len(s) {
+			if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {
+				return i + 2
+			}
+			i++
+		}
+		return i
+	default: // ESC + intermediates (0x20–0x2F, e.g. the charset "ESC ( ") + one final byte
+		i++
+		for i < len(s) && s[i] >= 0x20 && s[i] <= 0x2f {
+			i++
+		}
+		if i < len(s) {
+			i++
+		}
+		return i
+	}
+}
+
 // truncateRunes shortens s to at most n cells (rune-safe), appending an
-// ellipsis when it cut. Width n counts the ellipsis.
+// ellipsis when it cut. Width n counts the ellipsis. Input is sanitized
+// first (run-5): untrusted server strings may not carry escape
+// sequences into the frame, whatever the caller forgot.
 func truncateRunes(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
+	s = sanitizeText(s)
 	r := []rune(s)
 	if len(r) <= n {
 		return s
@@ -293,8 +394,10 @@ func truncateRunes(s string, n int) string {
 }
 
 // padRunes pads s with spaces to exactly n cells (truncating longer
-// strings) so table cells never shift their columns.
+// strings) so table cells never shift their columns. Sanitized at entry
+// (same law as truncateRunes — cells are the table's output buffer).
 func padRunes(s string, n int) string {
+	s = sanitizeText(s)
 	r := []rune(s)
 	if len(r) > n {
 		r = []rune(truncateRunes(s, n))

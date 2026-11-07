@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/burgdev/testorama/internal/case"
@@ -40,6 +43,48 @@ var ErrBadKind = errors.New("snapshot: not a testorama state snapshot (kind mism
 // merging two projects' state.
 var ErrProjectMismatch = errors.New("snapshot: snapshot project does not match the import target project")
 
+// globalSections is the fixed vocabulary of instance-global sections —
+// tables with NO project predicate whose direct API routes sit on the
+// KindGlobal config/plugins planes (auth/routes.go: config:write for
+// settings/template_vars/link_templates/trackers, plugins:write for
+// plugin_state). A project-scoped snapshot document must not silently
+// expand into these namespaces (run-5 HIGH): rows land only when the
+// caller's GlobalAuth callback admits the section.
+var globalSections = map[string]string{
+	"settings":       "config",
+	"template_vars":  "config",
+	"link_templates": "config",
+	"trackers":       "config",
+	"plugin_state":   "plugins",
+}
+
+// ErrGlobalSectionsDenied reports a document carrying instance-global
+// sections the caller is not authorized to restore. Sections names come
+// from the fixed globalSections vocabulary — never document bytes.
+type ErrGlobalSectionsDenied struct{ Sections []string }
+
+func (e *ErrGlobalSectionsDenied) Error() string {
+	return "snapshot: document carries instance-global sections the caller does not govern: " +
+		strings.Join(e.Sections, ", ")
+}
+
+// ErrBadTrackerDef refuses a tracker definition row whose egress lane is
+// not verifiably guarded (run-5 HIGH, credentialed-exfil lane): the import
+// path re-validates every row — name/type shape plus an https base_url —
+// because an imported def becomes the LIVE outbound lane for the
+// deployment's stored tracker credential (Bearer token + rendered project
+// data). http lanes (cloud-metadata, intranet, plaintext token) are
+// refused; an operator restoring an http tracker re-creates it through the
+// direct config API (the operator-trusted channel).
+type ErrBadTrackerDef struct {
+	Tracker string
+	Reason  string
+}
+
+func (e *ErrBadTrackerDef) Error() string {
+	return fmt.Sprintf("snapshot: tracker %q: %s", e.Tracker, e.Reason)
+}
+
 // ErrMissingTransformer reports a gap in the upgrade chain (an older
 // binary importing through a version it lacks a transformer for).
 type ErrMissingTransformer struct{ From int }
@@ -61,6 +106,7 @@ type Importer struct {
 	current     int
 	now         func() time.Time
 	allowCreate bool // ensure the project row exists (API default: true)
+	globalAuth  func(section string) bool
 }
 
 // ImporterOptions tunes the importer (tests inject chains and pin the
@@ -73,11 +119,21 @@ type ImporterOptions struct {
 	// documented restore path re-ingests first (project exists); the API
 	// keeps true so import can bootstrap a fresh DB before re-ingest.
 	AllowProjectCreate bool
+	// GlobalAuth authorizes restoring INSTANCE-GLOBAL sections
+	// (settings, plugin_state, template_vars, link_templates,
+	// trackers) — the tables the direct API guards with KindGlobal
+	// config:write / plugins:write. It receives the section name and
+	// returns whether THIS caller may restore its rows. nil (and any
+	// false) DENIES: a document carrying global rows then fails with
+	// ErrGlobalSectionsDenied and nothing lands (fail closed — the
+	// API handler passes the request principal's capability check).
+	GlobalAuth func(section string) bool
 }
 
 // NewImporter binds the restore path. d must be migrated.
 func NewImporter(d *db.DB, opts ImporterOptions) *Importer {
-	im := &Importer{d: d, chain: opts.Transformers, now: opts.Now, allowCreate: opts.AllowProjectCreate}
+	im := &Importer{d: d, chain: opts.Transformers, now: opts.Now,
+		allowCreate: opts.AllowProjectCreate, globalAuth: opts.GlobalAuth}
 	if im.chain == nil {
 		im.chain = DefaultTransformers()
 	}
@@ -168,6 +224,15 @@ func schemaVersionOf(raw map[string]any) (int, error) {
 }
 
 func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project string, snap *Snapshot, sum *ImportSummary) error {
+	// Global-sections gate (run-5 HIGH): the instance-global tables are
+	// NOT project state — restoring their rows requires the caller's
+	// explicit authorization (the API wires the config:write /
+	// plugins:write capability; nil = nobody). Checked BEFORE any write:
+	// a denied document leaves the database byte-identical (the tx
+	// rolls back in Import).
+	if denied := im.deniedGlobalSections(snap); len(denied) > 0 {
+		return &ErrGlobalSectionsDenied{Sections: denied}
+	}
 	// The project row is the FK root for everything below. The documented
 	// restore path re-ingests raw first (project exists); when it does not
 	// (fresh DB, import-first) create it so section upserts pass.
@@ -219,6 +284,29 @@ func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project stri
 		return err
 	}
 	return im.importHidden(ctx, tx, project, snap, sum)
+}
+
+// deniedGlobalSections lists the instance-global sections carrying rows
+// that GlobalAuth does not admit (fixed-vocabulary names, deterministic
+// order).
+func (im *Importer) deniedGlobalSections(snap *Snapshot) []string {
+	counts := map[string]int{
+		"settings":       len(snap.Sections.Settings.Rows),
+		"plugin_state":   len(snap.Sections.PluginState.Entries),
+		"template_vars":  len(snap.Sections.TemplateVars.Vars),
+		"link_templates": len(snap.Sections.LinkTemplates.Links),
+		"trackers":       len(snap.Sections.Trackers.Trackers),
+	}
+	var denied []string
+	for _, name := range []string{"settings", "plugin_state", "template_vars", "link_templates", "trackers"} {
+		if counts[name] == 0 {
+			continue
+		}
+		if im.globalAuth == nil || !im.globalAuth(name) {
+			denied = append(denied, name)
+		}
+	}
+	return denied
 }
 
 // importHidden re-applies the hidden-flag DECISIONS and re-derives the
@@ -378,7 +466,12 @@ func (im *Importer) importDefects(ctx context.Context, tx *sql.Tx, project strin
 	sec := snap.Sections.Defects
 	sum.Sections["defects"] = len(sec.Defects)
 	for _, d := range sec.Defects {
-		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+		// Cross-project bound (run-5 MED): the upsert may only touch THIS
+		// project's rows. A colliding id owned by another project is a
+		// skip + count, never an overwrite — the DO UPDATE predicate
+		// binds the update to the importing project (the same id+
+		// project_id law as importHidden/importTrackerIssues).
+		res, err := tx.ExecContext(ctx, im.d.Rebind(`
 			INSERT INTO defects (id, project_id, title, state, category, created_by, created_at,
 			                     updated_at, fingerprint, message, fixed_at, verified_at,
 			                     occurrences, last_occurrence_at)
@@ -388,19 +481,37 @@ func (im *Importer) importDefects(ctx context.Context, tx *sql.Tx, project strin
 				updated_at = excluded.updated_at, fingerprint = excluded.fingerprint,
 				message = excluded.message, fixed_at = excluded.fixed_at,
 				verified_at = excluded.verified_at, occurrences = excluded.occurrences,
-				last_occurrence_at = excluded.last_occurrence_at`),
+				last_occurrence_at = excluded.last_occurrence_at
+			WHERE defects.project_id = excluded.project_id`),
 			d.ID, project, d.Title, d.State, d.Category, d.CreatedBy, d.CreatedAt,
 			d.UpdatedAt, d.Fingerprint, d.Message, d.FixedAt, d.VerifiedAt,
-			d.Occurrences, d.LastOccurrenceAt); err != nil {
+			d.Occurrences, d.LastOccurrenceAt)
+		if err != nil {
 			return fmt.Errorf("snapshot: import defect %s: %w", d.ID, err)
 		}
-		sum.Counts["defects"]++
+		if n, _ := res.RowsAffected(); n > 0 {
+			sum.Counts["defects"]++
+		} else {
+			sum.Counts["defects_skipped_foreign_id"]++
+		}
 	}
 	// Links: FK demands both the defect and the test case. A restore that
 	// imports BEFORE re-ingesting raw lacks the case rows — skip and
 	// count; the re-ingest + import re-run heals (idempotent upserts).
+	// Both referent probes are project-bound (run-5): a foreign project's
+	// defect or case id is "missing" for this project — the link never
+	// lands, keyed to nothing outside the import target.
 	for _, l := range sec.Links {
-		ok, err := im.exists(ctx, tx, `SELECT 1 FROM test_cases WHERE id = ?`, l.CaseID)
+		defOK, err := im.exists2(ctx, tx,
+			`SELECT 1 FROM defects WHERE id = ? AND project_id = ?`, l.DefectID, project)
+		if err != nil {
+			return fmt.Errorf("snapshot: probe defect %s: %w", l.DefectID, err)
+		}
+		if !defOK {
+			sum.Counts["links_skipped_no_defect"]++
+			continue
+		}
+		ok, err := im.exists2(ctx, tx, `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, l.CaseID, project)
 		if err != nil {
 			return fmt.Errorf("snapshot: probe case %s: %w", l.CaseID, err)
 		}
@@ -423,6 +534,17 @@ func (im *Importer) importDefects(ctx context.Context, tx *sql.Tx, project strin
 	}
 	sum.Sections["scopes"] = len(sec.Scopes)
 	for _, sc := range sec.Scopes {
+		// Project-bound defect referent (run-5): a scope row must not
+		// attach another project's defect to attacker-chosen patterns.
+		defOK, err := im.exists2(ctx, tx,
+			`SELECT 1 FROM defects WHERE id = ? AND project_id = ?`, sc.DefectID, project)
+		if err != nil {
+			return fmt.Errorf("snapshot: probe defect %s: %w", sc.DefectID, err)
+		}
+		if !defOK {
+			sum.Counts["scopes_skipped_no_defect"]++
+			continue
+		}
 		res, err := tx.ExecContext(ctx, im.d.Rebind(`
 			INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value)
 			VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`),
@@ -442,7 +564,10 @@ func (im *Importer) importDefects(ctx context.Context, tx *sql.Tx, project strin
 func (im *Importer) importMutes(ctx context.Context, tx *sql.Tx, project string, snap *Snapshot, sum *ImportSummary) error {
 	sum.Sections["mutes"] = len(snap.Sections.Mutes.Mutes)
 	for _, m := range snap.Sections.Mutes.Mutes {
-		ok, err := im.exists(ctx, tx, `SELECT 1 FROM test_cases WHERE id = ?`, m.CaseID)
+		// Project-bound case probe (run-5 MED): the mute must key to a case
+		// in the IMPORTING project — a foreign project's case id is a skip,
+		// never an injected cross-project suppression.
+		ok, err := im.exists2(ctx, tx, `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, m.CaseID, project)
 		if err != nil {
 			return fmt.Errorf("snapshot: probe case %s: %w", m.CaseID, err)
 		}
@@ -450,16 +575,38 @@ func (im *Importer) importMutes(ctx context.Context, tx *sql.Tx, project string,
 			sum.Counts["mutes_skipped_no_case"]++
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+		// A defect-driven mute's defect referent is project-bound too (fix
+		// round): a mute naming another project's defect is a skip, never
+		// a cross-project referent on our row.
+		if m.DefectID != "" {
+			defOK, derr := im.exists2(ctx, tx,
+				`SELECT 1 FROM defects WHERE id = ? AND project_id = ?`, m.DefectID, project)
+			if derr != nil {
+				return fmt.Errorf("snapshot: probe defect %s: %w", m.DefectID, derr)
+			}
+			if !defOK {
+				sum.Counts["mutes_skipped_foreign_defect"]++
+				continue
+			}
+		}
+		// Cross-project id bound: a colliding mute id owned by another
+		// project is a skip + count, never an overwrite.
+		res, err := tx.ExecContext(ctx, im.d.Rebind(`
 			INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET
 				scope = excluded.scope, reason = excluded.reason, until = excluded.until,
-				defect_id = excluded.defect_id, created_by = excluded.created_by`),
-			m.ID, project, m.CaseID, m.Scope, m.Reason, m.Until, m.DefectID, m.CreatedBy, m.CreatedAt); err != nil {
+				defect_id = excluded.defect_id, created_by = excluded.created_by
+			WHERE mutes.project_id = excluded.project_id`),
+			m.ID, project, m.CaseID, m.Scope, m.Reason, m.Until, m.DefectID, m.CreatedBy, m.CreatedAt)
+		if err != nil {
 			return fmt.Errorf("snapshot: import mute %s: %w", m.ID, err)
 		}
-		sum.Counts["mutes"]++
+		if n, _ := res.RowsAffected(); n > 0 {
+			sum.Counts["mutes"]++
+		} else {
+			sum.Counts["mutes_skipped_foreign_id"]++
+		}
 	}
 	return nil
 }
@@ -467,16 +614,24 @@ func (im *Importer) importMutes(ctx context.Context, tx *sql.Tx, project string,
 func (im *Importer) importFilters(ctx context.Context, tx *sql.Tx, project string, snap *Snapshot, sum *ImportSummary) error {
 	sum.Sections["filters"] = len(snap.Sections.Filters.Filters)
 	for _, f := range snap.Sections.Filters.Filters {
-		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+		// Cross-project id bound (run-5): a colliding filter id owned by
+		// another project is a skip + count, never an overwrite.
+		res, err := tx.ExecContext(ctx, im.d.Rebind(`
 			INSERT INTO saved_filters (id, project_id, name, filter, description, favorite, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET
 				name = excluded.name, filter = excluded.filter, description = excluded.description,
-				favorite = excluded.favorite, updated_at = excluded.updated_at`),
-			f.ID, project, f.Name, f.Filter, f.Description, f.Favorite, f.CreatedAt, f.UpdatedAt); err != nil {
+				favorite = excluded.favorite, updated_at = excluded.updated_at
+			WHERE saved_filters.project_id = excluded.project_id`),
+			f.ID, project, f.Name, f.Filter, f.Description, f.Favorite, f.CreatedAt, f.UpdatedAt)
+		if err != nil {
 			return fmt.Errorf("snapshot: import filter %s: %w", f.ID, err)
 		}
-		sum.Counts["filters"]++
+		if n, _ := res.RowsAffected(); n > 0 {
+			sum.Counts["filters"]++
+		} else {
+			sum.Counts["filters_skipped_foreign_id"]++
+		}
 	}
 	return nil
 }
@@ -549,9 +704,22 @@ func (im *Importer) importLinkTemplates(ctx context.Context, tx *sql.Tx, snap *S
 // (rows were validated at save time; the trackers.yaml layer keeps winning
 // over same-named restored rows — it is config-dir state, and its secrets
 // never lived in the DB anyway).
+//
+// Egress-lane guard (run-5 HIGH, credentialed exfil): an imported tracker
+// definition IS the live outbound lane — the plane rebuilds its client from
+// the stored row and attaches the deployment's env-resolved credential.
+// The import path therefore re-validates every row (Def.validate
+// semantics: name shape, type + type-required fields) and additionally
+// requires an https base_url: http lanes (cloud metadata, intranet, a
+// plaintext Bearer token over the wire) are refused unless the operator
+// re-creates them through the direct config API. A bad row refuses the
+// WHOLE import (one tx, no partial state).
 func (im *Importer) importTrackers(ctx context.Context, tx *sql.Tx, snap *Snapshot, sum *ImportSummary) error {
 	sum.Sections["trackers"] = len(snap.Sections.Trackers.Trackers)
 	for _, t := range snap.Sections.Trackers.Trackers {
+		if err := validateTrackerRow(t); err != nil {
+			return err
+		}
 		projects, labels, closeMap, stateMap := "[]", "[]", "{}", "{}"
 		if raw, err := json.Marshal(t.Projects); err == nil {
 			projects = string(raw)
@@ -588,6 +756,51 @@ func (im *Importer) importTrackers(ctx context.Context, tx *sql.Tx, snap *Snapsh
 	return nil
 }
 
+var trackerNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// validateTrackerRow is the import lane's Def.validate twin (the full
+// save-time check lives in internal/tracker; this carries the shape +
+// egress-lane rules a snapshot row must satisfy before it can become a
+// live outbound lane).
+func validateTrackerRow(t TrackerDefRow) error {
+	if !trackerNameRe.MatchString(t.Name) {
+		return &ErrBadTrackerDef{Tracker: t.Name,
+			Reason: fmt.Sprintf("name must be [a-z][a-z0-9-]{0,63}, got %q", t.Name)}
+	}
+	switch t.Type {
+	case "github":
+		if t.Repo == "" || !strings.Contains(t.Repo, "/") {
+			return &ErrBadTrackerDef{Tracker: t.Name,
+				Reason: fmt.Sprintf("github tracker needs repo %q (owner/repo)", t.Repo)}
+		}
+	case "jira":
+		if t.Project == "" {
+			return &ErrBadTrackerDef{Tracker: t.Name, Reason: "jira tracker needs project (the key issues file under)"}
+		}
+		if t.BaseURL == "" {
+			return &ErrBadTrackerDef{Tracker: t.Name, Reason: "jira tracker needs base_url"}
+		}
+	default:
+		return &ErrBadTrackerDef{Tracker: t.Name,
+			Reason: fmt.Sprintf("type must be github or jira, got %q", t.Type)}
+	}
+	// The lane guard itself: an empty github base_url defaults to the
+	// vendored https://api.github.com lane (guarded); every explicit
+	// base_url must be absolute https — the importer cannot verify the
+	// deployment's netguard opt-in, so http:// is treated as an unguarded
+	// lane and refused (the direct config API remains the operator's
+	// channel for on-prem http trackers).
+	if t.BaseURL == "" && t.Type == "github" {
+		return nil
+	}
+	u, err := url.Parse(t.BaseURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return &ErrBadTrackerDef{Tracker: t.Name,
+			Reason: fmt.Sprintf("base_url must be an absolute https URL (the egress lane carries the deployment's tracker credential; http lanes are refused on import), got %q", t.BaseURL)}
+	}
+	return nil
+}
+
 // importTrackerIssues restores the defect↔issue mappings, skipping rows
 // whose defect or tracker definition is missing (skipped+counted — the
 // documented restore path re-imports config before mappings resolve; a
@@ -608,11 +821,24 @@ func (im *Importer) importTrackerIssues(ctx context.Context, tx *sql.Tx, project
 			sum.Counts["tracker_issues_skipped"]++
 			continue
 		}
+		// PK bound (fix round): the row id is globally unique — a document
+		// reusing another project's mapping id must skip + count, never
+		// surface a PK-violation 500 (an existence leak) mid-import.
+		idFree, err := im.exists2(ctx, tx,
+			`SELECT 1 FROM tracker_issues WHERE id = ? AND project_id <> ?`, t.ID, project)
+		if err != nil {
+			return err
+		}
+		if idFree {
+			sum.Counts["tracker_issues_skipped"]++
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
 			INSERT INTO tracker_issues (id, project_id, tracker, defect_id, issue_key, issue_url, state, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (tracker, issue_key) DO UPDATE SET
-				issue_url = excluded.issue_url, state = excluded.state, updated_at = excluded.updated_at`),
+				issue_url = excluded.issue_url, state = excluded.state, updated_at = excluded.updated_at
+			WHERE tracker_issues.project_id = excluded.project_id`),
 			t.ID, project, t.Tracker, t.DefectID, t.IssueKey, t.IssueURL, t.State,
 			t.CreatedAt, t.UpdatedAt); err != nil {
 			return fmt.Errorf("snapshot: import tracker_issue %s: %w", t.ID, err)

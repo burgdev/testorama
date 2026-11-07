@@ -17,6 +17,7 @@ import {
   verdictTrendOption,
 } from '@/lib/dashboardCharts'
 import type { Widget, WidgetDataResult } from '@/api/types'
+import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 
 const props = defineProps<{ widget: Widget; result?: WidgetDataResult }>()
 
@@ -60,10 +61,28 @@ const kpi = computed(() => {
   return kpiDisplay(props.result.data as never)
 })
 
-/** the stored raw option override merges over the built option (last say) */
+/** the stored raw option override merges over the built option (last
+ * say) — through the SAME render-sanitize pass stored metric prefs ride
+ * (run-6: stored-option tooltip HTML injection). The override is
+ * author-controlled (project-settings:write) and renders for every
+ * viewer: sanitizeOption rejects function/eval-ish strings and
+ * prototype-polluting keys BEFORE the merge, and forces every tooltip
+ * object at any depth to renderMode 'richText' + confine — ECharts'
+ * only HTML sink stays closed whichever stored lane supplied the
+ * option. A hostile or stale override falls back to the safe built
+ * option (the metric-pref fallback law) instead of blanking the
+ * widget. */
 const finalOption = computed(() => {
   if (!option.value) return null
-  const base = props.widget.option ? deepMerge(option.value, props.widget.option) : option.value
+  let base = option.value
+  if (props.widget.option) {
+    try {
+      base = deepMerge(option.value, sanitizeOption(props.widget.option))
+    } catch (e) {
+      if (!(e instanceof OptionUnsafeError)) throw e
+      base = option.value
+    }
+  }
   // the UI font on every chart (ux-overhaul P2): canvas text = page text;
   // an option-level textStyle still wins key-by-key over the default
   return { ...base, textStyle: { ...CHART_TEXT_STYLE, ...(base as { textStyle?: object }).textStyle } }

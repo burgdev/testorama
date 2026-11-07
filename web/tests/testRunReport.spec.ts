@@ -929,3 +929,90 @@ describe('the external-report chip (fix-link-mode-default)', () => {
     w.unmount()
   })
 })
+
+// run-5 rider (testrunreport-unvalidated-link-href-scheme): report.url
+// and report.links are INGESTOR-CONTROLLED opaque strings (synthesize.go
+// applies only TrimSpace) — the three href sinks in this view get the
+// same isHttpUrl guard ComposedResultDetail applies to the data class.
+// Non-http(s) schemes render INERT (a span, never an anchor): a
+// javascript:/data: URL must never bind to href.
+describe('href scheme guard (run-5 rider, isHttpUrl parity)', () => {
+  function withStatus(status: Record<string, unknown>) {
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+      const u = new URL(typeof url === 'string' ? url : url.toString(), 'http://x').toString()
+      if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) {
+        return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok', ...status } }
+      }
+      return base(typeof url === 'string' ? url : url.toString(), opts)
+    })
+  }
+
+  it('javascript:/data: report.url → the embedded chip renders INERT (a span, never an anchor)', async () => {
+    for (const hostile of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
+      withStatus({ url: hostile })
+      const { w } = await mountReport()
+      const chip = w.find('[data-testid="report-external-chip"]')
+      expect(chip.exists()).toBe(true)
+      expect(chip.element.tagName).toBe('SPAN') // inert — never an <a>
+      expect(chip.attributes('href')).toBeUndefined()
+      expect(chip.attributes('title')).toBe('non-http link not made clickable')
+      expect(chip.text()).toContain('External report')
+      w.unmount()
+    }
+  })
+
+  it('https report.url → the chip stays a real anchor (the guard never bites legit links)', async () => {
+    withStatus({ url: 'https://ci.example.com/job/42/allure/' })
+    const { w } = await mountReport()
+    const chip = w.find('[data-testid="report-external-chip"]')
+    expect(chip.element.tagName).toBe('A')
+    expect(chip.attributes('href')).toBe('https://ci.example.com/job/42/allure/')
+    w.unmount()
+  })
+
+  it('link-mode card: a javascript: url renders the open-link INERT; https stays an anchor', async () => {
+    withStatus({ mode: 'link', url: 'javascript:throw 1' })
+    const { w } = await mountReport()
+    expect(w.find('a.rp-linkcard-open').exists()).toBe(false)
+    const inert = w.find('span.rp-linkcard-open')
+    expect(inert.exists()).toBe(true)
+    expect(inert.attributes('href')).toBeUndefined()
+    w.unmount()
+
+    withStatus({ mode: 'link', url: 'https://reports.example.com/42' })
+    const second = await mountReport()
+    const anchor = second.w.find('a.rp-linkcard-open')
+    expect(anchor.exists()).toBe(true)
+    expect(anchor.attributes('href')).toBe('https://reports.example.com/42')
+    second.w.unmount()
+  })
+
+  it('resultLinks: javascript:/data: entries render inert spans, https entries anchor', async () => {
+    // the pane tab persists per session (the session law) — reset to
+    // the Summary default so the links list is in the DOM
+    try {
+      sessionStorage.clear()
+    } catch {
+      /* storage unavailable — the default stands */
+    }
+    withStatus({
+      links: [
+        { name: 'commit', url: 'https://git.example/c/abc123' },
+        { name: 'evil', url: 'javascript:alert(1)' },
+        { name: 'payload', url: 'data:text/html,boom' },
+      ],
+    })
+    const { w } = await mountReport()
+    // the summary pane's links list: one real anchor, two inert spans
+    const anchors = w.findAll('.rp-links a')
+    expect(anchors).toHaveLength(1)
+    expect(anchors[0]!.attributes('href')).toBe('https://git.example/c/abc123')
+    const inert = w.findAll('.rp-links span.inert')
+    expect(inert).toHaveLength(2)
+    expect(inert[0]!.attributes('href')).toBeUndefined()
+    expect(inert[0]!.text()).toContain('evil')
+    expect(inert[1]!.text()).toContain('payload')
+    w.unmount()
+  })
+})

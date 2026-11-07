@@ -963,6 +963,16 @@ async function fetchAttachments() {
  *  templates + the run's own declared links). */
 const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
 
+/** only http(s) URLs become anchors (run-5 rider): report.url and
+ *  report.links are ingestor-controlled opaque strings (synthesize.go
+ *  never validates their scheme) — the same data class
+ *  ComposedResultDetail guards with this exact check (review F6: a
+ *  startsWith would admit httpx: schemes; javascript:/data: must never
+ *  bind to an href sink). */
+function isHttpUrl(u: string): boolean {
+  return /^https?:\/\//.test(u)
+}
+
 // --- hide / unhide (3-dot menu; ALWAYS a confirmation) ------------------------------
 
 const hideConfirm = ref(false)
@@ -1358,12 +1368,17 @@ const durationText = computed(() => {
         spec 06): open the testrun's own report for steps and attachments.
       </p>
       <a
-        v-if="report?.url"
+        v-if="report?.url && isHttpUrl(report.url)"
         class="rp-linkcard-open"
         :href="report.url"
         target="_blank"
         rel="noopener noreferrer"
       >Open external report</a>
+      <span
+        v-else-if="report?.url"
+        class="rp-linkcard-open inert"
+        title="non-http link not made clickable"
+      >Open external report</span>
     </div>
   </div>
 
@@ -1445,7 +1460,7 @@ const durationText = computed(() => {
                mode wins when results exist; the url stays one click
                away (never a takeover; that is link mode's card) -->
           <a
-            v-if="report?.mode === 'embedded' && report?.url"
+            v-if="report?.mode === 'embedded' && report?.url && isHttpUrl(report.url)"
             class="rp-extchip"
             data-testid="report-external-chip"
             :href="report.url"
@@ -1459,6 +1474,18 @@ const durationText = computed(() => {
             />
             <span>External report</span>
           </a>
+          <span
+            v-else-if="report?.mode === 'embedded' && report?.url"
+            class="rp-extchip inert"
+            data-testid="report-external-chip"
+            title="non-http link not made clickable"
+          >
+            <TorIcon
+              name="external"
+              :size="12"
+            />
+            <span>External report</span>
+          </span>
           <!-- ITEM 2: the view's own toggle renders ONLY when the shell
                is absent (?nav=0) — with the shell on, the topbar's
                ThemeToggle is the one control, never a duplicate -->
@@ -1655,6 +1682,7 @@ const durationText = computed(() => {
                   :key="`${l.name}-${l.url}`"
                 >
                   <a
+                    v-if="isHttpUrl(l.url)"
                     :href="l.url"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1662,6 +1690,14 @@ const durationText = computed(() => {
                     name="link"
                     :size="12"
                   /> {{ l.name }}</a>
+                  <span
+                    v-else
+                    class="inert"
+                    title="non-http link not made clickable"
+                  ><TorIcon
+                    name="link"
+                    :size="12"
+                  /> {{ l.name }}</span>
                 </li>
               </ul>
             </div>

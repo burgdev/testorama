@@ -171,8 +171,11 @@ func TestRoundTripFreshDB(t *testing.T) {
 	// WIPE: a brand-new database (fresh file + migrations), the documented
 	// disaster surface. Import auto-creates the project row; links/mutes
 	// for the missing case are skipped + counted, then healed below.
+	// (The round-trip authorizes every section — the authorization DENIAL
+	// has its own adversarial suite, import_security_test.go.)
+	allowGlobals := func(string) bool { return true }
 	fresh := openDB(t)
-	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true})
+	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true, GlobalAuth: allowGlobals})
 	sum, err := im.Import(context.Background(), "p1", body)
 	if err != nil {
 		t.Fatalf("import into fresh db: %v", err)
@@ -241,7 +244,7 @@ func TestConfigSectionsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := openDB(t)
-	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true})
+	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true, GlobalAuth: func(string) bool { return true }})
 	if _, err := im.Import(context.Background(), "p1", body); err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -302,7 +305,8 @@ func TestTransformerChain(t *testing.T) {
 	}
 
 	// Binary at v2: the v1→v2 transformer runs, import succeeds.
-	im2 := snapshot.NewImporter(d, snapshot.ImporterOptions{Transformers: []snapshot.Transformer{rename}, Current: 2})
+	im2 := snapshot.NewImporter(d, snapshot.ImporterOptions{Transformers: []snapshot.Transformer{rename}, Current: 2,
+		GlobalAuth: func(string) bool { return true }})
 	sum, err := im2.Import(context.Background(), "p1", body)
 	if err != nil {
 		t.Fatalf("v1 import through v2 chain: %v", err)

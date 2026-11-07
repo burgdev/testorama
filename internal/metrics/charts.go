@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -64,6 +65,27 @@ func ValidateChartPref(pref []byte) error {
 		return fmt.Errorf("option must be a JSON value: %w", err)
 	}
 	return walkJSONSafe(opt)
+}
+
+// ValidateOptionJSON checks a raw ECharts option document against the
+// JSON-safe subset every STORED-option lane enforces at save time (chart
+// prefs, dashboard widget overrides - run-6): a top-level JSON object of
+// finite numbers, non-eval-ish strings and no prototype-polluting keys.
+// A literal null is "unset" (the raw 4 bytes round-trip an absent field)
+// and passes untouched.
+func ValidateOptionJSON(raw []byte) error {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil // JSON null = unset option (historically legal)
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return fmt.Errorf("option must be a JSON value: %w", err)
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return fmt.Errorf("option must be a JSON object")
+	}
+	return walkJSONSafe(m)
 }
 
 // walkJSONSafe rejects anything outside the JSON-safe subset: non-finite

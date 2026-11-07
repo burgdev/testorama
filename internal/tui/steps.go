@@ -83,10 +83,12 @@ func buildStepNodes(steps []stepNode, depth int) []*treeNode {
 		s := &steps[i]
 		if s.IsAttachment() {
 			att := *s.Link
-			out = append(out, &treeNode{kind: nodeAttachment, label: att.DisplayName(), att: &att, depth: depth})
+			// Labels are server strings sanitized at the tree boundary
+			// (run-5): step/attachment names render raw into the frame.
+			out = append(out, &treeNode{kind: nodeAttachment, label: sanitizeText(att.DisplayName()), att: &att, depth: depth})
 			continue
 		}
-		n := &treeNode{kind: nodeStep, label: s.Name, step: s, status: s.Status, depth: depth,
+		n := &treeNode{kind: nodeStep, label: sanitizeText(s.Name), step: s, status: s.Status, depth: depth,
 			expanded: depth < 2}
 		n.children = buildStepNodes(s.Steps, depth+1)
 		out = append(out, n)
@@ -127,7 +129,7 @@ func newStepTree(doc *resultDetailDoc) *stepTree {
 		for i := range doc.Attachments {
 			att := doc.Attachments[i].Link
 			g.children = append(g.children, &treeNode{kind: nodeAttachment,
-				label: att.DisplayName(), att: &att, depth: 1})
+				label: sanitizeText(att.DisplayName()), att: &att, depth: 1})
 		}
 		t.roots = append(t.roots, g)
 	}
@@ -277,7 +279,7 @@ func (t *stepTree) render(m *Model, width, height, scroll int) []string {
 			if len(n.step.Parameters) > 0 {
 				var ps []string
 				for _, p := range n.step.Parameters {
-					ps = append(ps, p.Name+"="+p.Value)
+					ps = append(ps, sanitizeText(p.Name)+"="+sanitizeText(p.Value))
 				}
 				params = " " + m.theme.dim.Render("["+strings.Join(ps, ", ")+"]")
 			}
@@ -391,11 +393,18 @@ func statusSymbol(status string) string {
 	}
 }
 
-// truncateStyled cuts a styled line to width cells (best-effort: strips
-// nothing — the callers pass widths with slack; this only guards wrap
-// blowups on very narrow terminals by cutting bytes, accepting escape
-// truncation there).
+// truncateStyled cuts a styled line to width cells (best-effort: the
+// callers pass widths with slack; this only guards wrap blowups on very
+// narrow terminals by cutting runes).
+//
+// Escape-boundary guards (run-5 fix round): (1) the frame BELT — a
+// styled line may carry only lipgloss's own CSI-SGR sequences, so any
+// other escape or raw control byte inside the line (a sink that forgot
+// its brace) is dropped BEFORE anything else; (2) a rune-cut can still
+// split an SGR mid-sequence — a dangling partial escape at the cut edge
+// never reaches the output buffer (the wash layer re-arms resets).
 func truncateStyled(_ *Model, s string, w int) string {
+	s = sanitizeStyled(s)
 	if lipgloss.Width(s) <= w {
 		return s
 	}
@@ -407,5 +416,77 @@ func truncateStyled(_ *Model, s string, w int) string {
 	for len(r) > 0 && lipgloss.Width(string(r)) > w {
 		r = r[:len(r)-1]
 	}
-	return string(r)
+	out := string(r)
+	if i := strings.LastIndexByte(out, 0x1b); i >= 0 {
+		if !styledEscapeComplete(out[i:]) {
+			out = out[:i]
+		}
+	}
+	return out
+}
+
+// sanitizeStyled passes ONLY complete CSI-SGR sequences (lipgloss's
+// own styling) and printable text; every other escape sequence
+// (OSC/DCS/APC/charset/private CSI) and every raw control byte is
+// dropped. Deliberately stricter than sanitizeText: by the time a line
+// is styled, legitimate ESC bytes can only be SGR.
+func sanitizeStyled(s string) string {
+	clean := true
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c < 0x20 || c == 0x7f {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c != 0x1b {
+			if c >= 0x20 && c != 0x7f {
+				b.WriteByte(c)
+			}
+			i++
+			continue
+		}
+		// ESC: keep ONLY complete CSI-SGR sequences
+		if i+1 < len(s) && s[i+1] == '[' {
+			j := i + 2
+			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x3f {
+				j++
+			}
+			if j < len(s) && s[j] >= 0x40 && s[j] <= 0x7e {
+				if s[j] == 'm' {
+					b.WriteString(s[i : j+1]) // SGR — keep
+				}
+				i = j + 1
+				continue
+			}
+			i = j // dangling CSI — drop what is parseable
+			continue
+		}
+		i = skipEscape(s, i+1) // any other escape — consume, drop
+	}
+	return b.String()
+}
+
+// styledEscapeComplete reports whether the escape sequence starting at
+// s[0] (an ESC byte) is COMPLETE within s. Styled lines carry only
+// lipgloss SGR (CSI …m) sequences; a trailing ESC-introduced fragment
+// without its final byte is a cut artifact.
+func styledEscapeComplete(s string) bool {
+	if len(s) < 2 {
+		return false
+	}
+	if s[1] != '[' {
+		return true // non-CSI escapes are two-byte and always complete here
+	}
+	i := 2
+	for i < len(s) && s[i] >= 0x20 && s[i] <= 0x3f {
+		i++
+	}
+	return i < len(s) && s[i] >= 0x40 && s[i] <= 0x7e
 }

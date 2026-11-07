@@ -45,15 +45,19 @@ type RunRow struct {
 	KnownFailsResolvedSince int64 `json:"knownFailsResolvedSince,omitempty"`
 }
 
-// Name is the display name: title, else external ref, else id.
+// Name is the display name: title, else external ref, else id. Every
+// branch is a SERVER string (uploader-controlled) sanitized at the
+// boundary (run-5: terminal escape injection — titles/refs render into
+// the runs table and pane headers; the raw value never reaches the
+// output buffer).
 func (r RunRow) Name() string {
 	if r.Title != "" {
-		return r.Title
+		return sanitizeText(r.Title)
 	}
 	if r.ExternalRef != "" {
-		return r.ExternalRef
+		return sanitizeText(r.ExternalRef)
 	}
-	return r.ID
+	return sanitizeText(r.ID)
 }
 
 // runListDoc is the list envelope ({"data": […], "page": {…}}).
@@ -140,15 +144,16 @@ type CaseRow struct {
 	P95           int64   `json:"durationP95"`
 }
 
-// Label returns the display name: full name, else name, else id.
+// Label returns the display name: full name, else name, else id
+// (sanitized — run-5: server strings never render escape sequences).
 func (c CaseRow) Label() string {
 	if c.FullName != "" {
-		return c.FullName
+		return sanitizeText(c.FullName)
 	}
 	if c.Name != "" {
-		return c.Name
+		return sanitizeText(c.Name)
 	}
-	return c.ID
+	return sanitizeText(c.ID)
 }
 
 type caseListDoc struct {
@@ -172,15 +177,16 @@ type HistoryRow struct {
 	} `json:"testrun"`
 }
 
-// RunLabel is the owning testrun's display name.
+// RunLabel is the owning testrun's display name (sanitized — run-5:
+// server strings never render escape sequences).
 func (h HistoryRow) RunLabel() string {
 	if h.TestRun.Title != "" {
-		return h.TestRun.Title
+		return sanitizeText(h.TestRun.Title)
 	}
 	if h.TestRun.ExternalRef != "" {
-		return h.TestRun.ExternalRef
+		return sanitizeText(h.TestRun.ExternalRef)
 	}
-	return h.TestRun.ID
+	return sanitizeText(h.TestRun.ID)
 }
 
 type historyListDoc struct {
@@ -214,12 +220,13 @@ type attMeta struct {
 	ContentLength int64  `json:"contentLength"`
 }
 
-// DisplayName resolves the attachment's file name.
+// DisplayName resolves the attachment's file name (sanitized — run-5:
+// the attachment tree renders this string into the frame).
 func (a attMeta) DisplayName() string {
 	if a.OriginalName != "" {
-		return a.OriginalName
+		return sanitizeText(a.OriginalName)
 	}
-	return a.Name
+	return sanitizeText(a.Name)
 }
 
 // attLink is the top-level attachments entry ({used, link: {…}}).

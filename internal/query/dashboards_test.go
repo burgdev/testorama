@@ -9,6 +9,7 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -619,5 +620,59 @@ func TestWidgetDataVisibility(t *testing.T) {
 	}
 	if _, aerr := s.WidgetData(ctx, "proj", []WidgetDataQuery{{Type: WidgetKpi}}); aerr == nil || aerr.Status != 500 {
 		t.Fatalf("invalid boundary: %v", aerr)
+	}
+}
+
+// TestDashboardWidgetOptionFunctionSafety — run-6 defense in depth
+// (stored-option tooltip HTML injection): the raw ECharts option a
+// project-settings author stores on a shared widget carries the SAME
+// JSON-safe subset metric prefs are held to. Eval-ish strings (a
+// formatter that would run as code or smuggle script), prototype
+// keys and non-object roots are refused at SAVE; benign presentation
+// options pass untouched.
+func TestDashboardWidgetOptionFunctionSafety(t *testing.T) {
+	base := func(opt string) *DashboardDoc {
+		return &DashboardDoc{Version: 1, Name: "n", Widgets: []Widget{{
+			ID: "w1", Type: WidgetVerdictTrend, GridPos: GridPos{X: 0, Y: 0, W: 6, H: 4},
+			Query:  WidgetQuery{Source: WidgetSourceRuns},
+			Option: json.RawMessage(opt),
+		}}}
+	}
+	for _, hostile := range []string{
+		// callback-as-string, eval-ish content, javascript: URIs …
+		`{"tooltip":{"formatter":"function(p){return p.value}"}}`,
+		`{"series":[{"label":{"formatter":"v => v + 1"}}]}`,
+		`{"graphic":{"text":"javascript:alert(1)"}}`,
+		// …prototype-polluting keys, and non-object roots.
+		`{"__proto__":{"polluted":true}}`,
+		`{"a":{"constructor":{"x":1}}}`,
+		`[1,2,3]`,
+		`"just a string"`,
+	} {
+		_, aerr := ValidateDashboardDoc(base(hostile), "n")
+		if aerr == nil {
+			t.Fatalf("hostile option accepted: %s", hostile)
+		}
+		if aerr.Code != "bad-widget-option" {
+			t.Fatalf("hostile option %s: code %s (%s), want bad-widget-option", hostile, aerr.Code, aerr.Message)
+		}
+	}
+	for _, benign := range []string{
+		`{}`,
+		// JSON null = unset (the raw 4 bytes round-trip an absent field —
+		// historically legal, fix round: must keep saving).
+		`null`,
+		`{"tooltip":{"renderMode":"richText","confine":true}}`,
+		`{"series":[{"stack":"verdicts"}],"grid":{"left":40}}`,
+		`{"color":["#046c73","#ef4444"]}`,
+		// A plain-HTML tooltip formatter string is DATA, not code (no
+		// eval-ish tokens): the save gate passes it — the render-path
+		// hardening (richText + confine, the web spec's stored-PoC test)
+		// is what keeps it out of the ECharts HTML sink.
+		`{"tooltip":{"formatter":"<img src=x onerror=alert(1)>"}}`,
+	} {
+		if _, aerr := ValidateDashboardDoc(base(benign), "n"); aerr != nil {
+			t.Fatalf("benign option %s refused: %v", benign, aerr)
+		}
 	}
 }

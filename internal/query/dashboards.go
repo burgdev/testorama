@@ -231,6 +231,16 @@ func ValidateDashboardDoc(doc *DashboardDoc, name string) (*DashboardDoc, *inges
 		if len(w.Option) > MaxWidgetOptionBytes {
 			return nil, badReq("bad-widget-option", "widget %s: option exceeds %d bytes", w.ID, MaxWidgetOptionBytes)
 		}
+		// Function-safety at save (run-6, defense in depth): the raw option
+		// is author-controlled and renders for every viewer of the shared
+		// dashboard — it carries the SAME JSON-safe subset metric prefs are
+		// held to (the render path re-runs the pass client-side; this row
+		// gate keeps hostile strings out of storage at all).
+		if len(w.Option) > 0 {
+			if err := mh.ValidateOptionJSON(w.Option); err != nil {
+				return nil, badReq("bad-widget-option", "widget %s: %v", w.ID, err)
+			}
+		}
 		w.Query = normalizeWidgetQuery(w.Type, w.Query)
 		if err := validateWidgetQuery(w.ID, w.Type, w.Query); err != nil {
 			return nil, err

@@ -88,8 +88,14 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 		ExecutorURL: snap.Meta.Prop("build.url"),
 		Executor:    firstNonEmpty(snap.Meta.Prop("build.name"), snap.Meta.Prop("executor.name")),
 		BuildOrder:  parseI64(snap.Meta.Prop("build.order")),
-		// No nonce: the static export is served without our CSP header;
-		// the shell's inline boot scripts carry no user data.
+		// No nonce: the static export is served without our CSP header —
+		// which is exactly why the inline boot scripts' VALUES must be
+		// script-context-safe by construction (run-5 fix): Executor and
+		// ExecutorURL ARE uploader-controlled (build.name / executor.name /
+		// build.url ride testrun properties), and ShellHTML marshals the
+		// options object with encoding/json's HTML escaping so no value can
+		// break out of the inline <script>. Never relax that back to fmt %q
+		// interpolation — the offline shell has no nonce CSP to fall back on.
 	})); err != nil {
 		return err
 	}

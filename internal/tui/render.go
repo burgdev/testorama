@@ -716,7 +716,9 @@ func (m *Model) searchLine() string {
 // properties.
 func (m *Model) executorLine(r RunDetail) string {
 	p := r.Properties
-	get := func(k string) string { return p[k] }
+	// properties are uploader-controlled strings (run-5: they render raw
+	// into the header line — sanitize at the source)
+	get := func(k string) string { return sanitizeText(p[k]) }
 	parts := []string{}
 	if v := get("executor.type"); v != "" {
 		parts = append(parts, "executor "+v)
@@ -798,7 +800,7 @@ func (m *Model) resultDetailPane() string {
 		})
 	}
 	if !r.loaded {
-		return m.boxed("result", "", []string{m.theme.dim.Render("loading result " + r.row.ID + "…")})
+		return m.boxed("result", "", []string{m.theme.dim.Render("loading result " + sanitizeText(r.row.ID) + "…")})
 	}
 	lines = m.resultDetailLines(r, m.boxInteriorW(), m.height-4)
 	// fill: the frame spans the screen — a short tree never leaves the
@@ -833,23 +835,26 @@ func (m *Model) resultDetailLines(r *resultDetailState, w, h int) []string {
 	}
 	lines = append(lines, statusLine)
 
-	// metadata: case, labels (taller panes)
+	// metadata: case, labels (taller panes). IDs and label values are
+	// server strings — sanitized at the sink (run-5: they render raw
+	// into the meta line, bypassing the truncate gates).
 	if budget >= 7 {
-		meta := []string{m.theme.dim.Render("case " + d.TestCase.ID)}
+		meta := []string{m.theme.dim.Render("case " + sanitizeText(d.TestCase.ID))}
 		for _, l := range d.Labels {
 			if l.Name == "suite" && l.Value != "" {
-				meta = append(meta, m.theme.dim.Render("suite "+l.Value))
+				meta = append(meta, m.theme.dim.Render("suite "+sanitizeText(l.Value)))
 				break
 			}
 		}
 		lines = append(lines, strings.Join(meta, "  "))
 	}
 
-	// parameters (taller panes)
+	// parameters (taller panes) — sanitized at the sink (run-5: the
+	// top-level doc parameters bypassed the steps-tree's gate)
 	if budget >= 8 && len(d.Parameters) > 0 {
-		var ps []string
+		ps := make([]string, 0, len(d.Parameters))
 		for _, p := range d.Parameters {
-			ps = append(ps, p.Name+"="+p.Value)
+			ps = append(ps, sanitizeText(p.Name)+"="+sanitizeText(p.Value))
 		}
 		lines = append(lines, m.theme.dim.Render("params ["+strings.Join(ps, ", ")+"]"))
 	}
@@ -939,11 +944,11 @@ func (m *Model) detailHeadLines() []string {
 	// then the counter bar — each truncates to its own line so no fact
 	// starves another at narrow widths
 	name := truncateRunes(r.Name(), maxInt(m.width-30, 12))
-	line1 := m.theme.title.Render(name) + " " + m.theme.dim.Render(r.ID)
+	line1 := m.theme.title.Render(name) + " " + m.theme.dim.Render(sanitizeText(r.ID))
 	lines = append(lines, truncateStyled(m, line1, m.width))
 	chips := m.theme.VerdictChip(r.Verdict) + " " + m.theme.LifecycleChip(r.Lifecycle)
 	if r.FinishReason != "" {
-		chips += " " + m.theme.dim.Render(r.FinishReason)
+		chips += " " + m.theme.dim.Render(sanitizeText(r.FinishReason))
 	}
 	facts := fmt.Sprintf("· ⚑ %d known · ★ %d new · %s → %s · %s",
 		r.Counters.KnownFails, r.Counters.NewFails,

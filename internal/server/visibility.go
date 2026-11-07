@@ -90,7 +90,13 @@ func (s *Server) standingResolver() query.StandingResolver {
 		case auth.KindUser:
 			return c.boundary(ctx, s.users, p.ID, project)
 		case auth.KindKey:
-			minter := s.keyMinter(ctx, keyMinters, p.ID)
+			minter, kerr := s.keyMinter(ctx, keyMinters, p.ID)
+			if kerr != nil {
+				// A store FAILURE is never a silent no-boundary (fix round):
+				// fail closed for the read instead of serving unbounded rows
+				// through a transient error.
+				return nil, kerr
+			}
 			if minter == "" {
 				return nil, nil
 			}
@@ -118,31 +124,39 @@ type keyMinterCache struct {
 }
 
 // keyMinter resolves the user id a PAT was minted by ("" = no user
-// minter: an admin/operator-issued key - identity-free by design). A
-// store miss or error also resolves to "" - the boundary is an additive
-// restriction, and a key that cannot be resolved keeps the pre-fix
-// behavior (its scopes already cap it) instead of failing every read.
-func (s *Server) keyMinter(ctx context.Context, cache *keyMinterCache, keyID string) string {
+// minter: an admin/operator-issued key - identity-free by design - or a
+// key that no longer resolves). ONLY definitive resolutions are
+// memoized; a store error is returned UNcached so a transient failure
+// never pins a 15s no-boundary window (fix round - fail closed).
+func (s *Server) keyMinter(ctx context.Context, cache *keyMinterCache, keyID string) (string, error) {
 	if s.keys == nil {
-		return ""
+		return "", nil // no key plane wired (none mode): no KindKey principals exist
 	}
 	cache.mu.Lock()
 	if e, ok := cache.entries[keyID]; ok && time.Since(e.at) < standingTTL {
 		cache.mu.Unlock()
-		return e.minter
+		return e.minter, nil
 	}
 	cache.mu.Unlock()
-	minter := ""
-	if rec, err := s.keys.Get(ctx, keyID); err == nil {
-		minter = strings.TrimPrefix(rec.CreatedBy, "user:")
-		if minter == rec.CreatedBy {
-			minter = "" // "admin" / "key:…" creators have no user identity
+	rec, err := s.keys.Get(ctx, keyID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, auth.ErrNotFound) {
+			// A key that no longer resolves names no minter - cacheable.
+			cache.mu.Lock()
+			cache.entries[keyID] = keyMinterEntry{minter: "", at: time.Now()}
+			cache.mu.Unlock()
+			return "", nil
 		}
+		return "", err // transient/store failure - NOT cached, fail closed
+	}
+	minter := strings.TrimPrefix(rec.CreatedBy, "user:")
+	if minter == rec.CreatedBy {
+		minter = "" // "admin" / "key:…" creators have no user identity
 	}
 	cache.mu.Lock()
 	cache.entries[keyID] = keyMinterEntry{minter: minter, at: time.Now()}
 	cache.mu.Unlock()
-	return minter
+	return minter, nil
 }
 
 // boundary resolves one user's composed boundary in one project (nil =

@@ -1,9 +1,63 @@
 package reports
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
+
+// shellOptions / shellExecutor / shellCI / shellRunSummary mirror the
+// inline window.allureReportOptions shape byte-for-byte (field order =
+// the CLI shell's key order) while carrying every string through
+// encoding/json's HTML escaping — the script-context barrier (see
+// ShellHTML).
+type shellOptions struct {
+	ID             string          `json:"id"`
+	ReportName     string          `json:"reportName"`
+	Logo           string          `json:"logo"`
+	Theme          string          `json:"theme"`
+	ReportLanguage string          `json:"reportLanguage"`
+	CreatedAt      int64           `json:"createdAt"`
+	ReportUUID     string          `json:"reportUuid"`
+	GroupBy        []string        `json:"groupBy"`
+	CacheKey       string          `json:"cacheKey"`
+	CI             shellCI         `json:"ci"`
+	Executor       json.RawMessage `json:"executor"`
+	RunSummary     shellRunSummary `json:"runSummary"`
+	Layout         string          `json:"layout"`
+	AllureVersion  string          `json:"allureVersion"`
+	Sections       []string        `json:"sections"`
+	DefaultSection string          `json:"defaultSection"`
+}
+
+type shellExecutor struct {
+	Name       string `json:"name"`
+	BuildOrder int64  `json:"buildOrder"`
+	BuildName  string `json:"buildName"`
+	BuildURL   string `json:"buildUrl"`
+	ReportName string `json:"reportName"`
+}
+
+type shellCI struct {
+	Type            string `json:"type"`
+	Detected        bool   `json:"detected"`
+	RepoName        string `json:"repoName"`
+	JobUID          string `json:"jobUid"`
+	JobURL          string `json:"jobUrl"`
+	JobName         string `json:"jobName"`
+	JobRunUID       string `json:"jobRunUid"`
+	JobRunURL       string `json:"jobRunUrl"`
+	JobRunName      string `json:"jobRunName"`
+	JobRunBranch    string `json:"jobRunBranch"`
+	PullRequestURL  string `json:"pullRequestUrl"`
+	PullRequestName string `json:"pullRequestName"`
+}
+
+type shellRunSummary struct {
+	Start    int64 `json:"start"`
+	Stop     int64 `json:"stop"`
+	Duration int64 `json:"duration"`
+}
 
 // ShellOptions carries the per-testRun values injected into the synthesized
 // shell's window.allureReportOptions (the same keys the Allure 3 CLI writes
@@ -38,19 +92,48 @@ const faviconDataURI = "data:image/svg+xml,%3Csvg width='32' height='32' fill='n
 // the CLI-generated index.html with two deliberate deviations (see
 // vendor/awesome/VENDORED.md): no analytics tags, and brand.css injected
 // after the main stylesheet.
+//
+// Script-context safety (run-5 MED, script breakout): the inline
+// window.allureReportOptions boot script carries UPLOADER-CONTROLLED values
+// (executor.name / build.name / build.url ride testrun properties, and the
+// offline export writes this same shape without a CSP nonce). The options
+// object is therefore built with encoding/json — whose default HTML
+// escaping turns every <, > and & into \u003c/\u003e/\u0026 — so no
+// interpolated value can ever close the <script> element (a literal
+// "</script" cannot appear in the marshaled blob, unlike Go's %q, which
+// passes angle brackets through raw). The nonce CSP covers the online
+// mount; the offline export has no CSP, so the encoding itself must be
+// the barrier.
 func ShellHTML(o ShellOptions) []byte {
-	executor := "{}"
+	executor := []byte("{}")
 	if o.Executor != "" || o.ExecutorURL != "" {
-		executor = fmt.Sprintf(`{"name":%q,"buildOrder":%d,"buildName":%q,"buildUrl":%q,"reportName":%q}`,
-			o.Executor, o.BuildOrder, o.Executor, o.ExecutorURL, o.Executor)
+		executor, _ = json.Marshal(shellExecutor{
+			Name: o.Executor, BuildOrder: o.BuildOrder, BuildName: o.Executor,
+			BuildURL: o.ExecutorURL, ReportName: o.Executor,
+		})
 	}
-	opts := fmt.Sprintf(`{"id":"awesome","reportName":%q,"logo":"","theme":"auto","reportLanguage":"en",`+
-		`"createdAt":%d,"reportUuid":%q,"groupBy":[],"cacheKey":%q,`+
-		`"ci":{"type":"","detected":false,"repoName":"","jobUid":"","jobUrl":"","jobName":"","jobRunUid":"","jobRunUrl":"","jobRunName":"","jobRunBranch":"","pullRequestUrl":"","pullRequestName":""},`+
-		`"executor":%s,"runSummary":{"start":%d,"stop":%d,"duration":%d},`+
-		`"layout":"base","allureVersion":%q,"sections":["charts","timeline"],"defaultSection":""}`,
-		o.ReportName, o.CreatedAt, o.ReportUUID, o.CacheKey, executor,
-		o.Start, o.Stop, o.Duration, VendoredVersion)
+	groupBy := []string{} //nolint:revive // explicit empty array (CLI parity)
+	opts, err := json.Marshal(shellOptions{
+		ID:             "awesome",
+		ReportName:     o.ReportName,
+		Logo:           "",
+		Theme:          "auto",
+		ReportLanguage: "en",
+		CreatedAt:      o.CreatedAt,
+		ReportUUID:     o.ReportUUID,
+		GroupBy:        groupBy,
+		CacheKey:       o.CacheKey,
+		CI:             shellCI{},
+		Executor:       json.RawMessage(executor),
+		RunSummary:     shellRunSummary{Start: o.Start, Stop: o.Stop, Duration: o.Duration},
+		Layout:         "base",
+		AllureVersion:  VendoredVersion,
+		Sections:       []string{"charts", "timeline"},
+		DefaultSection: "",
+	})
+	if err != nil { // unreachable: the struct carries only JSON-safe types
+		opts = []byte("{}")
+	}
 
 	js, css, err := ShellAssets()
 	if err != nil {
@@ -67,7 +150,7 @@ func ShellHTML(o ShellOptions) []byte {
 	b.WriteString("  <title> " + htmlEsc(o.ReportName) + " </title>\n")
 	b.WriteString(fmt.Sprintf("  <link rel=\"icon\" href=\"%s\">\n", faviconDataURI))
 	b.WriteString("  <style>\n" + loaderCSS + "  </style>\n")
-	b.WriteString("  <script" + nonce + ">\n    window.allureReportOptions = " + opts + ";\n  </script>\n")
+	b.WriteString("  <script" + nonce + ">\n    window.allureReportOptions = " + string(opts) + ";\n  </script>\n")
 	b.WriteString(fmt.Sprintf("  <link rel=\"stylesheet\" href=\"%s\">\n", css))
 	b.WriteString("  <link rel=\"stylesheet\" href=\"brand.css\">\n")
 	b.WriteString("</head>\n<body>\n")
