@@ -64,6 +64,7 @@ import type {
 } from '@/api/types'
 import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
+import { safeHref } from '@/lib/safeUrl'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Button, Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
@@ -501,12 +502,6 @@ const environmentRows = computed(() => {
   const env = doc.value?.environment
   return env ? [{ name: 'environment', values: [env] }] : []
 })
-
-/** only http(s) links become anchors (ingested link urls are user
- *  input — review F6: startsWith would admit httpx: schemes) */
-function isHttpUrl(u: string): boolean {
-  return /^https?:\/\//.test(u)
-}
 
 /** report-v3 item 1: the Links section's own show-more (the section
  *  mounts through MetadataSection's #body slot — anchors, not kv-popup
@@ -1234,9 +1229,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 :key="`${l.name}-${l.url}`"
               >
                 <a
-                  v-if="isHttpUrl(l.url)"
+                  v-if="safeHref(l.url)"
                   class="link-chip"
-                  :href="l.url"
+                  :href="safeHref(l.url)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >{{ l.name || l.url }}</a>

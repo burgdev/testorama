@@ -73,6 +73,7 @@ import type {
 import { absTime, humanBytes, humanDuration, passRatePct, relTime } from '@/lib/format'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
+import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -981,16 +982,6 @@ async function fetchAttachments() {
  *  templates + the run's own declared links). */
 const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
 
-/** only http(s) URLs become anchors (run-5 rider): report.url and
- *  report.links are ingestor-controlled opaque strings (synthesize.go
- *  never validates their scheme) — the same data class
- *  ComposedResultDetail guards with this exact check (review F6: a
- *  startsWith would admit httpx: schemes; javascript:/data: must never
- *  bind to an href sink). */
-function isHttpUrl(u: string): boolean {
-  return /^https?:\/\//.test(u)
-}
-
 // --- hide / unhide (3-dot menu; ALWAYS a confirmation) ------------------------------
 
 const hideConfirm = ref(false)
@@ -1500,9 +1491,9 @@ const durationText = computed(() => {
         spec 06): open the testrun's own report for steps and attachments.
       </p>
       <a
-        v-if="report?.url && isHttpUrl(report.url)"
+        v-if="safeHref(report?.url)"
         class="rp-linkcard-open"
-        :href="report.url"
+        :href="safeHref(report?.url)"
         target="_blank"
         rel="noopener noreferrer"
       >Open external report</a>
@@ -1604,10 +1595,10 @@ const durationText = computed(() => {
                mode wins when results exist; the url stays one click
                away (never a takeover; that is link mode's card) -->
           <a
-            v-if="report?.mode === 'embedded' && report?.url && isHttpUrl(report.url)"
+            v-if="report?.mode === 'embedded' && safeHref(report?.url)"
             class="rp-extchip"
             data-testid="report-external-chip"
-            :href="report.url"
+            :href="safeHref(report?.url)"
             target="_blank"
             rel="noopener noreferrer"
             title="Open the report the executor published (external)"
@@ -1826,8 +1817,8 @@ const durationText = computed(() => {
                   :key="`${l.name}-${l.url}`"
                 >
                   <a
-                    v-if="isHttpUrl(l.url)"
-                    :href="l.url"
+                    v-if="safeHref(l.url)"
+                    :href="safeHref(l.url)"
                     target="_blank"
                     rel="noopener noreferrer"
                   ><TorIcon
@@ -1947,11 +1938,17 @@ const durationText = computed(() => {
                 :key="`${a.resultId}-${a.name}-${a.url}`"
               >
                 <a
-                  :href="a.url"
+                  v-if="safeHref(a.url)"
+                  :href="safeHref(a.url)"
                   target="_blank"
                   rel="noopener noreferrer"
                   :title="`${a.name} (${a.mime}): from ${a.resultName}`"
                 >{{ a.name }}</a>
+                <span
+                  v-else
+                  class="rp-dim inert"
+                  :title="`${a.name} (${a.mime}): from ${a.resultName} — link not made clickable`"
+                >{{ a.name }}</span>
                 <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
                 <span class="rp-att-from">{{ a.resultName }}</span>
               </li>

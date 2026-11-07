@@ -8,8 +8,9 @@ import globals from 'globals'
 // Every URL Testorama renders is INGESTED test data (link templates,
 // tracker links, attachment links) and therefore attacker-controllable.
 // Dynamic :href/:src bindings must go through the safe-URL helper
-// (safeHref in web/src/lib/safeUrl.ts - add-security-gates SG-2 task 8.1)
-// so javascript:/data: payloads render as text instead of navigating.
+// (safeHref in web/src/lib/safeUrl.ts — shipped by add-security-gates
+// SG-2) so javascript:/data: payloads render as text instead of
+// navigating.
 //
 // This rule flags the unsafe SHAPE: a binding whose whole expression is a
 // bare identifier or member chain ending in a link-shaped field
@@ -32,7 +33,7 @@ export const safeUrlBinding = {
     schema: [],
     messages: {
       unsafe:
-        'Data-driven :{{arg}}="{{expr}}" may carry an attacker-controlled URL - route it through safeHref (web/src/lib/safeUrl.ts; openspec add-security-gates). If the value is provably not ingested data (internal path, blob: URL), keep the binding and list the file in the TRANSITIONAL table in eslint.config.js with a reason.',
+        'Data-driven :{{arg}}="{{expr}}" may carry an attacker-controlled URL - route it through safeHref (web/src/lib/safeUrl.ts; openspec add-security-gates). It admits http(s), mailto:, blob: and same-origin / paths; anything else renders as text.',
     },
   },
   create(context) {
@@ -213,22 +214,6 @@ export default tseslint.config(
     files: ['**/*.vue'],
     rules: {
       'tor/no-raw-font-size': 'error',
-    },
-  },
-  {
-    // TRANSITIONAL (openspec add-security-gates SG-1 → SG-2 task 8.2):
-    // these two views still bind ingested URLs directly -
-    // TestRunReportView.vue (report.url, l.url, a.url) and
-    // ComposedResultDetail.vue (l.url, guarded only by isHttpUrl).
-    // SG-2 migrates every call site onto safeHref and DELETES this block;
-    // the rule then errors here like everywhere else. Downgraded to warn
-    // so the debt stays visible in every lint run without blocking lanes.
-    files: [
-      'src/views/TestRunReportView.vue',
-      'src/components/report/ComposedResultDetail.vue',
-    ],
-    rules: {
-      'tor/safe-url-binding': 'warn',
     },
   },
 )
