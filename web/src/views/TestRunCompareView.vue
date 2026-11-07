@@ -8,7 +8,9 @@
  *   header  both run selectors ARE the item-6 RunSwitcher (role=base
  *           with the C3 hint: the default-resolved base carries the
  *           compare-base mark; role=current), the swap button, and
- *           the delta strip (each class count a filter button).
+ *           THE filter row — the delta strip (S1: Changed = the four
+ *           transitions' union, pressed by default; each class; All
+ *           the reset — the old list tabs merged in here).
  *   body    ONE layout, both modes (add-compare-refinements S3): the
  *           resizable split — left the change list (the ONE list:
  *           tabs + the grouping law + two-status rows, mounted in
@@ -46,16 +48,18 @@ import DualReport from '@/components/report/compare/DualReport.vue'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import PairHeader from '@/components/report/compare/PairHeader.vue'
 import {
+  CHANGED_CLASSES,
   TRANSITIONS,
   TRANSITION_ORDER,
   buildNameIndex,
+  filterClasses,
+  filterCount,
   pairKey,
   pairName,
   pairSubtitle,
-  tabClasses,
   type CompareEnvelope,
+  type CompareFilter,
   type ComparePairW,
-  type CompareTab,
   type TransitionClass,
 } from '@/components/report/compare/comparePage'
 import { reapplyTheme } from '@/composables/useTheme'
@@ -216,38 +220,37 @@ async function loadMore() {
   }
 }
 
-// --- the tab / class filter / auto-walk --------------------------------------------
+// --- the single filter row (S1: the strip absorbed the tabs) ----------------------
 
-const tab = ref<CompareTab>('changed')
-const classFilter = ref<TransitionClass | ''>('')
+/** the delta strip IS the filter: "Changed" (the four transitions'
+ *  union) pressed by default, one class chip each, "All" the reset —
+ *  one control over the change list, never two that have to be kept
+ *  from fighting (the old strip + tab pair) */
+const filter = ref<CompareFilter>('changed')
 
-function setClassFilter(c: TransitionClass) {
-  if (classFilter.value === c) {
-    classFilter.value = ''
-    return
-  }
-  classFilter.value = c
-  // the strip points INTO the list: land on the tab that owns the class
-  tab.value = TRANSITIONS[c].tab
+function setStripFilter(f: CompareFilter) {
+  // a class chip toggles back to Changed (the default view); the
+  // Changed and All chips are direct selections
+  filter.value = filter.value === f && f !== 'changed' && f !== 'all' ? 'changed' : f
 }
 
-/** rows the current view shows (the ChangeList groups these; the pager
- *  walks them — one filtering truth for both) */
+/** rows the current filter shows (the ChangeList groups these; the
+ *  pager walks them — one filtering truth for both) */
 const viewPairs = computed(() => {
-  const classes = classFilter.value ? [classFilter.value] : tabClasses(tab.value)
+  const classes = filterClasses(filter.value)
   return rows.value.filter((p) => classes.includes(p.transition))
 })
 
-/** walk pages until the ACTIVE TAB's classes are complete (the delta is
- *  the whole pairing's truth) — the Changed tab never sits half-loaded
- *  behind a wall of unchanged rows. Bounded; the manual load-more row
- *  continues past the bound. */
+/** walk pages until the ACTIVE FILTER's classes are complete (the
+ *  delta is the whole pairing's truth) — the Changed view never sits
+ *  half-loaded behind a wall of unchanged rows. Bounded; the manual
+ * load-more row continues past the bound. */
 watch(
-  [() => rows.value.length, () => loading.value, tab, classFilter],
+  [() => rows.value.length, () => loading.value, filter],
   () => {
     if (loading.value || !delta.value || !nextCursor.value || loadingMore.value) return
     if (autoWalks >= MAX_AUTO_WALKS) return
-    const classes = classFilter.value ? [classFilter.value] : tabClasses(tab.value)
+    const classes = filterClasses(filter.value)
     const loadedByClass = new Map<TransitionClass, number>()
     for (const p of rows.value) loadedByClass.set(p.transition, (loadedByClass.get(p.transition) ?? 0) + 1)
     const incomplete = classes.some((c) => (loadedByClass.get(c) ?? 0) < (delta.value![TRANSITIONS[c].deltaKey] ?? 0))
@@ -387,6 +390,17 @@ function autoSelectFirst() {
   if (first) select(first)
 }
 
+/** the stale-link miss's way back (Opus friction 5): switch the strip
+ *  to All and land on the whole pairing's first pair — the miss keeps
+ *  its message, the page never dead-ends */
+function showAllPairs() {
+  filter.value = 'all'
+  selectedKey.value = ''
+  const first = rows.value[0]
+  if (first) select(first)
+  else void router.replace({ query: route.query, hash: '' })
+}
+
 function clearSelection() {
   selectedKey.value = ''
 }
@@ -412,35 +426,54 @@ watch(
   },
 )
 
-/** land a resolved #caseId INTO the visible list: a deep link may sit
- *  outside the active tab (an unchanged pair under Changed) — clear
- *  the class filter, switch to the owning tab; the ChangeList's own
- *  selectedKey watch expands the pair's group. Without this the
- *  selection is invisible: no highlight, the pager undefined. */
+/** land a resolved #caseId (or its #stableKey alias) INTO the visible
+ *  list: a deep link may sit outside the active filter (an unchanged
+ *  pair under Changed) — rows outside the Changed union switch the
+ *  strip to All (the S1 landing law), rows inside it fall back to
+ *  Changed; the ChangeList's own selectedKey watch expands the pair's
+ *  group. Without this the selection is invisible: no highlight, the
+ *  pager undefined. */
 function landDeepLink(k: string) {
-  const p = rows.value.find((x) => pairKey(x) === k)
+  const p = findByKey(k)
   if (!p) return
-  if (classFilter.value) classFilter.value = ''
-  const t = TRANSITIONS[p.transition].tab
-  if (tab.value !== t) tab.value = t
-  selectedKey.value = k
+  if (!filterClasses(filter.value).includes(p.transition)) {
+    filter.value = CHANGED_CLASSES.includes(p.transition) ? 'changed' : 'all'
+  }
+  selectedKey.value = pairKey(p)
+  // an alias landing (#stableKey) heals the URL to the canonical key
+  // through the router's own channel (the hash watcher no-ops on it —
+  // selectedKey already holds the canonical key)
+  if (k !== selectedKey.value) {
+    void router.replace({ query: route.query, hash: `#${encodeURIComponent(selectedKey.value)}` })
+  }
 }
 
-/** resolve a #caseId against the loaded rows; a deep link past the
- * loaded pages walks forward under its OWN budget (the tab walk's
- * counter never starves it — the review's fix 5), awaiting any
- * in-flight page load instead of burning budget on early returns. At
- * the cap the state stays honest: hasMore means "not in the LOADED
- * pages", never "absent". */
+/** the #hash resolution law: the canonical pairKey (caseId, stableKey
+ *  fallback) is what selection and the URL write — but a hand-written
+ *  or copied link may carry the case's STABLE KEY instead (the demo's
+ *  copyable ids are stable keys); the alias resolves, and landing
+ *  NORMALIZES the hash to the canonical key so the URL heals itself. */
+function findByKey(k: string): ComparePairW | undefined {
+  const byKey = rows.value.find((x) => pairKey(x) === k)
+  if (byKey) return byKey
+  return rows.value.find((x) => x.stableKey !== '' && x.stableKey === k)
+}
+
+/** resolve a #caseId against the loaded rows (the stableKey alias
+ * rides findByKey); a deep link past the loaded pages walks forward
+ * under its OWN budget (the filter walk's counter never starves it —
+ * the review's fix 5), awaiting any in-flight page load instead of
+ * burning budget on early returns. At the cap the state stays honest:
+ * hasMore means "not in the LOADED pages", never "absent". */
 async function resolveKey(k: string) {
-  const found = () => rows.value.some((p) => pairKey(p) === k)
+  const found = () => !!findByKey(k)
   if (found()) {
     landDeepLink(k)
     return
   }
   while (nextCursor.value && !found() && hashWalks < MAX_AUTO_WALKS) {
     hashWalks++
-    // let an in-flight loadMore (the tab walk) finish first — loadMore
+    // let an in-flight loadMore (the filter walk) finish first — loadMore
     // early-returns while busy; the budget must not pay for a no-op
     while (loadingMore.value) await new Promise((r) => setTimeout(r, 0))
     if (!nextCursor.value || found()) break
@@ -681,16 +714,38 @@ watch(
  *  base; a mid-walk default resolution change re-reads it */
 watch(baseId, () => void loadContext())
 
-const deltaStrip = computed(() =>
-  TRANSITION_ORDER.map((c) => ({ class: c, ...TRANSITIONS[c], count: delta.value?.[TRANSITIONS[c].deltaKey] ?? 0 })),
-)
+/** the strip's chips: Changed (the union, pressed by default), every
+ *  class, All (the reset) — the ONE filter row (S1). No hint line: the
+ *  chips already carry the numbers. */
+interface StripChip {
+  key: CompareFilter
+  label: string
+  /** the transition class whose hue tints the count ('' on the
+   *  Changed/All aggregates) */
+  class: TransitionClass | ''
+  count: number
+}
 
-const stripHint = computed(() => {
-  if (!delta.value) return ''
-  const changed =
-    delta.value.newlyFailing + delta.value.fixed + delta.value.stillFailing + delta.value.contentChanged
-  return `${changed} changed of ${total.value} pairs`
-})
+const deltaStrip = computed<StripChip[]>(() => [
+  { key: 'changed', label: 'Changed', class: '', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value) },
+  ...TRANSITION_ORDER.map((c) => ({
+    key: c as CompareFilter,
+    label: TRANSITIONS[c].label,
+    class: c,
+    count: delta.value?.[TRANSITIONS[c].deltaKey] ?? 0,
+  })),
+  { key: 'all', label: 'All', class: '', count: total.value },
+])
+
+const EMPTY_DELTA: CompareEnvelope['delta'] = {
+  newlyFailing: 0,
+  fixed: 0,
+  stillFailing: 0,
+  contentChanged: 0,
+  unchanged: 0,
+  added: 0,
+  removed: 0,
+}
 
 const reportHref = computed(() => ({
   name: 'testrun-report',
@@ -829,33 +884,37 @@ const reportHref = computed(() => ({
         </div>
       </div>
 
-      <!-- the delta strip: every class count a filter button -->
+      <!-- the delta strip: THE filter row (S1) — Changed (the union of
+           the four transitions, pressed by default), every class count,
+           All the reset. The list tabs it used to duplicate are gone. -->
       <div
         v-if="delta"
         class="cv-strip"
         role="group"
-        aria-label="Filter by transition class"
+        aria-label="Filter the change list"
         data-testid="compare-delta-strip"
       >
         <button
           v-for="d in deltaStrip"
-          :key="d.class"
+          :key="d.key"
           type="button"
           class="cv-strip-btn"
-          :class="[`cv-strip-${d.class}`]"
-          :aria-pressed="classFilter === d.class"
-          :disabled="d.count === 0 && classFilter !== d.class"
-          :data-testid="`cmp-delta-${d.class}`"
-          :title="`Show only ${d.label.toLowerCase()} pairs (${d.count} of the whole pairing)`"
-          @click="setClassFilter(d.class)"
+          :class="[d.class ? `cv-strip-${d.class}` : '']"
+          :aria-pressed="filter === d.key"
+          :disabled="d.count === 0 && filter !== d.key"
+          :data-testid="`cmp-delta-${d.key}`"
+          :title="
+            d.key === 'changed'
+              ? `Show the four transition classes (${d.count} of the whole pairing)`
+              : d.key === 'all'
+                ? `Show every pair (${d.count})`
+                : `Show only ${d.label.toLowerCase()} pairs (${d.count} of the whole pairing)`
+          "
+          @click="setStripFilter(d.key)"
         >
           <span class="cv-strip-label">{{ d.label }}</span>
           <span class="cv-strip-n tor-nums">{{ d.count }}</span>
         </button>
-        <span
-          class="cv-strip-hint tor-nums"
-          data-testid="compare-strip-hint"
-        >{{ stripHint }}</span>
       </div>
     </header>
 
@@ -928,12 +987,10 @@ const reportHref = computed(() => ({
         aria-label="Change list"
       >
         <ChangeList
-          v-model:tab="tab"
-          v-model:class-filter="classFilter"
           :pairs="rows"
           :names="names"
-          :delta="delta!"
           :total="total"
+          :filter="filter"
           :selected-key="selectedKey"
           :loading-more="loadingMore"
           :has-more="hasMore"
@@ -984,7 +1041,6 @@ const reportHref = computed(() => ({
             :error="docsError"
             :base-run-id="baseId"
             :current-run-id="testrunId"
-            @step="step"
           />
           <DualReport
             v-else
@@ -1016,6 +1072,18 @@ const reportHref = computed(() => ({
           <p v-else>
             The linked case is not in this pairing (hidden, pruned, or a stale link).
           </p>
+          <!-- the stale-link miss needs a way back in (Opus friction 5):
+               the whole pairing is one click away, landing on its first
+               pair — never a dead end -->
+          <button
+            v-if="!deepLinkPartial"
+            type="button"
+            class="cv-mini"
+            data-testid="cmp-selection-show-all"
+            @click="showAllPairs"
+          >
+            Show all pairs
+          </button>
         </div>
         <p
           v-else
@@ -1224,7 +1292,8 @@ const reportHref = computed(() => ({
 .cv-strip-n {
   font-weight: 600;
 }
-/* status hues are DATA semantics (the design system's reserved use) */
+/* status hues are DATA semantics (the design system's reserved use);
+ * "content changed" is a DIFF mark, not a status — the diff token */
 .cv-strip-newly-failing .cv-strip-n,
 .cv-strip-still-failing .cv-strip-n {
   color: var(--color-status-failed-text);
@@ -1233,13 +1302,7 @@ const reportHref = computed(() => ({
   color: var(--color-status-passed-text);
 }
 .cv-strip-content-changed .cv-strip-n {
-  color: var(--tor-status-unstable-text);
-}
-.cv-strip-hint {
-  margin-left: auto;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
+  color: var(--tor-diff-text);
 }
 
 /* states */

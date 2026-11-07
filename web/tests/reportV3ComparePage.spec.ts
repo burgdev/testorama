@@ -1,28 +1,32 @@
 /**
- * report-v3 C4 spec (openspec add-report-v3, task 5.C4): the compare
- * PAGE — /projects/:p/testruns/:run/compare over C3's pairing API.
+ * report-v3 C4 spec (openspec add-report-v3, task 5.C4;
+ * add-compare-structure S1): the compare PAGE —
+ * /projects/:p/testruns/:run/compare over C3's pairing API.
  *
  *   the header    both selectors ARE the item-6 RunSwitcher (role=base
  *                 with the C3 hint: the DEFAULT-resolved base carries
  *                 the compare-base mark; an explicit base carries
- *                 none), the swap, the delta strip (each count a
- *                 filter button)
- *   the list      tabs Changed/All/Added/Removed, groups in the UI
- *                 grouping law's order with Unchanged collapsed,
- *                 two-status rows (TreeItemIcon pair) + name (the
- *                 opportunistic latest-attempts join) + full-ID
- *                 subtitle + duration delta, the cursor walk (pinned
- *                 base)
+ *                 none), the swap, and THE filter row — the delta
+ *                 strip (S1: Changed = the four transitions' union,
+ *                 pressed by default; each class a chip; All the
+ *                 reset — the old list tabs merged into the strip)
+ *   the list      groups in the UI grouping law's order with
+ *                 Unchanged collapsed, two-status rows (TreeItemIcon
+ *                 pair) + name (the opportunistic latest-attempts
+ *                 join) + full-ID subtitle + duration delta, the
+ *                 cursor walk (pinned base)
  *   the diff pane per selected pair: both sides' docs fetched (base
  *                 rid from the BASE run), identical sections collapse
- *                 to one line, attachments compose C1's
- *                 AttachmentCompare, arrows step the list, #caseId is
- *                 the selection semantic
+ *                 to one line, attachments compose the shared
+ *                 AttachmentsSection, arrows step the list, #caseId
+ *                 is the selection semantic (the #stableKey alias
+ *                 resolves too — deep links survive)
  *   recovery      no-eligible-base guidance (the base switcher stays),
- *                 swap re-routes, the honest error/retry path
+ *                 swap re-routes, the honest error/retry path, the
+ *                 stale-link miss with its show-all-pairs way back
  *
- * Plus the pure comparePage helpers (transition order, tab counts,
- * signed durations, the name index, section signatures).
+ * Plus the pure comparePage helpers (transition order, filter counts,
+ * signed durations, the name index, the step-name normalization).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
@@ -58,10 +62,13 @@ import type { CompareEnvelope, ComparePairW } from '@/components/report/compare/
 import {
   buildNameIndex,
   durationDeltaText,
+  filterClasses,
+  filterCount,
+  nameDiffSegments,
+  normalizeStepName,
   pairKey,
   signedDuration,
-  tabClasses,
-  tabCount,
+  volatileNameMatch,
 } from '@/components/report/compare/comparePage'
 import type { ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
 const { ApiError } = await import('@/api/client')
@@ -339,11 +346,12 @@ afterEach(() => {
 
 describe('comparePage helpers', () => {
   it('the transition order is the grouping law (signal first, unchanged last)', () => {
-    expect(tabClasses('changed')).toEqual(['newly-failing', 'fixed', 'still-failing', 'content-changed'])
-    expect(tabClasses('all')[6]).toBe('unchanged')
-    expect(tabCount('changed', DELTA, 8)).toBe(4)
-    expect(tabCount('all', DELTA, 8)).toBe(8)
-    expect(tabCount('added', DELTA, 8)).toBe(1)
+    expect(filterClasses('changed')).toEqual(['newly-failing', 'fixed', 'still-failing', 'content-changed'])
+    expect(filterClasses('all')[6]).toBe('unchanged')
+    expect(filterClasses('fixed')).toEqual(['fixed'])
+    expect(filterCount('changed', DELTA, 8)).toBe(4)
+    expect(filterCount('all', DELTA, 8)).toBe(8)
+    expect(filterCount('added', DELTA, 8)).toBe(1)
   })
 
   it('duration deltas: signed truth, tiny moves hidden (S2: sameness is not a signal)', () => {
@@ -369,6 +377,39 @@ describe('comparePage helpers', () => {
     expect(pairKey(pair('case-9', 'added', undefined, side('r', 'passed', 1)))).toBe('case-9')
     expect(pairKey({ ...pair('', 'added', undefined, side('r', 'passed', 1)), stableKey: 'sk-x' })).toBe('sk-x')
   })
+
+  it('volatile step names: hex/number runs mask away, one renamed step remains', () => {
+    // the demo pair: sess-10c6 → sess-1edf is ONE rename, not removed+added
+    expect(normalizeStepName('allocate dashboard session sess-10c6')).toBe(
+      normalizeStepName('allocate dashboard session sess-1edf'),
+    )
+    expect(volatileNameMatch('allocate session sess-10c6', 'allocate session sess-1edf')).toBe(true)
+    expect(volatileNameMatch('attempt 3', 'attempt 7')).toBe(true)
+    // identical names are the EXACT pass's job; genuinely different
+    // names never fuzzy-pair; an all-volatile name has nothing stable
+    // left and stays honest as two one-sided rows
+    expect(volatileNameMatch('open cart', 'open cart')).toBe(false)
+    expect(volatileNameMatch('open cart', 'close cart')).toBe(false)
+    expect(volatileNameMatch('10c6', '1edf')).toBe(false)
+    // hex-only LETTER runs (plain words like "added"/"faded") never
+    // mask — a volatile run requires at least one digit, else every
+    // a–f word would false-pair with every other
+    expect(normalizeStepName('Added item')).not.toBe(normalizeStepName('Faded item'))
+    expect(volatileNameMatch('Added item', 'Faded item')).toBe(false)
+    expect(volatileNameMatch('decade of retries', 'facade of retries')).toBe(false)
+    expect(volatileNameMatch('feedback loop', 'feedbad loop')).toBe(false)
+    // mixed runs with digits still mask (hashes, addresses, session ids)
+    expect(normalizeStepName('hash cafebabe42 end')).toBe(normalizeStepName('hash dead10beef end'))
+  })
+
+  it('the inline name diff segments the changed middle', () => {
+    const seg = nameDiffSegments('allocate session sess-10c6', 'allocate session sess-1edf')
+    // the shared 'sess-1' prefix stays quiet; only the moved token diffs
+    expect(seg.pre).toBe('allocate session sess-1')
+    expect(seg.post).toBe('')
+    expect(seg.midLeft).toBe('0c6')
+    expect(seg.midRight).toBe('edf')
+  })
 })
 
 // --- the header --------------------------------------------------------------------
@@ -386,10 +427,17 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     // D5: the default-base mark lives on the switcher alone (the old
     // duplicate chip beside it is gone)
     expect(w.find('[data-testid="compare-base-resolved"]').exists()).toBe(false)
-    // the delta strip: every class count, the whole-pairing hint
+    // S1: the strip IS the filter — Changed (the union) pressed by
+    // default, class chips carry the whole-pairing counts, no hint line
+    const changedChip = w.find('[data-testid="cmp-delta-changed"]')
+    expect(changedChip.attributes('aria-pressed')).toBe('true')
+    expect(changedChip.text()).toContain('4')
     expect(w.find('[data-testid="cmp-delta-newly-failing"]').text()).toContain('1')
     expect(w.find('[data-testid="cmp-delta-unchanged"]').text()).toContain('2')
-    expect(w.find('[data-testid="compare-strip-hint"]').text()).toBe('4 changed of 8 pairs')
+    expect(w.find('[data-testid="cmp-delta-all"]').text()).toContain('8')
+    expect(w.find('[data-testid="compare-strip-hint"]').exists()).toBe(false)
+    // the list tabs are GONE (S1: the strip absorbed them)
+    expect(w.find('[data-testid="cmp-tab-changed"]').exists()).toBe(false)
     // a zero-count class is disabled, never a dead filter
     expect(w.find('[data-testid="cmp-delta-fixed"]').attributes('disabled')).toBeUndefined()
     // friction 1: the first pair auto-selected (no empty right pane)
@@ -437,10 +485,10 @@ describe('C4 — the change list: tabs, groups, rows, the cursor walk', () => {
   it('groups render in the law order with Unchanged collapsed by default', async () => {
     const { w } = await mountView()
     const groups = groupLabels(w)
-    // default tab Changed: the four signal classes, unchanged not shown
+    // default filter Changed: the four signal classes, unchanged not shown
     expect(groups.map((g) => g.key)).toEqual(['newly-failing', 'fixed', 'still-failing', 'content-changed'])
-    // the All tab adds added/removed/unchanged, unchanged COLLAPSED
-    await w.find('[data-testid="cmp-tab-all"]').trigger('click')
+    // the All chip adds added/removed/unchanged, unchanged COLLAPSED
+    await w.find('[data-testid="cmp-delta-all"]').trigger('click')
     await flushPromises()
     const all = groupLabels(w)
     expect(all.map((g) => g.key)).toEqual([
@@ -473,7 +521,7 @@ describe('C4 — the change list: tabs, groups, rows, the cursor walk', () => {
     // +20ms is noise, not a signal
     expect(w.find('[data-testid="cmp-pair-case-cc"]').find('.clist-delta').exists()).toBe(false)
     // one-sided rows keep an honest ABSENT icon, never a fake status
-    await w.find('[data-testid="cmp-tab-added"]').trigger('click')
+    await w.find('[data-testid="cmp-delta-added"]').trigger('click')
     await flushPromises()
     const added = w.find('[data-testid="cmp-pair-case-add"]')
     expect(added.exists()).toBe(true)
@@ -482,35 +530,47 @@ describe('C4 — the change list: tabs, groups, rows, the cursor walk', () => {
     w.unmount()
   })
 
-  it('tabs carry whole-pairing counts; Added/Removed filter to their classes', async () => {
+  it('the strip chips carry whole-pairing counts; a class chip narrows to its class', async () => {
     const { w } = await mountView()
-    expect(w.find('[data-testid="cmp-tab-count-changed"]').text()).toBe('4')
-    expect(w.find('[data-testid="cmp-tab-count-all"]').text()).toBe('8')
-    await w.find('[data-testid="cmp-tab-removed"]').trigger('click')
+    expect(w.find('[data-testid="cmp-delta-changed"]').text()).toContain('4')
+    expect(w.find('[data-testid="cmp-delta-all"]').text()).toContain('8')
+    await w.find('[data-testid="cmp-delta-removed"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-case-rem"]').exists()).toBe(true)
     expect(w.find('[data-testid="cmp-pair-case-nf"]').exists()).toBe(false)
     w.unmount()
   })
 
-  it('the delta strip filters to ONE class (toggle off on repeat) and lands the owning tab', async () => {
+  it('S1: the strip is the ONE filter — class chips toggle back to Changed, All resets', async () => {
     const { w } = await mountView()
     const fixed = w.find('[data-testid="cmp-delta-fixed"]')
     await fixed.trigger('click')
     await flushPromises()
     expect(fixed.attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="cmp-delta-changed"]').attributes('aria-pressed')).toBe('false')
     expect(groupLabels(w).map((g) => g.key)).toEqual(['fixed'])
-    expect(w.find('[data-testid="cmp-tab-changed"]').attributes('aria-selected')).toBe('true')
-    // the unchanged class jumps to the All tab (its owner)
+    // the unchanged class is a single chip now (not a tab jump)
     await w.find('[data-testid="cmp-delta-unchanged"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="cmp-tab-all"]').attributes('aria-selected')).toBe('true')
     expect(groupLabels(w).map((g) => g.key)).toEqual(['unchanged'])
-    // repeat click clears the filter
+    // repeat click on a class chip returns to Changed (the default view)
     await w.find('[data-testid="cmp-delta-unchanged"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="cmp-delta-unchanged"]').attributes('aria-pressed')).toBe('false')
-    expect(groupLabels(w).length).toBeGreaterThan(1)
+    expect(w.find('[data-testid="cmp-delta-changed"]').attributes('aria-pressed')).toBe('true')
+    expect(groupLabels(w).length).toBe(4)
+    // All is the reset: every group, unchanged collapsed
+    await w.find('[data-testid="cmp-delta-all"]').trigger('click')
+    await flushPromises()
+    expect(groupLabels(w).map((g) => g.key)).toEqual([
+      'newly-failing',
+      'fixed',
+      'still-failing',
+      'content-changed',
+      'added',
+      'removed',
+      'unchanged',
+    ])
     w.unmount()
   })
 
@@ -542,12 +602,12 @@ describe('C4 — the change list: tabs, groups, rows, the cursor walk', () => {
       return { data: mkRun(CUR, 'Nightly #142') }
     })
     const { w } = await mountView()
-    // page 1 = one newly-failing row; the Changed tab is complete on it
+    // page 1 = one newly-failing row; the Changed filter is complete on it
     const calls = compareCalls()
     expect(calls.length).toBe(1)
     expect(w.find('[data-testid="cmp-pair-case-nf"]').exists()).toBe(true)
     // switching to All finds the added class incomplete → walks page 2
-    await w.find('[data-testid="cmp-tab-all"]').trigger('click')
+    await w.find('[data-testid="cmp-delta-all"]').trigger('click')
     await flushPromises()
     const walked = compareCalls()
     expect(walked.length).toBe(2)
@@ -582,7 +642,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
 
   it('identical sections collapse to the one-line disclosure that EXPANDS (C2: body-first)', async () => {
     const { w } = await mountView()
-    await w.find('[data-testid="cmp-tab-all"]').trigger('click')
+    await w.find('[data-testid="cmp-delta-all"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="cmp-group-unchanged"]').trigger('click')
     await flushPromises()
@@ -604,7 +664,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     expect(openSec.findAll('.prop-val.left .prop-chip').length).toBeGreaterThan(0)
     expect(openSec.findAll('.prop-val.right .prop-chip').length).toBeGreaterThan(0)
     // the differing pair (case-cc) renders the real sections instead
-    await w.find('[data-testid="cmp-tab-changed"]').trigger('click')
+    await w.find('[data-testid="cmp-delta-changed"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
     await flushPromises()
@@ -641,7 +701,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     expect(toggle.exists()).toBe(true)
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(toggle.text()).toContain('1 changed')
-    expect(w.find('.pdp-attsec-fold').element.hasAttribute('inert')).toBe(true)
+    expect(w.find('.attsec-fold').element.hasAttribute('inert')).toBe(true)
     const cmp = w.find('[data-testid="attachment-compare"]')
     expect(cmp.exists()).toBe(true)
     // differences first: the differing screenshot row precedes the
@@ -652,11 +712,11 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     expect(rows[0]!.text()).toContain('content differs')
     expect(rows[1]!.attributes('data-testid')).toBe('att-pair-log.txt#0')
     expect(rows[1]!.text()).toContain('= identical')
-    expect(w.find('[data-testid="att-same-toggle"]').text()).toContain('1 identical attachments')
+    expect(w.find('[data-testid="att-same-toggle"]').text()).toContain('1 identical attachment')
     // expanding the section opens the fold (one control, C2 grammar)
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
-    expect(w.find('.pdp-attsec-fold').element.hasAttribute('inert')).toBe(false)
+    expect(w.find('.attsec-fold').element.hasAttribute('inert')).toBe(false)
     w.unmount()
   })
 
@@ -704,7 +764,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
 
   it('a one-sided pair (Added) shows the counterpart note and renders one-sided sections', async () => {
     const { w } = await mountView()
-    await w.find('[data-testid="cmp-tab-added"]').trigger('click')
+    await w.find('[data-testid="cmp-delta-added"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="cmp-pair-case-add"]').trigger('click')
     await flushPromises()
@@ -811,7 +871,7 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
     const row = w.find('[data-testid="cmp-pair-case-nf2"]')
     expect(row.find('.clist-name').text()).toBe('test case-nf2')
     expect(w.find('[data-testid="cmp-list-more-row"]').exists()).toBe(false) // loadingMore settled false
-    expect(w.find('[data-testid="cmp-tab-count-changed"]').text()).toBe('2')
+    expect(w.find('[data-testid="cmp-delta-changed"]').text()).toContain('2')
     w.unmount()
   })
 
@@ -881,12 +941,13 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
     w.unmount()
   })
 
-  it('a deep link OUTSIDE the active tab lands visible: tab switches, the group expands, the pager binds', async () => {
+  it('a deep link OUTSIDE the active filter lands visible: the strip switches to All, the group expands, the pager binds', async () => {
     const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-uc1`)
     await flushPromises()
-    // unchanged pairs belong to All: the tab flipped, the collapsed
-    // group opened, the row is selected, the pager is bound
-    expect(w.find('[data-testid="cmp-tab-all"]').attributes('aria-selected')).toBe('true')
+    // unchanged pairs sit outside the Changed union: the strip flipped
+    // to All (the S1 landing law), the collapsed group opened, the row
+    // is selected, the pager is bound
+    expect(w.find('[data-testid="cmp-delta-all"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="cmp-group-unchanged"]').attributes('aria-expanded')).toBe('true')
     expect(w.find('[data-testid="cmp-pair-case-uc1"]').classes()).toContain('selected')
     expect(w.find('[data-testid="cmp-pair-pos"]').text()).toBe('7 / 8')
@@ -927,6 +988,44 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
     expect(missing.exists()).toBe(true)
     expect(missing.text()).toContain('not among the loaded pages')
     expect(w.find('[data-testid="cmp-selection-load-more"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// --- add-compare-structure: readable deep links + the stale-link miss --------------
+
+describe('add-compare-structure — deep links and the stale-link miss', () => {
+  it('a #stableKey hash resolves as an alias and NORMALIZES the URL to the canonical caseId', async () => {
+    // case-uc1's pair carries stableKey sk-case-uc1: a hand-written or
+    // copied link with the stable key lands the same pair
+    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#sk-case-uc1`)
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-case-uc1"]').classes()).toContain('selected')
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-uc1')
+    // the landing heals the URL to the canonical pairKey
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-uc1')
+    w.unmount()
+  })
+
+  it('the stale-link miss offers Show all pairs: the strip flips to All and the first pair lands', async () => {
+    // no auto-walk, no more pages: the miss is the honest stale state
+    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-gone`)
+    await flushPromises()
+    const missing = w.find('[data-testid="cmp-selection-missing"]')
+    expect(missing.exists()).toBe(true)
+    expect(missing.text()).toContain('not in this pairing')
+    const showAll = w.find('[data-testid="cmp-selection-show-all"]')
+    expect(showAll.exists()).toBe(true)
+    await showAll.trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    // the whole pairing is visible and the first pair is selected —
+    // never a dead end
+    expect(w.find('[data-testid="cmp-delta-all"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="cmp-selection-missing"]').exists()).toBe(false)
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-nf')
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-nf')
     w.unmount()
   })
 })

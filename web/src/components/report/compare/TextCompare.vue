@@ -247,8 +247,8 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-pill);
   padding: 1px 8px;
 }

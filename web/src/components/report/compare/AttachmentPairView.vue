@@ -163,6 +163,16 @@ onMounted(() => {
     kickLoads()
   }
 })
+// NOTE (the teaser-fetch-while-closed ruling, task 9): a differing
+// text/image pair fetches its bytes while the row is COLLAPSED — and
+// even while the whole attachments SECTION fold is still closed (the
+// fold hides by visibility, it never unmounts rows). That is the
+// design: the teaser/thumbnail pair IS the collapsed preview, so its
+// bytes are the price of showing the difference up front; identical
+// and one-sided rows fetch NOTHING until expanded. Gating the teaser
+// fetch on section-open would need the section state threaded through
+// AttachmentCompare into every row to save a bounded,
+// differences-only cost — not worth the coupling.
 watch(open, (o) => {
   if (o && !kicked) {
     kicked = true
@@ -541,8 +551,11 @@ function dl(side: 'base' | 'current') {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
+  /* the difference flags are DIFF marks, not statuses — the diff
+   * amber, never the salmon broken hue ("content differs" beside real
+   * broken tests must not read as broken) */
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-control);
   padding: 1px 8px;
 }

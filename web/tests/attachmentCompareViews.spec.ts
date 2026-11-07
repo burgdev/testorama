@@ -517,7 +517,7 @@ describe('AttachmentCompare — differences first, identical grouped last', () =
     expect(rows[0]!.attributes('data-testid')).toBe('att-pair-a.png#0')
     expect(rows[1]!.attributes('data-testid')).toBe('att-pair-new.png#0')
     const group = w.find('[data-testid="att-same-toggle"]')
-    expect(group.text()).toContain('1 identical attachments')
+    expect(group.text()).toContain('1 identical attachment')
     expect(group.attributes('aria-expanded')).toBe('false')
     expect(rows[2]!.attributes('data-testid')).toBe('att-pair-same.png#0')
     await group.trigger('click')

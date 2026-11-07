@@ -83,49 +83,40 @@ export interface TransitionMeta {
   key: TransitionClass
   label: string
   deltaKey: keyof CompareDeltaW
-  /** the coarse list tab that owns the class */
-  tab: CompareTab
 }
 
 export const TRANSITIONS: Record<TransitionClass, TransitionMeta> = {
-  'newly-failing': { key: 'newly-failing', label: 'Newly failing', deltaKey: 'newlyFailing', tab: 'changed' },
-  fixed: { key: 'fixed', label: 'Fixed', deltaKey: 'fixed', tab: 'changed' },
-  'still-failing': { key: 'still-failing', label: 'Still failing', deltaKey: 'stillFailing', tab: 'changed' },
-  'content-changed': { key: 'content-changed', label: 'Content changed', deltaKey: 'contentChanged', tab: 'changed' },
-  added: { key: 'added', label: 'Added', deltaKey: 'added', tab: 'added' },
-  removed: { key: 'removed', label: 'Removed', deltaKey: 'removed', tab: 'removed' },
-  unchanged: { key: 'unchanged', label: 'Unchanged', deltaKey: 'unchanged', tab: 'all' },
+  'newly-failing': { key: 'newly-failing', label: 'Newly failing', deltaKey: 'newlyFailing' },
+  fixed: { key: 'fixed', label: 'Fixed', deltaKey: 'fixed' },
+  'still-failing': { key: 'still-failing', label: 'Still failing', deltaKey: 'stillFailing' },
+  'content-changed': { key: 'content-changed', label: 'Content changed', deltaKey: 'contentChanged' },
+  added: { key: 'added', label: 'Added', deltaKey: 'added' },
+  removed: { key: 'removed', label: 'Removed', deltaKey: 'removed' },
+  unchanged: { key: 'unchanged', label: 'Unchanged', deltaKey: 'unchanged' },
 }
 
-export type CompareTab = 'changed' | 'all' | 'added' | 'removed'
+export type CompareFilter = 'changed' | 'all' | TransitionClass
+// --- the single filter row (add-compare-structure S1: the delta strip
+//     absorbed the list tabs — Added/Removed used to be BOTH a strip
+//     button and a tab; the strip is now the ONE filter) -------------------------
 
-export const COMPARE_TABS: { key: CompareTab; label: string }[] = [
-  { key: 'changed', label: 'Changed' },
-  { key: 'all', label: 'All' },
-  { key: 'added', label: 'Added' },
-  { key: 'removed', label: 'Removed' },
-]
+/** the four real transitions — the "Changed" union, pressed by default */
+export const CHANGED_CLASSES: TransitionClass[] = ['newly-failing', 'fixed', 'still-failing', 'content-changed']
 
-/** the classes a tab shows (Changed = the four real transitions;
- * Added/Removed = the one-sided pairs; All = everything) */
-export function tabClasses(tab: CompareTab): TransitionClass[] {
-  switch (tab) {
-    case 'changed':
-      return ['newly-failing', 'fixed', 'still-failing', 'content-changed']
-    case 'added':
-      return ['added']
-    case 'removed':
-      return ['removed']
-    case 'all':
-      return TRANSITION_ORDER
-  }
+/** the classes a filter shows (Changed = the four transitions; a class
+ *  chip narrows to itself; All = everything) */
+export function filterClasses(filter: CompareFilter): TransitionClass[] {
+  if (filter === 'changed') return CHANGED_CLASSES
+  if (filter === 'all') return TRANSITION_ORDER
+  return [filter]
 }
 
-/** a tab's honest count: the delta is the WHOLE pairing's truth, so tab
- * badges never depend on how far the cursor walk has come */
-export function tabCount(tab: CompareTab, delta: CompareDeltaW, total: number): number {
-  if (tab === 'all') return total
-  return tabClasses(tab).reduce((n, c) => n + (delta[TRANSITIONS[c].deltaKey] ?? 0), 0)
+/** a filter chip's honest count: the delta is the WHOLE pairing's
+ *  truth, so chip counts never depend on how far the cursor walk has
+ *  come */
+export function filterCount(filter: CompareFilter, delta: CompareDeltaW, total: number): number {
+  if (filter === 'all') return total
+  return filterClasses(filter).reduce((n, c) => n + (delta[TRANSITIONS[c].deltaKey] ?? 0), 0)
 }
 
 // --- pair keys + display helpers --------------------------------------------------
@@ -209,4 +200,117 @@ export function buildNameIndex(rows: ResultItem[]): Map<string, ResultItem> {
   return out
 }
 
-// --- the name join ---------------------------------------------------------------
+// --- step-name normalization (add-compare-structure 3: fuzzy pairing) ----------
+
+/** volatile token runs in STEP NAMES: 4+ hex characters (session ids,
+ *  content hashes, addresses — the demo's `sess-10c6` → `sess-1edf`)
+ *  and plain number runs (ports, pids, loop indices). Two names that
+ *  differ ONLY in volatile tokens are one renamed step, not a
+ *  removed+added pair. */
+const HEX_RUN = /(?=[0-9a-f]*\d)[0-9a-f]{4,}/gi
+const NUMBER_RUN = /\d+/g
+
+/** the name with volatile runs masked to `~` */
+export function normalizeStepName(name: string): string {
+  return name.replace(HEX_RUN, '~').replace(NUMBER_RUN, '~')
+}
+
+/** whether two non-identical names are volatile-equal — the fuzzy
+ *  fallback's pairing test (same parent, order-preserving; the caller
+ *  owns those rules). Names whose EVERY character is volatile (a bare
+ *  `10c6` vs `1edf`) never fuzzy-pair: with nothing stable left the
+ *  match is a coin flip, and two one-sided rows stay honest. */
+export function volatileNameMatch(a: string, b: string): boolean {
+  if (a === b) return false
+  const na = normalizeStepName(a)
+  if (na !== normalizeStepName(b)) return false
+  return na.replace(/~/g, '') !== ''
+}
+
+/** the inline name diff for a renamed step: the shared prefix and
+ *  suffix render quiet, the changed middle carries the diff hue —
+ * `allocate session sess-10c6` → `…sess-1edf` reads as ONE moved
+ * token, not two walls of mono text */
+export interface NameDiffSegments {
+  pre: string
+  midLeft: string
+  midRight: string
+  post: string
+}
+
+export function nameDiffSegments(left: string, right: string): NameDiffSegments {
+  let pre = 0
+  const maxPre = Math.min(left.length, right.length)
+  while (pre < maxPre && left[pre] === right[pre]) pre++
+  let post = 0
+  const maxPost = Math.min(left.length - pre, right.length - pre)
+  while (post < maxPost && left[left.length - 1 - post] === right[right.length - 1 - post]) post++
+  return {
+    pre: left.slice(0, pre),
+    midLeft: left.slice(pre, left.length - post),
+    midRight: right.slice(pre, right.length - post),
+    post: left.slice(left.length - post),
+  }
+}
+
+// --- step-parameter diff (add-compare-structure 4: the truth gap) ---------------
+
+export interface ParamLike {
+  name: string
+  value: unknown
+}
+
+/** step parameters differ — ORDER-SENSITIVE over the full arrays
+ *  (JSON-canonical), matching the server's body digest so a pair the
+ *  API calls "content changed" can never render with every section
+ *  identical. The DISPLAY diff (paramDiffRows) reads by name. */
+export function paramsDiffer(left: ParamLike[] | undefined, right: ParamLike[] | undefined): boolean {
+  return JSON.stringify(left ?? []) !== JSON.stringify(right ?? [])
+}
+
+/** one parameter's two sides, as display rows keyed by name (values
+ *  stringified: objects JSON, scalars toString) */
+export interface ParamDiffRow {
+  name: string
+  leftValues: string[]
+  rightValues: string[]
+  onlyLeft: boolean
+  onlyRight: boolean
+  changed: boolean
+}
+
+function paramText(p: ParamLike): string {
+  if (p.value === null || p.value === undefined) return ''
+  if (typeof p.value === 'object') return JSON.stringify(p.value)
+  return String(p.value)
+}
+
+export function paramDiffRows(left: ParamLike[] | undefined, right: ParamLike[] | undefined): ParamDiffRow[] {
+  const byName = (params: ParamLike[] | undefined) => {
+    const m = new Map<string, string[]>()
+    for (const p of params ?? []) {
+      const list = m.get(p.name) ?? []
+      list.push(paramText(p))
+      m.set(p.name, list)
+    }
+    return m
+  }
+  const l = byName(left)
+  const r = byName(right)
+  const rows: ParamDiffRow[] = []
+  for (const name of new Set([...l.keys(), ...r.keys()])) {
+    const leftValues = l.get(name) ?? []
+    const rightValues = r.get(name) ?? []
+    rows.push({
+      name,
+      leftValues,
+      rightValues,
+      onlyLeft: rightValues.length === 0,
+      onlyRight: leftValues.length === 0,
+      changed:
+        leftValues.length !== rightValues.length || leftValues.some((v, i) => v !== rightValues[i]),
+    })
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name))
+}
+

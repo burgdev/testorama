@@ -15,6 +15,9 @@ export { pairAttachments, compareFamily, attachmentChipKind } from './attachment
 export type { AttachmentPair, AttachmentSide } from './attachmentPairing'
 export { default as AttachmentCompare } from './AttachmentCompare.vue'
 export { default as AttachmentPairView } from './AttachmentPairView.vue'
+// the ONE attachments disclosure both compare surfaces mount
+// (add-compare-structure 7: the direct view's divergent header retired)
+export { default as AttachmentsSection } from './AttachmentsSection.vue'
 
 // C4 (the compare page): the pure pairing-page layer + the panes
 // the page composes. ChangeList renders the grouped transitions (the

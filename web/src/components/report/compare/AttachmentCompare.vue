@@ -87,7 +87,7 @@ const sameFoldProps = computed(() => ({
           :comp="SvgIcon"
           :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
         /></span>
-        <span class="att-cmp-same-label tor-nums">{{ identical.length }} identical attachments</span>
+        <span class="att-cmp-same-label tor-nums">{{ identical.length }} identical {{ identical.length === 1 ? 'attachment' : 'attachments' }}</span>
         <span
           v-if="!sameOpen"
           class="att-cmp-same-hint"

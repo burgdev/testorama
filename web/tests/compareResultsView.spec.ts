@@ -172,7 +172,7 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
     w.unmount()
   })
 
-  it('attachments compose C1\'s AttachmentCompare (one surface — the legacy att-rows are gone, C2)', async () => {
+  it('attachments compose the ONE shared attachments disclosure (one grammar — the direct view\'s own header retired)', async () => {
     const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
     const cmp = w.find('[data-testid="attachment-compare"]')
     expect(cmp.exists()).toBe(true)
@@ -182,9 +182,13 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
     const pair = w.find('[data-testid="att-pair-log.txt#0"]')
     expect(pair.exists()).toBe(true)
     expect(pair.text()).toContain('content differs')
-    // the section header carries the changed-count chip in the C2
-    // section grammar
-    expect(w.find('.cmp-attsec-changed').text()).toBe('1 changed')
+    // the section header is the SAME collapsed disclosure the compare
+    // page mounts (add-compare-structure 7): cmp-att-toggle, the
+    // changed chip in the shared grammar, collapsed by default
+    const toggle = w.find('[data-testid="cmp-att-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.text()).toContain('1 changed')
     // the legacy rows must NOT render (the parity law: never a fork)
     expect(w.find('[data-att="log.txt:0"]').exists()).toBe(false)
     w.unmount()

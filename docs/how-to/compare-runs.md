@@ -58,12 +58,12 @@ the **delta strip**, and the mode switch.
 A resizable split — drag the divider, or focus it and use
 `←`/`→` (`Home`/`End` jump, `Enter` resets):
 
-- **Left: the change list.** Tabs *Changed / All / Added / Removed*;
-  rows group in signal order — *Newly failing → Fixed → Still failing
-  → Content changed → Added → Removed → Unchanged* (Unchanged
-  collapsed). Each row carries the two-status cell (base → current),
-  the test name with its full-ID subtitle, and the signed duration
-  delta. Arrows step the visible list.
+- **Left: the change list.** Grouped rows in signal order — *Newly
+  failing → Fixed → Still failing → Content changed → Added → Removed →
+  Unchanged* (Unchanged collapsed). Each row carries the two-status
+  cell (base → current), the test name with its full-ID subtitle, and
+  the signed duration delta. Arrows step the visible list; `j`/`k`
+  (or ↑/↓) walk it from the keyboard.
 - **Right: the selected pair's content diff.** Properties, Steps and
   Error render as diffed sections; identical sections collapse to a
   one-line *identical* row that expands to both sides. Attachments
@@ -72,7 +72,9 @@ A resizable split — drag the divider, or focus it and use
 Selection is the hash: clicking a pair (or following a `#caseId`
 link) writes it, and a deep link past the loaded pages walks forward
 automatically — bounded, with an honest *load more* if the walk cap
-hits first.
+hits first. A deep link may also carry the case's **stable key** —
+hand-written and copied links resolve through the alias, and the URL
+settles on the canonical case id.
 
 ## Side by side mode (`?mode=dual`)
 
@@ -89,24 +91,28 @@ Current** tabs. The delta strip still works here: clicking a count
 switches to Diff mode with that class applied (in dual mode there is
 no change list to filter).
 
-## The delta strip
+## The delta strip (the one filter)
 
-The strip under the header is the pairing's summary — seven class
-counts, every one a **filter button**:
+The strip under the header is the pairing's summary **and its one
+filter** — there are no separate list tabs; every view of the change
+list comes from the strip:
 
-`Newly failing · Fixed · Still failing · Content changed · Added · Removed · Unchanged`
+`Changed · Newly failing · Fixed · Still failing · Content changed · Added · Removed · Unchanged · All`
 
+- **Changed** (the union of the four transition classes) is pressed
+  by default; **All** resets to every pair.
 - Counts cover the **whole pairing**, never just the loaded page — a
   class's count can exceed the rows currently on screen (the list
   walks pages as you scroll into a class).
 - `page.total` counts **pairs**, not raw rows: retries and matrix
   siblings are one pair (the final attempt represents them), so 100
   results can pair into 40 rows.
-- Clicking a count filters the change list to that class and lands on
-  the tab that owns it; clicking again clears it. Zero counts are
-  disabled (nothing to show).
-- The hint on the right — `N changed of M pairs` — counts the four
-  change classes against the pairing total.
+- Clicking a class chip filters the change list to that class;
+  clicking it again returns to Changed. Zero counts are disabled
+  (nothing to show).
+- A deep link to a pair outside the Changed union switches the strip
+  to All so the row lands visible; a stale link that matches no pair
+  says so and offers **Show all pairs** — never a dead end.
 
 ## Attachment comparison by kind
 

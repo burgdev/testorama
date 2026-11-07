@@ -23,12 +23,19 @@ filtering models, diff semantics, tokens, or zones beyond that change.
    row with an inline name diff instead of removed+added pairs
    (demo: sess-10c6 -> sess-1edf).
 4. **Step-parameter truth gap** (KNOWN INCONSISTENCY, recorded by the
-   review): comparePage.stepSignature includes step parameters but
-   the steps diff ignores them - a pair can be flagged "Content
-   changed" while every section shows "identical". Decide: show
-   parameter changes per step (a "params differ" marker, expandable)
-   or drop parameters from the signature. Same-vs-different must
-   match the server's verdict.
+review): comparePage.stepSignature includes step parameters but
+the steps diff ignores them - a pair can be flagged "Content
+changed" while every section shows "identical". Decide: show
+parameter changes per step (a "params differ" marker, expandable)
+or drop parameters from the signature. Same-vs-different must
+match the server's verdict.
+   DECIDED (implementation round): show them - a per-step "params
+   differ" marker, expandable to the per-parameter values, compared
+   order-sensitively so the verdict matches the server's body digest
+   exactly. Dropping parameters from the signature would be a
+   server-side change (internal/query compare.go, outside this
+   lane's zone) and would HIDE real information the digest rightly
+   counts.
 5. **Diff hue token**: a dedicated --tor-diff-* amber (changed chips
    currently use the broken status color - confusing next to real
    broken tests). DESIGN.md token change first.
@@ -36,7 +43,15 @@ filtering models, diff semantics, tokens, or zones beyond that change.
    resolveKey so hand-written/copied links survive; "show all pairs"
    action on the stale-link miss.
 7. **Legacy CompareResultsView**: the third compare surface still
-   reachable via same-run links - unify or retire.
+reachable via same-run links - unify or retire.
+   DECIDED (implementation round): unify, not retire - the direct
+   view is the ONLY home for same-run pairs (the pairing API refuses
+   base==current server-side), so retiring would orphan the matrix
+   tab's siblings and the results-list two-row pick. Its divergent
+   chrome is gone: attachments render through the shared
+   AttachmentsSection (the collapsed disclosure the compare page
+   mounts), retiring the direct view's static header and its green
+   identical check.
 
 ## Zone
 

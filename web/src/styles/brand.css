@@ -98,6 +98,16 @@
   --tor-status-unstable-bg-subtle: color-mix(in oklab, #b45309 10%, transparent);
   --tor-status-unstable-border: color-mix(in oklab, #b45309 32%, transparent);
 
+  /* diff/changed marks (add-compare-structure, DESIGN.md first): a
+   * DATA MARK, not a status — golden amber, one step yellower than
+   * the unstable/flaky amber above so a changed chip never reads as
+   * a flaky verdict, and never the salmon broken hue the compare
+   * chips used to borrow ("3 changed" beside real broken tests
+   * must not read as broken). */
+  --tor-diff-text: #8a5a06;
+  --tor-diff-bg-subtle: color-mix(in oklab, #8a5a06 10%, transparent);
+  --tor-diff-border: color-mix(in oklab, #8a5a06 32%, transparent);
+
   /* skipped text lightness nudge over AA (web-brand review 4.5): the
    * package's slate #64748b measures 4.46/4.03 on primary/canvas — same
    * hue, one step darker; every other skipped role stays Allure-true */
@@ -152,6 +162,13 @@
   --tor-status-unstable-text: #f59e0b;
   --tor-status-unstable-bg-subtle: color-mix(in oklab, #f59e0b 12%, transparent);
   --tor-status-unstable-border: color-mix(in oklab, #f59e0b 34%, transparent);
+
+  /* diff/changed marks on dark (add-compare-structure): golden
+   * amber — yellower than the flaky amber directly above, never a
+   * status hue; a changed chip must never read flaky or broken. */
+  --tor-diff-text: #facc15;
+  --tor-diff-bg-subtle: color-mix(in oklab, #facc15 12%, transparent);
+  --tor-diff-border: color-mix(in oklab, #facc15 34%, transparent);
 
   /* dark selection stays NEUTRAL (web-brand review 4.2): the spring
    * accent on a failed row read "passed-ish" — selection is a UI state,

@@ -50,6 +50,11 @@ dark), lightness-distinct from `failed` and never hue-only (label always present
   /* ONE radius scale (tokens.css): control 6 · card 10 · pane 12 ·
      popover 8 · pill 999 (dots + toggles only, never chips) */
   /* shadows (per theme): sm · md · overlay */
+  /* diff/changed marks (compare surfaces): golden amber — one step
+     yellower than the unstable/flaky amber, and never a status hue
+     (broken is salmon; "changed" is a data mark, not a verdict).
+     Both themes bound in brand.css: --tor-diff-text / -bg-subtle /
+     -border */
 }
 :root:not([data-theme="dark"]) {
   /* elevation ramp: recessed gutter → pane → raised card → overlay */
@@ -103,6 +108,15 @@ broken/failed pair is never hue-only. `statusPalette.ts` (Naive/seemly hex feeds
 the same two values. **Charts:** categorical ramp 1–8 = `spring, teal, amber, violet,
 rose, sky, slate, lime` (brand-led, then complementary); heatmap low/mid/high =
 passed/amber/failed hues. **Syntax/ANSI + decorative 1–5:** inherit Allure values.
+
+**Diff marks (`--tor-diff-*`, add-compare-structure):** "changed" is a DATA MARK, not a
+status — the compare surfaces' changed chips, one-sided tints and +/− glyphs read one
+golden-amber token set (light `#8a5a06` text / dark `#facc15`, with `-bg-subtle` and
+`-border` mixes), deliberately one step yellower than the unstable/flaky amber so a
+changed chip never reads as a flaky verdict, and never the salmon broken hue it used to
+borrow (a "3 changed" chip next to real broken tests must not read as broken). Bound in
+`brand.css` both themes; documented here first (the token is a DESIGN.md decision
+before it is code).
 
 ## Typography & spacing (layer 3)
 

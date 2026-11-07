@@ -471,3 +471,129 @@ describe('CompareSection — properties diff', () => {
     w2.unmount()
   })
 })
+
+describe('CompareSection — add-compare-structure: fuzzy renames + step parameters', () => {
+  it('a volatile rename (sess-10c6 → sess-1edf) is ONE renamed row with the inline name diff', () => {
+    const left = baseDoc({ steps: [step('allocate dashboard session sess-10c6', 'passed')] })
+    const right = baseDoc({ steps: [step('allocate dashboard session sess-1edf', 'passed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
+    })
+    // ONE row — not a removed+added pair
+    const rows = w.findAll('[data-testid="step-row"]')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.classes()).toContain('renamed')
+    expect(rows[0]!.classes()).not.toContain('only-left')
+    expect(rows[0]!.classes()).not.toContain('only-right')
+    // the inline name diff: both FULL names render (the shared words
+    // quiet, the moved tokens highlighted) so the rename reads honest
+    const diff = rows[0]!.find('[data-testid="step-renamed"]')
+    expect(diff.exists()).toBe(true)
+    expect(diff.text()).toBe(
+      'allocate dashboard session sess-10c6→allocate dashboard session sess-1edf',
+    )
+    expect(diff.find('.nd-old').text()).toBe('0c6')
+    expect(diff.find('.nd-new').text()).toBe('edf')
+    // the section counter counts exactly the one rename
+    expect(w.find('.sec-changed').text()).toBe('1 changed')
+    w.unmount()
+  })
+
+  it('a rename with a status change shows both status labels beside the name diff', () => {
+    const left = baseDoc({ steps: [step('acquire lease 0xdeadbeef', 'passed')] })
+    const right = baseDoc({ steps: [step('acquire lease 0xcafebabe', 'failed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
+    })
+    const row = w.find('[data-testid="step-row"]')
+    expect(row.classes()).toContain('renamed')
+    expect(row.classes()).toContain('status-changed')
+    expect(row.findAll('.step-status')).toHaveLength(2)
+    expect(row.find('[data-testid="step-renamed"]').text()).toContain('0xdeadbeef')
+    expect(row.find('[data-testid="step-renamed"]').text()).toContain('0xcafebabe')
+    w.unmount()
+  })
+
+  it('children under a RENAMED parent still pair by name (the parent name left the child key)', async () => {
+    const left = baseDoc({
+      steps: [step('outer sess-10c6', 'passed', [step('inner', 'passed')])],
+    })
+    const right = baseDoc({
+      steps: [step('outer sess-1edf', 'passed', [step('inner', 'passed')])],
+    })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
+    })
+    const outer = rowByKey(w, 'steps/outer sess-10c6#0')
+    expect(outer).toBeTruthy()
+    expect(outer!.classes()).toContain('renamed')
+    // the child PAIRED (identical under the renamed parent), it did not
+    // split into one-sided rows — it waits behind the changed-first
+    // summary like every identical row
+    expect(w.find('[data-testid="sec-summary"]').text()).toBe('1 identical steps · show')
+    await w.find('[data-testid="sec-summary"]').trigger('click')
+    const inner = rowByKey(w, 'steps/outer sess-10c6#0/inner#0')
+    expect(inner).toBeTruthy()
+    expect(inner!.classes()).toContain('same')
+    expect(w.findAll('[data-testid="step-row"]')).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('genuinely different names never fuzzy-pair: two one-sided rows stay honest', () => {
+    const left = baseDoc({ steps: [step('open cart', 'passed'), step('checkout', 'passed')] })
+    const right = baseDoc({ steps: [step('close cart', 'passed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
+    })
+    expect(w.findAll('.step-row.only-left')).toHaveLength(2)
+    expect(w.findAll('.step-row.only-right')).toHaveLength(1)
+    expect(w.find('.step-row.renamed').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('step parameters: a params-only change flags the step (the truth gap closes)', async () => {
+    const withParams = (user: string) => ({
+      ...step('log in', 'passed'),
+      parameters: [{ name: 'user', value: user }],
+    })
+    const left = baseDoc({ steps: [withParams('alice'), step('open cart', 'passed')] })
+    const right = baseDoc({ steps: [withParams('bob'), step('open cart', 'passed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
+    })
+    // the API would call this pair content changed (its digest counts
+    // step parameters); the section now agrees: 1 changed
+    expect(w.find('.sec-changed').text()).toBe('1 changed')
+    const row = rowByKey(w, 'steps/log in#0')
+    expect(row!.classes()).not.toContain('same')
+    const mark = w.find('[data-testid="step-params-steps/log in#0"]')
+    expect(mark.exists()).toBe(true)
+    expect(mark.attributes('aria-expanded')).toBe('false')
+    // the panel is expandable: both sides' values render on demand
+    await mark.trigger('click')
+    const panel = w.find('[data-testid="step-params-panel-steps/log in#0"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.text()).toContain('alice')
+    expect(panel.text()).toContain('bob')
+    expect(mark.attributes('aria-expanded')).toBe('true')
+    w.unmount()
+  })
+
+  it('equal step parameters read identical: no marker, the collapsed one-line state', () => {
+    const mk = () => ({
+      ...step('log in', 'passed'),
+      parameters: [{ name: 'user', value: 'alice' }],
+    })
+    const w = mount(CompareSection, {
+      props: {
+        title: 'Steps',
+        left: baseDoc({ steps: [mk()] }),
+        right: baseDoc({ steps: [mk()] }),
+        diffType: 'steps',
+      },
+    })
+    expect(w.find('.sec-same').text()).toBe('= identical')
+    expect(w.find('[data-testid^="step-params-"]').exists()).toBe(false)
+    w.unmount()
+  })
+})

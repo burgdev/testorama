@@ -31,6 +31,12 @@ import { computed, ref, useId, watch } from 'vue'
 import type { ResultDetail, ViewerStep } from '@/api/types'
 import { PreactIsland } from '@/lib/preactIsland'
 import { StatusLabel, SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import {
+  nameDiffSegments,
+  paramDiffRows,
+  paramsDiffer,
+  volatileNameMatch,
+} from './compare/comparePage'
 import TracebackView from './TracebackView.vue'
 
 const props = withDefaults(
@@ -97,10 +103,14 @@ const propRows = computed<PropRow[]>(() => {
 
 interface StepDiff {
   name: string
+  /** the right side's name when the volatile-token fallback paired a
+   *  rename (sess-10c6 → sess-1edf): the row renders the inline name
+   *  diff instead of a removed+added pair (add-compare-structure 3) */
+  rightName?: string
   depth: number
-  /** full ancestry path key — parent chain of name#occurrence segments;
-   *  unique per node, so duplicate names across different parents never
-   *  collide (the depth:name:seq key used to) */
+  /** unique per node within the parent: name#occurrence on the LEFT
+   *  side's words (+name#occurrence for right-only rows, so a same-named
+   *  pair row and a right-only row can never collide) */
   key: string
   /** this node's parent key ('' at the stage root) — lets the changed-only
    *  filter walk ancestors and the collapse indicator find descendants */
@@ -113,6 +123,16 @@ interface StepDiff {
   leftStatus?: string
   rightStatus?: string
   statusChanged: boolean
+  /** paired by the volatile-name fallback (same parent, same position):
+   *  one renamed row, not two one-sided rows */
+  renamed: boolean
+  /** both sides present and the step PARAMETERS differ — the truth-gap
+   *  fix (add-compare-structure 4): the API's content digest counts
+   *  them, so the section diff must show them or a "content changed"
+   *  pair renders with every section identical */
+  paramsDiffer: boolean
+  leftParams?: { name: string; value: unknown }[]
+  rightParams?: { name: string; value: unknown }[]
   onlyLeft: boolean
   onlyRight: boolean
   /** a descendant changed but this node itself did not — surfaced so a
@@ -123,90 +143,115 @@ interface StepDiff {
   changedInside: number
 }
 
-interface FlatStep {
-  name: string
-  depth: number
-  status?: string
-  key: string
-  parentKey: string
+/** one paired-or-one-sided child of a parent: `l`/`r` carry the sides'
+ *  step nodes (both = a pair). */
+interface StepPairing {
+  l?: ViewerStep
+  r?: ViewerStep
+  renamed: boolean
 }
 
-/** flatten a step tree into nodes carrying a full ancestry path key: each
- * segment is name#occurrence (occurrence = the Nth same-named sibling), so
- * duplicate names (loops/retries) align in order AND siblings under
- * different parents never collide. */
-function flattenSteps(steps: ViewerStep[] | undefined, depth: number, parentKey: string, out: FlatStep[]) {
-  const nameCount = new Map<string, number>()
-  for (const s of steps ?? []) {
-    if (s.type === 'attachment') continue
-    const n = nameCount.get(s.name) ?? 0
-    nameCount.set(s.name, n + 1)
-    const key = `${parentKey}/${s.name}#${n}`
-    out.push({ name: s.name, depth, status: s.status, key, parentKey })
-    flattenSteps(s.steps, depth + 1, key, out)
+const visibleStepsOf = (steps: ViewerStep[] | undefined): ViewerStep[] =>
+  (steps ?? []).filter((s) => s.type !== 'attachment')
+
+/** pair one parent's children: EXACT name first (duplicates in document
+ *  order via per-name queues — never last-wins), then the volatile-name
+ *  fallback over the leftovers: same parent (inherent here),
+ *  order-preserving (the first unmatched left takes the first
+ *  volatile-equal unmatched right), so a shifted sibling cannot hijack
+ *  the pairing. Left rows keep document order; right-only rows append. */
+function pairStepChildren(L: ViewerStep[], R: ViewerStep[]): StepPairing[] {
+  const rightQueue = new Map<string, number[]>()
+  R.forEach((r, j) => {
+    const q = rightQueue.get(r.name) ?? []
+    q.push(j)
+    rightQueue.set(r.name, q)
+  })
+  const taken = new Set<number>()
+  const pairs: StepPairing[] = []
+  const fuzzyL: { l: ViewerStep; idx: number }[] = []
+  for (const l of L) {
+    const q = rightQueue.get(l.name)
+    const j = q && q.length ? q.shift()! : -1
+    if (j >= 0) {
+      taken.add(j)
+      pairs.push({ l, r: R[j], renamed: false })
+    } else {
+      pairs.push({ l, renamed: false })
+      fuzzyL.push({ l, idx: pairs.length - 1 })
+    }
   }
+  const fuzzyR = R.map((r, j) => ({ r, j })).filter(({ j }) => !taken.has(j))
+  for (const { l, idx } of fuzzyL) {
+    const hit = fuzzyR.find(({ r, j }) => !taken.has(j) && volatileNameMatch(l.name, r.name))
+    if (hit) {
+      taken.add(hit.j)
+      pairs[idx] = { l, r: hit.r, renamed: true }
+    }
+  }
+  for (const { r, j } of fuzzyR) {
+    if (!taken.has(j)) pairs.push({ r, renamed: false })
+  }
+  return pairs
 }
 
-/** ordered diff: match by the ancestry path key (duplicates in order). */
-function diffStepsOrdered(leftFlat: FlatStep[], rightFlat: FlatStep[]): StepDiff[] {
-  const rightByKey = new Map(rightFlat.map((s) => [s.key, s]))
+/** recursive tree diff: rows keyed name#occurrence within their parent
+ *  (the parent's own name is NOT part of a child's key, so children
+ *  under a RENAMED parent still pair), one row per pairing. */
+function diffStepList(
+  lSteps: ViewerStep[] | undefined,
+  rSteps: ViewerStep[] | undefined,
+  depth: number,
+  parentKey: string,
+): StepDiff[] {
+  const L = visibleStepsOf(lSteps)
+  const R = visibleStepsOf(rSteps)
+  const leftOcc = new Map<string, number>()
+  const rightOcc = new Map<string, number>()
   const out: StepDiff[] = []
-  const seen = new Set<string>()
-
-  for (const l of leftFlat) {
-    seen.add(l.key)
-    const r = rightByKey.get(l.key)
-    out.push({
-      name: l.name,
-      depth: l.depth,
-      key: l.key,
-      parentKey: l.parentKey,
-      children: [],
-      leftStatus: l.status,
-      rightStatus: r?.status,
-      statusChanged: !!r && l.status !== r.status,
-      onlyLeft: !r,
-      onlyRight: false,
-      hasChangedChild: false,
-      changedInside: 0,
-    })
-  }
-  for (const r of rightFlat) {
-    if (!seen.has(r.key)) {
+  for (const p of pairStepChildren(L, R)) {
+    if (p.l) {
+      const n = leftOcc.get(p.l.name) ?? 0
+      leftOcc.set(p.l.name, n + 1)
+      const key = `${parentKey}/${p.l.name}#${n}`
       out.push({
-        name: r.name,
-        depth: r.depth,
-        key: r.key,
-        parentKey: r.parentKey,
-        children: [],
-        leftStatus: undefined,
-        rightStatus: r.status,
+        name: p.l.name,
+        rightName: p.renamed ? p.r!.name : undefined,
+        depth,
+        key,
+        parentKey,
+        children: diffStepList(p.l.steps, p.r?.steps, depth + 1, key),
+        leftStatus: p.l.status,
+        rightStatus: p.r?.status,
+        statusChanged: !!p.r && p.l.status !== p.r.status,
+        renamed: p.renamed,
+        paramsDiffer: !!p.r && paramsDiffer(p.l.parameters, p.r.parameters),
+        leftParams: p.l.parameters,
+        rightParams: p.r?.parameters,
+        onlyLeft: !p.r,
+        onlyRight: false,
+        hasChangedChild: false,
+        changedInside: 0,
+      })
+    } else if (p.r) {
+      const n = rightOcc.get(p.r.name) ?? 0
+      rightOcc.set(p.r.name, n + 1)
+      const key = `${parentKey}/+${p.r.name}#${n}`
+      out.push({
+        name: p.r.name,
+        depth,
+        key,
+        parentKey,
+        children: diffStepList(undefined, p.r.steps, depth + 1, key),
+        rightStatus: p.r.status,
         statusChanged: false,
+        renamed: false,
+        paramsDiffer: false,
         onlyLeft: false,
         onlyRight: true,
         hasChangedChild: false,
         changedInside: 0,
       })
-    }
-  }
-  // mark every ancestor of a changed node with hasChangedChild so a
-  // collapsed/unchanged parent still signals there is a change inside,
-  // then assemble the parent→children tree (out is document order, so a
-  // node's parent has always been seen before it) and fold each node's
-  // changed-descendant count up the tree
-  const byKey = new Map(out.map((d) => [d.key, d]))
-  const selfChanged = (d: StepDiff) => d.statusChanged || d.onlyLeft || d.onlyRight
-  for (const d of out) {
-    const parent = d.parentKey ? byKey.get(d.parentKey) : undefined
-    if (parent) parent.children.push(d)
-    if (!selfChanged(d)) continue
-    let pk = d.parentKey
-    while (pk) {
-      const p = byKey.get(pk)
-      if (!p) break
-      p.hasChangedChild = true
-      p.changedInside += 1
-      pk = p.parentKey
     }
   }
   return out
@@ -220,6 +265,38 @@ interface StageGroup {
   changedCount: number
 }
 
+/** a step row counts as changed for every counter and filter below:
+ *  status flip, one-sided, volatile rename, or a parameter change (the
+ *  truth-gap law: same-vs-different must match the server's verdict) */
+const stepRowChanged = (s: StepDiff) =>
+  s.statusChanged || s.onlyLeft || s.onlyRight || s.renamed || s.paramsDiffer
+
+/** flatten a stage's diff TREE back into document order (parents
+ *  before children) — the section counters, the collapse walk and the
+ *  identical-subtree derivation all read the flat list */
+function flattenStepDiffs(rows: StepDiff[]): StepDiff[] {
+  return rows.flatMap((r) => [r, ...flattenStepDiffs(r.children)])
+}
+
+/** fold the changed-descendant signal up the tree: every ancestor of
+ *  a changed row carries hasChangedChild (+ the count) so the
+ *  changed-first filter keeps intact root→change paths and a collapsed
+ *  parent's badge counts what it hides */
+function markAncestors(flat: StepDiff[]) {
+  const byKey = new Map(flat.map((d) => [d.key, d]))
+  for (const d of flat) {
+    if (!stepRowChanged(d)) continue
+    let pk = d.parentKey
+    while (pk) {
+      const p = byKey.get(pk)
+      if (!p) break
+      p.hasChangedChild = true
+      p.changedInside += 1
+      pk = p.parentKey
+    }
+  }
+}
+
 const stageGroups = computed<StageGroup[]>(() => {
   if (props.diffType !== 'steps') return []
   const groups: StageGroup[] = []
@@ -228,25 +305,26 @@ const stageGroups = computed<StageGroup[]>(() => {
     const leftSteps = props.left[key] as ViewerStep[] | undefined
     const rightSteps = props.right[key] as ViewerStep[] | undefined
     if (!leftSteps?.length && !rightSteps?.length) continue
-    const leftFlat: FlatStep[] = []
-    const rightFlat: FlatStep[] = []
-    flattenSteps(leftSteps, 0, key, leftFlat)
-    flattenSteps(rightSteps, 0, key, rightFlat)
-    const diffs = diffStepsOrdered(leftFlat, rightFlat)
+    const diffs = diffStepList(leftSteps, rightSteps, 0, key)
+    const flat = flattenStepDiffs(diffs)
+    markAncestors(flat)
     groups.push({
       stage: key,
       hasLeft: !!leftSteps?.length,
       hasRight: !!rightSteps?.length,
       diffs,
-      changedCount: diffs.filter((s) => s.statusChanged || s.onlyLeft || s.onlyRight).length,
+      // the stage counter counts every change in the stage, NESTED
+      // ones included (a regressed inner step is the stage's change)
+      changedCount: flat.filter(stepRowChanged).length,
     })
   }
   return groups
 })
 
-/** count total changed steps across all stage groups */
+/** count total changed steps across all stage groups (nested
+ *  included — the flat walk) */
 const stepDiffs = computed<StepDiff[]>(() => {
-  return stageGroups.value.flatMap((g) => g.diffs)
+  return stageGroups.value.flatMap((g) => flattenStepDiffs(g.diffs))
 })
 
 // --- error diff -------------------------------------------------------------------
@@ -290,7 +368,7 @@ const hasContent = computed(() => {
 const changedCount = computed(() => {
   switch (props.diffType) {
     case 'properties': return propRows.value.filter((r) => r.changed).length
-    case 'steps': return stepDiffs.value.filter((s) => s.statusChanged || s.onlyLeft || s.onlyRight).length
+    case 'steps': return stepDiffs.value.filter(stepRowChanged).length
     case 'error': {
       const e = errorDiff.value
       if (!e) return 0
@@ -368,7 +446,7 @@ function toggleGroup(stage: string) {
 // --- identical subtrees (auto-collapse; the review §3 steps) ----------------------
 
 function subtreeChanges(d: StepDiff): number {
-  let n = d.statusChanged || d.onlyLeft || d.onlyRight ? 1 : 0
+  let n = stepRowChanged(d) ? 1 : 0
   for (const c of d.children) n += subtreeChanges(c)
   return n
 }
@@ -405,6 +483,23 @@ function toggleStep(key: string) {
   else next.add(key)
   collapsedSteps.value = next
 }
+
+/** the per-step "params differ" marker's open panels (by step key) —
+ *  collapsed by default: the marker says WHAT moved, the panel shows
+ *  the two sides' values on demand */
+const paramsOpen = ref(new Set<string>())
+function toggleParams(key: string) {
+  const next = new Set(paramsOpen.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  paramsOpen.value = next
+}
+
+/** the inline name diff segments for a renamed step (precomputed per
+ *  row so both mids always exist) */
+function nameDiffOf(step: StepDiff) {
+  return nameDiffSegments(step.name, step.rightName ?? step.name)
+}
 /** the keys hidden by subtree collapse: every descendant of a collapsed
  * key (the collapsed node itself stays visible). Computed once per
  * collapse state, not per row. */
@@ -416,18 +511,15 @@ const hiddenByCollapse = computed(() => {
   }
   return hidden
 })
-/** a stage group's visible rows: the changed-only filter, minus rows a
- *  collapsed ancestor hides */
+/** a stage group's visible rows: the FLAT document-order list (parents
+ *  before children) under the changed-first filter, minus rows a
+ *  collapsed ancestor hides — the changed-first filter keeps changed
+ *  rows AND their ancestors (hasChangedChild is true exactly on
+ *  ancestors of a change), so nothing orphaned */
 function visibleSteps(group: StageGroup): StepDiff[] {
-  return filterSteps(group.diffs).filter((s) => !hiddenByCollapse.value.has(s.key))
-}
-
-/** filter: keep changed steps AND their ancestors (depth context
- *  preserved) — hasChangedChild is true exactly on ancestors of a change,
- *  so the kept rows form intact root→change paths, nothing orphaned. */
-function filterSteps(diffs: StepDiff[]): StepDiff[] {
-  if (!showOnlyChanged.value) return diffs
-  return diffs.filter((s) => s.statusChanged || s.onlyLeft || s.onlyRight || s.hasChangedChild)
+  const flat = flattenStepDiffs(group.diffs)
+  const kept = showOnlyChanged.value ? flat.filter((s) => stepRowChanged(s) || s.hasChangedChild) : flat
+  return kept.filter((s) => !hiddenByCollapse.value.has(s.key))
 }
 
 // --- the S4 summary row (one control: show / hide the identical rows) ---------------
@@ -439,9 +531,7 @@ const rowNoun = computed(() => (props.diffType === 'properties' ? 'properties' :
 const identicalRowCount = computed(() => {
   if (props.diffType === 'properties') return propRows.value.filter((r) => !r.changed).length
   if (props.diffType === 'steps') {
-    const kept = stepDiffs.value.filter(
-      (s) => s.statusChanged || s.onlyLeft || s.onlyRight || s.hasChangedChild,
-    )
+    const kept = stepDiffs.value.filter((s) => stepRowChanged(s) || s.hasChangedChild)
     return stepDiffs.value.length - kept.length
   }
   return 0
@@ -596,134 +686,208 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
               >{{ group.changedCount }} changed</span>
             </button>
             <template v-if="!collapsedGroups.has(group.stage)">
-              <div
+              <template
                 v-for="step in visibleSteps(group)"
                 :key="`${group.stage}:${step.key}`"
-                class="step-row"
-                :class="{
-                  'only-left': step.onlyLeft,
-                  'only-right': step.onlyRight,
-                  'status-changed': step.statusChanged,
-                  'has-changed-child': step.hasChangedChild && !step.statusChanged && !step.onlyLeft && !step.onlyRight,
-                  same: !step.statusChanged && !step.onlyLeft && !step.onlyRight,
-                }"
-                :style="{ paddingLeft: `${step.depth * 16 + 12}px` }"
-                :data-key="step.key"
-                data-testid="step-row"
               >
-                <!-- the subtree caret: a REAL toggle (aria-expanded flips,
-                     descendants hide, the badge counts what is inside) -->
-                <button
-                  v-if="step.children.length"
-                  type="button"
-                  class="step-caret"
-                  :aria-expanded="!collapsedSteps.has(step.key)"
-                  :aria-label="`${collapsedSteps.has(step.key) ? 'Expand' : 'Collapse'} step ${step.name}`"
-                  :data-testid="`step-caret-${step.key}`"
-                  @click.stop="toggleStep(step.key)"
+                <div
+                  class="step-row"
+                  :class="{
+                    'only-left': step.onlyLeft,
+                    'only-right': step.onlyRight,
+                    'status-changed': step.statusChanged,
+                    renamed: step.renamed,
+                    'has-changed-child': step.hasChangedChild && !stepRowChanged(step),
+                    same: !stepRowChanged(step),
+                  }"
+                  :style="{ paddingLeft: `${step.depth * 16 + 12}px` }"
+                  :data-key="step.key"
+                  data-testid="step-row"
                 >
+                  <!-- the subtree caret: a REAL toggle (aria-expanded flips,
+                     descendants hide, the badge counts what is inside) -->
+                  <button
+                    v-if="step.children.length"
+                    type="button"
+                    class="step-caret"
+                    :aria-expanded="!collapsedSteps.has(step.key)"
+                    :aria-label="`${collapsedSteps.has(step.key) ? 'Expand' : 'Collapse'} step ${step.name}`"
+                    :data-testid="`step-caret-${step.key}`"
+                    @click.stop="toggleStep(step.key)"
+                  >
+                    <span
+                      class="step-caret-chev"
+                      aria-hidden="true"
+                    ><PreactIsland
+                      :comp="SvgIcon"
+                      :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+                    /></span>
+                    <span
+                      v-if="collapsedSteps.has(step.key) && step.changedInside > 0"
+                      class="step-inside tor-nums"
+                    >{{ step.changedInside }}</span>
+                  </button>
                   <span
-                    class="step-caret-chev"
+                    v-else
+                    class="step-caret-spacer"
                     aria-hidden="true"
-                  ><PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
-                  /></span>
-                  <span
-                    v-if="collapsedSteps.has(step.key) && step.changedInside > 0"
-                    class="step-inside tor-nums"
-                  >{{ step.changedInside }}</span>
-                </button>
-                <span
-                  v-else
-                  class="step-caret-spacer"
-                  aria-hidden="true"
-                />
-                <!-- IDENTICAL row: one muted dot, the quiet "N identical
+                  />
+                  <!-- RENAMED (the volatile-token fallback paired it): the
+                     inline name diff — shared prefix/suffix quiet, the
+                     changed middle carries the diff hue; statuses follow
+                     the changed/quiet grammar below -->
+                  <template v-if="step.renamed">
+                    <PreactIsland
+                      v-if="step.statusChanged && step.leftStatus"
+                      class="step-status"
+                      :comp="StatusLabel"
+                      :island-props="{ status: step.leftStatus, children: step.leftStatus }"
+                      :title="`${sideLabels[0]}: ${step.leftStatus}`"
+                    />
+                    <PreactIsland
+                      v-else
+                      class="step-dot"
+                      :comp="TreeItemIcon"
+                      :island-props="{ status: step.leftStatus ?? step.rightStatus ?? 'unknown' }"
+                      :title="`${sideLabels[0]}: ${step.leftStatus ?? 'unknown'} · ${sideLabels[1]}: ${step.rightStatus ?? 'unknown'}`"
+                    />
+                    <span
+                      class="step-name step-name-diff"
+                      :title="`renamed: ${step.name} → ${step.rightName}`"
+                      data-testid="step-renamed"
+                    ><span class="nd-edge">{{ nameDiffOf(step).pre }}</span><span class="nd-old">{{ nameDiffOf(step).midLeft }}</span><span class="nd-edge">{{ nameDiffOf(step).post }}</span><span
+                      class="nd-arrow"
+                      aria-hidden="true"
+                    >→</span><span class="nd-edge">{{ nameDiffOf(step).pre }}</span><span class="nd-new">{{ nameDiffOf(step).midRight }}</span><span class="nd-edge">{{ nameDiffOf(step).post }}</span></span>
+                    <PreactIsland
+                      v-if="step.statusChanged && step.rightStatus"
+                      class="step-status"
+                      :comp="StatusLabel"
+                      :island-props="{ status: step.rightStatus, children: step.rightStatus }"
+                      :title="`${sideLabels[1]}: ${step.rightStatus}`"
+                    />
+                  </template>
+                  <!-- IDENTICAL row: one muted dot, the quiet "N identical
                      steps" label when its auto-collapsed subtree hides
                      sameness -->
-                <template v-if="!step.statusChanged && !step.onlyLeft && !step.onlyRight">
-                  <PreactIsland
-                    class="step-dot"
-                    :comp="TreeItemIcon"
-                    :island-props="{ status: step.leftStatus ?? step.rightStatus ?? 'unknown' }"
-                    :title="`${sideLabels[0]}: ${step.leftStatus ?? 'unknown'} · ${sideLabels[1]}: ${step.rightStatus ?? 'unknown'}`"
-                  />
-                  <span class="step-name">{{ step.name }}</span>
-                  <span
-                    v-if="collapsedSteps.has(step.key) && identicalSubtrees.has(step.key)"
-                    class="step-samecount tor-nums"
-                  >{{ identicalSubtrees.get(step.key) }} identical steps</span>
-                </template>
-                <!-- STATUS CHANGED: both statuses, the row tinted -->
-                <template v-else-if="step.statusChanged">
-                  <PreactIsland
-                    v-if="step.leftStatus"
-                    class="step-status"
-                    :comp="StatusLabel"
-                    :island-props="{ status: step.leftStatus, children: step.leftStatus }"
-                    :title="`${sideLabels[0]}: ${step.leftStatus}`"
-                  />
-                  <span
-                    v-else
-                    class="step-none"
-                    :title="`${sideLabels[0]}: no such step`"
-                  >—</span>
-                  <span class="step-name">{{ step.name }}</span>
-                  <PreactIsland
-                    v-if="step.rightStatus"
-                    class="step-status"
-                    :comp="StatusLabel"
-                    :island-props="{ status: step.rightStatus, children: step.rightStatus }"
-                    :title="`${sideLabels[1]}: ${step.rightStatus}`"
-                  />
-                  <span
-                    v-else
-                    class="step-none"
-                    :title="`${sideLabels[1]}: no such step`"
-                  >—</span>
-                </template>
-                <!-- ONE-SIDED: the present side's status + the gap glyph
+                  <template v-else-if="!stepRowChanged(step)">
+                    <PreactIsland
+                      class="step-dot"
+                      :comp="TreeItemIcon"
+                      :island-props="{ status: step.leftStatus ?? step.rightStatus ?? 'unknown' }"
+                      :title="`${sideLabels[0]}: ${step.leftStatus ?? 'unknown'} · ${sideLabels[1]}: ${step.rightStatus ?? 'unknown'}`"
+                    />
+                    <span class="step-name">{{ step.name }}</span>
+                    <span
+                      v-if="collapsedSteps.has(step.key) && identicalSubtrees.has(step.key)"
+                      class="step-samecount tor-nums"
+                    >{{ identicalSubtrees.get(step.key) }} identical steps</span>
+                  </template>
+                  <!-- STATUS CHANGED: both statuses, the row tinted -->
+                  <template v-else-if="step.statusChanged">
+                    <PreactIsland
+                      v-if="step.leftStatus"
+                      class="step-status"
+                      :comp="StatusLabel"
+                      :island-props="{ status: step.leftStatus, children: step.leftStatus }"
+                      :title="`${sideLabels[0]}: ${step.leftStatus}`"
+                    />
+                    <span
+                      v-else
+                      class="step-none"
+                      :title="`${sideLabels[0]}: no such step`"
+                    >—</span>
+                    <span class="step-name">{{ step.name }}</span>
+                    <PreactIsland
+                      v-if="step.rightStatus"
+                      class="step-status"
+                      :comp="StatusLabel"
+                      :island-props="{ status: step.rightStatus, children: step.rightStatus }"
+                      :title="`${sideLabels[1]}: ${step.rightStatus}`"
+                    />
+                    <span
+                      v-else
+                      class="step-none"
+                      :title="`${sideLabels[1]}: no such step`"
+                    >—</span>
+                  </template>
+                  <!-- ONE-SIDED: the present side's status + the gap glyph
                      at the missing side (+ added here, − not carried over) -->
-                <template v-else-if="step.onlyLeft">
-                  <PreactIsland
-                    v-if="step.leftStatus"
-                    class="step-status"
-                    :comp="StatusLabel"
-                    :island-props="{ status: step.leftStatus, children: step.leftStatus }"
-                    :title="`${sideLabels[0]}: ${step.leftStatus}`"
-                  />
-                  <span
-                    v-else
-                    class="step-none"
-                    :title="`${sideLabels[0]}: no such step`"
-                  >—</span>
-                  <span class="step-name">{{ step.name }}</span>
-                  <span
-                    class="step-gap"
-                    :title="`not carried over to the ${sideLabels[1].toLowerCase()} side`"
-                  >−</span>
-                </template>
-                <template v-else>
-                  <span
-                    class="step-gap"
-                    :title="`added on the ${sideLabels[1].toLowerCase()} side`"
-                  >+</span>
-                  <span class="step-name">{{ step.name }}</span>
-                  <PreactIsland
-                    v-if="step.rightStatus"
-                    class="step-status"
-                    :comp="StatusLabel"
-                    :island-props="{ status: step.rightStatus, children: step.rightStatus }"
-                    :title="`${sideLabels[1]}: ${step.rightStatus}`"
-                  />
-                  <span
-                    v-else
-                    class="step-none"
-                    :title="`${sideLabels[1]}: no such step`"
-                  >—</span>
-                </template>
-              </div>
+                  <template v-else-if="step.onlyLeft">
+                    <PreactIsland
+                      v-if="step.leftStatus"
+                      class="step-status"
+                      :comp="StatusLabel"
+                      :island-props="{ status: step.leftStatus, children: step.leftStatus }"
+                      :title="`${sideLabels[0]}: ${step.leftStatus}`"
+                    />
+                    <span
+                      v-else
+                      class="step-none"
+                      :title="`${sideLabels[0]}: no such step`"
+                    >—</span>
+                    <span class="step-name">{{ step.name }}</span>
+                    <span
+                      class="step-gap"
+                      :title="`not carried over to the ${sideLabels[1].toLowerCase()} side`"
+                    >−</span>
+                  </template>
+                  <template v-else>
+                    <span
+                      class="step-gap"
+                      :title="`added on the ${sideLabels[1].toLowerCase()} side`"
+                    >+</span>
+                    <span class="step-name">{{ step.name }}</span>
+                    <PreactIsland
+                      v-if="step.rightStatus"
+                      class="step-status"
+                      :comp="StatusLabel"
+                      :island-props="{ status: step.rightStatus, children: step.rightStatus }"
+                      :title="`${sideLabels[1]}: ${step.rightStatus}`"
+                    />
+                    <span
+                      v-else
+                      class="step-none"
+                      :title="`${sideLabels[1]}: no such step`"
+                    >—</span>
+                  </template>
+                  <!-- PARAMS DIFFER (the truth-gap fix): the marker names what
+                     moved; the panel below carries the two sides' values -->
+                  <button
+                    v-if="step.paramsDiffer"
+                    type="button"
+                    class="step-params-mark"
+                    :aria-expanded="paramsOpen.has(step.key)"
+                    :title="`step parameters differ between ${sideLabels[0].toLowerCase()} and ${sideLabels[1].toLowerCase()}`"
+                    :data-testid="`step-params-${step.key}`"
+                    @click.stop="toggleParams(step.key)"
+                  >
+                    params differ
+                  </button>
+                </div>
+                <!-- the expandable parameter diff panel (per changed step) -->
+                <div
+                  v-if="step.paramsDiffer && paramsOpen.has(step.key)"
+                  class="step-params"
+                  :style="{ marginLeft: `${step.depth * 16 + 28}px` }"
+                  :data-testid="`step-params-panel-${step.key}`"
+                >
+                  <div
+                    v-for="row in paramDiffRows(step.leftParams, step.rightParams)"
+                    :key="row.name"
+                    class="step-params-row"
+                    :class="{ changed: row.changed }"
+                  >
+                    <span class="step-params-name tor-mono">{{ row.name }}</span>
+                    <span class="step-params-val tor-mono">{{ row.leftValues.join(', ') || '—' }}</span>
+                    <span
+                      class="step-params-arrow"
+                      aria-hidden="true"
+                    >→</span>
+                    <span class="step-params-val tor-mono">{{ row.rightValues.join(', ') || '—' }}</span>
+                  </div>
+                </div>
+              </template>
             </template>
           </template>
         </div>
@@ -882,8 +1046,11 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
+  /* "changed" is a DIFF mark, not a status — the diff amber, never
+   * the salmon broken hue (a changed chip beside real broken tests
+   * must not read as broken) */
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-control);
   padding: 1px 8px;
 }
@@ -995,7 +1162,8 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   border-left: 1px solid var(--color-border-subtle);
 }
 .prop-val.changed {
-  background: var(--color-status-broken-bg-subtle);
+  /* a moved value is a DIFF mark (the diff amber), not a status */
+  background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-control);
   padding: 2px 4px;
 }
@@ -1027,7 +1195,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   flex: none;
   font-family: var(--tor-font-mono);
   font-size: var(--tor-text-xs);
-  color: var(--color-status-broken-text);
+  color: var(--tor-diff-text);
   padding-top: 2px;
 }
 .prop-empty {
@@ -1049,20 +1217,24 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   border-radius: var(--tor-radius-control);
 }
 /* one-sided rows carry the FULL tint (the old 50% mix made the
- * difference quieter — reversed by the review §3) */
+ * difference quieter — reversed by the review §3); the tint is the
+ * DIFF amber, never a status hue */
 .step-row.only-left {
-  background: var(--color-status-broken-bg-subtle);
+  background: var(--tor-diff-bg-subtle);
 }
 .step-row.only-right {
-  background: var(--color-status-broken-bg-subtle);
+  background: var(--tor-diff-bg-subtle);
 }
 .step-row.status-changed {
-  background: var(--color-status-broken-bg-subtle);
+  background: var(--tor-diff-bg-subtle);
+}
+.step-row.renamed {
+  background: var(--tor-diff-bg-subtle);
 }
 /* an unchanged ancestor kept for context (its subtree changed): a quiet
    left rail so the eye can trace down to the real change */
 .step-row.has-changed-child {
-  box-shadow: inset 2px 0 0 var(--color-status-broken-bg-subtle);
+  box-shadow: inset 2px 0 0 var(--tor-diff-border);
 }
 /* the subtree collapse caret — square hit area, badge inside */
 .step-caret {
@@ -1097,8 +1269,8 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 .step-inside {
   font-size: 10px;
   line-height: 1;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
   border-radius: 8px;
   padding: 1px 5px;
 }
@@ -1134,7 +1306,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   color: var(--color-text-muted);
 }
 /* the one-sided gap glyph (+ added / − not carried over) at the
- * missing side — never the em dash alone */
+ * missing side — never the em dash alone; a DIFF mark, so the amber */
 .step-gap {
   flex: none;
   width: 16px;
@@ -1142,7 +1314,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   font-family: var(--tor-font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-status-broken-text);
+  color: var(--tor-diff-text);
 }
 .step-status {
   flex: none;
@@ -1156,6 +1328,89 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* the RENAMED row's inline name diff: shared edges quiet, the moved
+ * middle carries the diff hue (a rename is a difference, not a
+ * status); the arrow gives the direction (base → current) */
+.step-name-diff {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nd-edge {
+  color: var(--color-text-secondary);
+}
+.nd-old {
+  color: var(--tor-diff-text);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.nd-new {
+  color: var(--tor-diff-text);
+  font-weight: 600;
+}
+.nd-arrow {
+  padding: 0 4px;
+  color: var(--color-text-muted);
+}
+/* the params-differ marker: the amber chip names WHAT moved; the
+ * panel carries the two sides' values (collapsed by default) */
+.step-params-mark {
+  flex: none;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-diff-bg-subtle);
+  color: var(--tor-diff-text);
+  font: inherit;
+  font-size: 10px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.step-params-mark:hover {
+  background: var(--tor-diff-border);
+}
+.step-params-mark[aria-expanded='true'] {
+  background: var(--tor-diff-border);
+  font-weight: 600;
+}
+.step-params-mark:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.step-params {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 1px 0 3px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--tor-diff-border);
+  max-width: 88ch;
+}
+.step-params-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.step-params-row.changed .step-params-val {
+  color: var(--color-text-primary);
+}
+.step-params-name {
+  flex: none;
+  min-width: 10ch;
+  color: var(--color-text-muted);
+}
+.step-params-val {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.step-params-arrow {
+  flex: none;
+  color: var(--color-text-muted);
 }
 .stage-head {
   display: flex;
@@ -1187,7 +1442,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .stage-flag {
   font-size: 10px;
-  color: var(--color-status-broken-text);
+  color: var(--tor-diff-text);
 }
 .stage-caret {
   font-size: 10px;
@@ -1247,8 +1502,8 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   font-size: 10px;
   text-transform: none;
   letter-spacing: normal;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
   border-radius: 8px;
   padding: 1px 8px;
 }

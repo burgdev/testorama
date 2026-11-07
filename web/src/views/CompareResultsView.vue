@@ -33,7 +33,7 @@ import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
 import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import CompareSection from '@/components/report/CompareSection.vue'
-import AttachmentCompare from '@/components/report/compare/AttachmentCompare.vue'
+import AttachmentsSection from '@/components/report/compare/AttachmentsSection.vue'
 import { pairAttachments, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
 
 reapplyTheme()
@@ -242,7 +242,7 @@ function shortRun(id: string): string {
   return id ? id.slice(0, 14) : '—'
 }
 
-// --- attachments: C1's primitive (the ONE attachment-compare surface) ------------
+// --- attachments: the ONE shared disclosure (AttachmentsSection) ------------------
 
 /** the pairing law's sides — same shape PairDiffPane builds: byte URLs
  *  need each attachment's run + result, both known once the pair loads */
@@ -256,12 +256,6 @@ const attachmentPairs = computed(() => {
   return pairAttachments(sides(l, p.leftRun, p.left), sides(r, p.rightRun, p.right))
 })
 
-const attachmentsChanged = computed(
-  () => attachmentPairs.value.filter((x) => x.onlyBase || x.onlyCurrent || x.contentChanged).length,
-)
-const attachmentsIdentical = computed(
-  () => attachmentPairs.value.length > 0 && attachmentPairs.value.every((x) => x.identical),
-)
 </script>
 
 <template>
@@ -275,7 +269,9 @@ const attachmentsIdentical = computed(
       <h1
         class="cmp-title"
         title="Client-side diff of the two synthesized result documents"
-      >Compare results</h1>
+      >
+        Compare results
+      </h1>
       <span class="cmp-spacer" />
       <button
         type="button"
@@ -473,33 +469,16 @@ const attachmentsIdentical = computed(
         diff-type="error"
       />
 
-      <!-- ATTACHMENTS: C1's primitive, the same surface the compare
-           page composes — never a second, divergent attachment list
-           (the parity law; C2 replaced the legacy att-rows) -->
-      <section
+      <!-- ATTACHMENTS: the ONE shared attachments disclosure
+           (add-compare-structure 7) — the same grammar the compare
+           page composes, never a second, divergent header (the parity
+           law: one surface, never a fork). The direct view itself STAYS:
+           it is the only home for same-run pairs (the pairing API
+           refuses base==current). -->
+      <AttachmentsSection
         v-if="attachmentPairs.length > 0"
-        class="cmp-attsec"
-        aria-label="Attachments comparison"
-      >
-        <div class="cmp-attsec-head">
-          <span class="cmp-attsec-title">Attachments</span>
-          <span
-            v-if="attachmentsIdentical"
-            class="cmp-attsec-same"
-          >
-            <PreactIsland
-              class="cmp-id-check"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineGeneralCheck, size: 'xs' }"
-            />identical
-          </span>
-          <span
-            v-else-if="attachmentsChanged > 0"
-            class="cmp-attsec-changed tor-nums"
-          >{{ attachmentsChanged }} changed</span>
-        </div>
-        <AttachmentCompare :pairs="attachmentPairs" />
-      </section>
+        :pairs="attachmentPairs"
+      />
     </template>
   </div>
 </template>
@@ -672,50 +651,4 @@ const attachmentsIdentical = computed(
   padding: 0 4px;
 }
 
-/* the attachments section mirrors the C2 CompareSection header grammar
-   (title + count chip + identical check) over C1's AttachmentCompare */
-.cmp-attsec {
-  min-width: 0;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3);
-}
-.cmp-attsec-head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-height: 34px;
-  padding: var(--tor-space-1) var(--tor-space-1) var(--tor-space-1) var(--tor-space-2);
-  margin: calc(-1 * var(--tor-space-2)) calc(-1 * var(--tor-space-3)) var(--tor-space-2);
-}
-.cmp-attsec-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-.cmp-attsec-changed {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
-  border-radius: var(--tor-radius-control);
-  padding: 1px 8px;
-}
-.cmp-attsec-same {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--tor-text-xs);
-  color: var(--color-status-passed-text);
-}
-.cmp-id-check {
-  display: inline-flex;
-  color: var(--color-status-passed-text);
-}
-.cmp-id-check :deep(.preact-island),
-.cmp-id-check :deep(svg) {
-  display: inline-flex;
-}
 </style>

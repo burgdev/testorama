@@ -1,39 +1,35 @@
 <script setup lang="ts">
 /**
- * ChangeList (openspec add-report-v3, C4): the compare page's LEFT
- * pane — the paired-test change list over C3's rows. Tabs
- * (Changed/All/Added/Removed, counts from the whole-pairing delta),
- * rows grouped by transition in the UI grouping law's order (Newly
- * failing → Fixed → Still failing → Content changed → Added → Removed
- * → Unchanged, the unchanged group COLLAPSED by default), each row the
- * two-status cell (TreeItemIcon per side, Allure's exact atom) + name
- * + full-ID subtitle + duration delta. The delta strip (the header's
- * class filter) and the tab both live in the parent; this pane renders
- * whatever they select.
+ * ChangeList (openspec add-report-v3, C4; add-compare-structure S1):
+ * the compare page's LEFT pane — the paired-test change list over
+ * C3's rows, grouped by transition in the UI grouping law's order
+ * (Newly failing → Fixed → Still failing → Content changed → Added →
+ * Removed → Unchanged, the unchanged group COLLAPSED by default),
+ * each row the two-status cell (TreeItemIcon per side, Allure's exact
+ * atom) + name + full-ID subtitle + duration delta. THE FILTER ROW IS
+ * THE HEADER'S DELTA STRIP (S1 merged the strip with the old tabs —
+ * Added/Removed were both a strip button and a tab): this pane
+ * renders whatever classes the active strip selection shows.
  *
- * KEYBOARD (the house standard): the tab strip is the roving-tablist
- * pattern the report view uses (arrows/Home/End roam, the moved tab
- * focuses); rows are real buttons in groups labeled by their group
- * header. The component owns NO data: rows arrive ready-made, the
- * cursor walk is the parent's (load-more rides the honest
- * showing-X-of-Y row).
+ * KEYBOARD (the house standard): rows are real buttons in groups
+ * labeled by their group header; j/k or ↑/↓ walk the visible order
+ * from anywhere inside the list (the report reader's law). The
+ * component owns NO data: rows arrive ready-made, the cursor walk is
+ * the parent's (load-more rides the honest showing-X-of-Y row).
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import {
-  COMPARE_TABS,
   TRANSITIONS,
   TRANSITION_ORDER,
   durationDeltaText,
+  filterClasses,
   pairKey,
   pairName,
   pairSubtitle,
-  tabClasses,
-  tabCount,
-  type CompareDeltaW,
+  type CompareFilter,
   type ComparePairW,
-  type CompareTab,
   type TransitionClass,
 } from './comparePage'
 import type { ResultItem } from '@/api/types'
@@ -42,12 +38,10 @@ const props = defineProps<{
   pairs: ComparePairW[]
   /** the caseId → final-attempt name index (one per side, merged) */
   names: Map<string, ResultItem>
-  delta: CompareDeltaW
   /** the whole pairing's pair count (page.total — never the loaded page) */
   total: number
-  tab: CompareTab
-  /** the delta strip's single-class filter ('' = none) */
-  classFilter: TransitionClass | ''
+  /** the delta strip's selection — the ONE filter (S1) */
+  filter: CompareFilter
   selectedKey: string
   loadingMore: boolean
   hasMore: boolean
@@ -57,51 +51,14 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:tab': [tab: CompareTab]
-  'update:classFilter': [c: TransitionClass | '']
   select: [pair: ComparePairW]
   more: []
 }>()
 
-// --- the tabs (roving tablist, the report view's pattern) ------------------------
-
-const tabsEl = ref<HTMLElement | null>(null)
-
-function setTab(t: CompareTab) {
-  // a tab click clears the class filter when the class does not belong
-  // to the new tab — the two controls never fight over the list
-  if (props.classFilter && TRANSITIONS[props.classFilter].tab !== t) {
-    emit('update:classFilter', '')
-  }
-  emit('update:tab', t)
-}
-
-function onTabsKeydown(e: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
-  e.preventDefault()
-  const idx = COMPARE_TABS.findIndex((t) => t.key === props.tab)
-  const move = (n: number) => (n + COMPARE_TABS.length) % COMPARE_TABS.length
-  const next =
-    e.key === 'ArrowLeft'
-      ? move(idx - 1)
-      : e.key === 'ArrowRight'
-        ? move(idx + 1)
-        : e.key === 'Home'
-          ? 0
-          : COMPARE_TABS.length - 1
-  if (next === idx) return
-  setTab(COMPARE_TABS[next]!.key)
-  void nextTick(() => tabsEl.value?.querySelector<HTMLButtonElement>(`#cmp-tab-${COMPARE_TABS[next]!.key}`)?.focus())
-}
-
 // --- grouping ---------------------------------------------------------------------
 
-/** the classes the current view shows: the class filter narrows to one
- * class (inside the tab the strip switched to); the tab draws the rest */
-const activeClasses = computed<TransitionClass[]>(() => {
-  if (props.classFilter) return [props.classFilter]
-  return tabClasses(props.tab)
-})
+/** the classes the active strip filter shows */
+const activeClasses = computed<TransitionClass[]>(() => filterClasses(props.filter))
 
 const groups = computed(() => {
   const byClass = new Map<TransitionClass, ComparePairW[]>()
@@ -131,22 +88,22 @@ function toggleGroup(c: string) {
 // a class-filter pick that lands on a collapsed group opens it — the
 // strip is the user's pointer into the list, never a dead end
 watch(
-  () => props.classFilter,
-  (c) => {
-    if (c && collapsed.value.has(c)) {
+  () => props.filter,
+  (f) => {
+    if (f !== 'changed' && f !== 'all' && collapsed.value.has(f)) {
       const next = new Set(collapsed.value)
-      next.delete(c)
+      next.delete(f)
       collapsed.value = next
     }
   },
 )
 
 /** a selection that lands inside a COLLAPSED group opens it (the
- *  review's fix 4): a deep link outside the active tab arrives with a
- *  fresh tab + selectedKey in one flush — without this the row is
+ *  review's fix 4): a deep link outside the active filter arrives with
+ *  a fresh filter + selectedKey in one flush — without this the row is
  *  invisible (no highlight, the pager undefined) */
 watch(
-  [() => props.selectedKey, () => props.tab, () => props.classFilter],
+  [() => props.selectedKey, () => props.filter],
   () => {
     const p = props.pairs.find((x) => pairKey(x) === props.selectedKey)
     if (!p) return
@@ -212,36 +169,7 @@ function select(p: ComparePairW) {
     data-testid="compare-change-list"
   >
     <div
-      ref="tabsEl"
-      class="clist-tabs"
-      role="tablist"
-      aria-label="Change list views"
-      @keydown="onTabsKeydown"
-    >
-      <button
-        v-for="t in COMPARE_TABS"
-        :id="`cmp-tab-${t.key}`"
-        :key="t.key"
-        type="button"
-        class="clist-tab"
-        role="tab"
-        :aria-selected="tab === t.key"
-        :tabindex="tab === t.key ? 0 : -1"
-        :data-testid="`cmp-tab-${t.key}`"
-        @click="setTab(t.key)"
-      >
-        <span class="clist-tab-label">{{ t.label }}</span>
-        <span
-          class="clist-tab-count tor-nums"
-          :data-testid="`cmp-tab-count-${t.key}`"
-        >{{ tabCount(t.key, delta, total) }}</span>
-      </button>
-    </div>
-
-    <div
       class="clist-body"
-      role="tabpanel"
-      :aria-labelledby="`cmp-tab-${tab}`"
       @keydown="onBodyKeydown"
     >
       <p
@@ -249,9 +177,9 @@ function select(p: ComparePairW) {
         class="clist-empty"
         data-testid="cmp-list-empty"
       >
-        {{ classFilter
-          ? `No ${TRANSITIONS[classFilter].label.toLowerCase()} pairs in this view.`
-          : tab === 'changed'
+        {{ filter !== 'changed' && filter !== 'all'
+          ? `No ${TRANSITIONS[filter].label.toLowerCase()} pairs in this pairing.`
+          : filter === 'changed'
             ? 'No transitions against the base: every shared case held its status and content.'
             : 'No pairs in this view.' }}
       </p>
@@ -385,52 +313,8 @@ function select(p: ComparePairW) {
   min-width: 0;
   height: 100%;
 }
-/* the tab strip: the report view's rp-pane-tab vocabulary */
-.clist-tabs {
-  flex: none;
-  display: flex;
-  gap: 2px;
-  padding: 0 var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.clist-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.clist-tab:hover {
-  color: var(--color-text-primary);
-  background: var(--color-control-bg-hover);
-}
-.clist-tab[aria-selected='true'] {
-  color: var(--color-text-primary);
-  font-weight: 600;
-  border-bottom-color: var(--color-intent-primary-bg);
-}
-.clist-tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.clist-tab-count {
-  min-width: 16px;
-  padding: 0 5px;
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  border: 1px solid var(--tor-chip-border);
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-}
-
+/* the tab strip is GONE (S1: the header's delta strip is the one
+ * filter); the body starts directly at the first group header */
 .clist-body {
   flex: 1;
   min-height: 0;

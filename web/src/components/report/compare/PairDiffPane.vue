@@ -8,25 +8,22 @@
  * Properties / Steps / Error compose the shared CompareSection (C2's
  * grammar: identical sections collapse to their one-line disclosure,
  * differing ones open changed-first with the "N identical — show"
- * summary). Attachments is its OWN disclosure here — collapsible and
- * COLLAPSED per default (the owner's ask): the header row carries the
- * "N changed" chip or the muted "= identical" mark, and the fold opens
- * onto C1's AttachmentCompare (rows differences-first, identical rows
- * grouped, collapsed). Sections with nothing on either side render
- * not at all (the non-empty-only law).
+ * summary). Attachments is AttachmentsSection — the ONE attachments
+ * disclosure both compare surfaces mount (add-compare-structure 7:
+ * the direct-compare view's divergent static header retired with it).
+ * Sections with nothing on either side render not at all (the
+ * non-empty-only law).
  *
  * One-sided pairs (Added/Removed): the missing side arrives as an
  * EMPTY synthesized doc, so every section reads honestly one-sided
  * ("base only" / "current only" rows) instead of a broken compare.
  */
-import { computed, ref, useId } from 'vue'
+import { computed } from 'vue'
 import CompareSection from '@/components/report/CompareSection.vue'
 import type { ResultDetail } from '@/api/types'
 import type { ComparePairW } from './comparePage'
 import { pairAttachments, type AttachmentSide } from './attachmentPairing'
-import AttachmentCompare from './AttachmentCompare.vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import AttachmentsSection from './AttachmentsSection.vue'
 
 const props = defineProps<{
   pair: ComparePairW
@@ -57,30 +54,6 @@ const attachmentPairs = computed(() => {
     (doc?.attachments ?? []).map((a) => ({ testrunId, resultId, link: a.link }))
   return pairAttachments(sides(b, props.baseRunId, props.pair.base?.rid ?? ''), sides(c, props.currentRunId, props.pair.current?.rid ?? ''))
 })
-
-/** identical attachments: every pair identical (the C1 pairing law) */
-const attachmentsIdentical = computed(
-  () => attachmentPairs.value.length > 0 && attachmentPairs.value.every((p) => p.identical),
-)
-/** the changed count in the section header's vocabulary: content
- *  differs + one-sided rows are the differences */
-const attachmentsChanged = computed(
-  () => attachmentPairs.value.filter((p) => p.onlyBase || p.onlyCurrent || p.contentChanged).length,
-)
-
-// --- the attachments disclosure: collapsed per default ------------------------------
-
-const attOpen = ref(false)
-const attBodyId = useId()
-/** the C2 fold law: the fold is ALWAYS the aria-controls target; a
- *  closed fold is inert + visibility:hidden (out of the tab order and
- *  the a11y tree while the geometry animates) */
-const attFoldProps = computed(() => ({
-  id: attBodyId,
-  role: 'region',
-  'aria-label': 'Attachments comparison body',
-  inert: !attOpen.value || undefined,
-}))
 
 const counterpart = computed(() => {
   if (!props.pair.base) return { side: 'base', note: 'not in the base run' }
@@ -133,49 +106,12 @@ const counterpart = computed(() => {
           :diff-type="s.key"
           :side-labels="['Base', 'Current']"
         />
-        <section
+        <!-- Attachments: the ONE shared disclosure (both compare
+             surfaces mount the same grammar — never a fork) -->
+        <AttachmentsSection
           v-if="attachmentPairs.length > 0"
-          class="pdp-attsec"
-          :class="{ open: attOpen }"
-          aria-label="Attachments comparison"
-        >
-          <div class="pdp-attsec-head">
-            <button
-              type="button"
-              class="pdp-attsec-toggle"
-              :aria-expanded="attOpen"
-              :aria-controls="attBodyId"
-              data-testid="cmp-att-toggle"
-              @click="attOpen = !attOpen"
-            >
-              <span
-                class="pdp-attsec-chev"
-                aria-hidden="true"
-              ><PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
-              /></span>
-              <span class="pdp-attsec-title">Attachments</span>
-              <span
-                v-if="attachmentsIdentical"
-                class="pdp-attsec-same"
-              >= identical</span>
-              <span
-                v-else
-                class="pdp-attsec-changed tor-nums"
-              >{{ attachmentsChanged }} changed</span>
-            </button>
-          </div>
-          <div
-            class="pdp-attsec-fold"
-            :class="{ open: attOpen }"
-            v-bind="attFoldProps"
-          >
-            <div class="pdp-attsec-body">
-              <AttachmentCompare :pairs="attachmentPairs" />
-            </div>
-          </div>
-        </section>
+          :pairs="attachmentPairs"
+        />
       </template>
     </div>
   </div>
@@ -218,112 +154,5 @@ const counterpart = computed(() => {
 }
 .pdp-note.bad {
   color: var(--color-status-failed-text);
-}
-
-/* the attachments section: the C2 CompareSection grammar (toggle +
- * fold), collapsed per default — attachments are the heaviest bodies */
-.pdp-attsec {
-  min-width: 0;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  overflow: hidden;
-}
-.pdp-attsec-head {
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-  padding-right: var(--tor-space-2);
-}
-.pdp-attsec-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  flex: 1;
-  min-width: 0;
-  min-height: 34px;
-  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-1);
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.pdp-attsec-toggle:hover {
-  background: var(--color-row-bg-hover);
-}
-.pdp-attsec-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.pdp-attsec-chev {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  color: var(--color-text-muted);
-}
-.pdp-attsec-chev :deep(.preact-island),
-.pdp-attsec-chev :deep(svg) {
-  display: inline-flex;
-  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
-}
-.pdp-attsec:not(.open) .pdp-attsec-chev :deep(svg) {
-  transform: rotate(-90deg);
-}
-.pdp-attsec-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-/* sameness is a muted text mark (never green — that reads "passed") */
-.pdp-attsec-same {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-}
-.pdp-attsec-changed {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
-  border-radius: 8px;
-  padding: 1px 8px;
-}
-/* the fold: the house C2 disclosure law */
-.pdp-attsec-fold {
-  visibility: hidden;
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
-    opacity var(--tor-motion-base) var(--tor-ease-out),
-    visibility 0s linear var(--tor-motion-base);
-}
-.pdp-attsec-fold.open {
-  visibility: visible;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
-    opacity var(--tor-motion-base) var(--tor-ease-out),
-    visibility 0s;
-}
-.pdp-attsec-body {
-  overflow: hidden;
-  min-height: 0;
-  min-width: 0;
-  padding: 0 var(--tor-space-3) var(--tor-space-3);
-}
-@media (prefers-reduced-motion: reduce) {
-  .pdp-attsec-fold,
-  .pdp-attsec-fold.open,
-  .pdp-attsec-chev :deep(svg) {
-    transition: none;
-  }
 }
 </style>

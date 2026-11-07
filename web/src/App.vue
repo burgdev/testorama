@@ -48,6 +48,14 @@ const { value: navCollapsed, set: setNavCollapsed } = useUserPref<boolean>('nav_
 /** the topbar filter exists only on routes whose list reads ?filter= */
 const filterable = computed(() => route.meta.filterable === true)
 
+/** D4 (the Opus review, add-compare-structure): the compare page
+ *  carries its OWN richer breadcrumb (projects → run → Compare), so
+ *  the shell hides its crumb there — two stacked breadcrumbs read as
+ *  duplicated chrome. Route meta `hideCrumbs` is the general hook;
+ *  the compare route's name is pinned here so the router file keeps
+ *  its single owner (no meta edit needed for the first consumer). */
+const hideCrumbs = computed(() => route.meta.hideCrumbs === true || route.name === 'testrun-compare')
+
 /** embed mode (add-metric-history slice 2): ?embed=1 renders bare content
  *  — the tier-2 viewer augmentation iframes the metrics page same-origin
  *  and the app chrome (sidenav/topbar) would eat the small frame.
@@ -363,8 +371,11 @@ function initials(name: string): string {
       </nav>
 
       <header class="topbar">
-        <!-- breadcrumb: All projects → project (selector) → section -->
+        <!-- breadcrumb: All projects → project (selector) → section.
+             HIDDEN on routes that carry their own richer crumb (D4:
+             the compare page) — never two stacked breadcrumbs. -->
         <nav
+          v-if="!hideCrumbs"
           class="crumbs"
           aria-label="Breadcrumb"
         >
