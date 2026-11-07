@@ -89,3 +89,9 @@ number below cites it; nothing here relitigates.
        After slice 4: full battery + demo rebuild + archive; the
        queue (serverless, format-plugins-2, run-artifacts,
        space-scope, SG-2) rides the new schema.
+
+## Slice-1 verify carries (battery reds on 0dc8206, fixture debt
+from the wave): TestPlugins* family (~20, the platform fixture
+mismatch), TestGatesFinishReportOnlyOverWire, TestZeroTelemetry +
+TestAnalyticsInjectionAndCSP (cmd e2e), TestNotifyRunLessUserBoundary
+- re-pin or fix as part of slice-1's tree-green verify.
