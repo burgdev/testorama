@@ -15,8 +15,6 @@
   },
   "dependencies": {
     "@allurereport/web-components": "3.22.1",
-    "@fontsource/ibm-plex-sans": "^5.2.8",
-    "@fontsource/jetbrains-mono": "^5.2.8",
     "@sentry/vue": "11.10.0",
     "diff": "^9.0.0",
     "echarts": "^6.0.0",

@@ -31,13 +31,19 @@ Third-party attributions
 
 2. IBM Plex Sans (fonts, SIL Open Font License 1.1)
    Copyright © 2017 IBM Corp. Self-hosted woff2 builds in
-   docs/assets/fonts/ (weights 400–700).
+   docs/assets/fonts/ (weights 400–700) and, for the web app binary
+   (openspec add-binary-diet), latin + latin-ext subsets vendored in
+   web/src/assets/fonts/ (weights 400, 500, 600 — woff2 only, taken
+   verbatim from the @fontsource/ibm-plex-sans npm builds).
    License: licenses/ofl-1.1.txt
 
 3. JetBrains Mono (fonts, SIL Open Font License 1.1)
    Copyright 2020 The JetBrains Mono Project Authors,
    © JetBrains s.r.o. Self-hosted woff2 builds in
-   docs/assets/fonts/ (weights 400, 600).
+   docs/assets/fonts/ (weights 400, 600) and, for the web app binary
+   (openspec add-binary-diet), latin + latin-ext subsets vendored in
+   web/src/assets/fonts/ (weight 400 — woff2 only, taken verbatim from
+   the @fontsource/jetbrains-mono npm builds).
    License: licenses/ofl-1.1.txt
 
 Trademarks

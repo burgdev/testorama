@@ -8,10 +8,10 @@ import { pageViewRoute } from './lib/analytics'
 // Layer 1+2 (Allure vars) first, then our brand seam + aliases + base.
 // App.vue (shell layout) and router live beside this entry point.
 import '@allurereport/web-components/index.css'
-import '@fontsource/ibm-plex-sans/400.css'
-import '@fontsource/ibm-plex-sans/500.css'
-import '@fontsource/ibm-plex-sans/600.css'
-import '@fontsource/jetbrains-mono/400.css'
+// Binary diet (openspec add-binary-diet): woff2-only latin+latin-ext
+// faces, vendored in src/assets/fonts — replaces the four @fontsource
+// imports that declared EVERY subset x woff2+woff.
+import './styles/fonts.css'
 import './styles/brand.css'
 import './styles/tokens.css'
 import './styles/base.css'

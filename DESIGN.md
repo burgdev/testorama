@@ -136,13 +136,21 @@ before it is code).
 across the web app, the embedded/served Allure reports, and the docs site.** We control
 all three surfaces, so a single type system is the strongest brand position; IBM Plex Sans
 brings real dev-tool character and excellent tabular figures
-(`font-variant-numeric: tabular-nums` on all tables). Self-hosted latin-subset woff2
-(~136 KB total; no external font fetches — air-gap friendly):
+(`font-variant-numeric: tabular-nums` on all tables). Self-hosted latin +
+latin-ext subset woff2 ONLY — no external font fetches (air-gap friendly)
+and no legacy .woff twins in the binary (openspec add-binary-diet):
 
-* **Web app**: subset bundled in the SPA (Vite asset).
+* **Web app**: the 8 vendored woff2 in `web/src/assets/fonts/` (~145 KiB —
+  Plex 400/500/600 + Mono 400), declared woff2-only with subset
+  unicode-ranges by `web/src/styles/fonts.css` (no @fontsource dep).
+  The Allure web-components variable fonts ship as their woff2 faces
+  only (~206 KiB) — the vite font-diet plugin strips the dead `.woff`
+  src entries from the vendored css and deletes unreferenced dist
+  `.woff` binaries (a still-referenced one is kept + warned, never 404s).
 * **Embedded/served reports**: `brand.css` (the same file that rebinds the brand palette
   slots) also overrides the shell's font stack — the report reads as Testorama; PTRootUI
-  stays in the vendored bundle only as an unused fallback (strip-at-vendor is optional).
+  stays in the vendored bundle only as an unused fallback (its legacy .woff twins are
+  stripped at vendor by the font-diet plugin — woff2-only).
   Covered by the golden fetch-contract test.
 * **Docs site**: `docs/assets/fonts.css` (`extra_css`) with the same woff2s in
   `docs/assets/fonts/`.
