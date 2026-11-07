@@ -40,7 +40,7 @@ const DashboardBuilder = (await import('@/components/dashboards/DashboardBuilder
 const DashboardsView = (await import('@/views/DashboardsView.vue')).default
 const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue')).default
 const { verdictTrendOption, verdictPieOption, qualityStackOption, kpiDisplay } = await import('@/lib/dashboardCharts')
-import type { DashboardDoc, WidgetDataResult } from '@/api/types'
+import type { DashboardDoc, Widget, WidgetDataResult } from '@/api/types'
 
 const DOC: DashboardDoc = {
   version: 1,
@@ -247,7 +247,7 @@ describe('stored widget option — the render-sanitize closure (run-6)', () => {
       { testrunId: 'l2', createdAt: 2, counts: { passed: 85, failed: 5, broken: 0, skipped: 2, unknown: 0, total: 92, flaky: 0 } },
     ],
   }
-  const mkWidget = (option: unknown) => ({
+  const mkWidget = (option: unknown): Widget => ({
     id: 'wx', type: 'verdict-trend', title: 'T',
     gridPos: { x: 0, y: 0, w: 6, h: 4 },
     query: { source: 'runs', window: { limit: 2 } },
