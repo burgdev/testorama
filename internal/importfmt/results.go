@@ -126,7 +126,12 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 				return nil // resumed: this file's batch already landed
 			}
 			return pool.visit(fi, tagResult, pool.claimSize(fi.Size), loc.fetchFull(fi.Path))
-		case ingest.IsAllure2Context(base):
+		case ingest.IsAllure2Context(base), ingest.IsAllure2Globals(base):
+			// Context files verbatim; the globals case (add-run-artifacts)
+			// extends the Emitter's shell-file pass to allure3's
+			// *-globals.json — emitted VERBATIM so the batch's parse lands
+			// as run_artifacts rows server-side, counted separately from
+			// Ignored (the reader treats it as a first-class file kind).
 			if em.Skip(fi.Path) {
 				return nil
 			}

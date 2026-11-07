@@ -35,6 +35,7 @@ import (
 	"github.com/burgdev/testorama/internal/apiclient"
 	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/units"
 )
 
@@ -57,6 +58,12 @@ func Upload(args []string) error {
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
+	globalStdout := fs.String("global-stdout", "",
+		"upload FILE as the run's global stdout capture (run-level artifact, read as a capped tail — the CI crash-capture lane)")
+	globalStderr := fs.String("global-stderr", "",
+		"upload FILE as the run's global stderr capture (run-level artifact, read as a capped tail)")
+	globalError := fs.StringArray("global-error", nil,
+		"register a global error message on the run (repeatable; run-level artifact — allure3 globals parity)")
 	// Global verbosity grammar (add-cli-verbosity): -q/-v[vv]/--log-level.
 	RegisterVerbosityFlags(fs)
 	// URL-source flags (add-remote-import): the positional URL form.
@@ -149,6 +156,16 @@ func Upload(args []string) error {
 	}
 	if *allowPrivateHosts && srcURL == "" {
 		return UsageError{errors.New("upload: --allow-private-hosts applies only to URL sources (--results-dir uploads never fetch a remote location)")}
+	}
+	// Run-level globals flags (add-run-artifacts): the CI crash-capture
+	// lane. They anchor to a ref-resolved run — standalone (no results
+	// dir) or alongside a dir/URL upload.
+	globals, gerr := globalArtifactInputs(*globalStdout, *globalStderr, *globalError)
+	if gerr != nil {
+		return UsageError{fmt.Errorf("upload: %v", gerr)}
+	}
+	if len(globals) > 0 && strings.TrimSpace(*testRunRef) == "" && srcURL != "" {
+		return UsageError{errors.New("upload: --global-stdout/--global-stderr/--global-error need --testrun-ref on URL sources (the ref-less lane's run resolves server-side, after the CLI is gone)")}
 	}
 	var gate int64
 	if *maxAttachment != "" {
@@ -290,8 +307,34 @@ func Upload(args []string) error {
 	if err != nil {
 		return err
 	}
-	if st, serr := os.Stat(root); serr != nil || !st.IsDir() {
+	_, statErr := os.Stat(root)
+	dirPresent := statErr == nil
+	if !dirPresent && len(globals) == 0 {
 		return fmt.Errorf("upload: results dir %s is not a directory", root)
+	}
+
+	// The globals lane (add-run-artifacts): resolve the ref's run
+	// idempotently and register the artifacts BEFORE the batch/tus lanes —
+	// the crash-capture case has no results dir at all (standalone mode:
+	// the create is the run's whole life; the tail batch of a dir upload
+	// reuses the same run by ref).
+	if len(globals) > 0 {
+		lv, _, rerr := resolveTestRun(ctx, cl, proj, ref, uploadTitle, executorFromEnv())
+		if rerr != nil {
+			return fmt.Errorf("upload: global artifacts: %w", rerr)
+		}
+		if err := postRunGlobals(ctx, cl, proj, lv.ID, globals); err != nil {
+			return fmt.Errorf("upload: global artifacts: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "testorama upload: %d run-level globals registered on %s\n", len(globals), lv.ID)
+		if !dirPresent {
+			// Standalone crash-capture: no results to upload — the globals
+			// ARE the run. Finish it so CI surfaces a complete run.
+			if err := finishRunQuiet(ctx, cl, proj, lv.ID); err != nil {
+				return fmt.Errorf("upload: global artifacts: finish: %w", err)
+			}
+			return nil
+		}
 	}
 
 	// tus routing (openspec add-tus-uploads): files above the threshold
@@ -1482,4 +1525,111 @@ func (z *zipStream) finish(reqErr error) []string {
 	}
 	<-z.done
 	return z.zipped
+}
+
+// --- run-level globals lane (add-run-artifacts) -------------------------
+//
+// `testo upload --global-stdout FILE --global-stderr FILE --global-error
+// 'message'` and the `testo run` failure capture both land here: the
+// artifacts POST to the run-artifacts route with the CLI provenance
+// header (source=cli rows never collide with api/ingested lanes
+// server-side), inline text read as a capped TAIL (the diagnostic end of
+// a log is the useful end).
+
+// runGlobalBodyCap is the client-side tail read (matches the server's
+// inline body cap — RunArtifactBodyCap; importing ingest for one
+// constant would drag the server package into the thin client).
+const runGlobalBodyCap = 1 << 20
+
+// globalArtifactInputs assembles the --global-* flags into artifact
+// inputs (stdout/stderr read as capped tails; errors carry the message).
+func globalArtifactInputs(stdout, stderr string, errs []string) ([]model.RunArtifactInput, error) {
+	var out []model.RunArtifactInput
+	if stdout != "" {
+		b, err := readTailBytes(stdout, runGlobalBodyCap)
+		if err != nil {
+			return nil, fmt.Errorf("--global-stdout: %w", err)
+		}
+		out = append(out, model.RunArtifactInput{Kind: model.RunArtifactStdout, Content: string(b)})
+	}
+	if stderr != "" {
+		b, err := readTailBytes(stderr, runGlobalBodyCap)
+		if err != nil {
+			return nil, fmt.Errorf("--global-stderr: %w", err)
+		}
+		out = append(out, model.RunArtifactInput{Kind: model.RunArtifactStderr, Content: string(b)})
+	}
+	for _, msg := range errs {
+		if strings.TrimSpace(msg) == "" {
+			return nil, errors.New("--global-error needs a non-empty message")
+		}
+		out = append(out, model.RunArtifactInput{Kind: model.RunArtifactError, Message: msg})
+	}
+	return out, nil
+}
+
+// readTailBytes reads the LAST cap bytes of path (the whole file when
+// smaller) — a CI stdout can be huge; the diagnostic tail is the part
+// the run's globals fold wants.
+func readTailBytes(path string, cap int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > cap {
+		if _, err := f.Seek(info.Size()-cap, io.SeekStart); err != nil {
+			return nil, err
+		}
+	}
+	return io.ReadAll(io.LimitReader(f, cap))
+}
+
+// postRunGlobals registers one artifact per input on the run (idempotent
+// per kind+name server-side; the CLI provenance header keeps the cli
+// lane's rows distinct).
+func postRunGlobals(ctx context.Context, cl *client, project, runID string, inputs []model.RunArtifactInput) error {
+	for _, in := range inputs {
+		if err := Retry(ctx, 3, time.Second, func() error {
+			return postOneRunGlobal(ctx, cl, project, runID, in)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// postOneRunGlobal POSTs one run artifact (the JSON lane; stdout/stderr/
+// error are all inline text kinds).
+func postOneRunGlobal(ctx context.Context, cl *client, project, runID string, in model.RunArtifactInput) error {
+	body, err := json.Marshal(map[string]any{
+		"kind": string(in.Kind), "name": in.Name, "content": in.Content, "message": in.Message,
+	})
+	if err != nil {
+		return err
+	}
+	var out json.RawMessage
+	return cl.CallBytes(ctx, "POST",
+		"/api/v1/projects/"+url.PathEscape(project)+"/testruns/"+url.PathEscape(runID)+"/artifacts",
+		"application/json", body, &out,
+		map[string]string{"X-Testrun-Artifact-Source": "cli"})
+}
+
+// finishRunQuiet finishes a run idempotently (409 on closed/finished is
+// completion, not failure — the standalone globals lane's closer).
+func finishRunQuiet(ctx context.Context, cl *client, project, runID string) error {
+	return Retry(ctx, 3, time.Second, func() error {
+		err := cl.CallBytes(ctx, "POST",
+			"/api/v1/projects/"+url.PathEscape(project)+"/testruns/"+url.PathEscape(runID)+"/finish",
+			"application/json", []byte(`{}`), &struct{}{}, nil)
+		var ae *apiError
+		if errors.As(err, &ae) && ae.Status == http.StatusConflict {
+			return nil
+		}
+		return err
+	})
 }

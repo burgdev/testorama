@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -41,6 +42,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 func Run(args []string) error {
@@ -286,7 +288,13 @@ func Run(args []string) error {
 		}
 	}
 	child := exec.Command(cmdArgs[0], cmdArgs[1:]...) //nolint:gosec // opaque by design: the user's own command line
-	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	// Failure capture (add-run-artifacts): tee the child's stdio through
+	// tail rings so a failed run can register its exit code + output tail
+	// as run-level globals (allure3's process-error plane). The
+	// passthrough stays byte-identical; the ring keeps only the last
+	// tailCap bytes per stream.
+	outTail, errTail := newTailWriter(os.Stdout, runCaptureTail), newTailWriter(os.Stderr, runCaptureTail)
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, outTail, errTail
 	child.Env = os.Environ() // never sourced, never rewritten
 	if err := child.Start(); err != nil {
 		stopWatch()
@@ -411,6 +419,14 @@ waitLoop:
 	if exitCode != 0 {
 		hint = "failed"
 	}
+	// Auto-capture on failure (add-run-artifacts): the exit code becomes a
+	// global error and the captured output tails become the run's
+	// stdout/stderr globals — the crash context a suite loses when it dies
+	// before writing any result. Best-effort: the finish must land even
+	// when the artifact lane is down (warn + continue).
+	if exitCode != 0 {
+		captureRunFailure(finCtx, cl, proj, a.pg, exitCode, signaled, sigNum, outTail, errTail)
+	}
 	if err := a.finishWith(finCtx, exec, hint); err != nil {
 		return fmt.Errorf("testo run: finish: %w", err)
 	}
@@ -493,4 +509,75 @@ func ProjectTestRunsPath(project string, query url.Values) string {
 		path += "?" + enc
 	}
 	return path
+}
+
+// --- failure capture (add-run-artifacts) ---------------------------------
+//
+// `testo run` auto-captures the wrapped command's exit code + output
+// tail on failure: the exit code becomes a global error row and the
+// stdout/stderr tails become the run's stdout/stderr globals (allure3's
+// process-error plane — the crash context a suite loses when it dies
+// before writing any result).
+
+// runCaptureTail is the per-stream capture ring (the diagnostic END of a
+// log is the useful end; the server caps inline bodies at 1 MiB anyway).
+const runCaptureTail = 128 << 10
+
+// tailWriter tees writes to the underlying sink while retaining the
+// last cap bytes (a plain byte ring — the child's stdio stays
+// byte-identical through the passthrough).
+type tailWriter struct {
+	w   io.Writer
+	buf []byte // cap-sized ring: the retained tail
+	n   int    // bytes written total (for emptiness checks)
+}
+
+func newTailWriter(w io.Writer, cap int) *tailWriter {
+	return &tailWriter{w: w, buf: make([]byte, 0, cap)}
+}
+
+func (t *tailWriter) Write(p []byte) (int, error) {
+	t.n += len(p)
+	keep := t.buf
+	keep = append(keep, p...)
+	if len(keep) > cap(t.buf) {
+		keep = keep[len(keep)-cap(t.buf):]
+	}
+	// copy (append may alias): store the tail
+	t.buf = append(t.buf[:0], keep...)
+	return t.w.Write(p)
+}
+
+// tail returns the retained bytes (nil when nothing was written).
+func (t *tailWriter) tail() []byte {
+	if t.n == 0 {
+		return nil
+	}
+	out := make([]byte, len(t.buf))
+	copy(out, t.buf)
+	return out
+}
+
+// captureRunFailure registers the failed command's globals on the run:
+// the exit-code error (signal context included) plus the output tails.
+// Best-effort — the finish must land even when this lane is down.
+func captureRunFailure(ctx context.Context, cl *client, project string, pg *progress,
+	exitCode int, signaled bool, sigNum int, outTail, errTail *tailWriter) {
+	msg := fmt.Sprintf("command exited with code %d", exitCode)
+	if signaled {
+		msg = fmt.Sprintf("command killed by signal %d (exit code %d)", sigNum, exitCode)
+	}
+	inputs := []model.RunArtifactInput{{Kind: model.RunArtifactError, Message: msg}}
+	if b := outTail.tail(); len(b) > 0 {
+		inputs = append(inputs, model.RunArtifactInput{Kind: model.RunArtifactStdout, Content: string(b)})
+	}
+	if b := errTail.tail(); len(b) > 0 {
+		inputs = append(inputs, model.RunArtifactInput{Kind: model.RunArtifactStderr, Content: string(b)})
+	}
+	if err := postRunGlobals(ctx, cl, project, pg.testRunID, inputs); err != nil {
+		pg.event("warn", "message", "failure capture (run globals) failed: "+err.Error())
+		return
+	}
+	pg.event("globals", "message", "captured exit code + output tail as run-level globals",
+		"artifacts", len(inputs), "testrunId", pg.testRunID)
 }

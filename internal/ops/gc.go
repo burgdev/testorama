@@ -790,6 +790,11 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 	for _, markQ := range []string{
 		`SELECT DISTINCT org_id, hash FROM attachments WHERE deleted_at IS NULL`,
 		`SELECT DISTINCT org_id, hash FROM case_comment_attachments`,
+		// run-level artifacts share the same blob plane (add-run-artifacts):
+		// a run-attachment blob whose only referencing row lives in
+		// run_artifacts must survive the sweep (review re-ver: the GC
+		// reaped every run-artifact blob past grace - orphaned 404s)
+		`SELECT DISTINCT org_id, hash FROM run_artifacts WHERE hash != ''`,
 	} {
 		rows, err := d.Read.QueryContext(ctx, markQ)
 		if err != nil {
