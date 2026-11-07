@@ -25,7 +25,7 @@ import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
 import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
-import { VChart } from '@/lib/echartsCore'
+import { VChart, useChartTheme } from '@/lib/echartsCore'
 import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { MarkdownPreview } from '@allurereport/web-components'
@@ -43,6 +43,10 @@ const props = withDefaults(
 
 const href = computed(() => attachmentUrl(props.testrunId, props.resultId, props.link.id))
 const name = computed(() => props.link.name || props.link.originalFileName || 'attachment')
+
+/** every VChart here reads the registered tor theme (§6.2): axis/legend
+ *  text follows the scheme and re-pixels on flips */
+const { chartTheme } = useChartTheme()
 
 type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'markdown' | 'echarts' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
@@ -469,10 +473,10 @@ const htmlSrcDoc = computed(() => {
     ? 'body{background:#141b1b;color:#e8eeed}a{color:#27ca85}'
     : 'body{background:#ffffff;color:#1f2a33}a{color:#046c73}'
   const base =
-    "body{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:13px;line-height:1.5;padding:10px 12px;margin:0}" +
+    "body{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size: var(--tor-text-sm);line-height:1.5;padding:10px 12px;margin:0}" +
     'h1,h2,h3,h4{margin:.4em 0 .3em;line-height:1.25}' +
     'h1{font-size:1.5em}h2{font-size:1.3em}h3{font-size:1.15em}h4{font-size:1em}' +
-    "code,pre{font-family:'JetBrains Mono',monospace;font-size:12px}" +
+    "code,pre{font-family:'JetBrains Mono',monospace;font-size: var(--tor-text-xs)}" +
     'table{border-collapse:collapse}td,th{border:1px solid currentColor;padding:2px 8px}'
   return `<!doctype html><html><head><meta charset="utf-8"><style>${palette}${base}</style></head><body>${text.value}</body></html>`
 })
@@ -821,6 +825,7 @@ function prettyHtml(src: string): string {
       <VChart
         v-else
         :option="themedEchartsOption"
+        :theme="chartTheme"
         autoresize
         class="att-echarts-frame"
         @error="echartsError = 'Invalid chart option'"
@@ -1009,6 +1014,7 @@ function prettyHtml(src: string): string {
               <div class="att-modal-echarts-frame">
                 <VChart
                   :option="themedEchartsOption"
+                  :theme="chartTheme"
                   autoresize
                   style="width: 100%; height: 100%"
                   @error="echartsError = 'Invalid chart option'"
@@ -1084,7 +1090,7 @@ function prettyHtml(src: string): string {
 .att-mime {
   flex: none;
   color: var(--color-text-muted);
-  font-size: 12px; /* measured */
+  font-size: var(--tor-text-xs); /* measured */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1129,7 +1135,7 @@ function prettyHtml(src: string): string {
 .att-size {
   flex: none;
   color: var(--color-text-muted);
-  font-size: 12px; /* measured */
+  font-size: var(--tor-text-xs); /* measured */
   white-space: nowrap;
 }
 /* the 1-based index prefix (measured: 12px, ~60% opacity) */
@@ -1138,12 +1144,12 @@ function prettyHtml(src: string): string {
   width: 16px;
   text-align: right;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .att-flag {
   flex: none;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -1323,7 +1329,7 @@ function prettyHtml(src: string): string {
   border-collapse: collapse;
   width: 100%;
   font-family: var(--tor-font-mono);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .att-table td {
   border: 1px solid var(--color-border-subtle);

@@ -276,7 +276,7 @@ onMounted(load)
 }
 
 .head .title {
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   margin: 0;
 }
@@ -284,7 +284,7 @@ onMounted(load)
 .head .sub {
   margin: 4px 0 0;
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: var(--tor-text-base);
 }
 
 .pane {
@@ -318,19 +318,19 @@ onMounted(load)
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .stat-value {
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
   font-weight: 600;
 }
 
 .stat-note {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 
@@ -374,12 +374,12 @@ onMounted(load)
 }
 
 .quota-text {
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
 
 .flag {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-primary);
   background: var(--color-accent-bg-subtle);
   border: 1px solid var(--color-accent-border);
@@ -400,7 +400,7 @@ onMounted(load)
 .ladder-row {
   display: flex;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
 }
 
 .ladder-row dt {
@@ -422,13 +422,13 @@ onMounted(load)
 }
 
 .table-title {
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
   font-weight: 600;
   margin: 0;
 }
 
 .table-note {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   margin: 0;
   max-width: 75ch;
@@ -437,7 +437,7 @@ onMounted(load)
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
 }
 
 th,
@@ -450,7 +450,7 @@ td {
 }
 
 thead th {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -467,7 +467,7 @@ tbody tr:last-child th {
 
 .no-trend {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 
 .override {

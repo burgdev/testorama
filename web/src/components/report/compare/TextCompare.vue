@@ -237,14 +237,14 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
 /* sameness is a muted text mark (never green — that hue is a status) */
 .tc-same {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
 }
 .tc-changed {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--tor-diff-text);
@@ -270,7 +270,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
 }
 .tc-col-label {
   margin: 0;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;

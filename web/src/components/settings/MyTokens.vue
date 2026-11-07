@@ -494,13 +494,13 @@ async function revoke(t: PatToken) {
 .mcp-url {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
 .mcp-hint {
   margin: -4px 0 0;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .mcp-hint a {
@@ -518,7 +518,7 @@ async function revoke(t: PatToken) {
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -532,7 +532,7 @@ td {
   font-weight: 500;
 }
 .pfx {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
 }
 .scopes {
@@ -544,18 +544,18 @@ td {
   padding: 0 6px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 17px;
   color: var(--color-text-secondary);
 }
 .sub {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .act {
   white-space: nowrap;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .rm {
   width: 36px;
@@ -632,7 +632,7 @@ td {
   outline: none;
 }
 .field small {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .dialog-foot {
@@ -692,7 +692,7 @@ td {
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   overflow-wrap: anywhere;
 }
 </style>

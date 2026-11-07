@@ -9,7 +9,7 @@
  * Naive UI is themed through themeOverrides that point at the SAME CSS
  * vars the chrome uses (brand.css) — one source of truth per scheme.
  */
-import { computed, h, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NConfigProvider,
@@ -125,7 +125,10 @@ const projectOptions = computed<
 
 function switchProject(id: string | null) {
   if (!id) return
-  if (route.name === 'settings' || route.name === 'dashboard') {
+  // global surfaces (settings, the projects overview, storage) have no
+  // project scope to swap — they land on the opening section instead
+  // (§1.2: dashboards, following FIRST_SECTION)
+  if (route.name === 'settings' || route.name === 'dashboard' || route.name === 'storage') {
     router.push({ name: FIRST_SECTION, params: { project: id } })
     return
   }
@@ -187,9 +190,11 @@ const overrides = computed<GlobalThemeOverrides>(() => {
   common: {
     fontFamily: 'var(--tor-font-ui)',
     fontFamilyMono: 'var(--tor-font-mono)',
-    fontSize: '14px',
-    fontSizeSmall: '13px',
-    fontSizeMini: '12px',
+    // the type-scale bump (§6.3): Naive's three sizes follow the app
+    // tokens — base 15, small 14, mini 13 (nothing renders below 12)
+    fontSize: '15px',
+    fontSizeSmall: '14px',
+    fontSizeMini: '13px',
     borderRadius: '4px',
     borderRadiusSmall: '3px',
     primaryColor: brand.primary,
@@ -231,6 +236,17 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('tor:unauthorized', onUnauthorized)
   window.removeEventListener('tor:keychange', onKeyChange)
+})
+
+/** remember the last visited project (§1.3): AppLanding's 2nd
+ *  resolution step reads it when no user pref pins a default */
+watch(project, (p) => {
+  if (!p) return
+  try {
+    localStorage.setItem('testorama.lastProject', p)
+  } catch {
+    /* private mode: resolution falls through to projects[0] */
+  }
 })
 
 function onUnauthorized() {
@@ -394,40 +410,51 @@ function initials(name: string): string {
             />
             <span>Projects</span>
           </router-link>
-          <template v-if="project">
-            <span
-              class="crumb-sep"
-              aria-hidden="true"
-            >/</span>
+          <span
+            v-if="projectOptions.length"
+            class="crumb-sep"
+            aria-hidden="true"
+          >/</span>
+          <template v-if="projectOptions.length">
             <span
               id="project-label"
               class="tor-sr"
             >Project</span>
             <NSelect
-              v-if="projectOptions.length"
-              :value="project"
+              :value="project || null"
               :options="projectOptions"
+              :placeholder="'Select project'"
               size="small"
               class="crumb-project"
               aria-labelledby="project-label"
               data-testid="project-switcher"
               @update:value="switchProject"
-            />
-            <span
-              v-else
-              class="crumb-project tor-mono"
-            >{{ project }}</span>
-            <span
-              v-if="sectionLabel"
-              class="crumb-sep"
-              aria-hidden="true"
-            >/</span>
-            <span
-              v-if="sectionLabel"
-              class="crumb-section"
-              aria-current="page"
-            >{{ sectionLabel }}</span>
+            >
+              <!-- the footer action (§1.2): the navbar is the ONE place
+                   project selection happens — “All projects” keeps the
+                   overview reachable now that the nav item is gone -->
+              <template #action>
+                <button
+                  class="switcher-all"
+                  type="button"
+                  data-testid="switcher-all-projects"
+                  @click="router.push({ name: 'dashboard' })"
+                >
+                  All projects
+                </button>
+              </template>
+            </NSelect>
           </template>
+          <span
+            v-if="project && sectionLabel"
+            class="crumb-sep"
+            aria-hidden="true"
+          >/</span>
+          <span
+            v-if="project && sectionLabel"
+            class="crumb-section"
+            aria-current="page"
+          >{{ sectionLabel }}</span>
         </nav>
 
         <!-- the global filter: in-box chip builder, exactly on filterable
@@ -589,7 +616,7 @@ function initials(name: string): string {
   text-decoration: none;
   color: var(--color-text-primary);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--tor-text-md);
 }
 .brand-name {
   letter-spacing: 0.01em;
@@ -755,7 +782,7 @@ function initials(name: string): string {
   border-radius: 50%;
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 600;
 }
 .chip-name {
@@ -902,12 +929,37 @@ function initials(name: string): string {
   gap: 2px;
 }
 .whoami-name {
-  font-size: 14px;
+  font-size: var(--tor-text-base);
   font-weight: 600;
   color: var(--color-text-primary);
 }
 .whoami-roles {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
+}
+
+/* the project switcher's footer action (§1.2): the NSelect #action slot
+ * portals into the dropdown menu — UNSCOPED like the whoami header, and
+ * styled as a full-width menu row (Naive already pads the action slot) */
+.switcher-all {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.switcher-all:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.switcher-all:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 </style>

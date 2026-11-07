@@ -128,8 +128,13 @@
   --color-border-default: #3a4c4c;
   --color-border-strong: #475858;
   --color-text-primary: #e8eeed;
-  --color-text-secondary: #aab4b3;
-  --color-text-muted: #7c8887;
+  /* dark text lifted over AA on every surface (add-dashboard-refactoring
+   * §6.1): secondary #aab4b3 → #b8c2c1 and muted #7c8887 → #94a09f — the
+   * old muted measured 3.9:1 on overlay / 4.3:1 on raised (menus and
+   * cards FAILED AA); new muted = 5.3 / 5.9, secondary = 7.9 / 8.7.
+   * Lightness-only, hue stays teal-tinted (~190°), step order kept. */
+  --color-text-secondary: #b8c2c1;
+  --color-text-muted: #94a09f;
 
   /* spring carries the interaction accent on dark */
   --color-intent-primary-bg: var(--tor-spring-600);

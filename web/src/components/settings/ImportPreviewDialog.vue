@@ -245,7 +245,7 @@ function fmt(v: unknown): string {
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 16px;
   text-transform: capitalize;
 }
@@ -273,7 +273,7 @@ th {
   text-align: left;
   font-weight: 500;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   padding: 4px 10px 4px 0;
   border-bottom: 1px solid var(--color-border-subtle);
 }
@@ -300,7 +300,7 @@ td.keep {
   display: inline-block;
   padding: 0 7px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 18px;
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);

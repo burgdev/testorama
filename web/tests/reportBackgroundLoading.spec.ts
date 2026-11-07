@@ -39,12 +39,13 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 // jsdom has no canvas — the overview pane's VChart renders as a stub
 vi.mock('@/lib/echartsCore', async () => {
-  const { defineComponent, h } = await import('vue')
+  const { defineComponent, h, ref } = await import("vue")
   const VChartStub = defineComponent({
     props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
     setup: () => () => h('div', { class: 'chart-stub' }),
   })
-  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' } }
+  const useChartTheme = () => ({ chartTheme: ref("tor-light") })
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: "test-font" }, useChartTheme, SERIES_EMPHASIS: { emphasis: { focus: "series" }, blur: { itemStyle: { opacity: 0.55 } } } }
 })
 vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 

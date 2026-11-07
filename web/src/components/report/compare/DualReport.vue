@@ -281,7 +281,7 @@ function showPane(side: 'base' | 'current') {
   margin: 0;
   padding: 3px var(--tor-space-3);
   border-bottom: 1px solid var(--color-border-subtle);
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;

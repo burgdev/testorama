@@ -359,14 +359,14 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
   flex-wrap: wrap;
 }
 .ch-label {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .ch-chip {
   padding: 0 7px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 18px;
   color: var(--color-text-secondary);
 }
@@ -415,7 +415,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -429,17 +429,17 @@ tr.muted {
   opacity: 0.5;
 }
 .ev {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .scope,
 .pred {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
 }
 .upd {
   white-space: nowrap;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .acts {
   text-align: right;
@@ -482,7 +482,7 @@ tr.muted {
 .ghost.small {
   height: 24px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .iconbtn {
   display: inline-flex;

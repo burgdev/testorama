@@ -709,7 +709,7 @@ const awesomeHref = computed(
 }
 .nav-runs-label {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -898,7 +898,7 @@ const awesomeHref = computed(
   outline-offset: 1px;
 }
 .cap-max {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
 }
 
 /* --- the two panes ---------------------------------------------------------------- */

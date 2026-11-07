@@ -495,7 +495,7 @@ export default { name: 'MetricHistoryPanel' }
   min-width: 150px;
 }
 .ctl-label {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -532,7 +532,7 @@ export default { name: 'MetricHistoryPanel' }
 }
 .plot-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tor-text-md);
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -562,7 +562,7 @@ export default { name: 'MetricHistoryPanel' }
   border-top: 1px solid var(--color-border-subtle);
 }
 .strip-label {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);

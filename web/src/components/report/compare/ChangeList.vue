@@ -465,7 +465,7 @@ function select(p: ComparePairW) {
   text-overflow: ellipsis;
 }
 .clist-sub {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 1.25;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -474,7 +474,7 @@ function select(p: ComparePairW) {
 }
 .clist-delta {
   flex: none;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   min-width: 40px;
   text-align: right;

@@ -410,7 +410,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
 }
 .card-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tor-text-md);
   font-weight: 600;
 }
 .card-sub {
@@ -437,7 +437,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
@@ -465,7 +465,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
 .mode-hint {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   max-width: 64ch;
 }
 
@@ -476,7 +476,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
   max-width: 320px;
 }
 .field label {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
 }
 .input {
@@ -501,7 +501,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
 }
 .eff-line {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .eff-line .tor-mono {
@@ -540,7 +540,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
   outline-offset: 1px;
 }
 .dirty-note {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 </style>

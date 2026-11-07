@@ -243,7 +243,7 @@ function onKeydown(e: KeyboardEvent) {
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   line-height: 1;
   cursor: pointer;
 }
@@ -274,7 +274,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 .ph-sub {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;

@@ -3,12 +3,17 @@
  * The plot renderer (add-metric-history slice 2): a thin VChart wrapper.
  * All option assembly and the render-sanitize pass live in
  * lib/metricCharts (pure, unit-tested); this component only mounts the
- * canvas, resizes with its container and reacts to theme changes (the
- * canvas keeps its pixels — a redraw on data-theme flips text colors).
+ * canvas, resizes with its container and reacts to theme changes.
+ *
+ * add-dashboard-refactoring §6.2/§6.5: the canvas re-pixels on a scheme
+ * flip through the REGISTERED tor theme (`:theme` — vue-echarts re-inits
+ * on a theme-name change, replacing the old renderKey remount) and the
+ * hardcoded axis hexes are gone — the theme carries the token colors.
+ * SERIES_EMPHASIS is injected runtime-side into every series (stored
+ * options may override emphasis key-by-key; the blur floor survives).
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { VChart, CHART_TEXT_STYLE } from '@/lib/echartsCore'
-import { useTheme } from '@/composables/useTheme'
+import { computed } from 'vue'
+import { VChart, SERIES_EMPHASIS, useChartTheme } from '@/lib/echartsCore'
 
 const props = defineProps<{
   /** fully composed + sanitized ECharts option */
@@ -18,41 +23,17 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
-const { resolved } = useTheme()
+const { chartTheme } = useChartTheme()
 
-const TEXT = {
-  light: '#3b424b',
-  dark: '#c6cdd5',
-} as const
-const GRID = {
-  light: 'rgba(59,66,75,0.14)',
-  dark: 'rgba(198,205,213,0.16)',
-} as const
-
-/** theme-aware text color injection: axis labels stay legible after a
- *  scheme flip without a second chart instance. */
+/** SERIES_EMPHASIS floor under every bar/line series (§6.5): ECharts'
+ * default blur dims non-hovered series to ~0.1; 0.55 keeps them
+ * readable. A stored option's own emphasis still wins (spread order). */
 const themed = computed(() => {
-  const axisCommon = {
-    axisLine: { lineStyle: { color: GRID[resolved.value] } },
-    axisLabel: { color: TEXT[resolved.value] },
-    splitLine: { lineStyle: { color: GRID[resolved.value] } },
-  }
+  const option = props.option as { series?: Record<string, unknown>[] }
   return {
     ...props.option,
-    textStyle: { color: TEXT[resolved.value], ...CHART_TEXT_STYLE, ...(props.option.textStyle as object | undefined) },
-    xAxis: { ...(props.option.xAxis as object | undefined), ...axisCommon },
-    yAxis: { ...(props.option.yAxis as object | undefined), ...axisCommon },
+    series: (option.series ?? []).map((s) => ({ ...SERIES_EMPHASIS, ...s })),
   }
-})
-
-// theme flip → force a full re-render (themed is a new object each time,
-// but setOption merges — the axisLabel color change needs the redraw)
-const renderKey = ref(0)
-watch(resolved, () => {
-  renderKey.value++
-})
-onBeforeUnmount(() => {
-  renderKey.value++
 })
 </script>
 
@@ -63,8 +44,8 @@ onBeforeUnmount(() => {
     data-testid="metric-plot"
   >
     <VChart
-      :key="renderKey"
       :option="themed"
+      :theme="chartTheme"
       :autoresize="true"
       :loading="!!loading"
       auto-update

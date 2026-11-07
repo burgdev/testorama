@@ -113,6 +113,54 @@ export const safeUrlBinding = {
   },
 }
 
+// tor/no-raw-font-size - local rule (openspec: add-dashboard-refactoring §6.3).
+//
+// The type scale lives in tokens.css (--tor-text-*) and the sweep moved
+// every hard-coded declaration onto it. Raw `font-size: Npx` in a
+// component silently bypasses the scale (the drift that left 232
+// declarations off-token before). New sizes belong in tokens.css; the
+// ALLOWLIST below is the only escape hatch (token definition files).
+//
+// eslint sees <style> blocks of .vue files here; plain .css files are
+// covered by the same allowlist + regex in web/tests/fontSizeLint.spec.ts
+// (vitest), which shares this constant.
+export const RAW_FONT_SIZE_ALLOWLIST = ['src/styles/tokens.css']
+
+const RAW_FONT_SIZE_RE = /font-size:\s*\d+(?:\.\d+)?px/g
+
+// vue-eslint-parser never parses <style> blocks into the AST (that's
+// stylelint's turf), so this rule scans the RAW SOURCE TEXT — which
+// also catches raw sizes in inline style attributes. Registered for
+// **/*.vue only (a dedicated config block below), so JS/TS strings
+// (including this file and the rule's own fixtures) never self-flag.
+export const noRawFontSize = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'require font sizes to come from the --tor-text-* token scale',
+    },
+    schema: [],
+    messages: {
+      raw: 'Raw font-size: {{px}}px — use a --tor-text-* token (tokens.css) or add a token; raw px silently bypasses the type scale (openspec add-dashboard-refactoring §6.3).',
+    },
+  },
+  create(context) {
+    const source = context.sourceCode
+    if (!source) return {}
+    return {
+      Program() {
+        for (const m of source.text.matchAll(RAW_FONT_SIZE_RE)) {
+          context.report({
+            loc: source.getLocFromIndex(m.index ?? 0),
+            messageId: 'raw',
+            data: { px: m[0].match(/\d+(?:\.\d+)?/)?.[0] ?? '?' },
+          })
+        }
+      },
+    }
+  },
+}
+
 export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**', 'distembed_gen.go'] },
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
@@ -126,7 +174,7 @@ export default tseslint.config(
     },
   },
   {
-    plugins: { tor: { rules: { 'safe-url-binding': safeUrlBinding } } },
+    plugins: { tor: { rules: { 'safe-url-binding': safeUrlBinding, 'no-raw-font-size': noRawFontSize } } },
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',
@@ -155,6 +203,16 @@ export default tseslint.config(
         },
       ],
       'tor/safe-url-binding': 'error',
+    },
+  },
+  // the raw-font-size ban lives on .vue files ONLY (config block with
+  // its own files scope): the rule scans raw text, and the .ts fixtures
+  // that assert it (tests/eslintNoRawFontSize.spec.ts) would self-flag
+  // if it ran outside .vue
+  {
+    files: ['**/*.vue'],
+    rules: {
+      'tor/no-raw-font-size': 'error',
     },
   },
   {

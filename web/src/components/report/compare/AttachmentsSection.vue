@@ -152,7 +152,7 @@ const attFoldProps = computed(() => ({
 }
 /* sameness is a muted text mark (never green — that reads "passed") */
 .attsec-same {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -160,7 +160,7 @@ const attFoldProps = computed(() => ({
 /* "changed" is a DIFF mark, not a status — the diff amber, never the
  * salmon broken hue it used to borrow */
 .attsec-changed {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--tor-diff-text);

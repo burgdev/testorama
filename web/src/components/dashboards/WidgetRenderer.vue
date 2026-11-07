@@ -5,9 +5,15 @@
  * echartsCore) or the KPI tile; per-widget error slots render inline (a
  * bad query never blanks the board); option overrides apply last (the
  * stored raw option merge, deepest honesty: the override wins).
+ *
+ * add-dashboard-refactoring §6.2/§6.4: the chart reads the registered
+ * tor theme (`:theme` — canvas repixels on scheme flips) and the
+ * builders receive the RESOLVED scheme + the body width measured here
+ * (ResizeObserver), which drives axis-label rotation and status colors.
  */
-import { computed } from 'vue'
-import { VChart, CHART_TEXT_STYLE } from '@/lib/echartsCore'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
+import { useTheme } from '@/composables/useTheme'
 import {
   countsBarOption,
   kpiDisplay,
@@ -21,8 +27,24 @@ import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 
 const props = defineProps<{ widget: Widget; result?: WidgetDataResult }>()
 
+const { resolved } = useTheme()
+const { chartTheme } = useChartTheme()
+
 const loading = computed(() => !props.result)
 const error = computed(() => props.result?.error)
+
+/** the chart body's measured width — feeds the 0/45/90 label rotation */
+const bodyEl = ref<HTMLElement | null>(null)
+const bodyWidth = ref<number | undefined>(undefined)
+let ro: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !bodyEl.value) return
+  ro = new ResizeObserver((entries) => {
+    for (const e of entries) bodyWidth.value = e.contentRect.width
+  })
+  ro.observe(bodyEl.value)
+})
+onBeforeUnmount(() => ro?.disconnect())
 
 function deepMerge(base: Record<string, unknown>, over: unknown): Record<string, unknown> {
   if (!over || typeof over !== 'object') return base
@@ -40,15 +62,18 @@ const option = computed<Record<string, unknown> | null>(() => {
   const r = props.result
   if (!r || r.error) return null
   const d = r.data
+  // the scheme rides the context so status colors + rich label styles
+  // recolor on a theme flip (reactive: resolved changes → new option)
+  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value }
   switch (props.widget.type) {
     case 'verdict-trend':
-      return verdictTrendOption((d ?? []) as never)
+      return verdictTrendOption((d ?? []) as never, ctx)
     case 'quality-stack':
-      return qualityStackOption((d ?? []) as never)
+      return qualityStackOption((d ?? []) as never, ctx)
     case 'verdict-pie':
-      return verdictPieOption((d ?? {}) as never)
+      return verdictPieOption((d ?? {}) as never, ctx)
     case 'counts-bar':
-      return countsBarOption((d ?? { buckets: [] }) as never)
+      return countsBarOption((d ?? { buckets: [] }) as never, ctx)
     case 'metric-line':
       return metricLineOption((d ?? {}) as never)
     default:
@@ -100,7 +125,10 @@ const finalOption = computed(() => {
     >
       {{ widget.title }}
     </header>
-    <div class="wbody">
+    <div
+      ref="bodyEl"
+      class="wbody"
+    >
       <p
         v-if="loading"
         class="wstate"
@@ -126,6 +154,7 @@ const finalOption = computed(() => {
         v-else-if="finalOption"
         class="chart"
         :option="finalOption"
+        :theme="chartTheme"
         autoresize
       />
     </div>
@@ -185,13 +214,13 @@ const finalOption = computed(() => {
   padding: var(--tor-space-2);
 }
 .kpi-value {
-  font-size: 30px;
+  font-size: var(--tor-text-kpi);
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--color-text-primary);
 }
 .kpi-sub {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 </style>

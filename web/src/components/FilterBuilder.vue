@@ -1760,7 +1760,7 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
 .chip-op {
   color: var(--color-text-muted);
   font-family: var(--tor-font-mono);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
 }
 .chip.value {
   padding: 2px 4px 2px 9px;
@@ -1810,7 +1810,7 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
   border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-style: italic;
   cursor: pointer;
   flex: none;
@@ -2115,7 +2115,7 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
 }
 .tpl-count {
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 400;
   padding: 0 6px;
   border: 1px solid var(--color-border-subtle);

@@ -115,13 +115,13 @@ const ROWS: { op: string; what: string; example: string }[] = [
 }
 .dialog-head h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
 }
 .dlg-x {
   border: 0;
   background: none;
   color: var(--color-text-muted);
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
   cursor: pointer;
   padding: 2px 8px;
   border-radius: var(--tor-radius-control);

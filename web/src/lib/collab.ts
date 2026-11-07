@@ -35,6 +35,33 @@ export function canCollabWrite(profile: MeProfile | null, project: string): bool
   return scopes.includes('comments:write') || scopes.includes('*') || scopes.includes('*:*')
 }
 
+/** the maintainer gate (dashboards design 2.5, mirrors the server's
+ *  SharedWrite = GrantsIn(project, project-settings:write)): can the
+ *  caller create/publish PROJECT dashboards? Admins inherit; a scoped
+ *  principal needs the scope ON THIS PROJECT. Accepts both MeProject
+ *  rows and flat bare-id project summaries. ONE home (review fix:
+ *  was triplicated in the two dashboard views). */
+export function canMaintainProject(profile: MeProfile | null, project: string): boolean {
+  if (!profile) return false
+  if (profile.global_admin || profile.user?.is_admin) return true
+  if (profile.kind === 'admin' || profile.kind === 'anonymous') return true
+  const me = profile.projects?.find((x) => x.project === project)
+  if (me) return me.scopes.includes('project-settings:write')
+  const scopes = profile.scopes ?? []
+  if (scopes.includes('project-settings:write')) {
+    // flat-summary principals list their projects as bare ids; session
+    // rows carry the full MeProject — accept both shapes
+    const scoped = (profile.projects ?? []) as unknown as (string | { project: string })[]
+    return scoped.length === 0 || scoped.some((x) => (typeof x === 'string' ? x === project : x.project === project))
+  }
+  if (scopes.includes('*') || scopes.includes('*:*')) {
+    // a wildcard principal maintains only when UNSCOPED (all projects)
+    const scoped = (profile.projects ?? []) as unknown as (string | { project: string })[]
+    return scoped.length === 0
+  }
+  return false
+}
+
 /** the maintainer+ marker (comment moderation of other authors' rows):
  *  project-settings:write in this project, or the admin kinds */
 export function canModerateCollab(profile: MeProfile | null, project: string): boolean {

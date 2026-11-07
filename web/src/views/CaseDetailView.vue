@@ -631,7 +631,7 @@ async function onMembersChanged() {
 }
 .title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -896,7 +896,7 @@ async function onMembersChanged() {
   padding: 0 6px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   white-space: nowrap;
 }

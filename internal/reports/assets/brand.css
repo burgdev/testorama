@@ -145,8 +145,10 @@
   --color-border-default: #3a4c4c;
   --color-border-strong: #475858;
   --color-text-primary: #e8eeed;
-  --color-text-secondary: #aab4b3;
-  --color-text-muted: #7c8887;
+  /* dark text lifted over AA on every surface (add-dashboard-refactoring
+   * §6.1): old muted measured 3.9:1 on overlay / 4.3:1 on raised. */
+  --color-text-secondary: #b8c2c1;
+  --color-text-muted: #94a09f;
 
   /* spring carries the interaction accent on dark */
   --color-intent-primary-bg: var(--tor-spring-600);

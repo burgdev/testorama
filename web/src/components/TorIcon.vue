@@ -61,6 +61,8 @@ import {
   LayoutGrid,
   Rows3,
   Database,
+  Copy,
+  Users,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -116,6 +118,8 @@ const REGISTRY: Record<string, Component> = {
   grid: LayoutGrid,
   rows: Rows3,
   database: Database,
+  copy: Copy,
+  users: Users,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

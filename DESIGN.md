@@ -89,7 +89,7 @@ Same names as Allure's `semantic.scss`; v2 values (both themes bound in `brand.c
 | `--color-bg-primary` (panes, tables) | `#f6f8f8` | `#141b1b` |
 | `--color-bg-raised` (headers, lifted cards) | `#fcfdfd` | `#1b2424` |
 | `--color-bg-overlay` (menus, dialogs) | `#ffffff` | `#212c2c` |
-| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#5f6b6a` | `#e8eeed` / `#aab4b3` / `#7c8887` |
+| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#5f6b6a` | `#e8eeed` / `#b8c2c1` / `#94a09f` |
 | `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#253030` / `#324040` / `#475858` |
 | `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 (spring-400) |
 | `--color-focus-ring` | teal-600 | spring-500 |
@@ -120,15 +120,31 @@ before it is code).
 
 ## Typography & spacing (layer 3)
 
-* Scale (ratio ≥1.25 between major steps): `12 · 14 · 18 · 24 · 32` px; UI base 14,
-  table cells 13, code/ids `ui-monospace`/JetBrainsMono 13. Body line length 65–75ch.
-* Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 32 (compact density).
+* **Type scale (add-dashboard-refactoring §6.3)**: `12 · 13 · 14 · 15 · 16 · 19 · 24 · 34`
+  px via `--tor-text-2xs/xs/sm/base/md/lg/xl/kpi` — UI base 15, table cells 14, dense
+  meta 13, **12px floor (nothing renders smaller)**, page titles 24 (`-xl`), KPI tiles 34
+  (`-kpi`). Major steps keep ≥1.25 between them (15→19→24). Line heights: body 1.45
+  (`--tor-lh-body`), tables 1.35 (`--tor-lh-table`). Code/ids `ui-monospace`/JetBrainsMono
+  14. Body line length 65–75ch. **Raw `font-size: Npx` is banned in components** (the
+  `tor/no-raw-font-size` lint + the fontSizeLint spec) — new sizes land as tokens.
+* **Allure parity pin**: the composed report surfaces match the AWESOME oracle's type
+  sizes, so the report roots (`TestRunReportView`, `ReportExternalView`,
+  `TestRunCompareView`, `CompareResultsView`) carry `.tor-type-v1`, pinning their subtree
+  to the pre-bump scale (11/12/13/14/15, row 32). Whether the report follows the bump is
+  a separate parity decision (ours-vs-awesome pair), never a drive-by.
+* Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 34 (`--tor-row-height`, up
+  from 32 — 14px cells need the air); controls stay 32 (`--tor-control-h`).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report
   surfaces · `8` popovers/dialogs · pill (`999`) reserved for status dots and toggles —
   never chips. Elevation: 3 shadows (`sm/md/overlay`) + the 4-step surface ramp; panes
   lift with `sm` + a 1px border. Motion: 120/200/320ms, ease-out-quart; never animate
   layout properties; `prefers-reduced-motion` honored. Page never scrolls: the shell is
   a grid of panes and each pane scrolls itself (thin 8px scrollbars).
+* **The edit-grid lattice** (dashboard builder; `--tor-grid-*`): the snap lanes painted
+  behind widgets in edit mode — `--tor-grid-lane` (text-primary 4% light / 6% dark),
+  `--tor-grid-line` (`border-subtle`), `--tor-grid-target-bg` (`accent-bg-subtle`) and
+  `--tor-grid-target-border` (`accent-border`) for the drag/resize drop target. Neutral
+  or accent, never status hue; the lattice fades in over 200ms (opacity only).
 
 ## Fonts
 
@@ -196,6 +212,11 @@ status hue. Measured exceptions, all lightness-only (hue never moves):
 * `broken` → reddish salmon (lightness-distinct from failed — the decided v2 override).
 * Light `text-muted` `#5f6b6a` and light `skipped` text `#55647a`: AA 4.5 nudges (the
   package values measured 4.40/3.97 and 4.46/4.03 on primary/canvas).
+* **Dark `text-secondary`/`text-muted` AA lift** (add-dashboard-refactoring §6.1):
+  `#aab4b3 → #b8c2c1` and `#7c8887 → #94a09f` — the old muted measured 3.9:1 on overlay
+  and 4.3:1 on raised (menus and cards FAILED AA); the lift keeps the teal hue and the
+  step ordering (lightness-only change). The synced copy in `internal/reports/assets/brand.css`
+  carries the same binding so the embedded viewer's dark text matches.
 * **Selection is neutral on dark** (`--tor-row-selected`): a spring-tinted selected row
   on a failed result read "passed-ish" — selection is a UI state, not a verdict. Light
   keeps the teal subtle tint.

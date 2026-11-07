@@ -254,7 +254,7 @@ async function save() {
   color: var(--color-intent-primary-text);
 }
 .mode-hint {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .tbl {
@@ -265,7 +265,7 @@ async function save() {
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -283,7 +283,7 @@ td {
   border-radius: var(--tor-radius-control);
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
 }
 .in:focus {
   border-color: var(--color-focus-ring);

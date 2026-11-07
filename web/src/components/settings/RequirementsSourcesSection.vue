@@ -392,17 +392,17 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
 
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--tor-text-sm); }
 th {
-  text-align: left; font-weight: 500; font-size: 12px; color: var(--color-text-muted);
+  text-align: left; font-weight: 500; font-size: var(--tor-text-xs); color: var(--color-text-muted);
   padding: 4px 8px 6px 0; border-bottom: 1px solid var(--color-border-subtle);
 }
 td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; }
 tr.disabled { opacity: 0.5; }
 .name { font-weight: 500; }
-.meta { font-size: 12px; color: var(--color-text-secondary); }
+.meta { font-size: var(--tor-text-xs); color: var(--color-text-secondary); }
 
 .origin-chip {
   padding: 0 7px; border: 1px solid var(--color-border-default); border-radius: 999px;
-  font-size: 10px; line-height: 16px; color: var(--color-text-muted); text-transform: uppercase;
+  font-size: var(--tor-text-2xs); line-height: 16px; color: var(--color-text-muted); text-transform: uppercase;
 }
 .origin-chip.project { border-color: var(--color-accent-border); background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }
 
@@ -420,7 +420,7 @@ tr.disabled { opacity: 0.5; }
 .primary:disabled { opacity: 0.55; cursor: default; }
 .ghost { border: 1px solid var(--color-border-default); background: var(--color-control-bg); color: var(--color-text-secondary); }
 .ghost:hover:not(:disabled) { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
-.ghost.small { height: 24px; padding: 0 10px; font-size: 12px; }
+.ghost.small { height: 24px; padding: 0 10px; font-size: var(--tor-text-xs); }
 .iconbtn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; margin-left: 6px; border: none;
@@ -430,12 +430,12 @@ tr.disabled { opacity: 0.5; }
 .iconbtn:hover { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
 
 .hidden-section { padding-top: var(--tor-space-2); border-top: 1px dashed var(--color-border-subtle); }
-.hidden-hint { margin: 0 0 6px; font-size: 12px; color: var(--color-text-muted); }
+.hidden-hint { margin: 0 0 6px; font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 .hidden-chip {
   display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 4px 0;
   padding: 2px 8px; border: 1px dashed var(--color-border-default); border-radius: 999px;
-  font-size: 11px; color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs); color: var(--color-text-muted);
 }
-.unhide { border: none; background: none; color: var(--color-link-text); font-size: 11px; cursor: pointer; padding: 0; }
+.unhide { border: none; background: none; color: var(--color-link-text); font-size: var(--tor-text-2xs); cursor: pointer; padding: 0; }
 .unhide:hover { text-decoration: underline; }
 </style>

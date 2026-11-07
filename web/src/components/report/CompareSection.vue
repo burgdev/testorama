@@ -1043,7 +1043,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .sec-changed {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   /* "changed" is a DIFF mark, not a status — the diff amber, never
@@ -1058,7 +1058,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
  * and "identical" must not read as passed) */
 .sec-same {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -1126,7 +1126,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   align-items: start;
 }
 .prop-header {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1249,7 +1249,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   padding: 0;
   border-radius: var(--tor-radius-control);
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   cursor: pointer;
 }
 .step-caret:hover {
@@ -1267,7 +1267,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 /* the collapsed caret's changed-descendant count */
 .step-inside {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   line-height: 1;
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
@@ -1302,7 +1302,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .step-samecount {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 /* the one-sided gap glyph (+ added / − not carried over) at the
@@ -1312,7 +1312,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   width: 16px;
   text-align: center;
   font-family: var(--tor-font-mono);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   font-weight: 600;
   color: var(--tor-diff-text);
 }
@@ -1361,7 +1361,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   background: var(--tor-diff-bg-subtle);
   color: var(--tor-diff-text);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   line-height: 16px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1392,7 +1392,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 1.5;
   color: var(--color-text-secondary);
 }
@@ -1441,11 +1441,11 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   min-width: 0;
 }
 .stage-flag {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--tor-diff-text);
 }
 .stage-caret {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 .stage-chev {
@@ -1463,7 +1463,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   transform: rotate(-90deg);
 }
 .stage-same {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: none;
   letter-spacing: normal;
   color: var(--color-text-muted);
@@ -1499,7 +1499,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 /* a collapsed stage group still advertises what it hides */
 .stage-changed {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: none;
   letter-spacing: normal;
   color: var(--tor-diff-text);
@@ -1511,7 +1511,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   flex: none;
   width: 16px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-align: center;
 }
 

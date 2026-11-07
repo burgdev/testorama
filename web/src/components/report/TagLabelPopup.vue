@@ -239,6 +239,6 @@ onBeforeUnmount(() => {
 }
 .tlp-check {
   color: var(--color-status-passed-text);
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
 }
 </style>

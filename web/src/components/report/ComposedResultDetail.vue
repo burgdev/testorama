@@ -1974,7 +1974,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .info-crumb-sep {
   flex: none;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .info-copy {
   display: inline-flex;
@@ -2017,7 +2017,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
   cursor: pointer;
-  font-size: 16px;
+  font-size: var(--tor-text-md);
 }
 .info-pager-btn:hover:not(:disabled) {
   background: var(--color-row-bg-hover);
@@ -2090,7 +2090,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 18px;
   white-space: nowrap;
   max-width: 160px;
@@ -2131,7 +2131,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   color: var(--color-intent-success-text);
 }
 .severity-name {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   font-weight: 600;
   color: var(--color-text-secondary);
 }
@@ -2150,7 +2150,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 }
 button.tag-chip {
   font: inherit;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   cursor: pointer;
 }
 button.tag-chip:hover {
@@ -2436,7 +2436,7 @@ button.tag-chip:focus-visible {
   padding: 0;
   overflow: auto;
   font-family: var(--tor-font-mono);
-  font-size: 12px; /* measured: their message/trace is 12px mono */
+  font-size: var(--tor-text-xs); /* measured: their message/trace is 12px mono */
   background: transparent;
 }
 /* item 3: the TRACE body is governed by TracebackView's LINE CLIP (~15
@@ -2514,7 +2514,7 @@ button.tag-chip:focus-visible {
   bottom: 0;
   display: inline-flex;
   align-items: center;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   opacity: 0;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
@@ -2720,7 +2720,7 @@ button.tag-chip:focus-visible {
 .body-error-index {
   flex: none;
   font-family: var(--tor-font-mono);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   min-width: 12px;
   text-align: center;
@@ -2739,7 +2739,7 @@ button.tag-chip:focus-visible {
   padding: 2px 6px;
   overflow: auto;
   font-family: var(--tor-font-mono);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   background: transparent;
 }
 .body-error :deep(.tbv-message pre) {
@@ -2858,7 +2858,7 @@ button.tag-chip:focus-visible {
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font-family: var(--tor-font-mono);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
@@ -2942,7 +2942,7 @@ button.dimchip.quick.active {
 }
 .row-compare {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-link-text);
   text-decoration: none;
   border: 1px solid var(--tor-chip-border);

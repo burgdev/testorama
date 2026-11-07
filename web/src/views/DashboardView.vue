@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
@@ -91,8 +92,9 @@ async function createProject() {
     dialogOpen.value = false
     toast.success(`Project ${env.data.name} created`)
     // keep the landing truthful behind us, then step into the project
+    // (FIRST_SECTION = dashboards since add-dashboard-refactoring §1.2)
     void projects.load(true)
-    await router.push({ name: 'testruns', params: { project: env.data.id } })
+    await router.push({ name: FIRST_SECTION, params: { project: env.data.id } })
   } catch (err) {
     createError.value = createErrorMessage(err)
   } finally {
@@ -177,7 +179,9 @@ function passRate(p: { id: string }): string {
 }
 
 function open(id: string) {
-  void router.push({ name: 'testruns', params: { project: id } })
+  // "Open with dashboards": entering a project lands on the opening
+  // section (§1.2), never a hard-coded one
+  void router.push({ name: FIRST_SECTION, params: { project: id } })
 }
 
 function openRun(projectId: string, runId: string) {
@@ -564,7 +568,7 @@ function retry() {
 }
 .title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -653,13 +657,13 @@ function retry() {
 }
 .dialog-head h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
 }
 .dlg-x {
   border: 0;
   background: none;
   color: var(--color-text-muted);
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
   cursor: pointer;
   padding: 2px 8px;
   border-radius: var(--tor-radius-control);

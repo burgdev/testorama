@@ -42,7 +42,7 @@ const full = computed(() =>
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 1.4;
   color: var(--color-text-muted);
 }

@@ -319,11 +319,11 @@ const showSelector = computed(() => props.scope !== 'global')
   color: var(--color-text-primary);
 }
 .inh-key {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 .inh-hint {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   max-width: 60ch;
 }
@@ -348,7 +348,7 @@ const showSelector = computed(() => props.scope !== 'global')
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
@@ -378,7 +378,7 @@ const showSelector = computed(() => props.scope !== 'global')
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .eff-ic {
@@ -387,7 +387,7 @@ const showSelector = computed(() => props.scope !== 'global')
 }
 .eff-val {
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .eff-from {
   white-space: nowrap;
@@ -398,7 +398,7 @@ const showSelector = computed(() => props.scope !== 'global')
   padding: 0 0 0 4px;
   color: var(--color-link-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   cursor: pointer;
 }
 .chain-toggle:hover {
@@ -441,7 +441,7 @@ const showSelector = computed(() => props.scope !== 'global')
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .chain-row .win-ic {

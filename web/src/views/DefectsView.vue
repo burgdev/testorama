@@ -1349,7 +1349,7 @@ const sortedMutes = computed(() => mutes.value)
 }
 .title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1452,13 +1452,13 @@ const sortedMutes = computed(() => mutes.value)
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 
 /* the disambiguating note beside the Test runs count */
 .h3-note {
   margin-left: 6px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 400;
   color: var(--color-text-muted);
   cursor: help;
@@ -1618,7 +1618,7 @@ const sortedMutes = computed(() => mutes.value)
 .state-chip {
   padding: 1px 8px;
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   border: 1px solid var(--color-border-default);
   color: var(--color-text-secondary);
   white-space: nowrap;
@@ -1644,7 +1644,7 @@ const sortedMutes = computed(() => mutes.value)
 }
 .dtitle-main {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tor-text-md);
   font-weight: 600;
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
@@ -1720,14 +1720,14 @@ const sortedMutes = computed(() => mutes.value)
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-family: var(--tor-font-mono);
   text-transform: none;
   letter-spacing: 0;
   white-space: nowrap;
 }
 .res-from {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
@@ -1900,7 +1900,7 @@ const sortedMutes = computed(() => mutes.value)
   padding: 1px 8px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   white-space: nowrap;
 }

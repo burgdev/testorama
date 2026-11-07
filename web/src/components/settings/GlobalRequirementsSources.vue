@@ -331,7 +331,7 @@ async function remove(s: ReqSourceRow) {
 .hint { margin: 4px 0 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); max-width: 68ch; }
 .state { margin: 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); }
 .state.bad { color: var(--color-status-failed-text); }
-.meta { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+.meta { margin: 0; font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 
 .form {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -353,14 +353,14 @@ async function remove(s: ReqSourceRow) {
 
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--tor-text-sm); }
 th {
-  text-align: left; font-weight: 500; font-size: 12px; color: var(--color-text-muted);
+  text-align: left; font-weight: 500; font-size: var(--tor-text-xs); color: var(--color-text-muted);
   padding: 4px 8px 6px 0; border-bottom: 1px solid var(--color-border-subtle);
 }
 td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; }
 tr.off { opacity: 0.55; }
 .name { font-weight: 500; }
-.meta { font-size: 12px; color: var(--color-text-secondary); }
-.upd { white-space: nowrap; color: var(--color-text-muted); font-size: 12px; }
+.meta { font-size: var(--tor-text-xs); color: var(--color-text-secondary); }
+.upd { white-space: nowrap; color: var(--color-text-muted); font-size: var(--tor-text-xs); }
 .rm { width: 36px; text-align: right; }
 
 .primary, .ghost {
@@ -376,7 +376,7 @@ tr.off { opacity: 0.55; }
 .primary:disabled { opacity: 0.55; cursor: default; }
 .ghost { border: 1px solid var(--color-border-default); background: var(--color-control-bg); color: var(--color-text-secondary); }
 .ghost:hover:not(:disabled) { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
-.ghost.small { height: 24px; padding: 0 10px; font-size: 12px; }
+.ghost.small { height: 24px; padding: 0 10px; font-size: var(--tor-text-xs); }
 .iconbtn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; border: none;

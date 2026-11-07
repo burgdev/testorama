@@ -32,6 +32,7 @@ ALLOW=(
   'AGENTS.md|the word "launch"|the law statement names what it bans'
   'AGENTS.md|grep -ri launch|the law statement quotes its own gate command'
   'web/tests/journey/parity-capture.mjs|chromium.launch|Playwright API call — the one legitimate code use (add-review-hygiene task 4)'
+  'web/tests/security/playwright.config.ts|launchOptions|Playwright API option — the same legitimate code-use class as chromium.launch (browser config, not product vocabulary)'
   'openspec/specs/api-vocabulary/spec.md|/launches|the retired upstream path IS the 404 contract (spec data, not prose)'
   'openspec/FOLLOWUPS.md|launch gate|historical ledger line naming this task; dies when the ledger closes to a pointer (task 11)'
   'openspec/changes/add-review-hygiene/|launch|this change quotes its own ledger item verbatim (user law: spec content)'

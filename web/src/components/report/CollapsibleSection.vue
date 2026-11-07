@@ -148,7 +148,7 @@ function toggle() {
   background: var(--tor-chip-bg);
   border: 1px solid var(--tor-chip-border);
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 500;
 }
 .csec-spacer {

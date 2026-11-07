@@ -386,7 +386,7 @@ function leafOrder(child: TreeNode): number | undefined {
   flex: none;
   /* work order B: larger, thicker chevrons */
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--tor-text-base);
 }
 .chev.open {
   transform: rotate(90deg);
@@ -414,7 +414,7 @@ function leafOrder(child: TreeNode): number | undefined {
   flex: none;
   min-width: 16px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   user-select: none;
 }
@@ -438,7 +438,7 @@ function leafOrder(child: TreeNode): number | undefined {
 /* the flat row's full-ID subtitle (item 8): one quiet line, never
  * wraps, never competes with the label */
 .trow-sub {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 1.25;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -456,7 +456,7 @@ function leafOrder(child: TreeNode): number | undefined {
   flex: none;
   margin-left: 6px;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
 }
 .retry-count :deep(svg) {
   display: inline-flex;
@@ -478,7 +478,7 @@ function leafOrder(child: TreeNode): number | undefined {
 .dur {
   flex: none;
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   min-width: 40px;
   text-align: right;

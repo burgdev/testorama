@@ -399,7 +399,7 @@ export default { name: 'SpacesSection' }
   background: none;
   color: var(--color-text-muted);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--tor-text-base);
   line-height: 1;
   padding: 2px 6px;
   border-radius: 999px;

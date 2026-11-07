@@ -548,7 +548,7 @@ function dl(side: 'base' | 'current') {
   flex: none;
   display: inline-flex;
   align-items: center;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   /* the difference flags are DIFF marks, not statuses — the diff
@@ -606,7 +606,7 @@ function dl(side: 'base' | 'current') {
   margin: 0;
   display: flex;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 1.5;
 }
 .pair-teaser-glyph {
@@ -643,7 +643,7 @@ function dl(side: 'base' | 'current') {
   background: none;
   padding: 1px 2px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-link-text);
   cursor: pointer;
 }
@@ -672,7 +672,7 @@ function dl(side: 'base' | 'current') {
 }
 .pair-thumb figcaption {
   margin-top: 2px;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -721,7 +721,7 @@ function dl(side: 'base' | 'current') {
 }
 .pair-col-label {
   margin: 0;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;

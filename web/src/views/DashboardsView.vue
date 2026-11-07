@@ -1,24 +1,30 @@
 <script setup lang="ts">
 /**
- * DashboardsView (M5, slice 2): the top menu — project dashboards (shared,
- * maintainer-curated) + personal (the caller's own), create-from-template
- * (the backend's read-only code constants; create = an ordinary create
- * carrying the template's doc), set-default per project (stored on the
- * project-plane settings seam, key `default_dashboard` — the KV plane
- * accepts unknown JSON-string keys). Empty state lands on the template
- * picker — a fresh server offers a helpful create flow, never a blank
- * page.
+ * DashboardsView (M5, slice 2; add-dashboard-refactoring §2.5): the top
+ * menu — project dashboards (shared, maintainer-curated) + personal
+ * (the caller's own), the New-dashboard popover (blank create + scope
+ * chooser: the "cannot define project dashboards" fix — the API always
+ * supported project scope, the UI never offered it), set-default per
+ * project (stored on the project-plane settings seam, key
+ * `default_dashboard`), and the scope-moving actions from the row
+ * context menu (Publish to project / Make a personal copy). Empty state
+ * lands on the template picker — a fresh server offers a helpful create
+ * flow, never a blank page.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { NDropdown, NPopover, NRadioGroup, NRadioButton, NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
+import { useAuthStore } from '@/stores/auth'
 import { relTime } from '@/lib/format'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
+import { canMaintainProject } from '@/lib/collab'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
+const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const dashboards = ref<Dashboard[]>([])
@@ -45,6 +51,11 @@ onMounted(load)
 
 const projectBoards = computed(() => dashboards.value.filter((d) => d.scope === 'project'))
 const personalBoards = computed(() => dashboards.value.filter((d) => d.scope === 'personal'))
+
+/** can the caller write PROJECT dashboards here? The server gates on
+ *  project-settings:write (SharedWrite) — this mirrors it for the UI:
+ *  disabled options + hints instead of 403 surprises. */
+const canMaintain = computed(() => canMaintainProject(auth.profile, project.value))
 
 /** the project-plane default (the KV seam; string dashboard id) */
 const defaultId = ref('')
@@ -82,6 +93,8 @@ async function clearDefault() {
   }
 }
 
+// ── create: from template (kept) + the New-dashboard popover (§2.5) ───────
+
 /** create-from-template: an ordinary create carrying the template doc */
 async function createFromTemplate(t: DashboardTemplate) {
   creating.value = t.key
@@ -105,6 +118,93 @@ async function createFromTemplate(t: DashboardTemplate) {
   }
 }
 
+const showNew = ref(false)
+
+/** the popover's start-from options: Blank · templates · copy of the
+ *  default board (the "current board" stand-in in the manage view) */
+const startOptions = computed(() => {
+  const opts: { label: string; value: string }[] = [{ label: 'Blank dashboard', value: 'blank' }]
+  const defaultBoard = dashboards.value.find((d) => d.id === defaultId.value)
+  if (defaultBoard) opts.push({ label: `Copy of ${defaultBoard.name}`, value: `copy:${defaultBoard.id}` })
+  for (const t of templates.value) opts.push({ label: `Template: ${t.name}`, value: `tpl:${t.key}` })
+  return opts
+})
+
+/** visible-to default (§2.5): project for a maintainer on a project with
+ *  no project boards yet; otherwise personal */
+const newForm = reactive({ name: '', start: 'blank', scope: 'personal' as 'project' | 'personal' })
+function openNew() {
+  newForm.name = ''
+  newForm.start = 'blank'
+  newForm.scope = canMaintain.value && projectBoards.value.length === 0 ? 'project' : 'personal'
+  showNew.value = true
+}
+
+async function createNew() {
+  const name = newForm.name.trim()
+  if (!name) return
+  creating.value = 'new'
+  try {
+    let doc: Dashboard['doc'] | undefined
+    if (newForm.start === 'blank') {
+      doc = { version: 1, name, widgets: [] }
+    } else if (newForm.start.startsWith('copy:')) {
+      const src = dashboards.value.find((d) => d.id === newForm.start.slice(5))
+      doc = src?.doc ? JSON.parse(JSON.stringify(src.doc)) : undefined
+      if (doc) doc.name = name
+    } else if (newForm.start.startsWith('tpl:')) {
+      const t = templates.value.find((x) => x.key === newForm.start.slice(4))
+      if (t) doc = t.doc
+    }
+    const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards`, {
+      method: 'POST',
+      body: { name, scope: newForm.scope, doc },
+    })
+    toast.success(newForm.scope === 'project' ? `"${name}" published to the project` : `"${name}" created (yours)`)
+    const boardId = res.data?.id ?? ''
+    if (project.value && boardId) {
+      showNew.value = false
+      router.push({ name: 'board', params: { project: project.value, dashboardId: boardId }, query: { edit: '1' } })
+    } else {
+      void load()
+    }
+  } catch (err) {
+    toast.error(`Not created: ${(err as Error).message}`)
+  } finally {
+    creating.value = ''
+  }
+}
+
+// ── scope moves + delete: the row context menu (§2.5) ─────────────────────
+
+async function publishToProject(d: Dashboard) {
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(d.id)}`, {
+      method: 'PUT',
+      body: { name: d.name, scope: 'project', position: d.position, doc: d.doc },
+    })
+    toast.success(`"${d.name}" is now shared with the project`)
+    void load()
+  } catch (err) {
+    toast.error(`Not published: ${(err as Error).message}`)
+  }
+}
+
+async function makePersonalCopy(d: Dashboard) {
+  try {
+    const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards`, {
+      method: 'POST',
+      body: { name: `${d.name} (copy)`, scope: 'personal', doc: d.doc },
+    })
+    toast.success(`Your copy of "${d.name}" was created`)
+    void load()
+    const boardId = res.data?.id ?? ''
+    if (boardId) router.push({ name: 'board', params: { project: project.value, dashboardId: boardId } })
+  } catch (err) {
+    toast.error(`Not copied: ${(err as Error).message}`)
+  }
+}
+
 async function remove(d: Dashboard) {
   if (!window.confirm(`Delete "${d.name}" (${d.scope})? This cannot be undone.`)) return
   try {
@@ -116,6 +216,33 @@ async function remove(d: Dashboard) {
     toast.error(`Not deleted: ${(err as Error).message}`)
   }
 }
+
+function rowMenu(d: Dashboard) {
+  const items: { key: string; label: string; disabled?: boolean }[] = []
+  if (d.scope === 'project' && defaultId.value !== d.id) {
+    items.push({ key: 'default', label: 'Set as project default' })
+  }
+  if (d.scope === 'personal' && canMaintain.value) {
+    items.push({ key: 'publish', label: 'Publish to project' })
+  }
+  if (d.scope === 'project') {
+    items.push({ key: 'copy', label: 'Make a personal copy' })
+  }
+  if (items.length) items.push({ key: 'sep', label: '' })
+  items.push({ key: 'delete', label: 'Delete' })
+  return items.filter((i) => i.key !== 'sep' || items.length > 1)
+}
+
+async function onRowMenu(key: string, d: Dashboard) {
+  if (key === 'default') void setDefault(d.id)
+  if (key === 'publish') void publishToProject(d)
+  if (key === 'copy') void makePersonalCopy(d)
+  if (key === 'delete') void remove(d)
+}
+
+// the spec drives the portaled NDropdown through the handler (the
+// TestRunReportView onMenu pattern — portal nodes are not clickable in jsdom)
+defineExpose({ onRowMenu, canMaintain, createNew, newForm })
 
 function open(d: Dashboard) {
   // HOT BUG GUARD: never build a board URL without both params
@@ -130,10 +257,101 @@ function open(d: Dashboard) {
       <h1 class="title">
         Dashboards
       </h1>
-      <p class="sub">
-        Project boards are shared (maintainers curate); personal boards are
-        yours alone.
-      </p>
+      <div class="head-row">
+        <p class="sub">
+          Project boards are shared (maintainers curate); personal boards are
+          yours alone.
+        </p>
+        <NPopover
+          v-model:show="showNew"
+          trigger="click"
+          placement="bottom-end"
+          :show-arrow="false"
+        >
+          <template #trigger>
+            <button
+              class="primary"
+              type="button"
+              data-testid="new-dashboard"
+              @click="openNew"
+            >
+              + New dashboard
+            </button>
+          </template>
+          <!-- the §2.5 popover: an inline panel, never a modal -->
+          <form
+            class="new-pop"
+            data-testid="new-dashboard-popover"
+            @submit.prevent="createNew"
+          >
+            <h2 class="new-h">
+              New dashboard
+            </h2>
+            <label class="nf">
+              <span>Name</span>
+              <input
+                v-model="newForm.name"
+                type="text"
+                maxlength="80"
+                placeholder="Nightly health"
+                data-testid="new-dashboard-name"
+                required
+              >
+            </label>
+            <label class="nf">
+              <span>Start from</span>
+              <NSelect
+                v-model:value="newForm.start"
+                :options="startOptions"
+                size="small"
+                data-testid="new-dashboard-start"
+              />
+            </label>
+            <div class="nf">
+              <span>Visible to</span>
+              <NRadioGroup
+                v-model:value="newForm.scope"
+                name="new-dashboard-scope"
+                data-testid="new-dashboard-scope"
+              >
+                <NRadioButton value="personal">
+                  Only me
+                </NRadioButton>
+                <NRadioButton
+                  value="project"
+                  :disabled="!canMaintain"
+                >
+                  Everyone in {{ project }}
+                </NRadioButton>
+              </NRadioGroup>
+            </div>
+            <p
+              v-if="!canMaintain"
+              class="nf-hint"
+            >
+              Project dashboards are curated by maintainers. Create it as
+              yours, then ask a maintainer to publish it.
+            </p>
+            <div class="nf-actions">
+              <button
+                class="ghost"
+                type="button"
+                @click="showNew = false"
+              >
+                Cancel
+              </button>
+              <button
+                class="primary"
+                type="submit"
+                :disabled="!newForm.name.trim() || creating === 'new'"
+                data-testid="new-dashboard-create"
+              >
+                {{ creating === 'new' ? 'creating…' : 'Create' }}
+              </button>
+            </div>
+          </form>
+        </NPopover>
+      </div>
     </header>
 
     <p
@@ -185,7 +403,7 @@ function open(d: Dashboard) {
           v-if="!projectBoards.length"
           class="state"
         >
-          No shared boards: maintainers create them.
+          No shared boards yet: maintainers create them with New dashboard.
         </p>
         <ul
           v-else
@@ -205,28 +423,25 @@ function open(d: Dashboard) {
               <span class="row-name">{{ d.name }}</span>
               <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets</span>
             </button>
-            <button
-              v-if="defaultId !== d.id"
-              class="ghost"
-              type="button"
-              title="Land the project home redirect here"
-              @click="setDefault(d.id)"
-            >
-              Set default
-            </button>
             <span
-              v-else
+              v-if="defaultId === d.id"
               class="default-chip"
               title="The project home redirects here"
             >default</span>
-            <button
-              class="iconbtn"
-              type="button"
-              :aria-label="`Delete ${d.name}`"
-              @click="remove(d)"
+            <NDropdown
+              :options="rowMenu(d)"
+              trigger="click"
+              @select="(key: string) => onRowMenu(key, d)"
             >
-              ×
-            </button>
+              <button
+                class="iconbtn"
+                type="button"
+                :aria-label="`Actions for ${d.name}`"
+                :data-testid="`row-menu-${d.id}`"
+              >
+                ⋯
+              </button>
+            </NDropdown>
           </li>
         </ul>
       </section>
@@ -244,7 +459,7 @@ function open(d: Dashboard) {
           v-if="!personalBoards.length"
           class="state"
         >
-          None yet: create one from a template below.
+          None yet: create one with New dashboard or from a template below.
         </p>
         <ul
           v-else
@@ -264,14 +479,20 @@ function open(d: Dashboard) {
               <span class="row-name">{{ d.name }}</span>
               <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets</span>
             </button>
-            <button
-              class="iconbtn"
-              type="button"
-              :aria-label="`Delete ${d.name}`"
-              @click="remove(d)"
+            <NDropdown
+              :options="rowMenu(d)"
+              trigger="click"
+              @select="(key: string) => onRowMenu(key, d)"
             >
-              ×
-            </button>
+              <button
+                class="iconbtn"
+                type="button"
+                :aria-label="`Actions for ${d.name}`"
+                :data-testid="`row-menu-${d.id}`"
+              >
+                ⋯
+              </button>
+            </NDropdown>
           </li>
         </ul>
       </section>
@@ -315,13 +536,13 @@ function open(d: Dashboard) {
 .head {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--tor-space-2);
 }
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-3);
 }
 .sub {
   margin: 0;
@@ -416,7 +637,7 @@ function open(d: Dashboard) {
 .tpl-desc {
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
-  line-height: 1.5;
+  line-height: var(--tor-lh-body);
 }
 .tpl-cta {
   font-size: var(--tor-text-xs);
@@ -437,7 +658,7 @@ function open(d: Dashboard) {
   align-items: baseline;
 }
 .grp-h .tor-nums {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .list {
@@ -476,6 +697,11 @@ function open(d: Dashboard) {
   color: var(--color-link-text);
   text-decoration: underline;
 }
+.row-open:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--tor-radius-control);
+}
 .row-meta {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
@@ -483,39 +709,116 @@ function open(d: Dashboard) {
 .default-chip {
   padding: 1px 8px;
   border: 1px solid var(--color-accent-border);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 16px;
 }
-.ghost {
-  height: 24px;
+.iconbtn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-md);
+  line-height: 1;
+  cursor: pointer;
+}
+.iconbtn:hover,
+.iconbtn:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.iconbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* the New-dashboard popover (§2.5) — UNSCOPED: NPopover portals to body */
+:global(.new-pop) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+  width: 300px;
+  padding: var(--tor-space-3);
+}
+:global(.new-pop .new-h) {
+  margin: 0;
+  font-size: var(--tor-text-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+:global(.new-pop .nf) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+:global(.new-pop .nf > span) {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+:global(.new-pop .nf input) {
+  height: 30px;
   padding: 0 10px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+:global(.new-pop .nf input:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+:global(.new-pop .nf-hint) {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  line-height: var(--tor-lh-body);
+}
+:global(.new-pop .nf-actions) {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--tor-space-2);
+}
+
+.primary,
+.ghost {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.primary {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.primary:hover:not(:disabled) {
+  background: var(--color-intent-primary-bg-hover);
+}
+.primary:focus-visible,
+.ghost:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ghost {
+  border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 .ghost:hover {
-  color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
-}
-.iconbtn {
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 15px;
-  cursor: pointer;
-}
-.iconbtn:hover {
-  background: var(--color-status-failed-bg-subtle, var(--color-control-bg-hover));
-  color: var(--color-status-failed-text);
+  color: var(--color-text-primary);
 }
 </style>

@@ -62,7 +62,7 @@ const title = computed(() => result.value?.name || result.value?.fullName || res
 
 <template>
   <main
-    class="ext"
+    class="ext tor-type-v1"
     data-testid="report-external"
   >
     <header class="ext-head">

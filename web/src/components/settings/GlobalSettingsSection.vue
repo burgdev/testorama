@@ -251,7 +251,7 @@ async function remove(s: GlobalSettingEntry) {
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -265,7 +265,7 @@ td {
   white-space: nowrap;
 }
 .name {
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
 .chip {
@@ -273,14 +273,14 @@ td {
   padding: 0 7px;
   border: 1px solid var(--color-border-default);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   line-height: 16px;
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .val {
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
 }
@@ -290,7 +290,7 @@ td {
 .upd {
   white-space: nowrap;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .rm {
   width: 36px;
@@ -347,7 +347,7 @@ td {
   accent-color: var(--color-intent-primary-bg);
 }
 .secret-toggle span {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .ghost {

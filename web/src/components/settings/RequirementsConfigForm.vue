@@ -216,7 +216,7 @@ async function save() {
   border-radius: var(--tor-radius-control);
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
 }
 .in:focus {
   border-color: var(--color-focus-ring);
@@ -226,7 +226,7 @@ async function save() {
   border-color: var(--color-status-failed-text);
 }
 small {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 small.bad {

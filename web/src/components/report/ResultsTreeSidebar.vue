@@ -1029,7 +1029,7 @@ function select(node: TreeNode) {
 }
 .tree-menu-caret {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
@@ -1093,7 +1093,7 @@ function select(node: TreeNode) {
 .tree-menu-check {
   flex: none;
   color: var(--color-intent-primary-text);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
 }
 /* the custom-label editor: INLINE in the group-by menu (one control,
  * never a second full-width row) */
@@ -1171,7 +1171,7 @@ function select(node: TreeNode) {
   outline-offset: 1px;
 }
 .tree-cap-max {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
 }
 /* reduced motion: the dropdown caret is instant, never animated */
 @media (prefers-reduced-motion: reduce) {

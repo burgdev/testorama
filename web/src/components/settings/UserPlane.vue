@@ -388,7 +388,7 @@ async function testKey() {
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -403,20 +403,20 @@ td {
 }
 .keyname {
   display: block;
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
 .upd {
   white-space: nowrap;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .rm {
   width: 36px;
   text-align: right;
 }
 .rawval {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
 }
 .iconbtn {

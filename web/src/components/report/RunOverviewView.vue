@@ -10,18 +10,19 @@
  *   - the dashboards verdict-trend aggregate (the chart helper is reused)
  *   - properties split into environment (declared env.*) vs executor
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration, passRatePct } from '@/lib/format'
-import { VChart, CHART_TEXT_STYLE } from '@/lib/echartsCore'
+import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
 const router = useRouter()
 const { resolved } = useTheme()
+const { chartTheme } = useChartTheme()
 
 const props = defineProps<{
   project: string
@@ -39,9 +40,24 @@ const error = ref('')
 
 // trend data (the dashboards aggregate)
 const trendPoints = ref<TrendPoint[]>([])
+
+/** the trend card's measured width — feeds the 0/45/90 axis-label
+ *  rotation (§6.4); a ResizeObserver keeps it honest on resizes */
+const trendEl = ref<HTMLElement | null>(null)
+const trendWidth = ref<number | undefined>(undefined)
+let trendRO: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !trendEl.value) return
+  trendRO = new ResizeObserver((entries) => {
+    for (const e of entries) trendWidth.value = e.contentRect.width
+  })
+  trendRO.observe(trendEl.value)
+})
+onBeforeUnmount(() => trendRO?.disconnect())
+
 const trendOption = computed(() => {
   if (!trendPoints.value.length) return null
-  return { textStyle: { ...CHART_TEXT_STYLE }, ...verdictTrendOption(trendPoints.value) }
+  return { textStyle: { ...CHART_TEXT_STYLE }, ...verdictTrendOption(trendPoints.value, { scheme: resolved.value, widthPx: trendWidth.value }) }
 })
 
 async function load() {
@@ -183,6 +199,7 @@ const durationText = computed(() => {
             <VChart
               v-if="donutOption"
               :option="donutOption"
+              :theme="chartTheme"
               autoresize
               class="donut"
             />
@@ -226,11 +243,15 @@ const durationText = computed(() => {
         </div>
 
         <!-- RIGHT: trend chart -->
-        <div class="ov-card ov-trend">
+        <div
+          ref="trendEl"
+          class="ov-card ov-trend"
+        >
           <h2>Trend</h2>
           <VChart
             v-if="trendOption"
             :option="trendOption"
+            :theme="chartTheme"
             autoresize
             class="trend-chart"
           />
@@ -330,14 +351,14 @@ const durationText = computed(() => {
 }
 .ov-title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 .ov-verdict {
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: capitalize;
 }
@@ -379,16 +400,16 @@ const durationText = computed(() => {
   text-align: center;
   pointer-events: none;
 }
-.donut-pct { font-size: 32px; font-weight: 650; color: var(--color-text-primary); }
-.donut-label { display: block; font-size: 11px; color: var(--color-text-muted); }
+.donut-pct { font-size: var(--tor-text-kpi); font-weight: 650; color: var(--color-text-primary); }
+.donut-label { display: block; font-size: var(--tor-text-2xs); color: var(--color-text-muted); }
 
 .counts {
   display: flex;
   gap: var(--tor-space-5);
   margin: var(--tor-space-3) 0 0;
 }
-.count dt { font-size: 11px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
-.count dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; color: var(--color-text-primary); }
+.count dt { font-size: var(--tor-text-2xs); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.count dd { margin: 2px 0 0; font-size: var(--tor-text-lg); font-weight: 600; color: var(--color-text-primary); }
 .count.failed dd { color: var(--color-status-failed-text); }
 .count.broken dd { color: var(--color-status-broken-text); }
 /* flaky is the amber unstable family — never a status red (P1-4) */
@@ -405,7 +426,7 @@ const durationText = computed(() => {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 6px var(--tor-space-4);
 }
-.prop dt { font-size: 12px; color: var(--color-text-muted); }
+.prop dt { font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 .prop dd { margin: 0; font-size: var(--tor-text-sm); color: var(--color-text-primary); overflow-wrap: anywhere; }
 
 .show-all {

@@ -1517,7 +1517,7 @@ const durationText = computed(() => {
   <div
     v-else
     ref="rpEl"
-    class="rp"
+    class="rp tor-type-v1"
     :class="{ 'rp-bare': !shellPresent }"
     data-testid="testrun-report"
   >
@@ -2960,13 +2960,13 @@ const durationText = computed(() => {
   gap: 6px;
 }
 .rp-rate-n {
-  font-size: 22px;
+  font-size: var(--tor-text-xl);
   font-weight: 650;
   color: var(--color-text-primary);
   line-height: 1;
 }
 .rp-rate-n small {
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
 .rp-rate-l {
@@ -3063,7 +3063,7 @@ const durationText = computed(() => {
   flex: none;
   padding: 0 6px;
   border-radius: var(--tor-radius-control);
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -3126,7 +3126,7 @@ const durationText = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
 }
 
 /* ── the STICKY filter cluster ────────────────────────────────────── */
@@ -3194,7 +3194,7 @@ const durationText = computed(() => {
   background: none;
   color: inherit;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   line-height: 1;
   padding: 0 2px;
 }
@@ -3249,11 +3249,11 @@ const durationText = computed(() => {
 }
 .rp-pop-hint {
   margin: 2px 4px 4px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 .rp-pop-hint code {
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
 }
 .rp-pop-item {
   display: flex;
@@ -3292,7 +3292,7 @@ const durationText = computed(() => {
 }
 .rp-pop-check {
   color: var(--color-intent-primary-text);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 
 /* quick filters — NEVER wraps (after-walk N2): labels keep one line and
@@ -3340,7 +3340,7 @@ const durationText = computed(() => {
   cursor: default;
 }
 .rp-caret {
-  font-size: 9px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 .rp-qclear {
@@ -3464,7 +3464,7 @@ const durationText = computed(() => {
   height: 17px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 600;
   line-height: 1;
 }

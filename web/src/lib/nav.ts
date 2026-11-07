@@ -1,20 +1,21 @@
 /**
- * Primary nav (openspec add-ui-refactor, relabeled add-report-refinements
- * item 1): Projects · Dashboards · Test runs · Test cases · Defects (+
- * Settings below the separator). Projects (formerly "Dashboard") is the
- * promoted projects overview (health + recent runs) and the app landing,
- * offering cards OR list; Dashboards moved to 2nd (the user's order).
- * Reports is NOT a destination — the viewer opens from test-run surfaces
- * (report dialog + per-result pane). Test runs carries the play/run icon.
- * Live has no nav item (the live-updating Test runs table covers it; the
- * SSE store stays).
+ * Primary nav (add-dashboard-refactoring §1.1): Dashboards · Test runs ·
+ * Test cases · Defects (+ Storage below the fold, Settings below the
+ * separator). Projects has NO nav item (the user's call: "Drop Projects
+ * from the left menu, it can be selected in the navbar. Open with
+ * dashboards.") — the projects overview stays a route (`dashboard`, the
+ * breadcrumb root + the switcher footer action) and the app LANDING is
+ * the dashboards section (routes.ts AppLanding). Reports is NOT a
+ * destination — the viewer opens from test-run surfaces. Live has no
+ * nav item (the live-updating Test runs table covers it; the SSE store
+ * stays).
  */
 export interface NavItem {
   /** router route name */
   name: string
   label: string
   icon: string
-  /** global items are not project-scoped (Projects = all projects):
+  /** global items are not project-scoped (Storage = org-plane usage):
    *  nav hrefs build without a :project param */
   global?: boolean
 }
@@ -42,11 +43,11 @@ export function sectionRouteOf(routeName: string): string {
 }
 
 /** first project-scoped section — where "open this project" lands
- *  (spec scenario; Projects is excluded: it is cross-project). */
-export const FIRST_SECTION = 'testruns'
+ *  (spec scenario). Dashboards per §1.1: the app opens there and the
+ *  project switcher lands there (the user's "Open with dashboards"). */
+export const FIRST_SECTION = 'dashboards'
 
 export const NAV_ITEMS: NavItem[] = [
-  { name: 'dashboard', label: 'Projects', icon: 'projects', global: true },
   { name: 'dashboards', label: 'Dashboards', icon: 'charts' },
   { name: 'testruns', label: 'Test runs', icon: 'play' },
   { name: 'cases', label: 'Test cases', icon: 'layers' },

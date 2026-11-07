@@ -163,7 +163,7 @@ const sameFoldProps = computed(() => ({
 }
 .att-cmp-same-hint {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }

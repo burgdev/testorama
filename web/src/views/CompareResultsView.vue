@@ -260,7 +260,7 @@ const attachmentPairs = computed(() => {
 
 <template>
   <div
-    class="cmp"
+    class="cmp tor-type-v1"
     data-testid="compare-results"
   >
     <!-- header (the dev note rides the title's title-attr — the UI copy
@@ -573,7 +573,7 @@ const attachmentPairs = computed(() => {
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
 }
 .cmp-meta-row dd {
   margin: 0;

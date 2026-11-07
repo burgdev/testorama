@@ -2,11 +2,17 @@
  * The route table as data — project-scoped paths so every view is
  * shareable by URL.
  *
- * URL anatomy (openspec add-ui-nav + add-ui-refactor, user decisions):
+ * URL anatomy (openspec add-ui-nav + add-ui-refactor +
+ * add-dashboard-refactoring §1.3):
+ *   /                             AppLanding → dashboards of the resolved
+ *                                 default project (user pref → last
+ *                                 project → first project → the overview)
  *   /projects                     Projects (the promoted projects overview
- *                                 — health + recent runs; the app landing;
- *                                 relabeled from "Dashboard", item 1)
- *   /projects/{name}              project home → redirects to Test runs
+ *                                 — health + recent runs; NO nav item
+ *                                 anymore: the breadcrumb root and the
+ *                                 switcher footer keep it reachable)
+ *   /projects/{name}              project home → default board / dashboards
+ *   /projects/{name}/dashboards   Dashboards (the landing section)
  *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail — the
  *                                 run overview — and /{testrunId}/report —
  *                                 THE two-panel report, the run-open target)
@@ -34,7 +40,10 @@
 import type { RouteRecordRaw } from 'vue-router'
 
 export const routes: RouteRecordRaw[] = [
-  { path: '/', redirect: { name: 'dashboard' } },
+  // the landing resolves ASYNC (user pref / last project / first
+  // project) — a redirect record cannot fetch, so `/` mounts the tiny
+  // AppLanding resolver (§1.3, the ProjectHomeRedirect pattern)
+  { path: '/', name: 'landing', component: () => import('@/views/AppLanding.vue') },
   { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
   {
     // project home: the default-dashboard redirect (M5) — a real landing

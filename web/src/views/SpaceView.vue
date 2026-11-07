@@ -277,7 +277,7 @@ onMounted(async () => {
 
 .title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
 }

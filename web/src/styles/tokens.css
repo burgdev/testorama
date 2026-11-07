@@ -9,13 +9,26 @@
  * scales are the law — components never hard-code radii or shadows.
  */
 :root {
-  /* type: UI base 14, table 13, code/ids JetBrains Mono 13 */
+  /* type scale (add-dashboard-refactoring §6.3): 13→15→19→24 keeps
+   * ≥1.25 between major steps (DESIGN.md law); 2xs is the new 12px
+   * FLOOR — nothing renders smaller (dense meta only: badges,
+   * axis-like captions). lg/xl/kpi step above the old scale because
+   * page titles (24), section titles (19) and KPI tiles (30→34) were
+   * hard-coded px before. UI body 15, table cells 14, code/ids
+   * JetBrains Mono at sm. */
   --tor-font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
   --tor-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --tor-text-md: 15px;
-  --tor-text-base: 14px;
-  --tor-text-sm: 13px;
-  --tor-text-xs: 12px;
+  --tor-text-2xs: 12px;
+  --tor-text-xs: 13px;
+  --tor-text-sm: 14px;
+  --tor-text-base: 15px;
+  --tor-text-md: 16px;
+  --tor-text-lg: 19px;
+  --tor-text-xl: 24px;
+  --tor-text-kpi: 34px;
+  /* line heights: body text breathes at 1.45, dense tables at 1.35 */
+  --tor-lh-body: 1.45;
+  --tor-lh-table: 1.35;
 
   /* spacing: 4px base (4/8 grid). 20px completes the card rhythm
      (16 vertical / 20 horizontal): 12 shipped references used
@@ -48,14 +61,23 @@
   --tor-control-pad-x: 12px;
   --tor-control-gap: 8px;
 
-  /* density */
-  --tor-row-height: 32px;
+  /* density: 14px cells need the air — 32 → 34 (§6.3); controls stay 32 */
+  --tor-row-height: 34px;
 
   /* motion: 120/200/320ms ease-out-quart; layout properties never animate */
   --tor-motion-fast: 120ms;
   --tor-motion-base: 200ms;
   --tor-motion-slow: 320ms;
   --tor-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* the EDIT GRID lattice (add-dashboard-refactoring §3.2): the snap
+   * lanes the builder paints behind widgets in edit mode. Neutral or
+   * accent, never status hue. Dark lifts the lane tint one step
+   * (below brand.css's dark block) so it reads on the darker canvas. */
+  --tor-grid-lane: color-mix(in oklab, var(--color-text-primary) 4%, transparent);
+  --tor-grid-line: var(--color-border-subtle);
+  --tor-grid-target-bg: var(--color-accent-bg-subtle);
+  --tor-grid-target-border: var(--color-accent-border);
 
   /* component aliases */
   --tor-chip-bg: var(--color-control-bg);
@@ -97,4 +119,27 @@
     --tor-motion-base: 0ms;
     --tor-motion-slow: 0ms;
   }
+}
+
+:root[data-theme='dark'] {
+  /* the edit-grid lane reads one step stronger on the darker canvas */
+  --tor-grid-lane: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+}
+
+/* ALLURE PARITY PIN (add-dashboard-refactoring §6.3): the composed
+ * report surfaces (components/report/*) are matched to the AWESOME
+ * oracle's type sizes — the app-wide bump must not move them. The
+ * report roots (TestRunReportView, ReportExternalView,
+ * TestRunCompareView, CompareResultsView) carry this class; it pins
+ * THEIR subtree to the pre-bump scale. Whether the report should
+ * follow the bump is a separate parity decision (ours-vs-awesome
+ * screenshot pair), out of scope for this change. */
+.tor-type-v1 {
+  --tor-text-2xs: 11px;
+  --tor-text-xs: 12px;
+  --tor-text-sm: 13px;
+  --tor-text-base: 14px;
+  --tor-text-md: 15px;
+  --tor-lh-table: 1.35;
+  --tor-row-height: 32px;
 }

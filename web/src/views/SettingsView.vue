@@ -595,7 +595,7 @@ export default { name: 'SettingsView' }
 }
 .title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tor-text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -666,7 +666,7 @@ export default { name: 'SettingsView' }
   align-items: baseline;
   gap: 6px;
   padding: var(--tor-space-3) 10px 4px;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;

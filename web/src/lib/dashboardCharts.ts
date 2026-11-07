@@ -4,10 +4,14 @@
  * through the vendored echartsCore (Bar/Pie extended onto the frozen set,
  * no second charts dependency).
  *
- * Option builders are pure (widget + data → option) so the runtime renders
- * and tests assert without a live chart.
+ * Option builders take a ChartContext (add-dashboard-refactoring §6.4):
+ * the resolved color SCHEME (reactive — charts must recolor on a theme
+ * flip; the builders never read dataset.theme themselves) and the body
+ * WIDTH IN PX the caller measured with a ResizeObserver, which drives
+ * the category-axis label rotation escalation (0 → 45 → 90).
  */
 import { api } from '@/api/client'
+import { SERIES_EMPHASIS, chartVar } from '@/lib/echartsCore'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 import type {
   CountsBarData,
@@ -46,6 +50,14 @@ export async function fetchWidgetData(
 const theme = (): 'light' | 'dark' =>
   document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 
+/** the context every builder accepts: the resolved scheme (reactive
+ *  recolor on theme flips — §6.2) and the measured body width (rotation
+ *  escalation — §6.4). Both optional so bare calls keep working. */
+export interface ChartContext {
+  scheme?: 'light' | 'dark'
+  widthPx?: number
+}
+
 // STATUS_PALETTE is the two-scheme status hex map keyed [scheme][status]
 // (statusPalette.ts, sourced from @allurereport/web-components).
 function palette(): Record<'light' | 'dark', Record<string, string>> {
@@ -56,62 +68,173 @@ function palette(): Record<'light' | 'dark', Record<string, string>> {
 
 // --- option builders --------------------------------------------------------
 
-function statusColor(status: string): string {
-  return palette()[theme()]?.[status] ?? '#999'
+function statusColor(status: string, scheme?: 'light' | 'dark'): string {
+  return palette()[scheme ?? theme()]?.[status] ?? '#999'
 }
 
-function runLabels(points: { title?: string; createdAt: number }[]): string[] {
-  return points.map((p) => p.title || new Date(p.createdAt).toLocaleDateString())
+// ── category axis labels: the 0/45/90 escalation (§6.4) ────────────────────
+
+export type AxisLabelRotation = 0 | 45 | 90
+
+/** Auto rotation: estimate the horizontal room the labels need
+ *  (maxLabelChars × 7px glyph width + 8px gap per label) against the
+ *  measured chart width. ≤ width → flat; ≤ 2.2× → angled 45 (the default
+ *  escalation); beyond → vertical 90. The user's ask: "column names
+ *  vertical (or angled), maybe just angled" — angled is the middle
+ *  gear, vertical the last resort. */
+export function axisLabelRotation(labels: string[], widthPx: number | undefined): AxisLabelRotation {
+  if (!widthPx || !labels.length) return 0
+  const maxChars = Math.max(...labels.map((l) => l.length))
+  const need = labels.length * (maxChars * 7 + 8)
+  if (need <= widthPx) return 0
+  if (need <= 2.2 * widthPx) return 45
+  return 90
+}
+
+/** the category axisLabel block: truncated to 120px, overlap-hiding,
+ *  never silently dropped in favor of rotation (the full label rides
+ *  the axis tooltip). */
+export function categoryAxisLabel(
+  labels: string[],
+  widthPx: number | undefined,
+): Record<string, unknown> {
+  const rotate = axisLabelRotation(labels, widthPx)
+  return {
+    rotate,
+    width: 120,
+    overflow: 'truncate',
+    hideOverlap: true,
+    interval: 'auto',
+  }
+}
+
+// ── run labels: title + date, rich text (§6.4) ──────────────────────────────
+
+export type RunLabelMode = 'auto' | 'title' | 'date' | 'title+date'
+
+export interface RunLabelRender {
+  /** plain axis data — tooltip-safe (no rich markup leaks into tooltips) */
+  data: string[]
+  /** rich-markup formatter for the axis; absent when one-line */
+  formatter?: (value: string) => string
+  /** ECharts rich styles for the two-line title+date mode */
+  rich?: Record<string, Record<string, unknown>>
+}
+
+const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+const fmtDayTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+function dateLabel(points: { createdAt: number }[]): string[] {
+  // HH:mm precision when any two points share a day (intraday trends)
+  const days = points.map((p) => new Date(p.createdAt).toDateString())
+  const dupDay = new Set(days).size < days.length
+  return points.map((p, i) => (dupDay && days.indexOf(days[i]) === i ? fmtDayTime.format(new Date(p.createdAt)) : fmtDay.format(new Date(p.createdAt))))
+}
+
+/** user text going into rich markup: braces would open/close styles —
+ *  strip them (labels stay plain text; the full label rides tooltips) */
+function richSafe(s: string): string {
+  return s.replace(/[{}]/g, '')
+}
+
+/** run x-axis labels. auto = title+date when titles exist and the
+ *  window spans more than one day; date when titles are missing or all
+ *  identical; title otherwise (§6.4). */
+export function runLabels(
+  points: { title?: string; createdAt: number }[],
+  mode: RunLabelMode = 'auto',
+): RunLabelRender {
+  const titles = points.map((p) => p.title ?? '')
+  const haveTitles = titles.some((t) => t !== '')
+  const allIdentical = haveTitles && new Set(titles).size === 1
+  const dates = dateLabel(points)
+  const spansDays =
+    points.length > 1 && new Set(points.map((p) => new Date(p.createdAt).toDateString())).size > 1
+
+  let resolved: Exclude<RunLabelMode, 'auto'> = 'title'
+  if (mode !== 'auto') resolved = mode
+  else if (!haveTitles || allIdentical) resolved = 'date'
+  else if (spansDays) resolved = 'title+date'
+  // titles without a multi-day span: title alone (no redundant date row)
+
+  if (resolved === 'date') return { data: dates }
+  if (resolved === 'title') return { data: points.map((p) => p.title || fmtDay.format(new Date(p.createdAt))) }
+
+  // title+date: two-line rich text, date row a step quieter
+  const byLabel = new Map<string, string>()
+  const data: string[] = []
+  points.forEach((p, i) => {
+    const t = p.title || dates[i]
+    data.push(t)
+    byLabel.set(t, `{t|${richSafe(t)}}\n{d|${dates[i]}}`)
+  })
+  return {
+    data,
+    formatter: (value: string) => byLabel.get(value) ?? richSafe(value),
+    rich: {
+      t: { color: chartVar('--color-text-secondary', '#46514f'), fontSize: 12, lineHeight: 16 },
+      d: { color: chartVar('--color-text-muted', '#5f6b6a'), fontSize: 12, lineHeight: 16 },
+    },
+  }
+}
+
+/** the category axis block shared by the run-over-run builders */
+function runAxis(labels: RunLabelRender, widthPx: number | undefined): Record<string, unknown> {
+  const axisLabel: Record<string, unknown> = categoryAxisLabel(labels.data, widthPx)
+  if (labels.rich) axisLabel.rich = labels.rich
+  if (labels.formatter) axisLabel.formatter = labels.formatter
+  return { type: 'category' as const, data: labels.data, axisLabel }
 }
 
 /** verdict-trend: native stacked bars per status over runs */
-export function verdictTrendOption(points: TrendPoint[]) {
+export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points)
   return {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
-    xAxis: { type: 'category' as const, data: labels, axisLabel: { hideOverlap: true } },
+    xAxis: runAxis(labels, ctx.widthPx),
     yAxis: { type: 'value' as const },
     series: STACK_STATUSES.map((s) => ({
       name: s,
       type: 'bar' as const,
       stack: 'verdicts',
-      itemStyle: { color: statusColor(s) },
-      emphasis: { focus: 'series' as const },
+      itemStyle: { color: statusColor(s, ctx.scheme) },
+      ...SERIES_EMPHASIS,
       data: points.map((p) => p.counts?.[s] ?? 0),
     })),
   }
 }
 
 /** quality-stack: known/new/flaky per run */
-export function qualityStackOption(points: QualityPoint[]) {
+export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points)
   const fields = [
-    { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
-    { key: 'newFails', name: 'new fails', color: statusColor('failed') },
-    { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
+    { key: 'knownFails', name: 'known fails', color: statusColor('skipped', ctx.scheme) },
+    { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
+    { key: 'flaky', name: 'flaky', color: statusColor('unstable', ctx.scheme) },
   ] as const
   return {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
-    xAxis: { type: 'category' as const, data: labels, axisLabel: { hideOverlap: true } },
+    xAxis: runAxis(labels, ctx.widthPx),
     yAxis: { type: 'value' as const },
     series: fields.map((f) => ({
       name: f.name,
       type: 'bar' as const,
       stack: 'quality',
       itemStyle: { color: f.color },
+      ...SERIES_EMPHASIS,
       data: points.map((p) => p[f.key] ?? 0),
     })),
   }
 }
 
 /** verdict-pie: the latest run's status mix */
-export function verdictPieOption(run: LatestRun) {
+export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
   const c = run.counts ?? ({} as LatestRun['counts'])
   return {
     animationDurationUpdate: 200,
@@ -124,10 +247,12 @@ export function verdictPieOption(run: LatestRun) {
         center: ['50%', '44%'],
         itemStyle: { borderColor: 'transparent', borderWidth: 1 },
         label: { show: false },
+        emphasis: { scale: true, scaleSize: 4 },
+        blur: { itemStyle: { opacity: 0.55 } },
         data: STACK_STATUSES.filter((s) => (c[s] ?? 0) > 0).map((s) => ({
           name: s,
           value: c[s],
-          itemStyle: { color: statusColor(s) },
+          itemStyle: { color: statusColor(s, ctx.scheme) },
         })),
       },
     ],
@@ -135,19 +260,25 @@ export function verdictPieOption(run: LatestRun) {
 }
 
 /** counts-bar: run or result counts by a registry key / label kind */
-export function countsBarOption(data: CountsBarData) {
+export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
   const buckets = data.buckets ?? []
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
+  const keys = buckets.map((b) => b.key)
   return {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 8, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    xAxis: { type: 'category' as const, data: buckets.map((b) => b.key), axisLabel: { hideOverlap: true } },
+    xAxis: {
+      type: 'category' as const,
+      data: keys,
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx),
+    },
     yAxis: { type: 'value' as const },
     series: [
       {
         type: 'bar' as const,
-        itemStyle: { color: statusColor('unknown') },
+        itemStyle: { color: statusColor('unknown', ctx.scheme) },
+        ...SERIES_EMPHASIS,
         data: buckets.map((b) => (b[valueKey] ?? 0) as number),
       },
     ],
@@ -162,12 +293,13 @@ export function metricLineOption(data: { series?: { group?: string; points?: { c
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const },
     legend: series.length > 1 ? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 } : undefined,
-    xAxis: { type: 'time' as const },
+    xAxis: { type: 'time' as const, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value' as const },
     series: series.map((s) => ({
       name: s.group ?? '',
       type: 'line' as const,
       showSymbol: false,
+      ...SERIES_EMPHASIS,
       data: (s.points ?? []).map((p) => [p.capturedAt, p.value]),
     })),
   }

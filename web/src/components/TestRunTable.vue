@@ -482,7 +482,7 @@ tbody tr:last-child td {
   padding: 0 6px;
   border: 1px solid var(--color-status-failed-border);
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-status-failed-text);
 }
 .hidden-flag {

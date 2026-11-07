@@ -450,7 +450,7 @@ h2 {
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -520,7 +520,7 @@ tr.dim .displayname {
 }
 .kind {
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   margin-right: 8px;
 }
 .displayname {
@@ -555,7 +555,7 @@ tr.dim .displayname {
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -584,7 +584,7 @@ tr.dim .displayname {
   background: var(--color-control-bg);
   color: var(--color-text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
@@ -609,6 +609,6 @@ tr.dim .displayname {
 .ghost.small {
   height: 24px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 </style>

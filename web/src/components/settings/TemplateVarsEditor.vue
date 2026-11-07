@@ -320,7 +320,7 @@ async function removeVar(v: TemplateVar) {
   max-width: 68ch;
 }
 .hint code {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .state {
   margin: 0;
@@ -353,7 +353,7 @@ async function removeVar(v: TemplateVar) {
 th {
   text-align: left;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 4px 8px 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -370,7 +370,7 @@ tr.locked .name {
   white-space: nowrap;
 }
 .name {
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
 .lockchip {
@@ -378,7 +378,7 @@ tr.locked .name {
   padding: 0 7px;
   border: 1px solid var(--color-border-default);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   line-height: 16px;
   color: var(--color-text-muted);
   text-transform: uppercase;
@@ -402,11 +402,11 @@ tr.locked .name {
   width: 180px;
 }
 .ro {
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
 .ro-note {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .acts {
@@ -416,7 +416,7 @@ tr.locked .name {
 .ghost.small {
   height: 24px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .addrow {
   display: flex;
@@ -430,7 +430,7 @@ tr.locked .name {
   background: var(--color-control-bg);
 }
 .addrow-lbl {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -447,13 +447,13 @@ tr.locked .name {
   align-items: center;
 }
 .envlbl {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .envchip {
   padding: 0 6px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 17px;
   color: var(--color-text-secondary);
 }

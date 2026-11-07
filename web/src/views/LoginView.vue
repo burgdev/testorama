@@ -334,11 +334,11 @@ async function submit() {
   align-items: center;
   gap: 9px;
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--tor-text-md);
 }
 h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--tor-text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -408,16 +408,16 @@ h1 {
   line-height: 1.5;
 }
 .unavailable code {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .unavailable-detail {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .hint {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   line-height: 1.5;
 }
@@ -458,7 +458,7 @@ h1 {
   align-items: center;
   gap: 10px;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .divider::before,
 .divider::after {

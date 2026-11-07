@@ -21,6 +21,16 @@ declare module '*/eslint.config.js' {
       }): void
     }) => Record<string, unknown>
   }
+  export const noRawFontSize: {
+    meta: {
+      type: string
+      docs: { description: string }
+      schema: unknown[]
+      messages: Record<string, string>
+    }
+    create: (context: unknown) => Record<string, unknown>
+  }
+  export const RAW_FONT_SIZE_ALLOWLIST: string[]
   const defaultExport: unknown[]
   export default defaultExport
 }

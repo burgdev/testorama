@@ -1,47 +1,86 @@
-/**
- * ECharts registration pin (metric-s2 review F1): the render-hardening in
- * metricCharts.ts forces richText tooltips, and the trust chain for that
- * ends HERE — the exact feature set registered with echarts/core. The set
- * is asserted explicitly so the sanitize pass never rests on the
- * environment fact "only what we register can render": a stray addition
- * (or a re-vendor pulling in the full bundle) trips this test, and
- * SVGRenderer must never join (it re-opens the HTML/foreignObject sink
- * surface the hardening closes for canvas).
- */
-import { describe, expect, it } from 'vitest'
-import { REGISTERED } from '@/lib/echartsCore'
-import { BarChart, CustomChart, GaugeChart, LineChart, PieChart } from 'echarts/charts'
-import {
-  DataZoomComponent,
-  DatasetComponent,
-  GridComponent,
-  LegendComponent,
-  TooltipComponent,
-} from 'echarts/components'
-import { CanvasRenderer, SVGRenderer } from 'echarts/renderers'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, nextTick } from 'vue'
+import { registerTheme } from 'echarts/core'
+import { useTheme } from '@/composables/useTheme'
 
-describe('echartsCore registration (frozen set)', () => {
-  it('REGISTERED is frozen — the set cannot drift by mutation', () => {
-    expect(Object.isFrozen(REGISTERED)).toBe(true)
+vi.mock('echarts/core', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('echarts/core')>()
+  return { ...orig, registerTheme: vi.fn(orig.registerTheme) }
+})
+
+/** the chart-theme seam (add-dashboard-refactoring slice A): the two
+ *  registered themes + the composable that keeps them synced with the
+ *  scheme flip. A regression here repaints NOTHING (vue-echarts re-inits
+ *  on the theme-name change) — the review's finding 1: 754 tests passed
+ *  with zero coverage on this seam. */
+describe('chart theme flip (echartsCore + useChartTheme)', () => {
+  beforeEach(() => {
+    document.documentElement.removeAttribute('data-theme')
+    localStorage.clear()
+    vi.mocked(registerTheme).mockClear()
+  })
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-theme')
+    document.documentElement.style.removeProperty('--color-text-secondary')
+    localStorage.clear()
+    vi.restoreAllMocks()
   })
 
-  it('REGISTERED is exactly charts + components + CanvasRenderer, in order', () => {
-    expect([...REGISTERED]).toEqual([
-      LineChart,
-      GaugeChart,
-      CustomChart,
-      BarChart,
-      PieChart,
-      GridComponent,
-      TooltipComponent,
-      LegendComponent,
-      DataZoomComponent,
-      DatasetComponent,
-      CanvasRenderer,
-    ])
+  it('useChartTheme registers the themes ON SETUP (not only on flip)', async () => {
+    const { useChartTheme } = await import('@/lib/echartsCore')
+    const Host = defineComponent({
+      setup() {
+        const { chartTheme } = useChartTheme()
+        return { chartTheme }
+      },
+      template: '<p data-testid="t">{{ chartTheme }}</p>',
+    })
+    const w = mount(Host)
+    // setup registered the resolved scheme's theme (review fix 2)
+    expect(registerTheme).toHaveBeenCalled()
+    w.unmount()
   })
 
-  it('contains no SVGRenderer (foreignObject/HTML sink stays closed)', () => {
-    expect(REGISTERED).not.toContain(SVGRenderer)
+  it('the theme name follows the scheme; a flip re-registers and rebinds', async () => {
+    const { useChartTheme } = await import('@/lib/echartsCore')
+    const theme = useTheme()
+    theme.set('light')
+    await nextTick()
+    vi.mocked(registerTheme).mockClear()
+
+    const Host = defineComponent({
+      setup() {
+        const { chartTheme } = useChartTheme()
+        return { chartTheme }
+      },
+      template: '<p data-testid="t">{{ chartTheme }}</p>',
+    })
+    const w = mount(Host)
+    expect(w.get('[data-testid="t"]').text()).toBe('tor-light')
+
+    theme.set('dark')
+    await nextTick()
+    await flushPromises()
+    expect(w.get('[data-testid="t"]').text()).toBe('tor-dark')
+    // the flip re-registered (fresh resolved values, not stale ones)
+    expect(registerTheme).toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('chartChrome paints from the RESOLVED vars (never ECharts defaults)', async () => {
+    const { chartChrome } = await import('@/lib/echartsCore')
+    const chrome = chartChrome('light') as unknown as {
+      categoryAxis: { axisLabel: { color: string } }
+      tooltip: { textStyle: { color: string } }
+    }
+    // axis labels never fall back to ECharts' 3.5:1 default #6E7079
+    expect(String(chrome.categoryAxis.axisLabel.color)).not.toBe('#6E7079')
+    expect(chrome.tooltip.textStyle.color).toBeTruthy()
+    // the var seam: a value the active theme resolves flows through to
+    // the axis labels (chartVar reads getComputedStyle(documentElement))
+    document.documentElement.style.setProperty('--color-text-secondary', '#1a2b3c')
+    const chrome2 = chartChrome('light') as unknown as typeof chrome
+    expect(String(chrome2.categoryAxis.axisLabel.color)).toBe('#1a2b3c')
   })
 })

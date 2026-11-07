@@ -773,7 +773,7 @@ const reportHref = computed(() => ({
 
 <template>
   <div
-    class="cv"
+    class="cv tor-type-v1"
     data-testid="testrun-compare"
     :data-mode="mode"
   >
@@ -1180,7 +1180,7 @@ const reportHref = computed(() => ({
 }
 .cv-side-label {
   flex: none;
-  font-size: 10px;
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);

@@ -302,7 +302,7 @@ details.step > summary.step-head::-webkit-details-marker {
 .step-index {
   flex: none;
   font-family: var(--tor-font-mono);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   min-width: 12px;
   text-align: center;
@@ -333,10 +333,10 @@ details.step > summary.step-head::-webkit-details-marker {
   display: inline-flex;
 }
 .step-info-num {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .step-info-dur {
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   min-width: 48px;
   text-align: right;
@@ -382,7 +382,7 @@ details.step > summary.step-head::-webkit-details-marker {
 }
 .step-param {
   font-family: var(--tor-font-mono);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -391,7 +391,7 @@ details.step > summary.step-head::-webkit-details-marker {
 }
 .step-params-inline {
   font-family: var(--tor-font-mono);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -154,7 +154,7 @@ describe('DashboardView (promoted projects overview)', () => {
     second.unmount()
   })
 
-  it('project cards and rows navigate to Test runs (FIRST_SECTION) on click', async () => {
+  it('project cards and rows navigate to the opening section (FIRST_SECTION) on click', async () => {
     replace.mockClear()
     push.mockClear()
     const wrapper = await mountLanding([proj('alpha'), proj('beta')])
@@ -165,20 +165,22 @@ describe('DashboardView (promoted projects overview)', () => {
   })
 })
 
-describe('nav contract (add-ui-refactor spine, add-report-refinements item 1)', () => {
-  it('Projects leads (formerly Dashboard), Dashboards is 2nd, Test runs carries the play icon, Reports is gone', () => {
+describe('nav contract (add-ui-refactor spine; add-dashboard-refactoring §1.1)', () => {
+  it('Dashboards leads, Projects is GONE from the menu (navbar-only), Test runs carries the play icon, Reports is gone', () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
-      'Projects',
       'Dashboards',
       'Test runs',
       'Test cases',
       'Defects',
       'Storage',
   ])
-    expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboard', global: true })
+    expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboards' })
+    // Projects is reachable from the navbar only (breadcrumb root + the
+    // switcher footer), never a nav item
+    expect(NAV_ITEMS.some((i) => i.name === 'dashboard')).toBe(false)
     expect(NAV_ITEMS.find((i) => i.name === 'testruns')?.icon).toBe('play')
     // storage analytics is org-plane + admin-scoped (add-storage-analytics-
-    // retention): global like Projects, never project-scoped
+    // retention): global, never project-scoped
     expect(NAV_ITEMS.find((i) => i.name === 'storage')).toMatchObject({ global: true, icon: 'database' })
     // Reports is not a destination: the viewer opens from test runs only
     expect(NAV_ITEMS.some((i) => i.label === 'Reports')).toBe(false)
@@ -190,8 +192,8 @@ describe('nav contract (add-ui-refactor spine, add-report-refinements item 1)', 
     }
   })
 
-  it('project switches land on the first project-scoped section, not the Projects landing', () => {
-    expect(FIRST_SECTION).toBe('testruns')
+  it('project switches land on the opening section (§1.2): dashboards, not Test runs', () => {
+    expect(FIRST_SECTION).toBe('dashboards')
   })
 })
 

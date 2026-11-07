@@ -418,7 +418,7 @@ li[draggable='true']:active {
 .ord {
   width: 22px;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
 }
 .grip {
   color: var(--color-text-muted);
@@ -524,7 +524,7 @@ li[draggable='true']:active {
   border-radius: var(--tor-radius-control);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 18px;
   white-space: nowrap;
 }
@@ -532,7 +532,7 @@ li[draggable='true']:active {
   border: 0;
   background: none;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--tor-text-sm);
   cursor: pointer;
   padding: 0;
   line-height: 1;
@@ -548,7 +548,7 @@ li[draggable='true']:active {
 }
 .ung-hint {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .ung-row {

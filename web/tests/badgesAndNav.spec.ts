@@ -63,9 +63,10 @@ describe('the collapsible main navbar (item 5)', () => {
     expect(head.exists()).toBe(true)
     expect(head.find('.brand').exists()).toBe(true)
     expect(head.find('[data-testid="nav-collapse-toggle"]').exists()).toBe(true)
-    // before the Projects link: the header row precedes the first item
+    // before the first item: the header row precedes the first nav item
+    // (Dashboards leads since add-dashboard-refactoring §1.1)
     const first = w.findAll('.sidenav ul li .nav-item')[0]
-    expect(first.text()).toContain('Projects')
+    expect(first.text()).toContain('Dashboards')
     expect(
       head.element.compareDocumentPosition(first.element) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()

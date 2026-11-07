@@ -726,7 +726,7 @@ async function saveTabs() {
   font-size: var(--tor-text-sm);
 }
 .tabpos {
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
 .tabname {
@@ -746,7 +746,7 @@ async function saveTabs() {
   border-radius: var(--tor-radius-control);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--tor-text-2xs);
   line-height: 1;
   cursor: pointer;
 }
