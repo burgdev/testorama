@@ -202,12 +202,15 @@ export function buildNameIndex(rows: ResultItem[]): Map<string, ResultItem> {
 
 // --- step-name normalization (add-compare-structure 3: fuzzy pairing) ----------
 
-/** volatile token runs in STEP NAMES: 4+ hex characters (session ids,
+/** volatile token runs in STEP NAMES: hex literals (session ids,
  *  content hashes, addresses — the demo's `sess-10c6` → `sess-1edf`)
  *  and plain number runs (ports, pids, loop indices). Two names that
  *  differ ONLY in volatile tokens are one renamed step, not a
- *  removed+added pair. */
-const HEX_RUN = /(?=[0-9a-f]*\d)[0-9a-f]{4,}/gi
+ *  removed+added pair. A `0x` prefix is unambiguous hex: it masks
+ *  even with no digit in the body (`0xdeadbeef` ↔ `0xcafebabe`).
+ *  A BARE hex-letter run must carry a digit — `added`/`faded`/
+ *  `decade` are plain words and must never false-pair. */
+const HEX_RUN = /0x[0-9a-f]{4,}|(?=[0-9a-f]*\d)[0-9a-f]{4,}/gi
 const NUMBER_RUN = /\d+/g
 
 /** the name with volatile runs masked to `~` */

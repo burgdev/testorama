@@ -392,14 +392,18 @@ describe('comparePage helpers', () => {
     expect(volatileNameMatch('open cart', 'close cart')).toBe(false)
     expect(volatileNameMatch('10c6', '1edf')).toBe(false)
     // hex-only LETTER runs (plain words like "added"/"faded") never
-    // mask — a volatile run requires at least one digit, else every
-    // a–f word would false-pair with every other
+    // mask — a bare volatile run requires at least one digit, else
+    // every a–f word would false-pair with every other
     expect(normalizeStepName('Added item')).not.toBe(normalizeStepName('Faded item'))
     expect(volatileNameMatch('Added item', 'Faded item')).toBe(false)
     expect(volatileNameMatch('decade of retries', 'facade of retries')).toBe(false)
     expect(volatileNameMatch('feedback loop', 'feedbad loop')).toBe(false)
     // mixed runs with digits still mask (hashes, addresses, session ids)
     expect(normalizeStepName('hash cafebabe42 end')).toBe(normalizeStepName('hash dead10beef end'))
+    // 0x-prefixed hex is unambiguous: masks even letter-only bodies
+    // (the classic 0xdeadbeef ↔ 0xcafebabe fixture)
+    expect(volatileNameMatch('acquire lease 0xdeadbeef', 'acquire lease 0xcafebabe')).toBe(true)
+    expect(volatileNameMatch('acquire lease deadbeef', 'acquire lease cafebabe')).toBe(false)
   })
 
   it('the inline name diff segments the changed middle', () => {
