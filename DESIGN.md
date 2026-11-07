@@ -220,6 +220,15 @@ icons for the same concept within a surface; docs site keeps Zensical's theme ic
 (theme surface). Vue consumption: import the raw SVGs from the package into a `TorIcon`
 wrapper component (tree-shakeable, no Preact runtime needed) — decided in `add-ui-shell`.
 
+## Split separator (one treatment, every resizable split)
+
+`--tor-split-track 6` · `--tor-split-line-w 2` (hover 3) · `--tor-split-line`
+`border-strong` (hover `focus-ring`) · `--tor-split-handle` a 12×30 grip chip revealed
+on hover/drag/focus. Bounds law: min 240px list / 280px content pane, list pane capped
+560px. Source: the `--tor-split-*` block in `web/src/styles/brand.css`. Also (report
+UX law): the report's default pane is the OVERVIEW (awesome parity); the bare
+run-detail route is retired (redirects to the report).
+
 ## Accessibility
 
 WCAG AA on text/status pairs in both schemes · full keyboard flow (arrow-key tables,

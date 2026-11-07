@@ -20,8 +20,10 @@
  *           filter cluster (full-width search with tags IN the bar,
  *           quick filters Retry/Flaky/Transition, status counts,
  *           order-by), then the tree with its hierarchy dropdown.
- *   RIGHT — full-height details, prev/next + n/total top right, the big
- *           "Select a test" empty state. No header spans both panels.
+ *   RIGHT — full-height details, prev/next + n/total top right; with
+ *           NOTHING selected the pane is the OVERVIEW dashboard
+ *           (report-ux-refinements item 2, Allure parity: the AWESOME
+ *           report opens on its overview). No header spans both panels.
  *
  * report-v3 L3 laws landing here:
  *   item 7  LIVE ORDERING — the Sort-by key drives the TREE too (the
@@ -55,7 +57,7 @@
  * parity: collapsible summary sections, hide-with-confirmation, the
  * transition quick filter, full-size dialog, external view.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
@@ -78,12 +80,18 @@ import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
+import SplitDivider from '@/components/report/SplitDivider.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
-import EmptyState from '@/components/EmptyState.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
+
+/** the OVERVIEW dashboard (report-ux-refinements item 2): composed,
+ *  never duplicated — the same RunOverviewView the retired run-detail
+ *  route rendered; async so the report's own boot never waits on the
+ *  chart chunk; `embedded` drops its Show report button (we are it). */
+const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOverviewView.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -130,7 +138,9 @@ async function fetchRun() {
       { params: showHidden.value ? { show: 'hidden' } : {} },
     )
     if (mySeq !== bseq) return
-    run.value = env.data
+    // NO-FLICKER (3.2): a byte-identical run keeps the old identity —
+    // no header re-render, no [run, results] watcher re-fan-out
+    if (!sameRun(run.value, env.data)) run.value = env.data
   } catch (err) {
     if (mySeq !== bseq) return
     runError.value = (err as Error).message
@@ -155,24 +165,24 @@ const hasFailures = computed(() => {
   return !!c && (c.failed > 0 || c.broken > 0)
 })
 
-// --- the draggable split (add-report-refinements item 3) ------------------------
-// The divider resizes the LEFT tree pane — Allure's own split is the
-// interaction oracle (its sideBySide gutter: pointer capture, col-resize
-// cursor, localStorage-persisted sizes, double-click reset). Bounds are
-// PANE-relative (fix round: a 0.6×innerWidth max spent the shell's
-// sidenav width and starved the detail on ~1000px windows): min 300px /
-// max = min(60% of the .rp pane, pane − 360px detail floor); ←/→ move
-// ±32px (role=separator, WAI-ARIA focusable separator); the width
-// persists per-user in localStorage. The default is today's
-// clamp(340px, 30% of the pane, 460px).
-const SPLIT_MIN = 300
+// --- the draggable split (add-report-refinements item 3; separator
+//     unified add-report-ux-refinements item 1) -------------------------
+// The shared SplitDivider carries the SEPARATOR (interaction + style,
+// the --tor-split-* tokens); this view owns only the WIDTH MODEL: the
+// left pane in px. Bounds (report-ux-refinements item 1.2, user-set):
+// a LOWER min on BOTH panes (240 left / 280 detail) and a LEFT max of
+// 560px (the 500–600 band); ←/→ move ±32px; the width persists
+// per-user in localStorage. The default stays clamp(340px, 30% of the
+// pane, 460px).
+const SPLIT_MIN = 240
 const SPLIT_STEP = 32
+const SPLIT_MAX = 560
 const SPLIT_KEY = 'tor.report.treeWidth'
-const DETAIL_MIN = 360
+const DETAIL_MIN = 280
 
 const rpWidth = ref(window.innerWidth)
 const splitMax = computed(() =>
-  Math.max(SPLIT_MIN, Math.min(Math.round(rpWidth.value * 0.6), rpWidth.value - DETAIL_MIN)),
+  Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, rpWidth.value - DETAIL_MIN)),
 )
 function clampSplit(w: number): number {
   return Math.round(Math.max(SPLIT_MIN, Math.min(splitMax.value, w)))
@@ -201,50 +211,24 @@ function setTreeWidth(w: number, persist = true) {
   if (persist) persistSplit()
 }
 
-/** the grid: LEFT pane | 6px divider track | the detail (fills) — the
- *  ≤980px media query overrides the whole template (single column,
+/** the grid: LEFT pane | the separator track | the detail (fills) —
+ *  the ≤980px media query overrides the whole template (single column,
  *  divider hidden); the CSS var feeds only the two-column base rule. */
-const rpColumns = computed(() => `${treeWidth.value}px 6px minmax(0, 1fr)`)
+const rpColumns = computed(() => `${treeWidth.value}px var(--tor-split-track) minmax(0, 1fr)`)
 
 const rpEl = ref<HTMLElement | null>(null)
-const splitDragging = ref(false)
-function splitPointerDown(e: PointerEvent) {
-  if (e.pointerType === 'mouse' && e.button !== 0) return
-  splitDragging.value = true
-  document.documentElement.classList.add('rp-split-dragging')
-  try {
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  } catch {
-    /* pointer capture unavailable (jsdom) — the move handler still runs */
-  }
-  splitPointerMove(e)
-}
-function splitPointerMove(e: PointerEvent) {
-  if (!splitDragging.value) return
+/** SplitDivider events → this view's width model. A drag position is
+ *  pane-relative (the rp element's left edge); persistence lands on
+ *  RELEASE (dragend), never per move. */
+function onSplitResize(clientX: number) {
   const left = rpEl.value?.getBoundingClientRect().left ?? 0
-  setTreeWidth(e.clientX - left, false) // persist on release, never per move
+  setTreeWidth(clientX - left, false)
 }
-function splitPointerEnd() {
-  if (!splitDragging.value) return
-  splitDragging.value = false
-  document.documentElement.classList.remove('rp-split-dragging')
-  persistSplit()
+function onSplitKeyStep(delta: 1 | -1) {
+  setTreeWidth(treeWidth.value + delta * SPLIT_STEP)
 }
-/** keyboard resize (the spec's ←/→ ±32px; Home/End hit the bounds) */
-function onSplitKeydown(e: KeyboardEvent) {
-  if (e.key === 'ArrowLeft') {
-    e.preventDefault()
-    setTreeWidth(treeWidth.value - SPLIT_STEP)
-  } else if (e.key === 'ArrowRight') {
-    e.preventDefault()
-    setTreeWidth(treeWidth.value + SPLIT_STEP)
-  } else if (e.key === 'Home') {
-    e.preventDefault()
-    setTreeWidth(SPLIT_MIN)
-  } else if (e.key === 'End') {
-    e.preventDefault()
-    setTreeWidth(splitMax.value)
-  }
+function onSplitBound(which: 'min' | 'max') {
+  setTreeWidth(which === 'min' ? SPLIT_MIN : splitMax.value)
 }
 /** double-click resets to the default split (Allure's own gutter
  * reset) — and FORGETS the stored pick (fix round): persisting the
@@ -281,6 +265,38 @@ const resultsTotal = ref(0)
 const resultsLoading = ref(false)
 let rseq = 0
 
+/** NO-FLICKER LAW (report-ux-refinements item 3.2): unchanged data
+ *  never rewrites reactive state — identity-stable writes mean no
+ *  computed re-runs, no list rebuild, no watcher re-fire; scroll,
+ *  selection and expanded state ride untouched elements. */
+/** key-order-insensitive serialization (review fix): byte-level JSON
+ *  drift — a proxy or reordered map re-serializing counters — must
+ *  never read as a change; keys sort at every level */
+function stableJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v)
+  if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']'
+  const rec = v as Record<string, unknown>
+  return (
+    '{' +
+    Object.keys(rec)
+      .sort()
+      .map((k) => JSON.stringify(k) + ':' + stableJson(rec[k]))
+      .join(',') +
+    '}'
+  )
+}
+function sameRun(a: TestRunDetail | null, b: TestRunDetail | null): boolean {
+  return !!a && !!b && stableJson(a) === stableJson(b)
+}
+function sameResults(a: ResultItem[], b: ResultItem[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue
+    if (stableJson(a[i]) !== stableJson(b[i])) return false
+  }
+  return true
+}
+
 /** order-by (proposal: default = test run order). The tree is
  *  server-ordered; this drives the flat list + the prev/next pager.
  *  RUN ORDER = EXECUTION ORDER (ux-overhaul P1-9, the sort DATA BUG):
@@ -316,7 +332,9 @@ async function fetchResults() {
       { params: { limit: FLAT_PAGE, order: orderParams(), ...showParams.value } },
     )
     if (mySeq !== rseq) return
-    results.value = env.data
+    // NO-FLICKER (3.2): an unchanged set keeps the array identity —
+    // the tree and the flat list never rebuild on a no-op true-up
+    if (!sameResults(results.value, env.data)) results.value = env.data
     resultsTotal.value = env.page?.total ?? env.data.length
     // the flat set is now HONESTLY this run's — the run-scoped tab data
     // (defects/attachments) is the [run, results] watcher's job (review
@@ -1143,6 +1161,111 @@ function onLiveEvent(ev: LiveEvent) {
   if (ev.event === 'result.ingested' || ev.event === 'testrun.progress') scheduleLiveRefresh()
 }
 
+// --- ITEM 3 (add-report-ux-refinements): BACKGROUND LOADING -------------
+// Root cause (the user's flicker): the store's 3s polling fallback and
+// every reconnect fired onResume → scheduleLiveRefresh → a FULL
+// refetch → wholesale list replacement — even for FINISHED runs whose
+// data never moves. Fix: finished runs never heavy-refetch on
+// transport ticks; a CHEAP summary-projection compare (one light
+// detail fetch: status/counters/resultSeq — the wire's updatedAt
+// equivalents; the dedicated meta endpoint is the noted server-side
+// follow-up) gates the heavy true-up, on a 30–60s cadence AND on tab
+// re-focus. LIVE runs are unchanged: SSE arrivals still refresh.
+const FINISHED_CHECK_MS = 45_000 // the 30–60s band
+let lastFinishedCheckAt = 0
+let cheapSeq = 0
+let cheapInFlight = false
+let finishedTimer: ReturnType<typeof setInterval> | null = null
+
+function isFinishedRun(): boolean {
+  return !!run.value && run.value.lifecycle !== 'live'
+}
+
+/** the summary projection: the fields whose movement means the heavy
+ *  report state is stale (a dedicated meta endpoint is the follow-up;
+ *  this rides the existing detail endpoint today) */
+function summaryProjection(r: TestRunDetail): string {
+  return stableJson([
+    r.lifecycle,
+    r.verdict,
+    r.finishReason,
+    r.hidden ?? false,
+    r.purge ?? false,
+    r.resultSeq,
+    r.startedAt,
+    r.endedAt,
+    r.finishedAt,
+    r.counters,
+  ])
+}
+
+/** cheap-check first: ONE light fetch + projection compare; only a
+ *  real change escalates to the heavy refetch (which carries its own
+ *  no-flicker guards). `force` bypasses the cadence (tab re-focus). */
+async function cheapBackgroundCheck(force = false) {
+  if (!isFinishedRun()) return
+  // hidden tab: no background checks at all (review fix) — this gates
+  // EVERY non-forced path (the cadence interval AND the live store's
+  // resume advisories); the visible-again handler force-checks
+  if (!force && document.visibilityState === 'hidden') return
+  const now = Date.now()
+  if (!force && now - lastFinishedCheckAt < FINISHED_CHECK_MS) return
+  if (cheapInFlight) return
+  cheapInFlight = true
+  lastFinishedCheckAt = now
+  const mySeq = ++cheapSeq
+  try {
+    const env = await api<{ data: TestRunDetail }>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
+      { params: showHidden.value ? { show: 'hidden' } : {} },
+    )
+    if (mySeq !== cheapSeq) return
+    if (summaryProjection(env.data) === summaryProjection(run.value!)) return // unchanged: nothing rebuilds
+    run.value = env.data // changed: commit + the heavy true-up
+    void refreshLive()
+  } catch {
+    /* a failed check is noise — the next tick retries */
+  } finally {
+    cheapInFlight = false
+  }
+}
+
+/** the finished-run cadence timer: ticks the cheap check every 45s
+ *  while the loaded run is finished (healthy SSE fires no periodic
+ *  advisories, so the view owns its cadence); live runs need none. */
+function syncFinishedTimer() {
+  const want = isFinishedRun()
+  if (want && !finishedTimer) {
+    finishedTimer = setInterval(() => void cheapBackgroundCheck(), FINISHED_CHECK_MS)
+  } else if (!want && finishedTimer) {
+    clearInterval(finishedTimer)
+    finishedTimer = null
+  }
+}
+watch(
+  () => run.value?.lifecycle,
+  () => syncFinishedTimer(),
+)
+
+/** tab re-focus checks immediately (the user's "on tab in view again")
+ *  — one light fetch, bypassing the cadence */
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') void cheapBackgroundCheck(true)
+}
+
+/** the store's resume advisory, gated (item 3.4): the 3s polling
+ *  fallback no longer drives FULL refetches for finished runs — the
+ *  cheap check (throttled to the finished cadence) answers first.
+ *  Boot is exempt: run not yet loaded means the boot fetches own it. */
+function onLiveResume() {
+  if (!run.value) return
+  if (isFinishedRun()) {
+    void cheapBackgroundCheck()
+    return
+  }
+  scheduleLiveRefresh() // live runs: true-up as before
+}
+
 function subscribeLive() {
   liveUnsub?.()
   // a pending settle belongs to the PREVIOUS run's scope — drop it with
@@ -1156,7 +1279,7 @@ function subscribeLive() {
     {
       topics: [`testrun.${testrunId.value}`],
       onEvent: onLiveEvent,
-      onResume: scheduleLiveRefresh, // reconnect/polling-fallback/resume: true-up
+      onResume: onLiveResume, // reconnect/polling-fallback/resume: gated (item 3)
     },
     { apiKey: () => storedKey() },
   )
@@ -1243,6 +1366,9 @@ function onDocClick(e: MouseEvent) {
 let rpObserver: ResizeObserver | undefined
 onMounted(() => {
   document.addEventListener('click', onDocClick)
+  // ITEM 3: tab re-focus re-checks a finished run immediately (the
+  // user's "on tab in view again")
+  document.addEventListener('visibilitychange', onVisibilityChange)
   // the split: keep the bounds honest when the pane resizes — the
   // ResizeObserver carries the pane-true width (fix round); the
   // window listener stays as the no-observer fallback (jsdom)
@@ -1260,9 +1386,15 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('resize', onViewportResize)
   rpObserver?.disconnect()
-  document.documentElement.classList.remove('rp-split-dragging')
+  document.documentElement.classList.remove('tor-split-dragging')
+  // ITEM 3: the finished-run cadence timer dies with the view
+  if (finishedTimer) {
+    clearInterval(finishedTimer)
+    finishedTimer = null
+  }
   // ITEM 7: the SSE consumer dies with the view; a pending settle never
   // fires (and the seq guard would drop it anyway)
   liveUnsub?.()
@@ -1438,20 +1570,32 @@ const durationText = computed(() => {
           />
         </nav>
         <div class="rp-headrow">
-          <!-- ITEM 2: the Overview back button is shell chrome — bare
-               (?nav=0) hides it together with the app nav it belongs to -->
+          <!-- ITEM 2 (report-ux-refinements): `(< back)` + `(Overview)`
+               replace the old `(< Overview)` navigation — the run-detail
+               ROUTE is retired; the overview LIVES in this report's
+               right pane now. Both return to it: back closes the
+               selected test, Overview is the explicit destination. -->
           <button
-            v-if="shellPresent"
             type="button"
             class="rp-back"
-            data-testid="report-overview-btn"
+            data-testid="report-back-btn"
             title="Back to the run overview"
-            @click="router.push({ name: 'testrun-detail', params: { project: project, testrunId: testrunId } })"
+            :disabled="!selected"
+            @click="clearSelection()"
           >
             <TorIcon
               name="chevron-left"
               :size="14"
             />
+            <span>back</span>
+          </button>
+          <button
+            type="button"
+            class="rp-back"
+            data-testid="report-overview-btn"
+            title="Show the run overview"
+            @click="clearSelection()"
+          >
             <span>Overview</span>
           </button>
           <span class="rp-head-spacer" />
@@ -2198,29 +2342,22 @@ const durationText = computed(() => {
       </div>
     </aside>
 
-    <!-- the DRAGGABLE SPLIT (item 3): resizes the LEFT pane. A WAI-ARIA
-         focusable separator — ←/→ ±32px, Home/End the bounds, drag via
-         pointer capture; double-click resets (Allure's own gutter
-         behavior). The visible line is the ::before; the hit area is
-         wider (negative margins over both panes). -->
-    <div
-      class="rp-divider"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize the tree pane"
-      tabindex="0"
-      :aria-valuemin="SPLIT_MIN"
-      :aria-valuemax="splitMax"
-      :aria-valuenow="treeWidth"
-      data-testid="report-split"
-      :data-dragging="splitDragging || undefined"
-      @pointerdown="splitPointerDown"
-      @pointermove="splitPointerMove"
-      @pointerup="splitPointerEnd"
-      @pointercancel="splitPointerEnd"
-      @lostpointercapture="splitPointerEnd"
-      @dblclick="resetSplit"
-      @keydown="onSplitKeydown"
+    <!-- the DRAGGABLE SPLIT (item 1, unified): the SHARED SplitDivider
+         — compare's obvious hover treatment, thinner line, centered
+         grip handle on hover; ←/→ ±32px, Home/End the bounds, drag via
+         pointer capture, double-click/Enter reset. The width model
+         (pane px + persistence) stays local. -->
+    <SplitDivider
+      label="Resize the tree pane"
+      :min="SPLIT_MIN"
+      :max="splitMax"
+      :now="treeWidth"
+      testid="report-split"
+      @resize="onSplitResize"
+      @key="onSplitKeyStep"
+      @bound="onSplitBound"
+      @dragend="persistSplit"
+      @reset="resetSplit"
     />
 
     <!-- ══ RIGHT: full-height details, pager top right ══ -->
@@ -2351,17 +2488,20 @@ const durationText = computed(() => {
             It may have been pruned, or the link is stale.
           </p>
         </div>
-        <!-- no record → the CARD treatment (item 4, Q1 resolved: Allure's
-             own empty state is a card on the pane — a distinct surface,
-             not a full-bleed void) -->
+        <!-- ITEM 2 (report-ux-refinements): nothing selected → the
+             OVERVIEW dashboard (Allure parity: the AWESOME report opens
+             on its overview). Composed, never duplicated — the same
+             RunOverviewView the retired run-detail route rendered;
+             embedded mode drops its Show report button (we are it). -->
         <div
           v-else
-          class="rp-detail-card"
-          data-testid="report-empty-card"
+          class="rp-overview"
+          data-testid="report-overview-pane"
         >
-          <EmptyState
-            title="Select a test"
-            hint="Pick a result from the tree: its steps, errors and attachments render here."
+          <RunOverview
+            :project="project"
+            :testrun-id="testrunId"
+            embedded
           />
         </div>
       </div>
@@ -2480,7 +2620,7 @@ const durationText = computed(() => {
   .rp {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rp-divider {
+  .rp :deep(.tor-split) {
     display: none; /* narrow: the browser is the surface (the external
                       route serves chrome-free details) */
   }
@@ -2489,42 +2629,17 @@ const durationText = computed(() => {
   }
 }
 
-/* the DRAGGABLE SPLIT (item 3): a 6px grid track whose ELEMENT reaches
- * 5px into each pane (a 16px hit area) while the visible line stays
- * 1px at the pane boundary. col-resize + pointer capture = Allure's
- * own gutter mechanics; focus thickens the line into the indicator. */
-.rp-divider {
-  position: relative;
-  z-index: 5;
-  margin-inline: -5px;
-  cursor: col-resize;
-  touch-action: none; /* the drag owns touch pointers, no scroll steal */
-}
-.rp-divider::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 5px; /* the left pane's visual edge */
-  width: 1px;
-  background: var(--color-border-subtle);
-  transition: background var(--tor-motion-fast) var(--tor-ease-out);
-}
-.rp-divider:hover::before,
-.rp-divider[data-dragging]::before {
-  background: var(--color-border-strong);
-}
-.rp-divider:focus-visible {
-  outline: none; /* the line below IS the focus indicator */
-}
-.rp-divider:focus-visible::before {
-  width: 2px;
-  background: var(--color-focus-ring);
-}
-@media (prefers-reduced-motion: reduce) {
-  .rp-divider::before {
-    transition: none;
-  }
+/* the SEPARATOR itself is the shared SplitDivider (item 1): all its
+ * visuals live in --tor-split-* tokens + the component — nothing
+ * hand-rolled here anymore */
+
+/* the OVERVIEW pane (item 2): the composed dashboard rides the detail
+ * pane's scroll, centered with a reading-friendly cap — a dashboard,
+ * not a full-bleed table */
+.rp-overview {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6);
 }
 
 /* boot error + link card */
@@ -3649,13 +3764,5 @@ const durationText = computed(() => {
     transition: none !important;
     animation: none !important;
   }
-}
-/* the split drag (item 3), UNSCOPED: while dragging, every element
- * under the pointer reads col-resize and no text selection leaks —
- * pointer capture keeps the events, this keeps the cursor honest. */
-html.rp-split-dragging,
-html.rp-split-dragging * {
-  cursor: col-resize !important;
-  user-select: none !important;
 }
 </style>

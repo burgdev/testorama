@@ -154,7 +154,11 @@ function navTarget(item: { name: string; global?: boolean }): string {
 function isActive(name?: string): boolean {
   if (!name) return false
   if (route.name === name) return true
-  if (name === 'testruns') return route.name === 'testrun-detail'
+  if (name === 'testruns') {
+    // testrun-detail is retired (add-report-ux-refinements 2.3): the
+    // report route — now the run's ONE surface — highlights the section
+    return route.name === 'testrun-report' || route.name === 'testrun-compare'
+  }
   if (name === 'cases') return route.name === 'case-detail'
   if (name === 'dashboards') return route.name === 'board'
   return false

@@ -87,13 +87,21 @@ export const routes: RouteRecordRaw[] = [
     meta: { filterable: true },
   },
   {
+    // THE RUN-DETAIL ROUTE IS RETIRED (add-report-ux-refinements item
+    // 2.3): the report's right pane renders the OVERVIEW dashboard
+    // with no #<hash> selection, so the bare run URL has no job left —
+    // it redirects to the report route (query + hash preserved: old
+    // links, ?show=hidden deep links and back/forward keep working).
+    // The name stays registered: nothing pushes onto it anymore, but a
+    // registered redirect is the honest answer for stale histories.
     path: '/projects/:project/testruns/:testrunId',
     name: 'testrun-detail',
-    component: () => import('@/views/TestRunDetailView.vue'),
-    // the run-detail view uses FULL WIDTH (work order: long tracebacks,
-    // the matrix, wide tables need it — a sensible cap comes from the
-    // design system's content-width, not the default 1440px centering)
-    meta: { wide: true },
+    redirect: (to) => ({
+      name: 'testrun-report',
+      params: { project: to.params.project, testrunId: to.params.testrunId },
+      query: to.query,
+      hash: to.hash,
+    }),
   },
   // THE REPORT (openspec add-report-redesign): the two-panel Allure-grade
   // surface. Selecting a testrun opens it DIRECTLY (the overview is a

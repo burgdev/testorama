@@ -31,6 +31,19 @@ vi.mock('@/api/client', async () => ({
   downloadUrl: vi.fn(),
   ApiError: class extends Error {},
 }))
+// jsdom has no canvas — the composed overview pane's VChart stubs out
+// (report-ux-refinements item 2: the overview now mounts inside the
+// report view, so every report-mounting spec needs the stub)
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' } }
+})
+vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
+
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import type { Defect, ResultItem, TestRunDetail, TreeNode } from '@/api/types'
@@ -38,7 +51,6 @@ const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
-await import('@/views/TestRunDetailView.vue')
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
 

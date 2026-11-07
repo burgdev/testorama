@@ -26,6 +26,11 @@ const { resolved } = useTheme()
 const props = defineProps<{
   project: string
   testrunId: string
+  /** embedded in the report's overview pane (report-ux-refinements
+   *  item 2): drops the Show report button — the reader is already IN
+   *  the report (Allure's own overview has no such exit; it IS the
+   *  landing) */
+  embedded?: boolean
 }>()
 
 const run = ref<TestRunDetail | null>(null)
@@ -286,8 +291,10 @@ const durationText = computed(() => {
         </div>
       </div>
 
-      <!-- the BIG Show report button: the results list is one click away -->
+      <!-- the BIG Show report button: the results list is one click away
+           (never in embedded mode — the report is the host) -->
       <button
+        v-if="!embedded"
         class="show-report"
         type="button"
         data-testid="show-report"

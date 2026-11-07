@@ -28,8 +28,10 @@ export interface NavItem {
 const DASH_SECTIONS: Record<string, string> = { board: 'dashboards' }
 
 const DETAIL_SECTIONS: Record<string, string> = {
-  'testrun-detail': 'testruns',
+  // testrun-detail retired (add-report-ux-refinements 2.3): the report
+  // route is the run's one surface — it maps to the section list
   'testrun-report': 'testruns',
+  'testrun-compare': 'testruns',
   'case-detail': 'cases',
   'case-metrics': 'cases',
   ...DASH_SECTIONS,

@@ -1,15 +1,16 @@
 /**
- * Run overview + list markers spec (add-report-redesign):
- *   - URL law: the run DETAIL page IS the overview (cards + results
- *     management table); the view-mode mechanics (?view=, session
- *     memory) are GONE — Show report navigates to the two-panel report
- *     route, and a results row opens THAT route with the #<hash>
- *     selection deep-link.
- *   - ladder 3: the flat results list carries Allure's exact ⟳ markers
- *     beside the status (retry / flaky), and the superseded attempt
- *     reads 'superseded'.
- *   - P3-7: the flaky toolbar toggle filters server-side (flaky==true,
- *     RSQL-AND composed with the status filter).
+ * Run overview as the report default (add-report-ux-refinements item 2):
+ * the run-detail route is RETIRED — opening a report with no #<hash>
+ * selection renders the OVERVIEW dashboard in the right pane (the
+ * composed RunOverviewView, embedded: no Show report button — we ARE
+ * the report); `(< back)` closes the selected test and `(Overview)` is
+ * the explicit destination; the bare run URL redirects onto the report
+ * route with its query intact.
+ *
+ * The retired detail view's management-tail tests (results table
+ * markers, the flaky toolbar toggle, the attempts note) went with the
+ * surface: the report's tree/flat-list markers and quick filters are
+ * covered by testRunReport.spec / reportV3List.spec.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -22,7 +23,7 @@ vi.mock('@/composables/useTheme', async () => {
 
 vi.mock('@/api/client', async () => ({
   api: vi.fn(),
-  apiBlob: vi.fn(),
+  apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
   storedKey: () => '',
   storeKey: () => {},
   downloadUrl: vi.fn(),
@@ -41,8 +42,7 @@ vi.mock('@/lib/echartsCore', async () => {
 })
 
 // the trend option builder drags the echarts core through the ASYNC
-// overview chunk — stub it so the chunk stays light (the builder itself
-// is covered by metric/dashboards specs)
+// overview chunk — stub it so the chunk stays light
 vi.mock('@/lib/dashboardCharts', () => ({
   verdictTrendOption: () => ({}),
 }))
@@ -50,155 +50,154 @@ vi.mock('@/lib/dashboardCharts', () => ({
 import type { ResultItem, TestRunDetail } from '@/api/types'
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
-// PRIME the async chunk (RunOverview is defineAsyncComponent in the
-// view): importing it loads the module into the runner's cache so the
-// async wrapper resolves on the first flush
-await import('@/components/report/RunOverviewView.vue')
-// PRE-LOAD the report route's lazy component: clicking Show report (or a
-// results row) navigates onto a lazy route, and vitest's module runner
-// resolves the import chain over several event-loop turns — the module
-// cache makes the navigation instant so settle() suffices.
-await import('@/views/TestRunReportView.vue')
-
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 
+// PRIME the async chunk (RunOverview is defineAsyncComponent in the
+// report view): importing it loads the module into the runner's cache
+// so the async wrapper resolves on the first flush
+await import('@/components/report/RunOverviewView.vue')
+
+const TESTRUN = 'l1'
+const PROJECT = 'demo'
+
 const run: TestRunDetail = {
-  id: 'l1', projectId: 'p1', lifecycle: 'finished', verdict: 'failed',
+  id: TESTRUN, projectId: PROJECT, lifecycle: 'finished', verdict: 'failed',
+  externalRef: 'demo-1', title: 'Demo suite',
   createdAt: 100, startedAt: 90, endedAt: 200, resultSeq: 3,
-  counters: { passed: 1, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 2, flaky: 1, newFails: 1 },
-  properties: { 'executor.name': 'demo' },
+  counters: { passed: 2, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 3, flaky: 1, newFails: 1 },
+  properties: { 'executor.name': 'demo', 'env.browser': 'chromium' },
 }
 
 const mk = (over: Partial<ResultItem>): ResultItem => ({
-  id: 'r0', caseId: 'case-1', stableKey: 'sk', status: 'passed',
+  id: 'ra', caseId: 'case-a', stableKey: 'sk', status: 'failed',
   duration: 5, startMs: 100, stopMs: 105, retryOf: '', isLatest: true,
   flaky: false, flakyHint: false, seq: 1, createdAt: 100, ...over,
 })
 
 const rows: ResultItem[] = [
-  mk({ id: 'ra', name: 'test_login', status: 'failed', isLatest: true }),
-  mk({ id: 'rb', name: 'test_flaky', status: 'passed', flaky: true, isLatest: true }),
-  mk({ id: 'rc', name: 'test_retry', status: 'passed', retryOf: 'ra0', isLatest: false }),
+  mk({ id: 'ra', caseId: 'case-a', name: 'test_login', status: 'failed' }),
+  mk({ id: 'rb', caseId: 'case-b', name: 'test_cart', status: 'passed' }),
 ]
+
+/** a one-root tree whose leaves are the results */
+const treeRoot = (): { data: unknown } => ({
+  data: {
+    groupBy: 'suite', levels: ['suite'], node: '', nodeName: '',
+    children: [
+      { type: 'result', key: rows[0]!.id, name: rows[0]!.name ?? '', path: rows[0]!.id, counters: { total: 1, passed: 0, failed: 1, broken: 0, skipped: 0, unknown: 0 }, expandable: false, result: rows[0] },
+      { type: 'result', key: rows[1]!.id, name: rows[1]!.name ?? '', path: rows[1]!.id, counters: { total: 1, passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0 }, expandable: false, result: rows[1] },
+    ],
+    truncated: false, totalChildren: 2, results: 2,
+  },
+})
 
 function mockApi() {
   apiMock.mockReset()
-  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
-    const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
-    for (const [k, v] of Object.entries(opts?.params ?? {})) {
-      if (v !== undefined) eff.searchParams.set(k, String(v))
-    }
-    const u = eff.toString()
-    if (u.includes('/testruns/l1/results/tree')) {
-      return { data: { groupBy: eff.searchParams.get('group_by') ?? '', levels: [], node: '', children: [], truncated: false, totalChildren: 0, results: 0 } }
-    }
-    if (u.includes('/testruns/l1/results')) return { data: rows, page: { limit: 50, offset: 0, total: rows.length } }
-    if (u.includes('/testruns/l1/report')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok', viewer: '/testruns/l1/report/' } }
+  apiMock.mockImplementation(async (url: string | URL) => {
+    const u = typeof url === 'string' ? url : url.toString()
+    if (u.includes('/results/tree')) return treeRoot()
+    if (u.includes('search-index.json')) return []
+    if (u.includes('/results/ra/document')) return { id: 'ra', name: 'test_login', status: 'failed', start: 100, stop: 105, duration: 5, labels: [], groupedLabels: {}, steps: [], error: {}, history: [], retries: [], breadcrumbs: [], attachments: [] }
+    if (u.includes('/results/') && u.includes('/attachments')) return { data: [] }
+    if (u.includes('/defects')) return { data: [], page: { total: 0 } }
+    if (u.includes('/results') && u.includes('api')) return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
     if (u.includes('/dashboards/data')) return { data: { results: [{ ref: 't', type: 'verdict-trend', data: [] }] } }
-    if (u.includes('/testruns/l1')) return { data: run }
+    if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
+    if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api')) return { data: run }
     return { data: {} }
   })
 }
 
-async function mountView(path: string) {
-  const router = createRouter({ history: createMemoryHistory(), routes })
-  await router.push(path)
-  const TestRunDetailView = (await import('@/views/TestRunDetailView.vue')).default
-  const w = mount(TestRunDetailView, { global: { plugins: [router] } })
-  await flushPromises()
-  // the overview is a defineAsyncComponent chunk: one macrotask lets the
-  // dynamic import settle before the assertions read the DOM
-  await new Promise((r) => setTimeout(r, 0))
-  await flushPromises()
-  return { w, router }
-}
-
-/** a click that navigates onto a LAZY route needs the dynamic import to
- *  settle: one macrotask + flush after the action. */
 async function settle() {
   await flushPromises()
   await new Promise((r) => setTimeout(r, 0))
   await flushPromises()
 }
 
+async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(path)
+  const View = (await import('@/views/TestRunReportView.vue')).default
+  const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+  await settle()
+  return { w, router }
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  mockApi()
+})
 afterEach(() => {
   document.body.innerHTML = ''
   sessionStorage.clear()
 })
 
-describe('URL law — the run detail page IS the overview', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    mockApi()
-  })
-
-  it('the overview cards + the results management table render together (no view-mode)', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1')
-    expect(w.find('[data-testid="show-report"]').exists()).toBe(true)
-    expect(w.find('[data-testid="results-table"]').exists()).toBe(true)
-    // the view-mode query is DEAD: no Overview/report switch buttons
-    expect(w.find('[data-testid="view-overview-btn"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('?view=')
-  })
-
-  it('Show report navigates to the two-panel report route', async () => {
-    const { w, router } = await mountView('/projects/demo/testruns/l1')
-    await w.find('[data-testid="show-report"]').trigger('click')
-    await settle()
+describe('route retirement — the bare run URL redirects onto the report', () => {
+  it('/projects/:p/testruns/:run redirects to .../report with query and hash preserved', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/projects/${PROJECT}/testruns/${TESTRUN}?show=hidden#rb`)
     expect(router.currentRoute.value.name).toBe('testrun-report')
-    expect(router.currentRoute.value.path).toBe('/projects/demo/testruns/l1/report')
+    expect(router.currentRoute.value.path).toBe(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    expect(router.currentRoute.value.query.show).toBe('hidden')
+    expect(router.currentRoute.value.hash).toBe('#rb')
   })
 
-  it('a results row opens the report route with the #<hash> selection', async () => {
-    const { w, router } = await mountView('/projects/demo/testruns/l1')
-    const row = w.find('tr[data-result="ra"]')
-    expect(row.exists()).toBe(true)
-    await row.trigger('click')
-    await settle()
-    expect(router.currentRoute.value.name).toBe('testrun-report')
-    expect(router.currentRoute.value.hash).toBe('#ra')
+  it('the redirect route has no component of its own (the report is the run’s one surface)', () => {
+    const r = routes.find((x) => x.name === 'testrun-detail')
+    expect(r && 'redirect' in r && r.redirect).toBeTruthy()
+    expect(r && 'component' in r).toBeFalsy()
   })
 })
 
-describe('ladder 3 — retry/flaky markers in the flat list', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    mockApi()
+describe('the report default is the OVERVIEW (item 2.1)', () => {
+  it('no hash: the right pane renders the composed overview dashboard, not an empty state', async () => {
+    const { w } = await mountReport()
+    const pane = w.find('[data-testid="report-overview-pane"]')
+    expect(pane.exists()).toBe(true)
+    // the composed dashboard's own anatomy: the summary/trend cards
+    expect(pane.text()).toContain('Summary')
+    expect(pane.text()).toContain('Trend')
+    expect(pane.find('.ov-summary').exists()).toBe(true)
+    // EMBEDDED: the Show report button is gone — this IS the report
+    expect(w.find('[data-testid="show-report"]').exists()).toBe(false)
+    // the retired "Select a test" empty state is gone
+    expect(w.find('[data-testid="report-empty-card"]').exists()).toBe(false)
+    w.unmount()
   })
 
-  it('flaky and retry rows carry Allure’s ⟳ beside the status; superseded reads superseded', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1')
-    expect(w.find('[data-testid="marker-flaky-rb"]').exists()).toBe(true)
-    expect(w.find('[data-testid="marker-retry-rc"]').exists()).toBe(true)
-    expect(w.find('[data-testid="marker-flaky-ra"]').exists()).toBe(false)
-    // the old text badges are gone; the superseded attempt says so plainly
-    expect(w.text()).not.toContain('latest: no')
-    expect(w.text()).toContain('superseded')
+  it('a #<hash> selection replaces the overview; `(< back)` returns to it', async () => {
+    const { w, router } = await mountReport(`${`/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
+    await settle()
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(false)
+    expect(w.find('.rp-detail-body').exists()).toBe(true)
+    // back closes the selection → the overview pane returns
+    const back = w.find('[data-testid="report-back-btn"]')
+    expect(back.attributes('disabled')).toBeUndefined()
+    await back.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('')
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
+    // nothing selected → back is honestly disabled
+    expect(w.find('[data-testid="report-back-btn"]').attributes('disabled')).toBeDefined()
+    w.unmount()
   })
 
-  it('the attempts-vs-tests reconciliation note renders when they differ', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1')
-    const note = w.find('[data-testid="results-attempts"]')
-    expect(note.exists()).toBe(true)
-    expect(note.text()).toContain('3 attempts across 2 tests')
-  })
-})
-
-describe('P3-7 — the flaky toolbar toggle filters server-side', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    mockApi()
+  it('the (Overview) button is the explicit destination (closes a selection too)', async () => {
+    const { w, router } = await mountReport(`${`/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
+    await settle()
+    expect(w.find('.rp-detail-body').exists()).toBe(true)
+    await w.find('[data-testid="report-overview-btn"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('')
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
+    w.unmount()
   })
 
-  it('toggling flaky refetches with flaky==true (RSQL-AND with status)', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1')
-    expect(w.find('[data-testid="flaky-toggle"]').exists()).toBe(true)
-    await w.find('[data-testid="flaky-toggle"]').trigger('click')
-    await flushPromises()
-    const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testruns/l1/results') && !String(u).includes('/tree'))
-    const last = calls.at(-1)!
-    const params = (last[1] as { params?: Record<string, string | number | undefined | (string | number)[]> })?.params
-    expect(params?.filter).toBe('flaky==true')
+  it('the pager hides until a test is picked (P3 law unchanged under the overview)', async () => {
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="report-pager-pos"]').exists()).toBe(false)
+    expect(w.find('[data-testid="report-prev"]').exists()).toBe(false)
+    w.unmount()
   })
 })

@@ -189,6 +189,42 @@
   --tor-rail-border: var(--color-border-strong);
 }
 
+/* ── SPLIT SEPARATOR TOKENS (add-report-ux-refinements item 1) ───────
+ *
+ * ONE separator treatment for EVERY resizable split view (the
+ * report list|detail split, the compare list|pair split). Direction:
+ * the user picked the COMPARE hover treatment ("move obvious" — the
+ * accent line) and asked for a thinner resting line plus a small
+ * centered drag handle visible on hover (grip dots). These tokens are
+ * the single source; the shared SplitDivider component
+ * (components/report/SplitDivider.vue) consumes them and the views
+ * never hand-roll separator CSS again.
+ *
+ * DESIGN.md ADDITIONS (pending merge — the fonts lane owns DESIGN.md
+ * this cycle; the orchestrator folds this block in after):
+ *   --tor-split-track         hit-area track (grid track width)
+ *   --tor-split-line-w        resting line (thinner than compare's old
+ *                             6px block; one step up from report's
+ *                             1px hairline so it stays findable)
+ *   --tor-split-line-hover-w  hovered/dragged line
+ *   --tor-split-line          resting line color
+ *   --tor-split-line-hover    hovered/dragged/focused color (accent —
+ *                             selection is a UI state, not a verdict)
+ *   --tor-split-handle-w/h    the centered grip chip's box
+ * Width bounds live with each split's own model (report pane px,
+ * compare ratio): min 240px both panes, left pane max 560px
+ * (500–600px band, user-set).
+ */
+:root {
+  --tor-split-track: 6px;
+  --tor-split-line-w: 2px;
+  --tor-split-line-hover-w: 3px;
+  --tor-split-line: var(--color-border-strong);
+  --tor-split-line-hover: var(--color-focus-ring);
+  --tor-split-handle-w: 12px;
+  --tor-split-handle-h: 30px;
+}
+
 /* --- design-system seam fixes (never modify the package — override) ---
  *
  * The package's prism theme (3.22.1) hardcodes a LIGHT slab on

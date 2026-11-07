@@ -40,6 +40,19 @@ vi.mock('@/api/client', async () => ({
   downloadUrl: vi.fn(),
   ApiError: class extends Error {},
 }))
+// jsdom has no canvas — the composed overview pane's VChart stubs out
+// (report-ux-refinements item 2: the overview now mounts inside the
+// report view, so every report-mounting spec needs the stub)
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' } }
+})
+vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
+
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import type { ResultItem, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
@@ -49,7 +62,6 @@ const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 // PRE-LOAD the lazy route targets: navigating onto a lazy route from a
 // click needs the module chain resolved (cached = instant navigation)
-await import('@/views/TestRunDetailView.vue')
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
 
@@ -218,19 +230,22 @@ describe('the URL law', () => {
     expect(appVue).toMatch(/\.content\.uncapped\s*\{[^}]*max-width:\s*none/s)
   })
 
-  it('item 2 shell coupling: default keeps Overview + suppresses the view ThemeToggle; ?nav=0 flips both', async () => {
-    // DEFAULT (shell present): the Overview back button is there, and
-    // the view's own ThemeToggle is SUPPRESSED (the shell's topbar
-    // carries the one control — never a duplicate)
+  it('item 2 shell coupling: default suppresses the view ThemeToggle; the back/Overview pair is SELECTION chrome and stays in bare too', async () => {
+    // DEFAULT (shell present): the topbar carries the one theme toggle
+    // — the view's own ThemeToggle is SUPPRESSED, never a duplicate
     const { w } = await mountReport()
+    expect(w.find('[data-testid="report-back-btn"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
     expect(w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(false)
     w.unmount()
 
-    // ?nav=0 (bare): no shell — no Overview back button, and the view
-    // renders its own ThemeToggle again
+    // ?nav=0 (bare): no shell — the view renders its own ThemeToggle,
+    // and the back/Overview pair STAYS (report-ux-refinements item 2:
+    // they close a selection / target the overview pane — report
+    // controls, no longer navigation to the retired detail route)
     const bare = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
-    expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    expect(bare.w.find('[data-testid="report-back-btn"]').exists()).toBe(true)
+    expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
     expect(bare.w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(true)
     bare.w.unmount()
   })
@@ -245,13 +260,17 @@ describe('the URL law', () => {
     expect(legacy.some((r) => r.name === 'report-style-testorama')).toBe(false)
   })
 
-  it('no hash: nothing selected — the big "Select a test" empty state; the pager hides until a test is picked (P3)', async () => {
+  it('no hash: nothing selected — the OVERVIEW dashboard is the pane (item 2); the pager hides until a test is picked (P3)', async () => {
     const { w } = await mountReport()
     // P3: "N tests" next to dead arrows was noise — the pager context
     // (pos + prev/next + separator) renders only with a selection
     expect(w.find('[data-testid="report-pager-pos"]').exists()).toBe(false)
     expect(w.find('[data-testid="report-prev"]').exists()).toBe(false)
-    expect(w.text()).toContain('Select a test')
+    // report-ux-refinements item 2: the overview dashboard replaces the
+    // old "Select a test" empty state (Allure parity: awesome opens on
+    // its overview) — the composed component, embedded
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
+    expect(w.find('[data-testid="show-report"]').exists()).toBe(false)
     // full-size / external stay disabled without a selection
     expect(w.find('[data-testid="report-fullsize"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-testid="report-external"]').attributes('disabled')).toBeDefined()
@@ -291,12 +310,13 @@ describe('the URL law', () => {
     await flushPromises()
     expect(w.find('[data-testid="report-pager-pos"]').text()).toContain('2 / 4')
     expect(w.find('.rp-detail-body').text()).toContain('test_cart')
-    // and back: the hash emptying clears the selection
+    // and back: the hash emptying clears the selection — the overview
+    // pane returns (the retired "Select a test" card never comes back)
     await router.push({ name: 'testrun-report', params: { project: PROJECT, testrunId: TESTRUN }, hash: '' })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    expect(w.text()).toContain('Select a test')
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -677,18 +697,19 @@ describe('the legacy redirect', () => {
   })
 })
 
-describe('the draggable split + pane fill (add-report-refinements items 3+4)', () => {
-  it('the divider is a WAI-ARIA separator with live values; ←/→ resize ±32px and persist; double-click resets', async () => {
+describe('the draggable split + pane fill (add-report-refinements items 3+4; separator unified add-report-ux-refinements item 1)', () => {
+  it('the divider is the SHARED separator (WAI-ARIA, live values); ←/→ resize ±32px and persist; double-click resets', async () => {
     localStorage.removeItem('tor.report.treeWidth')
     const { w } = await mountReport()
     const div = w.find('[data-testid="report-split"]')
     expect(div.exists()).toBe(true)
     expect(div.attributes('role')).toBe('separator')
     expect(div.attributes('aria-orientation')).toBe('vertical')
-    expect(Number(div.attributes('aria-valuemin'))).toBe(300)
+    // item 1.2: the min width LOWERED (300 → 240) on both panes
+    expect(Number(div.attributes('aria-valuemin'))).toBe(240)
     expect(Number(div.attributes('aria-valuemax'))).toBeGreaterThanOrEqual(Number(div.attributes('aria-valuemin')))
     const start = Number(div.attributes('aria-valuenow'))
-    expect(start).toBeGreaterThanOrEqual(300)
+    expect(start).toBeGreaterThanOrEqual(240)
     await div.trigger('keydown', { key: 'ArrowRight' })
     expect(Number(div.attributes('aria-valuenow'))).toBe(start + 32)
     await div.trigger('keydown', { key: 'ArrowLeft' })
@@ -696,7 +717,7 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4)', (
     // persistence: the keyboard resize landed in localStorage
     expect(localStorage.getItem('tor.report.treeWidth')).toBe(String(start))
     await div.trigger('keydown', { key: 'Home' })
-    expect(Number(div.attributes('aria-valuenow'))).toBe(300)
+    expect(Number(div.attributes('aria-valuenow'))).toBe(240)
     await div.trigger('dblclick')
     expect(Number(div.attributes('aria-valuenow'))).toBe(start)
     // fix round: reset FORGETS the stored pick — the key is gone (the
@@ -737,45 +758,46 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4)', (
     w2.unmount()
   })
 
-  it('the drag clamps pane-relative: never below 300px, never above min(60% of the pane, pane − 360px)', async () => {
+  it('the drag clamps pane-relative: never below 240px, never above min(560px, pane − 280px)', async () => {
     localStorage.removeItem('tor.report.treeWidth')
     const { w } = await mountReport()
     const el = w.find('[data-testid="report-split"]').element
     el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
     el.dispatchEvent(new MouseEvent('pointermove', { clientX: 20, bubbles: true }))
     await flushPromises()
-    expect(el.getAttribute('aria-valuenow')).toBe('300')
+    expect(el.getAttribute('aria-valuenow')).toBe('240')
     el.dispatchEvent(new MouseEvent('pointermove', { clientX: 5000, bubbles: true }))
     await flushPromises()
     // jsdom's viewport is 1024 (no ResizeObserver, no layout — the
-    // window stands in for the pane) → 60% = 614; the 360px detail
-    // floor (1024 − 360 = 664) does not bind at this width
-    expect(el.getAttribute('aria-valuenow')).toBe('614')
+    // window stands in for the pane) → the LEFT-MAX CAP binds first:
+    // min(560, 1024 − 280 = 744) = 560 (item 1.2: the 500–600px band)
+    expect(el.getAttribute('aria-valuenow')).toBe('560')
     el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
 
-    // fix round (split clamp): the bounds track the PANE, not the
-    // window — shrink to 800px: 60% = 480, but the detail floor binds
-    // (800 − 360 = 440) so the detail stays livable
+    // the bounds track the PANE, not the window — shrink to 800px: the
+    // detail floor binds (800 − 280 = 520) so the pair pane stays
+    // livable, and the 560 cap no longer binds
     const vw = window.innerWidth
     window.innerWidth = 800
     window.dispatchEvent(new Event('resize'))
     await flushPromises()
-    expect(w.find('[data-testid="report-split"]').attributes('aria-valuemax')).toBe('440')
+    expect(w.find('[data-testid="report-split"]').attributes('aria-valuemax')).toBe('520')
     el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
     el.dispatchEvent(new MouseEvent('pointermove', { clientX: 5000, bubbles: true }))
     await flushPromises()
-    expect(el.getAttribute('aria-valuenow')).toBe('440')
+    expect(el.getAttribute('aria-valuenow')).toBe('520')
     el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
     window.innerWidth = vw
     window.dispatchEvent(new Event('resize'))
     w.unmount()
   })
 
-  it('no record: the CARD treatment — nothing selected and stale links both render the card', async () => {
+  it('no record: a stale link keeps the CARD; nothing selected is the OVERVIEW pane', async () => {
     const { w } = await mountReport()
-    expect(w.find('[data-testid="report-empty-card"]').exists()).toBe(true)
-    expect(w.find('[data-testid="report-empty-card"]').classes()).toContain('rp-detail-card')
-    expect(w.text()).toContain('Select a test')
+    // item 2: the empty card is GONE — the overview dashboard is the
+    // default pane (see runViewAndMarkers.spec for its full contract)
+    expect(w.find('[data-testid="report-empty-card"]').exists()).toBe(false)
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
     w.unmount()
     const { w: wm } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#nope`)
     await flushPromises()

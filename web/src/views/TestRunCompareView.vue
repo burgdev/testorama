@@ -34,7 +34,7 @@
  * page fall back to the stable key. The durable fix is the field on
  * the pairing wire (reported to the C3 owner).
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
@@ -42,6 +42,7 @@ import { fetchResultDoc } from '@/components/report/resultDoc'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
+import SplitDivider from '@/components/report/SplitDivider.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import ChangeList from '@/components/report/compare/ChangeList.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
@@ -618,11 +619,21 @@ watch(mode, (m) => {
   if (m === 'diff' && selectedPair.value) void loadPairDocs(selectedPair.value)
 })
 
-// --- the resizable split -------------------------------------------------------------
+// --- the resizable split (separator unified, report-ux-refinements
+//     item 1): the shared SplitDivider carries interaction + style; this
+//     view keeps the RATIO model + persistence. Bounds follow the same
+//     width law as the report's split (item 1.2): min 240px on the
+//     list, 280px on the pair pane, and a 560px cap on the list (the
+//     500–600 band) — pane-px floors expressed as ratios of the body.
 
 const DEFAULT_SPLIT = 0.38
 const SPLIT_KEY = 'tor.compare-split'
+const LIST_MIN_PX = 240
+const LIST_MAX_PX = 560
+const RIGHT_MIN_PX = 280
 const bodyEl = ref<HTMLElement | null>(null)
+/** the body's live width (aria + bounds honest on resize) */
+const bodyWidth = ref(0)
 
 function loadSplit(): number {
   try {
@@ -634,12 +645,16 @@ function loadSplit(): number {
 }
 
 const split = ref(loadSplit())
-let splitDragging = false
+
+function splitBounds(): { min: number; max: number } {
+  const w = Math.max(1, bodyWidth.value || bodyEl.value?.clientWidth || 1200)
+  const min = Math.min(0.5, LIST_MIN_PX / w)
+  const max = Math.max(min, Math.min(0.85, LIST_MAX_PX / w, 1 - RIGHT_MIN_PX / w))
+  return { min, max }
+}
 
 function clampSplit(v: number): number {
-  const w = bodyEl.value?.clientWidth ?? 1200
-  const min = Math.min(0.5, 320 / Math.max(1, w))
-  const max = Math.max(0.5, 1 - 420 / Math.max(1, w))
+  const { min, max } = splitBounds()
   return Math.max(min, Math.min(max, v))
 }
 
@@ -654,42 +669,45 @@ function setSplit(v: number, persist = true) {
   }
 }
 
-function onSplitPointerDown(e: PointerEvent) {
-  splitDragging = true
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-}
-
-function onSplitPointerMove(e: PointerEvent) {
-  if (!splitDragging || !bodyEl.value) return
+/** SplitDivider events → the ratio model. Drag positions persist on
+ *  RELEASE (dragend), never per move — the report split's law. */
+function onSplitResize(clientX: number) {
+  if (!bodyEl.value) return
   const r = bodyEl.value.getBoundingClientRect()
-  setSplit((e.clientX - r.left) / Math.max(1, r.width))
+  setSplit((clientX - r.left) / Math.max(1, r.width), false)
 }
-
-function onSplitPointerUp() {
-  splitDragging = false
+function onSplitKeyStep(delta: 1 | -1) {
+  setSplit(split.value + delta * 0.02)
 }
-
-function onSplitKeydown(e: KeyboardEvent) {
-  const step = e.key === 'ArrowLeft' ? -0.02 : e.key === 'ArrowRight' ? 0.02 : 0
-  if (step) {
-    e.preventDefault()
-    setSplit(split.value + step)
-  } else if (e.key === 'Home') {
-    e.preventDefault()
-    setSplit(0.2)
-  } else if (e.key === 'End') {
-    e.preventDefault()
-    setSplit(0.8)
-  } else if (e.key === 'Enter') {
-    e.preventDefault()
-    setSplit(DEFAULT_SPLIT)
+function onSplitBound(which: 'min' | 'max') {
+  setSplit(which === 'min' ? splitBounds().min : splitBounds().max)
+}
+function onSplitDragEnd() {
+  try {
+    localStorage.setItem(SPLIT_KEY, String(split.value))
+  } catch {
+    /* no storage — the session split still works */
   }
 }
 
 const splitPct = computed(() => Math.round(split.value * 100))
+const ariaSplitMin = computed(() => Math.round(splitBounds().min * 100))
+const ariaSplitMax = computed(() => Math.round(splitBounds().max * 100))
 /** the list's grid track: a PERCENT of the body width so the divider
  *  sits exactly under the pointer (fr shares would redistribute) */
-const listCol = computed(() => `minmax(280px, ${(split.value * 100).toFixed(2)}%)`)
+const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).toFixed(2)}%)`)
+
+function onBodyResize() {
+  bodyWidth.value = bodyEl.value?.clientWidth ?? 0
+  split.value = clampSplit(split.value)
+}
+onMounted(() => {
+  bodyWidth.value = bodyEl.value?.clientWidth ?? 0
+  window.addEventListener('resize', onBodyResize)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onBodyResize)
+})
 
 // --- boot -----------------------------------------------------------------------------
 
@@ -1000,23 +1018,17 @@ const reportHref = computed(() => ({
         />
       </aside>
 
-      <div
-        data-split-handle
-        class="cv-split"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the change list"
-        aria-valuemin="10"
-        aria-valuemax="90"
-        :aria-valuenow="splitPct"
-        data-testid="compare-split"
-        tabindex="0"
-        @pointerdown="onSplitPointerDown"
-        @pointermove="onSplitPointerMove"
-        @pointerup="onSplitPointerUp"
-        @pointercancel="onSplitPointerUp"
-        @dblclick="setSplit(DEFAULT_SPLIT)"
-        @keydown="onSplitKeydown"
+      <SplitDivider
+        label="Resize the change list"
+        :min="ariaSplitMin"
+        :max="ariaSplitMax"
+        :now="splitPct"
+        testid="compare-split"
+        @resize="onSplitResize"
+        @key="onSplitKeyStep"
+        @bound="onSplitBound"
+        @dragend="onSplitDragEnd"
+        @reset="setSplit(DEFAULT_SPLIT)"
       />
 
       <section
@@ -1361,31 +1373,17 @@ const reportHref = computed(() => ({
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: v-bind(listCol) 6px minmax(360px, 1fr);
+  grid-template-columns: v-bind(listCol) var(--tor-split-track) minmax(280px, 1fr);
   min-width: 0;
 }
 .cv-list {
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
   overflow: hidden;
 }
-.cv-split {
-  cursor: col-resize;
-  background: var(--color-border-subtle);
-  border: 0;
-  padding: 0;
-  margin-left: -1px;
-  z-index: 2;
-  transition: background var(--tor-motion-fast) var(--tor-ease-out);
-}
-.cv-split:hover,
-.cv-split:focus-visible,
-.cv-split:active {
-  background: var(--color-focus-ring);
-  outline: none;
-}
+/* the separator itself is the shared SplitDivider (item 1): the
+ * --tor-split-* tokens + the component, nothing hand-rolled here */
 /* the right column: the shared pair header over the mode's
  * presentation (the pair diff or the two detail columns) */
 .cv-right {
@@ -1400,10 +1398,5 @@ const reportHref = computed(() => ({
   padding: var(--tor-space-6) var(--tor-space-4);
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
-}
-@media (prefers-reduced-motion: reduce) {
-  .cv-split {
-    transition: none;
-  }
 }
 </style>

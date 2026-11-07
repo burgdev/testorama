@@ -30,13 +30,27 @@ test('run-open: selecting a run opens the two-panel report directly', async ({ p
   clean('run-open two-panel report')
 })
 
-test('overview: the Overview button leads to the run overview', async ({ page, clean }) => {
+test('overview: the report opens ON the overview; back returns to it (report-ux-refinements item 2)', async ({ page, clean }) => {
   await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
   await expect(page.getByTestId('testrun-report')).toBeVisible()
+  // no selection: the OVERVIEW dashboard is the report's default pane
+  // (the run-detail route is retired — the overview lives here)
+  await expect(page.getByTestId('report-overview-pane')).toBeVisible()
+  await expect(page.getByTestId('show-report')).toHaveCount(0) // embedded: we ARE the report
+
+  // select a test, then `(< back)` closes the selection → overview
+  await selectResultByName(page, 'api/login')
+  await expect(page.getByTestId('report-overview-pane')).toHaveCount(0)
+  await expect(page.getByTestId('report-back-btn')).toBeEnabled()
+  await page.getByTestId('report-back-btn').click()
+  await expect(page.getByTestId('report-overview-pane')).toBeVisible()
+  await expect(page).not.toHaveURL(/#/)
+  // nothing selected: back is honestly disabled, Overview still works
+  await expect(page.getByTestId('report-back-btn')).toBeDisabled()
+  await selectResultByName(page, 'api/login')
   await page.getByTestId('report-overview-btn').click()
-  await expect(page).toHaveURL(/\/projects\/demo\/testruns\/[^/]+$/)
-  await expect(page.getByTestId('results-table')).toBeVisible()
-  clean('report overview back-navigation')
+  await expect(page.getByTestId('report-overview-pane')).toBeVisible()
+  clean('report overview default + back')
 })
 
 test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ page, clean }) => {
@@ -237,10 +251,10 @@ test('split + fill (items 3+4): the divider resizes the LEFT pane, width persist
     await page.reload()
     await expect(page.getByTestId('report-split')).toHaveAttribute('aria-valuenow', stored)
 
-    // the bounds: Home floors at the 300px minimum
+    // the bounds: Home floors at the 240px minimum (item 1.2: lowered)
     await page.getByTestId('report-split').focus()
     await page.keyboard.press('Home')
-    await expect(page.getByTestId('report-split')).toHaveAttribute('aria-valuenow', '300')
+    await expect(page.getByTestId('report-split')).toHaveAttribute('aria-valuenow', '240')
   }
   clean('split + fill wide viewports')
 })

@@ -218,8 +218,10 @@ describe('nav targets resolve through the REAL router (the hollow-contract hole)
 
   it('every detail route is reachable and maps to its section for project switches', () => {
     // detail → section list: switching projects must DROP the entity id
-    // (the old testrunId/caseId is not the new project's)
-    expect(sectionRouteOf('testrun-detail')).toBe('testruns')
+    // (the old testrunId/caseId is not the new project's).
+    // testrun-detail is RETIRED (report-ux-refinements 2.3) — the report
+    // route is the run's one surface and carries the mapping now
+    expect(sectionRouteOf('testrun-report')).toBe('testruns')
     expect(sectionRouteOf('case-detail')).toBe('cases')
     // section routes pass through unchanged
     for (const name of ['dashboard', 'cases', 'testruns', 'defects']) {
