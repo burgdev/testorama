@@ -1,0 +1,14 @@
+id: testorama.cucumberjson
+name: Testorama Cucumber JSON format
+description: >
+  First-party provider:results.format plugin (openspec:
+  add-format-plugins-2). Converts Cucumber's native JSON reports (the
+  reference/Ruby formatter, Cucumber-JVM, Cucumber-JS, SpecFlow, behave
+  dialects) into the native allure-results layout in the host-created
+  scratch dir. Speaks the public stdio JSON-RPC wire contract
+  (docs/reference/plugin-protocol.md).
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./cucumberjson
+capabilities: [provider:results.format]
+formats: [cucumberjson]

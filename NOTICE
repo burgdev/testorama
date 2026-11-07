@@ -25,7 +25,12 @@ Third-party attributions
    (PTRootUI, JetBrainsMono) and the Preact web components imported
    per DESIGN.md; status, chart and syntax hues stay Allure-true.
    Vendored Allure Report 3 ("allure3") report assets, where bundled,
-   carry the same attribution.
+   carry the same attribution. The first-party format plugins also
+   vendor allure3 READER TEST FIXTURES as parity oracles — Cucumber
+   JSON reports (plugins/cucumberjson/testdata/oracle/) and Xcode
+   result bundles, compacted row-identical (plugins/xcresult/
+   testdata/oracle/) — each tree carries its own NOTICE.md with
+   provenance.
    https://www.npmjs.com/package/@allurereport/web-components
    License: licenses/apache-2.0.txt
 

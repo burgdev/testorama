@@ -1,0 +1,15 @@
+id: testorama.xcresult
+name: Testorama Xcode result bundle format
+description: >
+  First-party provider:results.format plugin (openspec:
+  add-format-plugins-2). Unpacks Apple Xcode result bundles (.xcresult,
+  the xcresulttool object-graph semantics — Xcode 16+ relational
+  database storage) and converts them into the native allure-results
+  layout in the host-created scratch dir, with native attachments
+  extracted from the bundle payload store. Speaks the public stdio
+  JSON-RPC wire contract (docs/reference/plugin-protocol.md).
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./xcresult
+capabilities: [provider:results.format]
+formats: [xcresult]

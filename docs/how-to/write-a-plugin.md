@@ -146,6 +146,69 @@ drive it with both a 1.0.0-shaped and a current initialize frame):
 
 Run its tests with `just testf . plugins/examples/txt-report`.
 
+## Worked example: mapping a foreign format (Cucumber JSON)
+
+`plugins/cucumberjson` is the second first-party converter — and the
+smallest full study of the pattern. Four decisions carry the whole
+mapping:
+
+1. **Detection is structural, not by name.** A `.json` file is claimed
+   only when it parses as a JSON ARRAY holding at least one
+   feature-shaped element (`keyword: "Feature"`, case-insensitive,
+   plus an `elements` array). A directory of allure2 results never
+   matches — every `*-result.json` is an object, not an array — so the
+   confidence can be high (0.95) without collision risk.
+2. **Decode tolerantly, like the format's real world.** Cucumber
+   dialects emit missing, null and wrongly-typed fields constantly; the
+   plugin decodes through raw-JSON accessors (`asString`, `asNumber`,
+   `asArray`) that mirror the oracle's `ensure*` helpers — an
+   ill-formed tag or duration drops out, never aborts the file.
+3. **Derive, don't invent.** The test status comes from the WORST step
+   by priority (failed < broken < unknown < skipped < passed, first
+   wins ties); the message comes from the fixed per-status sentences;
+   `fullName` composes from uri/name/id with empty strings counted as
+   missing. Every rule is the oracle reader's, pinned by tests over
+   the oracle's own fixtures (vendored in `testdata/oracle/`).
+4. **Write what the scratch contract wants.** One `*-result.json` per
+   scenario, attachments as sibling files referenced from
+   `attachments[].source`, deterministic uuids hashed from the source
+   path + indexes so re-imports dedupe.
+
+Read `convert.go` top to bottom — it is ~870 lines including the
+accessor layer and the doc comments carry the law for every mapping.
+
+## Worked example: unpacking a binary bundle (Xcode results)
+
+`plugins/xcresult` is the heavy end of the seam: a real macOS BUNDLE
+format (`.xcresult` directories) converted on any host, no Xcode
+needed. What makes it work:
+
+1. **Find the store before claiming.** Detection requires a
+   bundle-shaped directory (a `*.xcresult` name, or `Info.plist` in one
+   of the four well-known locations) AND a readable `database.sqlite3`
+   carrying the test-run tables — a bundle this plugin cannot convert
+   is never claimed (pre-Xcode-16 bundles refuse cleanly at convert).
+2. **Read the object graph through the standard library.** The Xcode
+   16+ store is a normalized sqlite database; the plugin opens it
+   READ-ONLY and loads the whole graph (actions → plan runs →
+   testables → suites → case runs; activities; issues; attachments)
+   with plain `database/sql` — the same pure-Go driver the host
+   itself ships. No CGO, no macOS.
+3. **Port the oracle's semantics, not its code.** The statuses, the
+   failure/expected-failure map, the worst-status aggregation with its
+   exact "N failures have occured…" message composition, the suite
+   label composition (display names for `suite`, identifiers for
+   `testClass`), the device/parameter rules — each law is transcribed
+   from Allure 3's reader and pinned by tests over the reader's own
+   bundles (vendored, compacted and FK-verified, in `testdata/oracle/`).
+4. **Emit payloads as attachments.** Attachment bytes live in the
+   bundle's `Data/data.<ref>` store; the plugin extracts them, types
+   them via the UTI → media-type table, and writes them into the
+   scratch dir referenced by the results.
+
+The layout is worth studying for any bundle-ish format: `bundle.go`
+(detect) → `db.go` (load) → `convert.go` (map) → `rpc.go` (wire).
+
 ## Detection semantics (format providers)
 
 Detection order: Testorama's core formats classify first, then plugin

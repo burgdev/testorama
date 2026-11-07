@@ -89,6 +89,67 @@ suite-level properties; Surefire rerun dialects land as passed + a
 `flaky` label — the allure2 schema has no flaky field) and the host
 validates that output adversarially before it ingests.
 
+### Cucumber JSON (`cucumberjson` plugin)
+
+Cucumber's native JSON report (the array-of-features shape emitted by
+the Cucumber family — Ruby/reference, Cucumber-JVM, Cucumber-JS,
+SpecFlow, behave). Detection: a `.json` file that parses as an array
+with at least one feature-shaped element (`keyword: "Feature"` + an
+`elements` array); auto-detected inside any import source:
+
+| Cucumber JSON element | Maps to | Notes |
+| --- | --- | --- |
+| `elements[]` (type ≠ `background`) | one result | backgrounds are ignored (the Allure 3 oracle's pinned law) |
+| `uri`/feature `name`/feature `id` + `#` + scenario `name`/`id` | full name | empty strings count as missing |
+| feature `name` | `feature` label | |
+| feature + scenario `tags` | `tag` labels | |
+| `steps[]` | nested steps | `keyword name` joined (trimmed; placeholders when either half is missing) |
+| step `result.status` | step status | passed/skipped(+pending)/failed; `undefined`/`ambiguous` → `broken`; anything else → `unknown` |
+| worst step by priority | result status | failed < broken < unknown < skipped < passed, first wins ties; no steps → `unknown` + "Step results are missing" |
+| `result.error_message` | trace | also kept on passed steps (step level only) |
+| `before[]` / `after[]` hooks | leading / trailing steps | spec extension (embeddings and all) — the Allure 3 oracle ignores hooks |
+| `doc_string` | "Description" attachment | `text/markdown` unless `content_type` set |
+| `rows` (data table) | "Data" attachment | `text/csv`, RFC 4180 quoting, CRLF rows |
+| `embeddings[]` | attachments | base64-decoded, `mime_type` or `application/octet-stream`, named `name`/"Embedding"/"Embedding N" |
+| step durations | — | the format carries no wall clock: durations are NOT synthesized (no start/stop), matching the Allure 2 cucumber family |
+
+### Xcode result bundles (`xcresult` plugin)
+
+Apple `.xcresult` bundles. The plugin reads the bundle's relational
+object store (`database.sqlite3` — the Xcode 16+ `xcresulttool`
+storage) natively: **no macOS, no `xcrun`, no Xcode needed**; bundles
+convert on any Testorama host. (Pre-Xcode-16 bundles, whose store is
+the proprietary plist archive, are refused with a clear error — never
+a silent empty report.) Detection: a directory named `*.xcresult` or
+holding an `Info.plist` in one of the bundle's well-known locations.
+
+| Bundle object | Maps to | Notes |
+| --- | --- | --- |
+| `TestCaseRun` | one result | per action/test-plan/testable/suite/run chain |
+| identifier URL | full name | |
+| test `summary` / `name` | result name | display summary wins; `name` also rides the `testMethod` label |
+| run `result` | status | Success/Expected Failure → `passed`; Failure → `failed` (or `broken` when the worst failure is a thrown error); Skipped → `skipped` |
+| failures + expected failures | zero-duration steps | message = compact description (expected ones prefixed with the failure reason); multiple failures aggregate to the oracle's "N failures have occured…" messages |
+| symbolicated call stacks | traces | only symbolized frames; `compiler-generated` dropped |
+| activities | nested steps | chronological; attachment-container activities flatten to attachments; `allure.*` activities apply the Allure API (labels, links, parameters, name, flaky/muted/known) |
+| bundle/testables/suites | labels | `parentSuite` (bundle) / `suite` / `subSuite` (display names), `testClass` (suite identifiers), `package` (project.bundle), `host` (the Mac driving the run) |
+| destination / arguments / repetitions / plans | parameters | Device (+ Device Details when several destinations, excluded), test arguments, Repetition (excluded), Test Plan (excluded, when several) |
+| tracked issues | `issue` links | URL or bare identifier |
+| attachment payloads | native attachments | extracted from the bundle's `Data/` store, typed by UTI → media type, nameless ones "Attachment"/"Attachment N" |
+| action start + run duration | start/stop | the oracle carries duration only; Testorama anchors at the action's real start (the same anchoring law the core JUnit parser applies) |
+
+Building the first-party format plugins for the plugin dir:
+
+```sh
+go build -o <plugins-dir>/junit/junit        ./plugins/junit
+go build -o <plugins-dir>/otr/otr            ./plugins/otr
+go build -o <plugins-dir>/cucumberjson/cucumberjson ./plugins/cucumberjson
+go build -o <plugins-dir>/xcresult/xcresult  ./plugins/xcresult
+```
+
+(the `plugin.yaml` manifests copy along from each plugin directory;
+see [Manage plugins](../how-to/plugins.md))
+
 ## Shared behavior
 
 - Filenames drive detection: `*-result.json` = Allure2 result, `*.xml` =
