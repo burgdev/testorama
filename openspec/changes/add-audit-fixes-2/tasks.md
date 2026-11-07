@@ -18,6 +18,13 @@
        (wire.go, api.go, steps.go) + test (rendering untrusted
        titles/refs/messages cannot move the cursor or mutate the
        screen via escapes)
+- [x] 8. Run-6 addendum: stored widget.option tooltip HTML injection closed
+       at BOTH layers — the render path (WidgetRenderer rides the
+       metric-pref sanitizeOption/hardenTooltip pass: richText + confine
+       at any depth, hostile overrides fall back to the safe built
+       option) and the save gate (dashboards.go enforces the JSON-safe
+       subset via metrics.ValidateOptionJSON) + Go and stored-PoC web
+       tests
 - [ ] 7. Review (sonnet-5-5), fix round, commit, archive; scoped
        re-audit
 - [ ] 8. (run-6 addendum) MED widgetrenderer-stored-option-echarts-
