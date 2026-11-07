@@ -124,7 +124,7 @@ type Suggestion struct {
 	SampleMessage string `json:"sampleMessage"`
 	SampleTrace   string `json:"sampleTrace,omitempty"`
 	// Confidence marks the match tier: "medium" = message-only (same
-	// normalized message, different surviving trace — a merge candidate,
+	// normalized message, different surviving trace - a merge candidate,
 	// never auto-attached); "" = plain fingerprint miss / scope link.
 	Confidence  string         `json:"confidence,omitempty"`
 	Signature   *SignatureInfo `json:"signature,omitempty"`
@@ -185,7 +185,7 @@ func conflict(format string, a ...any) *ingest.APIError {
 
 // allowedTransitions is the normative machine (spec 01/12). Manual
 // override adds → verified and → invalid from any state (spec 12: "manual
-// verify/void always allowed") — see Transition's manual flag.
+// verify/void always allowed") - see Transition's manual flag.
 var allowedTransitions = map[string]map[string]bool{
 	StateNew:      {StateKnown: true, StateInvalid: true},
 	StateKnown:    {StateFixed: true, StateInvalid: true},
@@ -282,8 +282,15 @@ const defectTie = `(l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE
 		 OR l.id IN (SELECT r.testrun_id FROM test_results r
 					 WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = defects.id)))`
 
+// caseTie is the mutes WRITE-plane's run-linkage expression (run-3
+// fix): a case is inside the caller's boundary iff one of its results'
+// runs is - the same tie shape the read plane composes for defect
+// visibility, naming the outer test_cases row so it serves as an
+// AND-able predicate on the case-exists check.
+const caseTie = `(l.id IN (SELECT r.testrun_id FROM test_results r WHERE r.case_id = test_cases.id))`
+
 // suggestionTie is the triage-queue read surfaces' run linkage: the
-// triggering result's run — except kind 'verify' rows (no result; they
+// triggering result's run - except kind 'verify' rows (no result; they
 // surface a fixed defect's withinDays defection), which tie through
 // their defect's occurrences/links instead (the defect tie's shape).
 const suggestionTie = `(l.id IN (SELECT vr.testrun_id FROM test_results vr WHERE vr.id = triage_suggestions.result_id)
@@ -294,7 +301,7 @@ const suggestionTie = `(l.id IN (SELECT vr.testrun_id FROM test_results vr WHERE
 
 // hiddenSuggestionTie is the UNCONDITIONAL hidden-entity gate on the
 // triage queue (openspec add-deletion-hiding): a suggestion whose
-// triggering result is hidden — or whose run is hidden — never surfaces.
+// triggering result is hidden - or whose run is hidden - never surfaces.
 // Hidden results do not mint suggestions (the consumer skips them); this
 // is the read-side half for suggestions minted BEFORE the flag flipped.
 const hiddenSuggestionTie = `NOT EXISTS (
@@ -304,7 +311,7 @@ const hiddenSuggestionTie = `NOT EXISTS (
 // --- suggestions: queue views ---------------------------------------------------
 
 // ListSuggestions returns queue entries filtered by project, state, kind,
-// category (state defaults to open — the morning queue).
+// category (state defaults to open - the morning queue).
 func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, category string, limit, offset int) ([]Suggestion, int64, error) {
 	if state == "" {
 		state = SuggOpen
@@ -379,7 +386,7 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 }
 
 // GetSuggestion loads one queue entry. An entry outside the caller's
-// visibility boundary is a plain 404 — the boundary never leaks
+// visibility boundary is a plain 404 - the boundary never leaks
 // existence.
 func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Suggestion, error) {
 	var sg Suggestion
@@ -426,9 +433,9 @@ type ConfirmOutcome struct {
 }
 
 // ConfirmSuggestion resolves a fingerprint suggestion by creating the
-// defect (state known — a human just confirmed it), linking the case,
+// defect (state known - a human just confirmed it), linking the case,
 // attaching the triggering occurrence, and (policy) muting the case.
-// Scope suggestions confirm by LINKING the case to the suggested defect —
+// Scope suggestions confirm by LINKING the case to the suggested defect -
 // never by silent auto-attach at ingest, but a human confirm is explicit.
 func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, category, title, note string) (*ConfirmOutcome, error) {
 	sg, err := s.GetSuggestion(ctx, project, id)
@@ -456,7 +463,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 		// human decides. Confirm = an explicit manual verify (the
 		// machine's judgment ended at the bound); dismiss = keep waiting
 		// (the row never re-mints on this anchor). The transition runs
-		// INSIDE this transaction — the public Transition would begin a
+		// INSIDE this transaction - the public Transition would begin a
 		// second tx on the serialized write pool and self-deadlock.
 		if note == "" {
 			note = "verified by human decision: the withinDays bound passed without N consecutive green runs"
@@ -466,7 +473,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			return nil, terr
 		}
 		if !transitionAllowed(d.State, StateVerified) {
-			return nil, conflict("defect %s is %s — verify needs a defect in an open or fixed state", d.ID, d.State)
+			return nil, conflict("defect %s is %s - verify needs a defect in an open or fixed state", d.ID, d.State)
 		}
 		if terr := s.transitionTx(ctx, tx, seq, d, StateVerified, actor, note, false); terr != nil {
 			return nil, terr
@@ -485,7 +492,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 		out.Defect = d
 	} else if sg.DefectID != "" {
 		// Message-tier suggestion (confidence medium): one-click MERGE into
-		// the candidate defect — attach + link, never a new defect and
+		// the candidate defect - attach + link, never a new defect and
 		// never a fingerprint rewrite (broadening the defect's match is an
 		// explicit pattern override; this path only records the human's
 		// same-failure call).
@@ -494,12 +501,12 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			return nil, err
 		}
 		// Candidate state re-check: the suggestion may have sat in the
-		// queue while its candidate was voided — confirming onto an
+		// queue while its candidate was voided - confirming onto an
 		// invalid defect would attach an occurrence that never matches
 		// again and mute the case for it. Fixed/verified candidates stay
 		// eligible: attachTx reopens them (recurrence semantics).
 		if d.State == StateInvalid {
-			return nil, conflict("defect %s is invalid — the merge candidate is gone; dismiss this suggestion or re-open the defect", d.ID)
+			return nil, conflict("defect %s is invalid - the merge candidate is gone; dismiss this suggestion or re-open the defect", d.ID)
 		}
 		if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), actor); err != nil {
 			return nil, err
@@ -519,7 +526,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			title = defectTitle(sg)
 		}
 		// Idempotence guard: an active defect with this fingerprint may
-		// have appeared since the suggestion opened — attach instead of
+		// have appeared since the suggestion opened - attach instead of
 		// forking a second defect (over-split beats over-merge, but a
 		// duplicate of the SAME fingerprint is never wanted).
 		existing, err := s.activeDefectByFingerprintTx(ctx, tx, project, sg.Fingerprint)
@@ -675,7 +682,7 @@ func defectTitle(sg *Suggestion) string {
 	return boundText(base, 180)
 }
 
-// boundText truncates to at most n bytes on a rune boundary — the result
+// boundText truncates to at most n bytes on a rune boundary - the result
 // is always valid UTF-8 (a split rune would poison every downstream
 // compare/render, and SQLite/JSON round-trips of invalid UTF-8 are
 // driver-dependent).

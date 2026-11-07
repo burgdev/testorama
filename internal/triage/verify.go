@@ -10,32 +10,32 @@ import (
 	"github.com/burgdev/testorama/internal/ids"
 )
 
-// The verified paths (spec 12, normative, now POLICY-LAYERED — openspec
+// The verified paths (spec 12, normative, now POLICY-LAYERED - openspec
 // add-resolution-policies): every fixed defect resolves a resolution
 // policy at global > space (future) > project > per-defect override and
 // the sweep applies it:
 //
-//   - manual      — never auto-verified; humans close.
-//   - occurrence  — the default: N CONSECUTIVE non-occurrences verify
+//   - manual      - never auto-verified; humans close.
+//   - occurrence  - the default: N CONSECUTIVE non-occurrences verify
 //     (linked defects: N runs whose latest attempt of every linked case
 //     is green after fixed_at; scope defects: N scope-matching runs
 //     with no fingerprint/override match), optionally bounded by
-//     withinDays — the bound passing without N leaves the defect
+//     withinDays - the bound passing without N leaves the defect
 //     fixed-unverified and SURFACES it in the triage queue (kind
 //     "verify") for a human decision, never silently flips.
-//   - quietWindow — the legacy rule (D days quiet), kept for
+//   - quietWindow - the legacy rule (D days quiet), kept for
 //     compatibility; a configured triage.yaml VerifyWindow maps here.
 //
 // `fixed_at` still anchors everything; the state machine and its
 // written transitions are unchanged (history never rewrites). An
-// occurrence after fixed_at resets the evidence — structurally: a
+// occurrence after fixed_at resets the evidence - structurally: a
 // recurring failure re-attaches and REOPENS the defect (attachTx), so
 // the next fix starts a fresh fixed_at; the streaks below also stop at
 // any red/flaky/incomplete run so a lagging attach can never verify on
 // top of a failure it has not seen yet. A HUMAN re-open pins
 // verify_exempt (the standing law): automation never fights the human.
 //
-// `verified` is testorama-only — no tracker can say it (spec 12 data
+// `verified` is testorama-only - no tracker can say it (spec 12 data
 // ownership).
 
 // verifyCandidate is one fixed defect the sweep is evaluating.
@@ -47,7 +47,7 @@ type verifyCandidate struct {
 }
 
 // isUniqueViolation reports a unique-constraint refusal (a raced mint
-// is a mint — idempotence under sweep concurrency).
+// is a mint - idempotence under sweep concurrency).
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint")
 }
@@ -126,7 +126,7 @@ func (s *Service) SweepVerified(ctx context.Context) ([]string, error) {
 		}
 		// The withinDays bound: passed without N → the defect STAYS
 		// fixed-unverified and surfaces in the queue for a human
-		// decision (exempt defects too — that IS the human decision).
+		// decision (exempt defects too - that IS the human decision).
 		if cerr := s.surfaceBoundDefection(ctx, c); cerr != nil {
 			s.log.Warn("verify sweep: surfacing failed", "defect", c.id, "err", cerr.Error())
 		}
@@ -135,7 +135,7 @@ func (s *Service) SweepVerified(ctx context.Context) ([]string, error) {
 }
 
 // policyNote renders the policy snapshot for the verify transition's
-// triage-row note (mode, N, source — the audit-trail law).
+// triage-row note (mode, N, source - the audit-trail law).
 func policyNote(eff *EffectiveResolution) string {
 	n := 0
 	if eff.Policy.N != nil {
@@ -173,9 +173,9 @@ func (s *Service) sweepQuietWindow(ctx context.Context, c verifyCandidate) (bool
 	}
 	if len(scopes) == 0 {
 		// no links, no occurrences, no scopes: nothing ties this defect
-		// to any failure — the quiet window is the only rule.
+		// to any failure - the quiet window is the only rule.
 		return s.promoteVerified(ctx, c.project, c.id,
-			policyNote(c.eff)+": no ties to any failure — quiet window")
+			policyNote(c.eff)+": no ties to any failure - quiet window")
 	}
 	candidates, cerr := s.scopeFailureCandidates(ctx, c.project, c.fixedAt)
 	if cerr != nil {
@@ -229,7 +229,7 @@ func (s *Service) sweepOccurrence(ctx context.Context, c verifyCandidate) (bool,
 // withinDays bound passed without N. Idempotent per (defect, anchor):
 // an open row suppresses re-minting, and a settled row at the same
 // fixed_at stays settled (a re-fix moves the anchor and may surface
-// again). Exempt and manual defects surface too — the human decision
+// again). Exempt and manual defects surface too - the human decision
 // is the point.
 func (s *Service) surfaceBoundDefection(ctx context.Context, c verifyCandidate) error {
 	if c.eff.Policy.Mode != ModeOccurrence {
@@ -264,7 +264,7 @@ func (s *Service) surfaceBoundDefection(ctx context.Context, c verifyCandidate) 
 	// the copy lands as a bound PARAMETER (the statement text is a
 	// constant); building it before the call keeps that unambiguous
 	message := fmt.Sprintf(
-		"fixed %d days ago without %d consecutive green runs — needs a human decision (verify, reopen, or keep waiting)",
+		"fixed %d days ago without %d consecutive green runs - needs a human decision (verify, reopen, or keep waiting)",
 		*c.eff.Policy.WithinDays, n)
 	now := nowMillis()
 	_, werr := s.db.Write.ExecContext(ctx, s.db.Rebind(
@@ -332,7 +332,7 @@ func (s *Service) promoteVerified(ctx context.Context, project, id, reason strin
 // flaky). A run exercising only part of the linked set is not evidence
 // (no increment, no reset); any failed/broken/unknown attempt of a
 // linked case stops the streak (THE LAW: consecutive, never
-// cumulative — and structurally the failure would re-open the defect).
+// cumulative - and structurally the failure would re-open the defect).
 func (s *Service) linkedGreenStreak(ctx context.Context, defectID string, fixedAt int64) (int, error) {
 	// The linked set: explicit links + attached occurrence cases (that
 	// is what the fingerprint attached).
@@ -402,7 +402,7 @@ func (s *Service) linkedGreenStreak(ctx context.Context, defectID string, fixedA
 	for i := len(order) - 1; i >= 0; i-- {
 		r := runs[order[i]]
 		if len(r.byCase) < len(linked) {
-			// REVIEW FIX: partial exercise is NEUTRAL (design.md:30) —
+			// REVIEW FIX: partial exercise is NEUTRAL (design.md:30) -
 			// no increment, no reset. The old `break` ended the walk,
 			// so a newest partial run zeroed the streak for defects whose
 			// linked set is large but whose suites only exercise a subset.
@@ -456,10 +456,10 @@ func (s *Service) linkedCaseSet(ctx context.Context, defectID string) (map[strin
 // scopeCleanStreak counts the trailing CONSECUTIVE scope-matching runs
 // after fixedAt with NO fingerprint/override match of the defect. A
 // match is observed as an attached occurrence in that run (the consumer
-// attaches every match of an active defect — fixed is active), so the
+// attaches every match of an active defect - fixed is active), so the
 // streak is conservative under consumer lag. Defects with no scope
 // rules never accumulate evidence on this path (absence of a scope is
-// absence of an observational window — the quietWindow rule or a human
+// absence of an observational window - the quietWindow rule or a human
 // closes those).
 func (s *Service) scopeCleanStreak(ctx context.Context, project, defectID string, scopes []*DefectScope, fixedAt int64) (int, error) {
 	if len(scopes) == 0 {
@@ -711,12 +711,37 @@ type queryer interface {
 }
 
 // loadTestRunProps reads one testRun's properties (last source wins per
-// key — same read shape as the query layer's testRun detail).
-// TestRunProps reads one testRun's properties (last source wins per key —
+// key - same read shape as the query layer's testRun detail).
+// TestRunProps reads one testRun's properties (last source wins per key -
 // same read shape as the query layer's testRun detail). Exported for the
 // prefill handler.
 func TestRunProps(ctx context.Context, dbq queryer, rebind func(string) string, testRunID string) map[string]string {
 	return loadTestRunProps(ctx, dbq, rebind, testRunID)
+}
+
+// TestRunPropsIn is TestRunProps bound to one project (the prefill
+// handler's caller-supplied ?testrun= lane, run-4 fix): the properties
+// load joins testruns on project_id (and hidden = 0, matching the run
+// row's own predicate), so a foreign - or hidden - run renders the same
+// empty namespace as a nonexistent one: no cross-project disclosure
+// through the explicit run id, no hidden-run property leak.
+func TestRunPropsIn(ctx context.Context, dbq queryer, rebind func(string) string, testRunID, project string) map[string]string {
+	props := map[string]string{}
+	rows, err := dbq.QueryContext(ctx, rebind(
+		`SELECT p.key, p.value FROM testrun_properties p
+			 JOIN testruns t ON t.id = p.testrun_id
+			 WHERE p.testrun_id = ? AND t.project_id = ? AND t.hidden = 0 ORDER BY p.key, p.source`), testRunID, project)
+	if err != nil {
+		return props
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err == nil {
+			props[k] = v
+		}
+	}
+	return props
 }
 
 func loadTestRunProps(ctx context.Context, dbq queryer, rebind func(string) string, testRunID string) map[string]string {
