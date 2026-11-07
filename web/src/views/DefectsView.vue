@@ -23,7 +23,6 @@ import type {
   ListEnvelope,
   Mute,
   TestRunItem,
-  TriageSuggestion,
 } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
@@ -33,6 +32,14 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import SignaturePopover from '@/components/defects/SignaturePopover.vue'
+import PatternEditor from '@/components/defects/PatternEditor.vue'
+import MergeDefects from '@/components/defects/MergeDefects.vue'
+import {
+  generatePatterns,
+  type SignatureDefect,
+  type SignatureSuggestion,
+} from '@/components/defects/signature'
 
 const route = useRoute()
 const router = useRouter()
@@ -80,8 +87,8 @@ const CLOSED_STATES = ['fixed', 'verified', 'invalid']
  *  reads page.total (server truth), so >60-closed projects show the
  *  honest count over an honestly-paged table. */
 const lifecycle = ref<'open' | 'closed'>('open')
-const openRows = ref<Defect[]>([])
-const closedRows = ref<Defect[]>([])
+const openRows = ref<SignatureDefect[]>([])
+const closedRows = ref<SignatureDefect[]>([])
 const search = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -155,15 +162,15 @@ async function load() {
   error.value = null
   try {
     const [q, open, closed, m] = await Promise.all([
-      api<ListEnvelope<TriageSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
+      api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25 },
-      }).catch((): ListEnvelope<TriageSuggestion> => ({ data: [] })),
-      api<ListEnvelope<Defect>>(`/api/v1/projects/${project.value}/defects`, {
+      }).catch((): ListEnvelope<SignatureSuggestion> => ({ data: [] })),
+      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}) },
-      }).catch((): ListEnvelope<Defect> => ({ data: [] })),
-      api<ListEnvelope<Defect>>(`/api/v1/projects/${project.value}/defects`, {
+      }).catch((): ListEnvelope<SignatureDefect> => ({ data: [] })),
+      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}) },
-      }).catch((): ListEnvelope<Defect> => ({ data: [] })),
+      }).catch((): ListEnvelope<SignatureDefect> => ({ data: [] })),
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
       }).catch((): ListEnvelope<Mute> => ({ data: [] })),
@@ -256,7 +263,7 @@ async function bulkTransition(to: string) {
 // (run counters fetched per shown run — bounded at 5).
 
 const detail = ref<{
-  defect: Defect
+  defect: SignatureDefect
   links: DefectLink[]
   occurrences: DefectOccurrence[]
   resolutionPolicy?: EffectiveResolution
@@ -287,7 +294,7 @@ watch(
     try {
       const res = await api<{
         data: {
-          defect: Defect
+          defect: SignatureDefect
           links: DefectLink[]
           occurrences: DefectOccurrence[]
           resolutionPolicy?: EffectiveResolution
@@ -303,6 +310,38 @@ watch(
     }
   },
   { immediate: true },
+)
+
+/** pattern ops (editor save/clear, merge) swap the defect in place: refetch
+ *  the detail (occurrences re-shuffled) + the registry lanes */
+async function reloadDetail() {
+  const id = selectedDefectId.value
+  if (!id) return
+  const mySeq = ++dseq
+  try {
+    const res = await api<{
+      data: {
+        defect: SignatureDefect
+        links: DefectLink[]
+        occurrences: DefectOccurrence[]
+        resolutionPolicy?: EffectiveResolution
+      }
+    }>(`/api/v1/projects/${project.value}/defects/${id}`)
+    if (mySeq !== dseq) return
+    detail.value = res.data
+    await loadRunHealth(res.data.occurrences, mySeq)
+  } catch {
+    /* keep the previous detail; the toasts already said what happened */
+  }
+  void load()
+}
+
+/** match_source visibility + the merge target picker feed off the same rows */
+const isOverridden = computed(() => detail.value?.defect.matchSource === 'override')
+const mergeCandidates = computed(() =>
+  rows.value.filter(
+    (d) => d.id !== detail.value?.defect.id && ['new', 'known', 'fixed'].includes(d.state),
+  ),
 )
 
 async function loadRunHealth(occs: DefectOccurrence[], mySeq: number) {
@@ -444,7 +483,7 @@ async function clearOverride() {
 
 // --- queue (master-detail, unchanged pattern) --------------------------------------
 
-const queue = ref<TriageSuggestion[]>([])
+const queue = ref<SignatureSuggestion[]>([])
 const mutes = ref<Mute[]>([])
 const selected = ref('')
 watch(queue, (q) => {
@@ -453,6 +492,36 @@ watch(queue, (q) => {
 const selectedSuggestion = computed(
   () => queue.value.find((s) => s.id === selected.value) ?? null,
 )
+
+/** the suggestion popover's generated pair: suggestions carry the stored
+ *  signature, the regex pair is generated client-side (the GeneratePatterns
+ *  port) — identical to what the created defect will carry */
+function suggestionGenerated(s: SignatureSuggestion) {
+  return s.signature ? generatePatterns(s.signature) : { message: '', trace: '' }
+}
+
+/** message-tier rows (confidence medium, candidate linked) are one-click
+ *  MERGES on the confirm endpoint: attach + case link, no fingerprint rewrite */
+const queueMerge = computed(() => {
+  const s = selectedSuggestion.value
+  return !!s && s.kind === 'fingerprint' && s.confidence === 'medium' && !!s.defectId
+})
+const confirmLabel = computed(() => {
+  const s = selectedSuggestion.value
+  if (!s) return 'Confirm'
+  if (s.kind === 'verify') return 'Verify'
+  if (queueMerge.value) return 'Merge'
+  return 'Confirm'
+})
+const confirmTitle = computed(() => {
+  const s = selectedSuggestion.value
+  if (!s) return ''
+  if (s.kind === 'verify')
+    return 'Verify the defect: the withinDays bound passed without N consecutive green runs'
+  if (queueMerge.value)
+    return 'One-click merge: attach this occurrence, link the case, policy-mute it. The fingerprint is not rewritten.'
+  return `Confirm: create the known defect, link the case, attach, policy-mute (${s.category})`
+})
 
 const affected = ref<HistoryItem[]>([])
 const affectedLoading = ref(false)
@@ -487,30 +556,36 @@ function openDefect(id: string) {
   tab.value = 'defects'
 }
 
-async function confirmSuggestion(s: TriageSuggestion) {
+async function confirmSuggestion(s: SignatureSuggestion) {
   acting.value = s.id
   const prev = queue.value
   queue.value = prev.filter((x) => x.id !== s.id) // optimistic
+  const merging = s.kind === 'fingerprint' && s.confidence === 'medium' && !!s.defectId
   try {
     await api(`/api/v1/projects/${project.value}/triage/queue/${s.id}/confirm`, {
       method: 'POST',
-      body: {},
+      body: merging ? { note: 'merged from the triage queue: attach + case link' } : {},
     })
     if (s.kind === 'verify') {
       toast.success('Defect verified: the human decision is recorded')
+    } else if (merging) {
+      toast.success(
+        `Merged into defect ${s.defectId!.slice(0, 10)}: occurrence attached, case linked (fingerprint untouched)`,
+      )
     } else {
-      toast.success(`Confirmed: defect created & linked (${s.sampleMessage ? s.sampleMessage.slice(0, 40) : s.id.slice(0, 10)}…)`)
+      toast.success(`Confirmed: defect created & linked (${s.sampleMessage ? s.sampleMessage.slice(0, 40) : s.id.slice(0, 10)}…)`,
+      )
     }
     void load() // defects registry grew
   } catch (err) {
     queue.value = prev // rollback
-    toast.error(`Confirm failed: ${(err as Error).message}`)
+    toast.error(`${merging ? 'Merge' : 'Confirm'} failed: ${(err as Error).message}`)
   } finally {
     acting.value = ''
   }
 }
 
-async function dismissSuggestion(s: TriageSuggestion) {
+async function dismissSuggestion(s: SignatureSuggestion) {
   acting.value = s.id
   const prev = queue.value
   queue.value = prev.filter((x) => x.id !== s.id) // optimistic
@@ -799,7 +874,10 @@ const sortedMutes = computed(() => mutes.value)
                     @click.stop="selectedDefectId = d.id"
                   >
                     <span class="dname">{{ d.title }}</span>
-                    <span class="dsub">{{ d.category }}</span>
+                    <span class="dsub">{{ d.category }}<template v-if="d.matchSource === 'override'"> · <span
+                      class="ovr-mark"
+                      title="Human pattern override: overrides match first, computed fingerprints after"
+                    >pattern override</span></template></span>
                   </button>
                 </td>
                 <td class="tor-nums num">
@@ -911,6 +989,47 @@ const sortedMutes = computed(() => mutes.value)
                 </dd>
               </div>
             </dl>
+
+            <!-- pattern (add-defect-pattern-ui): the signature popover + the
+                 editor (split preview inside) + merge-two-defects -->
+            <section
+              class="dpat"
+              aria-label="Failure pattern"
+              data-testid="defect-pattern"
+            >
+              <h3>
+                Pattern
+                <span
+                  class="pat-chip"
+                  :class="{ ovr: isOverridden }"
+                  data-testid="pattern-source-chip"
+                  :title="isOverridden
+                    ? 'Human pattern override: overrides match first, computed fingerprints after; the abandoned fingerprint is unclaimed'
+                    : 'Computed fingerprint matching: message + trace normalized-identical'"
+                >{{ isOverridden ? 'override' : 'computed' }}</span>
+                <SignaturePopover
+                  variant="defect"
+                  :signature="detail.defect.signature"
+                  :generated="detail.defect.generatedPattern ?? { message: '', trace: '' }"
+                  :match-source="detail.defect.matchSource"
+                  :pattern-override="detail.defect.patternOverride"
+                  :occurrences="detail.occurrences"
+                  :sample-message="detail.defect.message"
+                />
+              </h3>
+              <PatternEditor
+                :project="project"
+                :defect="detail.defect"
+                :occurrences="detail.occurrences"
+                @changed="reloadDetail"
+              />
+              <MergeDefects
+                :project="project"
+                :defect="detail.defect"
+                :candidates="mergeCandidates"
+                @merged="reloadDetail"
+              />
+            </section>
 
             <!-- verification: the effective policy badge + per-defect override -->
             <section
@@ -1152,15 +1271,11 @@ const sortedMutes = computed(() => mutes.value)
                   class="btn primary"
                   type="button"
                   :disabled="acting === selectedSuggestion.id"
-                  :title="
-                    selectedSuggestion.kind === 'verify'
-                      ? 'Verify the defect: the withinDays bound passed without N consecutive green runs'
-                      : `Confirm: create the known defect, link the case, attach, policy-mute (${selectedSuggestion.category})`
-                  "
+                  :title="confirmTitle"
                   data-testid="triage-confirm"
                   @click="confirmSuggestion(selectedSuggestion)"
                 >
-                  {{ selectedSuggestion.kind === 'verify' ? 'Verify' : 'Confirm' }}
+                  {{ confirmLabel }}
                 </button>
                 <button
                   class="btn"
@@ -1178,6 +1293,35 @@ const sortedMutes = computed(() => mutes.value)
               {{ selectedSuggestion.sampleMessage || '(no sample message)' }}
             </p>
 
+            <!-- message-tier rows are one-click merges: state exactly what the
+                 confirm endpoint does (attach + link) and does not (rewrite) -->
+            <div
+              v-if="queueMerge"
+              class="merge-callout"
+              data-testid="queue-merge-callout"
+            >
+              <p class="mc-title">
+                Merge candidate <span class="qkind">medium confidence</span>
+              </p>
+              <p class="mc-copy">
+                Same normalized message as
+                <button
+                  class="dlink"
+                  type="button"
+                  title="open the defect in the Defects lane"
+                  @click="openDefect(selectedSuggestion.defectId || '')"
+                >
+                  defect {{ selectedSuggestion.defectId!.slice(0, 10) }}
+                </button>,
+                different surviving trace frames. Merge attaches this occurrence,
+                links the case, and policy-mutes the case for the defect (the
+                mute lifts when the defect is fixed or voided); it never rewrites
+                the defect's fingerprint. If the candidate was closed as invalid
+                meanwhile, the server refuses the merge. To absorb this shape
+                going forward, edit the defect's pattern.
+              </p>
+            </div>
+
             <dl
               v-if="selectedSuggestion.kind !== 'verify'"
               class="dfacts"
@@ -1186,6 +1330,19 @@ const sortedMutes = computed(() => mutes.value)
                 <dt>Fingerprint</dt>
                 <dd class="tor-mono">
                   {{ selectedSuggestion.fingerprint || selectedSuggestion.id }}
+                </dd>
+              </div>
+              <div v-if="selectedSuggestion.signature">
+                <dt>Signature</dt>
+                <dd>
+                  <SignaturePopover
+                    variant="suggestion"
+                    :signature="selectedSuggestion.signature"
+                    :generated="suggestionGenerated(selectedSuggestion)"
+                    :sample-message="selectedSuggestion.sampleMessage"
+                    :sample-trace="selectedSuggestion.sampleTrace"
+                    :merge-candidate-id="selectedSuggestion.defectId ?? ''"
+                  />
                 </dd>
               </div>
               <div>
@@ -1701,6 +1858,74 @@ const sortedMutes = computed(() => mutes.value)
   border-top: 1px solid var(--color-border-subtle);
   padding-top: var(--tor-space-3);
   margin-top: var(--tor-space-2);
+}
+
+/* pattern (add-defect-pattern-ui): the editor + merge section */
+.dpat {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--tor-space-3);
+  margin-top: var(--tor-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.dpat h3 {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pat-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-2xs);
+  font-family: var(--tor-font-mono);
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.pat-chip.ovr {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+.ovr-mark {
+  color: var(--color-intent-primary-text);
+}
+
+/* the queue's merge callout (message-tier suggestions) */
+.merge-callout {
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+}
+.mc-title {
+  margin: 0 0 4px;
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  color: var(--color-intent-primary-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mc-copy {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+}
+.mc-copy .dlink {
+  font-family: var(--tor-font-mono);
 }
 .dres h3 {
   margin: 0 0 var(--tor-space-2);
