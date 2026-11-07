@@ -241,6 +241,17 @@
   gymnastics; dev + demo DBs regenerate, demo re-seeds). Default-org
   creation runs on boot for EMPTY installs only. Surviving from review
   B5: sqlite/pg parity tests + the NOT-NULL/FK stamp discipline.
+  REFRESH (owner ruling, slice 1 refactor): "We dont need migration,
+  just start fresh if needed. It is alpha and the app is not used by
+  anyone." — the orgs schema is EDITED INTO THE BASE MIGRATIONS, not
+  appended as a delta: the chain reads as if orgs existed from day one,
+  every table is CREATED in its final shape, and the files that only
+  existed to transform pre-orgs shapes (00013, 00018, 00026, 00027,
+  00029, 00031 + the drafted 00033 delta) are deleted. Fresh `goose up`
+  on an empty database produces the final schema in one pass; no
+  ALTER chains, no backfills. The per-file Down sections stay as plain
+  DROPs of exactly what each file creates (the up/down/up cycle gate
+  pins them).
 - **Ordering**: add-storage-analytics-retention lands FIRST
   (usage_snapshots carries org_id nullable); this change takes the next
   free migration number under the alpha policy.
@@ -254,3 +265,16 @@
 - Cross-org virtual projects, cross-org PATs, per-org custom domains
 - A first-run setup wizard (default org + rename in UI)
 - Per-dialect native id column types (uuid/BLOB) — see FINAL rule 3
+
+## Slice-1 review rulings (user, 2026-11-07)
+
+1. **Rule 2 (deterministic ids)**: KEEP the ULID timestamp. Idempotency
+   via natural-key indexes (UNIQUE(project_id, external_ref)), not via
+   the id being a pure hash. Time-sortable ids for partition routing
+   (rule 11). Re-upload dedupes correctly. Spec text updated.
+2. **Rule 4 (hot-plane bigint)**: KEEP the hash-based bigint (option B).
+   The user confirmed: "it should work for millions of entries. It is
+   only 4 tables." NOT GENERATED ALWAYS AS IDENTITY - the Go-side
+   63-bit hash is the portable interpretation (no dialect fork). The
+   dual-key pattern lives in the base migration chain only (00001);
+   future cold tables use TEXT(30) PK alone.
