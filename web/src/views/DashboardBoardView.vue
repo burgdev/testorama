@@ -9,18 +9,30 @@
  * (the list is visibility-scoped and carries docs, so no per-board
  * fetch); the old ?edit=1 query (slice A's create flow) redirects onto
  * the edit route once, so old links keep working.
+ *
+ * SLICE D (§5.1–5.2): ?nav=0 renders the BARE board (App.vue strips
+ * the shell; the slim BoardBareHeader replaces the normal header, the
+ * filter bar collapses into its read-only chips); &tv=1 scales the
+ * board root (--tor-dash-scale 1.25) and hides every interactive
+ * affordance; ?focus=<wid> renders one widget across the full board
+ * area (Esc/Back return); the auto-refresh cadence (?refresh=, min
+ * 30s, overriding the doc default) and the SSE run-finish trigger ride
+ * useBoardAutoRefresh.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
+import { effectiveRefreshMode, modeIsLive, useBoardAutoRefresh } from '@/components/dashboards/boardRefresh'
+import { TV_SCALE } from '@/components/dashboards/tvScale'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
 import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
+import BoardBareHeader from '@/components/dashboards/BoardBareHeader.vue'
 import type { Dashboard } from '@/api/types'
 
 const route = useRoute()
@@ -209,10 +221,99 @@ const filterSelection = computed<FilterSelection>(() =>
     ? selectionFromQuery(route.query as Record<string, unknown>, dashboard.value.doc)
     : { vars: {}, adhoc: '' },
 )
+
+// ── SLICE D: the bare board, TV mode, focus-in-place, auto-refresh ────
+
+/** ?nav=0 (on the board route): the fullscreen board — App.vue serves
+ *  the embed shell and the shell hides the tab strip; this view swaps
+ *  its normal header for the slim BoardBareHeader (§5.1) */
+const bare = computed(() => route.name === 'board' && route.query.nav === '0')
+/** &tv=1: the TV/kiosk scale + no interactive affordances (§5.1) */
+const tv = computed(() => bare.value && route.query.tv === '1')
+/** ?focus=<wid>: one widget across the full board area (§5.2) */
+const focusId = computed(() => (typeof route.query.focus === 'string' ? route.query.focus : ''))
+
+/** the auto-refresh cadence: the ?refresh= token (min 30s) overrides
+ *  the doc's stored default; active only in view mode (§5.1) */
+const refreshMode = computed(() => effectiveRefreshMode(route.query.refresh, dashboard.value?.doc?.refresh))
+useBoardAutoRefresh({
+  project: () => project.value,
+  mode: () => refreshMode.value,
+  active: () => !editing.value && !!dashboard.value,
+})
+
+/** Exit the bare board (§5.1): back to nav on — the board route minus
+ *  the nav/tv tokens, every filter (and focus) param riding along */
+function exitBare() {
+  const q: Record<string, unknown> = { ...route.query }
+  delete q.nav
+  delete q.tv
+  void router.replace({ query: q as Record<string, string | undefined> })
+}
+
+/** leave focus-in-place (§5.2): Esc clears the param (replace — no
+ *  history spam); Back works too (View larger pushed the param) */
+function exitFocus() {
+  const q: Record<string, unknown> = { ...route.query }
+  delete q.focus
+  void router.replace({ query: q as Record<string, string | undefined> })
+}
+
+/** the widget menu's View larger (§5.2): a ROUTE state, not a modal —
+ *  push so Back returns (Esc is the twin) */
+function viewLarger(wid: string) {
+  void router.push({ query: { ...route.query, focus: wid } as Record<string, string | undefined> })
+}
+
+/** the widget menu's Copy embed code (§5.2): the iframe snippet for
+ *  the SAME-ORIGIN embed route (frame-ancestors 'self' is the boundary;
+ *  the viewer's cookie authenticates — §5.3, no new auth) */
+function embedSnippet(wid: string): string {
+  const w = dashboard.value?.doc?.widgets.find((x) => x.id === wid)
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+  const title = esc(w?.title || dashboard.value?.doc?.name || 'Dashboard widget')
+  const src = `${window.location.origin}/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(dashboardId.value)}/widgets/${encodeURIComponent(wid)}?nav=0`
+  return `<iframe src="${src}" width="600" height="320" frameborder="0" title="${title}"></iframe>`
+}
+
+async function copyEmbed(wid: string) {
+  const snippet = embedSnippet(wid)
+  try {
+    await navigator.clipboard.writeText(snippet)
+    toast.success('Embed code copied')
+  } catch {
+    toast.error('The clipboard refused the copy — your browser blocked it')
+  }
+}
+
+/** Esc returns from focus-in-place (§5.2). defaultPrevented guards the
+ *  Esc a popover/dropdown already consumed; the builder's own Esc
+ *  (deselect) lives on the board-edit route where focus never applies */
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !focusId.value || e.defaultPrevented) return
+  // the text-entry guard (review fix-first 3, the consequence-strip bug
+  // class): FilterBuilder's suggestion dismissal consumes Esc WITHOUT
+  // preventDefault — an Esc aimed at an input/textarea/select/
+  // contenteditable never steals focus mode from under the cursor
+  const t = e.target
+  if (
+    t instanceof HTMLElement &&
+    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+  ) {
+    return
+  }
+  exitFocus()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <section class="view">
+  <section
+    class="view"
+    :class="{ bare, tv }"
+    :style="tv ? { '--tor-dash-scale': String(TV_SCALE) } : undefined"
+  >
     <!-- the inline unsaved-changes confirm bar (replaces window.confirm) -->
     <div
       v-if="confirmLeave"
@@ -251,8 +352,22 @@ const filterSelection = computed<FilterSelection>(() =>
       </span>
     </div>
 
+    <!-- the BARE board header (§5.1): the slim 40px chrome — board name,
+         read-only filter chips, the updated stamp + live dot, Exit and
+         browser fullscreen. TV mode overlays + auto-hides inside it. -->
+    <BoardBareHeader
+      v-if="dashboard && bare"
+      :name="dashboard.doc?.name ?? dashboard.name"
+      :doc="dashboard.doc!"
+      :selection="filterSelection"
+      :updated-at="dashboard.updatedAt"
+      :live="modeIsLive(refreshMode)"
+      :tv="tv"
+      @exit="exitBare"
+    />
+
     <header
-      v-if="dashboard"
+      v-if="dashboard && !bare"
       class="head"
     >
       <div class="head-main">
@@ -328,6 +443,12 @@ const filterSelection = computed<FilterSelection>(() =>
         :project="project"
         :doc="dashboard.doc"
         :selection="filterSelection"
+        :dashboard-id="dashboard.id"
+        :focus="focusId || undefined"
+        :tv="tv"
+        @view-larger="viewLarger"
+        @copy-embed="copyEmbed"
+        @exit-focus="exitFocus"
       />
       <DashboardBuilder
         v-else-if="!editIsCopy"
@@ -342,15 +463,16 @@ const filterSelection = computed<FilterSelection>(() =>
 
     <!-- the filter bar (§4.1): one row directly under the tabs; collapses
          to a single + Filter when the board declares nothing. Edit mode
-         mounts its own draft-bound bar inside the builder. -->
+         mounts its own draft-bound bar inside the builder. The BARE board
+         hides it — its read-only chips ride the slim header (§5.1). -->
     <DashboardFilterBar
-      v-if="dashboard?.doc && !editing"
+      v-if="dashboard?.doc && !editing && !bare"
       :project="project"
       :doc="dashboard.doc"
       data-testid="board-filter-bar"
     />
     <p
-      v-if="dashboard && !editing"
+      v-if="dashboard && !editing && !bare"
       class="foot-meta"
     >
       {{ dashboard.doc?.widgets.length ?? 0 }} widgets · updated {{ relTime(dashboard.updatedAt) }}
@@ -364,6 +486,21 @@ const filterSelection = computed<FilterSelection>(() =>
   flex-direction: column;
   gap: var(--tor-space-4);
   min-width: 0;
+}
+/* the BARE board (§5.1): App.vue's embed shell owns the viewport, so
+ * this view pads itself and the board area breathes — the normal view
+ * gets its padding from the shell's content column */
+.view.bare {
+  gap: var(--tor-space-2);
+  padding: 0 0 var(--tor-space-4);
+  /* the TV header overlays the board (fixed) — keep the content clear */
+  --tor-focus-h: calc(100dvh - 150px);
+}
+.view.bare .runtime {
+  padding: var(--tor-space-3) var(--tor-space-4) 0;
+}
+.view.bare.tv .runtime {
+  padding-top: 44px;
 }
 /* the inline leave-confirm bar: part of the surface, never a modal */
 .leave-bar {

@@ -18,12 +18,17 @@
  * toggle per row, and the New dashboard + Manage footer). The tab
  * context menu (right-click, or the ⋯ on the active tab) carries Set
  * as my default / Set as project default (maintainers) / Unpin /
- * Duplicate / Publish / Copy / Copy link; Open fullscreen is DISABLED
- * until slice D ships the standalone view.
+ * Duplicate / Publish / Copy / Copy link / Open fullscreen (SLICE D:
+ * the standalone board view ships — the item navigates to ?nav=0).
  *
  * Active tab law (DESIGN.md): --color-nav-item-text-active text, weight
  * 600, and a 2px FULL underline in --color-intent-primary-bg — a full
  * underline, never a side stripe (the ban).
+ *
+ * SLICE D (§5.1): the right cluster carries the ⟳ refresh control
+ * (Off / 30s / 1m / 5m / On run finish — the choice rides ?refresh= so
+ * a cadence is shareable; the doc's auto-refresh default is the
+ * fallback) and the ⛶ fullscreen button (→ ?nav=0, filters preserved).
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -32,6 +37,11 @@ import TorIcon from '@/components/TorIcon.vue'
 import DashboardNewPopover from './DashboardNewPopover.vue'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import {
+  effectiveRefreshMode,
+  REFRESH_CHOICES,
+  refreshShortLabel,
+} from './boardRefresh'
 import type { Dashboard } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
@@ -335,8 +345,8 @@ const menuOptions = computed<MenuOption[]>(() => {
   if (r.scope === 'personal' && canMaintain.value) items.push({ key: 'publish', label: 'Publish to project' })
   if (r.scope === 'project') items.push({ key: 'copy', label: 'Make a personal copy' })
   items.push({ type: 'divider', key: 'd2' })
-  // slice D ships the standalone fullscreen view; the slot stays visible
-  items.push({ key: 'fullscreen', label: 'Open fullscreen', disabled: true })
+  // slice D: the standalone board view is live — Open fullscreen goes
+  items.push({ key: 'fullscreen', label: 'Open fullscreen' })
   items.push({ key: 'copylink', label: 'Copy link' })
   return items
 })
@@ -376,6 +386,8 @@ async function onMenuSelect(key: string) {
     } else if (key === 'publish') {
       await store.publishToProject(props.project, r.id)
       toast.success(`"${r.name}" is now shared with the project`)
+    } else if (key === 'fullscreen') {
+      openFullscreen(r.id)
     } else if (key === 'copylink') {
       await copyLink(r)
     }
@@ -421,10 +433,43 @@ async function togglePin(r: Row) {
   }
 }
 
-// ── the right cluster: Edit (the refresh + fullscreen controls are D) ──
+// ── the right cluster: ⟳ refresh · ⛶ fullscreen · Edit (§2.2/§5.1) ────
 
 const activeBoard = computed(() => boards.value.get(activeId.value) ?? null)
 const editIsCopy = computed(() => activeBoard.value?.scope === 'project' && !canMaintain.value)
+
+/** Open fullscreen (§5.1): the standalone board surface (?nav=0). For
+ *  the ACTIVE board the current query (filters, focus) rides along; a
+ *  context-menu row gets a clean slate (another board's filters must
+ *  not leak into its fullscreen view). */
+function openFullscreen(id: string) {
+  const keep = id === activeId.value ? route.query : {}
+  router.push({ name: 'board', params: { project: props.project, dashboardId: id }, query: { ...keep, nav: '0' } })
+}
+
+/** the ⟳ control's effective mode: the URL token wins, else the doc's
+ *  auto-refresh default (the settings panel's Off/30s/1m/5m) */
+const refreshMode = computed(() =>
+  effectiveRefreshMode(route.query.refresh, activeBoard.value?.doc?.refresh),
+)
+const refreshLabel = computed(() => refreshShortLabel(refreshMode.value))
+const refreshAria = computed(() => {
+  const m = refreshMode.value
+  if (m.kind === 'run') return 'Auto-refresh: on run finish. Change cadence'
+  if (m.kind === 'off') return 'Auto-refresh: off. Change cadence'
+  return `Auto-refresh: every ${m.sec} seconds. Change cadence`
+})
+
+/** one URL write per choice (shareable cadence): 'off' collapses away
+ *  when the board has no default (no junk params), stays explicit when
+ *  it must override an on-by-default board */
+function pickRefresh(value: string) {
+  const q: Record<string, unknown> = { ...route.query }
+  const docDefault = activeBoard.value?.doc?.refresh ?? 0
+  if (value === 'off' && !docDefault) delete q.refresh
+  else q.refresh = value
+  void router.replace({ query: q as Record<string, string | undefined> })
+}
 
 async function startEdit() {
   if (!activeBoard.value) return
@@ -457,6 +502,9 @@ defineExpose({
   startEdit,
   menuOptions,
   moreSections,
+  openFullscreen,
+  refreshMode,
+  pickRefresh,
 })
 </script>
 
@@ -529,6 +577,49 @@ defineExpose({
       </ul>
 
       <div class="right">
+        <!-- the ⟳ refresh control (§5.1): the choice rides ?refresh= so
+             a cadence is a shareable link; the doc default is the
+             fallback (the label shows the EFFECTIVE mode) -->
+        <NDropdown
+          v-if="onBoard && activeBoard"
+          trigger="click"
+          placement="bottom-end"
+          :options="REFRESH_CHOICES.map((c) => ({ key: c.value, label: c.label }))"
+          @select="pickRefresh"
+        >
+          <button
+            class="ctl"
+            type="button"
+            :aria-label="refreshAria"
+            aria-haspopup="menu"
+            data-testid="board-refresh"
+            title="Auto-refresh cadence"
+          >
+            <TorIcon
+              name="refresh"
+              :size="14"
+            />
+            {{ refreshLabel }}
+          </button>
+        </NDropdown>
+
+        <!-- ⛶ fullscreen (§5.1): the standalone board (?nav=0), the
+             current filters riding along -->
+        <button
+          v-if="onBoard && activeBoard"
+          class="ctl icon"
+          type="button"
+          aria-label="Open board fullscreen"
+          title="Open fullscreen board"
+          data-testid="board-fullscreen"
+          @click="openFullscreen(activeId)"
+        >
+          <TorIcon
+            name="fullscreen"
+            :size="14"
+          />
+        </button>
+
         <NPopover
           v-model:show="moreShow"
           trigger="click"
@@ -778,6 +869,36 @@ a[role='tab'][aria-selected='true']::after {
   gap: var(--tor-space-2);
   flex: none;
   margin-left: auto;
+}
+/* the ⟳ / ⛶ controls: quiet icon-button twins of the More trigger */
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+  transition: background var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.ctl:hover,
+.ctl:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.ctl:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.ctl.icon {
+  width: 28px;
+  padding: 0;
 }
 .more-trigger {
   display: inline-flex;

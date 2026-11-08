@@ -13,10 +13,13 @@
  *     the New dashboard + Manage footer
  *   - the context menu vocabulary: Set as my default · Set as project
  *     default (maintainers) · Unpin · Duplicate · Publish to project ·
- *     Make a personal copy · Open fullscreen (DISABLED until slice D) ·
- *     Copy link
+ *     Make a personal copy · Open fullscreen (SLICE D: navigates to
+ *     ?nav=0) · Copy link
  *   - the active tab law: nav-active text + a 2px FULL underline (never
  *     a side stripe — the CSS pins the ::after bar's geometry)
+ *   - SLICE D (§5.1): the right cluster's ⟳ refresh control (the choice
+ *     rides ?refresh=; the doc default is the fallback) and the ⛶
+ *     fullscreen button
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -30,11 +33,17 @@ vi.mock('@/api/client', () => ({
 }))
 
 const pushMock = vi.fn()
-const routeState: { name?: string; params: Record<string, string> } = { name: 'board', params: { project: 'demo', dashboardId: 'p1' } }
+const replaceMock = vi.fn()
+const routeState: { name?: string; params: Record<string, string>; query: Record<string, unknown> } = {
+  name: 'board',
+  params: { project: 'demo', dashboardId: 'p1' },
+  query: {},
+}
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ name: routeState.name, params: routeState.params, query: {} }),
+  useRoute: () => ({ name: routeState.name, params: routeState.params, query: routeState.query }),
   useRouter: () => ({
     push: pushMock,
+    replace: replaceMock,
     resolve: (r: { name?: string; params?: Record<string, string> }) => ({
       href: `/${r.params?.project ?? ''}/dashboards/${r.params?.dashboardId ?? ''}`,
     }),
@@ -68,8 +77,10 @@ beforeEach(() => {
   apiMock.mockReset()
   apiMock.mockResolvedValue({ data: [] })
   pushMock.mockClear()
+  replaceMock.mockClear()
   routeState.name = 'board'
   routeState.params = { project: 'demo', dashboardId: 'p1' }
+  routeState.query = {}
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -283,11 +294,12 @@ describe('the More popover (§2.2)', () => {
 })
 
 describe('the tab context menu (§2.2)', () => {
-  it('the vocabulary: my default, unpin, duplicate, copy link; fullscreen DISABLED until slice D', async () => {
+  it("the vocabulary: my default, unpin, duplicate, copy link; Open fullscreen (slice D): ENABLED and navigates to ?nav=0", async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const vm = w.vm as unknown as {
       openMenu: (r: TabRow, e: MouseEvent) => void
       menuOptions: { key: string; label: string; disabled?: boolean }[]
+      onMenuSelect: (key: string) => Promise<void>
     }
     vm.openMenu({ id: 'me1', name: 'Nightly', scope: 'personal', widgets: 1, pinned: true }, new MouseEvent('contextmenu'))
     await flushPromises()
@@ -296,8 +308,16 @@ describe('the tab context menu (§2.2)', () => {
     expect(keys).toContain('unpin')
     expect(keys).toContain('duplicate')
     expect(keys).toContain('copylink')
+    // SLICE D: the standalone board view ships — the item navigates
+    // (a clean slate: another board's filters do not ride along)
     const fs = vm.menuOptions.find((o) => o.key === 'fullscreen')!
-    expect(fs.disabled).toBe(true)
+    expect(fs.disabled).toBeUndefined()
+    await vm.onMenuSelect('fullscreen')
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'board',
+      params: { project: 'demo', dashboardId: 'me1' },
+      query: { nav: '0' },
+    })
     w.unmount()
   })
 
@@ -388,6 +408,63 @@ describe('the right cluster: Edit / Edit a copy (§2.5)', () => {
     routeState.name = 'dashboards-manage'
     const w = await mountTabs()
     expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('the right cluster: ⟳ refresh + ⛶ fullscreen (§5.1, slice D)', () => {
+  it('the ⟳ control shows the doc default when no ?refresh= rides the URL', async () => {
+    // the settings panel stored a 60s default on the ACTIVE board
+    BOARDS[0] = board('p1', 'project', 0, 'Health')
+    BOARDS[0].doc!.refresh = 60
+    const w = await mountTabs({ projectDefault: 'p1' })
+    const ctl = w.find('[data-testid="board-refresh"]')
+    expect(ctl.exists()).toBe(true)
+    expect(ctl.text()).toContain('1m')
+    expect(ctl.attributes('aria-label')).toContain('every 60 seconds')
+    w.unmount()
+    BOARDS[0].doc!.refresh = undefined
+  })
+
+  it('a ?refresh= URL token overrides the doc default (and Off beats an on default)', async () => {
+    BOARDS[0].doc!.refresh = 300
+    routeState.query = { refresh: '30' }
+    const w = await mountTabs({ projectDefault: 'p1' })
+    expect(w.find('[data-testid="board-refresh"]').text()).toContain('30s')
+    const vm = w.vm as unknown as { pickRefresh: (v: string) => void }
+    // Off against an on-by-default board stays EXPLICIT (refresh=off)
+    vm.pickRefresh('off')
+    expect(replaceMock).toHaveBeenCalledWith(expect.objectContaining({ query: { refresh: 'off' } }))
+    replaceMock.mockClear()
+    // Off with NO default collapses the param away (no junk URLs)
+    BOARDS[0].doc!.refresh = undefined
+    routeState.query = { refresh: '30' }
+    vm.pickRefresh('off')
+    expect(replaceMock).toHaveBeenCalledWith(expect.objectContaining({ query: {} }))
+    replaceMock.mockClear()
+    // any other choice writes its token verbatim
+    vm.pickRefresh('run')
+    expect(replaceMock).toHaveBeenCalledWith(expect.objectContaining({ query: { refresh: 'run' } }))
+    w.unmount()
+  })
+
+  it('the ⛶ button opens the ACTIVE board fullscreen with the current filters riding along', async () => {
+    routeState.query = { 'v.label.platform': 'im910' }
+    const w = await mountTabs({ projectDefault: 'p1' })
+    await w.find('[data-testid="board-fullscreen"]').trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'board',
+      params: { project: 'demo', dashboardId: 'p1' },
+      query: { 'v.label.platform': 'im910', nav: '0' },
+    })
+    w.unmount()
+  })
+
+  it('the ⟳/⛶ controls stay off the manage surface (board routes only)', async () => {
+    routeState.name = 'dashboards-manage'
+    const w = await mountTabs()
+    expect(w.find('[data-testid="board-refresh"]').exists()).toBe(false)
+    expect(w.find('[data-testid="board-fullscreen"]').exists()).toBe(false)
     w.unmount()
   })
 })

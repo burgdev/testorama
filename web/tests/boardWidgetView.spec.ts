@@ -1,0 +1,212 @@
+/**
+ * The single-widget route (add-dashboard-refactoring §5.2, slice D):
+ * `/projects/:p/dashboards/:id/widgets/:wid` (name `board-widget`,
+ * meta.bare) — one widget edge to edge. The route INHERITS the board's
+ * URL filter grammar (?v.*, ?filter, ?from/&to compose into the ONE
+ * widget's request — the same client-side composition as the board, the
+ * server boundary still ANDs on top), the refresh cadence (?refresh=,
+ * the doc default), an optional title bar (?title=0 hides it), and the
+ * scheme (?theme=light|dark, restored when the surface goes away).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  return {
+    VChart: defineComponent({ setup: () => () => h('div') }),
+    REGISTERED: [],
+    CHART_TEXT_STYLE: {},
+    useChartTheme: () => ({ chartTheme: ref('tor-light') }),
+    SERIES_EMPHASIS: {},
+  }
+})
+
+const { routes } = await import('@/router/routes')
+await Promise.all([
+  import('@/views/DashboardsShell.vue'),
+  import('@/views/DashboardsLanding.vue'),
+  import('@/views/DashboardBoardView.vue'),
+  import('@/views/DashboardsManage.vue'),
+  import('@/components/dashboards/BoardWidgetView.vue'),
+])
+import { defineComponent, nextTick } from 'vue'
+import type { Dashboard, Widget } from '@/api/types'
+
+const W: Widget[] = [
+  { id: 'w1', type: 'kpi', title: 'Pass rate', gridPos: { x: 0, y: 0, w: 4, h: 2 }, query: { source: 'runs', metric: 'pass_rate' } },
+  { id: 'w5', type: 'verdict-trend', title: 'Trend', gridPos: { x: 4, y: 0, w: 8, h: 5 }, query: { source: 'runs', window: { limit: 30 } } },
+]
+const BOARD: Dashboard = {
+  id: 'p1',
+  name: 'Health',
+  scope: 'project',
+  position: 0,
+  doc: {
+    version: 2,
+    name: 'Health',
+    widgets: W,
+    filters: { pinned: 'branch==main', vars: [{ key: 'label.platform', label: 'Platform' }] },
+  },
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+function world() {
+  apiMock.mockImplementation((p: string, o?: { method?: string; body?: unknown }) => {
+    if (p === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+    if (p.endsWith('/dashboards/templates')) return Promise.resolve({ data: [] })
+    if (p.endsWith('/settings')) return Promise.resolve({ data: [] })
+    if (p.endsWith('/dashboards/data') && o?.method === 'POST') {
+      const refs = (o.body as { queries: { ref: string }[] }).queries.map((q) => q.ref)
+      return Promise.resolve({
+        data: {
+          results: [
+            { ref: 'w1', type: 'kpi', data: { kpi: 'pass_rate', value: 0.9, unit: 'ratio', testrunId: 'l1', createdAt: 1 } },
+            ...refs.filter((r) => r !== 'w1').map((r) => ({ ref: r, type: 'verdict-trend', data: [] })),
+          ],
+        },
+      })
+    }
+    if (p.endsWith('/dashboards')) return Promise.resolve({ data: [BOARD] })
+    return Promise.resolve({ data: [] })
+  })
+}
+
+function dataCalls(): { refs: string[]; filters?: string }[] {
+  return apiMock.mock.calls
+    .filter(([p, o]) => p.endsWith('/dashboards/data') && (o as { method?: string })?.method === 'POST')
+    .map(([, o]) => {
+      const body = (o as { body: { queries: { ref: string; query?: { filters?: string } }[] } }).body
+      return { refs: body.queries.map((q) => q.ref), filters: body.queries[0]?.query?.filters }
+    })
+}
+
+beforeEach(() => {
+  apiMock.mockReset()
+  localStorage.clear()
+  sessionStorage.clear()
+  localStorage.setItem('testorama.theme', 'light')
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+})
+
+async function boot(at: string) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(at)
+  await router.isReady()
+  const harness = defineComponent({ template: '<router-view />' })
+  const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  await flushPromises()
+  await nextTick()
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  await flushPromises()
+  return { router, w }
+}
+
+describe('the route', () => {
+  it('resolves by name with meta.bare, and renders the widget SOLO (one request for ONE widget)', async () => {
+    world()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    const target = router.resolve({ name: 'board-widget', params: { project: 'demo', dashboardId: 'p1', wid: 'w5' } })
+    expect(target.meta.bare).toBe(true)
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w5')
+    expect(w.find('[data-testid="board-widget-view"]').exists()).toBe(true)
+    // SOLO: the fetch covers ONLY the embedded widget (never the board)
+    const calls = dataCalls()
+    expect(calls).toHaveLength(1)
+    expect(calls[0].refs).toEqual(['w5'])
+    // the widget renders, the sibling does not
+    expect(w.find('[data-testid="widget-w5"]').exists()).toBe(true)
+    expect(w.find('[data-testid="widget-w1"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('not-found states: an unknown board, an unknown widget', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/zzz/widgets/w1')
+    expect(w.text()).toContain('Dashboard not found')
+    w.unmount()
+    const { w: w2 } = await boot('/projects/demo/dashboards/p1/widgets/nope')
+    expect(w2.text()).toContain('Widget not found')
+    w2.unmount()
+  })
+})
+
+describe('the inherited URL filter grammar (§5.2)', () => {
+  it('?v.*, ?filter, ?from/&to compose into the widget request (pinned AND quick AND ad-hoc)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1?v.label.platform=im910&filter=env==prod&from=1000&to=2000')
+    const calls = dataCalls()
+    expect(calls).toHaveLength(1)
+    // the composed RSQL: (pinned);(quick var);(ad-hoc) — a pure AND
+    expect(calls[0].filters).toBe('(branch==main);(label.platform==im910);(env==prod)')
+    // the time layer rides the window, not the RSQL
+    const body = (apiMock.mock.calls.find(([p]) => p.endsWith('/dashboards/data'))?.[1] as { body: { queries: { query: { window?: { from?: number; to?: number } } }[] } }).body
+    expect(body.queries[0].query.window).toMatchObject({ from: 1000, to: 2000 })
+    w.unmount()
+  })
+})
+
+describe('the title bar (?title=0 hides)', () => {
+  it('shows the widget title by default, hides with ?title=0', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1')
+    expect(w.find('.bw-title').text()).toContain('Pass rate')
+    w.unmount()
+    const { w: w2 } = await boot('/projects/demo/dashboards/p1/widgets/w1?title=0')
+    expect(w2.find('.bw-title').exists()).toBe(false)
+    w2.unmount()
+  })
+})
+
+describe('the scheme (?theme=light|dark, §5.2)', () => {
+  it('forces the theme while open and restores the viewer\u2019s mode when the surface goes away', async () => {
+    world()
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1?theme=dark')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    w.unmount()
+    await flushPromises()
+    // the override is per-URL: the viewer's stored mode comes back
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+  })
+})
+
+describe('the inherited refresh cadence (?refresh=)', () => {
+  it('re-fetches the widget on the timer (the URL token overrides the doc default; a change re-arms)', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1/widgets/w1?refresh=60')
+    expect(dataCalls()).toHaveLength(1)
+    vi.useFakeTimers()
+    // a cadence CHANGE re-arms the interval (the URL is the source of
+    // truth) — the new 30s interval now lives on the clock under test.
+    // The query replace also refetches once (every query change is a
+    // selection re-read); the TIMER is what this test pins down.
+    void router.replace({ query: { ...router.currentRoute.value.query, refresh: '30' } })
+    await flushPromises()
+    const beforeTick = dataCalls().length
+    vi.advanceTimersByTime(31_000)
+    await flushPromises()
+    expect(dataCalls()).toHaveLength(beforeTick + 1)
+    // and it keeps ticking
+    vi.advanceTimersByTime(30_000)
+    await flushPromises()
+    expect(dataCalls()).toHaveLength(beforeTick + 2)
+    w.unmount()
+  })
+})

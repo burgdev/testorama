@@ -1,11 +1,13 @@
 # add-dashboard-refactoring: slice A (quick wins) — spec deltas
 
-Status: implementing (slice C). Sources: proposal.md (user, verbatim),
+Status: implementing (slice D). Sources: proposal.md (user, verbatim),
 design.md (claude-opus-5-5). Slice A shipped the theme/type/nav/scope/
 edit-visibility deltas below; slice B added the IA requirements (store
-resolution, shell + nested routes, tabs, preferences); slice C adds the
-flexibility requirements (doc v2 grid, the filter layers, keyboard +
-undo, first-fit placement, the builder split).
+resolution, shell + nested routes, tabs, preferences); slice C added
+the flexibility requirements (doc v2 grid, the filter layers, keyboard
++ undo, first-fit placement, the builder split); slice D adds the
+fullscreen/embed requirements (the bare board, TV scale, auto-refresh
++ the live trigger, focus-in-place, the single-widget route).
 
 ## ADDED Requirements
 
@@ -295,6 +297,99 @@ The grid editor SHALL be keyboard-operable per the a11y law: Tab
 - **THEN** it lands at the first free slot fitting its default size,
   is selected with its config open, scrolls into view, and pulses once
   in the accent color
+
+### Requirement: The fullscreen board (derived bare, ?nav=0)
+
+A board at `?nav=0` SHALL render with NO application chrome: App.vue
+serves the embed shell (no sidenav/topbar), the dashboards shell hides
+its tab strip, and the board view replaces its normal header and
+filter bar with a slim 40px header carrying the board name, the active
+filter summary as READ-ONLY chips (pinned + selected quick values +
+ad-hoc + time range), a "last updated" stamp with a live dot while
+auto-refresh runs, and on the right Exit (back to nav on, filters
+preserved) and browser fullscreen (`requestFullscreen`, aria-labeled
+and state-reflecting). `&tv=1` SHALL set `--tor-dash-scale: 1.25` on
+the board root (widget text, KPI values, and ECharts fontSize multiply
+— the canvas side in code), hide every interactive affordance (the
+widget menus), and auto-hide the header after 3s of no pointer movement
+(transform/opacity only, 0ms under reduced motion; any movement or
+keyboard focus brings it back).
+
+#### Scenario: The bare board strips the chrome
+- **WHEN** a board URL carries ?nav=0
+- **THEN** no sidenav, topbar, or tab strip renders; the slim header
+  shows the name, the read-only filter chips, the updated stamp, and
+  the Exit/fullscreen buttons; Exit returns to the normal board view
+  keeping every filter parameter
+
+#### Scenario: TV mode scales for the room
+- **WHEN** the board carries ?nav=0&tv=1
+- **THEN** the board root carries --tor-dash-scale 1.25, the widget
+  menus are gone, and the header auto-hides after 3s idle (returning
+  on pointer movement, staying while focused)
+
+### Requirement: Auto-refresh cadence and the live trigger
+
+The ⟳ control in the tab strip SHALL offer Off / 30s / 1m / 5m / On run
+finish, writing its choice to `?refresh=` (shareable; `off` collapses
+away only when the board has no stored default); the effective cadence
+is the URL token (seconds, MIN 30, clamped) over the doc's stored
+default. An interval cadence SHALL re-run the widget batch on its
+timer through the SAME sequence-id pipeline (a superseded response is
+dropped — a trigger never fights the stale-drop). Independently of the
+timer, a finished testrun in the project SHALL trigger a refresh
+through the live event store in BOTH live modes (interval and
+run-finish — `testrun.finished` is the one frame both share; a started
+run never triggers a live-SSE board); the run-finish mode SHALL
+additionally ride the transport's POLLING true-up ticks (a polling
+deployment delivers no frames at all, so its periodic true-up is the
+last signal — and it is loose there by design, started runs and
+reconnects riding the same ticks); OFF mode subscribes to NOTHING (no
+live connection is held open on an off board or embed). A bare/TV
+header and the single-widget surface read the same cadence.
+
+#### Scenario: The cadence composes with the URL
+- **WHEN** a board with a stored 5-minute default is opened at
+  ?refresh=30
+- **THEN** the control reads 30s and the batch refetches every 30
+  seconds; a finished run refetches immediately on top of the timer
+
+#### Scenario: A run finishes
+- **WHEN** the live store reports testrun.finished for the project and
+  the cadence is interval or run-finish
+- **THEN** the widget batch refetches; with the cadence off nothing
+  auto-refetches
+
+### Requirement: Focus in place and the single-widget embed
+
+The widget `⋯` menu (view mode; never in TV mode or on a solo surface)
+SHALL offer **View larger**, pushing `?focus=<wid>` — that widget
+renders across the full board area with the filter bar still active
+(a route state, never a modal), and Esc or Back returns (a visible
+exit rides the focus bar; an Esc-only exit is an a11y hole). It SHALL
+also offer **Copy embed code**, building the same-origin iframe snippet
+`<iframe src="…/widgets/<wid>?nav=0" width="600" height="320"
+frameborder="0"></iframe>`. The standalone route
+`/projects/:p/dashboards/:id/widgets/:wid` (name `board-widget`,
+meta.bare) SHALL render ONE widget edge to edge (fetching ONLY that
+widget), with an optional title bar (`?title=0` hides), inheriting the
+board's URL filter grammar (`?v.*`, `?filter`, `?from`/`?to` — the same
+client-side composition; the server boundary still ANDs on top) and
+the refresh cadence, and `?theme=light|dark` SHALL force the scheme
+while the surface is open (restoring the viewer's mode on leave). The
+tab-strip fullscreen controls (the ⛶ button and the context-menu item)
+SHALL navigate to `?nav=0` (the item is no longer disabled).
+
+#### Scenario: The widget route inherits the filters
+- **WHEN** the widget URL carries ?v.label.platform=im910&filter=env==prod
+- **THEN** the single widget request composes (pinned);(quick);(ad-hoc)
+  exactly as the board would, and only that widget is fetched
+
+#### Scenario: Focus returns
+- **WHEN** a focused widget receives Esc (not consumed by an open
+  menu) or the focus bar's exit, or Back
+- **THEN** the full board renders again with no refetch (the data
+  never left)
 
 ## MODIFIED Requirements
 

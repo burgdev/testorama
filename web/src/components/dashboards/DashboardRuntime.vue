@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * DashboardRuntime (M5 → add-dashboard-refactoring §3.1/§4.2, slice C):
- * the read-only renderer — migrates the doc to v2 at load (24 columns ×
- * 40px rows, gap 12), batches every widget's data through the ONE
- * widget-data surface (≤16 per request, chunked) with the dashboard
- * filter layers COMPOSED client-side into each request (§4.2:
+ * DashboardRuntime (M5 → add-dashboard-refactoring §3.1/§4.2, slice C
+ * + slice D): the read-only renderer — migrates the doc to v2 at load
+ * (24 columns × 40px rows, gap 12), batches every widget's data through
+ * the ONE widget-data surface (≤16 per request, chunked) with the
+ * dashboard filter layers COMPOSED client-side into each request (§4.2:
  * composeWidgetQuery — pinned AND quick AND ad-hoc AND widget filter,
  * time mapped onto the window; the server boundary still ANDs on top,
  * so a filter can never widen it).
@@ -15,11 +15,20 @@
  * stable, state change visible). Stale responses are dropped by the
  * request sequence id. Widgets that opt out of a layer carry its mark
  * in their header, so nothing is silent (§4.2).
+ *
+ * SLICE D (§5.1–5.2): the auto-refresh generation re-runs load()
+ * through the SAME seq-guarded path (a trigger never fights the
+ * stale-drop); `focus` renders one widget across the full board area
+ * (in-place focus — the filter bar stays active in the parent view);
+ * `solo` is the single-widget embed route (fetch ONE widget, edge to
+ * edge); `tv` hides every interactive affordance (the ⋯ widget menus).
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
 import { composeWidgetQuery, defaultSelection, type FilterSelection } from '@/lib/dashboardFilters'
 import { GAP, GRID_COLS, ROW_H, migrateDoc } from '@/lib/dashboardLayout'
+import { markBoardRefreshed, useBoardRefreshState } from './boardRefresh'
+import { TV_SCALE } from './tvScale'
 import WidgetRenderer from './WidgetRenderer.vue'
 import type { DashboardDoc, Widget, WidgetDataResult } from '@/api/types'
 
@@ -28,6 +37,22 @@ const props = defineProps<{
   doc: DashboardDoc
   /** the viewer's filter selections (§4.1); absent = the board defaults */
   selection?: FilterSelection
+  /** the board row id (the widget menu's Copy-embed-code URL; the
+   *  ⋯ menu renders only when this is present) */
+  dashboardId?: string
+  /** in-place focus (§5.2): render this widget across the full board
+   *  area (data for the whole board stays loaded — Esc returns free) */
+  focus?: string
+  /** the single-widget route (§5.2): render + fetch ONLY this widget */
+  solo?: string
+  /** TV/kiosk mode (§5.1): hide all interactive affordances */
+  tv?: boolean
+}>()
+
+const emit = defineEmits<{
+  'view-larger': [wid: string]
+  'copy-embed': [wid: string]
+  'exit-focus': []
 }>()
 
 /** the v2 doc (§3.1: migration at load, idempotent for v2 docs) */
@@ -45,8 +70,22 @@ function requestFor(w: Widget): WidgetFetchRequest {
   return { ref: w.id, type: w.type, query: composeWidgetQuery(w, docV2.value, sel.value) }
 }
 
+/** the slice D refresh generation: a bump re-runs load() through the
+ *  SAME seq-guarded path — the trigger never bypasses the stale-drop */
+const { generation } = useBoardRefreshState()
+
+/** focus (in-place) or solo (the widget route): the one widget shown */
+const singleId = computed(() => props.solo || props.focus || '')
+const singleWidget = computed(() =>
+  singleId.value ? docV2.value.widgets.find((w) => w.id === singleId.value) ?? null : null,
+)
+
 async function load() {
-  const widgets = docV2.value.widgets ?? []
+  // solo fetches ONE widget (an embed must not pay for the whole
+  // board); focus keeps the whole board loaded (Esc returns for free)
+  const widgets = props.solo
+    ? docV2.value.widgets.filter((w) => w.id === props.solo)
+    : docV2.value.widgets ?? []
   if (!widgets.length) return
   const seq = ++fetchSeq
   refreshing.value = true
@@ -61,6 +100,7 @@ async function load() {
     }
     if (seq !== fetchSeq) return // a newer request superseded this one
     results.value = out
+    markBoardRefreshed() // the bare header's "updated HH:MM" stamp
   } catch (err) {
     // visibility failures fail the WHOLE batch closed (the spec) — a
     // partially-unbounded dashboard must not render
@@ -71,7 +111,10 @@ async function load() {
 }
 
 onMounted(load)
-watch([() => props.doc, sel], load, { deep: true })
+watch([() => props.doc, sel, generation], load, { deep: true })
+// entering/leaving the solo fetch scope re-loads (the request set
+// changed); plain focus toggles do NOT (the data is already there)
+watch(() => props.solo, load)
 
 const gridStyle = computed(() => {
   const rows = Math.max(
@@ -101,6 +144,13 @@ function markFor(w: Widget): string {
 function isStale(w: Widget): boolean {
   return refreshing.value && results.value.has(w.id)
 }
+
+/** the ⋯ widget menu (§5.2): view-mode chrome only — never in TV mode
+ *  (no interactive affordances) and never on a focused/solo surface
+ *  (already larger; the bare embed owns its own chrome) */
+function menuEnabled(): boolean {
+  return !!props.dashboardId && !props.tv && !singleId.value
+}
 </script>
 
 <template>
@@ -120,6 +170,60 @@ function isStale(w: Widget): boolean {
       Loading widgets…
     </p>
     <div
+      v-else-if="singleWidget"
+      class="focuswrap"
+      :class="{ solo: !!props.solo }"
+      data-testid="board-focus"
+    >
+      <!-- the in-place focus bar (§5.2): the focused widget's name + the
+           visible exit (Esc and Back return too; an Esc-only exit is an
+           a11y hole). The solo embed renders no chrome of its own. -->
+      <div
+        v-if="!props.solo"
+        class="focus-bar"
+      >
+        <span class="focus-title">{{ singleWidget.title || singleWidget.type }}</span>
+        <span class="focus-hint">Esc shows all widgets</span>
+        <button
+          class="focus-exit"
+          type="button"
+          data-testid="focus-exit"
+          @click="emit('exit-focus')"
+        >
+          Show all widgets
+        </button>
+      </div>
+      <div class="focus-cell">
+        <WidgetRenderer
+          :widget="singleWidget"
+          :result="results.get(singleWidget.id)"
+          :mark="markFor(singleWidget)"
+          :class="{ stale: isStale(singleWidget) }"
+        />
+      </div>
+    </div>
+    <!-- an unknown ?focus=/<solo> id never falls through to the full
+         grid silently (review fix-first 4): the honest not-found state
+         + the exit, like the standalone route -->
+    <div
+      v-else-if="singleId"
+      class="focus-missing"
+      data-testid="board-focus-missing"
+    >
+      <p class="state">
+        Widget not found.
+      </p>
+      <button
+        v-if="!props.solo"
+        class="focus-exit"
+        type="button"
+        data-testid="focus-exit"
+        @click="emit('exit-focus')"
+      >
+        Show all widgets
+      </button>
+    </div>
+    <div
       v-else
       class="grid"
       :style="gridStyle"
@@ -136,6 +240,10 @@ function isStale(w: Widget): boolean {
           :widget="w"
           :result="results.get(w.id)"
           :mark="markFor(w)"
+          :scale="props.tv ? TV_SCALE : 1"
+          :interactive="menuEnabled()"
+          @view-larger="emit('view-larger', w.id)"
+          @copy-embed="emit('copy-embed', w.id)"
         />
       </div>
     </div>
@@ -185,5 +293,94 @@ function isStale(w: Widget): boolean {
   height: 2px;
   background: var(--color-intent-primary-bg);
   z-index: 2;
+}
+/* the in-place focus surface (§5.2): the widget spans the full board
+ * area; the height rides a var so each surface sizes its own viewport
+ * (the normal shell scrolls, the bare board and the solo embed do not) */
+.focuswrap {
+  --tor-dash-scale: 1;
+  height: var(--tor-focus-h, calc(100dvh - 260px));
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.focuswrap.solo {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+.focus-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  min-height: 28px;
+}
+.focus-title {
+  font-size: var(--tor-text-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.focus-hint {
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.focus-exit {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+  flex: none;
+}
+.focus-exit:hover,
+.focus-exit:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.focus-exit:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.focus-cell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.focus-cell > * {
+  flex: 1;
+  min-width: 0;
+}
+.focuswrap .stale {
+  opacity: 0.6;
+}
+/* the unknown-focus/solo id state (review fix-first 4): honest, with
+ * the exit — never a silent fall-through to the full grid */
+.focus-missing {
+  --tor-dash-scale: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tor-space-3);
+  padding: var(--tor-space-6) var(--tor-space-4);
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-card);
+}
+.focus-missing .state {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
 }
 </style>

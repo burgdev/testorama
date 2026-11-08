@@ -287,6 +287,98 @@ lanes (tasks appended as they start).
 
 ## Slice D — fullscreen, TV, same-origin embed (design 5.1–5.2)
 
+- [x] D1. the bare board `?nav=0`: App.vue embedMode gains the board
+      route check (the report's derived-bare pattern); the shell hides
+      the tab strip for that route; DashboardBoardView swaps its normal
+      header/filter bar for the slim 40px BoardBareHeader (name,
+      read-only filter chips incl. pinned/quick/ad-hoc/time, the
+      updated stamp + live dot, Exit + browser fullscreen with
+      aria-pressed state). Delivered: components/dashboards/
+      BoardBareHeader.vue; Exit keeps every filter param, drops
+      nav/tv
+- [x] D2. TV mode `&tv=1`: --tor-dash-scale 1.25 on the board root —
+      widget text + KPI values through calc() on the tokens
+      (WidgetRenderer), ECharts fontSize through the scaleFontSizes
+      option walk (canvas cannot read CSS vars; components/dashboards/
+      tvScale.ts); every interactive affordance hidden (the widget ⋯
+      menus); the header AUTO-HIDES after 3s without pointer movement
+      (transform/opacity via the motion tokens — 0ms under reduced
+      motion; :focus-within always keeps it visible; fixed overlay so
+      the board never reflows)
+- [x] D3. auto-refresh: the ⟳ tab-strip control (Off/30s/1m/5m/On run
+      finish) writing ?refresh= (shareable; 'off' collapses only with
+      no doc default); `?refresh=<sec>` min-30 clamps over the doc
+      default (dashboard settings' Auto-refresh field); the composable
+      boardRefresh.ts owns the cadence timer + the SSE subscription —
+      interval modes trigger on a finished testrun in the project, run
+      mode rides the lifecycle onResume true-up (the polling
+      fallback's only signal), off subscribes to nothing; the trigger
+      bumps a generation the runtime watches through the SAME
+      seq-guarded load (stale responses still drop — never fights the
+      store's sequence id); markBoardRefreshed feeds the header stamp
+- [x] D4. focus in place: the widget ⋯ menu (view mode only — never
+      TV, never solo) offers View larger (pushes `?focus=<wid>`; the
+      runtime renders the widget across the full board area, data
+      already loaded, Esc/Back/visible-exit return, defaultPrevented
+      guards the Esc an open menu consumed) and Copy embed code (the
+      iframe snippet with the ?nav=0 widget URL + escaped title, via
+      the clipboard + toast fallback)
+- [x] D5. the single-widget route: /projects/:p/dashboards/:id/widgets/
+      :wid (name board-widget, meta.bare — TOP-LEVEL, not a shell
+      child: the bare surface owns its viewport); BoardWidgetView
+      renders the widget SOLO (the fetch covers exactly one widget),
+      optional title (?title=0 hides), inherits the URL filter grammar
+      + refresh, and ?theme=light|dark forces the scheme (the viewer's
+      mode restores on leave)
+- [x] D6. the tab-strip fullscreen menu item UN-DISABLED (navigates
+      ?nav=0, a clean slate for another board, filters riding for the
+      active one) + the ⛶ strip button; the tab context menu's
+      disabled marker removed
+- [x] D7. specs: boardFullscreen (14 after the fix-first round: the
+      bare route strips chrome, the read-only chips, Exit, the stamp,
+      TV scale + affordance hiding + the auto-hide, focus + Esc + the
+      menu path, the text-entry Esc guard, the unknown-focus state),
+      boardRefresh (10: the ?refresh grammar, the cadence timer, the
+      narrowed SSE triggers, the off no-subscription spy, the
+      seq-guard non-fight),
+      boardWidgetView (6: the solo route + not-found states, the
+      inherited filter composition, ?title=0, ?theme restore, the
+      cadence); dashboardTabs extended (fullscreen enabled +
+      navigates, the ⟳ control URL contract, the ⛶ button)
+- [x] D8. docs: the dashboards how-to's fullscreen/TV/auto-refresh +
+      focus/embed sections; the new share-a-dashboard page + the
+      zensical nav; DESIGN.md documents --tor-dash-scale; the spec
+      delta above
+
+## Slice D — FIX-FIRST review round (delivered)
+
+- [x] 1. the missing TorIcon import in WidgetRenderer (the ⋯ menu
+      button rendered an unresolved component placeholder — main.ts has
+      no global registration)
+- [x] 2. "OFF subscribes to nothing" made TRUE: the live-store
+      subscription gate now includes the mode (off boards/embeds hold
+      NO SSE connection; a mode flip re-subscribes through the same
+      watch) — spy-pinned (live.subscribe never called in off, once
+      after flipping to interval). The run-mode trigger NARROWED:
+      testrun.finished is the one frame both live modes trigger on (a
+      started run never triggers a live-SSE board); onResume now fires
+      only under the transport's POLLING fallback (its periodic
+      true-up is the last signal there); the spec delta reworded to
+      the narrowed contract
+- [x] 3. the focus-Esc consequence-strip bug class: the window Esc
+      handler guards TEXT-ENTRY targets (input/textarea/select/
+      contenteditable) beyond defaultPrevented — FilterBuilder's
+      suggestion dismissal (neither preventDefault nor stopPropagation)
+      no longer drops the user out of focus mode; tested (Esc from the
+      ad-hoc builder's input keeps focus; body-targeted Esc exits)
+- [x] 4. minors: the stray leading space in the runtime's solo
+      ternary; an unknown `?focus=` id renders the honest
+      Widget-not-found state WITH the exit (never a silent grid
+      fall-through — tested); the ?theme= localStorage note (a
+      non-persisting override needs an ephemeral setter on useTheme —
+      out of zone, noted in BoardWidgetView's comment); the
+      .bare-head.tv.hidden pointer-events:none belt
+
 ## Slice E — share links, security-critical (design 5.3)
 
 ## Per-slice ship gates (every slice)

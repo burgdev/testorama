@@ -11,6 +11,11 @@
  * the active board route writes sessionStorage
  * 'testorama.dash.<project>.last' so returning to the section within
  * the same session restores the tab (the '' landing child reads it).
+ *
+ * SLICE D (§5.1): a board at ?nav=0 is the FULLSCREEN board — App.vue
+ * serves the embed shell (no sidenav/topbar) and the shell strips its
+ * own tab strip for that route: the bare board's slim header
+ * (BoardBareHeader, inside DashboardBoardView) is the only chrome.
  */
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -21,6 +26,10 @@ const route = useRoute()
 const store = useDashboardsStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
+
+/** the fullscreen board (§5.1): derived bare — no tab strip, the board
+ *  view's slim header owns the chrome */
+const bareBoard = computed(() => route.name === 'board' && route.query.nav === '0')
 
 // the slice loads through the store (the ONE data home now; the
 // scattered api() calls in the old views are gone)
@@ -57,7 +66,12 @@ watch(
 
 <template>
   <section class="dash-shell">
-    <DashboardTabs :project="project" />
+    <!-- the tab strip stays MOUNTED and visible on every child EXCEPT
+         the bare board (?nav=0, §5.1): that route owns the viewport -->
+    <DashboardTabs
+      v-if="!bareBoard"
+      :project="project"
+    />
     <div class="board-area">
       <router-view v-slot="{ Component, route: r }">
         <Transition

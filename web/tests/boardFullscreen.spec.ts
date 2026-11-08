@@ -1,0 +1,327 @@
+/**
+ * The fullscreen board (add-dashboard-refactoring §5.1, slice D):
+ * `/projects/:p/dashboards/:id?nav=0` — the derived-bare pattern. App.vue
+ * serves the embed shell (no sidenav/topbar), the dashboards shell strips
+ * its tab strip, and the board view swaps its normal chrome for the slim
+ * BoardBareHeader (name, read-only filter chips, the updated stamp +
+ * live dot, Exit + browser fullscreen). `&tv=1` scales the board root
+ * (--tor-dash-scale 1.25), hides every interactive affordance, and the
+ * header AUTO-HIDES after 3s of no pointer movement. `?focus=<wid>` (§5.2)
+ * renders one widget across the full board area; Esc and Back return.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { readFileSync } from 'node:fs'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+// jsdom has no canvas — VChart renders as a stub div (the dashboards.spec
+// pattern; the real chart options have their own builder specs)
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  const useChartTheme = () => ({ chartTheme: ref('tor-light') })
+  return {
+    VChart: VChartStub,
+    REGISTERED: [],
+    CHART_TEXT_STYLE: { fontFamily: 'test-font' },
+    useChartTheme,
+    SERIES_EMPHASIS: { emphasis: { focus: 'series' }, blur: { itemStyle: { opacity: 0.55 } } },
+  }
+})
+
+const { routes } = await import('@/router/routes')
+await Promise.all([
+  import('@/views/DashboardsShell.vue'),
+  import('@/views/DashboardsLanding.vue'),
+  import('@/views/DashboardBoardView.vue'),
+  import('@/views/DashboardsManage.vue'),
+  import('@/components/dashboards/BoardWidgetView.vue'),
+])
+import { defineComponent, nextTick } from 'vue'
+import type { Dashboard, Widget } from '@/api/types'
+
+const W: Widget[] = [
+  { id: 'w1', type: 'kpi', title: 'Pass rate', gridPos: { x: 0, y: 0, w: 4, h: 2 }, query: { source: 'runs', metric: 'pass_rate' } },
+  { id: 'w5', type: 'verdict-trend', title: 'Trend', gridPos: { x: 4, y: 0, w: 8, h: 5 }, query: { source: 'runs', window: { limit: 30 } } },
+]
+function board(id: string, name = id): Dashboard {
+  return {
+    id,
+    name,
+    scope: 'project',
+    position: 0,
+    doc: {
+      version: 2,
+      name,
+      widgets: W,
+      filters: { pinned: 'branch==main', vars: [{ key: 'label.platform', label: 'Platform' }] },
+    },
+    createdAt: 1,
+    updatedAt: 1,
+  }
+}
+
+function world() {
+  apiMock.mockImplementation((p: string, o?: { method?: string; body?: unknown }) => {
+    if (p === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+    if (p.endsWith('/dashboards/templates')) return Promise.resolve({ data: [] })
+    if (p.endsWith('/settings')) return Promise.resolve({ data: [] })
+    if (p.endsWith('/dashboards/data') && o?.method === 'POST') {
+      const refs = (o.body as { queries: { ref: string }[] }).queries.map((q) => q.ref)
+      return Promise.resolve({
+        data: {
+          results: [
+            { ref: 'w1', type: 'kpi', data: { kpi: 'pass_rate', value: 0.9, unit: 'ratio', testrunId: 'l1', createdAt: 1 } },
+            ...refs.filter((r) => r !== 'w1').map((r) => ({ ref: r, type: 'verdict-trend', data: [] })),
+          ],
+        },
+      })
+    }
+    if (p.endsWith('/dashboards')) return Promise.resolve({ data: [board('p1', 'Health')] })
+    return Promise.resolve({ data: [] })
+  })
+}
+
+beforeEach(() => {
+  apiMock.mockReset()
+  localStorage.clear()
+  sessionStorage.clear()
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+})
+
+async function boot(at: string) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(at)
+  await router.isReady()
+  const harness = defineComponent({ template: '<router-view />' })
+  const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  await flushPromises()
+  await nextTick()
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  await flushPromises()
+  return { router, w }
+}
+
+describe('the derived-bare route (?nav=0, §5.1)', () => {
+  it('App.vue carries the board route in embedMode (the ?nav=0 pattern of the report)', () => {
+    const appVue = readFileSync('src/App.vue', 'utf8')
+    expect(appVue).toContain("route.name === 'board' && route.query.nav === '0'")
+  })
+
+  it('the bare board strips the chrome: no tab strip, no Edit, no filter bar — the slim header owns the viewport', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
+    // the shell's tab strip is GONE (the shell reads the same ?nav=0)
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
+    // the slim header: name + the read-only filter chips + Exit/fullscreen
+    const head = w.find('[data-testid="board-bare-header"]')
+    expect(head.exists()).toBe(true)
+    expect(head.text()).toContain('Health')
+    expect(w.find('[data-testid="board-bare-exit"]').exists()).toBe(true)
+    expect(w.find('[data-testid="board-bare-fullscreen"]').exists()).toBe(true)
+    // the normal chrome and the interactive filter bar are gone
+    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+    expect(w.find('[data-testid="board-filter-bar"]').exists()).toBe(false)
+    // the board itself renders (the runtime grid)
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the read-only chips carry the ACTIVE filters: pinned + the URL quick values + ad-hoc', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0&v.label.platform=im910&filter=env==prod')
+    const head = w.find('[data-testid="board-bare-header"]')
+    const chips = head.findAll('.bchip')
+    const text = chips.map((c) => c.text()).join(' | ')
+    expect(text).toContain('branch = main') // pinned, lock glyph chip
+    expect(text).toContain('Platform: im910') // the URL quick value
+    expect(text).toContain('env==prod') // the ad-hoc filter
+    w.unmount()
+  })
+
+  it('Exit returns to nav on — the query keeps the filters, drops nav/tv', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1&v.label.platform=im910')
+    await w.find('[data-testid="board-bare-exit"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.query.nav).toBeUndefined()
+    expect(router.currentRoute.value.query.tv).toBeUndefined()
+    expect(router.currentRoute.value.query['v.label.platform']).toBe('im910')
+    // back on the normal view the tab strip returns
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the updated stamp falls back to the board row, then tracks completed loads; the live dot follows the cadence', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
+    const stamp = w.find('[data-testid="board-updated-stamp"]')
+    expect(stamp.exists()).toBe(true)
+    expect(stamp.text()).toMatch(/Updated/)
+    // refresh off (no doc default, no ?refresh=) → no live dot
+    expect(w.find('.ldot').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('TV mode (?nav=0&tv=1, §5.1)', () => {
+  it('sets --tor-dash-scale 1.25 on the board root and hides every interactive affordance', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1')
+    // the board root carries the scale token (CSS text + canvas both read it)
+    const view = w.find('.view.tv')
+    expect(view.exists()).toBe(true)
+    expect(view.attributes('style')).toContain('--tor-dash-scale: 1.25')
+    // interactive affordances: the per-widget ⋯ menu is GONE (no menus in the dark)
+    expect(w.find('[data-testid="widget-menu-w1"]').exists()).toBe(false)
+    expect(w.find('[data-testid="widget-menu-w5"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the header AUTO-HIDES after 3s of no pointer movement and returns on the next move', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1')
+    const head = w.find('[data-testid="board-bare-header"]')
+    expect(head.classes()).not.toContain('hidden')
+    vi.useFakeTimers()
+    // a movement under fake timers starts the 3s clock (poke reschedules
+    // through the mocked setTimeout); no movement for 3s → hidden
+    window.dispatchEvent(new Event('pointermove'))
+    vi.advanceTimersByTime(3100)
+    await nextTick()
+    expect(w.find('[data-testid="board-bare-header"]').classes()).toContain('hidden')
+    // any pointer movement brings it straight back
+    window.dispatchEvent(new Event('pointermove'))
+    await nextTick()
+    expect(w.find('[data-testid="board-bare-header"]').classes()).not.toContain('hidden')
+    w.unmount()
+  })
+
+  it('the widget menu renders in the NORMAL view (View larger + Copy embed code)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1')
+    expect(w.find('[data-testid="widget-menu-w1"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+describe('focus in place (?focus=<wid>, §5.2)', () => {
+  it('renders the focused widget across the full board area with the filter bar still active', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?focus=w5')
+    // the focus surface, not the grid
+    expect(w.find('[data-testid="board-focus"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(false)
+    // the widget itself renders
+    expect(w.find('[data-testid="widget-w5"]').exists()).toBe(true)
+    // the filter bar STAYS active (§5.2 — focus is a route state, not a shell swap)
+    expect(w.find('[data-testid="board-filter-bar"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('Esc clears the focus param (replace — no history spam)', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1?focus=w5')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.query.focus).toBeUndefined()
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the focus bar offers the visible exit (an Esc-only exit is an a11y hole)', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1?focus=w5')
+    await w.find('[data-testid="focus-exit"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.focus).toBeUndefined()
+    w.unmount()
+  })
+
+  it('the widget menu: View larger PUSHES ?focus= (Back returns); Copy embed code builds the iframe snippet', async () => {
+    world()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { router, w } = await boot('/projects/demo/dashboards/p1')
+    // open the ⋯ menu and pick View larger (the real portal path)
+    await w.find('[data-testid="widget-menu-w1"]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    const options = [...document.body.querySelectorAll('.n-dropdown-option')] as HTMLElement[]
+    const larger = options.find((el) => el.textContent?.includes('View larger'))
+    const embed = options.find((el) => el.textContent?.includes('Copy embed code'))
+    expect(larger).toBeTruthy()
+    expect(embed).toBeTruthy()
+    // the HANDLER rides the option body (Naive's own click target)
+    larger!.querySelector('.n-dropdown-option-body')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.query.focus).toBe('w1')
+    expect(w.find('[data-testid="board-focus"]').exists()).toBe(true)
+    // the snippet: same-origin widget URL, the §5.2 shape
+    const view = w.findComponent({ name: 'DashboardBoardView' })
+    await (view.vm as unknown as { copyEmbed: (wid: string) => Promise<void> }).copyEmbed('w1')
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /<iframe src=".*\/projects\/demo\/dashboards\/p1\/widgets\/w1\?nav=0" width="600" height="320" frameborder="0" title=".*"><\/iframe>/,
+      ),
+    )
+    w.unmount()
+  })
+
+  it('Esc aimed at a TEXT-ENTRY surface never steals focus mode (fix-first 3: the consequence-strip bug class)', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1?focus=w5')
+    // the filter bar is active in focus mode: open the ad-hoc builder —
+    // FilterBuilder's Esc (closing its editing state) neither
+    // preventDefaults nor stops propagation
+    await w.find('[data-testid="filter-adhoc-trigger"]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    const input = document.body.querySelector<HTMLInputElement>('.adhoc-pop input')
+      ?? document.body.querySelector<HTMLInputElement>('.n-popover input')
+    expect(input).toBeTruthy()
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    // the editing state consumed the Esc; focus mode STAYS
+    expect(router.currentRoute.value.query.focus).toBe('w5')
+    expect(w.find('[data-testid="board-focus"]').exists()).toBe(true)
+    // an Esc from anywhere NON-text still exits focus mode
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.query.focus).toBeUndefined()
+    w.unmount()
+  })
+
+  it('an unknown ?focus= id shows the honest not-found state with the exit — never a silent grid fall-through (fix-first 4)', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1?focus=nope')
+    const missing = w.find('[data-testid="board-focus-missing"]')
+    expect(missing.exists()).toBe(true)
+    expect(missing.text()).toContain('Widget not found')
+    // no grid, no silent fall-through
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(false)
+    await missing.find('[data-testid="focus-exit"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.focus).toBeUndefined()
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
+    w.unmount()
+  })
+})

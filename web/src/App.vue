@@ -66,12 +66,17 @@ const hideCrumbs = computed(() => route.meta.hideCrumbs === true || route.name =
  *  DERIVED BARE (add-report-refinements item 2): the testrun report
  *  keeps its shell by DEFAULT; ?nav=0 strips it — the same pattern as
  *  ?embed=1, per-URL instead of route meta (legacy meta.bare routes are
- *  unchanged; the report route itself carries no meta.bare anymore). */
+ *  unchanged; the report route itself carries no meta.bare anymore).
+ *  SLICE D (add-dashboard-refactoring §5.1): a BOARD at ?nav=0 is the
+ *  same derived-bare — the fullscreen board for management screens and
+ *  TVs (its own slim header replaces the shell chrome; the dashboards
+ *  shell hides the tab strip for that route). */
 const embedMode = computed(
   () =>
     route.query.embed === '1' ||
     route.meta.bare === true ||
-    (route.name === 'testrun-report' && route.query.nav === '0'),
+    (route.name === 'testrun-report' && route.query.nav === '0') ||
+    (route.name === 'board' && route.query.nav === '0'),
 )
 const filter = computed(() => (route.query.filter as string) ?? '')
 

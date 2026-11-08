@@ -145,6 +145,12 @@ before it is code).
   `--tor-grid-line` (`border-subtle`), `--tor-grid-target-bg` (`accent-bg-subtle`) and
   `--tor-grid-target-border` (`accent-border`) for the drag/resize drop target. Neutral
   or accent, never status hue; the lattice fades in over 200ms (opacity only).
+* **The TV board scale** (dashboard fullscreen/kiosk; `--tor-dash-scale`, slice D):
+  the multiplier on a board root for across-the-room reading — `1` everywhere;
+  `1.25` under `?nav=0&tv=1`. Widget text and KPI values read it through `calc()` on
+  the type tokens (never a per-component px); ECharts fontSize multiplies in code
+  (canvas cannot resolve CSS vars). Declared at the board/runtime root, so every
+  descendant inherits; a component-local default keeps unset roots at `1`.
 
 ## Dashboards: quick-access tabs, defaults, preferences
 

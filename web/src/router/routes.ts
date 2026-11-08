@@ -13,10 +13,16 @@
  *                                 switcher footer keep it reachable)
  *   /projects/{name}              project home → the dashboards shell
  *   /projects/{name}/dashboards   DashboardsShell: '' resolves the landing
- *                                 board (nested: manage, board, board/edit)
+ *                                 board (nested: manage, board, board/edit);
+ *                                 ?nav=0 on a board = the fullscreen board
+ *                                 (derived bare, §5.1), &tv=1 the TV scale,
+ *                                 ?focus=<wid> the in-place widget focus
  *   /projects/{name}/dashboards/{id}        one board (view)
  *   /projects/{name}/dashboards/{id}/edit   the builder (a route, §2.1)
  *   /projects/{name}/dashboards/manage      the full dashboards list
+ *   /projects/{name}/dashboards/{id}/widgets/{wid}  ONE widget, bare
+ *                                 (§5.2: the same-origin embed surface;
+ *                                 inherits the board's filter params, ?theme)
  *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail — the
  *                                 run overview — and /{testrunId}/report —
  *                                 THE two-panel report, the run-open target)
@@ -104,6 +110,22 @@ export const routes: RouteRecordRaw[] = [
       { path: ':dashboardId/edit', name: 'board-edit', component: () => import('@/views/DashboardBoardView.vue') },
       { path: ':dashboardId', name: 'board', component: () => import('@/views/DashboardBoardView.vue') },
     ],
+  },
+  {
+    // THE SINGLE WIDGET (add-dashboard-refactoring §5.2, slice D): one
+    // widget edge-to-edge — the same-origin embed surface (an iframe or
+    // an internal page on this host; the session cookie authenticates,
+    // every visibility/standing-filter boundary applies as the viewer —
+    // §5.3, no new auth). meta.bare: App.vue serves the embed shell (no
+    // sidenav/topbar). Deliberately TOP-LEVEL, not a shell child: the
+    // bare surface owns its whole viewport (no tab strip). It inherits
+    // the board's URL filter grammar (?v.*, ?filter, ?from/&to), the
+    // refresh cadence (?refresh), ?title=0 hides the title bar, and
+    // ?theme=light|dark forces the scheme.
+    path: '/projects/:project/dashboards/:dashboardId/widgets/:wid',
+    name: 'board-widget',
+    component: () => import('@/components/dashboards/BoardWidgetView.vue'),
+    meta: { bare: true },
   },
   {
     path: '/projects/:project/testcases',
