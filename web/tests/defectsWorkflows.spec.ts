@@ -201,8 +201,18 @@ beforeEach(() => {
     if (/\/defects\/d\d+\/links\//.test(path) && method === 'DELETE')
       return Promise.resolve(undefined)
     if (path.endsWith('/mutes') && method === 'POST') return Promise.resolve({ data: {} })
+    if (/\/defects\/d\d+\/pattern\/preview$/.test(path) && method === 'POST')
+      return Promise.resolve({
+        data: {
+          message: '',
+          trace: '',
+          wouldDetach: { count: 1, sampleRids: ['r2'] },
+          wouldAbsorb: { count: 0, sampleRids: [] },
+          wouldAlsoMatch: { count: 0, sampleRids: [], defects: 0 },
+        },
+      })
     if (/\/defects\/d\d+\/pattern$/.test(path) && method === 'PUT')
-      return Promise.resolve({ data: { detached: 1, absorbed: 0 } })
+      return Promise.resolve({ data: { detached: 1, absorbed: 0, attached: 0 } })
     if (path.endsWith('/testcases') && method === 'GET') return Promise.resolve(env(casesPage))
     if (path.includes('/testcases/') && path.endsWith('/results')) return Promise.resolve(env([]))
     if (/\/results\/[^/]+\/document$/.test(path))
@@ -623,15 +633,22 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     wrapper.unmount()
   })
 
-  it('#13 split strip: the narrowed pattern copy + the Review jump', async () => {
+  it('#13 split strip: the server-checked copy + the Review jump', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1')
     await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
-    await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
     await flushPromises()
+    // the editor is ALWAYS ON (A8): no Edit step to open
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)expected')
     await flushPromises()
+    // save arms the strip only AFTER the exact server check ran
     await wrapper.find('[data-testid="pattern-save"]').trigger('click')
+    await flushPromises()
+    expect(
+      apiMock.mock.calls.some(
+        (c) => String(c[0]).endsWith('/defects/d1/pattern/preview') && (c[1] as { method?: string }).method === 'POST',
+      ),
+    ).toBe(true)
     const strip = wrapper.find('[data-testid="pattern-save-confirm"]')
     expect(strip.exists()).toBe(true)
     expect(strip.text()).toContain('Narrow the pattern of "login 500s".')

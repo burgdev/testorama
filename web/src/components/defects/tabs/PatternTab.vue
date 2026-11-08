@@ -11,6 +11,7 @@
 import SignaturePopover from '@/components/defects/SignaturePopover.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import MergeDefects from '@/components/defects/MergeDefects.vue'
+import { ref } from 'vue'
 import type {
   SignatureDefect,
   SignaturePattern,
@@ -38,6 +39,11 @@ const emit = defineEmits<{
   'prefill-consumed': []
   'review-queue': []
 }>()
+
+/** the server-check merge nudge (A8 #4) opens the merge picker below:
+ *  a local counter added to the shell's mergeHint (both are monotonic
+ *  bump counters; the sum bumps when either does) */
+const nudgeMerge = ref(0)
 </script>
 
 <template>
@@ -80,12 +86,13 @@ const emit = defineEmits<{
         @changed="emit('changed')"
         @prefill-consumed="emit('prefill-consumed')"
         @review-queue="emit('review-queue')"
+        @open-merge="nudgeMerge++"
       />
       <MergeDefects
         :project="project"
         :defect="defect"
         :candidates="mergeCandidates"
-        :open-hint="mergeHint"
+        :open-hint="mergeHint + nudgeMerge"
         @merged="emit('changed')"
       />
     </div>

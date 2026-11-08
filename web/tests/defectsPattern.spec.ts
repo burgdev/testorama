@@ -59,6 +59,12 @@ function defect(id: string, title: string, state: string, over: Partial<Signatur
 }
 
 let d1Overridden = false
+/** the pattern-preview endpoint's answer (per-test mutable) */
+let previewAnswer: {
+  wouldDetach: { count: number; sampleRids: string[] }
+  wouldAbsorb: { count: number; sampleRids: string[] }
+  wouldAlsoMatch: { count: number; sampleRids: string[]; defects: number }
+}
 
 const openDefects: SignatureDefect[] = [
   defect('d1', 'login 500s', 'new', {
@@ -155,6 +161,11 @@ function detailBody(d: Defect) {
 
 beforeEach(() => {
   d1Overridden = false
+  previewAnswer = {
+    wouldDetach: { count: 1, sampleRids: ['r2'] },
+    wouldAbsorb: { count: 0, sampleRids: [] },
+    wouldAlsoMatch: { count: 0, sampleRids: [], defects: 0 },
+  }
   Element.prototype.scrollTo = () => {}
   apiMock.mockReset()
   apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string>; body?: unknown }) => {
@@ -166,9 +177,12 @@ beforeEach(() => {
       return Promise.resolve(env(openDefects, 3))
     }
     if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[], 0))
+    if (path.endsWith('/pattern/preview') && method === 'POST') {
+      return Promise.resolve({ data: { message: '', trace: '', ...previewAnswer } })
+    }
     if (path.endsWith('/pattern') && method === 'PUT') {
       if (path.includes('/defects/d1/')) d1Overridden = true
-      return Promise.resolve({ data: { defect: openDefects[0], detached: 1, absorbed: 0 } })
+      return Promise.resolve({ data: { defect: openDefects[0], detached: 1, absorbed: 0, attached: 0 } })
     }
     if (path.endsWith('/pattern') && method === 'DELETE') {
       d1Overridden = false
@@ -275,42 +289,92 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
   })
 })
 
-describe('the pattern editor (round-trip + consequence copy + split preview)', () => {
-  it('narrows the trace regex, previews the split, PUTs with the consequence stated, then DELETEs back', async () => {
-    const wrapper = await mountDefects()
+describe('the pattern editor (always-on, A8: highlighter, helper, two preview layers, server-gated save)', () => {
+  /** the live preview evaluates on a 250ms debounce: let it fire */
+  const settleDebounce = () => new Promise((r) => setTimeout(r, 320))
+
+  async function openPatternTab(wrapper: Awaited<ReturnType<typeof mountDefects>>) {
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
-    await flushPromises()
+  }
 
-    // prefill: the generated pair
-    const msg = wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLInputElement
+  it('is ALWAYS ON: no Edit step, mono textareas prefilled from the generated pair', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // the fields are the editor (the quiet view + Edit button are gone)
+    expect(wrapper.find('[data-testid="pattern-edit-open"]').exists()).toBe(false)
+    const msg = wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement
+    expect(msg.tagName).toBe('TEXTAREA')
     expect(msg.value).toBe(genA.message)
+    expect((wrapper.find('[data-testid="pattern-trace-input"]').element as HTMLTextAreaElement).value).toBe(
+      genA.trace,
+    )
+    // the A9 scope note is permanently in sight under the editor
+    expect(wrapper.find('[data-testid="pattern-scope-note"]').text()).toBe(
+      "Applies to new uploads, this defect's own occurrences, and open Queue suggestions. Failures owned by other defects stay there: use Merge.",
+    )
+    wrapper.unmount()
+  })
 
-    // narrow the trace: only shape A stays claimed
+  it('browser preview: per-row match/no-match + the matched span on the first line', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    await settleDebounce()
+    // the CURRENT (generated) pattern claims both shapes: all rows match
+    let rows = wrapper.findAll('[data-testid="browser-preview-rows"] .pat-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('case-1')
+    expect(rows[0].find('.pat-mark').classes()).toContain('ok')
+
+    // narrow the trace: only shape A stays claimed (r2 falls out live)
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+shoptests\\.checkout')
-    await flushPromises()
-    // the split preview lists the shape-B occurrence that would re-enter triage
-    const rows = wrapper.findAll('[data-testid="split-preview-rows"] .pat-row')
-    expect(rows).toHaveLength(1)
-    expect(rows[0].text()).toContain('case-9') // the shape-B occurrence (r2), not r1
-    expect(wrapper.find('[data-testid="split-preview"]').text()).toContain('re-enter the matching order')
-    expect(wrapper.find('[data-testid="split-preview"]').text()).toContain('Preview scope:')
+    await settleDebounce()
+    rows = wrapper.findAll('[data-testid="browser-preview-rows"] .pat-row')
+    const r1 = rows.find((r) => r.attributes('data-testid') === 'browser-preview-row-r1')!
+    const r2 = rows.find((r) => r.attributes('data-testid') === 'browser-preview-row-r2')!
+    expect(r1.find('.pat-mark').classes()).toContain('ok')
+    // the matched span is highlighted on the row's first line: the
+    // message side is set, so the MESSAGE match carries the span
+    expect(r1.find('.pat-span').text()).toBe("expected 'OK' got 'CARD_DECLINED")
+    expect(r2.find('.pat-mark').classes()).toContain('no')
+    expect(wrapper.find('[data-testid="browser-preview"]').text()).toContain('Preview scope:')
+    wrapper.unmount()
+  })
 
-    // save arms an inline confirm (never a modal) with the §1.3 #13 copy
+  it('SAVE RUNS THE SERVER CHECK FIRST: strip copy from server counts, then the result strip', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // narrow the trace (server preview answer: 1 detach, also-match nudge)
+    previewAnswer = {
+      wouldDetach: { count: 1, sampleRids: ['r2'] },
+      wouldAbsorb: { count: 0, sampleRids: [] },
+      wouldAlsoMatch: { count: 3, sampleRids: ['rx1', 'rx2', 'rx3'], defects: 2 },
+    }
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+shoptests\\.checkout')
     await wrapper.find('[data-testid="pattern-save"]').trigger('click')
-    const confirmText = wrapper.find('[data-testid="pattern-save-confirm"]').text()
-    expect(confirmText).toContain('Narrow the pattern of "login 500s".')
-    expect(confirmText).toContain(
-      '• 1 of 2 previewed occurrences no longer match and go back to the Queue as new suggestions.',
+    await flushPromises()
+
+    // the server check ran BEFORE any strip armed: exact counts, no
+    // browser-cannot-evaluate caveats anywhere
+    const previewCall = apiMock.mock.calls.find(
+      (c) => String(c[0]).endsWith('/defects/d1/pattern/preview') && (c[1] as { method?: string }).method === 'POST',
     )
-    expect(confirmText).toContain(
-      '• Failures of the old shape will never re-attach here; they arrive as suggestions.',
-    )
-    expect(confirmText).toContain('no resurrection')
-    expect(wrapper.find('[data-testid="pattern-save-confirm-ok"]').text()).toBe('Save and split')
+    expect(previewCall).toBeTruthy()
+    expect(previewCall![1]).toMatchObject({
+      method: 'POST',
+      body: { message: genA.message, trace: '(?i)at\\s+shoptests\\.checkout' },
+    })
+    const strip = wrapper.find('[data-testid="pattern-save-confirm"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.text()).toContain('Narrow the pattern of "login 500s".')
+    expect(strip.text()).toContain('goes back to the Queue as new suggestions.')
+    expect(strip.text()).toContain('would also match 3 failures of the last 20 runs owned by 2 other defects.')
+    expect(strip.text()).toContain('They stay there: use Merge.')
+    expect(strip.text()).toContain('no resurrection')
+    expect(strip.text()).not.toContain('browser cannot')
+    expect(strip.find('[data-testid="pattern-save-confirm-ok"]').text()).toBe('Save and split')
 
     await wrapper.find('[data-testid="pattern-save-confirm-ok"]').trigger('click')
     await flushPromises()
@@ -318,16 +382,18 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
       (c) => String(c[0]).endsWith('/defects/d1/pattern') && (c[1] as { method?: string }).method === 'PUT',
     )
     expect(put).toBeTruthy()
-    expect(put![1]).toMatchObject({
-      method: 'PUT',
-      body: { message: genA.message, trace: '(?i)at\\s+shoptests\\.checkout' },
-    })
+    // the result strip shows in place (A9), not only a toast — with
+    // the pre-save also-match count (those rows stay elsewhere)
+    const saved = wrapper.find('[data-testid="pattern-saved-strip"]')
+    expect(saved.text()).toContain(
+      'Saved. 1 detached, 3 also-match elsewhere · Runs tab updated',
+    )
     const toasts = useToastStore().toasts
     expect(toasts.some((t) => t.kind === 'success' && t.text.includes('went to the Queue'))).toBe(true)
 
     // the reload shows the overridden defect: clear round-trips DELETE
     expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('override')
-    await wrapper.find('[data-testid="pattern-clear-open"]').trigger('click')
+    await wrapper.find('[data-testid="pattern-clear"]').trigger('click')
     expect(wrapper.find('[data-testid="pattern-clear-confirm"]').text()).toContain(
       'computed fingerprint matching',
     )
@@ -340,36 +406,106 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
     expect(toasts.some((t) => t.kind === 'success' && t.text.includes('computed fingerprint matching is restored'))).toBe(true)
     wrapper.unmount()
   })
-  it('suppresses the preview for browser-uncompilable drafts (RE2-valid, JS-invalid)', async () => {
+
+  it('the merge nudge on the server check opens the merge picker (Merge, never silent)', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
+    await openPatternTab(wrapper)
+    previewAnswer = {
+      wouldDetach: { count: 0, sampleRids: [] },
+      wouldAbsorb: { count: 2, sampleRids: ['r2', 'res-1'] },
+      wouldAlsoMatch: { count: 3, sampleRids: ['rx1', 'rx2', 'rx3'], defects: 2 },
+    }
+    await wrapper.find('[data-testid="pattern-check-server"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    const panel = wrapper.find('[data-testid="pattern-server-preview"]')
+    expect(panel.exists()).toBe(true)
+    expect(wrapper.find('[data-testid="pattern-server-detach"]').text()).toContain('0')
+    expect(wrapper.find('[data-testid="pattern-server-absorb"]').text()).toContain('2')
+    expect(wrapper.find('[data-testid="pattern-server-absorb"]').text()).toContain('r2')
+    expect(wrapper.find('[data-testid="pattern-server-also"]').text()).toContain('3')
+    const nudge = wrapper.find('[data-testid="pattern-server-nudge"]')
+    expect(nudge.text()).toContain('Would also match 3 failures owned by 2 other defects.')
+    // the nudge opens the merge picker below, it never merges alone
+    expect(wrapper.find('[data-testid="merge-defects"] [data-testid="merge-target"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="pattern-nudge-merge"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
+    expect(wrapper.find('[data-testid="merge-defects"] [data-testid="merge-target"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('the regex helper: chips insert, escape-selection quotes, generalize-selection replaces a number', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    await wrapper.find('[data-testid="pattern-helper-toggle"]').trigger('click')
+    // chips need a focused field
+    const msgTa = wrapper.find('[data-testid="pattern-msg-input"]')
+    msgTa.trigger('focus')
     await flushPromises()
-    // (?P<n>x) compiles in RE2, not in the browser: every row must NOT show
-    // as falling out; the preview steps aside with the honest note
+    const chip = wrapper
+      .findAll('[data-testid^="pattern-chip-"]')
+      .find((b) => b.attributes('data-testid') === 'pattern-chip-' + '\\d+')!
+    expect(chip.exists()).toBe(true)
+    await chip.trigger('click')
+    expect((wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement).value).toBe(
+      genA.message + '\\d+',
+    )
+
+    // a literal number, selected, generalizes to the generator's own class
+    await wrapper.find('[data-testid="pattern-msg-input"]').setValue('(?i)expected 200 got fail')
+    const ta = wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement
+    ta.setSelectionRange(13, 16) // '200'
+    ta.dispatchEvent(new Event('select'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pattern-chip-generalize"]').text()).toContain('n')
+    await wrapper.find('[data-testid="pattern-chip-generalize"]').trigger('click')
+    expect((wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement).value).toBe(
+      '(?i)expected \\b\\d+(?:\\.\\d+)?\\b got fail',
+    )
+
+    // escape-selection quotes the metacharacters of the selection
+    await wrapper.find('[data-testid="pattern-msg-input"]').setValue('a.b*c')
+    ta.setSelectionRange(1, 4) // '.b*'
+    ta.dispatchEvent(new Event('select'))
+    await flushPromises()
+    await wrapper.find('[data-testid="pattern-chip-escape"]').trigger('click')
+    expect((wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement).value).toBe(
+      'a\\.b\\*c',
+    )
+
+    // mid-word selection: the \b that could never match is dropped
+    // (generalizing '200' inside 'abc200def' WITH \b would yield a
+    // pattern that never matches its own sample, with no warning)
+    await wrapper.find('[data-testid="pattern-msg-input"]').setValue('abc200def')
+    ta.setSelectionRange(3, 6) // '200'
+    ta.dispatchEvent(new Event('select'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pattern-chip-generalize"]').text()).toContain('n')
+    await wrapper.find('[data-testid="pattern-chip-generalize"]').trigger('click')
+    expect((wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement).value).toBe(
+      'abc\\d+(?:\\.\\d+)?def',
+    )
+    wrapper.unmount()
+  })
+
+  it('suppresses the live preview for browser-uncompilable drafts (RE2-valid, JS-invalid)', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // (?P<n>x) compiles in RE2, not in the browser: no row may show as
+    // falling out; the preview steps aside with the honest note
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?P<n>shoptests)')
-    await flushPromises()
-    const preview = wrapper.find('[data-testid="split-preview"]')
-    expect(preview.find('[data-testid="split-preview-unavailable"]').exists()).toBe(true)
-    expect(preview.find('[data-testid="split-preview-rows"]').exists()).toBe(false)
-    expect(preview.text()).toContain('browser regex limits')
+    await settleDebounce()
+    const preview = wrapper.find('[data-testid="browser-preview"]')
+    expect(preview.find('[data-testid="browser-preview-unavailable"]').exists()).toBe(true)
+    expect(preview.find('[data-testid="browser-preview-rows"]').exists()).toBe(false)
+    expect(preview.text()).toContain('browser cannot compile')
     // RE2 accepts the pattern: save stays available (the server validates)
     expect((wrapper.find('[data-testid="pattern-save"]').element as HTMLButtonElement).disabled).toBe(false)
     wrapper.unmount()
   })
 
-  it('flags RE2-unsupported constructs live (lookarounds, backreferences) and blocks save', async () => {
+  it('flags RE2-unsupported constructs live (wavy underline + reason) and blocks save', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
-    await flushPromises()
-
+    await openPatternTab(wrapper)
     // lookahead: JS compiles it, RE2 hard-rejects it (probe-verified)
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('at (?=shoptests)')
     await flushPromises()
@@ -377,7 +513,12 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
     expect(re2Line.exists()).toBe(true)
     expect(re2Line.text()).toContain('lookarounds')
     expect(re2Line.text()).toContain('saving will')
+    // the wavy underline sits on the offending construct in the overlay
+    const wavy = wrapper.find('[data-testid="pattern-trace-input"]').element?.parentElement?.querySelector('.rx-rej')
+    expect(wavy?.getAttribute('title')).toBe('RE2 does not support lookarounds')
     expect((wrapper.find('[data-testid="pattern-save"]').element as HTMLButtonElement).disabled).toBe(true)
+    // the server check refuses it too (nothing to check)
+    expect((wrapper.find('[data-testid="pattern-check-server"]').element as HTMLButtonElement).disabled).toBe(true)
 
     // backreference: same live refusal
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(at)\\1')
@@ -387,8 +528,89 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
 
     // an unknown inline flag like (?U) is browser-invalid, not silently dropped
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?U)at+')
+    await settleDebounce()
+    expect(wrapper.find('[data-testid="browser-preview-unavailable"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('an edit while the confirm strip is armed DISARMS it (the copy never describes a different draft)', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+shoptests\\.checkout')
+    await wrapper.find('[data-testid="pattern-save"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="split-preview-unavailable"]').exists()).toBe(true)
+    // the server check armed the inline confirm for THIS draft
+    expect(wrapper.find('[data-testid="pattern-save-confirm"]').exists()).toBe(true)
+
+    // the edit lands after the arm: the strip disarms — its consequence
+    // copy describes the checked draft, not this newer one
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+shoptests')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pattern-save-confirm"]').exists()).toBe(false)
+    // the plain Save button is back and live (a fresh click re-runs the gate)
+    expect(wrapper.find('[data-testid="pattern-save"]').exists()).toBe(true)
+    expect((wrapper.find('[data-testid="pattern-save"]').element as HTMLButtonElement).disabled).toBe(false)
+    // and no PUT ever fired for the unconfirmed second draft
+    expect(
+      apiMock.mock.calls.some(
+        (c) => String(c[0]).endsWith('/defects/d1/pattern') && (c[1] as { method?: string }).method === 'PUT',
+      ),
+    ).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('a check racing an edit stamps the draft it REQUESTED; the strip never arms for a newer draft', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // hold the preview POST in flight while the human keeps typing
+    let resolvePreview!: (v: unknown) => void
+    const held = new Promise((r) => {
+      resolvePreview = r
+    })
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path.endsWith('/pattern/preview')) return held
+      return base(path, opts)
+    })
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+other')
+    await wrapper.find('[data-testid="pattern-save"]').trigger('click')
+    await flushPromises()
+    // the edit lands while the check is in flight
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+third')
+    resolvePreview({ data: { message: '', trace: '', ...previewAnswer } })
+    await flushPromises()
+
+    // the REQUEST carried the pre-edit draft (captured before the await)
+    const previewCall = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/defects/d1/pattern/preview'))
+    expect(previewCall![1]).toMatchObject({ body: { trace: '(?i)at\\s+other' } })
+    // the answer is stamped for that draft, so the newer draft never
+    // arms the confirm strip on it…
+    expect(wrapper.find('[data-testid="pattern-save-confirm"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="pattern-save"]').exists()).toBe(true)
+    // …and the server panel says the check is stale instead of showing it
+    expect(wrapper.find('[data-testid="pattern-server-preview"]').exists()).toBe(false)
+    expect(wrapper.find('.pat-server').text()).toContain('The draft changed since this check.')
+    wrapper.unmount()
+  })
+
+  it('an escaped paren or a class member is legal RE2: no wavy underline, save stays open', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // \(?=x = an optional LITERAL paren + '=' — not a lookahead
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('at \\(?=shop')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pattern-trace-re2"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-testid="pattern-trace-input"]').element?.parentElement?.querySelector('.rx-rej'),
+    ).toBeNull()
+    expect((wrapper.find('[data-testid="pattern-save"]').element as HTMLButtonElement).disabled).toBe(false)
+    expect((wrapper.find('[data-testid="pattern-check-server"]').element as HTMLButtonElement).disabled).toBe(false)
+
+    // [(?=] = a three-character class, not a group
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('at [(?=]shop')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pattern-trace-re2"]').exists()).toBe(false)
+    expect((wrapper.find('[data-testid="pattern-save"]').element as HTMLButtonElement).disabled).toBe(false)
     wrapper.unmount()
   })
 })

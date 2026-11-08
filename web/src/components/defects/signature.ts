@@ -20,7 +20,9 @@ import type { Defect, DefectOccurrence, TriageSuggestion } from '@/api/types'
 export interface SignatureInfo {
   status: string
   message: string[]
-  trace: string[]
+  /** the API omits/nulls the side when the failure carried no trace —
+   *  an absent side is an empty constraint, never a crash */
+  trace: string[] | null
 }
 
 /** one concrete regex pair: message regex + ordered-trace regex */
@@ -125,10 +127,12 @@ const RE2_REJECTS: readonly { probe: RegExp; why: string }[] = [
 ]
 
 /** Returns the reason RE2 rejects this pattern, or null when it may
- *  compile. A cheap textual probe (not a parser): a `(?=`-shaped hit
- *  inside a character class is a false positive the server's own 400
- *  would surface anyway, and every construct it names is a certain RE2
- *  rejection (probe-verified 2026-11). */
+ *  compile. A cheap textual probe (not a parser): it is NOT escape- or
+ *  class-aware — a `(?=`-shaped hit behind an escaped paren (`\\(?=x`)
+ *  or inside a character class (`[(?=]`) is a legal-RE2 false positive.
+ *  The pattern editor therefore gates on the positioned, escape- and
+ *  class-aware re2Why() (pattern/regexTokens.ts, review fix); this
+ *  cheap probe remains for callers that only need a hint. */
 export function re2Unsupported(pattern: string): string | null {
   if (pattern === '') return null
   for (const { probe, why } of RE2_REJECTS) {
@@ -181,9 +185,20 @@ const TOKEN_TABLE: readonly { token: string; pattern: string }[] = [
   { token: '<dur>', pattern: String.raw`\b\d+(?:\.\d+)?\s*(?:ms|µs|us|ns|s)\b` },
 ]
 
+/** the value-class table GeneratePatterns expands (redesign A8 #3): the
+ *  editor's Generalize-selection action reuses the SAME patterns so a
+ *  generalized selection matches what the server's own generator writes */
+export const VALUE_TOKENS: readonly { token: string; pattern: string; label: string }[] = [
+  ...TOKEN_TABLE.map((t) => ({ ...t, label: t.token.slice(1, -1) })),
+]
+
 function escapeLiteral(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
+
+/** quotes regex metacharacters in a literal (redesign A8 #3: the
+ *  helper's Escape-selection chip) */
+export { escapeLiteral }
 
 /** one normalized signature line → a concrete regex fragment (embedded
  *  tokens expand to value patterns, whitespace runs become \s+) */
@@ -231,8 +246,8 @@ function joinPatterns(frags: string[], sep: string): string {
  *  side (no lines) yields '': no constraint. */
 export function generatePatterns(sig: SignatureInfo): SignaturePattern {
   return {
-    message: joinPatterns(sig.message.map(linePattern), String.raw`\s+`),
-    trace: joinPatterns(sig.trace.map(linePattern), String.raw`[\s\S]*?`),
+    message: joinPatterns((sig.message ?? []).map(linePattern), String.raw`\s+`),
+    trace: joinPatterns((sig.trace ?? []).map(linePattern), String.raw`[\s\S]*?`),
   }
 }
 

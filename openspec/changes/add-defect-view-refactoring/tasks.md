@@ -137,8 +137,34 @@ and the query plane's scan/digest helpers are unexported anyway).
 - [ ] R3. D2 detail tabs: Overview/Runs/Cases/Pattern/Activity; read-only
       stepper + action bar; Closes-when naming; created/last-found result
       links with RUN- short ids
-- [ ] R4. D3 pattern editor: always-on, in-house highlighter, helper +
+- [x] R4. D3 pattern editor: always-on, in-house highlighter, helper +
       generalize-selection, browser preview + server check-on-click
+      Fix round (review, FIX-FIRST — 4 must + 4 should, delivered):
+      the armed confirm strip disarms on any draft change and its verb
+      is dead while the check is stale (the PUT can no longer fire for
+      a draft the server never checked); the check stamps the draft it
+      REQUESTED (captured before the await — an edit during the
+      in-flight check leaves the answer stale, never re-stamped); the
+      lookaround probe is escape- and class-aware (`\(?=x` = optional
+      literal paren, `[(?=]` = a class: both legal RE2 — no false wavy
+      underline, no false save block; the editor now gates on the
+      positioned re2Why, signature.ts's cheap probe stays a hint);
+      mid-word generalize drops the \b the surroundings make
+      impossible (selecting '12' in 'abc12def' yields a pattern that
+      matches its own sample); an unclosed class's trailing backslash
+      is clamped to src.length; the result strip's in-component
+      lifetime documented on savedResult (no defect store exists to
+      persist it through a reload).
+      DEFERRAL (A8 deviation, review should #5): the preview corpus is
+      up to 50 INDIVIDUAL per-result document fetches, not the "one
+      batched sample call" A8 names — no batch/multi-document endpoint
+      exists (occurrences carries messageFirstLine only, never the
+      trace; the per-result /document endpoint is the only failure-text
+      source) and the backend is outside this lane's zone. Cost: up to
+      50 parallel GETs when a defect opens on the Pattern tab,
+      re-fetched on defect change. Revisit when a batched failure-text
+      endpoint lands; until then the fetch count is bounded by
+      PREVIEW_LIMIT and degrades per-row (retention-pruned = unloaded).
 - [ ] R5. D4 grouped compare: DefectCompareView + CaseRunGroups (the
       owner's sketch), shared chip header in run compare
 - [ ] R6. D5 docs per lane
