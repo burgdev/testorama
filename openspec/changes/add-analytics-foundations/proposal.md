@@ -1,0 +1,169 @@
+# Analytics foundations: milestones, rollups, typed dimensions, failure projection
+
+Status: Proposed (user go-ahead 2026-11-08: "Perfect, add this spec. Make
+sure ui changes are in as well"). Designs: the five scout reports +
+PROPOSAL-SYNTHESIS.md + OPINION.md (Opus, the milestone design + the
+re-ranked adopt-list) in openspec/changes/add-competitive-scan/. This spec
+absorbs those designs; implementation lanes build from it.
+
+## Scope law (user)
+
+Report management, learnings, reporting, AI — never running/building
+tests. The UI surfaces ship WITH the foundations, not as an afterthought.
+
+## The six foundations
+
+### 1. Milestones + the daily rollup (one decision, designed together)
+
+The Opus design (OPINION.md Part 2) is law:
+- **Source rules**: a project setting declaring an ordered list of rules
+  (property_key + key_pattern + name_template); the requirement_sources
+  pattern applied to run properties. Global (`project_id=''`) + project
+  planes with hides. Default: one rule, key `milestone`, whole value.
+- **Auto-materialize** on first sight (origin=ingest, status=open);
+  guard rails: milestone_aliases (merge keeps the old name resolving),
+  a 100-cap on auto-created open milestones per project, the
+  auto/tracker_only/off setting; ReDoS-bounded patterns.
+- **Membership**: `testruns.milestone_id` (nullable FK) +
+  `milestone_source` ('source' | 'manual'); manual always wins; derivation
+  idempotent on every property write; Re-derive with dry-run preview
+  (audited, manual rows never touched).
+- **Unassigned runs are first-class**: dev runs on main/feature branches
+  never forced; `milestone=isnull=true` in RSQL; the "Unassigned runs"
+  bucket on the milestones page.
+- **Versions vs milestones**: version = a typed property (semver);
+  milestone = the entity; a source rule maps version -> milestone.
+  Iterations/sprints = kind='iteration' date windows (no assignment).
+- **Daily rollup** (`analytics_daily`): project x UTC day x
+  [optional promoted property] x milestone_id x status/verdict counts,
+  duration sums, new/known fails, gate outcomes. Milestone_id is a
+  grouping key from day one (Opus: designed together, or the rollup's
+  most important key is missing).
+- **Defect milestone stamps**: introduced_milestone_id +
+  fixed_milestone_id on defects (stamped at first occurrence + the fixed
+  transition) — "regressed in 1.4 after being fixed in 1.3."
+- **Milestone verdict**: ordered rule over milestone_cases (new failed >
+  broken > known-fail > unknown/not-run > passed), frozen at released.
+- **milestone_cases**: survives retention pruning (the "what was in
+  1.2.3" answer after raw results are gone).
+
+### 2. The result failure projection
+
+`test_results.message_key` (normalized + indexed — the unconfirmed
+failure grouping, Zebrunner's MESSAGE_HASH_CODE lesson) +
+`test_results.defect_id` (the match-time defect snapshot; known =
+non-null). Frozen at match time like cnt_known_fails; re-stamped only on
+explicit re-match. Powers: failures-by-reason, the five-bucket pass rate,
+the unconfirmed-grouping report, the AI triage context.
+
+### 3. The typed dimension registry (the user's design)
+
+**Types on BOTH run properties AND labels** (user: "Should have types for
+labels as well"). The `property_keys` registry (the label_kinds draft
+pattern extended) + `label_kinds` gains the same type column. One type
+system:
+
+- **Type enum**: text | int | float | semver | date | enum | commit
+  (user additions: float + commit; date inferred — see below)
+- **Auto-infer on first seen, changeable in settings** (user:
+  "Preferable auto inferred on first seen, changable in the settings"):
+  - int: `-?\d+` within int64
+  - float: any other parseable decimal (incl. scientific)
+  - semver: the semver grammar (prerelease/build ok)
+  - date: ISO 8601 / RFC 3339 / yyyy-MM-dd / epoch seconds (10-digit) /
+    epoch millis (13-digit) — stored as ms
+  - commit: all-hex, length 6-64 (git short 7, sha1 40, sha256 64);
+    equality/filter only, never numeric sort; ULID bodies stay text
+  - enum: <=20 distinct values in the first N runs (a suggestion, not
+    auto-committed)
+  - text: fallback
+  - The settings UI shows the inferred type with confidence ("seen 47
+    values, all match") and allows override; the confirmed type drives
+    RSQL comparison (version.major > 1, git.commit == abc1234,
+    build.date > 2026-11-01)
+- **Named-group regex derivation** (user: "Regex, can be used to group
+  them and filter by one group (named group) ... Give each group a name
+  and type"): a typed key declares an optional regex with named groups;
+  each group becomes a queryable derived field with its own name and
+  type. `version` = 1.2.3-rc.4 with `(?P<major>\d+)\.(?P<minor>\d+)` ->
+  `version.major` (int) + `version.minor` (int) in RSQL. Semver = a
+  preset regex + int groups (the user's major.minor example falls out
+  free). The derived fields register in the same registry (parent key,
+  group name, group type), materialized as indexed projection columns
+  or rows on first parse.
+
+### 4. CLI git capture (no git runtime dependency — user law)
+
+User: "Do not depend on git runtime, read it directly (only file access)
+if .git exists ... git branch or tag is also needed."
+
+- **Primary: CI env detection** (GitHub GITHUB_REF_NAME/GITHUB_REF_TYPE/
+  GITHUB_SHA; GitLab CI_COMMIT_BRANCH/CI_COMMIT_TAG/CI_COMMIT_SHA;
+  Jenkins GIT_BRANCH/TAG_NAME/GIT_COMMIT) — zero process spawns.
+- **Fallback: direct .git file reads** (pure file access, NO subprocess
+  to the git binary, no go-git dependency): read `.git/HEAD` ->
+  `ref: refs/heads/<branch>` gives the branch (or the detached sha);
+  walk `.git/refs/tags/` + `.git/packed-refs` to resolve whether HEAD's
+  sha carries a tag. This covers the local-run case (testo run from a
+  checkout) without requiring git on PATH. Opt-out: --no-git-props.
+- Writes `git.branch`, `git.tag`, `git.commit` as source=ci properties.
+  Branch AND tag AND commit (user: all three).
+- `--milestone` / `TESTORAMA_MILESTONE` writes property `milestone`;
+  `--version` / `TESTORAMA_VERSION` writes `version`; both expand
+  `{KEY}` env templates.
+
+### 5. The AI-verdict ingest contract
+
+An optional free-text verdict + next-action on results, supplied by
+external AI runners (the learnings contract, one column + the format doc
+— a plugin example, never a runner).
+
+### 6. The UI surfaces (user: "Make sure ui changes are in as well")
+
+Ship WITH the foundations:
+- **The milestones page**: the list (name, status, dates, verdict,
+  run count, defect stamps), the readiness summary, the Unassigned
+  bucket, the Re-derive action with its dry-run preview
+- **The settings UI**: property_keys + label_kinds type management
+  (inferred types with confidence + override), the source-rules editor
+  (the requirement-sources UI pattern), the auto-create setting
+- **The run detail**: the Milestone combobox (pick/create/clear + the
+  source chip rule <key> / manual); bulk-assign in the runs list
+- **The dashboard milestone filter**: a first-class filter var with
+  @current/@previous relative tokens; the readiness dashboard template
+  (Ready/At-Risk gates + contributing widgets — the Katalon pattern)
+- **Failures-by-reason** (over the projection): representative message,
+  occurrence count, since, drill-down
+- **Stability badges + smart tags** in the run grid (flaky/slow/new-
+  failure marks; the execution-time deviation chip) — [UI] over
+  case_aggregates (Opus: the signals recomputed from the window; extend
+  case_aggregates when the Case Health view needs it)
+- **The last-10 history strip** on the result/case view (the most-
+  copied per-test surface across the rivals)
+
+## Schema law
+
+The fresh-schema ruling (user): edit the owning CREATEs in place, no
+delta migrations. Placement per OPINION.md: milestones +
+milestone_aliases in 00001 before testruns (the FK resolves);
+milestone_cases after test_cases; milestone_sources +
+milestone_source_hides in 00025 beside the pattern they mirror;
+property_keys beside label_kinds; the defect stamps in 00002's defects
+CREATE; the projection columns on test_results in 00001; analytics_daily
+new.
+
+## Sequencing (each lane its own openspec change per rule 7)
+
+1. **Schema + derivation** (milestones, source rules, auto-materialize,
+   manual precedence, RSQL fields, re-derive, the projection columns,
+   property_keys + label type, the adversarial battery)
+2. **Rollup + verdict** (analytics_daily, milestone_cases, the frozen
+   verdict, the gates counter)
+3. **CLI** (git capture via env + direct .git reads, --milestone/
+   --version, bulk-assign API)
+4. **UI** (all the surfaces above; impeccable + DESIGN.md law)
+5. **Tracker Phase B** (ListMilestones for Jira/GitHub, the pull loop)
+
+User instructions land verbatim in the tasks; the follow-ups ledgered in
+OPINION.md (retention-tombstone ledger interplay, the hash='' over-hold)
+carry forward.

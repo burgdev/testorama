@@ -1,0 +1,97 @@
+# Tasks: add-analytics-foundations
+
+Schemas under the fresh-schema law (edit the owning CREATEs, no deltas).
+Each numbered group = one lane (rule 7: one openspec change per lane —
+this file is the master; the lane's change dir references it).
+
+## 1. Schema + derivation (behind rbac)
+
+- [ ] milestones + milestone_aliases tables in 00001 before testruns
+      (the FK resolves); milestone_cases after test_cases
+- [ ] milestone_sources + milestone_source_hides in 00025 beside the
+      requirement_sources pattern they mirror
+- [ ] testruns.milestone_id (nullable FK) + milestone_source
+      ('source'|'manual'); manual always wins; derivation idempotent on
+      every property write
+- [ ] Auto-materialize with guard rails: aliases (merge keeps old names
+      resolving), the 100-cap on origin=ingest open milestones per
+      project, the auto/tracker_only/off setting, ReDoS-bounded patterns
+- [ ] Re-derive: dry-run preview ("N runs would move, M unassigned"),
+      bounded audited job, manual rows never touched
+- [ ] The projection columns on test_results (00001): message_key
+      (normalized + indexed) + defect_id (the match-time snapshot;
+      frozen, re-stamped only on explicit re-match)
+- [ ] property_keys registry beside label_kinds; label_kinds gains the
+      same type column; the type enum text|int|float|semver|date|enum|
+      commit; the inference heuristics (date: ISO/RFC3339/epoch-s/epoch-
+      ms; commit: all-hex 6-64; enum: <=20 distinct); auto-infer on
+      first seen + settings override
+- [ ] Named-group regex derivation: a typed key's regex groups register
+      as queryable derived fields (parent, name, type); semver preset
+- [ ] defects.introduced_milestone_id + fixed_milestone_id (00002) +
+      the stamping at first-occurrence/fixed-transition
+- [ ] RSQL fields: milestone==name|alias, milestone.status, milestone=
+      isnull=true, version typed comparison, git.commit equality; the
+      results/cases inheritance through the testrun join
+- [ ] The adversarial battery: cardinality cap, ReDoS patterns, alias
+      loops, late-property re-derivation, manual-never-overwritten,
+      cross-project id refusal, label-as-source refusal, ULID-not-
+      commit, short-hash-is-commit
+- [ ] The AI-verdict ingest column + the format doc (a plugin example,
+      never a runner)
+
+## 2. Rollup + verdict
+
+- [ ] analytics_daily: project x day x [promoted property] x
+      milestone_id x counts/durations/new-known/gates; milestone_id a
+      key from day one; unassigned aggregates to the NULL bucket
+- [ ] milestone_cases: per-milestone per-case final status + known +
+      testrun_id (no FK — may outlive the run) — the post-retention
+      "what was in X" answer
+- [ ] The milestone verdict: ordered rule (new failed > broken >
+      known > unknown/not-run > passed), recomputed on run finish,
+      frozen at released
+- [ ] The per-run gate outcome feeds the gates counter
+
+## 3. CLI (the user law: NO git runtime dependency)
+
+- [ ] CI env detection: GITHUB_REF_NAME/REF_TYPE/SHA, CI_COMMIT_*
+      (GitLab), GIT_BRANCH/TAG_NAME/GIT_COMMIT (Jenkins) — zero spawns
+- [ ] Direct .git file reads (pure file access): .git/HEAD -> branch
+      (or detached sha); refs/tags/ + packed-refs walk for the tag;
+      --no-git-props opt-out. Branch AND tag AND commit
+- [ ] --milestone / TESTORAMA_MILESTONE + --version /
+      TESTORAMA_VERSION (both {KEY} templates) as ci-source properties
+- [ ] Bulk-assign API: POST milestones/{id}/testruns {ids|rsql} —
+      bounded, audited
+
+## 4. UI (ships WITH the foundations — user law)
+
+- [ ] The milestones page: list + readiness summary + the Unassigned
+      bucket + Re-derive (with dry-run preview)
+- [ ] Settings: property/label type management (inferred + confidence +
+      override), the source-rules editor (the requirement-sources UI
+      pattern), the auto-create setting
+- [ ] Run detail: the Milestone combobox (pick/create/clear + the
+      source chip); bulk-assign in the runs list
+- [ ] The dashboard milestone filter (@current/@previous) + the
+      readiness dashboard template (Ready/At-Risk gates +
+      contributing widgets)
+- [ ] Failures-by-reason over the projection (representative message,
+      count, since, drill-down)
+- [ ] Stability badges + smart tags in the run grid (flaky/slow/new-
+      failure; the duration-deviation chip)
+- [ ] The last-10 history strip on the result/case view
+
+## 5. Tracker Phase B
+
+- [ ] ListMilestones for Jira (project versions) + GitHub (milestones)
+- [ ] The periodic pull loop: upsert origin=tracker milestones by
+      name/alias; never delete; one-way (never write back)
+
+## 6. Review + archive
+
+- [ ] Review (sonnet-5-5) per lane, fix-first rounds, commit by strict
+      pathspec, archive
+- [ ] The ledgered follow-ups carry: retention-tombstone ledger
+      interplay; the hash='' over-hold
