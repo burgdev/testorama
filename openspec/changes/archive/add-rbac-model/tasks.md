@@ -74,4 +74,4 @@
 - [x] 5.1 docs/how-to: roles and permissions page (the three planes,
       the GitLab-style table, the self-hosted first-user story) +
       zensical nav + users.md reconciliation
-- [ ] 5.2 Review (sonnet-5-5), fix round, commit, archive
+- [x] 5.2 Review (sonnet-5-5), fix round, commit, archive
