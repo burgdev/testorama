@@ -252,8 +252,10 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
     await openDetail(wrapper)
-    // Acknowledge (§1.3 #4, T1): optimistic + toast, nothing on the wire
-    await wrapper.find('[data-testid="stepper-known"]').trigger('click')
+    // Acknowledge (§1.3 #4, T1): optimistic + toast, nothing on the wire.
+    // After the redesign (A4) the action bar's primary button owns the
+    // transition; the stepper renders none
+    await wrapper.find('[data-testid="action-known"]').trigger('click')
     await flushPromises()
     expect(transitionCalls).toBe(0)
     expect(wrapper.find('[data-testid="defect-detail"] [data-testid="stepper-known"]').classes()).toContain('current')
@@ -276,7 +278,7 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
     await openDetail(wrapper)
-    await wrapper.find('[data-testid="stepper-known"]').trigger('click')
+    await wrapper.find('[data-testid="action-known"]').trigger('click')
     await vi.advanceTimersByTimeAsync(6100)
     await flushPromises()
     expect(transitionCalls).toBe(1)
@@ -292,7 +294,7 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     failTransition = true
     const wrapper = await mountDefects()
     await openDetail(wrapper)
-    await wrapper.find('[data-testid="stepper-known"]').trigger('click')
+    await wrapper.find('[data-testid="action-known"]').trigger('click')
     // optimistic: known shows as current before the wire answers
     expect(wrapper.find('[data-testid="defect-detail"] [data-testid="stepper-known"]').classes()).toContain('current')
     await vi.advanceTimersByTimeAsync(6100)
@@ -391,9 +393,11 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
     await openDetail(wrapper)
-    await wrapper.find('[data-testid="stepper-known"]').trigger('click')
+    await wrapper.find('[data-testid="action-known"]').trigger('click')
     await vi.advanceTimersByTimeAsync(2000) // inside the hold window
-    // a link-case T1 starts: the transition must flush NOW
+    // a link-case T1 starts: the transition must flush NOW (the cases
+    // tab hosts the link UI after the redesign)
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
     await wrapper.find('[data-testid="link-case-open"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="link-case-case-9"]').trigger('click')
@@ -408,62 +412,33 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
   })
 })
 
-describe('the StateStepper (§1.1: only allowed transitions render)', () => {
-  it('new: current + known/verified/invalid buttons; fixed NOT rendered; bands', async () => {
+describe('the StateStepper (redesign A4: a read-only progress indicator)', () => {
+  it('renders NO buttons: all five chips are spans, the current one filled', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1')
     const stepper = wrapper.find('[data-testid="state-stepper"]')
+    // the design's hard rule: the gauge never invites a click
+    expect(stepper.findAll('button').length).toBe(0)
+    for (const s of ['new', 'known', 'fixed', 'verified', 'invalid']) {
+      expect(stepper.find(`[data-testid="stepper-${s}"]`).exists()).toBe(true)
+    }
     expect(stepper.find('[data-testid="stepper-new"]').classes()).toContain('current')
-    for (const s of ['known', 'verified', 'invalid']) {
-      expect(stepper.find(`[data-testid="stepper-${s}"]`).exists()).toBe(true)
-    }
-    // fixed is unreachable from new: NOT rendered (never greyed out)
-    expect(stepper.find('[data-testid="stepper-fixed"]').exists()).toBe(false)
     expect(stepper.text()).toContain('Open')
-    expect(stepper.text()).not.toContain('Closed, watching') // no fixed chip: band hidden
-    wrapper.unmount()
-  })
-
-  it('known: fixed/verified/invalid buttons; new NOT rendered', async () => {
-    const wrapper = await mountDefects()
-    await openDetail(wrapper, 'd2')
-    const stepper = wrapper.find('[data-testid="state-stepper"]')
-    expect(stepper.find('[data-testid="stepper-new"]').exists()).toBe(false)
-    for (const s of ['fixed', 'verified', 'invalid']) {
-      expect(stepper.find(`[data-testid="stepper-${s}"]`).exists()).toBe(true)
-    }
     expect(stepper.text()).toContain('Closed, watching')
+    expect(stepper.text()).toContain('Closed')
     wrapper.unmount()
   })
 
-  it('fixed: reopen (known) + verify + invalidate; verified: reopen + invalidate', async () => {
+  it('each state fills its own chip; the bands stay', async () => {
     const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd2') // known
+    let stepper = wrapper.find('[data-testid="state-stepper"]')
+    expect(stepper.find('[data-testid="stepper-known"]').classes()).toContain('current')
     await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
     await flushPromises()
     await openDetail(wrapper, 'd3') // fixed
-    let stepper = wrapper.find('[data-testid="state-stepper"]')
-    expect(stepper.find('[data-testid="stepper-verified"]').exists()).toBe(true)
-    expect(stepper.find('[data-testid="stepper-known"]').attributes('title')).toBe('Reopen')
-    await openDetail(wrapper, 'd4') // verified
     stepper = wrapper.find('[data-testid="state-stepper"]')
-    expect(stepper.find('[data-testid="stepper-fixed"]').exists()).toBe(false)
-    expect(stepper.find('[data-testid="stepper-known"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('invalid: Restore (new) renders; known/fixed do not (verify stays reachable from any state)', async () => {
-    const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
-    await flushPromises()
-    await openDetail(wrapper, 'd5')
-    const stepper = wrapper.find('[data-testid="state-stepper"]')
-    expect(stepper.find('[data-testid="stepper-new"]').attributes('title')).toBe('Restore')
-    // the machine's manual overrides keep verify (and invalidate)
-    // reachable from any state — the stepper renders them honestly
-    expect(stepper.find('[data-testid="stepper-verified"]').exists()).toBe(true)
-    for (const s of ['known', 'fixed']) {
-      expect(stepper.find(`[data-testid="stepper-${s}"]`).exists()).toBe(false)
-    }
+    expect(stepper.find('[data-testid="stepper-fixed"]').classes()).toContain('current')
     wrapper.unmount()
   })
 
@@ -475,13 +450,30 @@ describe('the StateStepper (§1.1: only allowed transitions render)', () => {
     expect(wrapper.find('[data-testid="state-stepper"] .regressed').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('the transitions moved to the action bar: one primary + the Change-state menu (A4)', async () => {
+    const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd1') // new
+    let bar = wrapper.find('[data-testid="defect-detail"]')
+    // the primary is the canonical forward move (Acknowledge from new)
+    expect(bar.find('button[data-testid="action-known"]').text()).toContain('Acknowledge')
+    // fixed is unreachable from new: absent everywhere, never greyed
+    expect(bar.find('[data-testid="action-fixed"]').exists()).toBe(false)
+    // the menu holds the remaining allowed moves (verify-skip, invalidate)
+    expect(bar.find('[data-testid="action-verified"]').exists()).toBe(true)
+    expect(bar.find('[data-testid="action-invalid"]').exists()).toBe(true)
+    await openDetail(wrapper, 'd2') // known
+    bar = wrapper.find('[data-testid="defect-detail"]')
+    expect(bar.find('button[data-testid="action-fixed"]').text()).toContain('Mark fixed')
+    wrapper.unmount()
+  })
 })
 
 describe('the T2 strips (exact §1.3 copy)', () => {
   it('#6 verify-skip from new: closes now, mutes lift, reopens on return', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1')
-    await wrapper.find('[data-testid="stepper-verified"]').trigger('click')
+    await wrapper.find('[data-testid="action-verified"]').trigger('click')
     const strip = wrapper.find('[data-testid="verify-skip-strip"]')
     expect(strip.exists()).toBe(true)
     expect(strip.text()).toContain('Verify without a fix. The defect closes now and its 2 mutes lift.')
@@ -502,7 +494,7 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
     await flushPromises()
     await openDetail(wrapper, 'd3') // fixed
-    await wrapper.find('[data-testid="stepper-known"]').trigger('click')
+    await wrapper.find('[data-testid="action-known"]').trigger('click')
     const strip = wrapper.find('[data-testid="reopen-strip"]')
     expect(strip.exists()).toBe(true)
     expect(strip.text()).toContain(
@@ -518,7 +510,7 @@ describe('the T2 strips (exact §1.3 copy)', () => {
   it('#8 invalidate: occurrences stay, restore brings it back', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd2') // known, 0 mutes in its detail mock
-    await wrapper.find('[data-testid="stepper-invalid"]').trigger('click')
+    await wrapper.find('[data-testid="action-invalid"]').trigger('click')
     const strip = wrapper.find('[data-testid="invalidate-strip"]')
     expect(strip.exists()).toBe(true)
     expect(strip.text()).toContain(
@@ -634,6 +626,7 @@ describe('the T2 strips (exact §1.3 copy)', () => {
   it('#13 split strip: the narrowed pattern copy + the Review jump', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1')
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)expected')
@@ -660,6 +653,8 @@ describe('link/unlink (§1.3 #11/#12, T1)', () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
     await openDetail(wrapper)
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="link-case-open"]').trigger('click')
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/testcases'))).toBe(true)
@@ -681,6 +676,7 @@ describe('link/unlink (§1.3 #11/#12, T1)', () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
     await openDetail(wrapper)
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
     await wrapper.find('[data-testid="unlink-case-1"]').trigger('click')
     await flushPromises()
     const t = toastWith((x) => x.text === 'Case Login flow unlinked. Its defect mute lifts.')
@@ -699,7 +695,7 @@ describe('bulk (§1.3): the T1/T2 threshold', () => {
   it('registry bulk under 10: T1 optimistic hold + Undo restores rows', async () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
-    const boxes = wrapper.findAll('.reg tbody input[type="checkbox"]')
+    const boxes = wrapper.findAll('li[data-defect] input[type="checkbox"]')
     await boxes[0].setValue(true)
     await boxes[1].setValue(true)
     await wrapper.find('[data-testid="bulk-known"]').trigger('click')
@@ -773,9 +769,9 @@ describe('the keyboard map (§2.5)', () => {
   it('j/k move the cursor, Enter opens, x selects, Shift+X range-selects', async () => {
     const wrapper = await mountDefects()
     await key('j')
-    expect(wrapper.find('tr[data-defect="d2"]').classes()).toContain('cursor')
+    expect(wrapper.find('li[data-defect="d2"]').classes()).toContain('cursor')
     await key('k')
-    expect(wrapper.find('tr[data-defect="d1"]').classes()).toContain('cursor')
+    expect(wrapper.find('li[data-defect="d1"]').classes()).toContain('cursor')
     await key('Enter')
     expect(routerPush).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'defect-detail', params: { project: 'p1', defectId: 'd1' } }),
@@ -795,7 +791,7 @@ describe('the keyboard map (§2.5)', () => {
     expect(document.activeElement).toBe(search)
     // a keydown born inside the input never reaches the map
     await key('j', search)
-    expect(wrapper.find('tr[data-defect="d1"]').classes()).not.toContain('cursor')
+    expect(wrapper.find('li[data-defect="d1"]').classes()).not.toContain('cursor')
     wrapper.unmount()
   })
 
@@ -855,17 +851,19 @@ describe('the keyboard map (§2.5)', () => {
     wrapper.unmount()
   })
 
-  it('detail keys: a acknowledges (T1), e opens the pattern editor, m opens merge, r is inert', async () => {
+  it('detail keys: a acknowledges (T1), e opens the pattern editor, m opens merge, r renames', async () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
     await openDetail(wrapper)
     await key('e')
+    // `e` lands on the Pattern tab now (the editor lives there, A3)
+    expect(wrapper.find('[data-testid="detail-tab-pattern"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="pattern-msg-input"]').exists()).toBe(true)
     await key('m')
     expect(wrapper.find('[data-testid="merge-defects"]').find('[data-testid="merge-target"]').exists()).toBe(true)
-    // r is REGISTERED but inert until S0's PATCH lands: no toast, nothing
+    // `r` opens the inline rename (S0's PATCH landed; A3)
     await key('r')
-    expect(useToastStore().toasts.length).toBe(0)
+    expect(wrapper.find('[data-testid="defect-title-input"]').exists()).toBe(true)
     await key('a')
     expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
     expect(transitionCalls).toBe(0)
@@ -883,7 +881,7 @@ describe('the keyboard map (§2.5)', () => {
     // the shell's keys bail too: Ctrl+J never moves the cursor
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true }))
     await nextTick()
-    expect(wrapper.find('tr[data-defect="d2"]').classes()).not.toContain('cursor')
+    expect(wrapper.find('li[data-defect="d2"]').classes()).not.toContain('cursor')
     wrapper.unmount()
   })
 
@@ -891,17 +889,18 @@ describe('the keyboard map (§2.5)', () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper)
     routerPush.mockClear() // the open click already pushed
-    // focus a stepper chip: Enter must mean the chip, not the grid
-    const chip = wrapper.find('[data-testid="defect-detail"] [data-testid="stepper-known"]').element as HTMLButtonElement
-    chip.focus()
-    chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    // focus the action bar's primary: Enter must mean the button, not
+    // the grid row (the stepper is read-only now, A4)
+    const btn = wrapper.find('[data-testid="defect-detail"] [data-testid="action-known"]').element as HTMLButtonElement
+    btn.focus()
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await nextTick()
     // the global handler stayed out: no cursor-row open happened
     expect(routerPush).not.toHaveBeenCalled()
     expect(useToastStore().toasts.length).toBe(0)
-    // the chip itself is the Enter path (the browser's native activation,
-    // simulated here by its click)
-    await wrapper.find('[data-testid="defect-detail"] [data-testid="stepper-known"]').trigger('click')
+    // the button itself is the Enter path (the browser's native
+    // activation, simulated here by its click)
+    await wrapper.find('[data-testid="defect-detail"] [data-testid="action-known"]').trigger('click')
     await flushPromises()
     expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
     wrapper.unmount()

@@ -1,0 +1,764 @@
+/**
+ * Component tests for the D2 detail tabs (openspec
+ * add-defect-view-refactoring, redesign A3-A7):
+ * - the tab bar per the ComposedResultDetail rules: five tabs,
+ *   role=tab semantics, empty tabs disabled, Counter counts;
+ * - `?tab=` replace-writes, deep-link init, and the triager law:
+ *   the tab is KEPT across defect selection;
+ * - the Closes-when sentence (A5) per policy mode + the Edit popover;
+ * - the action bar per state (A4): one primary verb + the
+ *   Change-state menu holding the remaining allowed transitions;
+ * - the Overview's result links (A6): case name → #rid result link,
+ *   RUN- short id → the run, run title tail, full id in title;
+ * - the Runs tab (A7): occurrences grouped by run, the
+ *   "n of M failed with this defect" sentence degrading without D0's
+ *   runTotal, the changed tag, Load more.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
+import { NSelect } from 'naive-ui'
+import DefectDetail from '@/components/defects/DefectDetail.vue'
+import type { Mute } from '@/api/types'
+import type { SignatureDefect } from '@/components/defects/signature'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+// the router stub: a REACTIVE route object tests can pre-seed (deep
+// links) and MUTATE mid-test (Back/Forward — the ?tab= watcher must
+// answer a dropped key) plus a replace spy for the ?tab= law
+const routeState = reactive({
+  params: { project: 'p1' } as Record<string, string>,
+  query: {} as Record<string, string>,
+})
+const routerReplace = vi.fn()
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ replace: routerReplace, push: vi.fn() }),
+}))
+
+const now = Date.now()
+
+function defect(id: string, state: string, over: Partial<SignatureDefect> = {}): SignatureDefect {
+  return {
+    id,
+    projectId: 'p1',
+    title: 'login 500s',
+    state,
+    category: 'assert',
+    createdBy: 'tester',
+    createdAt: now - 100_000,
+    updatedAt: now - 10_000,
+    occurrences: 4,
+    lastOccurrenceAt: now - 20_000,
+    caseCount: 2,
+    ...over,
+  } as SignatureDefect
+}
+
+/** the mutable detail response the mock serves (tests override) */
+let detailOver: Record<string, unknown> = {}
+/** fields merged into the served defect (state, occurrences, …) */
+let defectOver: Partial<SignatureDefect> = {}
+
+function detailBody(d: SignatureDefect) {
+  return {
+    data: {
+      defect: d,
+      links: [
+        { caseId: 'case-1', fullName: 'Login flow', createdAt: now },
+        { caseId: 'case-2', fullName: 'Payments flow', createdAt: now },
+      ],
+      occurrences: [
+        { resultId: 'rid-old', caseId: 'case-1', testrunId: 'run_01M6VZA2NM02VB4BP69AAAAAAA', status: 'failed', createdAt: now - 50_000 },
+        { resultId: 'rid-new', caseId: 'case-1', testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT7', status: 'failed', createdAt: now - 10_000 },
+      ],
+      mutes: [] as Mute[],
+      resolutionPolicy: {
+        policy: { mode: 'occurrence', n: 3, withinDays: 0 },
+        source: 'project',
+        fields: {},
+      },
+      ...detailOver,
+    },
+  }
+}
+
+/** the enriched A6 rows (asc = created-from, desc = last-found) */
+const END_ROWS = {
+  asc: {
+    resultId: 'rid-old',
+    testrunId: 'run_01M6VZA2NM02VB4BP69AAAAAAA',
+    caseId: 'case-1',
+    caseName: 'test_login_fails',
+    runTitle: 'Python demo suite #25',
+    branch: 'main',
+    status: 'failed',
+    messageFirstLine: 'expected 200, got 500',
+    bodyDiffers: false,
+    durationMs: 1200,
+    createdAt: now - 300_000,
+  },
+  desc: {
+    resultId: 'rid-new',
+    testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT7',
+    caseId: 'case-1',
+    caseName: 'test_login_fails',
+    runTitle: 'Python demo suite #31',
+    branch: 'main',
+    status: 'failed',
+    messageFirstLine: 'expected 200, got 500',
+    bodyDiffers: true,
+    durationMs: 900,
+    createdAt: now - 10_000,
+  },
+}
+
+const RESULT_DOC = { error: { message: 'expected 200, got 500', trace: 'at app.ts:42' } }
+
+const OCCURRENCE_PAGE = {
+  data: [
+    { ...END_ROWS.desc, runTotal: null },
+    {
+      resultId: 'rid-mid',
+      testrunId: 'run_01M6VZA2NM02VB4BP69AAAAAAA',
+      caseId: 'case-1',
+      caseName: 'test_login_fails',
+      runTitle: 'Python demo suite #25',
+      branch: 'main',
+      status: 'failed',
+      messageFirstLine: 'expected 200, got 500',
+      bodyDiffers: false,
+      durationMs: 1100,
+      createdAt: now - 300_000,
+      runTotal: null,
+    },
+  ],
+  links: { next: '' },
+  page: { limit: 50, offset: 0, total: 2 },
+}
+
+const ACTIVITY = {
+  data: [
+    { id: 'a1', actor: 'user:u1', note: '"login 500s" acknowledged.', createdAt: now - 5_000 },
+    { id: 'a2', actor: 'system', note: 'occurrence attached from RUN-…', resultId: 'rid-new', createdAt: now - 60_000 },
+  ],
+  page: { limit: 50, offset: 0, total: 2 },
+}
+const ACTIVITY_EMPTY = { data: [], page: { limit: 50, offset: 0, total: 0 } }
+
+/** defects whose activity feed is empty (the staleness tests) */
+let emptyActivityIds = new Set<string>()
+
+beforeEach(() => {
+  apiMock.mockReset()
+  routerReplace.mockReset()
+  routeState.query = {}
+  detailOver = {}
+  defectOver = {}
+  emptyActivityIds = new Set()
+  apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string | number> }) => {
+    const method = opts?.method ?? 'GET'
+    if (/\/defects\/d\d+$/.test(path) && method === 'GET') {
+      const id = path.split('/').pop()!
+      return Promise.resolve(detailBody({ ...defect(id, detailState(id)), ...defectOver }))
+    }
+    if (path.endsWith('/occurrences') && method === 'GET') {
+      // the enriched A6 rows (limit-1 asc/desc) and the Runs tab page
+      const order = opts?.params?.order
+      if (Number(opts?.params?.limit) === 1)
+        return Promise.resolve({ data: [order === 'asc' ? END_ROWS.asc : END_ROWS.desc] })
+      return Promise.resolve(OCCURRENCE_PAGE)
+    }
+    if (path.endsWith('/timeline') && method === 'GET')
+      return Promise.resolve({
+        data: [
+          { testrunId: 'run_01M6VZA2NM02VB4BP69AAAAAAA', runTitle: 'Python demo suite #25', branch: 'main', at: now - 300_000, occurrences: 1, evidence: false },
+          { testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT7', runTitle: 'Python demo suite #31', branch: 'main', at: now - 10_000, occurrences: 1, evidence: true },
+        ],
+      })
+    if (/\/results\/[^/]+\/document$/.test(path)) return Promise.resolve(RESULT_DOC)
+    if (path.endsWith('/activity') && method === 'GET') {
+      const id = path.split('/').at(-2)!
+      return Promise.resolve(emptyActivityIds.has(id) ? ACTIVITY_EMPTY : ACTIVITY)
+    }
+    if (/\/resolution-policy$/.test(path) && (method === 'DELETE' || method === 'PUT'))
+      return Promise.resolve({ data: {} })
+    if (/\/defects\/d\d+$/.test(path) && method === 'PATCH') return Promise.resolve({ data: {} })
+    return Promise.reject(new Error(`unmocked ${method} ${path} ${JSON.stringify(opts?.params ?? {})}`))
+  })
+})
+
+/** which state the mock serves per defect id */
+function detailState(id: string): string {
+  if (id === 'd2') return 'known'
+  if (id === 'd3') return 'fixed'
+  if (id === 'd4') return 'verified'
+  if (id === 'd5') return 'invalid'
+  return 'new'
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+async function selectDefect(wrapper: Awaited<ReturnType<typeof mountDetail>>, id: string) {
+  await wrapper.setProps({ defectId: id } as never)
+}
+
+async function mountDetail(defectId = 'd1') {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const wrapper = mount(DefectDetail, {
+    props: { project: 'p1', defectId, rows: [] },
+    global: {
+      plugins: [pinia],
+      components: {
+        RouterLink: {
+          props: ['to'],
+          // string tos render as href; object tos carry their truth in
+          // data-to for assertions
+          template:
+            '<a :href="typeof to === \'string\' ? to : \'#\'" :data-to="JSON.stringify(to)"><slot /></a>',
+        },
+        NSelect,
+      },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  await flushPromises()
+  return wrapper
+}
+
+describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
+  it('five tabs; Overview default; switching replaces ?tab= and the panel', async () => {
+    const wrapper = await mountDetail()
+    for (const t of ['overview', 'runs', 'cases', 'pattern', 'activity']) {
+      const el = wrapper.find(`[data-testid="detail-tab-${t}"]`)
+      expect(el.exists()).toBe(true)
+      expect(el.attributes('role')).toBe('tab')
+    }
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-panel-overview"]').exists()).toBe(true)
+    // switch to Runs: replace-written, panel swaps
+    routerReplace.mockClear()
+    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-panel-runs"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="runs-tab"]').exists()).toBe(true)
+    expect(routerReplace).toHaveBeenCalledWith({ query: { tab: 'runs' } })
+    // back to Overview: the key drops (never ?tab=overview)
+    await wrapper.find('[data-testid="detail-tab-overview"]').trigger('click')
+    expect(routerReplace).toHaveBeenLastCalledWith({ query: {} })
+    wrapper.unmount()
+  })
+
+  it('the tab is KEPT across defect selection (the triager law)', async () => {
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-panel-cases"]').exists()).toBe(true)
+    routerReplace.mockClear()
+    await selectDefect(wrapper, 'd2')
+    await flushPromises()
+    await flushPromises()
+    // still Cases, on the new defect — no rewrite needed
+    expect(wrapper.find('[data-testid="detail-tab-cases"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="cases-tab"]').exists()).toBe(true)
+    expect(routerReplace).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('a ?tab= deep link opens on that tab', async () => {
+    routeState.query = { tab: 'activity' }
+    const wrapper = await mountDetail()
+    expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="activity-row-a1"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('Back/Forward drives the tab: a MISSING ?tab= means Overview', async () => {
+    routeState.query = { tab: 'runs' }
+    const wrapper = await mountDetail()
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
+    // Back to the no-tab URL: Overview must activate (never the stale
+    // old tab while the URL says Overview)
+    routeState.query = {}
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-panel-overview"]').exists()).toBe(true)
+    // Forward: ?tab=runs returns and re-activates Runs
+    routeState.query = { tab: 'runs' }
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
+    // an unknown key degrades to Overview the same way
+    routeState.query = { tab: 'garbage' }
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('empty tabs are disabled (occurrences 0, no cases); Overview never', async () => {
+    defectOver = { occurrences: 0 }
+    detailOver = { occurrences: [], links: [] }
+    const wrapper = await mountDetail('d1')
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-cases"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('an active tab that empties on SELECT falls back to Overview (cases AND runs)', async () => {
+    const wrapper = await mountDetail('d1')
+    // cases: switch to a defect whose detail carries zero links — the
+    // tab empties while active and must not stay selected
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-panel-cases"]').exists()).toBe(true)
+    detailOver = { links: [], occurrences: [] }
+    defectOver = { occurrences: 0 }
+    await selectDefect(wrapper, 'd2')
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-cases"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    // runs: same law on the occurrence count — select onto a defect
+    // with zero occurrences while Runs is the kept tab
+    defectOver = {}
+    detailOver = {}
+    await selectDefect(wrapper, 'd1')
+    await flushPromises()
+    await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-panel-runs"]').exists()).toBe(true)
+    detailOver = { links: [], occurrences: [] }
+    defectOver = { occurrences: 0 }
+    await selectDefect(wrapper, 'd2')
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+})
+
+describe('the tablist keyboard (the audit\'s tabs pattern: arrows select)', () => {
+  it('Left/Right move focus AND select, wrapping at the ends; the selected tab is the tab stop', async () => {
+    const wrapper = await mountDetail()
+    const overview = wrapper.find('[data-testid="detail-tab-overview"]')
+    // roving tabindex: the selected tab is the one Tab stop
+    expect(overview.attributes('tabindex')).toBe('0')
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('tabindex')).toBe('-1')
+    await overview.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('tabindex')).toBe('0')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-runs')
+    expect(routerReplace).toHaveBeenLastCalledWith({ query: { tab: 'runs' } })
+    // Left returns to Overview
+    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-overview')
+    // wrap: Left from Overview lands on the LAST tab, Right from it back
+    await wrapper.find('[data-testid="detail-tab-overview"]').trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('aria-selected')).toBe('true')
+    await wrapper.find('[data-testid="detail-tab-activity"]').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('Home/End jump to the first/last tab', async () => {
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('keydown', { key: 'Home' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-overview')
+    await wrapper.find('[data-testid="detail-tab-overview"]').trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-activity')
+    wrapper.unmount()
+  })
+
+  it('arrow keys skip disabled tabs (never select, never focus them)', async () => {
+    defectOver = { occurrences: 0 }
+    detailOver = { occurrences: [], links: [] }
+    const wrapper = await mountDetail('d1')
+    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('disabled')).toBeDefined()
+    await wrapper.find('[data-testid="detail-tab-overview"]').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    // runs+cases are empty: Right lands on Pattern
+    expect(wrapper.find('[data-testid="detail-tab-pattern"]').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-pattern')
+    // End still reaches the LAST ENABLED tab (activity: unknown total)
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+})
+
+describe('Activity availability is per defect (no stale totals across selection)', () => {
+  it("empty-activity A → B (has activity): the tab re-enables and opens B's feed", async () => {
+    emptyActivityIds = new Set(['d1'])
+    const wrapper = await mountDetail('d1')
+    // open Activity on A: its empty feed loads, the tab disables and
+    // the active tab falls back to Overview
+    await wrapper.find('[data-testid="detail-tab-activity"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    // switch to B: availability must reset with the selection (a stale
+    // 0 would keep B's Activity disabled forever)
+    await selectDefect(wrapper, 'd2')
+    await flushPromises()
+    await flushPromises()
+    const tab = wrapper.find('[data-testid="detail-tab-activity"]')
+    expect(tab.attributes('disabled')).toBeUndefined()
+    await tab.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="activity-row-a1"]').exists()).toBe(true)
+    // the badge carries B's own total
+    expect(tab.find('.preact-island').exists()).toBe(true)
+    expect(tab.find('.preact-island').text()).toContain('2')
+    wrapper.unmount()
+  })
+
+  it('has-activity A → empty B (tab not mounted): no stale badge survives the switch', async () => {
+    emptyActivityIds = new Set(['d3'])
+    const wrapper = await mountDetail('d1')
+    // load A's Activity total, then leave the tab (unmounted = the
+    // stale-badge path)
+    await wrapper.find('[data-testid="detail-tab-activity"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-tab-activity"] .preact-island').exists()).toBe(true)
+    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
+    await flushPromises()
+    // switch to the empty defect: no stale non-zero badge may render,
+    // and unknown is not empty (the tab stays openable)
+    await selectDefect(wrapper, 'd3')
+    await flushPromises()
+    await flushPromises()
+    const tab = wrapper.find('[data-testid="detail-tab-activity"]')
+    expect(tab.find('.preact-island').exists()).toBe(false)
+    expect(tab.attributes('disabled')).toBeUndefined()
+    // opening it loads B's own empty feed: honest disable + fallback
+    await tab.trigger('click')
+    await flushPromises()
+    expect(tab.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+})
+
+describe('the Closes-when sentence (A5: plain sentences, renamed from Verification)', () => {
+  // [name, policy, the design's exact sentence, the exact source tail
+  // (null = none renders)]
+  const CASES: [string, unknown, string, string | null][] = [
+    [
+      'occurrence, project default',
+      { policy: { mode: 'occurrence', n: 3, withinDays: 0 }, source: 'project', fields: {} },
+      'Closes after 3 green runs in a row of its cases.',
+      'Project default.',
+    ],
+    [
+      'occurrence with a bound (the bound joins the sentence)',
+      { policy: { mode: 'occurrence', n: 3, withinDays: 14 }, source: 'default', fields: {} },
+      'Closes after 3 green runs in a row of its cases within 14 days.',
+      'Built-in default.',
+    ],
+    [
+      'quiet window',
+      { policy: { mode: 'quietWindow', n: null, withinDays: 7 }, source: 'global', fields: {} },
+      'Closes after 7 days without this failure.',
+      'Global default.',
+    ],
+    [
+      'quiet window, 0 days (honest number, never "several")',
+      { policy: { mode: 'quietWindow', n: null, withinDays: 0 }, source: 'project', fields: {} },
+      'Closes after 0 days without this failure.',
+      'Project default.',
+    ],
+    [
+      'manual',
+      { policy: { mode: 'manual', n: null, withinDays: 0 }, source: 'override', fields: {} },
+      'Closes only when someone verifies it.',
+      'This defect.',
+    ],
+    [
+      'exempt (a human reopen is no plane\'s default: the sentence stands alone)',
+      { policy: { mode: 'occurrence', n: 3, withinDays: 0 }, source: 'project', fields: {}, exempt: true },
+      'Auto-close is off: a person reopened it. Verify or invalidate to end this.',
+      null,
+    ],
+  ]
+  for (const [name, policy, sentence, tail] of CASES) {
+    it(`${name}`, async () => {
+      detailOver = { resolutionPolicy: policy }
+      const wrapper = await mountDetail()
+      const section = wrapper.find('[data-testid="overview-closes-when"]')
+      expect(section.exists()).toBe(true)
+      // the old mechanism name is gone from the label
+      expect(section.find('h3').text()).toBe('Closes when')
+      // the design's exact sentence per mode (copy snapshot)
+      const text = section.find('.ov-sentence').text()
+      expect(text).toBe(tail ? `${sentence} ${tail}` : sentence)
+      expect(text).not.toContain('Within ') // the bound is never its own sentence
+      expect(text).not.toContain('several') // 0 days is honest
+      if (!tail) expect(text).not.toContain('default') // exempt carries no source
+      wrapper.unmount()
+    })
+  }
+
+  it('the Edit popover holds the override fields with "Use project default" (not "Inherit")', async () => {
+    defectOver = { resolutionOverride: { mode: 'occurrence', n: 5 } }
+    detailOver = {
+      resolutionPolicy: { policy: { mode: 'occurrence', n: 5, withinDays: 0 }, source: 'override', fields: {} },
+    }
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="closes-when-edit"]').trigger('click')
+    const pop = wrapper.find('.ov-pop')
+    expect(pop.exists()).toBe(true)
+    expect(pop.text()).toContain('This defect')
+    // the reset verb is the select's explicit first option (A5: "Use
+    // project default" replaces "Inherit") and Save carries it (below)
+    const sel = pop.findComponent(NSelect)
+    expect(sel.exists()).toBe(true)
+    const labels = (sel.props('options') as { label: string }[]).map((o) => o.label)
+    expect(labels).toContain('Use project default')
+    expect(labels).not.toContain('Inherit')
+    // the select renders the CURRENT override, not the default
+    expect(sel.props('value')).toBe('occurrence')
+    expect(pop.find('[data-testid="resolution-override-save"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('Save with "Use project default" selected issues the DELETE (the API\'s one clear)', async () => {
+    defectOver = { resolutionOverride: { mode: 'occurrence', n: 5 } }
+    detailOver = {
+      resolutionPolicy: { policy: { mode: 'occurrence', n: 5, withinDays: 0 }, source: 'override', fields: {} },
+    }
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="closes-when-edit"]').trigger('click')
+    wrapper.findComponent(NSelect).vm.$emit('update:value', '')
+    await flushPromises()
+    const save = wrapper.find('[data-testid="resolution-override-save"]')
+    // an explicit change: Save is armed (a leftover-fields PUT is the
+    // bug this replaces)
+    expect(save.attributes('disabled')).toBeUndefined()
+    apiMock.mockClear()
+    await save.trigger('click')
+    await flushPromises()
+    const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/resolution-policy'))
+    expect(call).toBeDefined()
+    expect(call![1]).toMatchObject({ method: 'DELETE' })
+    expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/resolution-policy') && (c[1] as { method?: string }).method === 'PUT')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('Save with a mode sends only that mode\'s fields (no leftovers from the old override)', async () => {
+    defectOver = { resolutionOverride: { mode: 'occurrence', n: 5 } }
+    detailOver = {
+      resolutionPolicy: { policy: { mode: 'occurrence', n: 5, withinDays: 0 }, source: 'override', fields: {} },
+    }
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="closes-when-edit"]').trigger('click')
+    wrapper.findComponent(NSelect).vm.$emit('update:value', 'quietWindow')
+    await flushPromises()
+    await wrapper.find('input[aria-label="Quiet window days for this defect"]').setValue('7')
+    await wrapper.find('[data-testid="resolution-override-save"]').trigger('click')
+    await flushPromises()
+    const call = apiMock.mock.calls.find(
+      (c) => String(c[0]).endsWith('/resolution-policy') && (c[1] as { method?: string }).method === 'PUT',
+    )
+    expect(call).toBeDefined()
+    expect(call![1]).toMatchObject({ method: 'PUT', body: { mode: 'quietWindow', withinDays: 7 } })
+    expect((call![1] as { body?: Record<string, unknown> }).body?.n).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
+describe('the action bar per state (A4: one primary + the Change-state menu)', () => {
+  // [state, id, primary verb, menu verbs, the full rendered action set]
+  const CASES: [string, string, string, string[], string[]][] = [
+    ['new', 'd1', 'Acknowledge', ['Verify', 'Invalidate'], ['known', 'verified', 'invalid']],
+    ['known', 'd2', 'Mark fixed', ['Verify', 'Invalidate'], ['fixed', 'verified', 'invalid']],
+    ['fixed', 'd3', 'Verify', ['Reopen', 'Invalidate'], ['verified', 'known', 'invalid']],
+    ['verified', 'd4', 'Reopen', ['Invalidate'], ['known', 'invalid']],
+    ['invalid', 'd5', 'Restore', ['Verify'], ['new', 'verified']],
+  ]
+  for (const [state, id, primary, menu, rendered] of CASES) {
+    it(`${state}: primary "${primary}" + menu [${menu.join(', ')}]; unreachable moves absent`, async () => {
+      const wrapper = await mountDetail(id)
+      const bar = wrapper.find('[data-testid="defect-detail"]')
+      const primaryBtn = bar.find('button[data-testid^="action-"].primary')
+      expect(primaryBtn.text()).toBe(primary)
+      const items = bar.findAll('[data-testid="change-state-menu"] button[data-testid^="action-"]')
+      expect(items.map((x) => x.text())).toEqual(menu)
+      // the old stepper honesty law, relocated to the bar: every
+      // UNREACHABLE move is absent everywhere (never greyed) — the
+      // rendered set is exactly primary ∪ menu
+      const all = bar
+        .findAll('button[data-testid^="action-"]')
+        .map((b) => b.attributes('data-testid')!.slice('action-'.length))
+        .filter((s) => ['new', 'known', 'fixed', 'verified', 'invalid'].includes(s))
+      expect([...new Set(all)].sort()).toEqual([...rendered].sort())
+      wrapper.unmount()
+    })
+  }
+
+  it('Compare occurrences links to the full-view compare route', async () => {
+    const wrapper = await mountDetail()
+    const link = wrapper.find('[data-testid="action-compare"]')
+    expect(link.exists()).toBe(true)
+    expect(JSON.parse(link.attributes('data-to') ?? '')).toEqual({
+      name: 'defect-compare',
+      params: { project: 'p1', defectId: 'd1' },
+    })
+    wrapper.unmount()
+  })
+})
+
+describe('the Overview (A6 result links + the latest failure)', () => {
+  it('Created from / Last found: case → #rid, RUN- short id → run, title tail', async () => {
+    const wrapper = await mountDetail()
+    const prov = wrapper.find('[data-testid="overview-provenance"]')
+    // the case name is the primary link, to the exact result
+    const caseLinks = prov.findAll('.ov-case')
+    expect(caseLinks).toHaveLength(2)
+    expect(caseLinks[0]!.text()).toBe('test_login_fails')
+    expect(caseLinks[0]!.attributes('href')).toBe('/projects/p1/testruns/run_01M6VZA2NM02VB4BP69AAAAAAA/report#rid-old')
+    expect(caseLinks[1]!.attributes('href')).toBe('/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new')
+    // the RUN- short id is the secondary link, to the run, full id in title
+    const runLinks = prov.findAll('.ov-mono.ov-link')
+    expect(runLinks[0]!.text()).toBe('RUN-AAAAAAA')
+    expect(runLinks[0]!.attributes('href')).toBe('/projects/p1/testruns/run_01M6VZA2NM02VB4BP69AAAAAAA/report')
+    expect(runLinks[0]!.attributes('title')).toBe('open the test run (run_01M6VZA2NM02VB4BP69AAAAAAA)')
+    // the run title tail rides along (A6's example shape)
+    expect(prov.text()).toContain('Python demo suite #25')
+    expect(prov.text()).toContain('Python demo suite #31')
+    wrapper.unmount()
+  })
+
+  it('the latest failure renders through TracebackView (the report surface)', async () => {
+    const wrapper = await mountDetail()
+    const failure = wrapper.find('[data-testid="overview-latest-failure"]')
+    expect(failure.exists()).toBe(true)
+    expect(failure.text()).toContain('expected 200, got 500')
+    expect(failure.find('[data-testid="overview-failure"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('the mutes summary counts defect-driven mutes as until-fixed', async () => {
+    detailOver = {
+      mutes: [
+        { id: 'mu1', projectId: 'p1', caseId: 'case-1', reason: 'Known defect', createdBy: 'system', createdAt: now, defectId: 'd1' },
+        { id: 'mu2', projectId: 'p1', caseId: 'case-2', reason: 'Known defect', createdBy: 'system', createdAt: now, defectId: 'd1' },
+      ],
+    }
+    const wrapper = await mountDetail()
+    expect(wrapper.find('[data-testid="overview-mutes-summary"]').text()).toBe('2 cases muted until fixed')
+    wrapper.unmount()
+  })
+})
+
+describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
+  it('groups by run with RUN- ids, the count sentence, the changed tag', async () => {
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    await flushPromises()
+    const groups = wrapper.findAll('[data-testid^="runs-group-"]')
+    expect(groups).toHaveLength(2)
+    // newest run first; no runTotal (D0 pending) → the degrade sentence
+    expect(groups[0]!.text()).toContain('RUN-STV7QT7')
+    expect(groups[0]!.text()).toContain('1 failed with this defect')
+    expect(groups[0]!.text()).not.toContain('of 412')
+    // child rows are visible (first 3 groups expand by default): the
+    // newest row carries the message first line + the changed tag, and
+    // links to the exact result
+    const row = wrapper.find('[data-testid="runs-row-rid-new"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('test_login_fails')
+    expect(row.text()).toContain('expected 200, got 500')
+    expect(row.find('.r-changed').exists()).toBe(true)
+    expect(row.attributes('href')).toBe(
+      '/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new',
+    )
+    wrapper.unmount()
+  })
+
+  it('with D0\'s runTotal the sentence reads "n of M failed with this defect"', async () => {
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      const method = opts?.method ?? 'GET'
+      if (path.endsWith('/defects/d1') && method === 'GET')
+        return Promise.resolve(detailBody(defect('d1', 'new')))
+      if (path.endsWith('/occurrences') && method === 'GET') {
+        const order = opts?.params?.order
+        if (Number(opts?.params?.limit) === 1)
+          return Promise.resolve({ data: [order === 'asc' ? END_ROWS.asc : END_ROWS.desc] })
+        return Promise.resolve({
+          data: [{ ...END_ROWS.desc, runTotal: 412 }],
+          links: { next: '' },
+          page: { limit: 50, offset: 0, total: 1 },
+        })
+      }
+      if (path.endsWith('/timeline')) return Promise.resolve({ data: [] })
+      return Promise.reject(new Error(`unmocked ${method} ${path}`))
+    })
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid^="runs-group-"]').text()).toContain('1 of 412 failed with this defect')
+    wrapper.unmount()
+  })
+
+  it('Load more dedupes a page overlap by resultId (no duplicate rows or keys)', async () => {
+    // page 2 repeats rid-mid (a keyset overlap the feed shift
+    // manufactured) and adds rid-x, both in run A
+    const PAGE2 = {
+      data: [
+        { ...OCCURRENCE_PAGE.data[1]!, resultId: 'rid-mid' },
+        { ...OCCURRENCE_PAGE.data[1]!, resultId: 'rid-x' },
+      ],
+      links: { next: '' },
+      page: { limit: 50, offset: 50, total: 3 },
+    }
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      const method = opts?.method ?? 'GET'
+      if (/\/defects\/d\d+$/.test(path) && method === 'GET') {
+        const id = path.split('/').pop()!
+        return Promise.resolve(detailBody(defect(id, detailState(id))))
+      }
+      if (path.endsWith('/occurrences') && method === 'GET') {
+        const order = opts?.params?.order
+        if (Number(opts?.params?.limit) === 1)
+          return Promise.resolve({ data: [order === 'asc' ? END_ROWS.asc : END_ROWS.desc] })
+        return Promise.resolve(opts?.params?.cursor ? PAGE2 : { ...OCCURRENCE_PAGE, links: { next: 'c1' } })
+      }
+      if (path.endsWith('/timeline')) return Promise.resolve({ data: [] })
+      if (/\/results\/[^/]+\/document$/.test(path)) return Promise.resolve(RESULT_DOC)
+      return Promise.reject(new Error(`unmocked ${method} ${path}`))
+    })
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="runs-load-more"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="runs-load-more"]').trigger('click')
+    await flushPromises()
+    // the overlap landed once: no duplicate row, no duplicate key
+    expect(wrapper.findAll('[data-testid="runs-row-rid-mid"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="runs-row-rid-x"]').exists()).toBe(true)
+    // and the group count counts DISTINCT results, not raw rows
+    const groupA = wrapper.find('[data-testid="runs-group-run_01M6VZA2NM02VB4BP69AAAAAAA"]')
+    expect(groupA.text()).toContain('2 failed with this defect')
+    expect(groupA.text()).not.toContain('3 failed')
+    // the last page: Load more retires
+    expect(wrapper.find('[data-testid="runs-load-more"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

@@ -1,36 +1,37 @@
 <script setup lang="ts">
 /**
  * DefectDetail (openspec add-defect-view-refactoring §2.3 + §1.3,
- * slice S2): the registry's right pane — the detail fetch (GET
- * defects/{id}: defect + links + occurrences + mutes + resolution
- * policy), the per-testrun health bars, provenance links, the pattern
- * section (SignaturePopover + PatternEditor + MergeDefects), the
- * verification-policy override, the affected-cases section, and the
- * S2 workflow layer:
+ * slice S2 → redesign A1/A3/A4): the registry's right pane — now the
+ * run-report anatomy: a sticky defect header (title + read-only
+ * stepper + facts + the ACTION BAR), then the TAB BAR, then the tab
+ * body which scrolls itself.
  *
- *   - the state stepper's intents, tiered per §1.3 (T1 transitions via
- *     the deferred-action engine: optimistic + 6 s hold + true Undo;
- *     T2 verify-skip / reopen / invalidate as ConsequenceStrips with
- *     the exact design copy);
- *   - link/unlink as T1 actions (the mute-lift copy on unlink);
- *   - "Mute affected cases…" as the §1.3 #17 strip (Until-fixed expiry
- *     hidden until POST /mutes takes defectId, the S0 extension).
+ * Tabs (A3): Overview (default) · Runs · Cases · Pattern · Activity —
+ * the ComposedResultDetail rules (empty tabs disabled, Counter badges
+ * from web-components, `?tab=` with replace) with ONE deliberate
+ * difference from the report: selecting another defect KEEPS the tab
+ * (triagers compare defects on the same facet).
  *
- * The engine is INJECTED (one per view: a second T1 anywhere flushes
- * the first); a standalone mount falls back to its own.
+ * The workflow layer is unchanged: every action-bar and menu entry
+ * emits the same intents into the same T1 (useDeferredAction: 6 s
+ * hold, true Undo) and T2 (ConsequenceStrip) handlers, with the exact
+ * §1.3 copy; the `action-<to>` test ids moved from the stepper into
+ * the action bar. The engine is INJECTED (one per view: a second T1
+ * anywhere flushes the first); a standalone mount falls back to its
+ * own.
  */
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { NSelect } from 'naive-ui'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { PreactIsland } from '@/lib/preactIsland'
+import { Counter } from '@allurereport/web-components/core'
+import { radioKeyNav } from '@/components/settings/rovingRadio'
 import { api } from '@/api/client'
 import type {
   DefectLink,
   DefectOccurrence,
   EffectiveResolution,
   Mute,
-  TestRunItem,
 } from '@/api/types'
-import { relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
 import { useToastStore } from '@/stores/toast'
 import {
   DEFERRED_ACTION_KEY,
@@ -38,13 +39,14 @@ import {
   type DeferredActionEngine,
 } from '@/composables/useDeferredAction'
 import EmptyState from '@/components/EmptyState.vue'
-import SignaturePopover from '@/components/defects/SignaturePopover.vue'
-import PatternEditor from '@/components/defects/PatternEditor.vue'
-import MergeDefects from '@/components/defects/MergeDefects.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
-import DefectCasesSection from '@/components/defects/DefectCasesSection.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
+import OverviewTab from '@/components/defects/tabs/OverviewTab.vue'
+import RunsTab from '@/components/defects/tabs/RunsTab.vue'
+import CasesTab from '@/components/defects/tabs/CasesTab.vue'
+import PatternTab from '@/components/defects/tabs/PatternTab.vue'
+import ActivityTab from '@/components/defects/tabs/ActivityTab.vue'
 import { actionTier, transitionAllowed } from '@/components/defects/workflow'
 import type { SignatureDefect, SignaturePattern, SignatureSuggestion } from '@/components/defects/signature'
 
@@ -70,11 +72,14 @@ const toast = useToastStore()
 const deferred: DeferredActionEngine =
   inject(DEFERRED_ACTION_KEY, null) ?? useDeferredAction()
 
+const route = useRoute()
+const router = useRouter()
+
 // GET defects/{id} → defect + links (affected cases) + occurrences (the
-// provenance + per-run facts) + mutes (the defect-driven set: what a
-// closing move lifts). Occurrences group by testrun: red = this
-// defect's results in that run, green = the run's remaining results
-// (run counters fetched per shown run — bounded at 5).
+// provenance + run facts) + mutes (the defect-driven set: what a closing
+// move lifts). The redesign retired the per-testrun health bars and
+// their N+1 counters fetches — the Runs tab's paged occurrence feed
+// carries the story now.
 
 const detail = ref<{
   defect: SignatureDefect
@@ -86,21 +91,22 @@ const detail = ref<{
 const detailLoading = ref(false)
 let dseq = 0
 
-interface RunHealth {
-  testrunId: string
-  red: number
-  green: number | null
-  total: number | null
-  lastAt: number
-}
-const runHealth = ref<RunHealth[]>([])
+/** the Activity feed's server total once its tab has loaded (0 before:
+ *  an unknown count renders no badge, an empty loaded feed disables).
+ *  Declared up here because the selection watcher resets it — it is
+ *  per-defect state, never cross-selection state */
+const activityTotal = ref<number | null>(null)
 
 watch(
   () => props.defectId,
   async (id) => {
+    // per-defect tab availability resets WITH the selection: a stale
+    // Activity total from the previous defect must never disable (or
+    // badge) the next one's tab — null is UNKNOWN again until its own
+    // feed answers
+    activityTotal.value = null
     if (!id) {
       detail.value = null
-      runHealth.value = []
       return
     }
     const mySeq = ++dseq
@@ -110,7 +116,6 @@ watch(
       const res = await fetchDetail(id)
       if (mySeq !== dseq) return
       detail.value = res
-      await loadRunHealth(res.occurrences, mySeq)
     } catch {
       if (mySeq === dseq) detail.value = null
     } finally {
@@ -133,8 +138,8 @@ async function fetchDetail(id: string) {
   return { ...res.data, mutes: res.data.mutes ?? [] }
 }
 
-/** pattern ops (editor save/clear, merge) swap the defect in place: refetch
- *  the detail (occurrences re-shuffled) + tell the shell to reload lanes */
+/** pattern ops (editor save/clear, merge) and title/policy writes swap
+ *  the defect in place: refetch the detail + tell the shell to reload */
 async function reloadDetail() {
   const id = props.defectId
   if (!id) return
@@ -143,73 +148,136 @@ async function reloadDetail() {
     const res = await fetchDetail(id)
     if (mySeq !== dseq) return
     detail.value = res
-    await loadRunHealth(res.occurrences, mySeq)
   } catch {
     /* keep the previous detail; the toasts already said what happened */
   }
   emit('changed')
 }
 
-/** match_source visibility + the merge target picker feed off the same rows */
-const isOverridden = computed(() => detail.value?.defect.matchSource === 'override')
+/** the merge target picker feed off the same rows */
 const mergeCandidates = computed(() =>
   props.rows.filter(
     (d) => d.id !== detail.value?.defect.id && ['new', 'known', 'fixed'].includes(d.state),
   ),
 )
 
-async function loadRunHealth(occs: DefectOccurrence[], mySeq: number) {
-  // group by run, newest run first, bounded to the 5 most recent
-  const byRun = new Map<string, { red: number; lastAt: number }>()
-  for (const o of occs) {
-    const cur = byRun.get(o.testrunId) ?? { red: 0, lastAt: 0 }
-    cur.red += 1
-    cur.lastAt = Math.max(cur.lastAt, o.createdAt)
-    byRun.set(o.testrunId, cur)
+// --- the tabs (A3: ComposedResultDetail rules, kept across selection) ---------
+
+type Tab = 'overview' | 'runs' | 'cases' | 'pattern' | 'activity'
+const TABS: readonly { key: Tab; label: string }[] = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'runs', label: 'Runs' },
+  { key: 'cases', label: 'Cases' },
+  { key: 'pattern', label: 'Pattern' },
+  { key: 'activity', label: 'Activity' },
+]
+const TAB_KEYS: readonly string[] = TABS.map((t) => t.key)
+
+/** the ?tab= key lives on the defect-detail route (its values are
+ *  disjoint from the lane tabs on /defects); initialized once from a
+ *  deep link, then written on change — and UNLIKE the report, kept
+ *  across defect selection (the triager law) */
+const activeTab = ref<Tab>(
+  TAB_KEYS.includes(route.query.tab as string) ? (route.query.tab as Tab) : 'overview',
+)
+
+function setTab(t: Tab) {
+  if (activeTab.value === t) return
+  activeTab.value = t
+  const next: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (v !== undefined && v !== '' && k !== 'tab') next[k] = String(v)
   }
-  const top = [...byRun.entries()]
-    .sort((a, b) => b[1].lastAt - a[1].lastAt)
-    .slice(0, 5)
-  const health: RunHealth[] = top.map(([testrunId, v]) => ({
-    testrunId,
-    red: v.red,
-    green: null,
-    total: null,
-    lastAt: v.lastAt,
-  }))
-  runHealth.value = health
-  // run totals for the green share (a miss keeps the bar red-only)
-  await Promise.allSettled(
-    health.map(async (h, i) => {
-      try {
-        const env = await api<{ data: TestRunItem }>(
-          `/api/v1/projects/${props.project}/testruns/${h.testrunId}`,
-        )
-        if (mySeq !== dseq) return
-        const total = env.data.counters.total
-        health[i] = { ...h, total, green: Math.max(0, total - h.red) }
-        runHealth.value = [...health]
-      } catch {
-        /* red-only bar: the run may be compacted away */
-      }
-    }),
-  )
+  if (t !== 'overview') next.tab = t
+  void router.replace({ query: next })
 }
 
-/** provenance: first + last occurrence, addressed as deep links */
-const provenance = computed(() => {
-  const occs = detail.value?.occurrences ?? []
-  if (!occs.length) return null
-  let first = occs[0]
-  let last = occs[0]
-  for (const o of occs) {
-    if (o.createdAt < first.createdAt) first = o
-    if (o.createdAt > last.createdAt) last = o
-  }
-  return { first, last }
-})
+/** deep links / Back-Forward drive the tab back from the URL: a
+ *  MISSING (or unknown) key means Overview — Back to a no-tab URL
+ *  must leave Overview active, never the stale old tab */
+watch(
+  () => route.query.tab,
+  (raw) => {
+    activeTab.value =
+      typeof raw === 'string' && TAB_KEYS.includes(raw) ? (raw as Tab) : 'overview'
+  },
+)
 
-// --- the workflow layer (§1.3, S2) ---------------------------------------------
+/** a handed-over prefill means the editor: make its tab visible */
+watch(
+  () => props.patternPrefill,
+  (p) => {
+    if (p) setTab('pattern')
+  },
+)
+
+const runsCount = computed(() => detail.value?.defect.occurrences ?? 0)
+const casesCount = computed(() => detail.value?.links.length ?? 0)
+
+function tabCount(key: Tab): number {
+  switch (key) {
+    case 'runs':
+      return runsCount.value
+    case 'cases':
+      return casesCount.value
+    case 'activity':
+      return activityTotal.value ?? 0
+    default:
+      return 0
+  }
+}
+
+function tabEmpty(key: Tab): boolean {
+  // a loading/absent detail is UNKNOWN, not empty (the Matrix gate):
+  // the reload gap while switching defects must never kick the triager
+  // off their tab
+  if (!detail.value) return false
+  switch (key) {
+    case 'runs':
+      return runsCount.value === 0
+    case 'cases':
+      return casesCount.value === 0
+    case 'activity':
+      return activityTotal.value === 0
+    default:
+      return false // overview/pattern always have content
+  }
+}
+
+/** the tablist element: arrow-key roving focuses through it */
+const tabsEl = ref<HTMLElement | null>(null)
+
+/** the audit's tabs pattern (automatic activation): Left/Right move
+ *  focus AND select — skipping disabled tabs and wrapping — Home/End
+ *  jump to the first/last enabled tab. Roving tabindex rides the
+ *  template (the selected tab is the one Tab stop). */
+function onTablistKeydown(e: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  const next = radioKeyNav(
+    e.key,
+    TABS.map((t) => ({ value: t.key, disabled: tabEmpty(t.key) })),
+    activeTab.value,
+  )
+  if (!next) return
+  e.preventDefault()
+  setTab(next)
+  void nextTick().then(() => {
+    tabsEl.value
+      ?.querySelector<HTMLButtonElement>(`[data-testid="detail-tab-${next}"]`)
+      ?.focus()
+  })
+}
+
+/** the ComposedResultDetail rule: a tab that empties while active
+ *  falls back to Overview (a disabled tab can never stay selected) */
+watch(
+  () => [activeTab.value, tabEmpty(activeTab.value)] as const,
+  ([tab, empty]) => {
+    if (empty && tab !== 'overview') setTab('overview')
+  },
+)
+
+// --- the workflow layer (§1.3, S2) — unchanged tiers, same intents -------------
 
 /** which T2 strip is armed ('' = none): verify-skip, reopen, invalidate */
 const strip = ref<'' | 'verify' | 'reopen' | 'invalid'>('')
@@ -219,7 +287,20 @@ const muteOpen = ref(false)
 const mergeHint = ref(0)
 /** opens the PatternEditor from the `e` key */
 const editorHint = ref(0)
+/** opens the inline rename from the `r` key */
+const renameHint = ref(0)
 const busy = ref(false)
+
+/** the editor and the merge picker live on the Pattern tab: mount it
+ *  FIRST, bump the child's hint AFTER (a hint set while unmounted
+ *  never fires the child's watch) */
+function openPatternSurface(which: 'editor' | 'merge') {
+  setTab('pattern')
+  void nextTick().then(() => {
+    if (which === 'editor') editorHint.value++
+    else mergeHint.value++
+  })
+}
 
 /** the queue's open fingerprint suggestions (the absorb preview feed):
  *  the shell passes its queue; open + fingerprint only */
@@ -310,8 +391,8 @@ async function confirmStrip(to: string) {
   }
 }
 
-/** the stepper's and the action bar's single entry point: the tier
- *  decides T1 (deferred + Undo) or T2 (the armed strip) */
+/** the action bar's single entry point: the tier decides T1 (deferred
+ *  + Undo) or T2 (the armed strip) */
 function onIntent(to: string) {
   const d = defect.value
   if (!d || to === d.state) return
@@ -391,8 +472,7 @@ async function copyLink() {
 
 // --- the §2.5 detail-context keys (a/f/v/i/m/e/r) ------------------------------
 // Inert while focus is in an input; only the machine's allowed moves
-// answer. `r` (rename) needs S0's PATCH /defects/{id}: the title stays
-// read-only until then, and the key says so.
+// answer. `e` opens the Pattern tab's editor; `r` the inline rename.
 
 function inEditable(t: EventTarget | null): boolean {
   return (
@@ -424,102 +504,22 @@ function onDetailKeydown(e: KeyboardEvent) {
       e.preventDefault()
       break
     case 'm':
-      mergeHint.value++
+      openPatternSurface('merge')
       e.preventDefault()
       break
     case 'e':
-      editorHint.value++
+      openPatternSurface('editor')
       e.preventDefault()
       break
     case 'r':
-      // REGISTERED but inert: rename needs S0's PATCH /defects/{id},
-      // and the feature-check law forbids placeholder noise
+      renameHint.value++
+      e.preventDefault()
       break
   }
 }
 
 onMounted(() => window.addEventListener('keydown', onDetailKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onDetailKeydown))
-
-// --- resolution policy (add-resolution-policies): badge + override ------
-
-const SOURCE_WORD: Record<string, string> = {
-  override: 'this defect',
-  project: 'the project policy',
-  global: 'the global policy',
-  default: 'the built-in default',
-}
-
-/** the effective policy in one glance (the provenance badge) */
-const resolutionSummary = computed(() => {
-  const eff = detail.value?.resolutionPolicy
-  if (!eff) return null
-  const p = eff.policy
-  const bits: string[] = [p.mode]
-  if (p.mode === 'occurrence') bits.push(`N=${p.n ?? 3}`)
-  const days = p.withinDays ?? 0
-  if (p.mode === 'quietWindow') bits.push(`${days || 'config'} day quiet window`)
-  else bits.push(days ? `bounded by ${days}d` : 'unbounded')
-  return { text: bits.join(' · '), source: SOURCE_WORD[eff.source] ?? eff.source, eff }
-})
-
-/** the per-defect override editor (partial; empty = inherit) */
-const ovMode = ref<'' | 'manual' | 'occurrence' | 'quietWindow'>('')
-const ovN = ref<number | null>(null)
-const ovDays = ref<number | null>(null)
-const ovSaving = ref(false)
-
-watch(detail, (d) => {
-  const ov = d?.defect.resolutionOverride
-  ovMode.value = (ov?.mode as typeof ovMode.value) ?? ''
-  ovN.value = ov?.n ?? null
-  ovDays.value = ov?.withinDays ?? null
-})
-
-const ovDirty = computed(() => {
-  const ov = detail.value?.defect.resolutionOverride
-  return (
-    JSON.stringify({ m: ovMode.value, n: ovN.value, d: ovDays.value }) !==
-    JSON.stringify({ m: ov?.mode ?? '', n: ov?.n ?? null, d: ov?.withinDays ?? null })
-  )
-})
-
-async function saveOverride() {
-  const d = detail.value?.defect
-  if (!d) return
-  ovSaving.value = true
-  try {
-    const body: Record<string, unknown> = {}
-    if (ovMode.value) body.mode = ovMode.value
-    if (ovN.value !== null) body.n = ovN.value
-    if (ovDays.value !== null) body.withinDays = ovDays.value
-    await api(`/api/v1/projects/${props.project}/defects/${d.id}/resolution-policy`, {
-      method: 'PUT',
-      body,
-    })
-    toast.success('Verification policy set for this defect')
-    await reloadDetail()
-  } catch (err) {
-    toast.error(`Policy not saved: ${(err as Error).message}`)
-  } finally {
-    ovSaving.value = false
-  }
-}
-
-async function clearOverride() {
-  const d = detail.value?.defect
-  if (!d) return
-  ovSaving.value = true
-  try {
-    await api(`/api/v1/projects/${props.project}/defects/${d.id}/resolution-policy`, { method: 'DELETE' })
-    toast.success('This defect inherits the project policy again')
-    await reloadDetail()
-  } catch (err) {
-    toast.error(`Policy not cleared: ${(err as Error).message}`)
-  } finally {
-    ovSaving.value = false
-  }
-}
 </script>
 
 <template>
@@ -540,13 +540,16 @@ async function clearOverride() {
     />
     <template v-else>
       <DefectHeader
+        :project="project"
         :defect="detail.defect"
         :mute-count="muteCount"
         :policy-summary="policySummary"
+        :rename-hint="renameHint"
         @intent="onIntent"
         @mute="muteOpen = true"
-        @merge="mergeHint++"
+        @merge="openPatternSurface('merge')"
         @copy-link="copyLink"
+        @renamed="() => void reloadDetail()"
       />
 
       <!-- the T2 strips (§1.3 #6/#7/#8): in place under the header,
@@ -623,502 +626,173 @@ async function clearOverride() {
         @close="muteOpen = false"
       />
 
-      <!-- provenance: where this defect was born + last seen -->
-      <dl
-        v-if="provenance"
-        class="dfacts"
+      <!-- the tab bar (A3): the ComposedResultDetail rules — empty tabs
+           disabled, Counter badges, and the tab KEPT across selection -->
+      <div
+        ref="tabsEl"
+        class="tabs"
+        role="tablist"
+        aria-label="Defect sections"
+        @keydown="onTablistKeydown"
       >
-        <div>
-          <dt>Created from</dt>
-          <dd>
-            <router-link
-              class="tor-mono dlink"
-              :to="{ name: 'testrun-report', params: { project: project, testrunId: provenance.first.testrunId } }"
-              :title="`open the test run that first hit this defect (${provenance.first.testrunId})`"
-            >test run {{ shortRunId(provenance.first.testrunId) }}</router-link>
-            <span class="dwhen"> · {{ relTime(provenance.first.createdAt) }}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Last found at</dt>
-          <dd>
-            <router-link
-              class="tor-mono dlink"
-              :to="{ name: 'testrun-report', params: { project: project, testrunId: provenance.last.testrunId } }"
-              :title="`open the most recent test run that hit this defect (${provenance.last.testrunId})`"
-            >test run {{ shortRunId(provenance.last.testrunId) }}</router-link>
-            <span class="dwhen"> · {{ relTime(provenance.last.createdAt) }}</span>
-          </dd>
-        </div>
-        <div v-if="detail.defect.fingerprint">
-          <dt>Fingerprint</dt>
-          <dd>
-            <!-- FINGERPRINT CHIP (ux-overhaul P2): compact mono chip,
-                 truncated by default, full value in the title — never
-                 a wall of hash text -->
-            <code
-              class="fp-chip tor-mono"
-              :title="detail.defect.fingerprint"
-            >{{ detail.defect.fingerprint }}</code>
-          </dd>
-        </div>
-      </dl>
-
-      <!-- pattern (add-defect-pattern-ui): the signature popover + the
-           editor (split preview inside) + merge-two-defects -->
-      <section
-        class="dpat"
-        aria-label="Failure pattern"
-        data-testid="defect-pattern"
-      >
-        <h3>
-          Pattern
-          <span
-            class="pat-chip"
-            :class="{ ovr: isOverridden }"
-            data-testid="pattern-source-chip"
-            :title="isOverridden
-              ? 'Human pattern override: overrides match first, computed fingerprints after; the abandoned fingerprint is unclaimed'
-              : 'Computed fingerprint matching: message + trace normalized-identical'"
-          >{{ isOverridden ? 'override' : 'computed' }}</span>
-          <SignaturePopover
-            variant="defect"
-            :signature="detail.defect.signature"
-            :generated="detail.defect.generatedPattern ?? { message: '', trace: '' }"
-            :match-source="detail.defect.matchSource"
-            :pattern-override="detail.defect.patternOverride"
-            :occurrences="detail.occurrences"
-            :sample-message="detail.defect.message"
+        <button
+          v-for="t in TABS"
+          :key="t.key"
+          class="tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === t.key"
+          :tabindex="activeTab === t.key ? 0 : -1"
+          :disabled="tabEmpty(t.key)"
+          :aria-disabled="tabEmpty(t.key)"
+          :data-empty="tabEmpty(t.key)"
+          :data-testid="`detail-tab-${t.key}`"
+          @click="setTab(t.key)"
+        >
+          <span class="tab-label">{{ t.label }}</span>
+          <PreactIsland
+            v-if="tabCount(t.key) > 0"
+            :comp="Counter"
+            :island-props="{ count: tabCount(t.key), size: 's' }"
           />
-        </h3>
-        <PatternEditor
+        </button>
+      </div>
+
+      <!-- the tab body scrolls itself (A1) -->
+      <div
+        class="tab-body"
+        role="tabpanel"
+        :data-testid="`detail-tab-panel-${activeTab}`"
+      >
+        <OverviewTab
+          v-if="activeTab === 'overview'"
           :project="project"
           :defect="detail.defect"
           :occurrences="detail.occurrences"
+          :mutes="detail.mutes"
+          :resolution-policy="detail.resolutionPolicy"
+          @policy-saved="() => void reloadDetail()"
+        />
+        <RunsTab
+          v-else-if="activeTab === 'runs'"
+          :project="project"
+          :defect-id="detail.defect.id"
+        />
+        <CasesTab
+          v-else-if="activeTab === 'cases'"
+          :project="project"
+          :links="detail.links"
+          :mutes="detail.mutes"
+          @link="linkCase"
+          @unlink="unlinkCase"
+          @mute="muteOpen = true"
+        />
+        <PatternTab
+          v-else-if="activeTab === 'pattern'"
+          :project="project"
+          :defect="detail.defect"
+          :occurrences="detail.occurrences"
+          :merge-candidates="mergeCandidates"
           :open-suggestions="queueOpenSuggestions"
           :prefill="patternPrefill"
           :open-hint="editorHint"
-          @changed="reloadDetail"
+          :merge-hint="mergeHint"
+          @changed="() => void reloadDetail()"
           @prefill-consumed="emit('prefill-consumed')"
           @review-queue="emit('review-queue')"
         />
-        <MergeDefects
+        <ActivityTab
+          v-else-if="activeTab === 'activity'"
           :project="project"
-          :defect="detail.defect"
-          :candidates="mergeCandidates"
-          :open-hint="mergeHint"
-          @merged="reloadDetail"
+          :defect-id="detail.defect.id"
+          @total="activityTotal = $event"
         />
-      </section>
-
-      <!-- verification: the effective policy badge + per-defect override -->
-      <section
-        v-if="resolutionSummary"
-        class="dres"
-        aria-label="Verification policy"
-      >
-        <h3>
-          Verification
-          <span
-            class="res-badge"
-            data-testid="resolution-badge"
-            :title="`the effective policy comes from ${resolutionSummary.source}`"
-          >{{ resolutionSummary.text }}</span>
-          <span class="res-from">via {{ resolutionSummary.source }}</span>
-        </h3>
-        <p
-          v-if="resolutionSummary.eff.exempt"
-          class="res-exempt"
-          data-testid="resolution-exempt"
-        >
-          A human reopened this defect: automation never auto-verifies
-          it (manual verify or void ends the exemption).
-        </p>
-
-        <!-- the per-defect override: partial fields, empty inherits -->
-        <div class="res-override">
-          <span class="res-ov-label">This defect</span>
-          <NSelect
-            :value="ovMode || null"
-            :options="[
-              { label: 'Inherit', value: '' },
-              { label: 'Occurrence', value: 'occurrence' },
-              { label: 'Manual', value: 'manual' },
-              { label: 'Quiet window', value: 'quietWindow' },
-            ]"
-            size="small"
-            style="width: 150px"
-            aria-label="Verification mode for this defect"
-            data-testid="resolution-override-mode"
-            @update:value="(v: string | null) => (ovMode = (v ?? '') as typeof ovMode)"
-          />
-          <label
-            v-if="ovMode !== 'quietWindow' && ovMode !== 'manual'"
-            class="res-field"
-          >
-            N
-            <input
-              v-model.number="ovN"
-              class="res-input tor-nums"
-              type="number"
-              min="1"
-              max="50"
-              aria-label="Consecutive green runs for this defect"
-            >
-          </label>
-          <label class="res-field">
-            days
-            <input
-              v-model.number="ovDays"
-              class="res-input tor-nums"
-              type="number"
-              min="0"
-              max="3650"
-              :aria-label="ovMode === 'quietWindow' ? 'Quiet window days for this defect' : 'Bound in days for this defect (0 = unbounded)'"
-            >
-          </label>
-          <button
-            class="btn"
-            type="button"
-            :disabled="ovSaving || !ovDirty"
-            data-testid="resolution-override-save"
-            @click="saveOverride"
-          >
-            Save
-          </button>
-          <button
-            v-if="detail.defect.resolutionOverride"
-            class="btn ghost"
-            type="button"
-            :disabled="ovSaving"
-            @click="clearOverride"
-          >
-            Clear
-          </button>
-        </div>
-      </section>
-
-      <!-- per-testrun health: red = this defect's results, green = the rest -->
-      <section
-        class="druns"
-        aria-label="Affected test runs"
-      >
-        <h3>
-          Test runs
-          <span class="tor-nums">{{ runHealth.length }}</span>
-          <span
-            class="h3-note"
-            title="Runs that still retain this defect's occurrences; older ones may have been retention-pruned"
-          >recent, retaining</span>
-        </h3>
-        <p
-          v-if="!runHealth.length"
-          class="dnote"
-        >
-          No retained occurrences for this defect.
-        </p>
-        <ul
-          v-else
-          class="drun-rows"
-        >
-          <li
-            v-for="h in runHealth"
-            :key="h.testrunId"
-            class="drun"
-          >
-            <router-link
-              class="tor-mono dlink"
-              :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrunId } }"
-              :title="`open test run ${h.testrunId}`"
-            >{{ shortRunId(h.testrunId) }}</router-link>
-            <span
-              class="hbar"
-              :title="`${h.red} with this defect${h.total !== null ? ` of ${h.total} results` : ''}`"
-            >
-              <span
-                class="hseg red"
-                :style="{ width: h.total ? ((h.red / h.total) * 100).toFixed(1) + '%' : '100%' }"
-              />
-              <span
-                v-if="h.green"
-                class="hseg green"
-                :style="{ width: h.total ? ((h.green / h.total) * 100).toFixed(1) + '%' : '0%' }"
-              />
-            </span>
-            <span class="tor-nums dcounts">{{ h.red }}<template v-if="h.total !== null">
-              / {{ h.total }}
-            </template></span>
-            <span class="dwhen">{{ relTime(h.lastAt) }}</span>
-          </li>
-        </ul>
-      </section>
-
-      <DefectCasesSection
-        :project="project"
-        :links="detail.links"
-        :mutes="detail.mutes"
-        @link="linkCase"
-        @unlink="unlinkCase"
-      />
+      </div>
     </template>
   </aside>
 </template>
 
 <style scoped>
 .detail {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
   padding: var(--tor-space-3) var(--tor-space-4);
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   box-shadow: var(--tor-shadow-sm);
+  overflow: hidden;
 }
 .dnote {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
-.dlink {
-  color: var(--color-link-text);
-  text-decoration: none;
-}
-.dlink:hover {
-  text-decoration: underline;
-}
-.dwhen {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
-}
-.dfacts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--tor-space-2) var(--tor-space-4);
-  margin: var(--tor-space-3) 0;
-  padding: var(--tor-space-3) 0 0;
-  border-top: 1px solid var(--color-border-subtle);
-}
-.dfacts dt {
-  font-size: var(--tor-text-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  margin-bottom: 2px;
-}
-.dfacts dd {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--tor-text-sm);
-  overflow-wrap: anywhere;
-}
-/* the fingerprint chip (ux-overhaul P2): compact mono chip, truncated */
-.fp-chip {
-  display: inline-block;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
-  padding: 1px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
-}
-/* the disambiguating note beside the Test runs count */
-.h3-note {
-  margin-left: 6px;
-  font-size: var(--tor-text-2xs);
-  font-weight: 400;
-  color: var(--color-text-muted);
-  cursor: help;
-}
-.druns {
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--tor-space-3);
-  margin-top: var(--tor-space-2);
-}
-/* verification: the effective-policy badge + override row */
-.dres {
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--tor-space-3);
-  margin-top: var(--tor-space-2);
-}
-/* pattern (add-defect-pattern-ui): the editor + merge section */
-.dpat {
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--tor-space-3);
-  margin-top: var(--tor-space-2);
+/* the tab bar (ComposedResultDetail parity): 2px full underline on the
+ * active tab — never a side stripe */
+.tabs {
   display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
+  gap: 2px;
+  border-bottom: 1px solid var(--color-border-default);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  margin: var(--tor-space-3) calc(-1 * var(--tor-space-4)) 0;
+  padding: 0 var(--tor-space-4);
 }
-.dpat h3 {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.tabs::-webkit-scrollbar {
+  display: none;
 }
-.pat-chip {
-  padding: 1px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
-  font-family: var(--tor-font-mono);
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.pat-chip.ovr {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
-}
-.dres h3 {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.res-badge {
-  padding: 1px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
-  font-family: var(--tor-font-mono);
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.res-from {
-  font-size: var(--tor-text-2xs);
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--color-text-muted);
-}
-.res-exempt {
-  margin: 0 0 var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
-}
-.res-override {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  flex-wrap: wrap;
-  font-size: var(--tor-text-sm);
-}
-.res-ov-label {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-.res-input {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-}
-.res-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.res-field {
+.tab {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-.res-input {
-  width: 64px;
-}
-.res-override .btn {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  gap: 6px;
+  border: 0;
+  background: none;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-sm);
+  padding: 8px 12px;
   cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  margin-bottom: -1px;
 }
-.res-override .btn:disabled {
+.tab:hover {
+  color: var(--color-text-primary);
+}
+.tab[aria-selected='true'] {
+  color: var(--color-intent-primary-text);
+  border-bottom-color: var(--color-intent-primary-bg);
+}
+.tab:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* empty-tab honesty: dimmed + no pointer; native disabled keeps the
+ * tab keyboard-skip by construction */
+.tab:disabled,
+.tab[aria-disabled='true'] {
+  color: var(--color-text-muted);
   opacity: 0.55;
   cursor: default;
+  border-bottom-color: transparent;
 }
-.res-override .btn.ghost {
-  background: none;
-}
-.druns h3 {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.tab:disabled:hover {
   color: var(--color-text-muted);
 }
-.drun-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
+.tab-label {
+  min-width: 0;
 }
-.drun {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  padding: 5px 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-  font-size: var(--tor-text-sm);
-}
-.drun:last-child {
-  border-bottom: 0;
-}
-.hbar {
+/* the tab body owns the pane's scroll (A1: the page never scrolls) */
+.tab-body {
   flex: 1;
-  min-width: 60px;
-  height: 6px;
-  border-radius: var(--tor-radius-pill);
-  background: var(--color-border-subtle);
-  display: flex;
-  overflow: hidden;
-}
-.hseg.red {
-  background: var(--tor-seg-failed);
-}
-.hseg.green {
-  background: var(--tor-seg-passed);
-}
-.dcounts {
-  color: var(--color-text-primary);
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: var(--tor-space-3);
 }
 .t2-copy {
   margin: 0;

@@ -582,6 +582,48 @@ export interface DefectOccurrence {
   createdAt: number
 }
 
+/** GET defects/{id}/occurrences row (the Runs tab source, redesign
+ *  A7): the enriched, paged shape — run title/branch, case name,
+ *  duration, message first line, and the differs mark vs the first
+ *  occurrence. `runTotal` is the D0 lane's ADDITIVE field (the run's
+ *  total result count, one join): absent until D0 lands, so the Runs
+ *  tab degrades to the red-only count when it is missing. */
+export interface DefectOccurrenceView {
+  resultId: string
+  testrunId: string
+  caseId: string
+  caseName: string
+  runTitle: string
+  branch: string
+  status: string
+  messageFirstLine: string
+  bodyDiffers: boolean
+  durationMs: number
+  createdAt: number
+  runTotal?: number | null
+}
+
+/** GET defects/{id}/activity row (the Activity tab feed, S0): the
+ *  triage action log — who did what, when, newest first */
+export interface DefectActivityEntry {
+  id: string
+  actor: string
+  note: string
+  resultId?: string
+  createdAt: number
+}
+
+/** GET defects/{id}/timeline tick (the Overview's compact strip): one
+ *  run that exercised the defect's cases */
+export interface DefectTimelineTick {
+  testrunId: string
+  runTitle: string
+  branch: string
+  at: number
+  occurrences: number
+  evidence: boolean
+}
+
 export interface Mute {
   id: string
   projectId: string

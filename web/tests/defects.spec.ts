@@ -186,9 +186,9 @@ describe('DefectsView badges + registry', () => {
     expect(wrapper.find('[data-testid="lifecycle-closed"] .seg-n').text()).toBe('75')
     await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
     await flushPromises()
-    // the capped page's 60 rows render — badge (75) and table (60) agree
+    // the capped page's 60 rows render — badge (75) and list (60) agree
     // on what each is: total vs page
-    expect(wrapper.findAll('.reg tbody tr')).toHaveLength(60)
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(60)
     wrapper.unmount()
   })
 
@@ -203,17 +203,28 @@ describe('DefectsView badges + registry', () => {
     wrapper.unmount()
   })
 
-  it('detail pane: provenance lines + per-run health bar from occurrences/counters', async () => {
+  it('detail pane: tab set + provenance result links on the Overview (redesign A3/A6)', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
     const detail = wrapper.find('[data-testid="defect-detail"]')
+    // the tab bar: five tabs, Overview default-selected
+    for (const t of ['overview', 'runs', 'cases', 'pattern', 'activity']) {
+      expect(detail.find(`[data-testid="detail-tab-${t}"]`).exists()).toBe(true)
+    }
+    expect(detail.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    // the run-health bars and their N+1 fetches are gone (A3)
+    expect(detail.find('.hbar').exists()).toBe(false)
+    expect(apiMock.mock.calls.some((c) => /\/testruns\/run-\d+$/.test(String(c[0])))).toBe(false)
+    // provenance: the Overview's result links (embedded fallback —
+    // the enriched rows come from /occurrences, unmocked here, so the
+    // embedded occurrence's run link renders)
     expect(detail.text()).toContain('Created from')
-    expect(detail.text()).toContain('Last found at')
+    expect(detail.text()).toContain('Last found')
     expect(detail.text()).toContain('run-1')
-    expect(detail.text()).toContain('Login flow') // affected case link
-    // run-1 health: red 2 of total 9 → green shows up once counters land
-    expect(detail.find('.hbar').exists()).toBe(true)
+    // the affected cases live on the Cases tab now
+    await detail.find('[data-testid="detail-tab-cases"]').trigger('click')
+    expect(detail.text()).toContain('Login flow')
     wrapper.unmount()
   })
 
@@ -221,7 +232,7 @@ describe('DefectsView badges + registry', () => {
     vi.useFakeTimers()
     try {
       const wrapper = await mountDefects()
-      const boxes = wrapper.findAll('.reg tbody input[type="checkbox"]')
+      const boxes = wrapper.findAll('li[data-defect] input[type="checkbox"]')
       await boxes[0].setValue(true)
       await boxes[1].setValue(true)
       expect(wrapper.find('[data-testid="bulk-bar"]').exists()).toBe(true)

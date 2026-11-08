@@ -227,6 +227,8 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="defect-pattern"] [data-testid="signature-popover-trigger"]').trigger('click')
     await flushPromises()
     const text = document.body.textContent ?? ''
@@ -256,9 +258,12 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
 
   it('overridden defects carry the marker + the precedence explanation', async () => {
     const wrapper = await mountDefects()
-    // registry row marker (match_source visibility)
-    expect(wrapper.find('[data-defect="d3"] .ovr-mark').text()).toBe('pattern override')
+    // registry row marker (match_source visibility; the two-line row
+    // carries the A2 line-2 vocabulary: the bare word 'override')
+    expect(wrapper.find('[data-defect="d3"] .ovr').text()).toBe('override')
     await wrapper.find('[data-defect="d3"] .dopen').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('override')
     await wrapper.find('[data-testid="defect-pattern"] [data-testid="signature-popover-trigger"]').trigger('click')
@@ -274,6 +279,8 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
   it('narrows the trace regex, previews the split, PUTs with the consequence stated, then DELETEs back', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
     await flushPromises()
@@ -337,6 +344,8 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
     await flushPromises()
     // (?P<n>x) compiles in RE2, not in the browser: every row must NOT show
@@ -355,6 +364,8 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
   it('flags RE2-unsupported constructs live (lookarounds, backreferences) and blocks save', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="pattern-edit-open"]').trigger('click')
     await flushPromises()
@@ -417,6 +428,8 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     await flushPromises()
     // the strip is open but NO target is picked: the verb is disabled,
@@ -431,6 +444,8 @@ describe('merge affordances', () => {
   it('merge-two-defects: target broadened first, then the source voided, optional retire', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     // pick d2 as the target through the merge section's select
@@ -476,6 +491,8 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     const mergeBox = wrapper.find('[data-testid="merge-defects"]')
     mergeBox.findComponent(NSelect).vm.$emit('update:value', 'd4') // trace-only target
@@ -503,6 +520,8 @@ describe('merge affordances', () => {
   it('opposite wildcards cannot combine: no target PUT at all, the source is only voided', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d5"] .dopen').trigger('click') // message-only source
+    await flushPromises()
+    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     const mergeBox = wrapper.find('[data-testid="merge-defects"]')

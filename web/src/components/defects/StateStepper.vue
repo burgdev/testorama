@@ -1,12 +1,15 @@
 <script setup lang="ts">
 /**
  * StateStepper (openspec add-defect-view-refactoring §1.1 + §2.3,
- * slice S2): the five lifecycle chips grouped into the three
- * plain-language bands (Open · Closed, watching · Closed). The current
- * chip is filled; ALLOWED next states render as buttons carrying the
- * verb; disallowed states are NOT RENDERED, so the state machine's 409
- * is impossible to trigger from the UI (the design forbids greying
- * them out: a grey control still invites a click).
+ * slice S2 → redesign A4): the five lifecycle chips grouped into the
+ * three plain-language bands (Open · Closed, watching · Closed), as a
+ * READ-ONLY progress indicator. The redesign moved every transition
+ * into the action bar (DefectHeader: one primary verb plus the
+ * "Change state" menu) — the stepper shows where the defect IS, never
+ * an affordance, so it renders no buttons and every chip is always
+ * present (a progress strip with holes would read as missing data,
+ * not as an unreachable state; the 409 law now lives in the action
+ * bar, which renders only transitionAllowed moves).
  *
  * The regressed glyph (line-alerts-regressed's slot in our icon
  * registry) marks a known defect the SYSTEM reopened by recurrence:
@@ -14,31 +17,30 @@
  * reopen pins verifyExempt; the system's does not).
  */
 import { computed } from 'vue'
-import {
-  BANDS,
-  keyForIntent,
-  transitionAllowed,
-  verbFor,
-  type WireState,
-} from '@/components/defects/workflow'
+import { BANDS, type WireState } from '@/components/defects/workflow'
 
-const props = defineProps<{
+defineProps<{
   state: string
   /** the §1.3 #7 regressed mark (system reopen by recurrence) */
   regressed?: boolean
 }>()
 
-const emit = defineEmits<{ intent: [to: string] }>()
-
-/** every chip the row shows: the current state + its allowed targets,
- *  in stepper order; unreachable states are absent entirely */
-const chips = computed(() => {
-  const order: WireState[] = ['new', 'known', 'fixed', 'verified', 'invalid']
-  return order.filter((s) => s === props.state || transitionAllowed(props.state, s))
-})
+/** every chip in stepper order — all five, always: this is a gauge */
+const chips = computed<readonly WireState[]>(() => [
+  'new',
+  'known',
+  'fixed',
+  'verified',
+  'invalid',
+])
 
 const bandStates = (band: { states: readonly WireState[] }) =>
   band.states.filter((s) => chips.value.includes(s))
+
+/** where the defect has been: states before the current one read as
+ *  passed, later ones as pending — the fill is the cursor, the tint
+ *  is travel history (purely visual, never status hue) */
+const STATE_ORDER: readonly WireState[] = ['new', 'known', 'fixed', 'verified', 'invalid']
 </script>
 
 <template>
@@ -56,56 +58,40 @@ const bandStates = (band: { states: readonly WireState[] }) =>
       <template v-if="bandStates(band).length">
         <span class="band-label">{{ band.label }}</span>
         <div class="band-chips">
-          <template
+          <span
             v-for="s in bandStates(band)"
             :key="s"
-          >
-            <button
-              v-if="s !== state"
-              :key="`btn-${s}`"
-              class="chip btn-chip"
-              type="button"
-              :data-testid="`stepper-${s}`"
-              :data-state="s"
-              :aria-keyshortcuts="keyForIntent(s, state) || undefined"
-              :title="verbFor(state, s)"
-              @click="emit('intent', s)"
-            >
-              {{ s }}
-              <span class="chip-verb">{{ verbFor(state, s) }}</span>
-            </button>
+            class="chip"
+            :class="{
+              current: s === state,
+              passed: STATE_ORDER.indexOf(s as WireState) < STATE_ORDER.indexOf(state as WireState),
+            }"
+            :data-testid="`stepper-${s}`"
+            :data-state="s"
+          >{{ s }}
             <span
-              v-else
-              :key="`cur-${s}`"
-              class="chip current"
-              :data-testid="`stepper-${s}`"
-              :data-state="s"
+              v-if="s === state && regressed"
+              class="regressed"
+              title="Reopened by a new failure"
+              role="img"
+              aria-label="Reopened by a new failure"
             >
-              {{ s }}
-              <span
-                v-if="regressed"
-                class="regressed"
-                title="Reopened by a new failure"
-                role="img"
-                aria-label="Reopened by a new failure"
+              <svg
+                :width="11"
+                :height="11"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
               >
-                <svg
-                  :width="11"
-                  :height="11"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M9 14 4 9l5-5" />
-                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-                </svg>
-              </span>
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
             </span>
-          </template>
+          </span>
         </div>
       </template>
     </div>
@@ -143,9 +129,14 @@ const bandStates = (band: { states: readonly WireState[] }) =>
   padding: 1px 8px;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
-  border: 1px solid var(--color-border-default);
-  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
   white-space: nowrap;
+}
+/* states before the current one: quiet "been through" tint */
+.chip.passed {
+  border-color: var(--color-border-default);
+  color: var(--color-text-secondary);
 }
 /* the current state: filled (accent means "you are here", never status) */
 .chip.current {
@@ -153,29 +144,12 @@ const bandStates = (band: { states: readonly WireState[] }) =>
   border-color: transparent;
   color: var(--color-intent-primary-on-bg);
 }
-/* allowed next states are buttons: quiet ghosts that invite the move */
-.btn-chip {
-  font: inherit;
-  background: var(--color-control-bg);
-  cursor: pointer;
-}
-.btn-chip:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.btn-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.chip-verb {
-  color: var(--color-text-muted);
-}
-.btn-chip:hover .chip-verb {
-  color: var(--color-text-secondary);
-}
 .regressed {
   display: inline-flex;
   align-items: center;
   color: var(--tor-diff-text);
+}
+.chip.current .regressed {
+  color: var(--color-intent-primary-on-bg);
 }
 </style>
