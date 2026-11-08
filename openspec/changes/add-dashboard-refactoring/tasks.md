@@ -386,3 +386,11 @@ lanes (tasks appended as they start).
 - [x] docs: how-to build-a-dashboard page + zensical nav (shipped with
       slice C; the spec delta shipped slice A and is EXTENDED for
       slices B/C in specs/dashboards/spec.md)
+
+## Token-lint debt (found by the run-labels fix round, pre-existing at HEAD from slice D 77ca724)
+- [ ] T1. scripts/token-lint.sh fails at HEAD: --tor-dash-local referenced
+      but only locally defined + 'defines --tor-* tokens' findings in
+      BoardWidgetView, DashboardRuntime, tvScale.ts, WidgetRenderer,
+      DashboardBoardView (blocks `just web test` step 1 + the committed-full
+      gate) — fix the token definitions/usages, then pin token-lint in the
+      web recipe so this cannot land silently again
