@@ -1,0 +1,208 @@
+<script setup lang="ts">
+/**
+ * UnassignedRunsLane (add-analytics-foundations §4 item 1): the
+ * Unassigned bucket — dev runs on main/feature branches are
+ * first-class, never forced (the Opus law). RSQL `milestone=isnull=true`
+ * over the runs list; per-run manual assignment through the same
+ * MilestoneCombobox the run detail carries.
+ */
+import { onMounted, ref } from 'vue'
+import type { TestRunItem } from '@/api/types'
+import { useToastStore } from '@/stores/toast'
+import { relTime } from '@/lib/format'
+import ErrorState from '@/components/ErrorState.vue'
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import StatusChip from '@/components/StatusChip.vue'
+import MilestoneCombobox from './MilestoneCombobox.vue'
+import { fetchUnassignedRuns } from './api'
+import { errorText } from './milestones'
+
+const props = defineProps<{ project: string }>()
+const emit = defineEmits<{ (e: 'assigned', run: TestRunItem): void }>()
+
+const toast = useToastStore()
+
+const runs = ref<TestRunItem[]>([])
+const total = ref(0)
+const loading = ref(false)
+const error = ref('')
+
+async function load(append = false) {
+  if (!props.project) return
+  loading.value = true
+  error.value = ''
+  try {
+    const env = await fetchUnassignedRuns(props.project, { limit: 50 })
+    total.value = env.page?.total ?? env.data.length
+    runs.value = append ? [...runs.value, ...env.data] : env.data
+  } catch (err) {
+    error.value = errorText(err).message
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => void load())
+
+async function onAssigned(run: TestRunItem, milestoneId: string) {
+  if (!milestoneId) {
+    // cleared: the engine re-derives from the rules — the run stays
+    // only if no rule matches; refetch tells the truth
+    await load()
+    return
+  }
+  toast.success('Assigned: manual always wins')
+  emit('assigned', run)
+  runs.value = runs.value.filter((r) => r.id !== run.id)
+  total.value = Math.max(0, total.value - 1)
+}
+</script>
+
+<template>
+  <div
+    class="lane"
+    data-testid="unassigned-lane"
+  >
+    <p class="hint">
+      Runs no source rule matched. Dev runs on main and feature branches
+      stay here by design; assign one manually when it belongs to a
+      milestone (manual assignments always win over derivation).
+    </p>
+    <LoadingSkeleton v-if="loading && !runs.length" />
+    <ErrorState
+      v-else-if="error"
+      :message="`Unassigned runs did not load: ${error}`"
+      guidance="The runs list API serves this view (milestone=isnull=true); a failure here is a query-plane issue."
+      @retry="load"
+    />
+    <p
+      v-else-if="!runs.length"
+      class="empty"
+    >
+      No unassigned runs: every run resolves to a milestone.
+    </p>
+    <table
+      v-else
+      class="tbl"
+    >
+      <thead>
+        <tr>
+          <th>Run</th>
+          <th>Verdict</th>
+          <th>Results</th>
+          <th>Created</th>
+          <th>Assign</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="r in runs"
+          :key="r.id"
+          :data-testid="`unassigned-${r.id}`"
+        >
+          <td class="runcell">
+            <router-link
+              :to="`/projects/${encodeURIComponent(project)}/testruns/${encodeURIComponent(r.id)}/report`"
+              class="runlink"
+            >{{ r.title || r.externalRef || r.id }}</router-link>
+          </td>
+          <td>
+            <StatusChip
+              v-if="r.verdict"
+              :status="r.verdict"
+              compact
+            />
+            <span
+              v-else
+              class="dimword"
+            >{{ r.lifecycle }}</span>
+          </td>
+          <td class="tor-nums dimword">
+            {{ (r.counters?.failed ?? 0) + (r.counters?.broken ?? 0) }} / {{ r.counters?.total ?? 0 }} failing
+          </td>
+          <td class="dimword">
+            {{ relTime(r.createdAt) }}
+          </td>
+          <td>
+            <!-- milestone=null: the lane's own filter (milestone=isnull)
+                 PROVES these runs unassigned — the explicit null, never
+                 the absent-block neutral placeholder -->
+            <MilestoneCombobox
+              :project="project"
+              :testrun-id="r.id"
+              :milestone="null"
+              @assigned="(id: string) => onAssigned(r, id)"
+            />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <button
+      v-if="runs.length < total"
+      type="button"
+      class="ghost small more"
+      :disabled="loading"
+      @click="load(true)"
+    >
+      Load more ({{ total - runs.length }} left)
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.lane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+  min-height: 0;
+}
+.hint {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+  max-width: 68ch;
+}
+.empty {
+  margin: 0;
+  padding: var(--tor-space-4) 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-sm);
+}
+th {
+  text-align: left;
+  font-weight: 500;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  padding: 4px 8px 6px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+td {
+  padding: 7px 8px 7px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.runcell {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runlink {
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.runlink:hover {
+  text-decoration: underline;
+}
+.dimword {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.more {
+  align-self: flex-start;
+}
+</style>

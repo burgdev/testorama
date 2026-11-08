@@ -35,6 +35,7 @@ import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
 import MetricsSettingsForm from '@/components/settings/MetricsSettingsForm.vue'
 import ResolutionPolicyForm from '@/components/settings/ResolutionPolicyForm.vue'
 import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
+import PropertyTypeRegistry from '@/components/settings/PropertyTypeRegistry.vue'
 import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
 import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
 import GlobalRequirementsSources from '@/components/settings/GlobalRequirementsSources.vue'
@@ -461,11 +462,19 @@ function onEmptyNavigate(query: Record<string, string>) {
 
         <!-- ── Labels and properties ─────────────────────────── -->
         <template v-else-if="section === 'labels'">
-          <LabelKindRegistry
-            v-if="scopeKind === 'project'"
-            :key="`lk-${projectId}`"
-            :project="projectId"
-          />
+          <template v-if="scopeKind === 'project'">
+            <LabelKindRegistry
+              :key="`lk-${projectId}`"
+              :project="projectId"
+            />
+            <!-- value types (add-analytics-foundations §4): the typed
+                 dimension registry — inferred types + confidence + the
+                 confirm override + the derived-group regex editor -->
+            <PropertyTypeRegistry
+              :key="`pt-${projectId}`"
+              :project="projectId"
+            />
+          </template>
           <ScopeEmptyState
             v-else
             title="Labels live at the project scope"

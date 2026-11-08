@@ -62,6 +62,11 @@ export interface TestRunGroup {
 export interface TestRunDetail extends TestRunItem {
   properties: Record<string, string>
   reportRef?: { name?: string; url?: string }
+  /** milestone assignment (add-analytics-foundations): additive and
+   *  ABSENT until the server detail carries it — the report header's
+   *  combobox reads it for the current value + source badge and
+   *  degrades to a neutral state when missing */
+  milestone?: TestRunMilestone
 }
 
 /** One run-level global (openspec add-run-artifacts): an error, a
@@ -684,6 +689,9 @@ export interface LabelKind {
   hidden: boolean
   status: LabelKindStatus
   firstSeenAt?: number
+  /** value type (add-analytics-foundations): ''/'text' = untyped, else
+   *  the shared type enum — one type system with property keys */
+  type?: string
 }
 
 /** PUT body for one registry entry (kind rides the URL) */
@@ -1186,4 +1194,106 @@ export interface VirtualProject {
   createdAt?: number
   updatedAt?: number
   createdBy?: string
+}
+
+// ── Milestones + typed dimensions (openspec add-analytics-foundations
+//    §1/§2 — the UI wave; shapes mirror the Go service surface in
+//    internal/query/milestones.go EXACTLY) ───────────────────────────
+
+export type MilestoneStatus = 'open' | 'released' | 'archived'
+export type MilestoneKind = 'milestone' | 'iteration'
+export type MilestoneOrigin = 'manual' | 'ingest' | 'tracker'
+/** testruns.milestone_source: 'manual' = operator (always wins over
+ *  derivation), 'source' = rule-derived (Re-derive may rewrite it) */
+export type MilestoneAssignmentSource = 'manual' | 'source'
+
+/** one milestones-list row (model.Milestone + the list census: run,
+ *  alias and open-defect counts, the §2 verdict, and the case-census
+ *  readiness counters the verdict rule orders by) */
+export interface MilestoneItem {
+  id: string
+  projectId: string
+  name: string
+  kind: MilestoneKind
+  status: MilestoneStatus
+  origin: MilestoneOrigin
+  trackerRef?: string
+  startsAt?: number
+  endsAt?: number
+  releasedAt?: number
+  description?: string
+  createdAt: number
+  updatedAt: number
+  updatedBy?: string
+  runCount: number
+  aliasCount: number
+  openDefects: number
+  /** '' = no case stamps yet (no data, no verdict) */
+  verdict: string
+  verdictAt: number
+  caseTotal: number
+  caseFailed: number
+  caseBroken: number
+  caseKnown: number
+  /** unknown + skipped (the not-run bucket) */
+  caseUnknown: number
+  casePassed: number
+}
+
+/** one milestone_cases row — the "what was in X" census (survives run
+ *  purge: testrunId may no longer resolve) */
+export interface MilestoneCaseItem {
+  caseId: string
+  fullName?: string
+  status: string
+  known: boolean
+  testrunId: string
+  updatedAt: number
+}
+
+/** the Re-derive dry-run / apply report (ReDerivePreviewResult):
+ *  wouldMove = would be assigned/moved, wouldUnassign = would lose
+ *  their assignment; truncated = the walk stopped at a bound with rows
+ *  remaining (re-run; every run makes progress) */
+export interface ReDeriveReport {
+  examined: number
+  wouldMove: number
+  wouldUnassign: number
+  capped: number
+  skipped: number
+  truncated: boolean
+  milestonesFilled?: number
+}
+
+/** one typed-dimension registry row (property_keys): status 'inferred'
+ *  rows carry the scan confidence (valuesSeen/valuesMatching/
+ *  distinctValues); 'confirmed' rows are operator truth, never
+ *  re-inferred over. parentKey != '' marks a derived named-group field
+ *  (version.major of version). */
+export interface PropertyKeyItem {
+  key: string
+  parentKey?: string
+  type: string
+  regex?: string
+  status: 'inferred' | 'confirmed'
+  valuesSeen: number
+  valuesMatching: number
+  distinctValues: number
+  enumSuggested: boolean
+  firstSeenAt: number
+  updatedAt: number
+  updatedBy: string
+}
+
+/** the typed-dimension value-type enum (shared by property keys and
+ *  label kinds — one type system) */
+export type PropertyValueType = 'text' | 'int' | 'float' | 'semver' | 'date' | 'enum' | 'commit'
+
+/** the run's milestone assignment block (additive on the run detail:
+ *  ABSENT until the server ships the field — the combobox degrades to
+ *  a neutral unassigned state and hides the source badge) */
+export interface TestRunMilestone {
+  id: string
+  name: string
+  source: MilestoneAssignmentSource
 }

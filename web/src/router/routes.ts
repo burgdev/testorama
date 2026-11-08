@@ -150,6 +150,17 @@ export const routes: RouteRecordRaw[] = [
     meta: { filterable: true },
   },
   {
+    // MILESTONES (openspec add-analytics-foundations §4): the release
+    // entities list + the Unassigned bucket + Re-derive. Project-scoped
+    // and shareable by URL like every section. ?tab=unassigned opens the
+    // bucket directly (meta.filterable stays off: the page's own tabs
+    // own the view state; the runs list itself filters by milestone==X
+    // through the testruns route's ?filter=).
+    path: '/projects/:project/milestones',
+    name: 'milestones',
+    component: () => import('@/views/MilestonesView.vue'),
+  },
+  {
     // THE RUN-DETAIL ROUTE IS RETIRED (add-report-ux-refinements item
     // 2.3): the report's right pane renders the OVERVIEW dashboard
     // with no #<hash> selection, so the bare run URL has no job left —

@@ -88,6 +88,7 @@ import SplitDivider from '@/components/report/SplitDivider.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -176,6 +177,13 @@ const hasFailures = computed(() => {
   const c = run.value?.counters
   return !!c && (c.failed > 0 || c.broken > 0)
 })
+
+/** milestone assignment changed server-side (the combobox's write):
+ *  the refetch carries the fresh assignment + its source back — a
+ *  clear re-derives, so the server's answer is the truth to show */
+function onMilestoneAssigned() {
+  void fetchRun()
+}
 
 // --- the draggable split (add-report-refinements item 3; separator
 //     unified add-report-ux-refinements item 1) -------------------------
@@ -1750,6 +1758,24 @@ const durationText = computed(() => {
               v-if="run?.finishReason && run.finishReason !== 'explicit'"
               class="rp-dim"
             >finished by {{ run.finishReason }}</span>
+            <!-- MILESTONE COMBOBOX (add-analytics-foundations §4 item 3):
+                 pick/create/clear + the source badge; manual always
+                 wins. Reads the detail envelope's OPTIONAL milestone
+                 block — ABSENT (undefined: this server's detail does not
+                 carry the field yet) renders the NEUTRAL "Milestone"
+                 placeholder, never "Unassigned" (the run may have a
+                 milestone we cannot see); an explicit null is the only
+                 thing that reads as Unassigned. No fetch on mount; the
+                 run refetches after every server-side change (a clear
+                 re-derives server-side; the refetch carries the truth) -->
+            <MilestoneCombobox
+              v-if="run"
+              :project="project"
+              :testrun-id="testrunId"
+              :milestone="run.milestone"
+              compact
+              @assigned="onMilestoneAssigned"
+            />
           </div>
           <p
             v-if="run"
