@@ -378,10 +378,20 @@ _demo-live runs="1" non_clean="": _demo-serve
             & echo $! > .demo/agent.pid
         (cd examples/python && DEMO_SEED="${DEMO_SEED:-$((2+cycle))}" uv run pytest) || echo "demo: pytest reported failures (the demo suite ships them on purpose)"
         echo "demo: letting the watcher batch-upload everything (settle 0.3s + debounce 0.5s + rerun delay)…"
-        sleep 3
+        # Wait for the watcher to boot AND upload: poll for its testrun line
+        # (a loaded box can take longer than any fixed sleep — the old blind
+        # `sleep 3` raced the grep under pipefail and killed the recipe at a
+        # random cycle, orphaning the watcher). 30s ceiling, then fall through
+        # gracefully: the LID extract below is failure-tolerant either way.
+        for i in $(seq 1 120); do
+            grep -q 'lifecycle=finished\|testrunId=' .demo/agent.log 2>/dev/null && break
+            sleep 0.25
+        done
         kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
         for i in $(seq 1 120); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
-        LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2)
+        # || true: an unbooted watcher must degrade this cycle's echo, not
+        # kill the tour (pipefail + empty grep = exit 1)
+        LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log 2>/dev/null | head -1 | cut -d= -f2 || true)
         state=$(curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID) || state=""
         if [ -n "$state" ]; then
             echo "demo: cycle $cycle test run $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"
