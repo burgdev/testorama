@@ -342,6 +342,122 @@ func TestVisibilityTriagePlaneIT(t *testing.T) {
 	}
 }
 
+// rawVisCall fires one request with a bearer token and returns the raw
+// body (the byte-identity probes need bytes, not parsed maps).
+func rawVisCall(t *testing.T, e *authEnv, method, path, token, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, e.ts.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(raw)
+}
+
+// TestVisibilityDefectS0SurfacesIT (add-defect-view-refactoring fix-round
+// finding 6): the S0 defect-view surfaces behind the standing boundary.
+// A defect tied only to an out-of-boundary run is the BYTE-IDENTICAL 404
+// of an unknown id on occurrences, timeline, activity, compare AND the
+// merge write (the boundary fires before any handler arithmetic); the
+// batched timeline silently skips hidden ids (no existence oracle).
+func TestVisibilityDefectS0SurfacesIT(t *testing.T) {
+	e, bounded, _, _, _ := itVisEnv(t)
+	ctx := context.Background()
+	must := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(q), args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// d-vis: tied to the visible im910 run. d-hid: tied ONLY to the
+	// invisible elara run. Both carry an occurrence row so the paged
+	// surfaces would have rows to leak if the boundary broke.
+	for _, s := range []struct{ d, run string }{
+		{"d-s0-vis", "run-im910"}, {"d-s0-hid", "run-elara"},
+	} {
+		must(`INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at, occurrences)
+			VALUES (?, 'alpha', ?, 'new', 'product', 'tester', 1, 1, 1)`, s.d, s.d)
+		must(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
+			VALUES (?, ?, 'alpha', ?, ?, 1)`, s.d, "res-"+s.run, "case-"+s.run, s.run)
+	}
+
+	// Reads: every S0 surface 404s byte-identically for the hidden id.
+	for _, suffix := range []string{"occurrences", "timeline", "activity", "compare"} {
+		if st, _ := rawVisCall(t, e, http.MethodGet,
+			"/api/v1/projects/alpha/defects/d-s0-vis/"+suffix, bounded.token, ""); st != http.StatusOK {
+			t.Fatalf("visible control %s: %d (over-strong boundary?)", suffix, st)
+		}
+		fSt, fRaw := rawVisCall(t, e, http.MethodGet,
+			"/api/v1/projects/alpha/defects/d-s0-hid/"+suffix, bounded.token, "")
+		mSt, mRaw := rawVisCall(t, e, http.MethodGet,
+			"/api/v1/projects/alpha/defects/d-s0-ghost/"+suffix, bounded.token, "")
+		if fSt != 404 || mSt != 404 {
+			t.Fatalf("%s: hidden=%d ghost=%d (want 404/404)", suffix, fSt, mSt)
+		}
+		fNorm := strings.ReplaceAll(fRaw, "d-s0-hid", "d-s0-ghost")
+		if fNorm != mRaw {
+			t.Fatalf("%s: hidden 404 not byte-identical to ghost: %s vs %s", suffix, fNorm, mRaw)
+		}
+	}
+
+	// Batched timeline: hidden ids are silently ABSENT (a sparkline
+	// degrades; a batch read is no existence oracle).
+	status, _, body := e.call("GET", "/api/v1/projects/alpha/defects/timeline?ids=d-s0-hid,d-s0-vis,d-s0-ghost",
+		bounded.token, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("batch timeline: %d %v", status, body)
+	}
+	batch, _ := body["data"].(map[string]any)
+	if len(batch) != 1 {
+		t.Fatalf("batch must answer ONLY the visible id: %v", batch)
+	}
+	if _, ok := batch["d-s0-vis"]; !ok {
+		t.Fatalf("batch missing the visible id: %v", batch)
+	}
+
+	// Merge: the boundary hides the SOURCE too. `bounded` is a viewer,
+	// so a 403 would say nothing about the boundary — fire the write as
+	// a DEVELOPER inside the same standing group (defects:write reaches
+	// the handler; the boundary still hides the elara-tied defect).
+	g := apiCreateGroup(t, e, "crew-s0merge")
+	apiSetRole(t, e, "/api/v1/admin/groups/"+g+"/roles/alpha", "viewer", "label.platform == im910")
+	uid := apiCreateUser(t, e, "dev.s0merge", "password-one", false)
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "developer", "")
+	if st, _, mb := e.call("POST", "/api/v1/admin/groups/"+g+"/members/"+uid, adminToken, nil, nil); st != http.StatusOK {
+		t.Fatalf("group membership: %d %v", st, mb)
+	}
+	devTok := loginAs(t, e, "dev.s0merge", "password-one")
+	mergeBody := `{"into":"d-s0-vis"}`
+	fSt, fRaw := rawVisCall(t, e, http.MethodPost,
+		"/api/v1/projects/alpha/defects/d-s0-hid/merge", devTok, mergeBody)
+	mSt, mRaw := rawVisCall(t, e, http.MethodPost,
+		"/api/v1/projects/alpha/defects/d-s0-ghost/merge", devTok, mergeBody)
+	if fSt != 404 || mSt != 404 {
+		t.Fatalf("merge: hidden=%d ghost=%d (want 404/404 — the boundary before the handler)", fSt, mSt)
+	}
+	if fNorm := strings.ReplaceAll(fRaw, "d-s0-hid", "d-s0-ghost"); fNorm != mRaw {
+		t.Fatalf("merge: hidden 404 not byte-identical to ghost: %s vs %s", fNorm, mRaw)
+	}
+	// And the visible defect really was not mutated through the write.
+	var occ int
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+		`SELECT occurrences FROM defects WHERE id = 'd-s0-vis'`)).Scan(&occ); err != nil {
+		t.Fatal(err)
+	}
+	if occ != 1 {
+		t.Fatalf("visible target mutated through the boundary-hidden merge: %d", occ)
+	}
+}
+
 // sseReader is a minimal SSE client bound to a token.
 type sseReader struct {
 	resp   *http.Response

@@ -82,8 +82,14 @@ func (s *Service) ListMutes(ctx context.Context, project, caseID string, active 
 }
 
 // CreateMute is the manual path (one or many cases, reason + optional
-// expiry unix-ms).
-func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope string, until *int64, caseIDs []string) ([]*Mute, error) {
+// expiry unix-ms). defectId (add-defect-view-refactoring S0) ties the
+// mute to a defect's lifetime: it rides the same lift path the
+// consumer's auto-mutes use (fixed/verified/invalid lift it in
+// liftDefectMutesTx) while an explicit until still expires it - the
+// "Until fixed" chooser composes with dated expiries. A defect-driven
+// mute is idempotent per (case, defect) - re-creating an existing one
+// answers the existing row (201), never a duplicate.
+func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope string, until *int64, caseIDs []string, defectID string) ([]*Mute, error) {
 	if len(caseIDs) == 0 {
 		return nil, badReq("caseIds must not be empty")
 	}
@@ -95,6 +101,25 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 	}
 	if until != nil && *until <= nowMillis() {
 		return nil, badReq("until must be in the future (unix ms)")
+	}
+	// A defect-driven mute names a defect the CALLER can see: the same
+	// gate every defect read carries (project scope + boundary), resolved
+	// on the read plane BEFORE the tx - a foreign or invisible defect id
+	// is the honest 404, never an oracle and never a mute that outlives
+	// the caller's reach. A defect already past its lifetime states
+	// (fixed/verified/invalid) refuses 409: the lift fires on the
+	// TRANSITION (liftDefectMutesTx), so a mute minted against an
+	// already-closed defect would never lift - a dated until is the
+	// honest tool for those (documented in the OpenAPI MuteBody).
+	if defectID != "" {
+		d, _, _, _, _, err := s.GetDefect(ctx, project, defectID)
+		if err != nil {
+			return nil, err
+		}
+		switch d.State {
+		case StateFixed, StateVerified, StateInvalid:
+			return nil, conflict("defect %s is already %s: an until-fixed mute would never lift (the lift rides the transition) - mute with an explicit until instead", defectID, d.State)
+		}
 	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -133,14 +158,34 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 			return nil, err
 		}
 		m := &Mute{ID: ids.New(), ProjectID: project, CaseID: caseID, Scope: scope,
-			Reason: reason, Until: until, CreatedBy: actor, CreatedAt: nowMillis()}
-		if _, err := tx.ExecContext(ctx,
+			Reason: reason, Until: until, DefectID: defectID, CreatedBy: actor, CreatedAt: nowMillis()}
+		res, err := tx.ExecContext(ctx,
 			`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)`,
-			m.ID, m.ProjectID, m.CaseID, m.Scope, m.Reason, nullableInt(m.Until), m.CreatedBy, m.CreatedAt); err != nil {
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT DO NOTHING`,
+			m.ID, m.ProjectID, m.CaseID, m.Scope, m.Reason, nullableInt(m.Until), m.DefectID, m.CreatedBy, m.CreatedAt)
+		if err != nil {
 			return nil, fmt.Errorf("create mute: %w", err)
 		}
-		if err := triageRow(tx, project, "", "", actor, "mute case "+caseID+": "+reason); err != nil {
+		if n, _ := res.RowsAffected(); n == 0 && defectID != "" {
+			// The (case_id, defect_id) unique index already holds this
+			// defect-driven mute: answer the existing row (idempotent
+			// create - the checklist's re-POST is harmless), mirroring
+			// muteCaseForDefectTx's ON CONFLICT posture.
+			existing, gerr := scanMute(tx.QueryRowContext(ctx,
+				`SELECT m.id, m.project_id, m.case_id, COALESCE(c.full_name,''), COALESCE(m.scope,''), m.reason,
+				 m.until, COALESCE(m.defect_id,''), COALESCE(m.created_by,''), m.created_at
+				 FROM mutes m JOIN test_cases c ON c.id = m.case_id
+				 WHERE m.project_id = ? AND m.case_id = ? AND m.defect_id = ?`,
+				project, caseID, defectID))
+			if gerr != nil {
+				return nil, fmt.Errorf("load existing defect mute: %w", gerr)
+			}
+			created = append(created, existing)
+			continue
+		}
+		if err := triageRow(tx, project, "", "", actor, "mute case "+caseID+": "+reason+
+			map[bool]string{true: " (defect " + defectID + ")", false: ""}[defectID != ""]); err != nil {
 			return nil, err
 		}
 		created = append(created, m)
@@ -148,7 +193,8 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	s.auditf(ctx, actor, "mute.create", "mutes", nil, map[string]any{"cases": len(caseIDs), "reason": reason})
+	s.auditf(ctx, actor, "mute.create", "mutes", nil, map[string]any{
+		"cases": len(caseIDs), "reason": reason, "defectId": defectID})
 	return created, nil
 }
 

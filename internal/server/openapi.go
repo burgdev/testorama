@@ -251,15 +251,38 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs)",
 			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion (no action)", Tags: triage, BodyRef: "QueueDismiss", NoBody: true, Status: 204},
-		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "Defect list/queue views by state, category, title substring, or case",
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip)",
 			Tags: triage, RespRef: "DefectList",
-			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"limit", "page size"}, {"offset", "page offset"}}},
+			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"result", "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects", Summary: "Create a defect manually (state new; optional case links and scopes)",
 			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/bulk", Summary: "Bulk transition or re-categorize defects", Tags: triage, BodyRef: "DefectBulk", RespRef: "BulkCounts"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects/resolution-policy", Summary: "The project's effective resolution policy with per-field provenance (global > space (future) > project > per-defect override; ?defect= resolves one defect's chain)",
 			Tags: triage, RespRef: "EffectiveResolution"},
+		// S0 defect-view surfaces (add-defect-view-refactoring): the paged
+		// occurrence list, the run timelines (single + batched sparkline
+		// source), the activity feed, the inline PATCH, the atomic merge and
+		// the defect-compare star pairing.
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/timeline", Summary: "Batched run timelines for the registry sparkline (up to 50 defect ids; unknown/invisible ids are absent, never an oracle)",
+			Tags: triage, RespRef: "TimelineBatch",
+			Query: []apiParam{{"ids", "comma-separated defect ids (cap 50)"}, {"runs", "last N runs per defect (default 30, cap 100)"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}", Summary: "Defect detail with links, scopes, occurrences, mutes, and the effective resolution policy", Tags: triage, RespRef: "DefectDetail"},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/defects/{id}", Summary: "Inline edit: title and/or category (the header's rename; ownership 404s before body shape)",
+			Tags: triage, BodyRef: "DefectPatch", RespRef: "DefectView"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/occurrences", Summary: "Paged occurrences (keyset): run title/branch, case name, duration, message first line, and the differs mark vs the first occurrence",
+			Tags: triage, RespRef: "OccurrenceList",
+			Query: []apiParam{{"cursor", "keyset cursor from links.next"}, {"order", "asc (oldest first) | desc (default, newest first)"}, {"limit", "page size (default 50, cap 200)"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/timeline", Summary: "The defect's run timeline (ticks: occurrence counts + linked-case green evidence, newest first)",
+			Tags: triage, RespRef: "TimelineList",
+			Query: []apiParam{{"runs", "last N runs (default 30, cap 100)"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/activity", Summary: "The defect's triage action log (who, what, when), newest first",
+			Tags: triage, RespRef: "ActivityList",
+			Query: []apiParam{{"limit", "page size"}, {"offset", "page offset"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/compare", Summary: "Defect compare (star pairing): one base occurrence vs every other occurrence of the defect, body-difference class per row (message/trace/other digests), envelope delta over the whole set",
+			Tags: triage, RespRef: "DefectCompare",
+			Query: []apiParam{{"base", "explicit base result id (default: the oldest occurrence; a rid outside the defect is a 400)"}, {"order", "asc | desc (default desc)"}, {"scope", "all (default) | case (same case as base) | branch (same branch property as base)"}, {"cursor", "keyset cursor from links.next"}, {"limit", "page size (default 50, cap 200)"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/merge", Summary: "Atomic two-defect merge (the client's 3-call composition in ONE transaction: broaden target pattern → void source (no resurrection) → optional retire; opposite-wildcard unions void the source without broadening, reason rides the result). Non-broadened reasons: opposite-wildcards | target-patternless (a signature-less computed target has no pattern to broaden) | already-covered. An INVALID target refuses 409 — nothing can ever attach to a voided defect; re-open it first",
+			Tags: triage, BodyRef: "DefectMerge", RespRef: "DefectMergeResult"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/transition", Summary: "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes; a HUMAN fixed/verified→known reopen pins the auto-verify exemption)",
 			Tags: triage, BodyRef: "Transition", RespRef: "DefectView"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/defects/{id}/resolution-policy", Summary: "Set this defect's resolution-policy override (partial fields; the rest of the chain still applies)",
@@ -276,7 +299,7 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/mutes", Summary: "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
 			Tags: triage, RespRef: "MuteList",
 			Query: []apiParam{{"case", "filter to one case id"}, {"all", "1 = include expired"}, {"limit", "page size"}, {"offset", "page offset"}}},
-		{Method: "POST", Path: "/api/v1/projects/{project}/mutes", Summary: "Mute one or many cases (reason required; optional expiry)", Tags: triage, BodyRef: "MuteBody", RespRef: "MuteCreated", Status: 201},
+		{Method: "POST", Path: "/api/v1/projects/{project}/mutes", Summary: "Mute one or many cases (reason required; optional expiry; defectId ties the mute to the defect-driven lift path — Until fixed composes with dated expiries, whichever comes first lifts). defectId against an already fixed/verified/invalid defect refuses 409 (the lift rides the transition, so such a mute would never lift — use an explicit until); a defectId re-POST is idempotent per (case, defect): the existing row answers 201 unchanged, the new call's reason/until are NOT applied (lift and re-create to change them)", Tags: triage, BodyRef: "MuteBody", RespRef: "MuteCreated", Status: 201},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/mutes/{id}", Summary: "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)", Tags: triage, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/links", Summary: "Prefill-link templates from links.yaml (test/defect scopes)", Tags: triage, RespRef: "LinkList"},
 
@@ -1823,6 +1846,65 @@ func buildSchemas() map[string]any {
 		}),
 		"LinkBody":  obj("Case-link body", map[string]any{"caseIds": arr(str(""))}, "caseIds"),
 		"ScopeBody": obj("Scope body", map[string]any{"type": str("label | rsql | project"), "value": str("name[=value] | RSQL over testRun props | project id")}, "type", "value"),
+		// S0 defect-view components (add-defect-view-refactoring)
+		"DefectPatch": obj("Inline-edit body (title and/or category; absent fields keep their values)", map[string]any{
+			"title": str("1-300 chars; non-empty when present"), "category": str("product | test | env | known"), "note": str("triage-log note"),
+		}),
+		"DefectMerge": obj("Atomic merge body: the path defect is the SOURCE, into is the survivor", map[string]any{
+			"into": str("surviving defect id (same project)"), "invalidate": boo("retire the source to invalid after the merge (default false)"), "note": str("triage-log note"),
+		}, "into"),
+		"DefectMergeResult": obj("What one atomic merge did", map[string]any{
+			"data": obj("", map[string]any{
+				"defect":    ref("DefectView"),
+				"source":    ref("DefectView"),
+				"broadened": boo("the target's pattern changed to cover both shapes"),
+				"detached":  num("source occurrences re-entered triage (attached to the target or re-queued)"),
+				"absorbed":  num("open suggestions the broadened pattern resolved confirmed"),
+				"reason":    str("opposite-wildcards | already-covered — why the target was not broadened"),
+			}),
+		}),
+		"OccurrenceList": obj("Paged occurrences (keyset)", map[string]any{
+			"data": arr(obj("one occurrence", map[string]any{
+				"resultId": str(""), "caseId": str(""), "caseName": str(""),
+				"testrunId": str(""), "runTitle": str(""), "branch": str("the run's branch property, '' when none"),
+				"status": str(""), "durationMs": num(""), "messageFirstLine": str("first line, bounded"),
+				"bodyDiffers": boo("failure-body digest differs from the defect's first occurrence"),
+				"createdAt":   num("epoch ms"),
+			})),
+			"page":  obj("", map[string]any{"limit": num(""), "total": num("rows before paging")}),
+			"links": obj("", map[string]any{"next": str("same walk + cursor; '' = done")}),
+		}),
+		"TimelineTick": obj("One run that exercised the defect's cases", map[string]any{
+			"testrunId": str(""), "runTitle": str(""), "branch": str(""), "at": num("run created, epoch ms"),
+			"occurrences": num("defect occurrences in this run (hidden-aware)"), "evidence": boo("a linked case's final attempt passed in this run"),
+		}),
+		"TimelineList": obj("The defect's run ticks, newest first", map[string]any{"data": arr(ref("TimelineTick"))}),
+		"TimelineBatch": obj("Batched sparkline source (id → ticks)", map[string]any{
+			"data": obj("one entry per VISIBLE requested id", map[string]any{"<defectId>": arr(ref("TimelineTick"))}),
+		}),
+		"ActivityList": obj("The defect's triage action log, newest first", map[string]any{
+			"data": arr(obj("one action", map[string]any{
+				"id": str(""), "actor": str("user:<id> | key:<id> | system | plugin:*"), "note": str("what happened"),
+				"resultId": str("when the action names a result"), "createdAt": num("epoch ms"),
+			})),
+			"page": ref("PageInfo"),
+		}),
+		"DefectCompare": obj("Defect compare (star pairing) envelope", map[string]any{
+			"data": arr(obj("one occurrence vs base", map[string]any{
+				"rid": str("result id"), "testrunId": str(""), "runTitle": str(""), "branch": str(""),
+				"caseId": str(""), "caseName": str(""), "at": num("epoch ms"), "status": str(""),
+				"duration": num("ms"), "sameCase": boo("same case as base"),
+				"body":          str("same | message | trace | other — which part differs from base"),
+				"durationDelta": num("ms vs base, signed"),
+			})),
+			"delta": obj("over the WHOLE filtered set (base included)", map[string]any{
+				"same": num(""), "messageDiffers": num(""), "traceDiffers": num(""), "otherDiffers": num(""),
+				"cases": num("distinct cases"), "runs": num("distinct runs"), "firstAt": num(""), "lastAt": num(""),
+			}),
+			"base":  obj("", map[string]any{"rid": str(""), "resolved": str("explicit | oldest")}),
+			"page":  obj("", map[string]any{"limit": num(""), "total": num("filtered rows before paging")}),
+			"links": obj("", map[string]any{"next": str("same base/order/scope + cursor; '' = done")}),
+		}),
 		"Mute": obj("One mute", map[string]any{
 			"id": str(""), "projectId": str(""), "caseId": str(""), "caseName": str(""),
 			"scope": str(""), "reason": str("why"), "until": num("epoch ms; absent = no expiry"),
@@ -1834,6 +1916,7 @@ func buildSchemas() map[string]any {
 		"MuteBody": obj("Mute body", map[string]any{
 			"caseIds": arr(str("")), "caseId": str("single-case shorthand"),
 			"reason": str("required"), "scope": str(""), "until": num("epoch ms; absent = no expiry"),
+			"defectId": str("defect-driven mute: lifts with the defect (fixed/verified/invalid); composes with until (whichever comes first lifts); 409 when the defect is already closed — and idempotent per (case, defect): a re-POST answers the existing row and ignores the new call's reason/until"),
 		}, "reason"),
 		"MuteCreated": obj("", map[string]any{"data": arr(ref("Mute"))}),
 		"LinkTemplateView": obj("One prefill-link template", map[string]any{

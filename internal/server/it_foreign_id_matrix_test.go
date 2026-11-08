@@ -173,6 +173,8 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"POST /testruns/{testRun}/finish":                 `{"finish_reason":"explicit"}`,
 		"POST /testruns/{testRun}/uploads":                `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
 		"POST /defects/{id}/transition":                   `{"to":"known"}`,
+		"POST /defects/{id}/merge":                        `{"into":"fm-merge-target"}`, // S0 atomic merge
+		"PATCH /defects/{id}":                             `{"title":"fm-patch"}`,       // S0 inline edit
 		"POST /defects/{id}/issues":                       `{"tracker":"` + s.trackerName + `"}`,
 		"POST /defects/{id}/links":                        `{"caseIds":["` + s.caseID + `"]}`,
 		"DELETE /defects/{id}/links/{case}":               "",

@@ -75,7 +75,7 @@ func (e *matchEnv) openFingerprintSuggestion(t *testing.T) *Suggestion {
 
 func (e *matchEnv) defectByTitle(t *testing.T, needle string) *Defect {
 	t.Helper()
-	items, _, err := e.svc.ListDefects(context.Background(), "p1", "", "", needle, "", 10, 0)
+	items, _, err := e.svc.ListDefects(context.Background(), "p1", "", "", needle, "", "", 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

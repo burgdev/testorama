@@ -115,13 +115,15 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 }
 
 // ListDefects returns queue/list views by project, state, category, title
-// substring, and/or case (explicit links OR attached occurrences).
+// substring, case (explicit links OR attached occurrences), and/or result
+// (the occurrences' result id - the report's known-defect chip resolves
+// the selected result's defect through it).
 // state: "" (all), "all", "open" (new|known), "closed"
 // (fixed|verified|invalid - the registry's Closed lane), or one exact
 // state. "closed" is server-side so the Closed lane paginates honestly:
 // a client-side all-minus-open derivation breaks past the first page
 // (capped fetch) - badge and table must read the same server truth.
-func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID string, limit, offset int) ([]Defect, int64, error) {
+func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID, resultID string, limit, offset int) ([]Defect, int64, error) {
 	where := []string{"project_id = ?"}
 	args := []any{project}
 	switch state {
@@ -153,6 +155,15 @@ func (s *Service) ListDefects(ctx context.Context, project, state, category, q, 
 		where = append(where, `(id IN (SELECT defect_id FROM defect_links WHERE case_id = ?)
 			OR id IN (SELECT defect_id FROM defect_occurrences WHERE case_id = ?))`)
 		args = append(args, caseID, caseID)
+	}
+	if resultID != "" {
+		// The known-defect chip filter: every defect claiming this result
+		// as an occurrence (usually one; transiently two around merges -
+		// the client picks, the API never guesses). A result id that
+		// exists nowhere answers the honest empty list - a filter, never
+		// an oracle.
+		where = append(where, `id IN (SELECT defect_id FROM defect_occurrences WHERE result_id = ?)`)
+		args = append(args, resultID)
 	}
 	// Visibility boundary (slice 3): a defect is visible iff it ties to a
 	// run inside the caller's boundary (an occurrence in a visible run,

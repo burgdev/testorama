@@ -472,6 +472,11 @@ func sweepParamSeeds(s *sweepSeeds) map[string][2]string {
 func sweepIDOwnerTable(s *sweepSeeds) map[string]string {
 	return map[string]string{
 		"/defects/{id}":                               s.defect,
+		"/defects/{id}/occurrences":                   s.defect, // S0 defect views
+		"/defects/{id}/timeline":                      s.defect,
+		"/defects/{id}/activity":                      s.defect,
+		"/defects/{id}/compare":                       s.defect,
+		"/defects/{id}/merge":                         s.defect,
 		"/dashboards/{id}":                            s.dash,
 		"/filters/{id}":                               s.filter,
 		"/mutes/{id}":                                 s.mute,
@@ -574,6 +579,8 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"POST /testruns/{testRun}/finish":                  `{"finish_reason":"explicit"}`,
 		"POST /testruns/{testRun}/uploads":                 `{"name":"sw-probe","status":"passed","start":1,"stop":2}`,
 		"POST /defects/{id}/transition":                    `{"to":"known"}`,
+		"POST /defects/{id}/merge":                         `{"into":"sw-merge-target"}`, // S0 atomic merge
+		"PATCH /defects/{id}":                              `{"title":"sw-patch"}`,       // S0 inline edit
 		"POST /defects/{id}/issues":                        `{"tracker":"` + s.trackerName + `"}`,
 		"POST /defects/{id}/links":                         `{"caseIds":["` + s.caseID + `"]}`,
 		"DELETE /defects/{id}/links/{case}":                "",

@@ -343,12 +343,22 @@ func TestVirtualRefusalsIT(t *testing.T) {
 		}
 	}
 	p := "/api/v1/projects/" + vp
-	refuses("POST", p+"/testruns", `{"externalRef":"x"}`)                 // CI create — results:write
-	refuses("POST", p+"/testruns/av-web/uploads", `{}`)                   // upload batch
-	refuses("POST", p+"/testruns/av-web/results", `[]`)                   // result write
-	refuses("POST", p+"/testruns/av-web/finish", ``)                      // finish
-	refuses("GET", p+"/triage/queue", "")                                 // real-project read surface
-	refuses("GET", p+"/defects", "")                                      // defects read
+	refuses("POST", p+"/testruns", `{"externalRef":"x"}`) // CI create — results:write
+	refuses("POST", p+"/testruns/av-web/uploads", `{}`)   // upload batch
+	refuses("POST", p+"/testruns/av-web/results", `[]`)   // result write
+	refuses("POST", p+"/testruns/av-web/finish", ``)      // finish
+	refuses("GET", p+"/triage/queue", "")                 // real-project read surface
+	refuses("GET", p+"/defects", "")                      // defects read
+	// S0 defect views (add-defect-view-refactoring): every defect-plane
+	// read is a real-project surface — the virtual refusal covers the
+	// whole family, reads and writes alike.
+	refuses("GET", p+"/defects/d1/occurrences", "")
+	refuses("GET", p+"/defects/d1/timeline", "")
+	refuses("GET", p+"/defects/d1/activity", "")
+	refuses("GET", p+"/defects/d1/compare", "")
+	refuses("GET", p+"/defects/timeline?ids=d1", "")
+	refuses("PATCH", p+"/defects/d1", `{"title":"x"}`)
+	refuses("POST", p+"/defects/d1/merge", `{"into":"d2"}`)
 	refuses("GET", p+"/requirements", "")                                 // requirements read
 	refuses("GET", p+"/filters", "")                                      // saved filters
 	refuses("GET", p+"/settings", "")                                     // project settings

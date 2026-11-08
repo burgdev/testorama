@@ -59,7 +59,7 @@ func TestListDefectsStateClosed(t *testing.T) {
 
 	ctx := context.Background()
 
-	closed, total, err := e.svc.ListDefects(ctx, "p1", "closed", "", "", "", 50, 0)
+	closed, total, err := e.svc.ListDefects(ctx, "p1", "closed", "", "", "", "", 50, 0)
 	if err != nil {
 		t.Fatalf("state=closed: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestListDefectsStateClosed(t *testing.T) {
 		}
 	}
 
-	open, total, err := e.svc.ListDefects(ctx, "p1", "open", "", "", "", 50, 0)
+	open, total, err := e.svc.ListDefects(ctx, "p1", "open", "", "", "", "", 50, 0)
 	if err != nil {
 		t.Fatalf("state=open: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestListDefectsStateClosed(t *testing.T) {
 		t.Fatalf("state=open: want 2, got %d / %d", len(open), total)
 	}
 
-	all, total, err := e.svc.ListDefects(ctx, "p1", "all", "", "", "", 50, 0)
+	all, total, err := e.svc.ListDefects(ctx, "p1", "all", "", "", "", "", 50, 0)
 	if err != nil {
 		t.Fatalf("state=all: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestListDefectsStateClosed(t *testing.T) {
 		t.Fatalf("state=all: want 6, got %d / %d", len(all), total)
 	}
 
-	one, _, err := e.svc.ListDefects(ctx, "p1", "verified", "", "", "", 50, 0)
+	one, _, err := e.svc.ListDefects(ctx, "p1", "verified", "", "", "", "", 50, 0)
 	if err != nil {
 		t.Fatalf("state=verified: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestListDefectsStateClosed(t *testing.T) {
 		t.Fatalf("state=verified: want exactly the verified defect, got %d rows", len(one))
 	}
 
-	if _, _, err := e.svc.ListDefects(ctx, "p1", "bogus", "", "", "", 50, 0); err == nil {
+	if _, _, err := e.svc.ListDefects(ctx, "p1", "bogus", "", "", "", "", 50, 0); err == nil {
 		t.Fatal("state=bogus must 400")
 	}
 }
@@ -115,7 +115,7 @@ func TestListDefectsStateClosedPagesPastCap(t *testing.T) {
 		seedDefect(t, e, fmt.Sprintf("d-new-%02d", i), "p1", "new")
 	}
 
-	page, total, err := e.svc.ListDefects(context.Background(), "p1", "closed", "", "", "", 10, 0)
+	page, total, err := e.svc.ListDefects(context.Background(), "p1", "closed", "", "", "", "", 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

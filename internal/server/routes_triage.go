@@ -40,8 +40,18 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("POST "+p+"/defects", s.handleDefectCreate)
 	m.HandleFunc("POST "+p+"/defects/bulk", s.handleDefectsBulk)
 	m.HandleFunc("GET "+p+"/defects/resolution-policy", s.handleResolutionPolicyGet)
+	// Batched run-timeline (the registry sparkline source, S0): a literal
+	// under /defects - the mux prefers literals over {id}, the same shape
+	// resolution-policy above already carries.
+	m.HandleFunc("GET "+p+"/defects/timeline", s.handleDefectsTimelineBatch)
 	m.HandleFunc("GET "+p+"/defects/{id}", s.handleDefectGet)
+	m.HandleFunc("PATCH "+p+"/defects/{id}", s.handleDefectPatch)
 	m.HandleFunc("POST "+p+"/defects/{id}/transition", s.handleDefectTransition)
+	m.HandleFunc("POST "+p+"/defects/{id}/merge", s.handleDefectMerge)
+	m.HandleFunc("GET "+p+"/defects/{id}/occurrences", s.handleDefectOccurrences)
+	m.HandleFunc("GET "+p+"/defects/{id}/timeline", s.handleDefectTimeline)
+	m.HandleFunc("GET "+p+"/defects/{id}/activity", s.handleDefectActivity)
+	m.HandleFunc("GET "+p+"/defects/{id}/compare", s.handleDefectCompare)
 	m.HandleFunc("PUT "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyPut)
 	m.HandleFunc("DELETE "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyDelete)
 	m.HandleFunc("POST "+p+"/defects/{id}/links", s.handleDefectLinkAdd)
@@ -156,7 +166,7 @@ func (s *Server) handleDefectsList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
 	items, total, err := s.tri.ListDefects(r.Context(), r.PathValue("project"),
-		q.Get("state"), q.Get("category"), q.Get("q"), q.Get("case"), limit, offset)
+		q.Get("state"), q.Get("category"), q.Get("q"), q.Get("case"), q.Get("result"), limit, offset)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -556,11 +566,12 @@ func (s *Server) handleMutesList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMutesCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		CaseIds []string `json:"caseIds"`
-		CaseID  string   `json:"caseId"`
-		Reason  string   `json:"reason"`
-		Scope   string   `json:"scope"`
-		Until   *int64   `json:"until"`
+		CaseIds  []string `json:"caseIds"`
+		CaseID   string   `json:"caseId"`
+		Reason   string   `json:"reason"`
+		Scope    string   `json:"scope"`
+		Until    *int64   `json:"until"`
+		DefectID string   `json:"defectId"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
@@ -570,7 +581,7 @@ func (s *Server) handleMutesCreate(w http.ResponseWriter, r *http.Request) {
 		body.CaseIds = []string{body.CaseID}
 	}
 	created, err := s.tri.CreateMute(r.Context(), actorOf(r), r.PathValue("project"),
-		body.Reason, body.Scope, body.Until, body.CaseIds)
+		body.Reason, body.Scope, body.Until, body.CaseIds, body.DefectID)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return

@@ -205,6 +205,20 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "bulk")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}")),
+		// S0 defect-view surfaces (add-defect-view-refactoring): reads ride
+		// defects:read (viewer+ via read:*), the PATCH/merge writes ride
+		// defects:write (developer+) - the content-plane law, no admin-ish
+		// special casing. The literal /defects/timeline (batched sparkline
+		// source) sits beside resolution-policy; both would also fall
+		// through to {id} with the same scope, the literal keeps the table
+		// honest.
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "timeline")),
+		spSegs(http.MethodPatch, Scope{"defects", "write"}, KindProject, proj("defects", "{id}")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "merge")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "occurrences")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "timeline")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "activity")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "compare")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "transition")),
 		// resolution policies (add-resolution-policies): the effective
 		// read rides the defects plane (readers see the provenance);

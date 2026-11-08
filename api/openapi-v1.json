@@ -33,6 +33,45 @@
         ],
         "type": "object"
       },
+      "ActivityList": {
+        "description": "The defect's triage action log, newest first",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "one action",
+              "properties": {
+                "actor": {
+                  "description": "user:\u003cid\u003e | key:\u003cid\u003e | system | plugin:*",
+                  "type": "string"
+                },
+                "createdAt": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "",
+                  "type": "string"
+                },
+                "note": {
+                  "description": "what happened",
+                  "type": "string"
+                },
+                "resultId": {
+                  "description": "when the action names a result",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
       "AnalyticsActive": {
         "description": "Analytics active check — the TUI's once-on-connect probe (spec shape: {active}); provider/errors extend it as the read-only global surface",
         "properties": {
@@ -1361,6 +1400,158 @@
         ],
         "type": "object"
       },
+      "DefectCompare": {
+        "description": "Defect compare (star pairing) envelope",
+        "properties": {
+          "base": {
+            "description": "",
+            "properties": {
+              "resolved": {
+                "description": "explicit | oldest",
+                "type": "string"
+              },
+              "rid": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "data": {
+            "items": {
+              "description": "one occurrence vs base",
+              "properties": {
+                "at": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "body": {
+                  "description": "same | message | trace | other — which part differs from base",
+                  "type": "string"
+                },
+                "branch": {
+                  "description": "",
+                  "type": "string"
+                },
+                "caseId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "caseName": {
+                  "description": "",
+                  "type": "string"
+                },
+                "duration": {
+                  "description": "ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "durationDelta": {
+                  "description": "ms vs base, signed",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "rid": {
+                  "description": "result id",
+                  "type": "string"
+                },
+                "runTitle": {
+                  "description": "",
+                  "type": "string"
+                },
+                "sameCase": {
+                  "description": "same case as base",
+                  "type": "boolean"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "testrunId": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "delta": {
+            "description": "over the WHOLE filtered set (base included)",
+            "properties": {
+              "cases": {
+                "description": "distinct cases",
+                "format": "int64",
+                "type": "integer"
+              },
+              "firstAt": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "lastAt": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "messageDiffers": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "otherDiffers": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "runs": {
+                "description": "distinct runs",
+                "format": "int64",
+                "type": "integer"
+              },
+              "same": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "traceDiffers": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "links": {
+            "description": "",
+            "properties": {
+              "next": {
+                "description": "same base/order/scope + cursor; '' = done",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "page": {
+            "description": "",
+            "properties": {
+              "limit": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "filtered rows before paging",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "DefectCreate": {
         "description": "Create-defect body",
         "properties": {
@@ -1521,6 +1712,81 @@
           },
           "page": {
             "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "DefectMerge": {
+        "description": "Atomic merge body: the path defect is the SOURCE, into is the survivor",
+        "properties": {
+          "into": {
+            "description": "surviving defect id (same project)",
+            "type": "string"
+          },
+          "invalidate": {
+            "description": "retire the source to invalid after the merge (default false)",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "into"
+        ],
+        "type": "object"
+      },
+      "DefectMergeResult": {
+        "description": "What one atomic merge did",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "absorbed": {
+                "description": "open suggestions the broadened pattern resolved confirmed",
+                "format": "int64",
+                "type": "integer"
+              },
+              "broadened": {
+                "description": "the target's pattern changed to cover both shapes",
+                "type": "boolean"
+              },
+              "defect": {
+                "$ref": "#/components/schemas/DefectView"
+              },
+              "detached": {
+                "description": "source occurrences re-entered triage (attached to the target or re-queued)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "reason": {
+                "description": "opposite-wildcards | already-covered — why the target was not broadened",
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/DefectView"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DefectPatch": {
+        "description": "Inline-edit body (title and/or category; absent fields keep their values)",
+        "properties": {
+          "category": {
+            "description": "product | test | env | known",
+            "type": "string"
+          },
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          },
+          "title": {
+            "description": "1-300 chars; non-empty when present",
+            "type": "string"
           }
         },
         "type": "object"
@@ -3361,6 +3627,10 @@
             },
             "type": "array"
           },
+          "defectId": {
+            "description": "defect-driven mute: lifts with the defect (fixed/verified/invalid); composes with until (whichever comes first lifts); 409 when the defect is already closed — and idempotent per (case, defect): a re-POST answers the existing row and ignores the new call's reason/until",
+            "type": "string"
+          },
           "reason": {
             "description": "required",
             "type": "string"
@@ -3581,6 +3851,93 @@
         "required": [
           "configured"
         ],
+        "type": "object"
+      },
+      "OccurrenceList": {
+        "description": "Paged occurrences (keyset)",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "one occurrence",
+              "properties": {
+                "bodyDiffers": {
+                  "description": "failure-body digest differs from the defect's first occurrence",
+                  "type": "boolean"
+                },
+                "branch": {
+                  "description": "the run's branch property, '' when none",
+                  "type": "string"
+                },
+                "caseId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "caseName": {
+                  "description": "",
+                  "type": "string"
+                },
+                "createdAt": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "durationMs": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "messageFirstLine": {
+                  "description": "first line, bounded",
+                  "type": "string"
+                },
+                "resultId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "runTitle": {
+                  "description": "",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "testrunId": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "",
+            "properties": {
+              "next": {
+                "description": "same walk + cursor; '' = done",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "page": {
+            "description": "",
+            "properties": {
+              "limit": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "rows before paging",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "OrgRoleSet": {
@@ -7434,6 +7791,68 @@
           },
           "page": {
             "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "TimelineBatch": {
+        "description": "Batched sparkline source (id → ticks)",
+        "properties": {
+          "data": {
+            "description": "one entry per VISIBLE requested id",
+            "properties": {
+              "\u003cdefectId\u003e": {
+                "items": {
+                  "$ref": "#/components/schemas/TimelineTick"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TimelineList": {
+        "description": "The defect's run ticks, newest first",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineTick"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TimelineTick": {
+        "description": "One run that exercised the defect's cases",
+        "properties": {
+          "at": {
+            "description": "run created, epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "branch": {
+            "description": "",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "a linked case's final attempt passed in this run",
+            "type": "boolean"
+          },
+          "occurrences": {
+            "description": "defect occurrences in this run (hidden-aware)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "runTitle": {
+            "description": "",
+            "type": "string"
+          },
+          "testrunId": {
+            "description": "",
+            "type": "string"
           }
         },
         "type": "object"
@@ -14011,6 +14430,14 @@
             }
           },
           {
+            "description": "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)",
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "page size",
             "in": "query",
             "name": "limit",
@@ -14049,7 +14476,7 @@
             "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
           }
         },
-        "summary": "Defect list/queue views by state, category, title substring, or case",
+        "summary": "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip)",
         "tags": [
           "triage"
         ]
@@ -14193,6 +14620,62 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/defects/timeline": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "comma-separated defect ids (cap 50)",
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "last N runs per defect (default 30, cap 100)",
+            "in": "query",
+            "name": "runs",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineBatch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Batched run timelines for the registry sparkline (up to 50 defect ids; unknown/invisible ids are absent, never an oracle)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/defects/{id}": {
       "get": {
         "parameters": [
@@ -14246,6 +14729,244 @@
           }
         },
         "summary": "Defect detail with links, scopes, occurrences, mutes, and the effective resolution policy",
+        "tags": [
+          "triage"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Inline edit: title and/or category (the header's rename; ownership 404s before body shape)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/activity": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The defect's triage action log (who, what, when), newest first",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/compare": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "explicit base result id (default: the oldest occurrence; a rid outside the defect is a 400)",
+            "in": "query",
+            "name": "base",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "asc | desc (default desc)",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "all (default) | case (same case as base) | branch (same branch property as base)",
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor from links.next",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50, cap 200)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectCompare"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Defect compare (star pairing): one base occurrence vs every other occurrence of the defect, body-difference class per row (message/trace/other digests), envelope delta over the whole set",
         "tags": [
           "triage"
         ]
@@ -14497,6 +15218,156 @@
           }
         },
         "summary": "Unlink a case",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/merge": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectMerge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectMergeResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Atomic two-defect merge (the client's 3-call composition in ONE transaction: broaden target pattern → void source (no resurrection) → optional retire; opposite-wildcard unions void the source without broadening, reason rides the result). Non-broadened reasons: opposite-wildcards | target-patternless (a signature-less computed target has no pattern to broaden) | already-covered. An INVALID target refuses 409 — nothing can ever attach to a voided defect; re-open it first",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/occurrences": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor from links.next",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "asc (oldest first) | desc (default, newest first)",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50, cap 200)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccurrenceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Paged occurrences (keyset): run title/branch, case name, duration, message first line, and the differs mark vs the first occurrence",
         "tags": [
           "triage"
         ]
@@ -14885,6 +15756,72 @@
           }
         },
         "summary": "Remove a scope",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/timeline": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "last N runs (default 30, cap 100)",
+            "in": "query",
+            "name": "runs",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The defect's run timeline (ticks: occurrence counts + linked-case green evidence, newest first)",
         "tags": [
           "triage"
         ]
@@ -15884,7 +16821,7 @@
             "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
           }
         },
-        "summary": "Mute one or many cases (reason required; optional expiry)",
+        "summary": "Mute one or many cases (reason required; optional expiry; defectId ties the mute to the defect-driven lift path — Until fixed composes with dated expiries, whichever comes first lifts). defectId against an already fixed/verified/invalid defect refuses 409 (the lift rides the transition, so such a mute would never lift — use an explicit until); a defectId re-POST is idempotent per (case, defect): the existing row answers 201 unchanged, the new call's reason/until are NOT applied (lift and re-create to change them)",
         "tags": [
           "triage"
         ]

@@ -62,118 +62,10 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	if err != nil {
 		return nil, err
 	}
-	now := nowMillis()
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE defects SET match_source = 'override', override_message = ?, override_trace = ?,
-		 overridden_by = ?, overridden_at = ?, updated_at = ? WHERE id = ?`,
-		messageRe, traceRe, actor, now, now, d.ID); err != nil {
-		return nil, fmt.Errorf("save pattern override: %w", err)
-	}
-	// The in-memory copy carries the fresh override for the re-match below.
-	d.MatchSource, d.OverrideMessage, d.OverrideTrace = MatchOverride, messageRe, traceRe
-	if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
-		"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
-	}); err != nil {
-		return nil, err
-	}
-
-	// Re-match: detach occurrences the narrowed pattern no longer claims,
-	// then run each through the full matching order (overrides first -
-	// this defect's new pattern already proved non-matching for them).
-	// The pair compiles once for the whole pass; each occurrence's
-	// halfway forms render once (they are all distinct text).
-	matcher := newOverrideMatcher(d)
-	detached := 0
-	rows, err := tx.QueryContext(ctx,
-		`SELECT o.result_id, o.case_id, o.testrun_id, r.status, r.message, r.trace,
-		        COALESCE(r.stable_key,''), r.created_at
-		 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
-		 WHERE o.defect_id = ? AND r.hidden = 0
-		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
-		 ORDER BY o.created_at`, d.ID)
+	detached, absorbed, err := s.applyOverrideTx(ctx, tx, seq, d, messageRe, traceRe, actor)
 	if err != nil {
-		return nil, fmt.Errorf("load occurrences for re-match: %w", err)
-	}
-	type rematch struct{ in matchInput }
-	var queue []rematch
-	for rows.Next() {
-		var in matchInput
-		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
-			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		in.project = project
-		if matcher.matches(preNormalize(in.message), preNormalize(in.trace)) {
-			continue // still claimed by the new pattern
-		}
-		queue = append(queue, rematch{in: in})
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
-	for _, rm := range queue {
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ?`, d.ID, rm.in.resultID); err != nil {
-			return nil, fmt.Errorf("detach occurrence: %w", err)
-		}
-		detached++
-		if err := s.matchResultTx(ctx, tx, seq, rm.in); err != nil {
-			return nil, fmt.Errorf("re-match detached occurrence: %w", err)
-		}
-	}
-	if detached > 0 {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
-			   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
-			   updated_at = ? WHERE id = ?`, d.ID, d.ID, now, d.ID); err != nil {
-			return nil, fmt.Errorf("recount occurrences: %w", err)
-		}
-	}
-
-	// Absorb: open fingerprint suggestions the broadened pattern now
-	// covers resolve confirmed - the would-be merge already happened (no
-	// duplicate queue entries). Candidates: suggestions pointing at this
-	// defect (message-tier) AND plain misses (no defect target); a
-	// suggestion another human explicitly aimed at a DIFFERENT defect is
-	// left for that human. Every absorbed suggestion is counted: these
-	// resolves are confirmed by the pattern, not by a human, and the
-	// result/note/audit must say how many disappeared.
-	srows, err := tx.QueryContext(ctx,
-		`SELECT id, sample_status, sample_message, sample_trace FROM triage_suggestions
-		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
-		   AND (defect_id = ? OR defect_id IS NULL OR defect_id = '')`, project, d.ID)
-	if err != nil {
-		return nil, fmt.Errorf("load absorbable suggestions: %w", err)
-	}
-	var absorb []string
-	for srows.Next() {
-		var id, st, msg, tr string
-		if err := srows.Scan(&id, &st, &msg, &tr); err != nil {
-			srows.Close()
-			return nil, err
-		}
-		if matcher.matches(preNormalize(msg), preNormalize(tr)) {
-			absorb = append(absorb, id)
-		}
-	}
-	if err := srows.Err(); err != nil {
-		srows.Close()
-		return nil, err
-	}
-	srows.Close()
-	absorbed := 0
-	for _, id := range absorb {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE triage_suggestions SET state = 'confirmed', resolved_at = ?, resolved_by = ?, updated_at = ?
-			 WHERE id = ? AND state = 'open'`, now, actor, now, id); err != nil {
-			return nil, fmt.Errorf("absorb suggestion: %w", err)
-		}
-		absorbed++
-	}
-
 	if note == "" {
 		note = fmt.Sprintf("pattern override saved (%d occurrence(s) split off, %d suggestion(s) absorbed)", detached, absorbed)
 	}
@@ -192,6 +84,126 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 		return nil, err
 	}
 	return &PatternOverrideResult{Defect: reloaded, Detached: detached, Absorbed: absorbed}, nil
+}
+
+// applyOverrideTx writes one pattern override and re-matches the
+// defect's world INSIDE the caller's transaction (SavePatternOverride's
+// extracted core; the atomic merge (defects.go MergeDefects) runs it
+// twice in ONE tx). Caller has loaded d (defectTxVis) and validated the
+// regexes. Returns detached (occurrences split off, re-entered triage)
+// and absorbed (open suggestions the broadened pattern resolved).
+func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
+	d *Defect, messageRe, traceRe, actor string) (detached, absorbed int, err error) {
+	now := nowMillis()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE defects SET match_source = 'override', override_message = ?, override_trace = ?,
+		 overridden_by = ?, overridden_at = ?, updated_at = ? WHERE id = ?`,
+		messageRe, traceRe, actor, now, now, d.ID); err != nil {
+		return 0, 0, fmt.Errorf("save pattern override: %w", err)
+	}
+	// The in-memory copy carries the fresh override for the re-match below.
+	d.MatchSource, d.OverrideMessage, d.OverrideTrace = MatchOverride, messageRe, traceRe
+	if err := emit(tx, seq, EventDefectUpdated, d.ProjectID, "", actor, map[string]any{
+		"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
+	}); err != nil {
+		return 0, 0, err
+	}
+
+	// Re-match: detach occurrences the narrowed pattern no longer claims,
+	// then run each through the full matching order (overrides first -
+	// this defect's new pattern already proved non-matching for them).
+	// The pair compiles once for the whole pass; each occurrence's
+	// halfway forms render once (they are all distinct text).
+	matcher := newOverrideMatcher(d)
+	rows, err := tx.QueryContext(ctx,
+		`SELECT o.result_id, o.case_id, o.testrun_id, r.status, r.message, r.trace,
+		        COALESCE(r.stable_key,''), r.created_at
+		 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
+		 WHERE o.defect_id = ? AND r.hidden = 0
+		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+		 ORDER BY o.created_at`, d.ID)
+	if err != nil {
+		return 0, 0, fmt.Errorf("load occurrences for re-match: %w", err)
+	}
+	type rematch struct{ in matchInput }
+	var queue []rematch
+	for rows.Next() {
+		var in matchInput
+		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
+			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
+			rows.Close()
+			return 0, 0, err
+		}
+		in.project = d.ProjectID
+		if matcher.matches(preNormalize(in.message), preNormalize(in.trace)) {
+			continue // still claimed by the new pattern
+		}
+		queue = append(queue, rematch{in: in})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, 0, err
+	}
+	rows.Close()
+	for _, rm := range queue {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ?`, d.ID, rm.in.resultID); err != nil {
+			return 0, 0, fmt.Errorf("detach occurrence: %w", err)
+		}
+		detached++
+		if err := s.matchResultTx(ctx, tx, seq, rm.in); err != nil {
+			return 0, 0, fmt.Errorf("re-match detached occurrence: %w", err)
+		}
+	}
+	if detached > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
+		   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
+		   updated_at = ? WHERE id = ?`, d.ID, d.ID, now, d.ID); err != nil {
+			return 0, 0, fmt.Errorf("recount occurrences: %w", err)
+		}
+	}
+
+	// Absorb: open fingerprint suggestions the broadened pattern now
+	// covers resolve confirmed - the would-be merge already happened (no
+	// duplicate queue entries). Candidates: suggestions pointing at this
+	// defect (message-tier) AND plain misses (no defect target); a
+	// suggestion another human explicitly aimed at a DIFFERENT defect is
+	// left for that human. Every absorbed suggestion is counted: these
+	// resolves are confirmed by the pattern, not by a human, and the
+	// result/note/audit must say how many disappeared.
+	srows, err := tx.QueryContext(ctx,
+		`SELECT id, sample_status, sample_message, sample_trace FROM triage_suggestions
+		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
+		   AND (defect_id = ? OR defect_id IS NULL OR defect_id = '')`, d.ProjectID, d.ID)
+	if err != nil {
+		return 0, 0, fmt.Errorf("load absorbable suggestions: %w", err)
+	}
+	var absorb []string
+	for srows.Next() {
+		var id, st, msg, tr string
+		if err := srows.Scan(&id, &st, &msg, &tr); err != nil {
+			srows.Close()
+			return 0, 0, err
+		}
+		if matcher.matches(preNormalize(msg), preNormalize(tr)) {
+			absorb = append(absorb, id)
+		}
+	}
+	if err := srows.Err(); err != nil {
+		srows.Close()
+		return 0, 0, err
+	}
+	srows.Close()
+	for _, id := range absorb {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE triage_suggestions SET state = 'confirmed', resolved_at = ?, resolved_by = ?, updated_at = ?
+			 WHERE id = ? AND state = 'open'`, now, actor, now, id); err != nil {
+			return 0, 0, fmt.Errorf("absorb suggestion: %w", err)
+		}
+		absorbed++
+	}
+	return detached, absorbed, nil
 }
 
 // ClearPatternOverride restores computed fingerprint matching for a
