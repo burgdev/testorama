@@ -42,6 +42,11 @@ const (
 	TestCaseUnhidden    = "testcase.unhidden"
 	TestCaseResurrected = "testcase.resurrected"
 
+	// Run-level artifacts (openspec add-run-artifacts): a global error /
+	// global attachment row landed on the run (ingest *-globals.json, the
+	// API route, or the testo CLI). Payload carries kind/name/hash + via.
+	RunArtifactStored = "testrun.artifact_stored"
+
 	// Retention pin rung (add-storage-analytics-retention): a pinned run
 	// is exempt from the TTL sweep and quota enforcement; pin never
 	// changes visibility, so these ride the stream like the unhide
