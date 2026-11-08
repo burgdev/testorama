@@ -107,6 +107,17 @@ func Upload(args []string) error {
 	// reads — never the git binary).
 	noGitProps := fs.Bool("no-git-props", false,
 		"skip the automatic git context capture (git.branch/git.tag/git.commit from CI environment variables or direct .git file reads — no git binary needed)")
+	// --milestone / --version (add-analytics-foundations task 3.3, the
+	// CLI side): stamp the run's milestone/version as PROPERTIES riding
+	// the upload — environment.properties milestone=/version=, the SAME
+	// carrier the [cli] env-file entries use (the server's milestone
+	// source rules consume the 'milestone' property key; the ingest side
+	// owns the property source stamp). No server calls: the properties
+	// ride the normal upload lanes.
+	milestone := fs.String("milestone", os.Getenv("TESTORAMA_MILESTONE"),
+		"stamp property milestone=VALUE on the run (env TESTORAMA_MILESTONE; {KEY} refs expand from [cli] env_file; wins over an env-file entry with the same key)")
+	version := fs.String("version", os.Getenv("TESTORAMA_VERSION"),
+		"stamp property version=VALUE on the run, e.g. a semver (env TESTORAMA_VERSION; {KEY} refs expand from [cli] env_file; wins over an env-file entry with the same key)")
 	// Ref-less server lane (add-remote-import-identity): overall bound on
 	// waiting for one server-side job — a stuck "running" lease must not
 	// hang the CLI forever; past the bound it exits with the job id and
@@ -235,12 +246,21 @@ func Upload(args []string) error {
 	// the real VCS context; file-authored values fill the REST) and are
 	// exposed for the ingest-side wiring (the property source stamp —
 	// the ci tier — lands with the analytics schema lane).
+	//
+	// URL sources are ENV-ONLY (review 3.5c): the report comes from the
+	// remote location, and the local checkout is some OTHER repository
+	// (possibly the tooling repo itself) — attaching its branch/tag/
+	// commit would lie about the import. The CI env vars still describe
+	// the pipeline that triggered it, so they keep riding.
 	if !*noGitProps {
-		dirs := []string{"."}
-		if srcURL == "" {
-			dirs = append(dirs, *resultsDir) // the results dir may sit inside the checkout while testo runs from outside it
+		var gc vcs.Context
+		if srcURL != "" {
+			gc = vcs.CaptureFromEnv(os.Getenv)
+		} else {
+			dirs := []string{".", *resultsDir} // the results dir may sit inside the checkout while testo runs from outside it
+			gc = vcs.Capture(os.Getenv, dirs...)
 		}
-		if gc := vcs.Capture(os.Getenv, dirs...); len(gc.Properties()) > 0 {
+		if len(gc.Properties()) > 0 {
 			if envProps == nil {
 				envProps = map[string]string{}
 			}
@@ -262,6 +282,14 @@ func Upload(args []string) error {
 		return out
 	}
 	ref, uploadTitle := expand(*testRunRef), expand(*title)
+	// Milestone/version stamps (task 3.3): the explicit flag (or its env
+	// var — the flag default) wins per-key over env-file entries; the
+	// values expand {KEY} refs from the env file like ref/title. They
+	// ride the SAME environment.properties merge as everything else on
+	// every property-carrying lane (batch, tus, URL stream — the
+	// ref-less server lane warns instead).
+	envProps = stampEnvProp(envProps, "milestone", expand(*milestone))
+	envProps = stampEnvProp(envProps, "version", expand(*version))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -316,6 +344,11 @@ func Upload(args []string) error {
 			}
 			if uploadTitle != "" {
 				fmt.Fprintf(os.Stderr, "testorama upload: --title applies to --testrun-ref runs; ignored on the ref-less server lane (the derived run titles itself with its ref)\n")
+			}
+			if *milestone != "" || *version != "" {
+				// Properties ride the upload BATCHES, and this lane has none
+				// client-side — say so instead of silently dropping the stamp.
+				fmt.Fprintf(os.Stderr, "testorama upload: --milestone/--version apply to --testrun-ref runs; ignored on the ref-less server lane (properties ride the upload batches, which the server-side job fetches itself)\n")
 			}
 			return publishServerImport(ctx, cl, serverImportArgs{
 				srcURL: srcURL, project: proj, formatID: *importFormat, gate: gate,
@@ -506,6 +539,55 @@ func urlSpoolKey(rawURL string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// stampEnvProp overlays one flag-provided property onto the riding
+// set (nil-safe): an empty value (flag unset, env var unset) stamps
+// nothing; a non-empty one wins per-key over whatever the env file
+// carried for that key (flag > env var > config file, the CLI chain).
+func stampEnvProp(props map[string]string, key, value string) map[string]string {
+	if value == "" {
+		return props
+	}
+	if props == nil {
+		props = map[string]string{}
+	}
+	props[key] = value
+	return props
+}
+
+// mergeStagedEnvProps writes the riding properties into a staged URL
+// batch dir as its environment.properties: an existing staged file is
+// MERGED (riding keys win per-key — the envPropsContent contract shared
+// with zipDirStream), a missing one is created. Returns the file list
+// to zip, extended when the file was created. The staged dir is this
+// callback's scratch space (the seam removes it when the callback
+// returns); a write failure keeps the original list — property staging
+// must never fail a batch.
+func mergeStagedEnvProps(dir string, names []string, props map[string]string) []string {
+	const envPropsName = "environment.properties"
+	has := false
+	for _, n := range names {
+		if n == envPropsName {
+			has = true
+			break
+		}
+	}
+	var existing []byte
+	if has {
+		existing, _ = os.ReadFile(filepath.Join(dir, envPropsName))
+	}
+	body := envPropsContent(existing, props)
+	if len(body) == 0 {
+		return names
+	}
+	if err := os.WriteFile(filepath.Join(dir, envPropsName), body, 0o600); err != nil {
+		return names
+	}
+	if !has {
+		names = append(names, envPropsName)
+	}
+	return names
+}
+
 // uploadLaneFail maps a failed HTTP stage to the lane's exit-code
 // contract (parity with publishBatchLane): an APIError is an upload
 // failure (exit 1), anything else is server-unreachable (exit 2).
@@ -573,10 +655,21 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			// rebuilds the body, pipes are single-consumption) and POST
 			// it through the batch lane. live=1 on every batch but the
 			// last; the last POST carries the implicit finish.
+			//
+			// The riding properties (env-file entries, the env-only git
+			// capture, the milestone/version stamps) merge into the staged
+			// dir's environment.properties BEFORE zipping — without this
+			// the URL lane's batches carried none of them (the envProps
+			// arg existed but was never consumed). Same merge semantics as
+			// zipDirStream: riding keys win per-key over staged values.
+			files := b.Files
+			if len(a.envProps) > 0 {
+				files = mergeStagedEnvProps(b.Dir, b.Files, a.envProps)
+			}
 			nb := dirBytes(b.Dir)
 			var res batchResult
 			perr := Retry(ctx, a.retries, time.Second, func() error {
-				body := apiclient.ZipFiles(ctx, b.Dir, b.Files)
+				body := apiclient.ZipFiles(ctx, b.Dir, files)
 				r, perr := cl.PostUploadBatch(ctx, a.project, a.ref, a.title, !b.Last, executorHeaderJSON(), body)
 				body.Finish(perr)
 				if perr == nil {

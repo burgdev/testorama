@@ -202,7 +202,15 @@ var providers = []envProvider{
 		name:  "gitlab-ci",
 		match: func(get func(string) string) bool { return get("GITLAB_CI") != "" },
 		fields: func(get func(string) string) (string, string, string) {
-			return get("CI_COMMIT_BRANCH"), get("CI_COMMIT_TAG"), get("CI_COMMIT_SHA")
+			branch := get("CI_COMMIT_BRANCH")
+			if branch == "" {
+				// Merge-request pipelines export no CI_COMMIT_BRANCH — the
+				// SOURCE branch is the run's branch (PR-pipeline branch
+				// resolution, review 3.5d). Branch pipelines are untouched:
+				// CI_COMMIT_BRANCH wins whenever it is set.
+				branch = get("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")
+			}
+			return branch, get("CI_COMMIT_TAG"), get("CI_COMMIT_SHA")
 		},
 	},
 	{
@@ -643,8 +651,20 @@ func firstLine(data []byte) string {
 }
 
 // readCapped reads at most cap bytes of a file (whole-file reads of
-// bounded metadata; the caps are rails, not spec).
+// bounded metadata; the caps are rails, not spec). Non-regular files
+// are rejected BEFORE the open (review 3.5a): opening a FIFO for
+// reading blocks until a writer appears, so a hostile or quirky tree
+// with a FIFO at .git/HEAD or packed-refs would hang the capture
+// forever. os.Stat follows symlinks — the check asks about what open
+// would actually read.
 func readCapped(path string, cap int64) ([]byte, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
 	f, err := os.Open(path) //nolint:gosec // paths are assembled from the caller's own .git tree, not user input
 	if err != nil {
 		return nil, err

@@ -60,16 +60,22 @@ this file is the master; the lane's change dir references it).
 - [x] Direct .git file reads (pure file access): .git/HEAD -> branch
       (or detached sha); refs/tags/ + packed-refs walk for the tag;
       --no-git-props opt-out. Branch AND tag AND commit
-- [ ] --milestone / TESTORAMA_MILESTONE + --version /
-      TESTORAMA_VERSION (both {KEY} templates) as ci-source properties
+- [x] --milestone / TESTORAMA_MILESTONE + --version /
+      TESTORAMA_VERSION (both {KEY} templates) — CLI side: flags + env
+      vars stamp milestone=/version= properties riding environment.props
+      like env-file entries (flag > env var > env-file per key; {KEY}
+      expands from the [cli] env_file); server consumption via the
+      section-1 source rules (key `milestone`)
 - [ ] Bulk-assign API: POST milestones/{id}/testruns {ids|rsql} —
-      bounded, audited
+      bounded, audited (BLOCKED: needs internal/server shared wiring
+      owned by the nav lane)
 
-- [ ] 3.5 Review follow-ups (GREEN nits): readCapped IsRegular check
+- [x] 3.5 Review follow-ups (GREEN nits): readCapped IsRegular check
       (FIFO hang); env-vs-.git branch disagreement + GITHUB_HEAD_REF
       fallback + CRLF/NUL/truncated packed-refs/orphan-^ tests (native
-      fuzz target); URL-source uploads documented env-only or guarded;
-      GitLab MR CI_MERGE_REQUEST_SOURCE_BRANCH_NAME fallback
+      fuzz target); URL-source uploads env-only capture (documented in
+      the how-to + staged-batch property merge); GitLab MR
+      CI_MERGE_REQUEST_SOURCE_BRANCH_NAME fallback + docs row
 
 ## 4. UI (ships WITH the foundations — user law)
 

@@ -79,6 +79,22 @@ func TestCaptureFromEnv(t *testing.T) {
 			tag: "v2.0.0", commit: sha1, source: "gitlab-ci",
 		},
 		{
+			name: "gitlab merge request falls back to source branch",
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feat/milestones",
+				"CI_COMMIT_SHA": sha1,
+			},
+			branch: "feat/milestones", commit: sha1, source: "gitlab-ci",
+		},
+		{
+			name: "gitlab branch pipeline ignores the merge request var",
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_COMMIT_BRANCH": "main",
+				"CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "someone-elses-branch", "CI_COMMIT_SHA": sha1,
+			},
+			branch: "main", commit: sha1, source: "gitlab-ci",
+		},
+		{
 			name: "woodpecker mirrors gitlab vocabulary",
 			env: map[string]string{
 				"CI_SYSTEM_NAME": "woodpecker", "CI_COMMIT_BRANCH": "main",
