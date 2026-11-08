@@ -158,3 +158,21 @@ and the query plane's scan/digest helpers are unexported anyway).
       (queue -> Confirm, muted -> Demute/Lift, open -> state actions);
       the tabbed detail unchanged otherwise
 - [ ] U3. Dispatch AFTER D3/D4 land (they own the defects web files)
+
+## DATA BUG (owner report 2026-11-08, root-caused): the ingest matcher stamp is unwired
+- Evidence (demo DB): a case with 1494 broken results across 1453 runs;
+  the matching defect has 1 occurrence (its creation sighting); ZERO
+  test_results rows carry defect_id from live ingest; 4 total
+  occurrence rows DB-wide (all demo-seeded). The matcher runs at defect
+  creation only — every later identical failure is invisible to the
+  defect (Runs tab shows 1 run; history shows all-broken unlinked).
+- [ ] B1. Wire the ingest stamp: at result-insert, a result matching an
+      existing defect's pattern/fingerprint writes defect_id + the
+      defect_occurrences row in the same tx; the mute-suppression law
+      (do muted cases record occurrences?) decided + pinned
+- [ ] B2. Bounded backfill: re-match scan for existing results so
+      historical occurrences materialize without re-upload
+- [ ] B3. Adversarial battery: persistent failure across N runs -> N
+      occurrences + N stamped results; pattern broadened mid-stream;
+      mute interplay; concurrent ingest + confirm races
+- [ ] B4. Review, fix round, commit — PRIORITY (core product promise)
