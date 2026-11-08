@@ -18,6 +18,12 @@
 --   add-spaces            — the spaces table itself lives HERE (it is the
 --                           FK root for projects.space_id); 00028 owns the
 --                           space roles + settings
+--   add-analytics-foundations — the milestone plane (milestones,
+--                           milestone_aliases, milestone_cases,
+--                           testrun_derived), testruns.milestone_id/
+--                           milestone_source, and the failure projection
+--                           columns on test_results (message_key,
+--                           defect_id, ai_verdict)
 --
 -- The orgs-tenancy law baked in (design rules 1-11):
 --   * org_id VARCHAR(30) NOT NULL (DEFAULT = the seeded default org;
@@ -118,6 +124,54 @@ CREATE UNIQUE INDEX uq_projects_slug_org
     ON projects(org_id, slug) WHERE space_id IS NULL AND slug <> '';
 CREATE INDEX ix_projects_space ON projects(space_id);
 
+-- --- milestones (add-analytics-foundations) ---------------------------------
+-- Cold-plane entities: plain minted ids (mst_ + ULID body — NO hash
+-- dual-key; milestones are data, not content-addressed), one name per
+-- project, statuses open|released|archived, kinds milestone|iteration
+-- (iterations carry date windows and take NO run assignment — membership
+-- is computed created_at ∈ window). origin records who minted the entity:
+-- ingest (auto-materialize on first sight), manual (operator), tracker
+-- (Phase B pull). testruns.milestone_id references this table below.
+CREATE TABLE milestones (
+    id          VARCHAR(30) PRIMARY KEY, -- mst_ + ULID body
+    org_id      VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                REFERENCES orgs(id),
+    project_id  TEXT NOT NULL REFERENCES projects(id),
+    name        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT 'milestone'
+                CHECK (kind IN ('milestone', 'iteration')),
+    status      TEXT NOT NULL DEFAULT 'open'
+                CHECK (status IN ('open', 'released', 'archived')),
+    origin      TEXT NOT NULL DEFAULT 'manual'
+                CHECK (origin IN ('manual', 'ingest', 'tracker')),
+    tracker_ref TEXT NOT NULL DEFAULT '',  -- tracker-side id/URL (Phase B pull)
+    starts_at   BIGINT,                    -- iteration window start (unix ms)
+    ends_at     BIGINT,                    -- iteration window end (unix ms)
+    released_at BIGINT,                    -- set at the released transition
+    description TEXT NOT NULL DEFAULT '',
+    created_at  BIGINT NOT NULL,
+    updated_at  BIGINT NOT NULL,
+    updated_by  TEXT NOT NULL DEFAULT '',
+    UNIQUE (project_id, name)
+);
+CREATE INDEX ix_milestones_project ON milestones(project_id, status, created_at, id);
+
+-- Rename/merge memory: an old name keeps resolving after a merge or
+-- rename, so a later ingest of the old name (CI still on the typo, the
+-- pre-rename tag) lands on the SAME entity instead of forking a new one.
+-- One name resolves to at most one milestone per project (PK); aliases
+-- never chain (a row points at a milestone id, never at another alias).
+CREATE TABLE milestone_aliases (
+    project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                 REFERENCES orgs(id),
+    milestone_id VARCHAR(30) NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    created_at   BIGINT NOT NULL,
+    created_by   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (project_id, name)
+);
+
 -- --- testruns ---------------------------------------------------------------
 
 CREATE TABLE testruns (
@@ -159,7 +213,10 @@ CREATE TABLE testruns (
     hidden_at       BIGINT,
     hidden_reason   TEXT NOT NULL DEFAULT '',
     purge           INTEGER NOT NULL DEFAULT 0,
-    pinned          INTEGER NOT NULL DEFAULT 0  -- retention pin (add-storage-analytics-retention)
+    pinned          INTEGER NOT NULL DEFAULT 0, -- retention pin (add-storage-analytics-retention)
+    milestone_id     VARCHAR(30) REFERENCES milestones(id) ON DELETE SET NULL, -- release assignment (add-analytics-foundations)
+    milestone_source TEXT -- who assigned: 'source' (rule-derived) | 'manual'; manual always wins
+                    CHECK (milestone_source IS NULL OR milestone_source IN ('source', 'manual'))
 );
 -- Test run identity: one testrun per (project, external_ref). NULL external_ref is
 -- tolerated (spec 01 failure table: WARN, idempotent per API key) — partial
@@ -167,6 +224,14 @@ CREATE TABLE testruns (
 CREATE UNIQUE INDEX uq_testruns_project_ref
     ON testruns(project_id, external_ref) WHERE external_ref IS NOT NULL;
 CREATE INDEX ix_testruns_project ON testruns(project_id, created_at);
+-- Milestone-scoped run lists + the rollup's most important grouping key
+-- (partial: unassigned runs — the majority — never ride the index).
+CREATE INDEX ix_testruns_milestone ON testruns(milestone_id)
+    WHERE milestone_id IS NOT NULL;
+-- Invariant kept by the service layer: milestone_id IS NULL ⟺
+-- milestone_source IS NULL. ON DELETE SET NULL is the belt for orphaned
+-- rows only — the delete guard refuses milestones with assigned runs
+-- (merge or unassign first), so the pair never drifts in practice.
 
 CREATE TABLE testrun_properties (
     testrun_id VARCHAR(30) NOT NULL REFERENCES testruns(id) ON DELETE CASCADE,
@@ -177,6 +242,24 @@ CREATE TABLE testrun_properties (
     source    TEXT NOT NULL DEFAULT 'file', -- file | executor | ci | api | transform:<id>
     PRIMARY KEY (testrun_id, key, source)
 );
+
+-- Derived property values (add-analytics-foundations): the named-group
+-- projection of one typed run property (property_keys.regex), materialized
+-- on first parse — `version` = 1.2.3-rc.4 under the semver preset becomes
+-- rows version.major=1, version.minor=2, version.patch=3. Synthetic keys
+-- never enter testrun_properties (the user's property space stays
+-- verbatim); num_value carries the typed numeric projection for int/float
+-- groups so RSQL comparisons hit an indexable column.
+CREATE TABLE testrun_derived (
+    testrun_id VARCHAR(30) NOT NULL REFERENCES testruns(id) ON DELETE CASCADE,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
+    key        TEXT NOT NULL,          -- <parent>.<group>, e.g. version.major
+    value      TEXT NOT NULL,          -- the group's matched text
+    num_value  REAL,                   -- int/float/date-ms projection; NULL for text groups
+    PRIMARY KEY (testrun_id, key)
+);
+CREATE INDEX ix_testrun_derived_key ON testrun_derived(key, num_value);
 
 CREATE TABLE test_cases (
     id                   TEXT PRIMARY KEY, -- deterministic c-hash24 (stable-key chain)
@@ -197,6 +280,27 @@ CREATE TABLE test_cases (
     purge           INTEGER NOT NULL DEFAULT 0,
     UNIQUE (project_id, stable_key)
 );
+
+-- Per-milestone per-case final state (add-analytics-foundations): the
+-- post-retention "what was in 1.2.3" answer — survives run pruning because
+-- testrun_id carries NO FK (the referenced run may be gone). Maintained by
+-- the rollup lane (section 2): final status of the case's latest result in
+-- an assigned run of the milestone, plus its known-fail flag.
+CREATE TABLE milestone_cases (
+    milestone_id VARCHAR(30) NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                 REFERENCES orgs(id),
+    project_id   TEXT NOT NULL,
+    case_id      TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
+    testrun_id   VARCHAR(30) NOT NULL DEFAULT '', -- NO FK: may outlive the run
+    status       TEXT NOT NULL
+                  CHECK (status IN ('passed', 'failed', 'broken', 'skipped', 'unknown')),
+    known        INTEGER NOT NULL DEFAULT 0, -- fail linked to an open defect at stamp time
+    created_at   BIGINT NOT NULL,
+    updated_at   BIGINT NOT NULL,
+    PRIMARY KEY (milestone_id, case_id)
+);
+CREATE INDEX ix_milestone_cases_case ON milestone_cases(case_id);
 
 -- THE hot plane (rules 4 + 11): internal bigint rid inside the composite
 -- PK (partition-shaped from day one), public res_ id UNIQUE, idempotent
@@ -241,11 +345,25 @@ CREATE TABLE test_results (
     hidden_at       BIGINT,
     hidden_reason   TEXT NOT NULL DEFAULT '',
     purge           INTEGER NOT NULL DEFAULT 0,
+    -- failure projection (add-analytics-foundations): the normalized
+    -- message identity (status + first normalized message line — the
+    -- triage message tier's shape) groups unconfirmed failures by reason
+    -- without a defect; defect_id is the MATCH-TIME defect snapshot
+    -- (non-empty = known fail at match), frozen like cnt_known_fails and
+    -- re-stamped only on explicit re-match. ai_verdict is the optional
+    -- free-text AI contract column (verdict + next-action JSON, supplied
+    -- by external runners/plugins — never by Testorama).
+    message_key TEXT NOT NULL DEFAULT '',
+    defect_id   VARCHAR(30) NOT NULL DEFAULT '',
+    ai_verdict  TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (created_at, rid)
 );
 CREATE INDEX ix_results_testrun ON test_results(testrun_id, seq);
 CREATE INDEX ix_results_case ON test_results(case_id);
 CREATE INDEX ix_results_filename ON test_results(testrun_id, filename);
+CREATE INDEX ix_results_message_key ON test_results(message_key)
+    WHERE message_key <> '';
+CREATE INDEX ix_results_defect ON test_results(defect_id) WHERE defect_id <> '';
 
 CREATE TABLE test_labels (
     lid        BIGINT NOT NULL,      -- storage-tier, NEVER exposed
@@ -344,14 +462,18 @@ CREATE INDEX ix_outbox_created ON event_outbox(created_at, id);
 CREATE INDEX ix_outbox_type ON event_outbox(event_type, id);
 
 -- +goose Down
+DROP TABLE milestone_cases;
 DROP TABLE upload_files;
 DROP TABLE upload_batches;
 DROP TABLE event_outbox;
 DROP TABLE attachments;
 DROP TABLE test_labels;
 DROP TABLE test_results;
+DROP TABLE testrun_derived;
 DROP TABLE testrun_properties;
 DROP TABLE testruns;
+DROP TABLE milestone_aliases;
+DROP TABLE milestones;
 DROP TABLE test_cases;
 DROP TABLE projects;
 DROP TABLE spaces;

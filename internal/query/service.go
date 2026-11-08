@@ -284,7 +284,11 @@ func (s *Service) compileTestRunWhere(ctx context.Context, org, project string, 
 	// ?show=hidden view, set (and role-checked) by the handler.
 	where = andHidden(where, showHidden, hiddenRunPred)
 	if ast != nil {
-		fsql, fargs, err := compileFilter(ast, resolveTestRun)
+		resolve, aerr := s.testRunFieldResolver(ctx, org, project, ast)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		fsql, fargs, err := compileFilter(ast, resolve)
 		if err != nil {
 			return "", nil, toAPIErr(err)
 		}
@@ -763,7 +767,11 @@ func (s *Service) resultsWhere(ctx context.Context, org, project, testRun string
 	where = andHidden(where, showHidden, hiddenResultPred)
 	args := append([]any{testRun}, pargs...)
 	if ast != nil {
-		fsql, fargs, cerr := compileFilter(ast, resolveResult)
+		resolve, aerr := s.resultFieldResolver(ctx, org, project, ast)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		fsql, fargs, cerr := compileFilter(ast, resolve)
 		if cerr != nil {
 			return "", nil, toAPIErr(cerr)
 		}
@@ -1329,7 +1337,11 @@ func (s *Service) CaseHistory(ctx context.Context, org, project, caseID string, 
 	where = andHidden(where, o.ShowHidden, hiddenResultPred)
 	args := append([]any{caseID}, rargs...)
 	if ast != nil {
-		fsql, fargs, cerr := compileFilter(ast, resolveHistoryField)
+		hResolve, aerr := s.historyFieldResolver(ctx, org, project, ast)
+		if aerr != nil {
+			return nil, aerr
+		}
+		fsql, fargs, cerr := compileFilter(ast, hResolve)
 		if cerr != nil {
 			return nil, toAPIErr(cerr)
 		}

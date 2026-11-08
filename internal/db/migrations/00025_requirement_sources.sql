@@ -48,6 +48,51 @@ CREATE TABLE requirement_source_hides (
     PRIMARY KEY (project_id, source_id)
 );
 
+-- Milestone source rules (add-analytics-foundations): the SAME plane
+-- pattern as requirement_sources — project_id='' is the global base list,
+-- per-project rows are adds, milestone_source_hides hide globals — walked
+-- global-first then project by (position, name, id). A rule names one RUN
+-- property key (labels are result-level and rejected at the service
+-- layer), an optional regex (group 1 names the milestone when groups
+-- exist, else the whole match — requirement_sources.key_pattern
+-- semantics), and an optional name_template over the group vars
+-- ({g0} = whole match, {g1..} = groups; '' = the extracted name). The
+-- effective default when NO row exists anywhere is the code-level rule
+-- (model.DefaultMilestoneSourceRule): property key 'milestone', whole
+-- value — seeded in code, never as a row (the requirement-sources law).
+CREATE TABLE milestone_sources (
+    id            TEXT PRIMARY KEY,
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                  REFERENCES orgs(id),
+    project_id    TEXT NOT NULL DEFAULT '',   -- '' = the global plane
+    name          TEXT NOT NULL,              -- unique within its plane
+    property_key  TEXT NOT NULL DEFAULT 'milestone',
+    key_pattern   TEXT NOT NULL DEFAULT '',   -- regex; g1 if groups else whole match ('' = whole value)
+    name_template TEXT NOT NULL DEFAULT '',   -- '' = the extracted name; else {g0}/{g1..} template
+    kind          TEXT NOT NULL DEFAULT 'milestone'
+                  CHECK (kind IN ('milestone', 'iteration')),
+    enabled       INTEGER NOT NULL DEFAULT 1,
+    position      INTEGER NOT NULL DEFAULT 0,
+    created_at    BIGINT NOT NULL DEFAULT 0,
+    updated_at    BIGINT NOT NULL DEFAULT 0,
+    updated_by    TEXT NOT NULL DEFAULT '',
+    UNIQUE (project_id, name)
+);
+CREATE INDEX ix_milestone_sources_plane ON milestone_sources(project_id, position, name);
+
+-- Per-project hides of GLOBAL milestone rules (the G3 mirror).
+CREATE TABLE milestone_source_hides (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    source_id  TEXT NOT NULL REFERENCES milestone_sources(id) ON DELETE CASCADE,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
+    hidden_at BIGINT NOT NULL DEFAULT 0,
+    hidden_by TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (project_id, source_id)
+);
+
 -- +goose Down
+DROP TABLE milestone_source_hides;
+DROP TABLE milestone_sources;
 DROP TABLE requirement_source_hides;
 DROP TABLE requirement_sources;

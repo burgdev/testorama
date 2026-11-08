@@ -34,6 +34,13 @@ type Service struct {
 	// the query plane uses; nil = no boundary (hand-built tests). Reads
 	// fail closed when resolution errors.
 	Standing func(ctx context.Context, project string) (*query.Visibility, error)
+	// MilestoneOfRun resolves a run's assigned milestone id ("" = none)
+	// for the defect milestone stamps (introduced at the first-occurrence
+	// create, fixed at the fixed transition — add-analytics-foundations).
+	// The server wires query.Service.MilestoneOfRun (the single seam the
+	// defect lifecycle reads through); nil = stamping disabled (unit tests
+	// without the query plane; the columns stay NULL).
+	MilestoneOfRun func(ctx context.Context, testRunID string) (string, error)
 }
 
 // NewService builds the service.
@@ -42,6 +49,30 @@ func NewService(d *db.DB, cfg Settings) *Service {
 }
 
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
+
+// milestoneOfRun resolves a run's milestone through the hook ("" — nil
+// hook, unknown run, or a read error — means no stamp). Best-effort by
+// law: a stamp never fails the create or transition it rides (an
+// optional column), so errors log and pass.
+func (s *Service) milestoneOfRun(ctx context.Context, testRunID string) string {
+	if s.MilestoneOfRun == nil || testRunID == "" {
+		return ""
+	}
+	id, err := s.MilestoneOfRun(ctx, testRunID)
+	if err != nil {
+		s.log.Error("defect milestone stamp: resolve run milestone", "testrun", testRunID, "err", err.Error())
+		return ""
+	}
+	return id
+}
+
+// nullableMilestone maps "" (no milestone / hook off) to SQL NULL.
+func nullableMilestone(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
 
 var nowFunc = time.Now
 
@@ -551,15 +582,22 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 				return nil, fmt.Errorf("marshal signature: %w", serr)
 			}
 			mk := MessageKey(s.cfg.Fingerprint, sg.SampleStatus, sg.SampleMessage)
+			// Milestone stamp (add-analytics-foundations): the defect's
+			// INTRODUCED context — the first occurrence's run's assigned
+			// milestone, resolved through the same seam the fixed transition
+			// reads. NULL when the run is unassigned or the hook is unwired;
+			// never fails the confirm over the optional column.
+			runID := testRunOfResult(ctx, tx, sg.ResultID)
+			introduced := nullableMilestone(s.milestoneOfRun(ctx, runID))
 			d := &Defect{ID: ids.New(), ProjectID: project, Title: title, State: StateKnown,
 				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
 				Signature: &sig, MatchSource: MatchComputed}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, match_source, created_by, created_at, updated_at, occurrences)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'computed', ?, ?, ?, 0)`,
+				`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, match_source, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'computed', ?, ?, ?, ?, 0)`,
 				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000),
-				sigJSON, mk, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
+				sigJSON, mk, introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("create defect: %w", err)
 			}
 			if err := emit(tx, seq, EventDefectCreated, project, "", actor, map[string]any{
@@ -567,7 +605,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			}); err != nil {
 				return nil, err
 			}
-			if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), actor); err != nil {
+			if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, actor); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {

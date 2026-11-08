@@ -216,6 +216,10 @@ type BatchResult struct {
 	Counts       model.Counts  `json:"counters"`
 	Created      bool          `json:"created"` // testRun newly created by this batch
 	Files        []FileOutcome `json:"files"`
+	// Warnings carries non-fatal ingest outcomes (add-analytics-
+	// foundations): e.g. the milestone auto-create cap holding the run
+	// unassigned — additive context for the agent, never a failure.
+	Warnings []string `json:"warnings,omitempty"`
 	// Gate is the finish-time outcome when THIS batch finished the run
 	// (add-quality-gates; nil on live responses).
 	Gate *GateResult `json:"gate,omitempty"`
@@ -682,7 +686,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		TestRunTitle: view.Title, ExternalRef: p.testRun.ExternalRef,
 		Lifecycle: view.Lifecycle, Verdict: view.Verdict,
 		Counts: view.Counts, Created: p.testRunNew, Files: commit.outcomes,
-		Gate: view.Gate,
+		Warnings: commit.warnings, Gate: view.Gate,
 	}, nil
 }
 
@@ -812,6 +816,11 @@ type batchCommit struct {
 	staged           []stagedFile
 	results          []model.Result
 	quarantineEvents []events.Event
+	// warnings collects non-fatal outcomes for the batch response (the
+	// milestone auto-create cap's guard-rail text — the engine comment
+	// promises 'ingest responses + run detail'; the response half rides
+	// here, the run-detail half is the query lane's read).
+	warnings []string
 }
 
 // busyRetryAttempts / busyRetryPause bound the batch-seam retry on
@@ -1126,6 +1135,24 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 	}
 
+	// Analytics after property writes (add-analytics-foundations):
+	// milestone derivation (idempotent; manual always wins — the engine
+	// is law), property_keys first-seen, and derived-group maintenance —
+	// same transaction, only when this batch wrote properties. A capped
+	// auto-materialize is an OUTCOME: its warning rides the response.
+	if len(p.executorProps) > 0 || len(testRunProps) > 0 {
+		written := make([]model.Property, 0, len(p.executorProps)+len(testRunProps))
+		written = append(written, p.executorProps...)
+		written = append(written, testRunProps...)
+		der, err := s.afterPropertyWritesTx(ctx, tx, p.org, p.projectID, p.testRun.ID, written, p.now)
+		if err != nil {
+			return out, err
+		}
+		if der.Action == db.MilestoneDeriveCapped {
+			out.warnings = append(out.warnings, der.Warning)
+		}
+	}
+
 	// Run-level artifacts (add-run-artifacts): the batch's *-globals.json
 	// entries land as run_artifacts rows here — INSIDE the transaction, the
 	// same journal anchoring as the props lane (a noop re-upload's rows
@@ -1225,17 +1252,23 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		if dur == 0 && r.StopMs >= r.StartMs && r.StartMs > 0 {
 			dur = r.StopMs - r.StartMs
 		}
+		// Failure projection (add-analytics-foundations): message_key is
+		// written ONCE here (frozen like every snapshot column — the triage
+		// lane re-stamps defect_id only on explicit re-match); ai_verdict
+		// rides the AI-verdict contract bound.
 		if _, err := tx.ExecContext(ctx, q(`
 			INSERT INTO test_results (rid, id, org_id, testrun_id, project_id, case_id, filename, seq, status,
 				name, full_name, stage, message, trace, start_ms, stop_ms, duration_ms,
 				retry_of, is_latest, flaky, flaky_hint, history_id, test_case_id, stable_key,
-				parameters_json, steps_json, links_json, attachments_json, normalizer, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+				parameters_json, steps_json, links_json, attachments_json, normalizer,
+				message_key, ai_verdict, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			model.InternalRid(resultID), resultID, p.org, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
 			r.Name, r.FullName, r.Stage, r.Message, r.Trace, r.StartMs, r.StopMs, dur,
 			prevLatest[caseID], boolInt(r.FlakyHint), r.HistoryID, r.TestCaseID, key,
 			paramsJSON(r.Parameters), stepsJSON(r.Steps), linksJSON(r.Links),
-			attachmentsJSON(r.Attachments), r.Normalizer, p.now); err != nil {
+			attachmentsJSON(r.Attachments), r.Normalizer,
+			model.ResultMessageKey(string(r.Status), r.Message), boundAIVerdict(r.AIVerdict), p.now); err != nil {
 			return out, fmt.Errorf("insert result %s: %w", resultID, err)
 		}
 		if prev := prevLatest[caseID]; prev != "" {
@@ -2068,6 +2101,18 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	if err := upsertExecutorProps(ctx, tx, q, l.ID, executorProps, true); err != nil {
 		return nil, false, s.internalErr(err)
 	}
+	// The analytics trio rides the create's executor-context write too
+	// (properties arrive late by design; the derivation is idempotent).
+	// A capped outcome logs here — this lane returns a run view, not a
+	// batch response; the run-detail surface is the query lane's read.
+	der, err := s.afterPropertyWritesTx(ctx, tx, org, projectID, l.ID, executorProps, now)
+	if err != nil {
+		return nil, false, s.internalErr(err)
+	}
+	if der.Action == db.MilestoneDeriveCapped {
+		s.log.Warn("milestone auto-create cap held the run unassigned",
+			"testrun", l.ID, "milestone", der.Name, "warning", der.Warning)
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, s.internalErr(err)
 	}
@@ -2276,7 +2321,11 @@ func (s *Service) storeExecutorProps(ctx context.Context, testRunID string, prop
 	}
 	if err := upsertExecutorProps(ctx, s.db.Write, s.db.Rebind, testRunID, props, true); err != nil {
 		s.log.Error("store executor props", "testrun", testRunID, "err", err.Error())
+		return
 	}
+	// The analytics trio follows the write (best-effort, standalone:
+	// derivation is idempotent and the scan + project pass reconcile).
+	s.afterPropertyWritesStandalone(ctx, testRunID, props)
 }
 
 // CloseTestRun moves finished → closed (API action; snapshots treat closed as

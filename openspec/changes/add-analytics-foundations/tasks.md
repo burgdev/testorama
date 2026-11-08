@@ -6,38 +6,38 @@ this file is the master; the lane's change dir references it).
 
 ## 1. Schema + derivation (behind rbac)
 
-- [ ] milestones + milestone_aliases tables in 00001 before testruns
+- [x] milestones + milestone_aliases tables in 00001 before testruns
       (the FK resolves); milestone_cases after test_cases
-- [ ] milestone_sources + milestone_source_hides in 00025 beside the
+- [x] milestone_sources + milestone_source_hides in 00025 beside the
       requirement_sources pattern they mirror
-- [ ] testruns.milestone_id (nullable FK) + milestone_source
+- [x] testruns.milestone_id (nullable FK) + milestone_source
       ('source'|'manual'); manual always wins; derivation idempotent on
       every property write
-- [ ] Auto-materialize with guard rails: aliases (merge keeps old names
+- [x] Auto-materialize with guard rails: aliases (merge keeps old names
       resolving), the 100-cap on origin=ingest open milestones per
       project, the auto/tracker_only/off setting, ReDoS-bounded patterns
-- [ ] Re-derive: dry-run preview ("N runs would move, M unassigned"),
+- [x] Re-derive: dry-run preview ("N runs would move, M unassigned"),
       bounded audited job, manual rows never touched
-- [ ] The projection columns on test_results (00001): message_key
+- [x] The projection columns on test_results (00001): message_key
       (normalized + indexed) + defect_id (the match-time snapshot;
       frozen, re-stamped only on explicit re-match)
-- [ ] property_keys registry beside label_kinds; label_kinds gains the
+- [x] property_keys registry beside label_kinds; label_kinds gains the
       same type column; the type enum text|int|float|semver|date|enum|
       commit; the inference heuristics (date: ISO/RFC3339/epoch-s/epoch-
       ms; commit: all-hex 6-64; enum: <=20 distinct); auto-infer on
       first seen + settings override
-- [ ] Named-group regex derivation: a typed key's regex groups register
+- [x] Named-group regex derivation: a typed key's regex groups register
       as queryable derived fields (parent, name, type); semver preset
-- [ ] defects.introduced_milestone_id + fixed_milestone_id (00002) +
+- [x] defects.introduced_milestone_id + fixed_milestone_id (00002) +
       the stamping at first-occurrence/fixed-transition
-- [ ] RSQL fields: milestone==name|alias, milestone.status, milestone=
+- [x] RSQL fields: milestone==name|alias, milestone.status, milestone=
       isnull=true, version typed comparison, git.commit equality; the
       results/cases inheritance through the testrun join
-- [ ] The adversarial battery: cardinality cap, ReDoS patterns, alias
+- [x] The adversarial battery: cardinality cap, ReDoS patterns, alias
       loops, late-property re-derivation, manual-never-overwritten,
       cross-project id refusal, label-as-source refusal, ULID-not-
       commit, short-hash-is-commit
-- [ ] The AI-verdict ingest column + the format doc (a plugin example,
+- [x] The AI-verdict ingest column + the format doc (a plugin example,
       never a runner)
 
 ## 2. Rollup + verdict

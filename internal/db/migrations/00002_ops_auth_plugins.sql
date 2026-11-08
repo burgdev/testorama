@@ -155,11 +155,22 @@ CREATE TABLE defects (
     -- resolution policies (add-resolution-policies): per-defect override
     -- (JSON policy, '' = none) + the human re-open pin
     verify_override TEXT NOT NULL DEFAULT '',
-    verify_exempt  INTEGER NOT NULL DEFAULT 0
+    verify_exempt  INTEGER NOT NULL DEFAULT 0,
+    -- milestone stamps (add-analytics-foundations): the release context of
+    -- the defect's lifecycle edges, stamped ONCE at the transition — the
+    -- run's assigned milestone at first occurrence (introduced) and at the
+    -- fixed transition (fixed). NULL = unassigned run / not yet stamped;
+    -- "regressed in 1.4 after fixed in 1.3" is these two columns + names.
+    introduced_milestone_id VARCHAR(30) REFERENCES milestones(id) ON DELETE SET NULL,
+    fixed_milestone_id      VARCHAR(30) REFERENCES milestones(id) ON DELETE SET NULL
 );
 CREATE INDEX ix_defects_fingerprint ON defects(project_id, fingerprint);
 CREATE INDEX ix_defects_message_key ON defects(project_id, message_key)
     WHERE message_key <> '' AND match_source = 'computed';
+CREATE INDEX ix_defects_introduced ON defects(project_id, introduced_milestone_id)
+    WHERE introduced_milestone_id IS NOT NULL;
+CREATE INDEX ix_defects_fixed_ms ON defects(project_id, fixed_milestone_id)
+    WHERE fixed_milestone_id IS NOT NULL;
 
 CREATE TABLE defect_links (
     defect_id  VARCHAR(30) NOT NULL REFERENCES defects(id) ON DELETE CASCADE,

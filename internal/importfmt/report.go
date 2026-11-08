@@ -111,6 +111,7 @@ type reportCase struct {
 	Parameters    []model.Param            `json:"parameters"`
 	Labels        []model.Label            `json:"labels"`
 	Links         []model.Link             `json:"links"`
+	AIVerdict     string                   `json:"aiVerdict"` // AI-verdict contract pass-through (missing stays missing)
 	Extra         struct {
 		Retries []reportRetry `json:"retries"`
 	} `json:"extra"`
@@ -180,6 +181,8 @@ type reportRetry struct {
 
 // resultFile is the allure2 result-file JSON shape (the input side of
 // ingest.ParseAllure2Result) — imported report records serialize to this.
+// aiVerdict is the AI-verdict ingest contract (add-analytics-foundations):
+// pass-through only — fidelity rule, missing fields stay missing.
 type resultFile struct {
 	UUID          string                  `json:"uuid,omitempty"`
 	HistoryID     string                  `json:"historyId,omitempty"`
@@ -196,6 +199,7 @@ type resultFile struct {
 	Links         []model.Link            `json:"links,omitempty"`
 	Steps         json.RawMessage         `json:"steps,omitempty"`
 	Attachments   []model.AttachmentInput `json:"attachments,omitempty"`
+	AIVerdict     string                  `json:"aiVerdict,omitempty"`
 }
 
 type resultFileStatusDetails struct {
@@ -479,6 +483,17 @@ func resultFileName(reportPath, uid string) string {
 	return strings.TrimSuffix(base, ".json") + "-result.json"
 }
 
+// boundAIVerdictPass bounds the aiVerdict pass-through at the contract's
+// 4KiB (add-analytics-foundations review: the field rode through
+// unbounded). An over-long payload passes as absent — ingest's parse
+// rejects it anyway; valid payloads keep byte fidelity.
+func boundAIVerdictPass(raw string) string {
+	if len(raw) > model.AIVerdictMaxLen {
+		return ""
+	}
+	return raw
+}
+
 // emitResult converts one entity to the result-file shape and emits
 // it. attRefs collects every attachment source referenced anywhere
 // in the record (stage-level, before/after stages, nested steps) —
@@ -501,6 +516,7 @@ func emitResult(em *Emitter, key, name string, rc reportCase, attRefs map[string
 		Parameters: rc.Parameters,
 		Labels:     rc.Labels,
 		Links:      rc.Links,
+		AIVerdict:  boundAIVerdictPass(rc.AIVerdict),
 	}
 
 	// Steps: the entity's testStage tree converts shape (flat status

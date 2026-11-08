@@ -200,6 +200,7 @@ type ReportSettings struct {
 type LabelKind struct {
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName,omitempty"` // "" = the kind itself
+	Type        string `json:"type,omitempty"`        // value type (add-analytics-foundations): ''/'text' = untyped, else the shared type enum
 	Position    int    `json:"position"`
 	UseTree     bool   `json:"useTree"`
 	UseMetadata bool   `json:"useMetadata"`
@@ -315,6 +316,15 @@ type Result struct {
 	Source    string `json:"-"` // filename the result was parsed from
 	// Normalizer records format@version (e.g. "allure2@1"), recorded per result.
 	Normalizer string `json:"normalizer"`
+	// AIVerdict is the optional AI-verdict ingest contract (add-analytics-
+	// foundations): the {verdict,nextAction} payload supplied by an
+	// external runner/plugin (examples/plugins/ai-verdict). The value
+	// rides as RAW JSON so BOTH wire forms carry without a parse error —
+	// the OBJECT the format doc documents and the string-encoded
+	// canonical form; model.ParseAIVerdictWire normalizes at the column
+	// write. nil = none. Transform hooks may set it; raw bytes stay
+	// unchanged.
+	AIVerdict json.RawMessage `json:"aiVerdict,omitempty"`
 }
 
 // Stable-key kinds, in resolution-chain order (spec 01: first hit wins).

@@ -31,11 +31,42 @@ const (
 	// does-not-contain. `sub` carries the EXISTS template with a %s slot
 	// for the LIKE predicate; single value only.
 	kSub
+	// kMilestone (add-analytics-foundations): milestone identity match —
+	// == compares against the assigned milestone's NAME or any ALIAS,
+	// with the @current/@previous relative tokens resolved by the service
+	// resolver into concrete ids (def.tokens). != is the honest complement
+	// (an unassigned run matches "not X").
+	kMilestone
+	// kPropTyped: a run property whose CONFIRMED type (property_keys)
+	// drives comparison semantics — numeric CASTs for int/float, equality
+	// only for commit, exact-string for semver base keys (ordering belongs
+	// to the derived groups), date/enum/text string ops. Derived keys
+	// (parent.group) compare over testrun_derived rows (num_value for the
+	// numeric projection). Without a registry row the property falls back
+	// to kProp (literal-driven) — today's behavior, byte-for-byte.
+	kPropTyped
+	// kIsNull: a NULL-ness boolean (`milestone.isnull`) — ==true compiles
+	// to `expr IS NULL`, ==false to `expr IS NOT NULL`; portable across
+	// dialects (a bare boolean = 1 comparison is not).
+	kIsNull
 )
 
 var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
 var lifecycleVocab = []string{"live", "finished", "closed"}
 var keyKindVocab = []string{"testcase-id", "history-id", "full-name-hash"}
+
+// milestoneStatusVocab (add-analytics-foundations).
+var milestoneStatusVocab = []string{"open", "released", "archived"}
+
+// Milestone filter tokens: @current = the project's newest OPEN
+// milestone, @previous = the one before it (resolved per-request by the
+// service resolver; a project without enough open milestones resolves
+// the token to "" — a filter on it then matches nothing, the honest
+// answer for "previous" when only one exists).
+const (
+	MilestoneTokenCurrent  = "@current"
+	MilestoneTokenPrevious = "@previous"
+)
 
 // verdictVocab is the PRESENTED testRun verdict vocabulary
 // (add-run-verdict-known-fails). Result statuses keep statusVocab — a
@@ -88,9 +119,16 @@ type fieldDef struct {
 	orderNumeric bool
 	nullable     bool
 	label        string // display label for /query/suggest
+	// tokens carries the service-resolved @current/@previous milestone
+	// ids for kMilestone (per-request; nil = no tokens seen yet).
+	tokens map[string]string
+	// propType is the CONFIRMED type driving a kPropTyped comparison
+	// (model.PropType values; only confirmed registry rows register).
+	propType string
+	// derived marks a kPropTyped field whose values live in
+	// testrun_derived rows (parent.group) instead of testrun_properties.
+	derived bool
 }
-
-func (f fieldDef) numeric() bool { return f.kind == kNumber }
 
 // TestRun built-in fields (spec 04). Unknown keys fall back to properties.
 var testRunFields = map[string]fieldDef{
@@ -114,6 +152,13 @@ var testRunFields = map[string]fieldDef{
 	"new_fails":     {expr: "l.cnt_new_fails", kind: kNumber, label: "fails with no open-defect link at finish (snapshot)"},
 	"success_ratio": {expr: "(CASE WHEN l.cnt_total > 0 THEN CAST(l.cnt_passed AS REAL) / l.cnt_total ELSE NULL END)", kind: kNumber, nullable: true},
 	"id":            {expr: "l.id", kind: kString},
+	// Milestone fields (add-analytics-foundations). `milestone` matches
+	// name | alias | @current | @previous; `milestone.status` filters
+	// through the assignment; `milestone.isnull` is the first-class
+	// unassigned filter (unassigned runs are never an error).
+	"milestone":        {kind: kMilestone, label: "milestone name | alias | @current | @previous (=isnull=true = unassigned)"},
+	"milestone.status": {kind: kSet, vocab: milestoneStatusVocab, label: "assigned milestone's status (open|released|archived)", sub: `EXISTS (SELECT 1 FROM milestones m WHERE m.id = l.milestone_id AND m.status %s)`},
+	"milestone.isnull": {expr: "l.milestone_id", kind: kIsNull, label: "true = unassigned (first-class)"},
 }
 
 // Result fields; `testRun.<field>` resolves against the testRun registry.
@@ -171,6 +216,11 @@ var caseFields = map[string]fieldDef{
 	"watcher":  {kind: kSet, label: "watcher member (user id)", sub: `EXISTS (SELECT 1 FROM case_members cm WHERE cm.case_id = c.id AND cm.role = 'watcher' AND cm.user_id %s)`},
 	"member":   {kind: kSet, label: "any member, any role (user id)", sub: `EXISTS (SELECT 1 FROM case_members cm WHERE cm.case_id = c.id AND cm.user_id %s)`},
 	"comment":  {kind: kSub, label: "comment body contains (case-insensitive)", sub: `EXISTS (SELECT 1 FROM case_comments cc WHERE cc.case_id = c.id AND cc.deleted_at IS NULL AND lower(cc.body) %s ESCAPE '\')`},
+	// Milestone inheritance through the testrun join (add-analytics-
+	// foundations): a case matches milestone==X when ANY of its results'
+	// runs are assigned to X (name or alias — two %s slots, both take the
+	// same value predicate).
+	"milestone": {kind: kSet, label: "milestone (name | alias) of any run carrying this case", sub: `EXISTS (SELECT 1 FROM test_results r JOIN testruns l ON l.id = r.testrun_id JOIN milestones m ON m.id = l.milestone_id WHERE r.case_id = c.id AND (m.name %s OR EXISTS (SELECT 1 FROM milestone_aliases ma WHERE ma.milestone_id = m.id AND ma.name %s)))`},
 }
 
 // resolveTestRun returns the def for a testRun-context field: built-in first,

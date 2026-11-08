@@ -58,6 +58,11 @@
     "values": null
   },
   {
+    "name": "milestone",
+    "kind": "other",
+    "values": null
+  },
+  {
     "name": "muted",
     "kind": "bool",
     "values": [

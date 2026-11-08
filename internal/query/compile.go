@@ -114,6 +114,12 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 	switch def.kind {
 	case kProp, kPropNum:
 		return compilePropertyCmp(cmp, def)
+	case kPropTyped:
+		return compileTypedPropCmp(cmp, def)
+	case kMilestone:
+		return compileMilestoneCmp(cmp, def)
+	case kIsNull:
+		return compileIsNullCmp(cmp, def)
 	case kSet:
 		if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
 			return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
@@ -132,29 +138,236 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 	return compileColCmp(def.expr, def, cmp)
 }
 
+// compileMilestoneCmp builds the `milestone` predicate: each value is
+// either a service-resolved TOKEN (@current/@previous → def.tokens,
+// comparing l.milestone_id = ? against the concrete id) or a NAME/ALIAS
+// (EXISTS over milestones.name / milestone_aliases.name, both bound to
+// the same value). == / =in= OR the per-value probes; != / =out= negate
+// the whole (an unassigned run honestly matches "not X"). Ordering
+// operators refuse: names have no order.
+func compileMilestoneCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	// The operator spelling of the NULL-ness field: milestone=isnull=true
+	// is milestone.isnull==true verbatim (the field-style stays first-
+	// class; =isnull= is the superset spelling some RSQL dialects use).
+	if cmp.op == OpIsnull {
+		return compileIsNullCmp(cmp, fieldDef{expr: "l.milestone_id", kind: kIsNull})
+	}
+	switch cmp.op {
+	case OpEq, OpNe, OpIn, OpOut:
+	default:
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q (want ==, !=, =in= or =out=; order by created instead)", cmp.op, cmp.field)
+	}
+	var probes []string
+	var args []any
+	for _, v := range cmp.values {
+		if id, ok := def.tokens[v]; ok {
+			if id == "" {
+				// The token has no referent (no open milestone for @current,
+				// only one for @previous): == matches nothing, != matches
+				// everything — the honest answer.
+				if cmp.op == OpEq || cmp.op == OpIn {
+					probes = append(probes, "0 = 1")
+				} else {
+					probes = append(probes, "1 = 1")
+				}
+				continue
+			}
+			probes = append(probes, "l.milestone_id = ?")
+			args = append(args, id)
+			continue
+		}
+		probes = append(probes, `(EXISTS (SELECT 1 FROM milestones m WHERE m.id = l.milestone_id AND m.name = ?)
+			OR EXISTS (SELECT 1 FROM milestone_aliases ma WHERE ma.milestone_id = l.milestone_id AND ma.name = ?))`)
+		args = append(args, v, v)
+	}
+	probe := "(" + strings.Join(probes, " OR ") + ")"
+	if cmp.op == OpNe || cmp.op == OpOut {
+		probe = "NOT " + probe
+	}
+	return probe, args, nil
+}
+
+// compileIsNullCmp builds the NULL-ness boolean: ==true → IS NULL,
+// ==false → IS NOT NULL (portable on both dialects; a bare boolean = 1
+// comparison is not). != flips.
+func compileIsNullCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if len(cmp.values) > 1 {
+		return "", nil, filterErr(cmp.pos, cmp.field, "boolean fields do not accept value lists")
+	}
+	wantNull, err := parseBoolLiteral(cmp.field, cmp.values[0])
+	if err != nil {
+		return "", nil, err
+	}
+	if cmp.op == OpNe {
+		wantNull = 1 - wantNull // flip
+	} else if cmp.op != OpEq && cmp.op != OpIsnull {
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q (want ==, != or =isnull=)", cmp.op, cmp.field)
+	}
+	if wantNull == 1 {
+		return def.expr + " IS NULL", nil, nil
+	}
+	return def.expr + " IS NOT NULL", nil, nil
+}
+
+// compileTypedPropCmp builds the CONFIRMED-type property comparison
+// (property_keys driving RSQL semantics — the user's law: the confirmed
+// type drives comparison):
+//
+//	int/float base key  → numeric CAST comparisons (any operator);
+//	commit              → equality/in/out only (never numeric order);
+//	semver base key     → exact string equality (ordering belongs to the
+//	                      derived groups: version.major =gt= 1);
+//	date/enum/text      → string comparisons (lexical — date values are
+//	                      stored raw text; normalize via a derived key);
+//	derived keys        → testrun_derived rows; int/float/date compare on
+//	                      num_value (the typed projection), text on value.
+func compileTypedPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if cmp.op == OpIn || cmp.op == OpOut {
+		return compileTypedPropIn(cmp, def)
+	}
+	if len(cmp.values) > 1 {
+		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
+	}
+	v := cmp.values[0]
+	orderOp := cmp.op == OpGt || cmp.op == OpGe || cmp.op == OpLt || cmp.op == OpLe
+	switch def.propType {
+	case "commit":
+		if orderOp {
+			return "", nil, filterErr(cmp.pos, cmp.op, "field %q is commit-typed: equality only (git.commit == abc1234); commits never sort numerically", cmp.field)
+		}
+		return def.typedPropStringCmp(cmp, v)
+	case "semver":
+		if orderOp && !def.derived {
+			return "", nil, filterErr(cmp.pos, cmp.op, "field %q is semver-typed: exact equality only; order through the derived groups (version.major =gt= 1)", cmp.field)
+		}
+		return def.typedPropStringCmp(cmp, v)
+	case "int", "float":
+		n, err := parseNumberLiteral(cmp.field, v)
+		if err != nil {
+			return "", nil, filterErr(cmp.pos, v, "field %q is %s-typed; value %q is not a number", cmp.field, def.propType, v)
+		}
+		if def.derived {
+			return fmt.Sprintf("EXISTS (SELECT 1 FROM testrun_derived d WHERE d.testrun_id = l.id AND d.key = ? AND d.num_value IS NOT NULL AND d.num_value %s ?)",
+				sqlOp(cmp.op)), []any{def.prop, n}, nil
+		}
+		return fmt.Sprintf("EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) %s ?)",
+			sqlOp(cmp.op)), []any{def.prop, n}, nil
+	case "date":
+		if def.derived {
+			// Derived date groups carry the ms projection in num_value.
+			ms, _, _, derr := parseDateLiteral(v)
+			if derr != nil {
+				return "", nil, filterErr(cmp.pos, v, "field %q is date-typed (derived); value %q is not a date/datetime", cmp.field, v)
+			}
+			return fmt.Sprintf("EXISTS (SELECT 1 FROM testrun_derived d WHERE d.testrun_id = l.id AND d.key = ? AND d.num_value IS NOT NULL AND d.num_value %s ?)",
+				sqlOp(cmp.op)), []any{def.prop, ms}, nil
+		}
+		if orderOp {
+			return "", nil, filterErr(cmp.pos, cmp.op, "field %q is date-typed: raw property text compares only for equality; use a normalized (derived) key for ranges", cmp.field)
+		}
+		return def.typedPropStringCmp(cmp, v)
+	default: // text, enum
+		return def.typedPropStringCmp(cmp, v)
+	}
+}
+
+// typedPropStringCmp is the string-lane comparison for kPropTyped
+// fields (equality/inequality and lexical ordering where allowed).
+func (f fieldDef) typedPropStringCmp(cmp *cmpNode, v string) (string, []any, error) {
+	table := "testrun_properties"
+	if f.derived {
+		table = "testrun_derived"
+	}
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM %s tpd WHERE tpd.testrun_id = l.id AND tpd.key = ? AND tpd.value %s ?)",
+		table, sqlOp(cmp.op)), []any{f.prop, v}, nil
+}
+
+// compileTypedPropIn handles =in=/=out= for typed properties (strings
+// for the text lanes, numbers for int/float, dates as ms for derived
+// date groups).
+func compileTypedPropIn(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	table := "testrun_properties"
+	if def.derived {
+		table = "testrun_derived"
+	}
+	numeric := def.propType == "int" || def.propType == "float" || (def.derived && def.propType == "date")
+	var args []any
+	for _, v := range cmp.values {
+		if numeric {
+			n, err := parseNumberLiteral(cmp.field, v)
+			if err != nil {
+				return "", nil, filterErr(cmp.pos, v, "field %q is %s-typed; value %q is not a number", cmp.field, def.propType, v)
+			}
+			args = append(args, n)
+		} else {
+			args = append(args, v)
+		}
+	}
+	op := "IN"
+	if cmp.op == OpOut {
+		op = "NOT IN"
+	}
+	proj := "tpd.value"
+	if def.derived && numeric {
+		proj = "tpd.num_value"
+	} else if numeric {
+		proj = "CAST(tpd.value AS REAL)"
+	}
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM %s tpd WHERE tpd.testrun_id = l.id AND tpd.key = ? AND %s %s (%s))",
+		table, proj, op, placeholders(len(args))), append([]any{def.prop}, args...), nil
+}
+
 // compileSetCmp builds the kSet predicate (case membership, add-case-
 // collaboration slice 3.2): == / =in= select cases carrying any of the
 // values; != / =out= are the complement — NOT EXISTS — so an EMPTY set
 // honestly matches "does not have x" (an owner-less case is not owned
-// by anyone). Other operators refuse: membership has no order.
+// by anyone). Other operators refuse: membership has no order. A def
+// carrying a vocab validates values against it (milestone.status).
 func compileSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 	negate := cmp.op == OpNe || cmp.op == OpOut
 	if !negate && cmp.op != OpEq && cmp.op != OpIn {
 		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q (want ==, !=, =in= or =out=)", cmp.op, cmp.field)
 	}
+	for _, v := range cmp.values {
+		if def.vocab != nil && !contains(def.vocab, v) {
+			return "", nil, filterErr(cmp.pos, v, "invalid value %q for field %q (want one of %s)",
+				v, cmp.field, strings.Join(def.vocab, "|"))
+		}
+	}
 	valSQL := "= ?"
 	if len(cmp.values) > 1 {
 		valSQL = "IN (" + placeholders(len(cmp.values)) + ")"
 	}
-	var args []any
-	for _, v := range cmp.values {
-		args = append(args, v)
+	// Two-slot templates (the case milestone name|alias OR) render the
+	// value predicate in EVERY slot, so the args repeat per slot too —
+	// N placeholders per slot, N args per slot (placeholder/arg parity
+	// is what makes =in= lists execute instead of 500ing).
+	slots := strings.Count(def.sub, "%s")
+	var probe string
+	if slots > 1 {
+		probe = fmt.Sprintf(def.sub, loArgs(valSQL, slots)...)
+	} else {
+		probe = fmt.Sprintf(def.sub, valSQL)
 	}
-	probe := fmt.Sprintf(def.sub, valSQL)
+	var args []any
+	for i := 0; i < slots; i++ {
+		for _, v := range cmp.values {
+			args = append(args, v)
+		}
+	}
 	if negate {
 		probe = "NOT " + probe
 	}
 	return probe, args, nil
+}
+
+// loArgs repeats s n times for multi-slot templates.
+func loArgs(s string, n int) []any {
+	out := make([]any, n)
+	for i := range out {
+		out[i] = s
+	}
+	return out
 }
 
 // compileSubCmp builds the kSub predicate (comment-body contains): ==
@@ -357,8 +570,7 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 			"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) %s ?)",
 			sqlOp(cmp.op))
 		if cmp.op == OpNe {
-			expr = fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) <> ?)")
+			expr = "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) <> ?)"
 		}
 		return expr, append(keyArg, n), nil
 	}
@@ -367,28 +579,22 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		next := nextDayString(v)
 		switch cmp.op {
 		case OpEq:
-			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value LIKE ?)"),
+			return "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value LIKE ?)",
 				[]any{def.prop, v + "%"}, nil
 		case OpNe:
-			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value NOT LIKE ?)"),
+			return "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value NOT LIKE ?)",
 				[]any{def.prop, v + "%"}, nil
 		case OpGe:
-			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value >= ?)"),
+			return "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value >= ?)",
 				[]any{def.prop, v}, nil
 		case OpGt:
-			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value >= ?)"),
+			return "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value >= ?)",
 				[]any{def.prop, next}, nil
 		case OpLe:
-			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value < ?)"),
+			return "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value < ?)",
 				[]any{def.prop, next}, nil
 		case OpLt:
-			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value < ?)"),
+			return "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value < ?)",
 				[]any{def.prop, v}, nil
 		}
 	}
@@ -479,13 +685,17 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("cannot order by unknown field %q", field)}
 		}
-		if def.kind == kProp || def.kind == kPropNum {
+		if def.kind == kProp || def.kind == kPropNum || def.kind == kPropTyped {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by property %q is not supported yet; order by a built-in field", field)}
 		}
 		if def.kind == kSet || def.kind == kSub {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by %q is not supported (it is a set/substring filter, not a column)", field)}
+		}
+		if def.kind == kMilestone || def.kind == kIsNull {
+			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
+				Message: fmt.Sprintf("ordering by %q is not supported (identity/NULL-ness filter); order by created or finished", field)}
 		}
 		if field == "success_ratio" {
 			def.nullable = true

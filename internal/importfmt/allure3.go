@@ -102,6 +102,7 @@ type a3Result struct {
 	Error       *a3Error      `json:"error"`
 	Attachments []a3AttEntry  `json:"attachments"` // aggregated body links
 	Retries     []a3Result    `json:"retries"`     // full records (own files on listing hosts)
+	AIVerdict   string        `json:"aiVerdict"`   // AI-verdict contract pass-through
 	TestCase    struct {
 		ID string `json:"id"`
 	} `json:"testCase"`
@@ -364,6 +365,7 @@ func emitA3Result(em *Emitter, key string, rec a3Result, attLinks map[string]boo
 		Parameters: a3Params(rec.Parameters),
 		Labels:     rec.Labels,
 		Links:      rec.Links,
+		AIVerdict:  boundAIVerdictPass(rec.AIVerdict),
 	}
 	if rec.Error != nil {
 		rf.StatusDetails = resultFileStatusDetails{Message: rec.Error.Message, Trace: rec.Error.Trace}

@@ -61,6 +61,7 @@ type allureResult struct {
 	Links       []model.Link            `json:"links"`
 	Steps       json.RawMessage         `json:"steps"`
 	Attachments []model.AttachmentInput `json:"attachments"`
+	AIVerdict   json.RawMessage         `json:"aiVerdict"` // BOTH wire forms: the object the format doc documents + the string-encoded canonical form
 }
 
 type statusDetails struct {
@@ -126,6 +127,19 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 	}
 	if r.UUID == "" {
 		r.UUID = stableFileID(filename)
+	}
+	// AI-verdict contract (add-analytics-foundations): an optional
+	// {verdict,nextAction} payload supplied by runner-side AI or a
+	// plugin (examples/plugins/ai-verdict is the format doc). The wire
+	// field is RAW JSON: the format doc's OBJECT form and the
+	// string-encoded canonical form BOTH parse (a string-typed field
+	// quarantined whole result files over the object form — 'json:
+	// cannot unmarshal object into Go struct field'). Normalization
+	// (model.ParseAIVerdictWire: 4KiB bound + shape) stores the
+	// canonical form; a violation stores nothing — an optional column
+	// never quarantines a result file over a bad verdict.
+	if v := model.ParseAIVerdictWire(ar.AIVerdict); v != "" {
+		r.AIVerdict = json.RawMessage(v)
 	}
 	labels := make([]model.Label, 0, len(ar.Labels))
 	for _, l := range ar.Labels {

@@ -578,7 +578,7 @@ func (s *Service) ListLabelKinds(ctx context.Context, org, project string) ([]mo
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT kind, display_name, position, use_tree, use_metadata, use_facet, hidden, status, first_seen_at
+		`SELECT kind, display_name, type, position, use_tree, use_metadata, use_facet, hidden, status, first_seen_at
 		 FROM label_kinds WHERE project_id = ?`), project)
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -588,7 +588,7 @@ func (s *Service) ListLabelKinds(ctx context.Context, org, project string) ([]mo
 	for rows.Next() {
 		var k model.LabelKind
 		var tree, meta, facet, hidden int
-		if err := rows.Scan(&k.Kind, &k.DisplayName, &k.Position, &tree, &meta, &facet,
+		if err := rows.Scan(&k.Kind, &k.DisplayName, &k.Type, &k.Position, &tree, &meta, &facet,
 			&hidden, &k.Status, &k.FirstSeenAt); err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -648,11 +648,23 @@ func (s *Service) UpsertLabelKind(ctx context.Context, org, project, actor strin
 	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
+	// Type (add-analytics-foundations): '' = unset — keep the stored
+	// type; a non-empty value must be the shared type enum. The type
+	// override surface is SetLabelKindType; plain upserts preserve it.
+	typ := strings.TrimSpace(k.Type)
+	if typ == "" {
+		typ = string(model.PropTypeText)
+	}
+	if !model.ValidPropType(typ) {
+		return nil, badReq("bad-label-kind",
+			"type %q is not one of text|int|float|semver|date|enum|commit", k.Type)
+	}
 	// An existing row keeps its status unless the body explicitly changes
 	// it; a default-kind first materialization carries 'default'.
-	var prevStatus string
+	var prevStatus, prevType string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT status FROM label_kinds WHERE project_id = ? AND kind = ?`), project, kind).Scan(&prevStatus)
+		`SELECT status, COALESCE(type,'text') FROM label_kinds WHERE project_id = ? AND kind = ?`),
+		project, kind).Scan(&prevStatus, &prevType)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if model.DefaultLabelKindSet(kind) {
@@ -664,6 +676,9 @@ func (s *Service) UpsertLabelKind(ctx context.Context, org, project, actor strin
 		if k.Status == "" && (prevStatus == model.LabelKindDefault || prevStatus == model.LabelKindDraft) {
 			status = prevStatus
 		}
+		if k.Type == "" {
+			typ = prevType
+		}
 	}
 	if status == model.LabelKindDefault {
 		// keep 'default' only for kinds that ARE defaults
@@ -671,21 +686,23 @@ func (s *Service) UpsertLabelKind(ctx context.Context, org, project, actor strin
 			status = model.LabelKindConfirmed
 		}
 	}
-	stored := model.LabelKind{Kind: kind, DisplayName: strings.TrimSpace(k.DisplayName), Position: k.Position,
-		UseTree: k.UseTree, UseMetadata: k.UseMetadata, UseFacet: k.UseFacet, Hidden: k.Hidden, Status: status}
+	stored := model.LabelKind{Kind: kind, DisplayName: strings.TrimSpace(k.DisplayName), Type: typ,
+		Position: k.Position, UseTree: k.UseTree, UseMetadata: k.UseMetadata, UseFacet: k.UseFacet,
+		Hidden: k.Hidden, Status: status}
 	now := time.Now().UnixMilli()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO label_kinds (org_id, project_id, kind, display_name, position, use_tree, use_metadata,
+		INSERT INTO label_kinds (org_id, project_id, kind, display_name, type, position, use_tree, use_metadata,
 			use_facet, hidden, status, first_seen_at, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
+			type = CASE WHEN label_kinds.type = 'text' THEN excluded.type ELSE label_kinds.type END,
 			position = excluded.position, use_tree = excluded.use_tree,
 			use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
 			hidden = excluded.hidden, status = excluded.status,
 			first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
 			                     ELSE label_kinds.first_seen_at END,
 			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		org, project, kind, stored.DisplayName, stored.Position, b2iSettings(stored.UseTree),
+		org, project, kind, stored.DisplayName, stored.Type, stored.Position, b2iSettings(stored.UseTree),
 		b2iSettings(stored.UseMetadata), b2iSettings(stored.UseFacet), b2iSettings(stored.Hidden),
 		stored.Status, k.FirstSeenAt, now, actor); err != nil {
 		return nil, s.internalQ(err)

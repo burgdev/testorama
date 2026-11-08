@@ -7,6 +7,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,12 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	// guard: hand-built test servers may carry no triage service.
 	if s.tri != nil {
 		s.tri.Standing = s.standingResolver()
+		// Defect milestone stamps (add-analytics-foundations): the single
+		// seam the defect lifecycle reads through — query's resolver (org is
+		// decorative there: the run id alone locates the assignment).
+		s.tri.MilestoneOfRun = func(ctx context.Context, testRunID string) (string, error) {
+			return s.q.MilestoneOfRun(ctx, "", testRunID)
+		}
 	}
 
 	m.HandleFunc("GET "+p+"/triage/queue", s.handleQueueList)

@@ -11,16 +11,17 @@ import (
 
 // FIQL operators (standard RSQL set, spec 04 grammar).
 const (
-	OpEq   = "=="
-	OpNe   = "!="
-	OpGt   = "=gt="
-	OpGe   = "=ge="
-	OpLt   = "=lt="
-	OpLe   = "=le="
-	OpIn   = "=in="
-	OpOut  = "=out="
-	opAnd  = ";"
-	opOrCh = ','
+	OpEq     = "=="
+	OpNe     = "!="
+	OpGt     = "=gt="
+	OpGe     = "=ge="
+	OpLt     = "=lt="
+	OpLe     = "=le="
+	OpIn     = "=in="
+	OpOut    = "=out="
+	OpIsnull = "=isnull="
+	opAnd    = ";"
+	opOrCh   = ','
 )
 
 // FilterError is a malformed-filter error with token/position detail
@@ -89,7 +90,7 @@ var wordStops = func() [256]bool {
 }()
 
 var validOps = map[string]bool{OpEq: true, OpNe: true, OpGt: true, OpGe: true,
-	OpLt: true, OpLe: true, OpIn: true, OpOut: true}
+	OpLt: true, OpLe: true, OpIn: true, OpOut: true, OpIsnull: true}
 
 func tokenize(s string) ([]token, error) {
 	var toks []token

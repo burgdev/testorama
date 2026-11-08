@@ -530,6 +530,10 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 	now := nowMillis()
 	d := &Defect{ID: ids.New(), ProjectID: project, Title: boundText(title, 300), State: StateNew,
 		Category: category, Fingerprint: fingerprint, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+	// No introduced_milestone_id BY RULING (add-analytics-foundations):
+	// the stamp is the FIRST OCCURRENCE's run context and ConfirmSuggestion
+	// is its only minter — a manual create carries no occurrence to date
+	// (pinned by TestManualCreateDefectHasNoIntroducedStamp).
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO defects (id, project_id, title, state, category, fingerprint, created_by, created_at, updated_at, occurrences)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
@@ -619,6 +623,20 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		}
 		v := now
 		d.FixedAt = &v
+		// Milestone stamp (add-analytics-foundations): the FIXED context —
+		// the run of the defect's LATEST occurrence (the fix verifiably
+		// postdates that run; the honest upper bound a triage queue knows).
+		// Written UNCONDITIONALLY — NULL when the run is unassigned or the
+		// hook is unwired — so a re-fix after a regression CLEARS a stale
+		// stamp instead of keeping the previous fix's (the LAST fix's
+		// context is current truth, assigned or not). A stamp-write failure
+		// logs and never fails the transition — the optional-column law.
+		fixedMst := nullableMilestone(s.milestoneOfRun(ctx, lastOccurrenceRunTx(ctx, tx, d.ID)))
+		if _, serr := tx.ExecContext(ctx,
+			`UPDATE defects SET fixed_milestone_id = ? WHERE id = ?`, fixedMst, d.ID); serr != nil {
+			s.log.Warn("defect fixed milestone stamp degraded to skip",
+				"defect", d.ID, "err", serr.Error())
+		}
 		// Defect-driven mutes lift on fixed (spec: mutes it drove are
 		// lifted and affected cases re-evaluate on the next run).
 		if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-fixed"); err != nil {
@@ -693,6 +711,21 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 // isReopen names the machine's reopen edge: fixed/verified → known.
 func isReopen(from string) bool {
 	return from == StateFixed || from == StateVerified
+}
+
+// lastOccurrenceRunTx answers the run of the defect's most recent
+// occurrence ("" when none) — the fixed-stamp context (read inside the
+// transition transaction; a read failure degrades to no stamp, never a
+// failed transition).
+func lastOccurrenceRunTx(ctx context.Context, tx *sql.Tx, defectID string) string {
+	var runID string
+	err := tx.QueryRowContext(ctx,
+		`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ?
+		 ORDER BY created_at DESC, result_id DESC LIMIT 1`, defectID).Scan(&runID)
+	if err != nil {
+		return ""
+	}
+	return runID
 }
 
 // humanReopenActor answers whether an actor is a person (or something

@@ -47,12 +47,19 @@ CREATE TABLE project_vars (
 -- ingest-discovered kind (hidden from facets/grouping until confirmed),
 -- 'confirmed' is an operator-approved kind. Kinds are NEVER deleted by
 -- ingest — discovery only ever inserts drafts.
+-- type (add-analytics-foundations): the label's confirmed VALUE type in
+-- the one type system shared with property_keys (text|int|float|semver|
+-- date|enum|commit; 'text' = untyped, the pre-existing behavior). Inferred
+-- by the property-type scan on draft/unconfirmed rows; an operator
+-- override is the truth and is never re-inferred over.
 CREATE TABLE label_kinds (
     project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
              REFERENCES orgs(id),
     kind         TEXT NOT NULL,
     display_name TEXT NOT NULL DEFAULT '',
+    type         TEXT NOT NULL DEFAULT 'text'
+                 CHECK (type IN ('text', 'int', 'float', 'semver', 'date', 'enum', 'commit')),
     position     INTEGER NOT NULL DEFAULT 0,
     use_tree     INTEGER NOT NULL DEFAULT 1,  -- offered as a tree group_by
     use_metadata INTEGER NOT NULL DEFAULT 1,  -- shown in metadata columns
@@ -65,6 +72,36 @@ CREATE TABLE label_kinds (
     updated_by   TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (project_id, kind)
 );
+
+-- Property-key registry (add-analytics-foundations): the typed-dimension
+-- twin of label_kinds for RUN property keys — the confirmed type drives
+-- RSQL comparison semantics (version.major > 1, git.commit == abc1234).
+-- status: 'inferred' rows come from the type scan (confidence carried by
+-- values_seen/values_matching — "seen 47 values, all match"); 'confirmed'
+-- rows are operator truth (settings override), never re-inferred over.
+-- parent_key != '' marks a DERIVED field: one named group of the parent
+-- key's regex (version.major of version); derived rows register the
+-- group's own type and are queryable through testrun_derived rows.
+CREATE TABLE property_keys (
+    project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
+    key          TEXT NOT NULL,
+    parent_key   TEXT NOT NULL DEFAULT '',  -- '' = base key; parent for derived groups
+    type         TEXT NOT NULL DEFAULT 'text'
+                 CHECK (type IN ('text', 'int', 'float', 'semver', 'date', 'enum', 'commit')),
+    regex        TEXT NOT NULL DEFAULT '',  -- named-group derivation pattern (base keys)
+    status       TEXT NOT NULL DEFAULT 'inferred'
+                 CHECK (status IN ('inferred', 'confirmed')),
+    values_seen     BIGINT NOT NULL DEFAULT 0, -- scan confidence basis
+    values_matching BIGINT NOT NULL DEFAULT 0, -- how many matched the type
+    distinct_values BIGINT NOT NULL DEFAULT 0, -- enum suggestion surface
+    first_seen_at  BIGINT NOT NULL DEFAULT 0,
+    updated_at   BIGINT NOT NULL,
+    updated_by   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (project_id, key)
+);
+CREATE INDEX ix_property_keys_parent ON property_keys(project_id, parent_key);
 
 -- Filter groups (the settings-surface half of saved-filter grouping;
 -- SavedFilter carries the group NAME — session-local builder groups can
@@ -99,6 +136,7 @@ CREATE TABLE user_prefs (
 );
 
 -- +goose Down
+DROP TABLE property_keys;
 DROP TABLE user_prefs;
 DROP TABLE filter_groups;
 DROP TABLE label_kinds;

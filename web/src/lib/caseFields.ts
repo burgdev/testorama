@@ -30,6 +30,7 @@ export const CASE_FIELDS: CaseFieldDef[] = [
   { value: 'key_kind', label: 'stable-key kind', values: ['testcase-id', 'history-id', 'full-name-hash'] },
   { value: 'last_seen', label: 'last appearance' },
   { value: 'member', label: 'case carries a member (user id)' },
+  { value: 'milestone', label: 'milestone (name | alias) of any run carrying this case' },
   { value: 'muted', label: 'case is muted', values: ['true', 'false'] },
   { value: 'name', label: 'case name (substring-free match)' },
   { value: 'owner', label: 'case owner (user id)' },
