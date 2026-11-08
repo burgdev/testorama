@@ -722,7 +722,9 @@ onBeforeUnmount(() => loadSeq++)
           <p
             v-if="groupLoading[groupKey(g)]"
             class="gnote"
-          >loading runs…</p>
+          >
+            loading runs…
+          </p>
           <!-- not loaded (groups past the eager cap): NOTHING — an empty
                state here would lie (the header count is the truth);
                activating the group loads its rows -->
@@ -730,7 +732,9 @@ onBeforeUnmount(() => loadSeq++)
             <p
               v-if="!visibleGroupRows(g)!.length"
               class="gnote"
-            >no testruns match in this group</p>
+            >
+              no testruns match in this group
+            </p>
             <RouterLink
               v-for="l in visibleGroupRows(g)!"
               :key="l.id"
@@ -756,7 +760,9 @@ onBeforeUnmount(() => loadSeq++)
               type="button"
               class="tor-verb"
               @click="toggleGroup(g)"
-            >Show all {{ g.testruns }} in this group</button>
+            >
+              Show all {{ g.testruns }} in this group
+            </button>
           </p>
         </div>
       </section>

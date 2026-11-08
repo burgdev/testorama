@@ -192,7 +192,9 @@ onBeforeUnmount(() => {
             :key="p.key"
             class="lpair"
           >
-            <dt class="tor-mono">{{ p.key }}</dt>
+            <dt class="tor-mono">
+              {{ p.key }}
+            </dt>
             <dd>
               <span
                 v-if="p.before"

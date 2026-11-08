@@ -187,6 +187,21 @@ export function useDefectsRoute() {
     )
   }
 
+  /** close the detail (§2.5 Esc): behaves like Back — the bare registry
+   *  route with the carried query; the param watcher clears the
+   *  selection, and Forward can still return */
+  function closeDetail() {
+    if (!defectId.value) return
+    go(
+      {
+        name: 'defects',
+        params: { project: project.value },
+        query: carriedQuery(),
+      },
+      'push',
+    )
+  }
+
   // deep links + Back/Forward into the detail drive the selection; the
   // selection is KEPT when the param goes away (leaving the detail is
   // not a close — the list pane keeps its context, like today)
@@ -226,5 +241,6 @@ export function useDefectsRoute() {
     setSec,
     openDefect,
     openCompare,
+    closeDetail,
   }
 }

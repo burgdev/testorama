@@ -20,7 +20,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, nextTick } from 'vue'
-
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 
@@ -221,5 +220,50 @@ describe('the defects routes (§2.2, S1)', () => {
     expect(sectionRouteOf('defects')).toBe('defects')
     expect(sectionRouteOf('defect-detail')).toBe('defects')
     expect(sectionRouteOf('defect-compare')).toBe('defects')
+  })
+})
+
+describe('the T1 route-leave flush (S2, real router)', () => {
+  it('leaving the defects route sends the pending T1 action exactly once', async () => {
+    let transitions = 0
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      const method = opts?.method ?? 'GET'
+      const state = opts?.params?.state
+      if (path.endsWith('/transition') && method === 'POST') {
+        transitions++
+        return Promise.resolve({ data: openDefects[0] })
+      }
+      if (path.endsWith('/defects/d1/links') && method === 'POST')
+        return Promise.resolve({ data: openDefects[0] })
+      if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+      if (path.endsWith('/defects') && method === 'GET') {
+        if (state === 'closed') return Promise.resolve(env([] as Defect[]))
+        return Promise.resolve(env(openDefects))
+      }
+      if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[]))
+      if (/\/defects\/d\d+$/.test(path) && method === 'GET')
+        return Promise.resolve(detailBody(openDefects[0]!))
+      if (/\/testruns\/run-\d$/.test(path) && method === 'GET')
+        return Promise.resolve({ data: { id: 'run-1', counters: { passed: 7, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 9, flaky: 0 } } })
+      if (path.endsWith('/testcases') && method === 'GET') return Promise.resolve(env([]))
+      return Promise.reject(new Error(`unmocked ${method} ${path}`))
+    })
+    const { router, w } = await boot('/projects/p1/defects/d1')
+    await flushPromises()
+    // Acknowledge (T1): optimistic, held, nothing on the wire yet
+    const ack = w.findAll('[data-testid="stepper-known"]').filter((x) => x.attributes('type') === 'button')[0]
+    expect(ack).toBeTruthy()
+    await ack!.trigger('click')
+    await flushPromises()
+    expect(transitions).toBe(0)
+    // leaving the defects view flushes BEFORE the navigation completes
+    await router.push('/projects/p1/testcases')
+    await flushPromises()
+    expect(transitions).toBe(1)
+    // and exactly once (a second navigation does not resend)
+    await router.push('/projects/p1/defects')
+    await flushPromises()
+    expect(transitions).toBe(1)
+    w.unmount()
   })
 })

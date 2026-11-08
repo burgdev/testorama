@@ -107,6 +107,8 @@ beforeEach(() => {
         rejectDismiss = reject
       })
     }
+    if (path.endsWith('/defects/bulk') && method === 'POST')
+      return Promise.resolve({ data: { applied: 2, failed: 0 } })
     if (path.includes('/testcases/') && path.endsWith('/results')) return Promise.resolve(env([], 0))
     if (/\/defects\/d\d+$/.test(path) && method === 'GET') {
       const every = [...openDefects, ...closedDefects]
@@ -215,18 +217,28 @@ describe('DefectsView badges + registry', () => {
     wrapper.unmount()
   })
 
-  it('bulk transition posts the selected ids to /defects/bulk', async () => {
-    const wrapper = await mountDefects()
-    const boxes = wrapper.findAll('.reg tbody input[type="checkbox"]')
-    await boxes[0].setValue(true)
-    await boxes[1].setValue(true)
-    expect(wrapper.find('[data-testid="bulk-bar"]').exists()).toBe(true)
-    await wrapper.find('[data-testid="bulk-bar"] .btn').trigger('click')
-    await flushPromises()
-    const bulkCall = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/defects/bulk'))
-    expect(bulkCall).toBeTruthy()
-    expect(bulkCall![1]).toMatchObject({ method: 'POST', body: { ids: ['d1', 'd2'], action: 'transition', to: 'fixed' } })
-    wrapper.unmount()
+  it('bulk transition rides the T1 engine: optimistic hold, then one POST /defects/bulk', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await mountDefects()
+      const boxes = wrapper.findAll('.reg tbody input[type="checkbox"]')
+      await boxes[0].setValue(true)
+      await boxes[1].setValue(true)
+      expect(wrapper.find('[data-testid="bulk-bar"]').exists()).toBe(true)
+      await wrapper.find('[data-testid="bulk-fixed"]').trigger('click')
+      // T1: the request is HELD (6 s Undo window) — nothing sent yet
+      expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/bulk'))).toBe(false)
+      const toast = useToastStore()
+      expect(toast.toasts.some((t) => t.text === '2 defects marked fixed.')).toBe(true)
+      await vi.advanceTimersByTimeAsync(6100)
+      await flushPromises()
+      const bulkCall = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/defects/bulk'))
+      expect(bulkCall).toBeTruthy()
+      expect(bulkCall![1]).toMatchObject({ method: 'POST', body: { ids: ['d1', 'd2'], action: 'transition', to: 'fixed' } })
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -237,7 +249,13 @@ describe('DefectsView queue rollback (ported from TriageView)', () => {
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
 
+    // §1.3 #3: dismiss arms the T2 strip first (the copy states where the
+    // failures stay)
     await wrapper.find('[data-testid="triage-dismiss"]').trigger('click')
+    await flushPromises()
+    const strip = wrapper.find('[data-testid="queue-dismiss-strip"]')
+    expect(strip.text()).toContain('A later failure of the same shape opens a new suggestion.')
+    await wrapper.find('[data-testid="queue-dismiss-strip-ok"]').trigger('click')
     await flushPromises()
     // optimistic removal is visible while the call is in flight…
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(1)

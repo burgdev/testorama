@@ -176,7 +176,7 @@ beforeEach(() => {
     }
     if (path.endsWith('/transition') && method === 'POST') return Promise.resolve({ data: openDefects[0] })
     if (path.includes('/triage/queue/') && path.endsWith('/confirm') && method === 'POST') {
-      return Promise.resolve({ data: { suggestionId: 'sug-m', defectId: 'd1', attached: true } })
+      return Promise.resolve({ data: { suggestionId: 'sug-m', defectId: 'd1', attached: true, defect: openDefects[0] } })
     }
     if (path.includes('/testcases/') && path.endsWith('/results')) return Promise.resolve(env([], 0))
     if (/\/results\/[^/]+\/document$/.test(path)) {
@@ -292,14 +292,18 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
     expect(wrapper.find('[data-testid="split-preview"]').text()).toContain('re-enter the matching order')
     expect(wrapper.find('[data-testid="split-preview"]').text()).toContain('Preview scope:')
 
-    // save arms an inline confirm (never a modal) with the consequence
+    // save arms an inline confirm (never a modal) with the §1.3 #13 copy
     await wrapper.find('[data-testid="pattern-save"]').trigger('click')
     const confirmText = wrapper.find('[data-testid="pattern-save-confirm"]').text()
-    expect(confirmText).toContain('1 of 2 previewed rows fall out of the pattern')
-    expect(confirmText).toContain('re-enter the matching order')
-    expect(confirmText).toContain('may attach to another defect or open as new suggestions')
-    expect(confirmText).toContain('absorbed, resolved confirmed (plain misses too')
+    expect(confirmText).toContain('Narrow the pattern of "login 500s".')
+    expect(confirmText).toContain(
+      '• 1 of 2 previewed occurrences no longer match and go back to the Queue as new suggestions.',
+    )
+    expect(confirmText).toContain(
+      '• Failures of the old shape will never re-attach here; they arrive as suggestions.',
+    )
     expect(confirmText).toContain('no resurrection')
+    expect(wrapper.find('[data-testid="pattern-save-confirm-ok"]').text()).toBe('Save and split')
 
     await wrapper.find('[data-testid="pattern-save-confirm-ok"]').trigger('click')
     await flushPromises()
@@ -312,7 +316,7 @@ describe('the pattern editor (round-trip + consequence copy + split preview)', (
       body: { message: genA.message, trace: '(?i)at\\s+shoptests\\.checkout' },
     })
     const toasts = useToastStore().toasts
-    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('re-entered triage'))).toBe(true)
+    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('went to the Queue'))).toBe(true)
 
     // the reload shows the overridden defect: clear round-trips DELETE
     expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('override')
@@ -383,16 +387,29 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
     await flushPromises()
-    // sug-m (medium, linked to d1) is the selected row
-    expect(wrapper.find('[data-testid="queue-merge-callout"]').text()).toContain('never rewrites')
+    // sug-m (medium, linked to d1) is the selected row: Confirm is a Merge,
+    // and §1.3 #2 makes the old callout the T2 strip
     expect(wrapper.find('[data-testid="triage-confirm"]').text()).toBe('Merge')
     await wrapper.find('[data-testid="triage-confirm"]').trigger('click')
+    await flushPromises()
+    const strip = wrapper.find('[data-testid="queue-merge-strip"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.text()).toContain('Attach this failure to "login 500s" and link case case-9.')
+    expect(strip.text()).toContain(
+      "• The defect's pattern does not change: the next failure of this shape arrives as a suggestion again.",
+    )
+    expect(strip.text()).toContain('• To make this permanent, broaden the pattern on the defect.')
+    await wrapper.find('[data-testid="queue-merge-strip-ok"]').trigger('click')
     await flushPromises()
     const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/triage/queue/sug-m/confirm'))
     expect(call).toBeTruthy()
     expect(call![1]).toMatchObject({ method: 'POST' })
     const toasts = useToastStore().toasts
-    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('Merged into defect d1'))).toBe(true)
+    expect(
+      toasts.some(
+        (t) => t.kind === 'success' && t.text.startsWith('Attached to "login 500s"') && t.action?.label === 'Broaden pattern',
+      ),
+    ).toBe(true)
     wrapper.unmount()
   })
 
