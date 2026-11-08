@@ -56,7 +56,7 @@ vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
-import type { ResultItem, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
+import type { ResultItem, RunGlobalsSection, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
@@ -134,6 +134,11 @@ const detailDoc = {
   links: [],
 }
 
+/** the run detail envelope's globals section (add-run-artifacts): a
+ *  per-test override; null keeps the key ABSENT from the envelope
+ *  (the clean-run case the fold must not render for) */
+let runGlobalsSection: RunGlobalsSection | null = null
+
 function mockApi() {
   apiMock.mockReset()
   apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
@@ -182,7 +187,11 @@ function mockApi() {
       return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
     }
     if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
-    if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api')) return { data: run }
+    if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api')) {
+      // the detail envelope: the run under `data`, the globals section
+      // under its own key ONLY when the run carries one
+      return runGlobalsSection ? { data: run, globals: runGlobalsSection } : { data: run }
+    }
     return { data: {} }
   })
 }
@@ -202,6 +211,7 @@ async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/repo
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  runGlobalsSection = null
   mockApi()
 })
 afterEach(() => {
@@ -334,6 +344,43 @@ describe('the URL law', () => {
     w.find('.rp-right').element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     await flushPromises()
     expect(router.currentRoute.value.hash).toBe('#rb')
+    w.unmount()
+  })
+})
+
+describe('the run globals fold (add-run-artifacts task 5: the envelope wiring)', () => {
+  it('the envelope\'s globals key renders the fold in the Summary panel: errors first, collapsed, from the detail response', async () => {
+    runGlobalsSection = {
+      counts: { errors: 2, attachments: 1, stdout: 1, stderr: 0, total: 4 },
+      artifacts: [
+        { id: 'ge1', kind: 'error', name: 'environment bootstrap failed', body: 'RuntimeError: DB unreachable', size: 31, source: 'ingested', createdAt: 1 },
+        { id: 'ge2', kind: 'error', name: 'exit code 139', body: 'segfault', size: 7, source: 'cli', createdAt: 2 },
+        { id: 'ga3', kind: 'attachment', name: 'ci-stdout.log', mime: 'text/plain', size: 2048, hash: 'ab12', source: 'ingested', createdAt: 3 },
+        { id: 'gs4', kind: 'stdout', name: 'stdout', mime: 'text/plain; charset=utf-8', size: 96, body: 'running', source: 'cli', createdAt: 4 },
+      ],
+    }
+    const { w } = await mountReport()
+    // the Summary panel carries the fold; errors lead; both collapsed
+    const fold = w.find('[data-testid="run-globals-fold"]')
+    expect(fold.exists()).toBe(true)
+    const heads = w.findAll('button.csec-head')
+    expect(heads.length).toBe(2)
+    expect(heads[0]!.text()).toContain('Global errors')
+    expect(heads[0]!.attributes('aria-expanded')).toBe('false')
+    expect(heads[1]!.text()).toContain('Global attachments')
+    expect(heads[1]!.attributes('aria-expanded')).toBe('false')
+    // the preview rides the detail response (rendered inside the
+    // closed fold, no extra fetch needed to open it)
+    await heads[0]!.trigger('click')
+    expect(w.find('[data-testid="global-error"]').exists()).toBe(true)
+    expect(w.find('[data-testid="global-error-preview"]').text()).toContain('DB unreachable')
+    w.unmount()
+  })
+
+  it('a clean run (no globals key on the envelope) renders NO fold', async () => {
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="run-globals-fold"]').exists()).toBe(false)
+    expect(w.findAll('button.csec-head').length).toBe(0)
     w.unmount()
   })
 })

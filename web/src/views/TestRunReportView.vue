@@ -67,7 +67,9 @@ import type {
   LiveEvent,
   ReportStatus,
   ResultItem,
+  RunGlobalsSection,
   TestRunDetail,
+  TestRunDetailEnvelope,
   TreeNode,
 } from '@/api/types'
 import { absTime, humanBytes, humanDuration, passRatePct, relTime } from '@/lib/format'
@@ -80,6 +82,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
+import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
@@ -124,6 +127,10 @@ const shellPresent = computed(() => route.query.nav !== '0')
 // --- boot: the run itself + its report status ---------------------------------
 
 const run = ref<TestRunDetail | null>(null)
+/** the run's globals section (add-run-artifacts): rides the SAME detail
+ *  envelope under its own `globals` key, ABSENT for a run with no
+ *  globals (the fold renders nothing; a clean run never sees a fold) */
+const runGlobals = ref<RunGlobalsSection | null>(null)
 const runLoading = ref(false)
 const runError = ref('')
 const report = ref<ReportStatus | null>(null)
@@ -134,7 +141,7 @@ async function fetchRun() {
   runLoading.value = true
   runError.value = ''
   try {
-    const env = await api<{ data: TestRunDetail }>(
+    const env = await api<TestRunDetailEnvelope>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
       { params: showHidden.value ? { show: 'hidden' } : {} },
     )
@@ -142,6 +149,10 @@ async function fetchRun() {
     // NO-FLICKER (3.2): a byte-identical run keeps the old identity —
     // no header re-render, no [run, results] watcher re-fan-out
     if (!sameRun(run.value, env.data)) run.value = env.data
+    // the globals section follows the same law (identity-stable write:
+    // an unchanged section never re-renders the fold)
+    const nextGlobals = env.globals ?? null
+    if (stableJson(runGlobals.value) !== stableJson(nextGlobals)) runGlobals.value = nextGlobals
   } catch (err) {
     if (mySeq !== bseq) return
     runError.value = (err as Error).message
@@ -1174,7 +1185,16 @@ function isFinishedRun(): boolean {
 
 /** the summary projection: the fields whose movement means the heavy
  *  report state is stale (a dedicated meta endpoint is the follow-up;
- *  this rides the existing detail endpoint today) */
+ *  this rides the existing detail endpoint today). The globals section
+ *  rides in (add-run-artifacts): a crash capture landing on a finished
+ *  run must true-up the fold, so counts + row identities project too */
+function globalsProjection(g: RunGlobalsSection | null | undefined): string {
+  if (!g) return ''
+  return stableJson([
+    g.counts,
+    (g.artifacts ?? []).map((a) => [a.id, a.kind, a.name, a.size, a.hash, a.pending, a.missed, a.truncated]),
+  ])
+}
 function summaryProjection(r: TestRunDetail): string {
   return stableJson([
     r.lifecycle,
@@ -1206,13 +1226,18 @@ async function cheapBackgroundCheck(force = false) {
   lastFinishedCheckAt = now
   const mySeq = ++cheapSeq
   try {
-    const env = await api<{ data: TestRunDetail }>(
+    const env = await api<TestRunDetailEnvelope>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
       { params: showHidden.value ? { show: 'hidden' } : {} },
     )
     if (mySeq !== cheapSeq) return
-    if (summaryProjection(env.data) === summaryProjection(run.value!)) return // unchanged: nothing rebuilds
-    run.value = env.data // changed: commit + the heavy true-up
+    const runChanged = summaryProjection(env.data) !== summaryProjection(run.value!)
+    const globalsChanged = globalsProjection(env.globals) !== globalsProjection(runGlobals.value)
+    if (!runChanged && !globalsChanged) return // unchanged: nothing rebuilds
+    // the identity law: the run row is rewritten only when IT changed
+    // (a globals-only change rides refreshLive -> fetchRun's stable
+    // write, never an unconditional replace here)
+    if (runChanged) run.value = env.data
     void refreshLive()
   } catch {
     /* a failed check is noise — the next tick retries */
@@ -1298,6 +1323,9 @@ watch(
       // window is a lie, even a brief one)
       defectsRows.value = []
       attachmentsRows.value = []
+      // the globals section is run-scoped the same way (a stale fold
+      // under the new run's summary would lie harder than a badge)
+      runGlobals.value = null
       // ITEM 2: the pane tab is session-scoped PER PROJECT — a run switch
       // inside the same project keeps it, a project switch restores that
       // project's own pick (the tree grouping's law)
@@ -1765,10 +1793,17 @@ const durationText = computed(() => {
           :data-testid="`pane-panel-${paneTab}`"
           :aria-labelledby="`pane-tab-${paneTab}`"
         >
-          <!-- SUMMARY: the pass-rate story + flaky/new/known chips + the
-               run's rendered links (the dropped Result tab's one unique
+          <!-- SUMMARY: the globals folds (errors first, the C2 grammar;
+               nothing when the run carries no globals), then the
+               pass-rate story + flaky/new/known chips + the run's
+               rendered links (the dropped Result tab's one unique
                payload — its verdict/finish lines live in the header) -->
           <div v-if="paneTab === 'summary'">
+            <RunGlobalsFold
+              :project="project"
+              :testrun-id="testrunId"
+              :globals="runGlobals"
+            />
             <div
               v-if="counters"
               class="rp-summary"

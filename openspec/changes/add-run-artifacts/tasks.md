@@ -28,9 +28,21 @@
        idempotent resolve + finish); internal/commands/run.go (stdio
        tee through tail rings; on failure the exit-code error +
        stdout/stderr tails POST as run globals before the finish).
-- [ ] 5. Web run detail: Global errors/attachments fold (C2 grammar,
-       capped previews, attachment viewer reuse) — DEFERRED to the web
-       zone (slice-c owns it).
+- [x] 5. Web run detail: Global errors/attachments fold (C2 grammar,
+       capped previews, attachment viewer reuse)
+       — web/src/components/report/RunGlobalsFold.vue mounted in the
+       report's Summary panel (TestRunReportView): two C2
+       CollapsibleSections, errors first, collapsed by default, never
+       rendered when the envelope's globals key is absent; per-error
+       the 4 KiB preview (ANSI-clean) + Open full (the C2 expand
+       dialog: focus lands inside, Esc returns focus to the trigger)
+       fetching /artifacts/{id} ONLY on open; attachment rows AND the
+       stdout/stderr captures render through the EXISTING AttachmentChip
+       (new hrefOverride prop points it at the run's artifacts body
+       endpoint: previews, the modal viewer and download all reuse);
+       pending rows honestly say their bytes never landed. Tests:
+       web/tests/runGlobalsFold.spec.ts + the envelope wiring cases in
+       testRunReport.spec.ts; parity evidence under task 7.
 - [x] 6. TUI: the same fold in run detail + [O] web-open
        — internal/tui: the [a] fold (globalsBox) over the detail
        envelope's globals section, cursor-walkable rows, enter/[o] full
@@ -46,4 +58,14 @@
        rides the web fold (task 5, slice-c) — the report plane's
        widgets/globals.json is still the empty stub (internal/reports,
        the web lane's seam).
+       — WEB slice (task 5): the DOM-assertion parity evidence shipped
+       (web/tests/runGlobalsParity.spec.ts): reads the vendored
+       awesome dist AT TEST TIME and pins the oracle facts (the
+       GlobalErrors/GlobalAttachments root tabs, the errors tab's
+       failed-badged count, the env grouping, the attachment-item
+       reuse) against our fold's structure. The SCREENSHOT pair still
+       needs the report plane's globals widgets seeded (the seam
+       above); the DOM assertion is the change-spec's allowed
+       alternative evidence and the screenshot chore stays open for
+       the report-plane lane.
 - [ ] 8. Review (sonnet-5-5), fix round, commit, archive

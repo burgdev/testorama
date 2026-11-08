@@ -64,6 +64,42 @@ export interface TestRunDetail extends TestRunItem {
   reportRef?: { name?: string; url?: string }
 }
 
+/** One run-level global (openspec add-run-artifacts): an error, a
+ *  stdout/stderr capture, or a run-scoped attachment. `body` is the
+ *  CAPPED preview (4 KiB) the listing and the detail envelope carry;
+ *  the full body serves from /testruns/{r}/artifacts/{id}. */
+export interface RunArtifactView {
+  id: string
+  kind: 'stdout' | 'stderr' | 'error' | 'attachment'
+  name: string
+  mime?: string
+  size: number
+  hash?: string
+  pending?: boolean
+  missed?: boolean
+  body?: string
+  truncated?: boolean
+  environment?: string
+  source: string
+  createdAt: number
+}
+
+/** The globals block the run detail/summary envelopes carry (their own
+ *  top-level `globals` key, ABSENT for a run with no globals): per-kind
+ *  counts plus the capped preview of every row. */
+export interface RunGlobalsSection {
+  counts: { errors: number; attachments: number; stdout: number; stderr: number; total: number }
+  artifacts: RunArtifactView[]
+}
+
+/** The run detail envelope (add-run-artifacts): the run row rides
+ *  `data`; the run's globals section rides `globals` and stays absent
+ *  when the run carries none (every optional section's law). */
+export interface TestRunDetailEnvelope {
+  data: TestRunDetail
+  globals?: RunGlobalsSection
+}
+
 export interface ResultItem {
   id: string
   caseId: string
@@ -852,6 +888,9 @@ export interface WidgetQuery {
   metric?: string
   dims?: Record<string, string>
   window?: WidgetWindow
+  /** doc v2 (design 4.2): per-widget opt-out of the dashboard filter
+   * layers — 'pinned' can never be opted out of (it defines the board) */
+  ignoreDashboardFilters?: ('vars' | 'adhoc' | 'time')[]
 }
 
 export interface GridPos {
@@ -861,6 +900,17 @@ export interface GridPos {
   h: number
 }
 
+/** doc v2 (design 3.4): per-widget display preferences, stored on the
+ * widget and read by the chart builders */
+export interface WidgetDisplay {
+  /** x-axis label mode: auto | horizontal | angled | vertical */
+  xLabels?: 'auto' | 'horizontal' | 'angled' | 'vertical'
+  /** run label mode (trend widgets): auto | title | date | title+date */
+  runLabel?: 'auto' | 'title' | 'date' | 'title+date'
+  /** legend mode: auto | show | hide */
+  legend?: 'auto' | 'show' | 'hide'
+}
+
 export interface Widget {
   id: string
   type: WidgetType
@@ -868,13 +918,40 @@ export interface Widget {
   gridPos: GridPos
   query: WidgetQuery
   option?: unknown
+  display?: WidgetDisplay
 }
 
-/** the Grafana-model stored doc */
+/** one author-declared quick-filter menu (design 4.1): values come
+ * from the facets query scoped by the pinned filter; ≤ 6 per board */
+export interface DashboardFilterVar {
+  /** a facets key (testRun registry key or property key) */
+  key: string
+  label?: string
+  default?: string
+  multi?: boolean
+}
+
+/** dashboard-wide time range (design 4.1): null = each widget's own
+ * window. A named preset or a custom epoch-ms range. */
+export type DashboardTimePreset = '24h' | '7d' | '30d' | '90d' | 'all'
+
+export interface DashboardFilters {
+  /** author-fixed RSQL over the testRun grammar (the lock chips) */
+  pinned?: string
+  /** author-declared quick-filter menus, ≤ 6 */
+  vars?: DashboardFilterVar[]
+  /** the board's default time range */
+  time?: { preset?: DashboardTimePreset; from?: number; to?: number }
+}
+
+/** the Grafana-model stored doc (v2: 24×40 grid + filters, design 3.1/4) */
 export interface DashboardDoc {
   version: number
   name: string
   widgets: Widget[]
+  filters?: DashboardFilters
+  /** auto-refresh default in seconds (0/undefined = off; slice D reads) */
+  refresh?: number
 }
 
 export interface Dashboard {

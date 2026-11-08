@@ -33,15 +33,24 @@ import { humanBytes } from '@/lib/format'
 const props = withDefaults(
   defineProps<{
     testrunId: string
-    resultId: string
+    /** the result this attachment hangs on ('' with hrefOverride: the
+     *  run-plane globals chips have no result context) */
+    resultId?: string
     link: ViewerAttachmentLink
     /** 1-based row index (the vendored pane numbers every attachment) */
     index?: number
+    /** byte-stream URL OVERRIDE (add-run-artifacts): run-level globals
+     *  serve from the run's own /artifacts/{id} endpoint instead of the
+     *  per-result attachment mount. Classification, previews, the modal
+     *  and the download all stay identical: one plane, one chip. */
+    hrefOverride?: string
   }>(),
-  { index: undefined },
+  { index: undefined, resultId: '', hrefOverride: undefined },
 )
 
-const href = computed(() => attachmentUrl(props.testrunId, props.resultId, props.link.id))
+const href = computed(
+  () => props.hrefOverride ?? attachmentUrl(props.testrunId, props.resultId, props.link.id),
+)
 const name = computed(() => props.link.name || props.link.originalFileName || 'attachment')
 
 /** every VChart here reads the registered tor theme (§6.2): axis/legend
