@@ -58,6 +58,24 @@ CREATE TABLE orgs (
 INSERT INTO orgs (id, slug, name, created_at)
 VALUES ('org_00000000000000000000000001', 'default', 'default', 0);
 
+-- --- org settings (add-rbac-model plane 1) ---------------------------------
+-- Per-org governance settings KV (org email, OIDC, retention,
+-- analytics toggle, sharing.public — default OFF for every key:
+-- absence IS the default; nothing is seeded). Keyed (org_id, key):
+-- unlike the instance `settings` table (name-PK, the SMTP/storage/
+-- license plane), org settings are per-org rows by construction.
+-- The sharing.public key gates the public-dashboard tier (dashboard
+-- slice E consumes it; this change ships the storage + default).
+CREATE TABLE org_settings (
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
+    key        TEXT NOT NULL,
+    value      TEXT NOT NULL DEFAULT '',
+    updated_at BIGINT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (org_id, key)
+);
+
 -- --- spaces (add-spaces; table lives here as the projects FK root) ----------
 
 CREATE TABLE spaces (
@@ -337,4 +355,5 @@ DROP TABLE testruns;
 DROP TABLE test_cases;
 DROP TABLE projects;
 DROP TABLE spaces;
+DROP TABLE org_settings;
 DROP TABLE orgs;

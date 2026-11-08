@@ -154,6 +154,12 @@ type runDetailState struct {
 	filter  int // index into resultFilters
 	sort    columnSort
 
+	// The globals fold (add-run-artifacts): the run's global errors /
+	// attachments plane, toggled with [a]; the cursor walks the fold's
+	// flattened rows (enter/[o] open the full body, esc returns).
+	globalsOpen bool
+	globalsCur  int
+
 	// split view (2.3)
 	listOff      bool                       // [e]: the list hides — detail full width
 	focus        splitFocus                 // Tab/[w]: which pane takes the keys
@@ -2033,4 +2039,75 @@ func sortCases(rows []CaseRow, s columnSort) {
 		}
 		return less(j, i)
 	})
+}
+
+// --- the globals fold (add-run-artifacts) ---------------------------------
+//
+// The run detail's [a] plane: the run's global errors / attachments
+// (stdout/stderr captures included) — the TUI fold over the same globals
+// section the detail envelope and the web's Global errors / Global
+// attachments tabs render. enter/[o] on a row downloads the full body
+// and opens it with the attachment opener ladder (EDITOR/PAGER for text,
+// xdg-open otherwise).
+
+// globalsRows flattens the fold's rows (errors first — the diagnostics
+// the fold exists for), newest first as the listing returns them.
+func (d *runDetailState) globalsRows() []RunArtifactView {
+	if d == nil || d.run.Globals == nil {
+		return nil
+	}
+	g := d.run.Globals
+	var errs, rest []RunArtifactView
+	for _, a := range g.Artifacts {
+		if a.Kind == "error" {
+			errs = append(errs, a)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	return append(errs, rest...)
+}
+
+// selectedGlobal is the fold's cursor row (nil when out of range).
+func (d *runDetailState) selectedGlobal() *RunArtifactView {
+	rows := d.globalsRows()
+	if d.globalsCur < 0 || d.globalsCur >= len(rows) {
+		return nil
+	}
+	return &rows[d.globalsCur]
+}
+
+// openRunArtifactCmd downloads one run-level global's full body to a
+// temp file and hands it to the opener ladder (exec.go) — the same flow
+// as the result attachments, scoped to the RUN instead of a result.
+func (m *Model) openRunArtifactCmd(runID string, a RunArtifactView) tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		if a.Pending {
+			return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime},
+				err: fmt.Errorf("the run attachment's bytes never landed")}
+		}
+		data, err := f.downloadRunArtifact(ctx, runID, a.ID)
+		if err != nil {
+			return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime}, err: err}
+		}
+		ext := filepath.Ext(a.Name)
+		if ext == "" {
+			ext = ".bin"
+		}
+		tmp, err := os.CreateTemp("", "testorama-global-*"+ext)
+		if err != nil {
+			return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime}, err: err}
+		}
+		if _, err := tmp.Write(data); err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+			return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime}, err: err}
+		}
+		tmp.Close()
+		return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime,
+			OriginalName: a.Name, ContentLength: a.Size}, path: tmp.Name()}
+	}
 }

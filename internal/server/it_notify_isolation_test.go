@@ -233,11 +233,14 @@ func TestNotifySelfSubProjectAuthorization(t *testing.T) {
 		t.Fatalf("explicit empty projectId = %d %v, want 403", status, out)
 	}
 
-	// Login user (viewer role in proj-a only): the same two refusals.
+	// Login user (org MEMBER — add-rbac-model: the viewer floor reaches
+	// every org project): an IN-ORG "foreign" project is subscribable
+	// (201); cross-org is the tenancy battery's 404 law. The all-projects
+	// shape stays 403 — members are never unrestricted.
 	if status, _, _ := e.call("POST", "/api/v1/me/notifications", n.userToken,
 		jsonBody(t, map[string]any{"eventType": "gate.outcome", "channel": "c", "recipient": "r",
-			"projectId": "proj-b"}), nil); status != http.StatusNotFound {
-		t.Fatalf("user foreign create = %d, want 404", status)
+			"projectId": "proj-b"}), nil); status != http.StatusCreated {
+		t.Fatalf("user in-org create = %d, want 201 (org members reach every org project)", status)
 	}
 	if status, _, _ := e.call("POST", "/api/v1/me/notifications", n.userToken,
 		jsonBody(t, map[string]any{"eventType": "gate.outcome", "channel": "c", "recipient": "r"}), nil); status != http.StatusForbidden {
@@ -371,21 +374,23 @@ func TestNotifyRunLessUserBoundary(t *testing.T) {
 	subID, _ := sub["id"].(string)
 
 	own := n.insertOutboxEv(t, "defect.created", "proj-a", "")     // own project: passes
-	foreign := n.insertOutboxEv(t, "defect.created", "proj-b", "") // foreign: skipped
+	foreign := n.insertOutboxEv(t, "defect.created", "proj-b", "") // in-org: passes too
+	// add-rbac-model: the audience user is an org MEMBER (the viewer
+	// floor) — the pre-RBAC project boundary (proj-a viewer never sees
+	// proj-b) is lifted WITHIN the org; both events pass the visibility
+	// gate and are refused at the channel layer (no plugin in this env).
+	// Cross-org isolation is the tenancy battery's law, not this one's.
 	n.passRouter(t, func() bool {
-		return n.auditCountQuiet(t, subID, foreign, "notify.skipped") > 0 &&
-			n.auditCountQuiet(t, subID, own, "notify.refused", "notify.sent", "notify.failed") > 0
+		return n.auditCountQuiet(t, subID, own, "notify.refused", "notify.sent", "notify.failed") > 0 &&
+			n.auditCountQuiet(t, subID, foreign, "notify.refused", "notify.sent", "notify.failed") > 0
 	})
 	// Per-event assertions (race-immune against the registry's concurrent
-	// notify.route passes): the foreign run-less event NEVER reaches a
-	// channel (any number of visibility skips), the own one does.
-	if c := n.auditCount(t, subID, foreign, "notify.sent", "notify.refused", "notify.failed", "notify.held"); c != 0 {
-		t.Errorf("foreign run-less event reached the channel layer (%d rows)", c)
-	}
-	if c := n.auditCount(t, subID, foreign, "notify.skipped"); c == 0 {
-		t.Error("foreign run-less event was not skipped with reason visibility")
-	}
+	// notify.route passes): BOTH the own and the in-org foreign run-less
+	// events reach the channel layer for a member audience.
 	if c := n.auditCount(t, subID, own, "notify.refused", "notify.sent", "notify.failed"); c == 0 {
 		t.Error("own run-less event never reached the channel layer")
+	}
+	if c := n.auditCount(t, subID, foreign, "notify.refused", "notify.sent", "notify.failed"); c == 0 {
+		t.Error("in-org foreign run-less event never reached the channel layer (org members see every org project)")
 	}
 }

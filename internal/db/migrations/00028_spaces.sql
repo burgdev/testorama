@@ -28,7 +28,7 @@ CREATE TABLE group_space_roles (
     org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                     REFERENCES orgs(id),
     role            TEXT NOT NULL
-                    CHECK (role IN ('viewer', 'editor', 'maintainer', 'admin', 'service')),
+                    CHECK (role IN ('viewer', 'developer', 'maintainer', 'admin', 'service')),
     standing_filter TEXT NOT NULL DEFAULT '',
     updated_at      BIGINT NOT NULL,
     updated_by      TEXT NOT NULL DEFAULT '',
@@ -44,7 +44,7 @@ CREATE TABLE user_space_roles (
     org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                     REFERENCES orgs(id),
     role            TEXT NOT NULL
-                    CHECK (role IN ('viewer', 'editor', 'maintainer', 'admin', 'service')),
+                    CHECK (role IN ('viewer', 'developer', 'maintainer', 'admin', 'service')),
     standing_filter TEXT NOT NULL DEFAULT '',
     updated_at      BIGINT NOT NULL,
     updated_by      TEXT NOT NULL DEFAULT '',

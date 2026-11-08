@@ -142,6 +142,7 @@ version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./hello
 capabilities: [transform, import-format, issue-template, request-event]
+formats: [hello.fmt]
 transforms:
   - hook: transform_results
     fail: fail-open
@@ -632,6 +633,7 @@ version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./hello
 capabilities: [transform, import-format, issue-template, request-event]
+formats: [hello.fmt]
 transforms:
   - hook: transform_results
     fail: fail-open
@@ -656,6 +658,7 @@ version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./testplugin
 capabilities: [transform, import-format, issue-template, request-event]
+formats: [hello.fmt]
 transforms:
   - hook: transform_results
     fail: fail-closed

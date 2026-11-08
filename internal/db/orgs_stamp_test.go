@@ -327,7 +327,7 @@ func runTenancySchemaGates(t *testing.T, d *db.DB) {
 	// just declared — complements the per-table DEFAULT probe above).
 	if _, err := d.Write.ExecContext(ctx, d.Rebind(
 		`INSERT INTO projects (id, slug, kind, name, created_at)
-		 VALUES ('stamp-default-probe', 'stamp-default-probe', 'real', 'probe', 1)`)); err != nil {
+			 VALUES ('stamp-default-probe', 'stamp-default-probe', 'real', 'probe', 1)`)); err != nil {
 		t.Fatalf("insert without org_id: %v", err)
 	}
 	var stampedOrg string
@@ -337,6 +337,70 @@ func runTenancySchemaGates(t *testing.T, d *db.DB) {
 	}
 	if stampedOrg != model.DefaultOrgID {
 		t.Fatalf("omitted org_id stamped %q, want the default org %q", stampedOrg, model.DefaultOrgID)
+	}
+
+	// --- add-rbac-model gates (tasks 1.1/1.3/1.5) --------------------------
+	// ORG MEMBERSHIP ROLE CHECK: only the five org roles store (the
+	// org_members CHECK constraint — the pre-RBAC 'editor' value must
+	// refuse; the vocabulary says developer now).
+	must(`INSERT INTO users (id, org_id, login, instance_admin, created_at)
+		VALUES ('usr_stamp_1', ?, 'stamp.one', 0, 1)`, org)
+	for _, role := range []string{"owner", "admin", "maintainer", "developer", "viewer"} {
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`INSERT INTO org_members (user_id, org_id, role, created_at) VALUES ('usr_stamp_1', ?, ?, 1)`),
+			org, role); err != nil {
+			t.Fatalf("valid org role %q refused: %v", role, err)
+		}
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`DELETE FROM org_members WHERE user_id = 'usr_stamp_1'`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bad := range []string{"editor", "superuser", "member", ""} {
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`INSERT INTO org_members (user_id, org_id, role, created_at) VALUES ('usr_stamp_1', ?, ?, 1)`),
+			org, bad); err == nil {
+			t.Fatalf("invalid org role %q accepted by the CHECK constraint", bad)
+		}
+	}
+	// MEMBERSHIP COVERAGE (task 1.5): every user carries a membership row
+	// in their home org — the invariant query must return ZERO uncovered
+	// users on any schema-conformant database. NOT VACUOUSLY: the probe
+	// user is still uncovered here, so the query must first DETECT them
+	// (a broken query that always answers 0 would otherwise pass this
+	// gate unseen — the review's vacuity finding); the covering insert
+	// then flips the answer to zero.
+	var uncovered int
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(
+		`SELECT COUNT(*) FROM users u
+			 WHERE NOT EXISTS (SELECT 1 FROM org_members m
+			WHERE m.user_id = u.id AND m.org_id = u.org_id AND m.disabled = 0)`)).Scan(&uncovered); err != nil {
+		t.Fatal(err)
+	}
+	if uncovered != 1 {
+		t.Fatalf("uncovered-users probe = %d, want 1 (usr_stamp_1 has no membership row yet — the invariant query must detect them)", uncovered)
+	}
+	must(`INSERT INTO org_members (user_id, org_id, role, created_at) VALUES ('usr_stamp_1', ?, 'viewer', 1)`, org)
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(
+		`SELECT COUNT(*) FROM users u
+			 WHERE NOT EXISTS (SELECT 1 FROM org_members m
+			WHERE m.user_id = u.id AND m.org_id = u.org_id AND m.disabled = 0)`)).Scan(&uncovered); err != nil {
+		t.Fatal(err)
+	}
+	if uncovered != 0 {
+		t.Fatalf("%d user(s) without an active home-org membership — the door law is violated", uncovered)
+	}
+	// ORG SETTINGS (task 1.3): the KV exists and sharing.public is OFF by
+	// absence — nothing seeds it (the public-dashboard tier rides the
+	// org-governance toggle; dashboard slice E consumes it).
+	if v, ok, err := d.OrgSetting(ctx, org, "sharing.public"); err != nil || ok || v != "" {
+		t.Fatalf("sharing.public = (%q,%v,%v), want the default-off absence", v, ok, err)
+	}
+	if err := d.SetOrgSetting(ctx, org, "sharing.public", "on", "stamp"); err != nil {
+		t.Fatalf("set org setting: %v", err)
+	}
+	if v, ok, err := d.OrgSetting(ctx, org, "sharing.public"); err != nil || !ok || v != "on" {
+		t.Fatalf("org setting round-trip = (%q,%v,%v)", v, ok, err)
 	}
 }
 

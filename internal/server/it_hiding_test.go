@@ -122,7 +122,7 @@ func TestHidingScopeMatrixIT(t *testing.T) {
 		return loginAs(t, e, login, "password-one")
 	}
 	viewer := mk("hview", "viewer")
-	editor := mk("heditor", "editor")
+	editor := mk("heditor", "developer")
 	maint := mk("hmaint", "maintainer")
 
 	// Editor CANNOT hide a run (403, missing scope).

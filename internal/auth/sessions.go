@@ -139,6 +139,17 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 		timingEqualize(password)
 		return "", nil, nil, nil
 	}
+	// MEMBERSHIP DOOR (add-rbac-model task 3.2): a user whose home-org
+	// membership row is missing or DISABLED fails byte-identically to a
+	// no-such-user login — same timing-equalized path, no oracle that
+	// the account exists (suspended membership == suspended account for
+	// org purposes; the instance flag never logs in around it).
+	if s.users != nil {
+		if _, active := s.users.Membership(ctx, u.ID, u.OrgID); !active {
+			timingEqualize(password)
+			return "", nil, nil, nil
+		}
+	}
 	hash, err := s.users.PasswordHash(ctx, u.ID)
 	if err != nil {
 		return "", nil, nil, err

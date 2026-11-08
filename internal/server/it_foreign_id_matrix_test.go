@@ -35,6 +35,7 @@ type fmSeeds struct {
 	configVar, metricName        string
 	labelKind, settingsKey       string
 	user, attHash, scopeID       string
+	runArtifact                  string // a run-level global (add-run-artifacts)
 	suggestion, trackerName      string
 	remoteImport, tusUpload      string
 	markers                      []string
@@ -156,6 +157,7 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		{"/remote-import/{id}", s.remoteImport},
 		{"/testruns/{testRun}/remote-import/{id}", s.remoteImport},
 		{"/testruns/{testRun}/attachments/upload/{id}", s.tusUpload},
+		{"/testruns/{testRun}/artifacts/{id}", s.runArtifact},
 		{"/triage/queue/{id}", s.suggestion},
 	}
 	nameOwner := map[string]string{
@@ -167,6 +169,7 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 	// ownership check (keyed method+" "+suffix).
 	bodies := map[string]string{
 		"POST /testruns/{testRun}/results":                `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
+		"POST /testruns/{testRun}/artifacts":              `{"kind":"error","message":"fm-probe"}`,
 		"POST /testruns/{testRun}/finish":                 `{"finish_reason":"explicit"}`,
 		"POST /testruns/{testRun}/uploads":                `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
 		"POST /defects/{id}/transition":                   `{"to":"known"}`,
@@ -378,6 +381,11 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 	fname := mark("fm-filter-x7")
 	s.filter = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/filters",
 		`{"name":"`+fname+`","filter":"status==failed"}`, http.StatusCreated))
+	// Run-level global (add-run-artifacts): one error row on the seeded
+	// run — the artifacts routes' {id} seed.
+	gname := mark("fm-global-x7")
+	s.runArtifact = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/testruns/"+s.run+"/artifacts",
+		`{"kind":"error","message":"`+gname+`"}`, http.StatusCreated))
 	dname := mark("fm-dash-x7")
 	s.dash = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/dashboards",
 		`{"name":"`+dname+`","scope":"project","doc":{"version":1,"widgets":[]}}`, http.StatusCreated))

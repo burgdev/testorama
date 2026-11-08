@@ -24,6 +24,12 @@ const (
 	KindProjectList
 	// KindGlobal: no project context (admin surface) — scope check only.
 	KindGlobal
+	// KindOrgGov: the ORG-GOVERNANCE plane (add-rbac-model) — members,
+	// groups, org-role writes. Users/groups routes: the check is
+	// plane-pure (Principal.GovGrants) — content scopes, stars included,
+	// never open membership management; instance-admin carries the
+	// global user-operations lane; queries org-scope through the stamp.
+	KindOrgGov
 	// KindSelf: the principal IS the resource (own prefs — add-project-
 	// properties "settings:self" semantics): authenticated requests pass
 	// without a scope check; the handler binds every read/write to the
@@ -87,6 +93,16 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("results")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "tree")),                    // grouped results tree (add-ui-refactor)
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
+
+		// Run-level artifacts (openspec add-run-artifacts): the Allure-3
+		// globals plane — global errors + global attachments at the RUN
+		// level. Writes ride results:write (the CI key that uploads
+		// results registers its crash globals — the testo lane); reads
+		// ride results:read like the result-attachment surfaces (the
+		// handlers add the org/run-visibility boundaries).
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("artifacts")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("artifacts")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("artifacts", pID)),
 		// per-result document API (openspec add-offline-report task 1):
 		// the synthesized document + attachment bytes — same plane and scope
 		// as the listing route; the handlers add the run-visibility boundary.
@@ -392,24 +408,29 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "auth", "sessions"),
 		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "auth", "sessions", pID),
 		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "auth", "logout"),
-		sp(http.MethodPost, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users"),
-		sp(http.MethodGet, Scope{"users", "read"}, KindGlobal, "api", "v1", "admin", "users"),
-		sp(http.MethodGet, Scope{"users", "read"}, KindGlobal, "api", "v1", "admin", "users", pID),
-		sp(http.MethodPut, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID),
-		sp(http.MethodDelete, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID),
+		sp(http.MethodPost, Scope{"users", "write"}, KindOrgGov, "api", "v1", "admin", "users"),
+		sp(http.MethodGet, Scope{"users", "read"}, KindOrgGov, "api", "v1", "admin", "users"),
+		sp(http.MethodGet, Scope{"users", "read"}, KindOrgGov, "api", "v1", "admin", "users", pID),
+		sp(http.MethodPut, Scope{"users", "write"}, KindOrgGov, "api", "v1", "admin", "users", pID),
+		sp(http.MethodDelete, Scope{"users", "write"}, KindOrgGov, "api", "v1", "admin", "users", pID),
 		// {project} names the assigned project — captured but unused for a
-		// KindGlobal route; the literal spelling keeps the surface readable.
-		sp(http.MethodPut, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID, "roles", pProject),
-		sp(http.MethodDelete, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID, "roles", pProject),
-		sp(http.MethodPost, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups"),
-		sp(http.MethodGet, Scope{"groups", "read"}, KindGlobal, "api", "v1", "admin", "groups"),
-		sp(http.MethodGet, Scope{"groups", "read"}, KindGlobal, "api", "v1", "admin", "groups", pID),
-		sp(http.MethodPut, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID),
-		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID),
-		sp(http.MethodPost, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "members", "{member}"),
-		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "members", "{member}"),
-		sp(http.MethodPut, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
-		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
+		// governance route; the literal spelling keeps the surface readable.
+		sp(http.MethodPut, Scope{"users", "write"}, KindOrgGov, "api", "v1", "admin", "users", pID, "roles", pProject),
+		sp(http.MethodDelete, Scope{"users", "write"}, KindOrgGov, "api", "v1", "admin", "users", pID, "roles", pProject),
+		// org-role write (add-rbac-model): the membership seam — the
+		// handler enforces the escalation ladder (only owners assign
+		// admins/owners; org admins assign ≤ maintainer; the instance
+		// plane assigns anything, every write audited).
+		sp(http.MethodPut, Scope{"users", "write"}, KindOrgGov, "api", "v1", "admin", "users", pID, "org-role"),
+		sp(http.MethodPost, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups"),
+		sp(http.MethodGet, Scope{"groups", "read"}, KindOrgGov, "api", "v1", "admin", "groups"),
+		sp(http.MethodGet, Scope{"groups", "read"}, KindOrgGov, "api", "v1", "admin", "groups", pID),
+		sp(http.MethodPut, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups", pID),
+		sp(http.MethodDelete, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups", pID),
+		sp(http.MethodPost, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups", pID, "members", "{member}"),
+		sp(http.MethodDelete, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups", pID, "members", "{member}"),
+		sp(http.MethodPut, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups", pID, "roles", pProject),
+		sp(http.MethodDelete, Scope{"groups", "write"}, KindOrgGov, "api", "v1", "admin", "groups", pID, "roles", pProject),
 
 		// Spaces (openspec add-spaces): single-level project containers —
 		// CRUD + membership on the admin plane (spaces:read|write,

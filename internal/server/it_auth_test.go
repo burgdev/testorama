@@ -78,7 +78,19 @@ func newAuthEnv(t *testing.T, opts func(*config.Config)) *authEnv {
 		ts.Close()
 		_ = d.Close()
 	})
-	return &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
+	e := &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
+	// FIRST-USER BOOTSTRAP ABSORBER (add-rbac-model task 1.4): an empty
+	// install's first API-created user is forced to instance_admin + org
+	// owner. Every test env creates that user HERE so the fixtures each
+	// test builds behave exactly as requested (the bootstrap itself is
+	// pinned by TestFirstUserBootstrap in this package). Skipped in auth
+	// mode none (503 login-unavailable): the login plane is absent, no
+	// user can be created, the bootstrap can never bite.
+	if status, _, body := e.call("POST", "/api/v1/admin/users", adminToken,
+		jsonBody(t, map[string]any{"login": "env.installer", "password": "password-one"}), nil); status != http.StatusCreated && status != http.StatusServiceUnavailable {
+		t.Fatalf("bootstrap absorber: %d %v", status, body)
+	}
+	return e
 }
 
 type authEnv struct {

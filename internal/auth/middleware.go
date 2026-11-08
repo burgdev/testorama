@@ -226,11 +226,15 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		// resource is the principal itself (own prefs - the handler binds
 		// the row to this principal; no scope could widen or narrow that).
 		// Project routes resolve the scope IN the route's project: a user
-		// principal's flat Scopes are only the union across projects
-		// (GrantsIn keeps project A's grant from opening project B).
+		// principal's flat Scopes are only the union across planes
+		// (GrantsIn keeps project A's grant from opening project B, and
+		// unions the org CONTENT bundle). ORG-GOVERNANCE routes (members,
+		// groups) check the plane-pure GovGrants — content scopes, stars
+		// included, never open membership management.
 		if route.Kind != KindSelf {
 			granted := p.Grants(route.Scope)
-			if route.Kind == KindProject {
+			switch route.Kind {
+			case KindProject:
 				granted = p.GrantsIn(project, route.Scope)
 				// A virtual project holds no roles of its own: the scope must
 				// come from ANY effective member (GrantsIn embeds the member
@@ -239,6 +243,8 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 				if !granted && isVirtual {
 					granted = grantsInAnyMember(p, vmembers, route.Scope)
 				}
+			case KindOrgGov:
+				granted = p.GovGrants(route.Scope)
 			}
 			if !granted {
 				writeAuthErr(w, http.StatusForbidden, "forbidden",
@@ -247,24 +253,27 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 						"; ask an admin to extend the key's scopes")
 				return
 			}
-			// The admin plane (KindGlobal) has no project context to bound a
-			// WILDCARD, so a project-bounded star never opens it: the
-			// project-admin role's role-sourced wildcard in a session, or a
-			// PAT minted under it, means project routes - only the
-			// users.is_admin flag (the everywhere variant, design D1) or an
-			// admin-issued UNRESTRICTED key reaches the global plane. The
-			// gate fires for EVERY *-resource scope a project-scoped
-			// principal holds - the full wildcard AND partial ones (fix-round
-			// belt-and-braces: a project-scoped `*:write` PAT/key must 403
-			// here, never reach the admin routes). Narrow explicit scopes
-			// are deliberate admin-issued grants and keep their meaning here
-			// (a scoped read:* key still reads /api/v1/status); the gate runs
-			// after the scope check so an under-scoped key still gets the 403
-			// naming its missing scope.
-			if route.Kind == KindGlobal && !p.AllProjects() && starScoped(p) {
+			// The admin planes' star gate: a star with no plane to bound it
+			// never opens a plane its owner doesn't reach. INSTANCE plane
+			// (KindGlobal): an org-bound star (the org owner's content
+			// wildcard, a project-admin override, a PAT under either) 403s —
+			// only the instance_admin flag (the operations plane) or an
+			// admin-issued UNRESTRICTED key reaches it. ORG-GOVERNANCE plane
+			// (KindOrgGov): the plane-pure GovGrants check above already
+			// decided for user principals — an org owner's content star must
+			// not lock them out of the members they govern — so the gate
+			// guards only the KEY lane there (a project-scoped key star
+			// never certifies membership management). Narrow explicit scopes
+			// are deliberate admin-issued grants and keep their meaning (a
+			// scoped read:* key still reads /api/v1/status); the gate runs
+			// after the scope check so an under-scoped key still gets the
+			// 403 naming its missing scope.
+			starGate := route.Kind == KindGlobal ||
+				(route.Kind == KindOrgGov && p.Kind != KindUser)
+			if starGate && !p.AllProjects() && !p.InstanceAdmin && starScoped(p) {
 				writeAuthErr(w, http.StatusForbidden, "forbidden",
 					"the admin plane requires an unrestricted principal",
-					"a project-scoped wildcard never opens this surface - ask for the global-admin user flag or a global (unrestricted) key")
+					"a project-scoped wildcard never opens this surface - ask for the instance-admin flag, an org governance role, or a global (unrestricted) key")
 				return
 			}
 		}

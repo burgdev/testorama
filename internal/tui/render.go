@@ -655,6 +655,12 @@ func (m *Model) detailPane() string {
 // full-screen result view).
 func (m *Model) detailSingleBox() string {
 	d := m.detail
+	// the globals fold (add-run-artifacts) replaces the single box's
+	// body when open — the same pane the split renders in its right half.
+	if d.globalsOpen {
+		head := m.detailHeadLines()
+		return strings.Join(head, "\n") + "\n" + m.globalsBox(m.boxInteriorW(), maxInt(m.height-len(head)-3, 4))
+	}
 	// 2-line header + counter bar (2.6: the old 5-line block) — the
 	// same compact header the split renders, boxed
 	lines := m.detailHeadLines()
@@ -1077,8 +1083,83 @@ func (m *Model) pickerGroupBox(inner, paneH int) string {
 
 // sideBox renders the right pane: the followed result's detail (error /
 // loading / the doc), or the web-parity select-a-test empty state.
+// globalsBox renders the globals fold (add-run-artifacts): the run's
+// global errors / global attachments / stdout-stderr captures — one
+// flattened, cursor-walkable list with per-kind section heads and
+// capped previews (the C2 fold grammar's TUI twin; the web renders the
+// same section as the Global errors / Global attachments tabs).
+func (m *Model) globalsBox(inner, paneH int) string {
+	d := m.detail
+	g := d.run.Globals
+	if g == nil || g.Counts.Total == 0 {
+		return m.boxedWFill(inner, "globals", "a close · esc back",
+			[]string{m.theme.dim.Render("no global errors or attachments on this run")}, paneH)
+	}
+	var lines []string
+	lines = append(lines, m.theme.subtle.Render(fmt.Sprintf(
+		"globals — %d errors · %d attachments · %d stdout · %d stderr",
+		g.Counts.Errors, g.Counts.Attachments, g.Counts.Stdout, g.Counts.Stderr)))
+	cur := 0
+	lastKind := ""
+	for _, a := range d.globalsRows() {
+		if a.Kind != lastKind {
+			lastKind = a.Kind
+			label := map[string]string{
+				"error": "global errors", "attachment": "global attachments",
+				"stdout": "stdout", "stderr": "stderr"}[a.Kind]
+			lines = append(lines, "", m.theme.bold.Render(label))
+		}
+		marker := "  "
+		row := ""
+		sym := m.theme.dim.Render("·")
+		switch a.Kind {
+		case "error":
+			sym = m.theme.failed.Render("✗")
+			row = firstLine(a.Name)
+		case "attachment":
+			sym = m.theme.dim.Render("🗀")
+			row = a.Name + m.theme.dim.Render(fmt.Sprintf(" · %s", unitsFmt(a.Size)))
+			if a.Pending {
+				row += m.theme.dim.Render(" · pending (bytes never landed)")
+			}
+		default:
+			row = a.Name + m.theme.dim.Render(fmt.Sprintf(" · %s", unitsFmt(a.Size)))
+		}
+		if cur == d.globalsCur {
+			marker = m.theme.accent.Render("❯ ")
+			row = m.cursorRowWash(marker+sym+" "+truncateRunes(row, maxInt(inner-6, 6)), inner)
+		} else {
+			row = marker + sym + " " + truncateRunes(sanitizeText(row), maxInt(inner-6, 6))
+		}
+		lines = append(lines, row)
+		// the capped preview: text kinds show their first line
+		if preview := firstLine(a.Body); preview != "" && a.Kind == "error" {
+			lines = append(lines, m.theme.dim.Render("   "+truncateRunes(preview, maxInt(inner-6, 6))))
+		}
+		cur++
+	}
+	lines = append(lines, "", m.theme.dim.Render("[O] web · O opens the report's globals tabs"))
+	return m.boxedWFill(inner, "globals · "+truncateRunes(d.run.Name(), maxInt(inner-12, 8)),
+		"↵ open · j/k move · a close · esc back", lines, paneH)
+}
+
+// unitsFmt renders a byte size compactly (KiB/MiB…).
+func unitsFmt(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}
+
 func (m *Model) sideBox(inner, paneH int) string {
 	d := m.detail
+	if d.globalsOpen {
+		return m.globalsBox(inner, paneH)
+	}
 	r := d.side
 	if r == nil {
 		if row := m.followRow(); row != nil {

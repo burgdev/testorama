@@ -25,33 +25,48 @@ type Principal struct {
 	// OrgID is the resolved TENANT (add-orgs-tenancy slice 2): the org
 	// every org-scoped query this principal runs is pinned to. "" marks
 	// the INSTANCE scope — the operator principals (bootstrap admin
-	// token, none-mode anonymous) that predate the root plane (slice 3);
-	// they see every org. Users and keys are ALWAYS org-bound (a user
-	// lives in exactly one org; a PAT never works across orgs — rule
-	// B6), and the middleware's project-org cross-check makes the
-	// org-bound answer a byte-identical 404 for foreign-org projects no
-	// matter what scopes the principal holds.
+	// token, none-mode anonymous); they see every org. Users and keys are
+	// ALWAYS org-bound (a user lives in exactly one org; a PAT never
+	// works across orgs — rule B6), and the middleware's project-org
+	// cross-check makes the org-bound answer a byte-identical 404 for
+	// foreign-org projects no matter what scopes the principal holds.
 	OrgID string
+	// OrgRole is the principal's org-membership role (add-rbac-model
+	// plane 1): "" = no ACTIVE membership — membership is the content
+	// door; without it a user principal has no org content reach, only
+	// the instance plane (if flagged) and the self plane.
+	OrgRole string
+	// OrgScopes is the org role's CONTENT bundle — it applies to every
+	// project of the org (GrantsIn unions it with per-project overrides;
+	// the org gate has already 404'd foreign-org projects by then). Empty
+	// for org admin (content-blind by ruling) and every non-member.
+	OrgScopes ScopeSet
+	// GovScopes is the org role's GOVERNANCE bundle (members, groups,
+	// org settings) — admin/owner only. Content scopes never grow
+	// governance and vice versa (the governance/content split).
+	GovScopes ScopeSet
 	// Scopes is the parsed resource:action set held by this principal.
-	// For KindUser principals WITHOUT the global-admin flag this is the
-	// UNION across assigned projects — the authoritative per-project set
-	// lives in ProjectScopes (see GrantsIn).
+	// For KindUser principals this is the union across planes and
+	// projects — DISPLAY-ONLY metadata; the plane-aware checks
+	// (GrantsIn, GovGrants) are the enforcement path.
 	Scopes ScopeSet
 	// Projects restricts the principal; empty means all projects (admin,
-	// none-mode, admin-issued global keys, global-admin users). A user
-	// principal with NO assignments carries an empty, RESTRICTED list
-	// (see AllProjects — the kind check keeps "no projects" meaning
-	// "nothing", never "everything").
+	// none-mode, admin-issued global keys). A user principal carries its
+	// per-project OVERRIDES here (add-rbac-model: the org role is the
+	// default across all org projects — AllowedProject answers true for
+	// any org member, the org gate owns the boundary).
 	Projects []string
-	// ProjectScopes is the per-project effective scope map (KindUser,
-	// non-global-admin): project -> union of the role bundles assigned
-	// there. nil for every other kind (flat Scopes apply).
+	// ProjectScopes is the per-project override scope map (KindUser):
+	// project -> union of the role bundles assigned there. nil for every
+	// other kind (flat Scopes apply).
 	ProjectScopes map[string]ScopeSet
-	// GlobalAdmin marks the users.is_admin flag (add-user-management):
-	// every scope in every project, like the admin token with a name.
-	GlobalAdmin bool
+	// InstanceAdmin marks the users.instance_admin flag (add-rbac-model
+	// rename of is_admin): the OPERATIONS plane (settings, config, keys,
+	// audit, plugins, usage, global user operations) — never a content
+	// pass. Org test content is reachable only through membership.
+	InstanceAdmin bool
 	// BypassesStandingFilters reports whether any effective role (or the
-	// global-admin flag) carries project-settings write — managers must
+	// instance-admin flag) carries project-settings write — managers must
 	// see everything they configure. The visibility slice reads this; it
 	// is advisory metadata, never an authorization decision by itself.
 	BypassesStandingFilters bool
@@ -62,23 +77,34 @@ type Principal struct {
 	KeyID string
 }
 
-// AllProjects reports whether the principal is unrestricted.
+// AllProjects reports whether the principal is unrestricted. Post-RBAC
+// (add-rbac-model) NO user principal is: content reach is the org
+// membership (single-org v1) and the instance flag is operations-only —
+// only the operator kinds (admin token, none-mode, unrestricted keys)
+// treat empty as global.
 func (p *Principal) AllProjects() bool {
 	if p == nil {
 		return false
 	}
-	if p.GlobalAdmin {
-		return true
-	}
 	// A role-less USER has an empty project list that means NO projects,
-	// not all of them — only the non-user kinds treat empty as global
-	// (admin token, none-mode, admin-issued unrestricted keys).
+	// not all of them — and an org member's reach is their org, not every
+	// org; the instance flag opens the operations plane, never content.
 	return p.Kind != KindUser && len(p.Projects) == 0
 }
 
-// AllowedProject reports whether the principal may see project.
+// AllowedProject reports whether the principal may see project. For
+// org members every project of their org answers true — the middleware's
+// org cross-check has already turned foreign-org projects into the
+// byte-identical no-leak 404, so reaching here means in-org. The
+// instance_admin flag alone reaches NO content (membership is the door).
 func (p *Principal) AllowedProject(project string) bool {
-	if p == nil || p.AllProjects() {
+	if p == nil {
+		return false
+	}
+	if p.OrgRole != "" {
+		return true // membership door open: every in-org project (org gate owns the boundary)
+	}
+	if p.AllProjects() {
 		return true
 	}
 	for _, pr := range p.Projects {
@@ -98,20 +124,52 @@ func (p *Principal) Grants(required Scope) bool {
 }
 
 // GrantsIn reports whether the principal holds required IN project: the
-// per-project bundle for user principals (global admins and every other
-// kind fall back to the flat set). Foreign projects answer false even
-// when some other project grants the scope.
+// org CONTENT bundle (every project of the org — the org gate already
+// answered foreign orgs) UNION the per-project override bundle for user
+// principals; every other kind falls back to the flat set. Foreign
+// projects answer false even when some other project grants the scope.
 func (p *Principal) GrantsIn(project string, required Scope) bool {
 	if p == nil {
 		return false
 	}
-	if p.ProjectScopes == nil || p.GlobalAdmin {
+	if p.ProjectScopes == nil {
 		return p.Grants(required)
 	}
 	if !p.AllowedProject(project) {
 		return false
 	}
+	// ORG CONTENT (add-rbac-model): the org role's bundle covers every
+	// in-org project — the default the overrides only raise.
+	if p.OrgScopes.Grants(required) {
+		return true
+	}
 	return p.ProjectScopes[project].Grants(required)
+}
+
+// GovGrants reports whether the principal may exercise an ORG-GOVERNANCE
+// scope (members, groups, org settings — the /admin/users + /admin/groups
+// plane). For user principals the check is PLANE-PURE: the governance
+// bundle, plus the instance flag's global user-operations lane. Content
+// scopes — stars included — NEVER open this plane (an org owner's content
+// wildcard is not a membership write; a project-admin override is not
+// either). Non-user kinds fall back to their flat scopes (deliberate
+// admin-issued keys keep today's meaning).
+func (p *Principal) GovGrants(required Scope) bool {
+	if p == nil {
+		return false
+	}
+	if p.Kind != KindUser {
+		return p.Scopes.Grants(required)
+	}
+	if p.GovScopes.Grants(required) {
+		return true
+	}
+	// The instance flag's global user operations (audited at the write
+	// seam: the handler records every membership change).
+	if p.InstanceAdmin {
+		return p.Scopes.Grants(required)
+	}
+	return false
 }
 
 // Actor renders the audit-log actor field ("admin", "key:<id>",

@@ -10,6 +10,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -45,6 +46,9 @@ func (s *Server) routesUsers(m *http.ServeMux) {
 	m.HandleFunc("DELETE /api/v1/admin/users/{id}", s.handleUserDelete)
 	m.HandleFunc("PUT /api/v1/admin/users/{id}/roles/{project}", s.handleUserRoleSet)
 	m.HandleFunc("DELETE /api/v1/admin/users/{id}/roles/{project}", s.handleUserRoleClear)
+	// org-role write (add-rbac-model): the membership seam — plane 1's
+	// escalation ladder lives in the handler, every write audited.
+	m.HandleFunc("PUT /api/v1/admin/users/{id}/org-role", s.handleUserOrgRoleSet)
 
 	m.HandleFunc("POST /api/v1/admin/groups", s.handleGroupCreate)
 	m.HandleFunc("GET /api/v1/admin/groups", s.handleGroupList)
@@ -317,9 +321,15 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 			"standing_filters":          pa.StandingFilters,
 		})
 	}
+	// instance_admin is the honest name (add-rbac-model); global_admin/
+	// is_admin stay as deprecated wire mirrors until the web lane
+	// migrates. org_role + the org bundles are the plane-1 answer.
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
-		"user": ea.User, "global_admin": ea.GlobalAdmin,
-		"groups": groups, "projects": projects,
+		"user": ea.User, "instance_admin": ea.InstanceAdmin,
+		"global_admin": ea.InstanceAdmin, // DEPRECATED mirror
+		"org_role":     ea.OrgRole, "org_scopes": ea.OrgScopes.Strings(),
+		"gov_scopes": ea.GovScopes.Strings(),
+		"groups":     groups, "projects": projects,
 	}})
 }
 
@@ -487,13 +497,121 @@ type userCreateBody struct {
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email"`
 	Password    string `json:"password"`
-	IsAdmin     bool   `json:"is_admin"`
+	// InstanceAdmin is the operations-plane flag (renamed from is_admin
+	// by add-rbac-model; the legacy field still decodes — the web lane
+	// migrates on its own cadence).
+	InstanceAdmin bool `json:"instance_admin"`
+	IsAdmin       bool `json:"is_admin"` // DEPRECATED alias of instance_admin
+	// OrgRole is the home-org membership role ("" = viewer, the
+	// least-privilege member default). The FIRST user of an empty
+	// install is forced to instance_admin + owner regardless of body.
+	OrgRole string `json:"org_role"`
 	// Org names the tenant (slice 2): a user lives in exactly one org.
 	// The stamped caller context supplies it; the INSTANCE-scope operator
 	// may override it explicitly (an org_ id) — the pre-root-plane way
 	// to administer a second org.
 	Org string `json:"org"`
 }
+
+// --- user-management ladder (add-rbac-model, review fix round) -------------------
+//
+// The route-table users:write scope only proves SOME governance reach;
+// these helpers decide what THIS caller may write. Two laws:
+//
+//	1. CREATE ladder — the requested org role must be inside the
+//	   caller's CanAssignOrgRole reach, and the instance_admin flag is
+//	   the instance plane's alone (org admins mint ≤ maintainer
+//	   members; only owners/instance mint admins/owners).
+//	2. TARGET ladder — every mutation of an EXISTING user must respect
+//	   the target's CURRENT rung (org role + instance flag): an org
+//	   admin can never touch an owner-level or instance-admin user,
+//	   whatever field the request names (password reset, disable,
+//	   delete, role write).
+
+// rbacPlane is the caller's resolved governance plane.
+type rbacPlane struct {
+	role     string // the caller's org-membership role ("" = no org governance reach)
+	instance bool   // the instance plane: operator token, instance_admin flag, or an instance-plane-issued key
+}
+
+// rbacCallerPlane resolves the caller's ladder reach:
+//
+//	session       → its stamped org role + instance_admin flag
+//	operator token → the instance plane
+//	key/PAT       → its CREATOR's ladder at the key's org — a machine
+//	                 token never exceeds its minter (the PAT-ceiling law
+//	                 extended to the ladder). Operator-issued keys
+//	                 (created_by "admin") are the instance plane; an org
+//	                 admin's PAT acts at the org-admin rung; a deleted
+//	                 or unknown minter fails closed.
+func (s *Server) rbacCallerPlane(ctx context.Context, p *auth.Principal) rbacPlane {
+	if p == nil {
+		return rbacPlane{}
+	}
+	switch p.Kind {
+	case auth.KindUser:
+		return rbacPlane{role: p.OrgRole, instance: p.InstanceAdmin}
+	case auth.KindAdmin:
+		return rbacPlane{instance: true}
+	case auth.KindKey:
+		if s.keys == nil || s.users == nil || p.KeyID == "" || p.OrgID == "" {
+			return rbacPlane{} // fail closed
+		}
+		rec, err := s.keys.Get(ctx, p.OrgID, p.KeyID)
+		if err != nil || rec == nil {
+			return rbacPlane{}
+		}
+		creator := strings.TrimPrefix(rec.CreatedBy, "user:")
+		if creator == "" || creator == rec.CreatedBy {
+			// Not a user mint (created_by "admin"/system): the operator
+			// plane issued this key — an admin-issued delegation.
+			return rbacPlane{instance: true}
+		}
+		minter, err := s.users.GetUser(ctx, creator)
+		if err != nil {
+			return rbacPlane{} // unknown/deleted minter: fail closed
+		}
+		if minter.InstanceAdmin {
+			return rbacPlane{instance: true}
+		}
+		role, _ := s.users.Membership(ctx, minter.ID, p.OrgID)
+		return rbacPlane{role: role}
+	}
+	return rbacPlane{}
+}
+
+// rbacTargetReachable applies the ladder to the TARGET's current rung
+// (law 2 above): the instance plane reaches everyone (audited); an org
+// role reaches exactly the roles it could assign; an instance_admin
+// target is plane 2 — org governance never touches the flag's bearers.
+// A target with no membership row ranks as the viewer floor (the
+// stamp-gate law keeps that state from existing; fail-open to the
+// lowest rung keeps admin flows usable on legacy rows).
+func rbacTargetReachable(caller rbacPlane, target *auth.UserRecord) bool {
+	if caller.instance {
+		return true
+	}
+	if target.InstanceAdmin {
+		return false
+	}
+	r := target.OrgRole
+	if r == "" {
+		r = auth.OrgViewer
+	}
+	return auth.CanAssignOrgRole(caller.role, false, r)
+}
+
+// writeRbacLadderErr is the ladder's honest refusal (403): it never
+// names the target's stored role beyond the ladder grammar (no probe).
+func (s *Server) writeRbacLadderErr(w http.ResponseWriter, what, guidance string) {
+	s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403, Code: "forbidden",
+		Message: what, Guidance: guidance})
+}
+
+const rbacLadderGuidance = "the org-role ladder: admins assign viewer, developer or maintainer; " +
+	"only owners or the instance plane assign admins or owners — and no caller may touch a member ranked above its own reach"
+
+const rbacFlagGuidance = "the instance_admin flag is the operations plane (plane 2): only the instance plane (operator token or an instance admin) sets it"
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
@@ -519,9 +637,29 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	if org == "" {
 		org = model.DefaultOrgID // the operator plane keys the default org until the root plane (slice 3)
 	}
+	// CREATE LADDER (review blocker 1): the create path is an org-role
+	// assignment in disguise — the same CanAssignOrgRole reach as the
+	// membership seam, plus the plane-2 gate on the instance_admin flag.
+	// (An invalid role string falls through to the store's 400; an empty
+	// install's first user is the operator-minted bootstrap and the
+	// store forces its rank regardless of the body.)
+	plane := s.rbacCallerPlane(r.Context(), auth.PrincipalFromContext(r.Context()))
+	reqRole := body.OrgRole
+	if reqRole == "" {
+		reqRole = auth.OrgViewer
+	}
+	if auth.ValidOrgRole(reqRole) && !auth.CanAssignOrgRole(plane.role, plane.instance, reqRole) {
+		s.writeRbacLadderErr(w, "this caller may not create a member with that org role", rbacLadderGuidance)
+		return
+	}
+	if (body.InstanceAdmin || body.IsAdmin) && !plane.instance {
+		s.writeRbacLadderErr(w, "this caller may not mint an instance admin", rbacFlagGuidance)
+		return
+	}
 	rec, err := s.users.CreateUser(r.Context(), auth.NewUser{
 		Login: body.Login, DisplayName: body.DisplayName, Email: body.Email,
-		Password: body.Password, IsAdmin: body.IsAdmin, Org: org,
+		Password: body.Password, InstanceAdmin: body.InstanceAdmin || body.IsAdmin,
+		OrgRole: body.OrgRole, Org: org,
 	})
 	if err != nil {
 		s.writeUserErr(w, err, "user")
@@ -530,7 +668,8 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: "user.create", Target: "user:" + rec.ID,
-		After:    map[string]any{"login": rec.Login, "is_admin": rec.IsAdmin, "has_password": body.Password != ""},
+		After: map[string]any{"login": rec.Login, "instance_admin": rec.InstanceAdmin,
+			"org_role": rec.OrgRole, "has_password": body.Password != ""},
 		SourceIP: s.clientIP(r),
 	})
 	s.writeJSON(w, http.StatusCreated, map[string]any{"data": rec})
@@ -593,20 +732,43 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		DisplayName *string `json:"display_name"`
 		Email       *string `json:"email"`
 		Disabled    *bool   `json:"disabled"`
-		IsAdmin     *bool   `json:"is_admin"`
-		Password    string  `json:"password"` // admin RESET
+		// InstanceAdmin (renamed; is_admin decodes as the deprecated alias).
+		InstanceAdmin *bool  `json:"instance_admin"`
+		IsAdmin       *bool  `json:"is_admin"` // DEPRECATED alias of instance_admin
+		Password      string `json:"password"` // admin RESET
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	if _, err := s.users.GetUserInOrg(r.Context(), s.org(r), id); err != nil {
+	flag := body.InstanceAdmin
+	if flag == nil {
+		flag = body.IsAdmin
+	}
+	target, err := s.users.GetUserInOrg(r.Context(), s.org(r), id)
+	if err != nil {
 		s.writeUserErr(w, err, "user")
+		return
+	}
+	// TARGET LADDER (review blocker 2): the mutation respects the
+	// TARGET's current rung — an org admin can never patch an
+	// owner-level or instance-admin user, whatever field is named
+	// (the reviewer's probe: an org admin's password reset + disable of
+	// the OWNER answered 200 before this gate).
+	plane := s.rbacCallerPlane(r.Context(), auth.PrincipalFromContext(r.Context()))
+	if !rbacTargetReachable(plane, target) {
+		s.writeRbacLadderErr(w, "this caller may not manage that member", rbacLadderGuidance)
+		return
+	}
+	// The instance_admin COLUMN is plane 2: writing it (either way) is
+	// the instance plane's alone.
+	if flag != nil && !plane.instance {
+		s.writeRbacLadderErr(w, "this caller may not change the instance_admin flag", rbacFlagGuidance)
 		return
 	}
 	rec, err := s.users.UpdateUser(r.Context(), id, auth.UserUpdate{
 		DisplayName: body.DisplayName, Email: body.Email,
-		Disabled: body.Disabled, IsAdmin: body.IsAdmin, Password: body.Password,
+		Disabled: body.Disabled, InstanceAdmin: flag, Password: body.Password,
 	})
 	if err != nil {
 		s.writeUserErr(w, err, "user")
@@ -634,7 +796,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: "user.update", Target: "user:" + id,
 		After: map[string]any{"display_name": rec.DisplayName, "email": rec.Email,
-			"disabled": rec.Disabled, "is_admin": rec.IsAdmin, "password_reset": body.Password != ""},
+			"disabled": rec.Disabled, "instance_admin": rec.InstanceAdmin, "password_reset": body.Password != ""},
 		SourceIP: s.clientIP(r),
 	})
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": rec})
@@ -651,13 +813,23 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 			Message: "delete your own account through another admin (a self-delete locks the audit trail's actor)"})
 		return
 	}
-	if _, err := s.users.GetUserInOrg(r.Context(), s.org(r), id); err != nil {
+	target, err := s.users.GetUserInOrg(r.Context(), s.org(r), id)
+	if err != nil {
 		s.writeUserErr(w, err, "user")
 		return
 	}
-	ok, err := s.users.DeleteUser(r.Context(), id)
-	if err != nil {
-		s.writeErr(w, err)
+	// TARGET LADDER (review blocker 2): the delete respects the target's
+	// current rung — an org admin deleting the OWNER (the reviewer's
+	// 204 probe) refuses like every other mutation of an above-reach
+	// member. The instance plane reaches everyone (audited), and the
+	// LAST-OWNER guard still applies below it (409 at the store).
+	if plane := s.rbacCallerPlane(r.Context(), p); !rbacTargetReachable(plane, target) {
+		s.writeRbacLadderErr(w, "this caller may not delete that member", rbacLadderGuidance)
+		return
+	}
+	ok, derr := s.users.DeleteUser(r.Context(), id)
+	if derr != nil {
+		s.writeUserErr(w, derr, "user") // 404 unknown, 409 last-owner
 		return
 	}
 	if !ok {
@@ -672,6 +844,85 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		Actor: p.Actor(), Action: "user.delete", Target: "user:" + id, SourceIP: s.clientIP(r),
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleUserOrgRoleSet is the membership seam (add-rbac-model): set or
+// suspend the target's home-org membership. THE ESCALATION LADDER (the
+// route's users:write scope only proves SOME governance reach — the
+// ladder decides what THIS caller may write, both which ROLE and which
+// TARGET — see rbacCallerPlane/rbacTargetReachable):
+//
+//	instance plane (operator token / instance_admin / their keys) → any role, audited
+//	org owner   → any role
+//	org admin   → viewer | developer | maintainer (never admin/owner)
+//	anyone else → 403
+//
+// Every write lands in the audit log (target, before → after role,
+// suspended flag) — an instance admin minting itself an org role is
+// visible by construction, never silent.
+func (s *Server) handleUserOrgRoleSet(w http.ResponseWriter, r *http.Request) {
+	if !s.userPlaneActive(w) {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		Role     *string `json:"role"`
+		Disabled *bool   `json:"disabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if body.Role == nil && body.Disabled == nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "nothing-to-set",
+			Message: "send role and/or disabled (a no-op membership write is a bug)"})
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	// The caller's plane: the org-bound governance role (resolved from
+	// the caller's OWN membership — never from the request body) or the
+	// instance plane (operator token / instance_admin flag / their keys).
+	plane := s.rbacCallerPlane(r.Context(), p)
+	// TARGET LADDER (review blocker 2): the ladder also respects the
+	// TARGET's current rung — an org admin demoting or suspending the
+	// OWNER (the reviewer's probes) refuses here, not just at the
+	// new-role check below.
+	target, terr := s.users.GetUserInOrg(r.Context(), s.org(r), id)
+	if terr != nil {
+		s.writeUserErr(w, terr, "user")
+		return
+	}
+	if !rbacTargetReachable(plane, target) {
+		s.writeRbacLadderErr(w, "this caller may not manage that member", rbacLadderGuidance)
+		return
+	}
+	if body.Role != nil && !auth.CanAssignOrgRole(plane.role, plane.instance, *body.Role) {
+		s.writeRbacLadderErr(w, "this caller may not assign that org role", rbacLadderGuidance)
+		return
+	}
+	// Suspending a member is a membership write of the same class as a
+	// role change and is covered by the same two checks above: the
+	// target's rung (an org admin suspends non-admin members) and the
+	// last-owner guard at the store (nobody suspends the last owner).
+	before, wasDisabled, err := s.users.SetOrgMembership(r.Context(), s.org(r), id, body.Role, body.Disabled)
+	if err != nil {
+		s.writeUserErr(w, err, "user")
+		return
+	}
+	// AUDITED MEMBERSHIP WRITE (task 3.4/4.3): the audit row IS the
+	// visibility of instance-plane mints.
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "user.orgrole.set", Target: "user:" + id,
+		Before:   map[string]any{"org_role": before, "disabled": wasDisabled},
+		After:    map[string]any{"org_role": body.Role, "disabled": body.Disabled},
+		SourceIP: s.clientIP(r),
+	})
+	rec, err := s.users.GetUserInOrg(r.Context(), s.org(r), id)
+	if err != nil {
+		s.writeUserErr(w, err, "user")
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": rec})
 }
 
 // --- role assignment (admin) --------------------------------------------------------
@@ -948,12 +1199,18 @@ func (s *Server) revokeUserPATs(r *http.Request, actor *auth.Principal, userID, 
 }
 
 // writeUserErr maps store errors to honest status codes: 404 unknown,
-// 409 duplicates, 400 validation.
+// 409 duplicates and the last-owner guard, 400 validation.
 func (s *Server) writeUserErr(w http.ResponseWriter, err error, what string) {
 	switch {
 	case errors.Is(err, auth.ErrNotFound):
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: what + "-not-found",
 			Message: "no such " + what})
+	case errors.Is(err, auth.ErrLastOwner):
+		// The last-owner guard (demote/suspend/disable/delete): the org's
+		// governance ladder needs at least one active owner.
+		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "last-owner",
+			Message:  err.Error(),
+			Guidance: "promote another owner first — an org without an active owner locks its own governance ladder"})
 	case errors.Is(err, auth.ErrLoginTaken):
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "login-taken",
 			Message: "that login is already in use"})

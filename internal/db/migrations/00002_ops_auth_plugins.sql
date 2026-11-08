@@ -6,8 +6,17 @@
 -- ALPHA FRESH-SCHEMA POLICY (owner ruling, add-orgs-tenancy): final
 -- orgs-tenancy shape from day one — later ALTERs folded into the owning
 -- CREATEs (no transformation chains):
---   add-user-management    — users.is_admin; sessions bearer-token columns
---                            (token_hash/name/last_used_at + partial unique)
+--   add-user-management    — users.instance_admin (renamed from is_admin
+--                            by add-rbac-model: the flag was always the
+--                            INSTANCE operations plane, never a content
+--                            pass — the honest name); sessions bearer-
+--                            token columns (token_hash/name/last_used_at
+--                            + partial unique)
+--   add-rbac-model          — org_members (the plane-1 membership table:
+--                            user_id × org_id → org role, UNIQUE pair,
+--                            role CHECK in the five org roles, disabled
+--                            membership column — a disabled row fails
+--                            login byte-identically to no-such-user)
 --   add-mcp-oidc           — oidc_identities (the first-login binding) and
 --                            the lowercase-email unique partial index
 --                            (the pre-tenancy `identities` table is dead
@@ -31,12 +40,37 @@ CREATE TABLE users (
     email         TEXT NOT NULL DEFAULT '', -- lowercased identity key (unique when set)
     password_hash TEXT NOT NULL DEFAULT '',
     disabled      INTEGER NOT NULL DEFAULT 0,
-    is_admin      INTEGER NOT NULL DEFAULT 0, -- global-admin flag (add-user-management)
+    instance_admin INTEGER NOT NULL DEFAULT 0, -- instance-operations flag (add-rbac-model rename of is_admin)
     created_at BIGINT NOT NULL
 );
 -- Email as an identity key: unique per non-empty email (many "no email"
 -- rows stay legal — the partial index; portable shape as everywhere else).
 CREATE UNIQUE INDEX uq_users_email ON users(email) WHERE email <> '';
+
+-- ORG MEMBERSHIP (add-rbac-model plane 1): the real membership table.
+-- users.org_id stays as the default-org pointer (single-org v1 — the UI
+-- shows one org); org_members carries the ROLE and the door state.
+-- LAWS:
+--   * Every user has a row in their home org (CreateUser writes it;
+--     the migration-stamp gate pins it).
+--   * The org role is the DEFAULT across all org projects; per-project
+--     overrides (user_/group_project_roles) only RAISE it.
+--   * role CHECK in the five org roles: owner > admin (governance,
+--     content-blind) / maintainer (content management) > developer >
+--     viewer — admin and maintainer are DIFFERENT planes, not rungs.
+--   * disabled = suspended membership: login fails byte-identically to
+--     no-such-user and the principal resolves without org access.
+CREATE TABLE org_members (
+    user_id    VARCHAR(30) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
+    role       TEXT NOT NULL
+               CHECK (role IN ('owner', 'admin', 'maintainer', 'developer', 'viewer')),
+    disabled   INTEGER NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, org_id)
+);
+CREATE INDEX ix_org_members_org ON org_members(org_id);
 
 CREATE TABLE sessions (
     id           TEXT PRIMARY KEY,
@@ -212,5 +246,6 @@ DROP TABLE defects;
 DROP TABLE group_members;
 DROP TABLE groups;
 DROP TABLE oidc_identities;
+DROP TABLE org_members;
 DROP TABLE sessions;
 DROP TABLE users;

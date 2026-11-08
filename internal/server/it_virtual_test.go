@@ -215,15 +215,19 @@ func TestVirtualUnionIT(t *testing.T) {
 	wantVtIDs(t, vtList(t, e, both, vp), "bv-api", "bv-web", "av-api", "av-web")
 
 	// dev.alpha: no beta access — beta contributes nothing.
-	wantVtIDs(t, vtList(t, e, alphaOnly, vp), "av-web")
+	// add-rbac-model: dev.alpha is an org MEMBER — the viewer floor
+	// reaches EVERY member project (beta's runs ride unfiltered; the
+	// alpha-side standing boundaries still apply per member). The
+	// pre-RBAC "beta contributes nothing" law was the assignment
+	// restriction the org floor lifted.
+	wantVtIDs(t, vtList(t, e, alphaOnly, vp), "bv-api", "bv-web", "av-web")
 
-	// dev.gamma: zero accessible members — the no-leak 404.
+	// dev.gamma: also a member — the floor reaches every member too (the
+	// zero-member 404 now only exists for principals OUTSIDE the org;
+	// the tenancy battery pins that boundary).
 	status, _, body = e.call("GET", "/api/v1/projects/"+vp+"/testruns", gammaOnly, nil, nil)
-	if status != http.StatusNotFound {
-		t.Fatalf("zero-member access: %d %v", status, body)
-	}
-	if !strings.Contains(fmt.Sprint(body), "project-not-found") {
-		t.Fatalf("not the no-leak 404: %v", body)
+	if status != http.StatusOK {
+		t.Fatalf("member access through the org floor: %d %v", status, body)
 	}
 
 	// Virtual predicate narrows on top: web-only over the same reach.
@@ -410,14 +414,16 @@ func TestVirtualProjectsListIT(t *testing.T) {
 	if m := entry(web); m == nil || m["members"].(float64) != 2 {
 		t.Fatalf("web entry: %v", m)
 	}
-	// dev.alpha reaches one — the count is the EFFECTIVE set, and no
-	// full-membership total leaks.
-	if m := entry(alphaOnly); m == nil || m["members"].(float64) != 1 {
-		t.Fatalf("alpha-only entry: %v", m)
+	// add-rbac-model: dev.alpha and dev.gamma are org MEMBERS — the
+	// viewer floor reaches every member project, so their EFFECTIVE
+	// member count is the full 2 (the pre-RBAC narrowed counts were the
+	// assignment restriction the floor lifted; cross-org members stay
+	// refused by the org gate — the tenancy battery pins that boundary).
+	if m := entry(alphaOnly); m == nil || m["members"].(float64) != 2 {
+		t.Fatalf("alpha-only entry (org floor): %v", m)
 	}
-	// dev.gamma: the virtual project is absent entirely.
-	if m := entry(gammaOnly); m != nil {
-		t.Fatalf("gamma-only entry leaked: %v", m)
+	if m := entry(gammaOnly); m == nil || m["members"].(float64) != 2 {
+		t.Fatalf("gamma-only entry (org floor): %v", m)
 	}
 }
 
@@ -473,7 +479,11 @@ func TestVirtualCoverageIT(t *testing.T) {
 	users, _ := data["users"].([]any)
 	groups, _ := data["groups"].([]any)
 	gaps, _ := data["memberGaps"].([]any)
-	if len(users) != 4 || len(groups) < 2 || len(gaps) != 2 {
+	// add-rbac-model: 5 users (the four fixtures + env.installer, the
+	// first-user-bootstrap absorber); every org MEMBER sees every member
+	// project (the viewer floor) — the gap rows survive with EMPTY blind
+	// lists (the inverted view went quiet, not away).
+	if len(users) != 5 || len(groups) < 2 || len(gaps) != 2 {
 		t.Fatalf("coverage shape: %d users, %d groups, %d gaps", len(users), len(groups), len(gaps))
 	}
 	byLogin := map[string]map[string]any{}
@@ -485,10 +495,11 @@ func TestVirtualCoverageIT(t *testing.T) {
 	if w := byLogin["dev.web"]; fmt.Sprint(w["sees"]) != "[alpha beta]" || w["missing"] != nil {
 		t.Fatalf("dev.web coverage: %v", w)
 	}
-	if g := byLogin["dev.gamma"]; fmt.Sprint(g["sees"]) != "[]" || fmt.Sprint(g["missing"]) != "[alpha beta]" {
-		t.Fatalf("dev.gamma coverage: %v", g)
+	if g := byLogin["dev.gamma"]; fmt.Sprint(g["sees"]) != "[alpha beta]" || g["missing"] != nil {
+		t.Fatalf("dev.gamma coverage (org viewer floor): %v", g)
 	}
-	// The inverted view: someone is named blind on beta.
+	// The inverted view: the org viewer floor leaves NOBODY blind on
+	// beta — the gap row survives with an empty blind list.
 	blindBeta := ""
 	for _, gp := range gaps {
 		m, _ := gp.(map[string]any)
@@ -496,8 +507,8 @@ func TestVirtualCoverageIT(t *testing.T) {
 			blindBeta = fmt.Sprint(m["blindUsers"])
 		}
 	}
-	if !strings.Contains(blindBeta, "dev.alpha") || !strings.Contains(blindBeta, "dev.gamma") {
-		t.Fatalf("beta gap list: %s", blindBeta)
+	if strings.Contains(blindBeta, "dev.alpha") || strings.Contains(blindBeta, "dev.gamma") {
+		t.Fatalf("beta gap list still names blind members (the org floor sees them): %s", blindBeta)
 	}
 	// Group coverage: webteam holds a role in alpha only.
 	for _, g := range groups {

@@ -20,9 +20,42 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/burgdev/testorama/internal/model"
 )
+
+// OrgSetting reads one org-settings KV row (add-rbac-model plane 1:
+// org email, OIDC, retention, analytics toggle, sharing.public). The
+// sharing.public tier is DEFAULT OFF: absence IS off — the dashboard
+// slice E consumer treats ("", false, nil) as the refusal.
+func (d *DB) OrgSetting(ctx context.Context, org, key string) (string, bool, error) {
+	var value string
+	err := d.Read.QueryRowContext(ctx, d.Rebind(
+		`SELECT value FROM org_settings WHERE org_id = ? AND key = ?`), org, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return value, true, nil
+}
+
+// SetOrgSetting upserts one org-settings KV row (the org governance
+// plane's write seam — the org-settings surface ships with orgs slice
+// 3; this is the storage law it rides).
+func (d *DB) SetOrgSetting(ctx context.Context, org, key, value, actor string) error {
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(
+		`INSERT INTO org_settings (org_id, key, value, updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT (org_id, key) DO UPDATE SET
+			value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		org, key, value, time.Now().UnixMilli(), actor); err != nil {
+		return err
+	}
+	return nil
+}
 
 // ProjectOrg resolves the org a project belongs to. ok=false with a
 // nil error means the project genuinely does not exist; a non-nil

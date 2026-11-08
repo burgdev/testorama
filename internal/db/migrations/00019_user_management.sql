@@ -19,6 +19,10 @@
 -- Per-project role assignment. Effective roles in a project = union of
 -- the user's groups' roles here and the user's direct row; the role
 -- expands to a scope bundle in code (internal/auth ProjectRoleScopes).
+-- add-rbac-model: roles are OVERRIDES on the org role (org_members.role
+-- is the default across all org projects; these rows only RAISE) and
+-- the vocabulary says developer (the GitLab-muscle-memory rename of
+-- the pre-RBAC "editor" — fresh-schema law, dev DBs regenerate).
 -- standing_filter (wired by slice 3) is the row-visibility RSQL predicate
 -- this assignment imposes in this project: group predicates OR together,
 -- the user predicate ANDs on top, empty = no restriction.
@@ -28,7 +32,7 @@ CREATE TABLE group_project_roles (
     org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                     REFERENCES orgs(id),
     role            TEXT NOT NULL
-                    CHECK (role IN ('viewer', 'editor', 'maintainer', 'admin', 'service')),
+                    CHECK (role IN ('viewer', 'developer', 'maintainer', 'admin', 'service')),
     standing_filter TEXT NOT NULL DEFAULT '',
     updated_at      BIGINT NOT NULL,
     updated_by      TEXT NOT NULL DEFAULT '',
@@ -45,7 +49,7 @@ CREATE TABLE user_project_roles (
     org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                     REFERENCES orgs(id),
     role            TEXT NOT NULL
-                    CHECK (role IN ('viewer', 'editor', 'maintainer', 'admin', 'service')),
+                    CHECK (role IN ('viewer', 'developer', 'maintainer', 'admin', 'service')),
     standing_filter TEXT NOT NULL DEFAULT '',
     updated_at      BIGINT NOT NULL,
     updated_by      TEXT NOT NULL DEFAULT '',

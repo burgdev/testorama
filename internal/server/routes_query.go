@@ -332,7 +332,11 @@ func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 	}
 	// Display-only filter (the middleware owns enforcement): a
 	// project-scoped key only sees its own projects in the listing.
-	if p := auth.PrincipalFromContext(r.Context()); p != nil && !p.AllProjects() {
+	// ORG MEMBERS (add-rbac-model) skip the filter — the query is
+	// org-scoped through the stamped context, and the org role is the
+	// default across every org project; the instance flag WITHOUT
+	// membership stays filtered (membership is the content door).
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && p.OrgRole == "" && !p.AllProjects() {
 		allowed := map[string]bool{}
 		for _, pr := range p.Projects {
 			allowed[pr] = true
@@ -414,7 +418,7 @@ func (s *Server) showHidden(r *http.Request, project string) bool {
 	if p == nil {
 		return true // none-mode: the single anonymous admin sees everything
 	}
-	return p.GlobalAdmin || p.GrantsIn(project, auth.Scope{Resource: "project-settings", Action: "write"})
+	return p.InstanceAdmin || p.GrantsIn(project, auth.Scope{Resource: "project-settings", Action: "write"})
 }
 
 func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
@@ -443,7 +447,15 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+	// Globals section (add-run-artifacts): the run's global errors /
+	// attachments ride the detail envelope as their own key — counts +
+	// capped previews, absent when the run carries none (every optional
+	// section's law). Full bodies serve from the artifacts endpoints.
+	env := map[string]any{"data": d}
+	if globals := s.runGlobalsSection(r); globals != nil {
+		env["globals"] = globals
+	}
+	writeJSONRaw(w, http.StatusOK, env)
 }
 
 func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {

@@ -153,6 +153,7 @@ func TestSpaceCRUD(t *testing.T) {
 // a project role always wins; nothing leaks to non-members.
 func TestSpaceGrantResolution(t *testing.T) {
 	s := NewUserStore(testDB(t))
+	installFirstUser(t, s)
 	ctx := context.Background()
 	for _, p := range []string{"pay-api", "pay-web", "shop-api"} {
 		seedProject(t, s, p)
@@ -173,7 +174,7 @@ func TestSpaceGrantResolution(t *testing.T) {
 	if err := s.AddMember(ctx, g.ID, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetGroupSpaceRole(ctx, g.ID, "sp-pay", RoleEditor, "", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, g.ID, "sp-pay", RoleDeveloper, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -185,7 +186,7 @@ func TestSpaceGrantResolution(t *testing.T) {
 	if pa == nil {
 		t.Fatal("space grant did not fill pay-api")
 	}
-	if len(pa.Roles) != 1 || pa.Roles[0] != RoleEditor {
+	if len(pa.Roles) != 1 || pa.Roles[0] != RoleDeveloper {
 		t.Fatalf("filled roles = %v, want [editor]", pa.Roles)
 	}
 	if pa.ViaSpace != "sp-pay" {
@@ -226,8 +227,15 @@ func TestSpaceGrantResolution(t *testing.T) {
 	if !p.GrantsIn("pay-web", Scope{"defects", "write"}) {
 		t.Fatal("principal missing the space-filled member grant")
 	}
-	if p.GrantsIn("shop-api", Scope{"results", "read"}) {
-		t.Fatal("principal reaches the ungrouped project")
+	// The UNGROUPED project: the org viewer default (add-rbac-model)
+	// reaches every org project read-only — the space grant's "never
+	// widens beyond member projects" law now asserts the WRITE powers,
+	// which only the space fill could deliver.
+	if !p.GrantsIn("shop-api", Scope{"results", "read"}) {
+		t.Fatal("org viewer default missing on the ungrouped project")
+	}
+	if p.GrantsIn("shop-api", Scope{"defects", "write"}) {
+		t.Fatal("space editor powers leaked onto the ungrouped project")
 	}
 
 	// Unassigning the project drops the inherited access.
@@ -302,6 +310,7 @@ func TestSpaceGrantResolution(t *testing.T) {
 // the same OR/AND semantics as project grants (group OR, user AND).
 func TestSpaceGrantStandingFilters(t *testing.T) {
 	s := NewUserStore(testDB(t))
+	installFirstUser(t, s)
 	ctx := context.Background()
 	seedProject(t, s, "pay-api")
 	seedSpace(t, s, "sp-pay")

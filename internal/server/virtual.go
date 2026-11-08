@@ -140,7 +140,7 @@ func (s *Server) virtualScopeFor(standing *standingCache) query.VirtualResolver 
 				continue // excluded: no access, nothing of this member is theirs
 			}
 			vm := query.VirtualMember{Project: m}
-			if p != nil && p.Kind == auth.KindUser && !p.GlobalAdmin {
+			if p != nil && p.Kind == auth.KindUser && !p.InstanceAdmin {
 				vis, verr := standing.boundary(ctx, s.users, p.ID, m)
 				if verr != nil {
 					return nil, verr
@@ -235,13 +235,13 @@ func (s *Server) virtualProjectItems(ctx context.Context, q string) ([]query.Pro
 
 // VirtualUserCoverage is one user's view of one virtual project.
 type VirtualUserCoverage struct {
-	UserID      string   `json:"userId"`
-	Login       string   `json:"login,omitempty"`
-	Name        string   `json:"name,omitempty"`
-	GlobalAdmin bool     `json:"globalAdmin,omitempty"`
-	Sees        []string `json:"sees"`
-	Missing     []string `json:"missing,omitempty"`
-	ViaGroups   []string `json:"viaGroups,omitempty"`
+	UserID        string   `json:"userId"`
+	Login         string   `json:"login,omitempty"`
+	Name          string   `json:"name,omitempty"`
+	InstanceAdmin bool     `json:"instanceAdmin,omitempty"`
+	Sees          []string `json:"sees"`
+	Missing       []string `json:"missing,omitempty"`
+	ViaGroups     []string `json:"viaGroups,omitempty"`
 }
 
 // VirtualGroupCoverage is one group's view of one virtual project.
@@ -296,9 +296,9 @@ func (s *Server) virtualCoverage(ctx context.Context, vp *query.VirtualProject) 
 		if err != nil {
 			return nil, err
 		}
-		uc.GlobalAdmin = ea.GlobalAdmin
+		uc.InstanceAdmin = ea.InstanceAdmin
 		for _, m := range members {
-			if ea.GlobalAdmin || ea.Projects[m] != nil {
+			if ea.InstanceAdmin || ea.OrgSeesAll || ea.Projects[m] != nil {
 				uc.Sees = append(uc.Sees, m)
 			} else {
 				uc.Missing = append(uc.Missing, m)

@@ -106,7 +106,18 @@ func bootSweepEnv(t *testing.T, cfgMutate func(*config.Config)) *sweepEnv {
 		srv.Close()
 		_ = d.Close()
 	})
-	return &sweepEnv{ts: ts, dbh: d, t: t, client: ts.Client()}
+	e := &sweepEnv{ts: ts, dbh: d, t: t, client: ts.Client()}
+	// FIRST-USER BOOTSTRAP ABSORBER (add-rbac-model): every empty install
+	// forces its first API-created user to instance_admin + org owner —
+	// create that user HERE so each test's fixtures behave as requested
+	// (the bootBattEnv org-B cast moves its row deliberately). Skipped in
+	// auth mode none: the login plane is absent there (503), no user can
+	// be created, and the bootstrap can never bite.
+	if status, body := e.admin("POST", "/api/v1/admin/users", map[string]any{
+		"login": "sweep.installer", "password": "password-one"}); status != http.StatusCreated && status != http.StatusServiceUnavailable {
+		t.Fatalf("sweep bootstrap absorber: %d %v", status, body)
+	}
+	return e
 }
 
 // raw issues a request and returns status + the raw wire body + method
@@ -196,6 +207,7 @@ type sweepSeeds struct {
 	configVar, metricName      string
 	labelKind, settingsKey     string
 	user, attHash, scopeID     string
+	runArtifact                string // a run-level global (add-run-artifacts)
 	suggestion, trackerName    string
 	remoteImport, tusUpload    string // fabricated (shape-only class)
 	exportJob                  string // a REAL async export under sweepB
@@ -233,13 +245,18 @@ func (e *sweepEnv) seedForeignBundle(t *testing.T, project, marker, idp string) 
 
 	// A finished run with one result + case + property (SQL — the read
 	// plane is what isolation governs; the API upload lane has its own ITs).
+	// Timestamps are RECENT (add-rbac-model): epoch-stamped fixture rows
+	// (created_at=1000, i.e. 56 years old) are the retention/quota
+	// ladder's first victims — under full-suite disk pressure the boot
+	// quota pass ate them mid-seed (the FK race the bisect chased).
+	seedNow := time.Now().UnixMilli()
 	must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_failed, cnt_total)
-		VALUES (?, ?, ?, 'finished', 'failed', 1000, 1000, 1, 1)`, idp+"run-1", project, marker+"-run-ref")
+		VALUES (?, ?, ?, 'finished', 'failed', ?, ?, 1, 1)`, idp+"run-1", project, marker+"-run-ref", seedNow, seedNow)
 	must(`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'label.platform', 'swbm', 'file')`, idp+"run-1")
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
-		VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, 1000)`, idp+"case-1", project, idp+"sk", marker+"-case", marker+"-case", idp+"run-1")
+		VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, ?)`, idp+"case-1", project, idp+"sk", marker+"-case", marker+"-case", idp+"run-1", seedNow)
 	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'failed', ?, ?, 1000)`, idp+"res-1", idp+"run-1", project, idp+"case-1", marker+"-result", marker+"-result")
+		VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'failed', ?, ?, ?)`, idp+"res-1", idp+"run-1", project, idp+"case-1", marker+"-result", marker+"-result", seedNow)
 	s.run, s.result, s.caseID = idp+"run-1", idp+"res-1", idp+"case-1"
 
 	// API-created inventory (markers in every title/name).
@@ -264,6 +281,12 @@ func (e *sweepEnv) seedForeignBundle(t *testing.T, project, marker, idp string) 
 	fname := e.mark(s, marker+"-filter")
 	s.filter = idOf(create("POST", pbase+"/filters",
 		map[string]any{"name": fname, "filter": "status==failed"}, http.StatusCreated))
+	// Run-level global (add-run-artifacts): one error row on the seeded
+	// run — the artifacts routes' {id} seed.
+	gname := e.mark(s, marker+"-global")
+	ga := create("POST", pbase+"/testruns/"+s.run+"/artifacts",
+		map[string]any{"kind": "error", "message": gname}, http.StatusCreated)
+	s.runArtifact = idOf(ga)
 	dname := e.mark(s, marker+"-dash")
 	s.dash = idOf(create("POST", pbase+"/dashboards",
 		map[string]any{"name": dname, "scope": "project", "doc": map[string]any{"version": 1, "widgets": []any{}}}, http.StatusCreated))
@@ -340,7 +363,7 @@ func (e *sweepEnv) seedForeignBundle(t *testing.T, project, marker, idp string) 
 	// ResolveUploadProject reads this table for GET /uploads/{id}).
 	s.uploadBatch = idp + "ub-1"
 	must(`INSERT INTO upload_batches (id, project_id, testrun_id, live, created_at)
-		VALUES (?, ?, '', 0, 1)`, s.uploadBatch, project)
+		VALUES (?, ?, '', 0, ?)`, s.uploadBatch, project, seedNow)
 
 	// A REAL async export job under sweepB (admin requests the CSV; the
 	// row lands synchronously enough to poll).
@@ -361,7 +384,7 @@ func (e *sweepEnv) createProjectExport(t *testing.T, project, marker string) str
 	for _, id := range []string{marker + "-e1", marker + "-e2", marker + "-e3"} {
 		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
 			`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_failed, cnt_total)
-			 VALUES (?, ?, ?, 'finished', 'failed', 1000, 1000, 1, 1)`), id, project, "ref-"+id); err != nil {
+			 VALUES (?, ?, ?, 'finished', 'failed', ?, ?, 1, 1)`), id, project, "ref-"+id, time.Now().UnixMilli(), time.Now().UnixMilli()); err != nil {
 			t.Fatalf("seed export run: %v", err)
 		}
 	}
@@ -460,6 +483,7 @@ func sweepIDOwnerTable(s *sweepSeeds) map[string]string {
 		"/remote-import/{id}":                         s.remoteImport,
 		"/testruns/{testRun}/remote-import/{id}":      s.remoteImport,
 		"/testruns/{testRun}/attachments/upload/{id}": s.tusUpload,
+		"/testruns/{testRun}/artifacts/{id}":          s.runArtifact,
 		"/triage/queue/{id}":                          s.suggestion,
 	}
 }
@@ -546,6 +570,7 @@ func suffixKeySweep(pattern string) string {
 func sweepBodies(s *sweepSeeds) map[string]string {
 	return map[string]string{
 		"POST /testruns/{testRun}/results":                 `{"name":"sw-probe","status":"passed","start":1,"stop":2}`,
+		"POST /testruns/{testRun}/artifacts":               `{"kind":"error","message":"sw-probe"}`,
 		"POST /testruns/{testRun}/finish":                  `{"finish_reason":"explicit"}`,
 		"POST /testruns/{testRun}/uploads":                 `{"name":"sw-probe","status":"passed","start":1,"stop":2}`,
 		"POST /defects/{id}/transition":                    `{"to":"known"}`,
@@ -671,7 +696,7 @@ func (e *sweepEnv) buildCast(t *testing.T) sweepCast {
 	viewerTok, _ := body["token"].(string)
 	// Editor session: editor role on sweep-a.
 	edID := e.createUser(t, "sweep.editor", false)
-	e.setRole(t, "/api/v1/admin/users/"+edID+"/roles/"+sweepA, "editor", "")
+	e.setRole(t, "/api/v1/admin/users/"+edID+"/roles/"+sweepA, "developer", "")
 	edTok := e.login(t, "sweep.editor")
 	// Project-admin session: the run-4 shape.
 	paID := e.createUser(t, "sweep.padmin", false)
@@ -863,13 +888,24 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 						}
 						continue
 					}
-					// INV-1A (found by this sweep): the middleware's
-					// ResolveUploadProject refusal and the handler's own
-					// batch-not-found are the same STATUS but DIFFERENT bytes
-					// (map-encoded vs struct-encoded) — an existence oracle
-					// on batch ids. Ledgered: assert today's EXACT answers; a
-					// fix flips both to byte-identity and this ledger entry
-					// must be dropped (the drift branch enforces it).
+					// ORG MEMBERS (add-rbac-model): the cast's user sessions carry
+					// the org viewer floor — an in-org batch is theirs to read
+					// (200 data vs the miss 404). Isolation for members is the ORG
+					// boundary (pinned by the tenancy battery), not the project.
+					// The INV-1A ledger applies to the BELOW-ORG principal (the
+					// project-scoped key): the middleware's ResolveUploadProject
+					// refusal and the handler's own batch-not-found are the same
+					// STATUS but DIFFERENT bytes (map- vs struct-encoded) — an
+					// existence oracle on batch ids. Ledgered: assert today's
+					// EXACT answers; a fix flips both to byte-identity and this
+					// ledger entry must be dropped (the drift branch enforces it).
+					isKey := strings.Contains(c.name, "key")
+					if !isKey {
+						if fs != http.StatusOK || ms != http.StatusNotFound {
+							t.Errorf("MEMBER UPLOADS: %s foreign=%d miss=%d — an org member reads the in-org batch (200) and the miss stays 404", c.name, fs, ms)
+						}
+						continue
+					}
 					if fs != ms {
 						t.Errorf("REF ISOLATION STATUS SPLIT: uploads foreign=%d miss=%d — beyond the INV-1A ledger (status must already match)", fs, ms)
 					}
@@ -885,15 +921,34 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 
 		case path == "/api/v1/events":
 			// The topics parameter is the derived ref (project.sweep-b).
+			// SSE probes ride a BOUNDED client (the orgs battery's sseProbe
+			// pattern): a legit subscription NEVER ends — io.ReadAll on the
+			// stream body would hang the sweep. Post-RBAC the cast's user
+			// sessions are org MEMBERS (the viewer floor): in-org topics
+			// legitimately OPEN the stream, so only the HANDSHAKE status is
+			// comparable (byte-identity of infinite bodies is meaningless).
 			t.Run("events "+pattern, func(t *testing.T) {
+				sseProbe := func(token, topic string) int {
+					cl := &http.Client{Timeout: 2 * time.Second}
+					req, err := http.NewRequest(method, e.ts.URL+path+"?topics=project."+topic, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					req.Header.Set("Authorization", "Bearer "+token)
+					resp, err := cl.Do(req)
+					if err != nil {
+						return -1 // the timeout aborts OPEN streams: only error-free handshakes count
+					}
+					defer func() { _ = resp.Body.Close() }()
+					_, _ = io.Copy(io.Discard, resp.Body)
+					return resp.StatusCode
+				}
 				for _, c := range cast {
-					fs, fb := e.raw(method, path+"?topics=project."+sweepB, c.token, "", nil)
-					gs, gb := e.raw(method, path+"?topics=project."+sweepGhost, c.token, "", nil)
-					fb = strings.ReplaceAll(fb, sweepB, "<project>")
-					gb = strings.ReplaceAll(gb, sweepGhost, "<project>")
-					if fs != gs || fb != gb {
-						t.Errorf("EVENTS ORACLE: topics=project.%s = (%d, %s) vs project.%s = (%d, %s) (principal %s)",
-							sweepB, fs, truncateForSweep(fb, 160), sweepGhost, gs, truncateForSweep(gb, 160), c.name)
+					fs := sseProbe(c.token, sweepB)
+					gs := sseProbe(c.token, sweepGhost)
+					if fs != gs {
+						t.Errorf("EVENTS ORACLE: topics=project.%s handshake %d vs project.%s %d (principal %s) — a foreign org's project and a ghost must be indistinguishable",
+							sweepB, fs, sweepGhost, gs, c.name)
 					}
 				}
 			})
@@ -1022,6 +1077,7 @@ const sweepC = "sweep-c"
 func (e *sweepEnv) seedBoundaryBundle(t *testing.T) *boundarySeeds {
 	t.Helper()
 	b := &boundarySeeds{}
+	now := time.Now().UnixMilli() // recent stamps (see seedForeignBundle: epoch rows are the ladder's first victims)
 	ctx := context.Background()
 	must := func(q string, args ...any) {
 		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(q), args...); err != nil {
@@ -1030,15 +1086,15 @@ func (e *sweepEnv) seedBoundaryBundle(t *testing.T) *boundarySeeds {
 	}
 	run := func(id, platform string) (caseID, resultID string) {
 		must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_failed, cnt_total)
-			VALUES (?, ?, ?, 'finished', 'failed', 1000, 1000, 1, 1)`, id, sweepC, "SWBD-ref-"+id)
+			VALUES (?, ?, ?, 'finished', 'failed', ?, ?, 1, 1)`, id, sweepC, "SWBD-ref-"+id, now, now)
 		if platform != "" {
 			must(`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'label.platform', ?, 'file')`, id, platform)
 		}
 		caseID, resultID = "case-"+id, "res-"+id
 		must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
-			VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, 1000)`, caseID, sweepC, "sk-"+id, "SWBD-"+id, "SWBD-"+id, id)
+			VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, ?)`, caseID, sweepC, "sk-"+id, "SWBD-"+id, "SWBD-"+id, id, now)
 		must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-			VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'failed', ?, ?, 1000)`, resultID, id, sweepC, caseID, "SWBD-"+id, "SWBD-"+id)
+			VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'failed', ?, ?, ?)`, resultID, id, sweepC, caseID, "SWBD-"+id, "SWBD-"+id, now)
 		return caseID, resultID
 	}
 	defect := func(id, runID, caseID, resultID string) {
@@ -1111,7 +1167,7 @@ func (e *sweepEnv) buildBoundaryCast(t *testing.T) (boundedViewer, boundedEditor
 		t.Fatalf("create group 2: %d %v", status, body)
 	}
 	gid2, _ := body["data"].(map[string]any)["id"].(string)
-	e.setRole(t, "/api/v1/admin/groups/"+gid2+"/roles/"+sweepC, "editor", "label.platform == im910")
+	e.setRole(t, "/api/v1/admin/groups/"+gid2+"/roles/"+sweepC, "developer", "label.platform == im910")
 
 	mk := func(login, group string) (tok string) {
 		uid := e.createUser(t, login, false)

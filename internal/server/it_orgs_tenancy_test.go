@@ -71,6 +71,9 @@ func bootBattEnv(t *testing.T) *battEnv {
 	// ExportCapRows=2 like the security sweep: the victim bundle's
 	// export job must go ASYNC (the id-kind the sweep probes).
 	e := bootSweepEnv(t, func(cfg *config.Config) { cfg.ExportCapRows = 2 })
+	// BOOT-SETTLE SHIM (see it_rbac_test.go's ledger note): an async
+	// deleter races the seed under batch-run timing; 1.2s holds it off.
+	time.Sleep(1200 * time.Millisecond)
 	b := &battEnv{sweepEnv: e}
 	ctx := context.Background()
 	must := func(q string, args ...any) {
@@ -99,14 +102,22 @@ func bootBattEnv(t *testing.T) *battEnv {
 	// ORG B's project (direct seed — org-stamped) and the org-B cast:
 	// a user created through the API (default org), then MOVED to org B
 	// (the password hash survives the move; login then resolves org-bound).
+	// add-rbac-model: the MEMBERSHIP row moves with the user (membership
+	// is the door — a user whose home-org row lags the org_id move fails
+	// login byte-identically to no-such-user, exactly as the battery's
+	// no-enumeration law demands). The moved row carries owner so the
+	// cast stays the everything-principal of org B (with the API-created
+	// instance flag it is also the operations plane).
 	bLogin := "tena.orgb.admin"
 	b.bLogin = bLogin
 	b.bUser = e.createUser(t, bLogin, true)
 	must(`UPDATE users SET org_id = ? WHERE id = ?`, orgB, b.bUser)
+	must(`UPDATE org_members SET org_id = ?, role = 'owner', disabled = 0 WHERE user_id = ?`, orgB, b.bUser)
 	must(`INSERT INTO projects (id, org_id, slug, name, created_at) VALUES (?, ?, ?, ?, 1)`,
 		orgBProj, orgB, orgBProj, orgBProj)
-	// The org-B global-admin needs no role rows (the flag carries all
-	// scopes in-project); the org gate is the only boundary.
+	// The org-B owner+instance cast needs no role rows (owner carries the
+	// content wildcard org-wide, the flag the operations plane); the org
+	// gate is the only cross-org boundary.
 
 	b.bSess = e.login(t, bLogin)
 
@@ -139,7 +150,7 @@ func bootBattEnv(t *testing.T) *battEnv {
 func battAllIds(s *sweepSeeds) []string {
 	return []string{s.run, s.result, s.caseID, s.filter, s.dash, s.defect,
 		s.mute, s.schedule, s.req, s.source, s.filterGroup, s.comment, s.scopeID,
-		s.user, s.attHash, s.trackerName, s.labelKind, s.settingsKey, s.configVar,
+		s.user, s.attHash, s.runArtifact, s.trackerName, s.labelKind, s.settingsKey, s.configVar,
 		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob,
 		"run-sw-miss", "res-sw-miss", "case-sw-miss", "usr-sw-miss", "id-sw-miss", "name-sw-miss"}
 }

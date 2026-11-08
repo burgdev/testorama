@@ -48,17 +48,22 @@ func patCeiling(p *Principal, scopes, projects []string) ([]string, []string, er
 	if p == nil || p.Kind != KindUser {
 		return nil, nil, ErrPATNotUser
 	}
-	if p.GlobalAdmin {
-		// Holds everything everywhere: unrestricted tokens included.
+	if p.InstanceAdmin {
+		// Holds the operations plane; content rides the org membership like
+		// anyone else's. A PAT minted by an instance admin may carry the
+		// wildcard (deliberate — the operator delegates deliberately).
 		if len(scopes) == 0 {
 			scopes = []string{"*"}
 		}
-		return scopes, projects, nil // projects empty = all (the admin contract)
+		return scopes, projects, nil // projects empty = all (the operator contract)
 	}
-	if len(p.Projects) == 0 {
+	if len(p.Projects) == 0 && p.OrgRole == "" {
 		return nil, nil, ErrPATNoProjects
 	}
-	// Project narrowing: every requested project must be assigned.
+	// Project narrowing: every requested project must be assigned. For an
+	// org MEMBER an empty list means the org's projects — the token is
+	// org-bound anyway (rule B6: MintPAT stamps the minter's org), so the
+	// org gate contains an org-wide PAT exactly like a narrowed one.
 	final := projects
 	if len(final) == 0 {
 		final = p.Projects
@@ -89,9 +94,33 @@ func patCeiling(p *Principal, scopes, projects []string) ([]string, []string, er
 		// too (fix round: the reviewer's probe minted *:write as a
 		// project admin and POSTed /api/v1/admin/users with it, reaching
 		// the takeover sink). A `*` RESOURCE never rides a role-sourced
-		// project wildcard - only the global-admin early-return above
+		// project wildcard - only the instance-admin early-return above
 		// may mint wildcard resources onto a PAT.
 		if required.Resource == "*" {
+			return false
+		}
+		// ORG CONTENT (add-rbac-model): the org role's bundle covers every
+		// project of the org — it certifies exactly like an override in
+		// every project the token reaches.
+		if p.OrgScopes.Grants(required) {
+			return true
+		}
+		// GOVERNANCE scopes (members, groups, org settings): the org
+		// admin/owner bundle may certify its own admin-plane resources —
+		// delegating membership management to a machine token is the
+		// admin's deliberate act (every use still audits by actor).
+		if adminResources[required.Resource] && p.GovScopes.Grants(required) {
+			return true
+		}
+		// ORG-WIDE TOKENS (final empty, org member): the token reaches every
+		// project of the org, and org projects cannot be enumerated at mint —
+		// so a scope is certified only by the ORG-PLANE bundles (content or
+		// governance). Override-only powers (developer@alpha) must narrow the
+		// token to their override projects; they never ride an org-wide mint.
+		if len(final) == 0 {
+			if p.OrgScopes.Grants(required) || p.GovScopes.Grants(required) {
+				return true
+			}
 			return false
 		}
 		for _, proj := range final {

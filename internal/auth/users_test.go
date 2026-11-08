@@ -23,7 +23,7 @@ func seedProject(t *testing.T, s *UserStore, id string) {
 // viewer ⊂ editor ⊂ maintainer, admin = *, service narrow without reads.
 func TestRoleBundleShapes(t *testing.T) {
 	viewer, _ := ProjectRoleScopes(RoleViewer)
-	editor, _ := ProjectRoleScopes(RoleEditor)
+	editor, _ := ProjectRoleScopes(RoleDeveloper)
 	maintainer, _ := ProjectRoleScopes(RoleMaintainer)
 	admin, _ := ProjectRoleScopes(RoleAdmin)
 	service, _ := ProjectRoleScopes(RoleService)
@@ -79,7 +79,7 @@ func TestRoleBundleShapes(t *testing.T) {
 	if !BypassesStandingFilters(RoleMaintainer) || !BypassesStandingFilters(RoleAdmin) {
 		t.Error("maintainer/admin must bypass standing filters")
 	}
-	if BypassesStandingFilters(RoleViewer) || BypassesStandingFilters(RoleEditor) || BypassesStandingFilters(RoleService) {
+	if BypassesStandingFilters(RoleViewer) || BypassesStandingFilters(RoleDeveloper) || BypassesStandingFilters(RoleService) {
 		t.Error("viewer/editor/service must NOT bypass standing filters")
 	}
 	if ValidProjectRole("ci") || ValidProjectRole("triager") || ValidProjectRole("") {
@@ -98,9 +98,10 @@ func TestRoleBundleShapes(t *testing.T) {
 func TestUserCRUD(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
+	installFirstUser(t, s)
 
 	u, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "Alice", DisplayName: "Alice A",
-		Email: "alice@example.test", Password: "hunter2hunter2", IsAdmin: false})
+		Email: "alice@example.test", Password: "hunter2hunter2", InstanceAdmin: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +140,8 @@ func TestUserCRUD(t *testing.T) {
 
 	dis, adm := true, true
 	upd, err := s.UpdateUser(ctx, u.ID, UserUpdate{DisplayName: strp("Alice Admin"),
-		Email: strp("root@example.test"), Disabled: &dis, IsAdmin: &adm})
-	if err != nil || !upd.Disabled || !upd.IsAdmin || upd.DisplayName != "Alice Admin" {
+		Email: strp("root@example.test"), Disabled: &dis, InstanceAdmin: &adm})
+	if err != nil || !upd.Disabled || !upd.InstanceAdmin || upd.DisplayName != "Alice Admin" {
 		t.Fatalf("update: %v %+v", err, upd)
 	}
 	// Admin password reset lands as a new hash.
@@ -153,7 +154,8 @@ func TestUserCRUD(t *testing.T) {
 	}
 
 	list, err := s.ListUsers(ctx, "")
-	if err != nil || len(list) != 1 {
+	// installer + installer.second (the bootstrap absorbers) + alice.
+	if err != nil || len(list) != 3 {
 		t.Fatalf("list: %v %d", err, len(list))
 	}
 
@@ -181,6 +183,30 @@ func TestUserCRUD(t *testing.T) {
 }
 
 func strp(s string) *string { return &s }
+
+// installFirstUser absorbs the empty-install bootstrap (add-rbac-model
+// task 1.4: the FIRST user of an empty users table is forced to
+// instance_admin + org owner) so the fixture users that follow are
+// created exactly as requested — and it pins the bootstrap itself on
+// every call (the dedicated battery test exercises the full story).
+func installFirstUser(t *testing.T, s *UserStore) {
+	t.Helper()
+	u, err := s.CreateUser(context.Background(), NewUser{Org: model.DefaultOrgID, Login: "installer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !u.InstanceAdmin || !u.IsAdmin || u.OrgRole != OrgOwner {
+		t.Fatalf("first-user bootstrap did not fire: instance_admin=%v org_role=%q", u.InstanceAdmin, u.OrgRole)
+	}
+	// The second user is created EXACTLY as requested (no forced flags).
+	plain, err := s.CreateUser(context.Background(), NewUser{Org: model.DefaultOrgID, Login: "installer.second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.InstanceAdmin || plain.OrgRole != OrgViewer {
+		t.Fatalf("post-bootstrap create drifted: instance_admin=%v org_role=%q (want false/viewer)", plain.InstanceAdmin, plain.OrgRole)
+	}
+}
 
 // TestGroupMembership pins groups + membership + the honest 404s.
 func TestGroupMembership(t *testing.T) {
@@ -258,11 +284,11 @@ func TestRoleAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Upsert: same (group, project) row changes role.
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleEditor, "", "admin"); err != nil {
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleDeveloper, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	roles, err := s.ListGroupProjectRoles(ctx, g.ID)
-	if err != nil || len(roles) != 1 || roles[0].Role != RoleEditor || roles[0].ProjectID != "alpha" {
+	if err != nil || len(roles) != 1 || roles[0].Role != RoleDeveloper || roles[0].ProjectID != "alpha" {
 		t.Fatalf("group roles: %v %+v", err, roles)
 	}
 	if err := s.SetGroupProjectRole(ctx, g.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
@@ -298,6 +324,7 @@ func TestRoleAssignment(t *testing.T) {
 // aggregation with sources, bypass flags, and the global-admin flag.
 func TestEffectiveAccessUnion(t *testing.T) {
 	s := NewUserStore(testDB(t))
+	installFirstUser(t, s)
 	ctx := context.Background()
 	seedProject(t, s, "alpha")
 	seedProject(t, s, "beta")
@@ -318,7 +345,7 @@ func TestEffectiveAccessUnion(t *testing.T) {
 		}
 	}
 	mustSet(s.SetGroupProjectRole(ctx, g1.ID, "alpha", RoleViewer, "label.platform == im910", "admin"))
-	mustSet(s.SetGroupProjectRole(ctx, g2.ID, "alpha", RoleEditor, "label.platform == elara", "admin"))
+	mustSet(s.SetGroupProjectRole(ctx, g2.ID, "alpha", RoleDeveloper, "label.platform == elara", "admin"))
 	mustSet(s.SetGroupProjectRole(ctx, gEmpty.ID, "alpha", RoleViewer, "", "admin"))
 	// Direct maintainer in beta (bypass) + user predicate narrowing alpha.
 	mustSet(s.SetUserProjectRole(ctx, u.ID, "beta", RoleMaintainer, "", "admin"))
@@ -328,14 +355,14 @@ func TestEffectiveAccessUnion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ea.GlobalAdmin {
+	if ea.InstanceAdmin {
 		t.Fatal("flag should be off")
 	}
 	alpha := ea.Projects["alpha"]
 	if alpha == nil {
 		t.Fatal("no alpha access")
 	}
-	if len(alpha.Roles) != 2 || alpha.Roles[0] != RoleEditor || alpha.Roles[1] != RoleViewer {
+	if len(alpha.Roles) != 2 || alpha.Roles[0] != RoleDeveloper || alpha.Roles[1] != RoleViewer {
 		t.Fatalf("alpha roles = %v, want [editor viewer]", alpha.Roles)
 	}
 	if alpha.BypassesStandingFilters {
@@ -367,15 +394,34 @@ func TestEffectiveAccessUnion(t *testing.T) {
 		t.Fatal("phantom project in access")
 	}
 
-	// Global admin collapses to the flag.
-	adm, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "root", IsAdmin: true})
+	// The instance flag: operations scopes, never unrestricted content
+	// (add-rbac-model — membership is the content door).
+	adm, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "root", InstanceAdmin: true})
 	eaAdm, err := s.EffectiveAccess(ctx, adm.ID)
-	if err != nil || !eaAdm.GlobalAdmin || len(eaAdm.Projects) != 0 {
-		t.Fatalf("global admin: %v %+v", err, eaAdm)
+	if err != nil || !eaAdm.InstanceAdmin || len(eaAdm.Projects) != 0 {
+		t.Fatalf("instance admin: %v %+v", err, eaAdm)
 	}
 	p := eaAdm.Principal()
-	if !p.AllProjects() || !p.Grants(Scope{"users", "write"}) || !p.BypassesStandingFilters {
-		t.Fatalf("global-admin principal: %+v", p)
+	if p.AllProjects() || !p.Grants(Scope{"settings", "read"}) || !p.Grants(Scope{"users", "write"}) || !p.BypassesStandingFilters {
+		t.Fatalf("instance-admin principal: %+v", p)
+	}
+	// root IS a member (CreateUser writes the viewer row) — the flag plus
+	// membership reads like any org viewer. THE LAW (plane 2): suspend the
+	// membership and the content reach dies while the operations plane
+	// stays — the flag alone is never a content pass.
+	if !p.GrantsIn("alpha", Scope{"results", "read"}) {
+		t.Fatal("instance admin WITH viewer membership must read org content")
+	}
+	suspend := true
+	if _, _, err := s.SetOrgMembership(ctx, model.DefaultOrgID, adm.ID, nil, &suspend); err != nil {
+		t.Fatal(err)
+	}
+	p2, err := s.PrincipalFor(ctx, adm.ID)
+	if err != nil || p2 == nil {
+		t.Fatalf("suspended instance admin: %v %v", p2, err)
+	}
+	if p2.GrantsIn("alpha", Scope{"results", "read"}) || !p2.Grants(Scope{"settings", "read"}) {
+		t.Fatalf("suspended instance admin: content=%v settings=%v — content must die, operations stay", p2.GrantsIn("alpha", Scope{"results", "read"}), p2.Grants(Scope{"settings", "read"}))
 	}
 }
 
@@ -388,39 +434,59 @@ func TestPrincipalForProjectIsolation(t *testing.T) {
 	seedProject(t, s, "alpha")
 	seedProject(t, s, "beta")
 
+	installFirstUser(t, s)
 	roleless, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "nobody", Password: "password-1"})
 	p, err := s.PrincipalFor(ctx, roleless.ID)
 	if err != nil || p == nil {
 		t.Fatalf("roleless principal: %v %v", p, err)
 	}
 	if p.AllProjects() {
-		t.Fatal("role-less user treated as unrestricted — empty list must mean NO projects")
+		t.Fatal("an org member is never unrestricted — AllProjects stays false for every user principal")
 	}
-	if p.AllowedProject("alpha") {
-		t.Fatal("role-less user allowed into alpha")
+	// MEMBERSHIP IS THE DEFAULT (add-rbac-model): an override-less member
+	// carries the org viewer role — every org project is reachable and
+	// readable (the org gate owns the org boundary at the middleware).
+	if !p.AllowedProject("alpha") || !p.GrantsIn("alpha", Scope{"results", "read"}) {
+		t.Fatal("org viewer default missing: AllowedProject/GrantsIn(read) must hold for every org project")
+	}
+	if p.GrantsIn("alpha", Scope{"defects", "write"}) {
+		t.Fatal("org viewer default must stay read-only")
+	}
+	// A SUSPENDED membership closes the door: no org reach at all (the
+	// instance flag is the only thing that survives — operations only).
+	dis := true
+	if _, _, err := s.SetOrgMembership(ctx, model.DefaultOrgID, roleless.ID, nil, &dis); err != nil {
+		t.Fatal(err)
+	}
+	pSus, err := s.PrincipalFor(ctx, roleless.ID)
+	if err != nil || pSus == nil {
+		t.Fatalf("suspended-membership principal: %v %v", pSus, err)
+	}
+	if pSus.OrgRole != "" || pSus.AllowedProject("alpha") || pSus.GrantsIn("alpha", Scope{"results", "read"}) {
+		t.Fatalf("suspended membership still carries org reach: %+v", pSus)
 	}
 
 	scoped, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "scoped"})
 	g, _ := s.CreateGroup(ctx, model.DefaultOrgID, "editors", "")
 	_ = s.AddMember(ctx, g.ID, scoped.ID)
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleEditor, "", "admin"); err != nil {
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleDeveloper, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	p2, err := s.PrincipalFor(ctx, scoped.ID)
 	if err != nil || p2 == nil {
 		t.Fatal(err)
 	}
-	if p2.AllowedProject("beta") || !p2.AllowedProject("alpha") {
-		t.Fatalf("project isolation broken: %+v", p2)
+	if !p2.AllowedProject("beta") || !p2.AllowedProject("alpha") {
+		t.Fatalf("org member must reach every org project (the scope split lives in GrantsIn): %+v", p2)
 	}
 	if !p2.GrantsIn("alpha", Scope{"defects", "write"}) {
-		t.Fatal("editor bundle missing in alpha")
+		t.Fatal("developer bundle missing in alpha")
 	}
 	if p2.GrantsIn("beta", Scope{"defects", "write"}) {
-		t.Fatal("alpha grant leaked into beta via flat scopes")
+		t.Fatal("alpha override leaked into beta (org default is viewer: read-only)")
 	}
 	if p2.GrantsIn("alpha", Scope{"users", "write"}) {
-		t.Fatal("editor must not reach the admin surface")
+		t.Fatal("developer must not reach the governance surface")
 	}
 	// Flat union never widens a foreign project (Grants is the union —
 	// handlers must use GrantsIn, but the union at least stays truthful).
@@ -441,8 +507,8 @@ func TestPrincipalForProjectIsolation(t *testing.T) {
 	}
 
 	// Disabled users resolve to nothing.
-	dis := true
-	if _, err := s.UpdateUser(ctx, scoped.ID, UserUpdate{Disabled: &dis}); err != nil {
+	disUser := true
+	if _, err := s.UpdateUser(ctx, scoped.ID, UserUpdate{Disabled: &disUser}); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := s.PrincipalFor(ctx, scoped.ID); err != nil || p != nil {
@@ -465,6 +531,11 @@ func TestSessionLifecycle(t *testing.T) {
 	sess := NewSessionStore(d, []byte("pepper"), users, 0)
 	ctx := context.Background()
 
+	// The bootstrap absorber (add-rbac-model): sessioneer must be a
+	// PLAIN member — the last-owner guard would otherwise refuse the
+	// DISABLE at the disabled-login leg (the store law now covers the
+	// user-level disable).
+	installFirstUser(t, users)
 	u, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "sessioneer", Password: "correct-horse-1"})
 	if err != nil {
 		t.Fatal(err)

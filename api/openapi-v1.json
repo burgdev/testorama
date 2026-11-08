@@ -2921,8 +2921,15 @@
         "description": "Caller identity: user sessions get the full profile; keys/admin/anonymous a flat summary",
         "properties": {
           "global_admin": {
-            "description": "the users.is_admin flag — all projects, all scopes",
+            "description": "DEPRECATED mirror of instance_admin (kept until the web lane migrates)",
             "type": "boolean"
+          },
+          "gov_scopes": {
+            "items": {
+              "description": "the org role's governance bundle (members/groups/org-settings; admin+owner only)",
+              "type": "string"
+            },
+            "type": "array"
           },
           "groups": {
             "items": {
@@ -2934,6 +2941,10 @@
             "description": "principal id",
             "type": "string"
           },
+          "instance_admin": {
+            "description": "the users.instance_admin flag — the operations plane (settings, config, keys, audit; never org content)",
+            "type": "boolean"
+          },
           "kind": {
             "description": "user | key | admin | anonymous (flat-summary principals)",
             "type": "string"
@@ -2941,6 +2952,17 @@
           "name": {
             "description": "principal name",
             "type": "string"
+          },
+          "org_role": {
+            "description": "the caller's org-membership role (owner|admin|maintainer|developer|viewer; '' = no active membership — the content door is closed)",
+            "type": "string"
+          },
+          "org_scopes": {
+            "items": {
+              "description": "the org role's content bundle — applies to every org project",
+              "type": "string"
+            },
+            "type": "array"
           },
           "projects": {
             "items": {
@@ -3559,6 +3581,20 @@
         "required": [
           "configured"
         ],
+        "type": "object"
+      },
+      "OrgRoleSet": {
+        "description": "Set (or suspend) the target's home-org membership — the membership seam of plane 1",
+        "properties": {
+          "disabled": {
+            "description": "suspend the membership — login fails byte-identically to no-such-user and org reach dies; the instance flag survives (operations only)",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "owner|admin|maintainer|developer|viewer — only owners (or the audited instance plane) assign admin/owner; org admins assign up to maintainer",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PATCreate": {
@@ -5667,6 +5703,105 @@
           "updated_by": {
             "description": "actor",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RunArtifactItem": {
+        "description": "One run-level global (error, attachment, stdout/stderr capture)",
+        "properties": {
+          "body": {
+            "description": "capped preview (text kinds; empty for attachments)",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "environment": {
+            "description": "the allure3 globals environment tag",
+            "type": "string"
+          },
+          "hash": {
+            "description": "blob sha256 (attachment rows)",
+            "type": "string"
+          },
+          "id": {
+            "description": "run artifact id (the full-body endpoint key)",
+            "type": "string"
+          },
+          "kind": {
+            "description": "stdout | stderr | error | attachment",
+            "type": "string"
+          },
+          "mime": {
+            "description": "content type (attachments)",
+            "type": "string"
+          },
+          "name": {
+            "description": "display name (error headline, attachment name, 'stdout'…)",
+            "type": "string"
+          },
+          "pending": {
+            "description": "attachment whose bytes have not landed yet",
+            "type": "boolean"
+          },
+          "size": {
+            "description": "bytes (inline text = stored capped body; attachment = blob size)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "ingested | api | cli",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "preview shorter than the stored body",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RunGlobals": {
+        "description": "The run's globals section (the run detail envelope's same block): per-kind counts + capped previews of every row",
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/RunArtifactItem"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "description": "",
+            "properties": {
+              "attachments": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "errors": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "stderr": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "stdout": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -8119,12 +8254,20 @@
             "description": "optional contact address",
             "type": "string"
           },
+          "instance_admin": {
+            "description": "the operations-plane flag (settings, config, keys, audit — never org content); the FIRST user of an empty install is forced to instance_admin + org owner regardless",
+            "type": "boolean"
+          },
           "is_admin": {
-            "description": "the global-admin flag (all projects, all scopes)",
+            "description": "DEPRECATED alias of instance_admin",
             "type": "boolean"
           },
           "login": {
             "description": "lowercase-first handle, 3-64 chars of [a-z0-9_.-]",
+            "type": "string"
+          },
+          "org_role": {
+            "description": "home-org membership role (owner|admin|maintainer|developer|viewer; default viewer — overrides only raise)",
             "type": "string"
           },
           "password": {
@@ -8219,12 +8362,24 @@
             "description": "user id",
             "type": "string"
           },
+          "instance_admin": {
+            "description": "the operations-plane flag",
+            "type": "boolean"
+          },
           "is_admin": {
-            "description": "",
+            "description": "DEPRECATED mirror of instance_admin",
             "type": "boolean"
           },
           "login": {
             "description": "login handle",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "the user's one org (the default-org pointer)",
+            "type": "string"
+          },
+          "org_role": {
+            "description": "home-org membership role ('' = missing or suspended)",
             "type": "string"
           }
         },
@@ -8245,8 +8400,12 @@
             "description": "",
             "type": "string"
           },
+          "instance_admin": {
+            "description": "the operations-plane flag",
+            "type": "boolean"
+          },
           "is_admin": {
-            "description": "",
+            "description": "DEPRECATED alias of instance_admin",
             "type": "boolean"
           },
           "password": {
@@ -10326,6 +10485,66 @@
         ]
       }
     },
+    "/api/v1/admin/users/{id}/org-role": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrgRoleSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Set (or suspend) the target's home-org membership — the plane-1 escalation ladder: only owners assign admins/owners, org admins assign up to maintainer, the instance plane assigns anything (every write audited)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/admin/users/{id}/roles/{project}": {
       "delete": {
         "parameters": [
@@ -10437,7 +10656,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Set the user's DIRECT role in a project (viewer|editor|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
+        "summary": "Set the user's DIRECT role in a project (viewer|developer|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
         "tags": [
           "users"
         ]
@@ -19430,6 +19649,234 @@
         "summary": "TestRun detail with public properties and report ref (ETag / If-None-Match conditional GET)",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/artifacts": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunGlobals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The run's globals section (the same block the run detail envelope carries): per-kind counts + every row's capped 4 KiB preview — global errors, global attachments, stdout/stderr captures",
+        "tags": [
+          "reports"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultPost"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Register one run-level global (writer lane): JSON {kind: error|stdout|stderr, message?, trace?, content?, environment?} or multipart file parts (kind=attachment, one row per part); inline bodies capped at 1 MiB, attachments land on the blob plane; a closed run refuses 409",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/artifacts/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The attachment bytes (content-addressed; ETag = blob hash, immutable; active content types download, never execute)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Serve one run artifact's full body: the stored capped text verbatim for stdout/stderr/error; the blob stream for attachments under the attachment serving policy (ETag = blob hash; strict inline allowlist)",
+        "tags": [
+          "reports"
         ]
       }
     },

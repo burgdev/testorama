@@ -439,8 +439,11 @@ func copyTree(src, dst string) error {
 
 // TestAllure3ResultsAreAllure2Shape (recorded verification): the
 // allure3 CLI consumes allure2 result files — its raw results directory
-// classifies as the EXISTING allure-results format, with the new
-// *-globals.json kind ignored (testdata/allure3-PROVENANCE.md).
+// classifies as the EXISTING allure-results format (testdata/allure3-
+// PROVENANCE.md). The *-globals.json kind used to count as Ignored;
+// add-run-artifacts made it a first-class emitted file (the Emitter's
+// shell-file pass extends to the globals files — the entries land as
+// run_artifacts rows server-side), so the walk counts it as context.
 func TestAllure3ResultsAreAllure2Shape(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{
@@ -474,8 +477,10 @@ func TestAllure3ResultsAreAllure2Shape(t *testing.T) {
 		t.Fatalf("allure3 raw results classify as %s, want %s (verified same shape)",
 			out.Report.Format, IDAllureResults)
 	}
-	if out.Report.Ignored != 1 { // the globals file: present but unused
-		t.Fatalf("ignored = %d, want 1 (*-globals.json)", out.Report.Ignored)
+	// add-run-artifacts: the globals file is EMITTED (context lane), no
+	// longer ignored — the parse lands as run_artifacts rows server-side.
+	if out.Report.Ignored != 0 {
+		t.Fatalf("ignored = %d, want 0 (the *-globals.json rides the batch as a context file)", out.Report.Ignored)
 	}
 }
 

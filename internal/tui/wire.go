@@ -82,11 +82,45 @@ type RunDetail struct {
 	RunRow
 	Properties map[string]string `json:"properties"`
 	ReportRef  *ReportRef        `json:"reportRef"`
+	// Globals is the run's run-level artifacts section (add-run-artifacts:
+	// global errors + global attachments + stdout/stderr captures) — nil
+	// when the run carries none.
+	Globals *RunGlobalsSection `json:"-"`
 }
 
-// detailDoc is the detail envelope ({"data": {…}}).
+// detailDoc is the detail envelope ({"data": {…}, "globals": {…}}).
 type detailDoc struct {
-	Data RunDetail `json:"data"`
+	Data    RunDetail          `json:"data"`
+	Globals *RunGlobalsSection `json:"globals"`
+}
+
+// RunArtifactView is one run-level global row (the server's shape).
+type RunArtifactView struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Mime        string `json:"mime,omitempty"`
+	Size        int64  `json:"size"`
+	Hash        string `json:"hash,omitempty"`
+	Pending     bool   `json:"pending,omitempty"`
+	Missed      bool   `json:"missed,omitempty"`
+	Body        string `json:"body,omitempty"`
+	Truncated   bool   `json:"truncated,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	Source      string `json:"source"`
+	CreatedAt   int64  `json:"createdAt"`
+}
+
+// RunGlobalsSection is the globals fold's data: per-kind counts + rows.
+type RunGlobalsSection struct {
+	Counts struct {
+		Errors      int64 `json:"errors"`
+		Attachments int64 `json:"attachments"`
+		Stdout      int64 `json:"stdout"`
+		Stderr      int64 `json:"stderr"`
+		Total       int64 `json:"total"`
+	} `json:"counts"`
+	Artifacts []RunArtifactView `json:"artifacts"`
 }
 
 // ResultRow is one result row of a testrun's results document.

@@ -435,9 +435,12 @@ type meWire struct {
 		// shared: strings (flat) or access objects (login sessions)
 		Projects flexList `json:"projects"`
 		// user shape (login sessions)
-		User        *userWire   `json:"user"`
-		GlobalAdmin bool        `json:"global_admin"`
-		Groups      []groupWire `json:"groups"`
+		User *userWire `json:"user"`
+		// InstanceAdmin is the operations flag (renamed; global_admin stays
+		// as the deprecated wire mirror until the web lane migrates).
+		InstanceAdmin bool        `json:"instance_admin"`
+		GlobalAdmin   bool        `json:"global_admin"` // DEPRECATED mirror
+		Groups        []groupWire `json:"groups"`
 	}
 }
 
@@ -541,8 +544,8 @@ func runWhoami(o whoamiOptions) error {
 	if me.Data.User != nil {
 		u := me.Data.User
 		admin := ""
-		if me.Data.GlobalAdmin {
-			admin = "  " + ui.Bold("[global admin]")
+		if me.Data.InstanceAdmin || me.Data.GlobalAdmin {
+			admin = "  " + ui.Bold("[instance admin]")
 		}
 		ui.Line("%s%s", ui.Bold(u.Login+userSuffix(u)), admin)
 		var gs []string

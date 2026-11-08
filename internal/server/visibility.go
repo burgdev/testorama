@@ -83,7 +83,7 @@ func (s *Server) standingResolver() query.StandingResolver {
 	keyMinters := &keyMinterCache{entries: map[string]keyMinterEntry{}}
 	return func(ctx context.Context, project string) (*query.Visibility, error) {
 		p := auth.PrincipalFromContext(ctx)
-		if p == nil || p.GlobalAdmin {
+		if p == nil || p.InstanceAdmin {
 			return nil, nil
 		}
 		switch p.Kind {
@@ -232,8 +232,8 @@ func (s *Server) filterViewer(ctx context.Context, r *http.Request, project stri
 	if p == nil {
 		return nil
 	}
-	fv := &query.FilterViewer{Actor: p.Actor(), Admin: p.GlobalAdmin}
-	if !p.GlobalAdmin {
+	fv := &query.FilterViewer{Actor: p.Actor(), Admin: p.InstanceAdmin}
+	if !p.InstanceAdmin {
 		fv.SharedWrite = p.GrantsIn(project, auth.Scope{Resource: "project-settings", Action: "write"})
 	}
 	if p.Kind == auth.KindUser {
@@ -364,12 +364,18 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 		if err != nil {
 			return false, err
 		}
-		if e.ea == nil || e.ea.GlobalAdmin {
+		if e.ea == nil || e.ea.InstanceAdmin {
 			return true, nil
 		}
 		pa := e.ea.Projects[project]
 		if pa == nil {
-			return false, nil // no role in the project: the event is not this audience's to see
+			// add-rbac-model: the org viewer floor REACHES every org
+			// project — reach is not a boundary bypass. With no
+			// assignment in this project there are also no standing
+			// filters of the member's own there: the floor sees all of
+			// it. (The pre-RBAC refusal was the project restriction the
+			// floor lifted.)
+			return e.ea.OrgSeesAll, nil
 		}
 		if pa.BypassesStandingFilters || len(pa.StandingFilters) == 0 {
 			return true, nil
@@ -417,10 +423,17 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 			continue
 		}
 		if err == nil && e.ea != nil {
-			if e.ea.GlobalAdmin {
+			if e.ea.InstanceAdmin {
 				return true, nil
 			}
 			if pa := e.ea.Projects[project]; pa == nil {
+				// add-rbac-model: the org viewer floor reaches the
+				// project with no filters of the member's own (see
+				// audienceVisible) — a yes, never a bypass of composed
+				// boundaries elsewhere.
+				if e.ea.OrgSeesAll {
+					return true, nil
+				}
 				continue // this member cannot see the project - not a yes
 			} else if pa.BypassesStandingFilters || len(pa.StandingFilters) == 0 {
 				return true, nil

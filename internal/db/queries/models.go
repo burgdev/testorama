@@ -453,6 +453,22 @@ type Org struct {
 	CreatedAt int64
 }
 
+type OrgMember struct {
+	UserID    string
+	OrgID     string
+	Role      string
+	Disabled  int64
+	CreatedAt int64
+}
+
+type OrgSetting struct {
+	OrgID     string
+	Key       string
+	Value     string
+	UpdatedAt int64
+	UpdatedBy string
+}
+
 type PluginRegistration struct {
 	ID           string
 	OrgID        string
@@ -932,15 +948,15 @@ type UsageSnapshot struct {
 }
 
 type User struct {
-	ID           string
-	OrgID        string
-	Login        string
-	DisplayName  string
-	Email        string
-	PasswordHash string
-	Disabled     int64
-	IsAdmin      int64
-	CreatedAt    int64
+	ID            string
+	OrgID         string
+	Login         string
+	DisplayName   string
+	Email         string
+	PasswordHash  string
+	Disabled      int64
+	InstanceAdmin int64
+	CreatedAt     int64
 }
 
 type UserPref struct {

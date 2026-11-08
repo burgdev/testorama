@@ -86,7 +86,7 @@ func monoMinters(t *testing.T, s *UserStore) []struct {
 		}
 	}{
 		{name: "viewer@alpha", login: "mono.viewer", roles: map[string]string{"alpha": RoleViewer}},
-		{name: "editor@alpha+viewer@beta", login: "mono.editor", roles: map[string]string{"alpha": RoleEditor, "beta": RoleViewer}},
+		{name: "editor@alpha+viewer@beta", login: "mono.editor", roles: map[string]string{"alpha": RoleDeveloper, "beta": RoleViewer}},
 		{name: "maintainer@alpha", login: "mono.maint", roles: map[string]string{"alpha": RoleMaintainer}},
 		// THE run-4 family: the delegated project-admin whose role-sourced
 		// wildcard covers project routes only.
@@ -100,7 +100,7 @@ func monoMinters(t *testing.T, s *UserStore) []struct {
 			login: "mono.union",
 			roles: map[string]string{"alpha": RoleViewer},
 			groupRole: [][3]string{
-				{"mono-crew-a", "alpha", RoleEditor},
+				{"mono-crew-a", "alpha", RoleDeveloper},
 				{"mono-crew-b", "beta", RoleViewer},
 			},
 		},
@@ -110,7 +110,7 @@ func monoMinters(t *testing.T, s *UserStore) []struct {
 		// Standing-filtered minter (review fix 8): the boundary rides
 		// assignments, not scopes — the mint stays monotonic; the
 		// StandingResolver kindkey seam is pinned by the boundary sweep.
-		{name: "editor@alpha (standing-filtered)", login: "mono.filtered", roles: map[string]string{"alpha": RoleEditor}, standing: "label.platform == im910"},
+		{name: "editor@alpha (standing-filtered)", login: "mono.filtered", roles: map[string]string{"alpha": RoleDeveloper}, standing: "label.platform == im910"},
 		// Space-granted admin (users.go space lane fills the wildcard
 		// into every member project — same star, second source) is
 		// EXCLUDED while the orgs-tenancy slice re-shapes the spaces
@@ -133,6 +133,7 @@ func monoMinters(t *testing.T, s *UserStore) []struct {
 func TestPATScopeMonotonicityProperty(t *testing.T) {
 	d := testDB(t)
 	users := NewUserStore(d)
+	installFirstUser(t, users)
 	mw, _, c := mwEnv(t, ModeKeys, func(cfg *MiddlewareConfig) {
 		cfg.Sessions = NewSessionStore(d, []byte("pepper"), users, time.Hour)
 		// The property fires the full route table per bearer shape; the
@@ -222,7 +223,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 		if err != nil {
 			t.Fatalf("session %s: %v", m.login, err)
 		}
-		if !p.GlobalAdmin {
+		if !p.InstanceAdmin {
 			// Non-global minters only. The request matrix (review fix 8):
 			// every single scope × project set, the DEFAULT branch
 			// (scopes omitted — the intersection), and multi-scope

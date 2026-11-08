@@ -1,29 +1,36 @@
 # Users, groups, and roles
 
 Testorama's people layer: named users log in with a password (bcrypt at
-rest) and carry a **role per project** — assigned either directly or
+rest) and carry an **org membership role** (the default across every
+org project — see [Roles and permissions](roles-permissions.md)) plus
+optional **per-project overrides** — assigned either directly or
 through a **group**. A role is a scope bundle; the server enforces
 resource:action scopes in one middleware for every request, exactly like
 it does for API keys.
 
-| Role | Gets (scope bundle) |
+| Project-override role | Gets (scope bundle) |
 | --- | --- |
 | `viewer` | all `*:read` within the project |
-| `editor` | viewer + triage (defects, links, requirement links) + personal saved filters |
-| `maintainer` | editor + project settings (imports, requirements config, trackers, label registry, group/project saved filters) — bypasses standing visibility filters (managers must see what they configure) |
-| `admin` | maintainer + every scope **within the assigned projects** — the wildcard covers project routes only; the no-project admin plane needs the `is_admin` flag |
+| `developer` | viewer + triage (defects, links, requirement links) + personal saved filters (the pre-1.0 `editor`, renamed) |
+| `maintainer` | developer + project settings (imports, requirements config, trackers, label registry, group/project saved filters) — bypasses standing visibility filters (managers must see what they configure) |
+| `admin` | maintainer + every scope **within the assigned projects** — the wildcard covers project routes only; the no-project admin plane needs the `instance_admin` flag |
 | `service` | narrow write scopes for machine principals (`results:write`, `testruns:write`, `imports:write`, `uploads:read` for the batch-status poll) — the API-key model formalized; no read wildcard |
 
-Effective access in a project = **union of the user's groups' roles there
-plus their direct role**. A user with no assignment anywhere (and no
-global-admin flag) sees nothing — an empty project list means *no*
-projects, never *all* of them. The `is_admin` user flag is the everywhere
-variant: every scope in every project, like the bootstrap admin token
-with a name. The project `admin` **role** is not that flag: its wildcard
-is bounded by the assignment — full power on project routes inside the
-assigned projects, never the no-project admin plane (`/api/v1/admin/*`,
-`/api/v1/settings`, …), which only the flag (or an admin-issued global
-key) opens. A PAT minted by a project-admin inherits the same boundary.
+Effective access in a project = **max(org role, union of the user's
+groups' roles there plus their direct role)** — the org role is the
+default floor (every member is at least a viewer of their org's
+projects), overrides only raise. A user with **no active membership**
+sees nothing and cannot log in (membership is the door — suspensions
+fail login byte-identically to *no such user*). The `instance_admin`
+user flag (renamed from `is_admin`) is the operations plane — instance
+config, keys, audit, global user operations — and is **never** a
+content pass: org data is reachable only through visible, audited
+membership. The project `admin` **override** is not that flag: its
+wildcard is bounded by the assignment — full power on project routes
+inside the assigned projects, never the no-project admin plane
+(`/api/v1/admin/*`, `/api/v1/settings`, …), which only the flag (or an
+admin-issued global key) opens. A PAT minted by a project-admin
+inherits the same boundary.
 
 Standing filters (what a member *sees* in a project, e.g. group
 `im910` → `label.platform == im910`) are stored with the assignment rows
@@ -95,7 +102,7 @@ curl -X PUT "$API/api/v1/admin/users/{id}" -H "$ADMIN" -H "Content-Type: applica
                                 # or "password" for an admin reset
                                 # (reset revokes all sessions; disable
                                 # revokes sessions AND the user's PATs;
-                                # delete revokes both too — revocation
+                                # delete revokes both too; revocation
                                 # is terminal, re-enabling resurrects
                                 # nothing)
 
@@ -107,7 +114,7 @@ curl -X POST "$API/api/v1/admin/groups/{gid}/members/{uid}" -H "$ADMIN"
 # Per-project role assignment (group lane and direct user lane)
 curl -X PUT "$API/api/v1/admin/groups/{gid}/roles/{project}" -H "$ADMIN" \
   -H "Content-Type: application/json" \
-  -d '{"role":"editor","standing_filter":"label.platform == im910"}'
+  -d '{"role":"developer","standing_filter":"label.platform == im910"}'
 curl -X PUT "$API/api/v1/admin/users/{uid}/roles/{project}" -H "$ADMIN" \
   -H "Content-Type: application/json" -d '{"role":"maintainer"}'
 ```
@@ -124,7 +131,7 @@ Every management action is audited (`user.create`, `group.role.set`,
 - A **viewer** in project `alpha` reads everything in `alpha`; project
   `beta` answers 404 — "no access" and "does not exist" are
   indistinguishable, same as for keys.
-- An **editor** files defects and links requirement coverage but cannot
+- A **developer** files defects and links requirement coverage but cannot
   touch project settings — the write answers 403 *naming the missing
   scope*.
 - A **service** user runs the whole CI lane — create testRun, post
@@ -215,12 +222,12 @@ Saved filters carry a **scope**: `personal` (owner only), `group`
 rows stay project-visible; new saves default to **personal**.
 
 ```sh
-# Anyone with filters:write (editor+) saves personal filters
+# Anyone with filters:write (developer+) saves personal filters
 curl -X POST "$API/api/v1/projects/alpha/filters" -H "Authorization: Bearer $EDITOR" \
   -H "Content-Type: application/json" \
   -d '{"name":"my flaky view","filter":"flaky=ge=1","scope":"personal"}'
 
-# Group/project scopes are maintainer+ (refused 403 for editors,
+# Group/project scopes are maintainer+ (refused 403 for developers,
 # never silently downgraded)
 curl -X POST "$API/api/v1/projects/alpha/filters" -H "Authorization: Bearer $MAINT" \
   -H "Content-Type: application/json" \

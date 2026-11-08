@@ -519,7 +519,7 @@ func TestSavedFilterScopesIT(t *testing.T) {
 	// Editor: mint the editor role for the bounded user's second identity.
 	// (Direct assignment of editor to a fresh user keeps the cast clean.)
 	uid := apiCreateUser(t, e, "dev.editor", "password-one", false)
-	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "developer", "")
 	editorTok := loginAs(t, e, "dev.editor", "password-one")
 
 	// Editor saves PERSONAL (default and explicit).
@@ -893,7 +893,7 @@ func TestVisibilityRequirementsIT(t *testing.T) {
 	if status, _, _ := e.call("POST", "/api/v1/admin/groups/"+gIm910+"/members/"+uid, adminToken, nil, nil); status != http.StatusOK {
 		t.Fatalf("membership: %d", status)
 	}
-	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "developer", "")
 	editorTok := loginAs(t, e, "dev.editor2", "password-one")
 	status, _, body = e.call("POST", "/api/v1/projects/alpha/requirements/REQ-1/links", editorTok,
 		jsonBody(t, map[string]any{"caseIds": []string{"case-run-elara"}}), nil)

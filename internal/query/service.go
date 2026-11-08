@@ -1759,16 +1759,22 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 		LEFT JOIN testruns l ON l.project_id = p.id
 		LEFT JOIN spaces sp ON sp.id = p.space_id`
 	var args []any
+	// kind='virtual' rows NEVER ride the base list (their projects-list
+	// entries are the per-principal EFFECTIVE views virtualProjectItems
+	// appends — kind "virtual" + member counts; serving the raw row too
+	// duplicated every virtual as a plain project).
 	switch {
 	case org != "" && q != "":
-		sqlStr += " WHERE p.org_id = ? AND (p.id LIKE ? OR p.name LIKE ?)"
+		sqlStr += " WHERE p.kind = 'real' AND p.org_id = ? AND (p.id LIKE ? OR p.name LIKE ?)"
 		args = append(args, org, "%"+q+"%", "%"+q+"%")
 	case org != "":
-		sqlStr += " WHERE p.org_id = ?"
+		sqlStr += " WHERE p.kind = 'real' AND p.org_id = ?"
 		args = append(args, org)
 	case q != "":
-		sqlStr += " WHERE p.id LIKE ? OR p.name LIKE ?"
+		sqlStr += " WHERE p.kind = 'real' AND (p.id LIKE ? OR p.name LIKE ?)"
 		args = append(args, "%"+q+"%", "%"+q+"%")
+	default:
+		sqlStr += " WHERE p.kind = 'real'"
 	}
 	sqlStr += ` GROUP BY p.id
 		ORDER BY CASE WHEN p.space_id IS NULL THEN 1 ELSE 0 END,

@@ -88,7 +88,17 @@ func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) 
 		ts.Close()
 		_ = d.Close()
 	})
-	return &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
+	e := &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
+	// FIRST-USER BOOTSTRAP ABSORBER (add-rbac-model — the newAuthEnv
+	// comment): without it this env's "viewer" fixtures would be the
+	// forced instance_admin+owner of the empty install, and the PAT
+	// ceiling's instance-admin early-return would mint WILDCARD tokens
+	// (observed: the viewer-scope MCP probe reached the resource).
+	if status, _, body := e.call("POST", "/api/v1/admin/users", adminToken,
+		jsonBody(t, map[string]any{"login": "mcp.installer", "password": "password-one"}), nil); status != http.StatusCreated {
+		t.Fatalf("mcp bootstrap absorber: %d %v", status, body)
+	}
+	return e
 }
 
 // TestMCPHostedAuthGate: the mount authenticates BEFORE the MCP handshake
@@ -361,7 +371,7 @@ func TestMCPHostedRevocationIsImmediate(t *testing.T) {
 	seedProj(t, e.dbh, "alpha")
 
 	uid := apiCreateUser(t, e, "mcp.editor", "password-one", false)
-	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "developer", "")
 	sessionTok := loginAs(t, e, "mcp.editor", "password-one")
 	status, _, body := e.call("POST", "/api/v1/me/tokens", sessionTok,
 		jsonBody(t, map[string]any{"name": "mcp-rev"}), nil)

@@ -221,7 +221,7 @@ func TestSpacesRoleEnforcement(t *testing.T) {
 		t.Fatalf("add member: %d", status)
 	}
 	status, _, _ = e.admin("PUT", "/api/v1/admin/groups/"+groupID+"/space-roles/"+spaceID,
-		jsonBody(t, map[string]any{"role": "editor"}))
+		jsonBody(t, map[string]any{"role": "developer"}))
 	if status != http.StatusOK {
 		t.Fatalf("set space role: %d", status)
 	}
@@ -265,10 +265,14 @@ func TestSpacesRoleEnforcement(t *testing.T) {
 		t.Fatalf("space grant editor write = %d, want 201", status)
 	}
 
-	// The ungrouped project is a 404 (no existence leak).
+	// The ungrouped project: pre-RBAC a space-scoped user was 404'd by
+	// the project restriction; as an org MEMBER (add-rbac-model viewer
+	// floor) the same project is readable — space grants narrow what
+	// they narrow, the org floor still reads. WRITE powers on it stay
+	// refused (the space's editor never reached it).
 	status, _, _ = e.call("GET", "/api/v1/projects/shop-api/testruns", tok, nil, nil)
-	if status != http.StatusNotFound {
-		t.Fatalf("ungrouped project = %d, want 404", status)
+	if status != http.StatusOK {
+		t.Fatalf("ungrouped project read = %d, want 200 (the org viewer floor)", status)
 	}
 
 	// Explicit beats inherited: viewer ON THE PROJECT freezes pay-api at
@@ -296,8 +300,11 @@ func TestSpacesRoleEnforcement(t *testing.T) {
 			seen[m["id"].(string)] = m
 		}
 	}
-	if len(seen) != 2 {
-		t.Fatalf("project list = %v, want the two member projects", seen)
+	// add-rbac-model: an org MEMBER's listing carries every org project
+	// (the viewer floor) — the two space members PLUS the ungrouped one;
+	// the space fields still decorate the members.
+	if len(seen) != 3 {
+		t.Fatalf("project list = %v, want the two member projects plus the org-floor ungrouped one", seen)
 	}
 	if seen["pay-api"]["spaceId"] != spaceID || seen["pay-api"]["spaceName"] != "Payments" {
 		t.Fatalf("space fields missing: %v", seen["pay-api"])
@@ -313,9 +320,19 @@ func TestSpacesRoleEnforcement(t *testing.T) {
 	if status != http.StatusNoContent {
 		t.Fatalf("clear user space role: %d", status)
 	}
+	// add-rbac-model: clearing the space grant drops the FILLED override
+	// — but the org viewer floor keeps pay-web READABLE (200, read-only);
+	// the pre-RBAC 404 was the project restriction the org floor lifted.
 	status, _, _ = e.call("GET", "/api/v1/projects/pay-web/testruns", tok, nil, nil)
-	if status != http.StatusNotFound {
-		t.Fatalf("cleared space grant still fills pay-web = %d, want 404", status)
+	if status != http.StatusOK {
+		t.Fatalf("cleared space grant dropped the org-floor read on pay-web = %d, want 200", status)
+	}
+	// The override's WRITE powers are gone with the grant: the space's
+	// editor bundle no longer applies (writes refuse).
+	status, _, _ = e.call("POST", "/api/v1/projects/pay-web/defects", tok,
+		jsonBody(t, map[string]any{"title": "floor probe", "category": "product"}), nil)
+	if status != http.StatusForbidden {
+		t.Fatalf("cleared space grant kept write powers = %d, want 403", status)
 	}
 	status, _, _ = e.call("GET", "/api/v1/projects/pay-api/testruns", tok, nil, nil)
 	if status != http.StatusOK {

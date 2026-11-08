@@ -842,6 +842,12 @@ func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 		return m.handlePickerGroupKey(s)
 	}
 	wide := m.splitCapable()
+	// the globals fold owns its navigation keys while open (one step out
+	// at a time: esc/[q] close the FOLD before the detail; g/G walk the
+	// fold instead of the grouping picker).
+	if d.globalsOpen && (s == "esc" || s == "q" || s == "g" || s == "G") {
+		return m.handleGlobalsKey(s)
+	}
 	// shared keys (either focus)
 	switch s {
 	case "tab", "w":
@@ -867,9 +873,20 @@ func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 		return m, m.toggleGrouped()
 	case "G":
 		return m, m.openGroupPicker()
+	case "a":
+		// The globals fold (add-run-artifacts): the run's global errors /
+		// attachments plane — open onto the side pane (wide) or the single
+		// box (narrow); esc/[a] closes it back to the result detail.
+		d.globalsOpen = !d.globalsOpen
+		if d.globalsOpen {
+			d.focus = focusDetail
+			d.globalsCur = 0
+		}
+		return m, nil
 	case "esc", "q":
 		// one step out at a time: search → grouped → the runs list (the
-		// old :suites screen's esc-too-far bug, structurally gone)
+		// old :suites screen's esc-too-far bug, structurally gone); the
+		// globals fold's esc is diverted above (it closes the fold first)
 		if m.search.active != "" {
 			m.clearSearch()
 			return m, nil
@@ -881,7 +898,11 @@ func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 		m.closeDetail()
 		return m, nil
 	}
-	// the side detail's steps tree takes the keys when focused
+	// the side detail's steps tree takes the keys when focused — the
+	// globals fold takes them FIRST when open (it replaced the pane)
+	if d.globalsOpen {
+		return m.handleGlobalsKey(s)
+	}
 	if wide && d.focus == focusDetail {
 		return m.handleSideKey(s)
 	}
@@ -941,6 +962,49 @@ func (m *Model) detailActivate() tea.Cmd {
 		return cmd
 	}
 	return nil
+}
+
+// handleGlobalsKey drives the globals fold (add-run-artifacts): the
+// cursor walks the flattened rows, enter/[o] open the full body (the
+// opener ladder), esc/[a] closes the fold back to the result detail.
+// [O] keeps its global meaning — the web deep-link — through the
+// normal key path above.
+func (m *Model) handleGlobalsKey(s string) (tea.Model, tea.Cmd) {
+	d := m.detail
+	switch s {
+	case "esc", "a", "q":
+		d.globalsOpen = false
+		return m, nil
+	case "enter", "o", "l", "right":
+		if row := d.selectedGlobal(); row != nil {
+			return m, m.openRunArtifactCmd(d.id, *row)
+		}
+		return m, nil
+	case "j", "down":
+		if rows := d.globalsRows(); len(rows) > 0 {
+			d.globalsCur = minInt(d.globalsCur+1, len(rows)-1)
+		}
+		return m, nil
+	case "k", "up":
+		d.globalsCur = maxInt(d.globalsCur-1, 0)
+		return m, nil
+	case "g", "G":
+		// g = top, G = bottom (the vim grammar the tree uses)
+		if rows := d.globalsRows(); len(rows) > 0 {
+			if s == "g" {
+				d.globalsCur = 0
+			} else {
+				d.globalsCur = len(rows) - 1
+			}
+		}
+		return m, nil
+	}
+	if mv := resolveMove(s); mv != moveNone {
+		if rows := d.globalsRows(); len(rows) > 0 {
+			d.globalsCur = applyMove(d.globalsCur, len(rows), 8, mv)
+		}
+	}
+	return m, nil
 }
 
 // handleSideKey drives the split's right pane (the followed result's

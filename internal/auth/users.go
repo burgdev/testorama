@@ -60,15 +60,24 @@ type UserRecord struct {
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email"`
 	// OrgID is the user's ONE org (add-orgs-tenancy slice 2: a user
-	// exists in exactly one org — users.org_id, NOT NULL). Multi-org
-	// membership (the user_org table) is slice 4; until then this is
-	// the tenant every session/PAT of the user is pinned to.
+	// exists in exactly one org — users.org_id, NOT NULL). It is the
+	// default-org POINTER; the membership (role, door state) lives in
+	// org_members (add-rbac-model plane 1 — single-org in v1, the schema
+	// is multi-org ready).
 	OrgID string `json:"org_id"`
+	// OrgRole is the user's HOME-ORG membership role ("" when the row is
+	// missing or disabled — the stamp-gate law keeps every live user
+	// carrying one; EffectiveAccess resolves it).
+	OrgRole string `json:"org_role"`
 	// Disabled blocks login and invalidates live sessions at resolve time
 	// (the principal cache shortens the window to its TTL).
-	Disabled  bool  `json:"disabled"`
-	IsAdmin   bool  `json:"is_admin"` // the global-admin flag (all projects, all scopes)
-	CreatedAt int64 `json:"created_at"`
+	Disabled bool `json:"disabled"`
+	// InstanceAdmin is the users.instance_admin flag (renamed from
+	// is_admin by add-rbac-model): the operations plane. IsAdmin is the
+	// deprecated wire mirror kept until the web lane migrates.
+	InstanceAdmin bool  `json:"instance_admin"`
+	IsAdmin       bool  `json:"is_admin"` // DEPRECATED mirror of InstanceAdmin
+	CreatedAt     int64 `json:"created_at"`
 }
 
 // GroupRecord is one group row.
@@ -119,11 +128,24 @@ type ProjectAccess struct {
 
 // EffectiveAccess is the full resolution for one user.
 type EffectiveAccess struct {
-	User        *UserRecord
-	GlobalAdmin bool
-	// Projects maps project -> effective access. A user with no role
-	// anywhere and no global-admin flag has NO projects (empty map = no
-	// access, never "all projects").
+	User *UserRecord
+	// InstanceAdmin mirrors the flag (plane 2).
+	InstanceAdmin bool
+	// OrgRole is the ACTIVE home-org membership role ("" = none: no
+	// org content reach — the instance flag and self plane remain).
+	OrgRole string
+	// OrgScopes / GovScopes are the org role's content and governance
+	// bundles (empty for a non-member).
+	OrgScopes ScopeSet
+	GovScopes ScopeSet
+	// OrgSeesAll reports whether the org role carries ANY content reach
+	// (every role except the content-blind admin) — the coverage audits
+	// consult it instead of enumerating every org project.
+	OrgSeesAll bool
+	// Projects maps project -> effective OVERRIDE access. The org role
+	// rides ABOVE this map (GrantsIn unions OrgScopes in) — a user with
+	// no overrides has an empty map, never "no access" when the org
+	// role carries content.
 	Projects map[string]*ProjectAccess
 }
 
@@ -134,29 +156,43 @@ func (ea *EffectiveAccess) Principal() *Principal {
 	}
 	u := ea.User
 	p := &Principal{Kind: KindUser, ID: u.ID, Name: u.DisplayName,
-		OrgID: u.OrgID, GlobalAdmin: ea.GlobalAdmin, BypassesStandingFilters: ea.GlobalAdmin}
-	if ea.GlobalAdmin {
-		p.Scopes = ScopeSet{ScopeAll}
-		p.Projects = nil // unrestricted
-		return p
+		OrgID: u.OrgID, OrgRole: ea.OrgRole, OrgScopes: ea.OrgScopes, GovScopes: ea.GovScopes,
+		InstanceAdmin:           ea.InstanceAdmin,
+		BypassesStandingFilters: ea.InstanceAdmin || OrgRoleBypassesStandingFilters(ea.OrgRole)}
+	if ea.InstanceAdmin {
+		// The operations plane rides the flat set (explicit scopes, never
+		// a star); content stays membership-bound (GrantsIn / OrgScopes).
+		for _, raw := range InstanceAdminScopes {
+			if sc, err := ParseScope(raw); err == nil {
+				p.Scopes = append(p.Scopes, sc)
+			}
+		}
 	}
-	p.Projects = make([]string, 0, len(ea.Projects)) // empty RESTRICTED list
-	p.ProjectScopes = make(map[string]ScopeSet, len(ea.Projects))
+	// Display union across planes + override projects (enforcement is
+	// GrantsIn/GovGrants — this set is metadata for /me and the me-plane
+	// PAT ceiling).
 	union := map[string]bool{}
+	add := func(set ScopeSet) {
+		for _, sc := range set {
+			union[sc.Resource+":"+sc.Action] = true
+		}
+	}
+	add(p.OrgScopes)
+	add(p.GovScopes)
+	p.Projects = make([]string, 0, len(ea.Projects)) // empty = overrides only
+	p.ProjectScopes = make(map[string]ScopeSet, len(ea.Projects))
 	for proj, pa := range ea.Projects {
 		p.Projects = append(p.Projects, proj)
 		p.ProjectScopes[proj] = pa.Scopes
 		if pa.BypassesStandingFilters {
 			p.BypassesStandingFilters = true
 		}
-		for _, sc := range pa.Scopes {
-			union[sc.Resource+":"+sc.Action] = true
-		}
+		add(pa.Scopes)
 	}
+	add(p.Scopes)
 	sort.Strings(p.Projects)
 	for k := range union {
-		sc, err := ParseScope(k)
-		if err == nil {
+		if sc, err := ParseScope(k); err == nil {
 			p.Scopes = append(p.Scopes, sc)
 		}
 	}
@@ -167,22 +203,27 @@ func (ea *EffectiveAccess) Principal() *Principal {
 // a password cannot log in (service accounts, identity-provider-only
 // principals); the login path simply refuses. Org is REQUIRED (a user
 // lives in exactly one org; the store refuses an org-less create — the
-// schema default never stamps a user).
+// schema default never stamps a user). OrgRole is the home-org
+// membership role; "" defaults to viewer (the least-privilege member —
+// overrides raise from there). The FIRST user of an empty install is
+// forced to instance_admin + owner regardless of the request (the
+// self-hosted zero-ceremony story).
 type NewUser struct {
-	Login       string
-	DisplayName string
-	Email       string
-	Password    string
-	IsAdmin     bool
-	Org         string
+	Login         string
+	DisplayName   string
+	Email         string
+	Password      string
+	InstanceAdmin bool
+	OrgRole       string
+	Org           string
 }
 
 // UserUpdate is a partial admin update (nil fields keep their values).
 type UserUpdate struct {
-	DisplayName *string
-	Email       *string
-	Disabled    *bool
-	IsAdmin     *bool
+	DisplayName   *string
+	Email         *string
+	Disabled      *bool
+	InstanceAdmin *bool
 	// Password, when set, is an admin RESET (revoking the user's sessions
 	// is the caller's job — it owns the SessionStore).
 	Password string
@@ -267,10 +308,15 @@ func canonicalEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
-// CreateUser validates and inserts a user. The password (when non-empty)
-// is bcrypt-hashed; it is never stored or logged in plaintext. The org is
-// REQUIRED — org-less creates are refused (the tenancy law: no row is
-// ever stamped by the schema default from the API lane).
+// CreateUser validates and inserts a user PLUS their home-org membership
+// row (the stamp-gate law: every user is a member of their home org).
+// The password (when non-empty) is bcrypt-hashed; it is never stored or
+// logged in plaintext. The org is REQUIRED — org-less creates are
+// refused (the tenancy law: no row is ever stamped by the schema default
+// from the API lane). The FIRST user of an EMPTY install (users table
+// empty) is forced to instance_admin + org owner — the self-hosted
+// story: one account, zero ceremony, everything on (add-rbac-model
+// task 1.4; pinned by TestFirstUserBootstrap).
 func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, error) {
 	login := strings.ToLower(strings.TrimSpace(nu.Login))
 	if err := validateLogin(login); err != nil {
@@ -282,6 +328,26 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 	if model.IDKind(nu.Org) != model.PrefixOrg {
 		return nil, fmt.Errorf("auth: create user: org must be an org_ id (got %q)", nu.Org)
 	}
+	orgRole := nu.OrgRole
+	if orgRole == "" {
+		orgRole = OrgViewer // the least-privilege member default
+	}
+	if !ValidOrgRole(orgRole) {
+		return nil, fmt.Errorf("auth: create user: unknown org role %q (want one of %s)", orgRole, strings.Join(OrgRoles, "|"))
+	}
+	instanceAdmin := nu.InstanceAdmin
+	// THE FIRST-USER BOOTSTRAP (task 1.4): an EMPTY install's first user
+	// is the instance admin AND the default org's owner — nothing less
+	// can bootstrap a self-hosted box.
+	var users int
+	if err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT COUNT(*) FROM users`)).Scan(&users); err != nil {
+		return nil, fmt.Errorf("auth: create user: first-user probe: %w", err)
+	}
+	if users == 0 {
+		instanceAdmin = true
+		orgRole = OrgOwner
+	}
 	hash := ""
 	if nu.Password != "" {
 		h, err := HashPassword(nu.Password)
@@ -292,16 +358,24 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 	}
 	rec := &UserRecord{ID: model.NewID(model.PrefixUser), Login: login,
 		DisplayName: strings.TrimSpace(nu.DisplayName), Email: canonicalEmail(nu.Email),
-		OrgID: nu.Org, IsAdmin: nu.IsAdmin, CreatedAt: s.now().UnixMilli()}
+		OrgID: nu.Org, OrgRole: orgRole, InstanceAdmin: instanceAdmin, IsAdmin: instanceAdmin,
+		CreatedAt: s.now().UnixMilli()}
 	admin := 0
-	if nu.IsAdmin {
+	if instanceAdmin {
 		admin = 1
 	}
-	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO users (id, org_id, login, display_name, email, password_hash, disabled, is_admin, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`),
-		rec.ID, rec.OrgID, rec.Login, rec.DisplayName, rec.Email, hash, admin, rec.CreatedAt)
+	// User + membership in ONE transaction — a user without their home-org
+	// membership row would violate the stamp-gate law the moment the
+	// second insert failed.
+	tx, err := s.d.Write.BeginTx(ctx, nil)
 	if err != nil {
+		return nil, fmt.Errorf("auth: create user: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO users (id, org_id, login, display_name, email, password_hash, disabled, instance_admin, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`),
+		rec.ID, rec.OrgID, rec.Login, rec.DisplayName, rec.Email, hash, admin, rec.CreatedAt); err != nil {
 		if isUniqueViolation(err) {
 			// Which unique key tripped: the login or the email identity?
 			// Both dialects name the offending column/index in the message
@@ -314,6 +388,15 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 		}
 		return nil, fmt.Errorf("auth: create user: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO org_members (user_id, org_id, role, disabled, created_at)
+			 VALUES (?, ?, ?, 0, ?)`),
+		rec.ID, rec.OrgID, orgRole, rec.CreatedAt); err != nil {
+		return nil, fmt.Errorf("auth: create user: membership: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("auth: create user: %w", err)
+	}
 	return rec, nil
 }
 
@@ -323,11 +406,29 @@ func scanUser(sc interface{ Scan(...any) error }) (*UserRecord, error) {
 	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt); err != nil {
 		return nil, err
 	}
-	u.Disabled, u.IsAdmin = disabled != 0, admin != 0
+	u.Disabled, u.InstanceAdmin, u.IsAdmin = disabled != 0, admin != 0, admin != 0
 	return &u, nil
 }
 
-const userCols = `id, login, display_name, email, org_id, disabled, is_admin, created_at`
+const userCols = `id, login, display_name, email, org_id, disabled, instance_admin, created_at`
+
+// userMemberCols joins the home-org membership (role; disabled rows and
+// missing rows both read "") — the listing/detail shape.
+const userMemberCols = `u.id, u.login, u.display_name, u.email, u.org_id, u.disabled, u.instance_admin, u.created_at,
+	COALESCE(m.role, '')`
+
+// scanUserMember scans the membership-joined shape (userMemberCols: the
+// 8 user columns + the home-org role; a missing/disabled membership row
+// reads "").
+func scanUserMember(sc interface{ Scan(...any) error }) (*UserRecord, error) {
+	var u UserRecord
+	var disabled, admin int
+	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt, &u.OrgRole); err != nil {
+		return nil, err
+	}
+	u.Disabled, u.InstanceAdmin, u.IsAdmin = disabled != 0, admin != 0, admin != 0
+	return &u, nil
+}
 
 // GetUser returns one user by id.
 func (s *UserStore) GetUser(ctx context.Context, id string) (*UserRecord, error) {
@@ -341,15 +442,18 @@ func (s *UserStore) GetUser(ctx context.Context, id string) (*UserRecord, error)
 
 // GetUserInOrg returns one user by id, org-scoped: a foreign-org user
 // is the same ErrNotFound as an unknown one (the admin plane's no-leak
-// read; "" org = the operator's unrestricted scope).
+// read; "" org = the operator's unrestricted scope). The row carries
+// the home-org membership role.
 func (s *UserStore) GetUserInOrg(ctx context.Context, org, id string) (*UserRecord, error) {
-	where, args := `id = ?`, []any{id}
+	where, args := `u.id = ?`, []any{id}
 	if org != "" {
-		where += ` AND org_id = ?`
+		where += ` AND u.org_id = ?`
 		args = append(args, org)
 	}
-	u, err := scanUser(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
-		`SELECT `+userCols+` FROM users WHERE `+where), args...))
+	u, err := scanUserMember(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+userMemberCols+` FROM users u
+			 LEFT JOIN org_members m ON m.user_id = u.id AND m.org_id = u.org_id
+			 WHERE `+where), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -472,22 +576,25 @@ func (s *UserStore) PasswordHash(ctx context.Context, id string) (string, error)
 }
 
 // ListUsers returns the org's users (admin surface; newest first). ""
-// org = every org (the instance/operator scope).
+// org = every org (the instance/operator scope). Rows carry the
+// home-org membership role.
 func (s *UserStore) ListUsers(ctx context.Context, org string) ([]*UserRecord, error) {
 	where, args := "", []any{}
 	if org != "" {
-		where = ` WHERE org_id = ?`
+		where = ` WHERE u.org_id = ?`
 		args = append(args, org)
 	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT `+userCols+` FROM users`+where+` ORDER BY created_at DESC, id`), args...)
+		`SELECT `+userMemberCols+` FROM users u
+			 LEFT JOIN org_members m ON m.user_id = u.id AND m.org_id = u.org_id`+where+
+			` ORDER BY u.created_at DESC, u.id`), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	out := []*UserRecord{}
 	for rows.Next() {
-		u, err := scanUser(rows)
+		u, err := scanUserMember(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -498,7 +605,10 @@ func (s *UserStore) ListUsers(ctx context.Context, org string) ([]*UserRecord, e
 
 // UpdateUser applies a partial update. An admin password RESET is
 // distinguished from a self CHANGE by the caller (which checks the old
-// password first) — both land here.
+// password first) — both land here. Disabling the USER row of an org's
+// last active owner refuses with ErrLastOwner (the same lock-out as a
+// membership demotion — guarded in one org-locked tx, never a racy
+// read-then-write).
 func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (*UserRecord, error) {
 	if upd.Email != nil {
 		if err := validateEmail(*upd.Email); err != nil {
@@ -535,12 +645,12 @@ func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (
 		sets = append(sets, "disabled = ?")
 		args = append(args, v)
 	}
-	if upd.IsAdmin != nil {
+	if upd.InstanceAdmin != nil {
 		v := 0
-		if *upd.IsAdmin {
+		if *upd.InstanceAdmin {
 			v = 1
 		}
-		sets = append(sets, "is_admin = ?")
+		sets = append(sets, "instance_admin = ?")
 		args = append(args, v)
 	}
 	if hash != "" {
@@ -548,21 +658,48 @@ func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (
 		args = append(args, hash)
 	}
 	args = append(args, id)
-	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = ?`), args...)
-	if err != nil {
-		// The UPDATE can trip the same unique keys as CREATE (login, or
-		// the email identity key) — map them to the same honest errors.
-		if isUniqueViolation(err) {
-			if upd.Email != nil && *upd.Email != "" && isEmailViolation(err) {
-				return nil, ErrEmailTaken
-			}
-			return nil, ErrLoginTaken
-		}
-		return nil, fmt.Errorf("auth: update user: %w", err)
+	update := func(q interface {
+		ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	}) (sql.Result, error) {
+		return q.ExecContext(ctx, s.d.Rebind(
+			`UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = ?`), args...)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, ErrNotFound
+	if upd.Disabled != nil && *upd.Disabled {
+		// The disable path rides the last-owner guard: one org-locked
+		// transaction covers the count and the write (review blocker 4:
+		// the user-level disable must not strand an org ownerless).
+		u, err := s.GetUser(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.withLastOwnerGuard(ctx, u, func(tx *sql.Tx) error {
+			res, err := update(tx)
+			if err != nil {
+				return fmt.Errorf("auth: update user: %w", err)
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	} else {
+		res, err := update(s.d.Write)
+		if err != nil {
+			// The UPDATE can trip the same unique keys as CREATE (login, or
+			// the email identity key) — map them to the same honest errors.
+			if isUniqueViolation(err) {
+				if upd.Email != nil && *upd.Email != "" && isEmailViolation(err) {
+					return nil, ErrEmailTaken
+				}
+				return nil, ErrLoginTaken
+			}
+			return nil, fmt.Errorf("auth: update user: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, ErrNotFound
+		}
 	}
 	s.invalidate(id)
 	return s.GetUser(ctx, id)
@@ -570,25 +707,86 @@ func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (
 
 // DeleteUser removes a user and, by FK cascade, their memberships, role
 // assignments and sessions. The principal-keyed prefs rows have no FK —
-// they are cleaned here explicitly.
+// they are cleaned here explicitly. Deleting an org's last active owner
+// refuses with ErrLastOwner (same guard, same tx as every other
+// owner-removing path).
 func (s *UserStore) DeleteUser(ctx context.Context, id string) (bool, error) {
-	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`DELETE FROM users WHERE id = ?`), id)
-	if err != nil {
-		return false, fmt.Errorf("auth: delete user: %w", err)
+	u, err := s.GetUser(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
 	}
-	n, _ := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	var n int64
+	if err := s.withLastOwnerGuard(ctx, u, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, s.d.Rebind(
+			`DELETE FROM users WHERE id = ?`), id)
+		if err != nil {
+			return fmt.Errorf("auth: delete user: %w", err)
+		}
+		n, _ = res.RowsAffected()
+		if n == 0 {
+			return nil // vanished between resolve and delete — honest not-found
+		}
+		if _, err := tx.ExecContext(ctx, s.d.Rebind(
+			`DELETE FROM user_prefs WHERE principal = ?`), "user:"+id); err != nil {
+			// Best-effort hygiene: the user row is already gone; a stray
+			// prefs row is inert (no principal will ever read it).
+			_ = err
+		}
+		return nil
+	}); err != nil {
+		return false, err
+	}
 	if n == 0 {
 		return false, nil
 	}
-	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`DELETE FROM user_prefs WHERE principal = ?`), "user:"+id); err != nil {
-		// Best-effort hygiene: the user row is already gone; a stray
-		// prefs row is inert (no principal will ever read it).
-		_ = err
-	}
 	s.invalidate(id)
 	return true, nil
+}
+
+// withLastOwnerGuard runs fn inside one transaction that first takes the
+// org's governance lock and refuses when u is the org's only ACTIVE
+// owner (membership enabled AND user row enabled — either disable locks
+// governance as surely as a demotion). Every owner-removing write
+// (membership demote/suspend, user disable, delete) rides this or its
+// in-tx equivalent inside SetOrgMembership, so the count can never race
+// a concurrent removal (review blocker 4: the old read-then-write let
+// two demotions interleave to an ownerless org).
+func (s *UserStore) withLastOwnerGuard(ctx context.Context, u *UserRecord, fn func(tx *sql.Tx) error) error {
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("auth: last-owner guard: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The governance lock: a self-assigning UPDATE on the org row
+	// serializes this org's owner-removing writers (Postgres row lock;
+	// SQLite's single writer) for the life of the tx.
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`UPDATE orgs SET created_at = created_at WHERE id = ?`), u.OrgID); err != nil {
+		return fmt.Errorf("auth: last-owner guard: %w", err)
+	}
+	var role string
+	var mdis int
+	switch err := tx.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT role, disabled FROM org_members WHERE user_id = ? AND org_id = ?`), u.ID, u.OrgID).
+		Scan(&role, &mdis); {
+	case errors.Is(err, sql.ErrNoRows):
+		// No membership row: not an owner, nothing to guard.
+	case err != nil:
+		return fmt.Errorf("auth: last-owner guard: %w", err)
+	case role == OrgOwner && mdis == 0 && !u.Disabled:
+		if others, err := countActiveOwnersExcept(ctx, tx, s, u.OrgID, u.ID); err != nil {
+			return err
+		} else if others == 0 {
+			return ErrLastOwner
+		}
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // --- groups ---------------------------------------------------------------------
@@ -782,17 +980,18 @@ func (s *UserStore) ListMembers(ctx context.Context, groupID string) ([]UserReco
 		return nil, err
 	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT u.id, u.login, u.display_name, u.email, u.org_id, u.disabled, u.is_admin, u.created_at
+		`SELECT `+userMemberCols+`
 			FROM users u
-			JOIN group_members m ON m.user_id = u.id
-			WHERE m.group_id = ? ORDER BY u.login`), groupID)
+			JOIN group_members gm ON gm.user_id = u.id
+			LEFT JOIN org_members m ON m.user_id = u.id AND m.org_id = u.org_id
+			WHERE gm.group_id = ? ORDER BY u.login`), groupID)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	out := []UserRecord{}
 	for rows.Next() {
-		u, err := scanUser(rows)
+		u, err := scanUserMember(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -1015,6 +1214,157 @@ func (s *UserStore) listRoles(ctx context.Context, q, id string) ([]ProjectRoleE
 	return out, rows.Err()
 }
 
+// --- org membership (add-rbac-model plane 1) ---------------------------------
+
+// Membership is the ACTIVE home-org membership row: (role, true) for an
+// enabled row; ("", false) when the row is missing OR disabled — both
+// are "not a member" for every reach question (login, content, gates).
+func (s *UserStore) Membership(ctx context.Context, userID, org string) (string, bool) {
+	var role string
+	var disabled int
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT role, disabled FROM org_members WHERE user_id = ? AND org_id = ?`), userID, org).
+		Scan(&role, &disabled)
+	if err != nil || disabled != 0 {
+		return "", false // no row, store error, or suspended: all read "not a member"
+	}
+	return role, true
+}
+
+// ErrLastOwner guards the last-owner demotion (an org without an active
+// owner is unauditable — the owner rung assigns admins/owners).
+var ErrLastOwner = errors.New("auth: cannot demote the last owner of the org")
+
+// CanAssignOrgRole is the escalation ladder of org-role writes
+// (add-rbac-model task 4.3): only OWNERS assign admin/owner; org admins
+// assign viewer/developer/maintainer; the instance plane (operator token
+// or instance_admin flag) assigns anything — every membership write is
+// audited at the handler seam, so an instance-admin mint is visible.
+func CanAssignOrgRole(callerOrgRole string, callerInstance bool, target string) bool {
+	if !ValidOrgRole(target) {
+		return false
+	}
+	if callerInstance {
+		return true
+	}
+	switch callerOrgRole {
+	case OrgOwner:
+		return true
+	case OrgAdmin:
+		return target == OrgViewer || target == OrgDeveloper || target == OrgMaintainer
+	default:
+		return false
+	}
+}
+
+// SetOrgMembership upserts the target's home-org membership (role change
+// and/or suspend). It returns the previous state for the audit row.
+// Guards (besides the caller-plane check the handler owns): the target
+// must exist in the org, the role must be valid, and demoting an org's
+// LAST active owner refuses (ErrLastOwner — counted inside the same
+// org-locked transaction as the write, never a racy read-then-write).
+//
+// PARTIAL-UPDATE SEMANTICS (review blocker 3): only the columns the
+// request named are written — a role-only edit preserves `disabled`
+// (the old upsert resurrected suspended members), and a disabled-only
+// edit preserves the role (the old shape fed the door-collapsed ""
+// role into the insert and tripped the CHECK constraint with a 400).
+func (s *UserStore) SetOrgMembership(ctx context.Context, org, userID string, role *string, disabled *bool) (before string, wasDisabled bool, err error) {
+	if role != nil && !ValidOrgRole(*role) {
+		return "", false, fmt.Errorf("auth: unknown org role %q (want one of %s)", *role, strings.Join(OrgRoles, "|"))
+	}
+	u, err := s.GetUserInOrg(ctx, org, userID)
+	if err != nil {
+		return "", false, err
+	}
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return "", false, fmt.Errorf("auth: set org membership: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The governance lock (see withLastOwnerGuard): the count below cannot
+	// race a concurrent owner-removing write of the same org.
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`UPDATE orgs SET created_at = created_at WHERE id = ?`), u.OrgID); err != nil {
+		return "", false, fmt.Errorf("auth: set org membership: %w", err)
+	}
+	// The RAW stored row — NOT the door-collapsed Membership() shape: the
+	// stored role must feed the write-back even when the row is disabled.
+	var cur string
+	var curDis int
+	rowMissing := false
+	switch err := tx.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT role, disabled FROM org_members WHERE user_id = ? AND org_id = ?`), userID, u.OrgID).
+		Scan(&cur, &curDis); {
+	case errors.Is(err, sql.ErrNoRows):
+		cur, curDis, rowMissing = "", 0, true
+	case err != nil:
+		return "", false, fmt.Errorf("auth: set org membership: %w", err)
+	}
+	before, wasDisabled = cur, curDis != 0
+	newRole := cur
+	switch {
+	case role != nil:
+		newRole = *role
+	case rowMissing:
+		newRole = OrgViewer // a disabled-only write on a row-less user creates the default membership
+	}
+	// Last-owner guard: moving the only ACTIVE owner off owner (demotion
+	// or suspension) locks the org's governance ladder.
+	if cur == OrgOwner && curDis == 0 && ((role != nil && *role != OrgOwner) || (disabled != nil && *disabled)) {
+		if others, err := countActiveOwnersExcept(ctx, tx, s, u.OrgID, userID); err != nil {
+			return before, wasDisabled, err
+		} else if others == 0 {
+			return before, wasDisabled, ErrLastOwner
+		}
+	}
+	if role != nil || disabled != nil {
+		dis := curDis
+		if disabled != nil {
+			dis = boolInt(*disabled)
+		}
+		sets := "role = excluded.role"
+		if disabled != nil {
+			sets += ", disabled = excluded.disabled"
+		}
+		if _, err := tx.ExecContext(ctx, s.d.Rebind(
+			`INSERT INTO org_members (user_id, org_id, role, disabled, created_at)
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT (user_id, org_id) DO UPDATE SET `+sets),
+			userID, u.OrgID, newRole, dis, s.now().UnixMilli()); err != nil {
+			return before, wasDisabled, fmt.Errorf("auth: set org membership: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return before, wasDisabled, fmt.Errorf("auth: set org membership: %w", err)
+	}
+	s.invalidate(userID)
+	return before, wasDisabled, nil
+}
+
+// countActiveOwnersExcept counts the org's ACTIVE owners besides the
+// named user: membership row enabled AND user row enabled — either
+// disable is as locky as a demotion for governance purposes (the
+// last-owner invariant covers the user-level disable path too).
+func countActiveOwnersExcept(ctx context.Context, tx *sql.Tx, s *UserStore, org, exceptUserID string) (int, error) {
+	var n int
+	if err := tx.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT COUNT(*) FROM org_members m
+			 JOIN users u ON u.id = m.user_id
+			 WHERE m.org_id = ? AND m.role = 'owner' AND m.disabled = 0
+			   AND u.disabled = 0 AND m.user_id != ?`), org, exceptUserID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("auth: count active owners: %w", err)
+	}
+	return n, nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // --- effective access ------------------------------------------------------------
 
 // rawAssignment is one loaded (role, standing-filter, source) row of the
@@ -1024,18 +1374,39 @@ type rawAssignment struct {
 }
 
 // EffectiveAccess resolves everything the user can do: the user row, the
-// global-admin flag, per-project effective roles (union of group roles +
-// direct role, each expanded to its scope bundle) and — add-spaces — the
-// space-grant lane: a member project WITHOUT an explicit grant for this
-// user inherits the space's grant (explicit-beats-inherited).
+// instance flag, the ORG membership (add-rbac-model: the org role is the
+// default across all org projects — content and governance bundles ride
+// the EffectiveAccess/principal, not the per-project map), per-project
+// OVERRIDE roles (union of group roles + direct role, each expanded to
+// its scope bundle) and — add-spaces — the space-grant lane: a member
+// project WITHOUT an explicit grant for this user inherits the space's
+// grant (explicit-beats-inherited).
 func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*EffectiveAccess, error) {
 	u, err := s.GetUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	ea := &EffectiveAccess{User: u, GlobalAdmin: u.IsAdmin, Projects: map[string]*ProjectAccess{}}
-	if u.IsAdmin {
-		return ea, nil // flag carries everything; assignments are noise
+	ea := &EffectiveAccess{User: u, InstanceAdmin: u.InstanceAdmin, Projects: map[string]*ProjectAccess{}}
+	// MEMBERSHIP IS THE DOOR: no active home-org row → no org role, no
+	// content reach, no governance. The instance flag (if set) and the
+	// self plane remain — the flag is operations, never content.
+	if role, active := s.Membership(ctx, userID, u.OrgID); active {
+		ea.OrgRole = role
+		if raw, ok := OrgContentScopes(role); ok {
+			for _, r := range raw {
+				if sc, err := ParseScope(r); err == nil {
+					ea.OrgScopes = append(ea.OrgScopes, sc)
+				}
+			}
+		}
+		if raw, ok := OrgGovScopes(role); ok {
+			for _, r := range raw {
+				if sc, err := ParseScope(r); err == nil {
+					ea.GovScopes = append(ea.GovScopes, sc)
+				}
+			}
+		}
+		ea.OrgSeesAll = ContentRank(role) > 0
 	}
 	perProject := map[string][]rawAssignment{}
 	spaceFilled := map[string]string{} // project -> the space whose grant filled it

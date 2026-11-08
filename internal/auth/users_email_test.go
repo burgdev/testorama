@@ -79,7 +79,7 @@ func TestGetUserByEmailFailsClosedOnDuplicates(t *testing.T) {
 	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "shared@corp.com"}); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "bob", IsAdmin: true})
+	admin, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "bob", InstanceAdmin: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +120,10 @@ func TestGetUserByEmailFailsClosedOnDuplicates(t *testing.T) {
 func TestOIDCIdentityBinding(t *testing.T) {
 	s := NewUserStore(testDB(t))
 	ctx := context.Background()
+	// The bootstrap absorber (add-rbac-model): alice must be a PLAIN
+	// member — the last-owner guard would otherwise refuse her delete
+	// at the cascade leg below (the store law now covers deletes).
+	installFirstUser(t, s)
 	a, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "alice@corp.com"})
 	if err != nil {
 		t.Fatal(err)

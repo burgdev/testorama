@@ -39,8 +39,8 @@ func (s *Server) dashboardViewer(ctx context.Context, r *http.Request, project s
 	if p == nil {
 		return nil
 	}
-	dv := &query.DashboardViewer{Actor: p.Actor(), Admin: p.GlobalAdmin}
-	if !p.GlobalAdmin {
+	dv := &query.DashboardViewer{Actor: p.Actor(), Admin: p.InstanceAdmin}
+	if !p.InstanceAdmin {
 		dv.SharedWrite = p.GrantsIn(project, auth.Scope{Resource: "project-settings", Action: "write"})
 	}
 	return dv

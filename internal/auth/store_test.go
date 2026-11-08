@@ -32,7 +32,7 @@ func TestKeyLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	tok, rec, err := s.Create(ctx, NewKey{
-		Org: model.DefaultOrgID,
+		Org:  model.DefaultOrgID,
 		Name: "ci", Projects: []string{"ci"}, PinnedVersion: "2024-03-01", CreatedBy: "admin",
 	}, nil)
 	if err != nil {

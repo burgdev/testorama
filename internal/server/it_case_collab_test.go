@@ -603,7 +603,7 @@ func TestCaseCollabVisibilityIT(t *testing.T) {
 	// hidden case gets the SAME 404 — the write path is not an oracle
 	// (scope walls 403 before the handler for viewers, as everywhere).
 	ge := apiCreateGroup(t, e, "collab-editors")
-	apiSetRole(t, e, "/api/v1/admin/groups/"+ge+"/roles/alpha", "editor", "label.platform == im910")
+	apiSetRole(t, e, "/api/v1/admin/groups/"+ge+"/roles/alpha", "developer", "label.platform == im910")
 	euid := apiCreateUser(t, e, "dev.collabe", "password-one", false)
 	e.call("POST", "/api/v1/admin/groups/"+ge+"/members/"+euid, adminToken, nil, nil)
 	etok := loginAs(t, e, "dev.collabe", "password-one")

@@ -103,8 +103,10 @@ func TestRoleScopeSets(t *testing.T) {
 	cases := map[string][]string{
 		RoleViewer:  {"read:*"},
 		RoleTriager: {"read:*", "defects:write", "triage:write", "mutes:write"},
-		RoleEditor:  {"read:*", "defects:write", "triage:write", "mutes:write", "testruns:write", "filters:write", "reruns:write", "dashboards:write"},
-		RoleAdmin:   {"*"},
+		// "editor" is the KEY-lane name (spec 08 role sugar for API keys —
+		// plane 3 unchanged); the project/org ladders say developer.
+		"editor":  {"read:*", "defects:write", "triage:write", "mutes:write", "testruns:write", "filters:write", "reruns:write", "dashboards:write"},
+		RoleAdmin: {"*"},
 	}
 	for role, want := range cases {
 		got, ok := RoleScopes(role)
@@ -126,7 +128,7 @@ func TestRoleScopeSets(t *testing.T) {
 		}
 		testRunWrite, _ := ParseScope("testruns:write")
 		keysWrite, _ := ParseScope("keys:write")
-		if got := set.Grants(testRunWrite); got != (role == RoleEditor || role == RoleAdmin) {
+		if got := set.Grants(testRunWrite); got != (role == "editor" || role == RoleAdmin) {
 			t.Fatalf("role %q testruns:write = %v", role, got)
 		}
 		if got := set.Grants(keysWrite); got != (role == RoleAdmin) {

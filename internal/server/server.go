@@ -522,6 +522,7 @@ func (s *Server) routes() {
 	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
 	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]
 	s.routesAnalytics(m)  // add-pluggable-analytics [FLAGGED mount line]
+	s.routesArtifacts(m)  // add-run-artifacts [FLAGGED shared-wiring mount: 1 line — POST/GET run-artifacts routes; auth table + openapi entries follow the same change]
 }
 
 // storageScheme extracts the backend name for metric labels

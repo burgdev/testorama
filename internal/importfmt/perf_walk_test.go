@@ -10,8 +10,8 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
-	"github.com/burgdev/testorama/internal/model"
 	mh "github.com/burgdev/testorama/internal/metrics"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 

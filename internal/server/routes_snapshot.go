@@ -163,7 +163,7 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 		if p == nil {
 			return false
 		}
-		return p.GlobalAdmin || p.Grants(auth.Scope{Resource: res, Action: "read"})
+		return p.InstanceAdmin || p.Grants(auth.Scope{Resource: res, Action: "read"})
 	}
 	configRead := globalRead("config")
 	pluginsRead := globalRead("plugins")
@@ -336,7 +336,7 @@ func (s *Server) handleSnapshotImport(w http.ResponseWriter, r *http.Request) {
 			if p == nil {
 				return false
 			}
-			if p.GlobalAdmin {
+			if p.InstanceAdmin {
 				return true
 			}
 			res := "config"

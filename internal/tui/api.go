@@ -111,7 +111,17 @@ func (f *fetcher) runDetail(ctx context.Context, id string) (RunDetail, error) {
 	if err := f.cl.Call(ctx, "GET", f.path("/testruns/"+url.PathEscape(id), nil), "", nil, &doc, nil); err != nil {
 		return RunDetail{}, err
 	}
+	doc.Data.Globals = doc.Globals // the envelope's globals key (add-run-artifacts)
 	return doc.Data, nil
+}
+
+// downloadRunArtifact fetches one run-level global's full body (inline
+// text for stdout/stderr/error, the blob for attachments — add-run-
+// artifacts; the endpoint applies the attachment serving policy).
+func (f *fetcher) downloadRunArtifact(ctx context.Context, runID, artifactID string) ([]byte, error) {
+	return f.cl.CallBytesRaw(ctx, "GET",
+		f.path("/testruns/"+url.PathEscape(runID)+"/artifacts/"+url.PathEscape(artifactID), nil),
+		"", nil, nil, true, nil)
 }
 
 // runFailures fetches a run's failing results (failed or broken — the

@@ -46,7 +46,7 @@ var sseGateTTL = standingTTL
 // granted mid-connection must take effect without a reconnect.
 func (s *Server) newSSEGate(ctx context.Context, topics []string) *sseGate {
 	p := auth.PrincipalFromContext(ctx)
-	if p == nil || p.Kind != auth.KindUser || p.GlobalAdmin {
+	if p == nil || p.Kind != auth.KindUser || p.InstanceAdmin {
 		return nil
 	}
 	projects := map[string]bool{}

@@ -106,7 +106,7 @@ func TestDashboardsScopeRolesHTTP(t *testing.T) {
 	seedProj(t, e.dbh, "alpha")
 
 	uid := apiCreateUser(t, e, "dev", "password-one", false)
-	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "developer", "")
 	dev := loginAs(t, e, "dev", "password-one")
 
 	uid2 := apiCreateUser(t, e, "boss", "password-one", false)

@@ -174,6 +174,15 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"reports"}, RespRef: "ResultDocument"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}", Summary: "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute)",
 			Tags: []string{"reports"}, Attachment: true},
+		// Run-level artifacts (openspec add-run-artifacts): the Allure-3
+		// globals plane — global errors + global attachments at the RUN
+		// level (the globalErrors/globalAttachments tabs' backing store).
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/artifacts", Summary: "Register one run-level global (writer lane): JSON {kind: error|stdout|stderr, message?, trace?, content?, environment?} or multipart file parts (kind=attachment, one row per part); inline bodies capped at 1 MiB, attachments land on the blob plane; a closed run refuses 409",
+			Tags: []string{"ingest"}, Binary: true, Status: 201},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/artifacts", Summary: "The run's globals section (the same block the run detail envelope carries): per-kind counts + every row's capped 4 KiB preview — global errors, global attachments, stdout/stderr captures",
+			Tags: []string{"reports"}, RespRef: "RunGlobals"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/artifacts/{id}", Summary: "Serve one run artifact's full body: the stored capped text verbatim for stdout/stderr/error; the blob stream for attachments under the attachment serving policy (ETag = blob hash; strict inline allowlist)",
+			Tags: []string{"reports"}, Attachment: true},
 		// Run-pairing compare (openspec add-report-v3, specs/compare): the
 		// C3 API. This is the versioned query-plane surface — unrelated to
 		// the report viewer mount's own 'compare' data-file segment.
@@ -515,8 +524,10 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"users"}, BodyRef: "UserUpdate", RespRef: "UserRecord"},
 		{Method: "DELETE", Path: "/api/v1/admin/users/{id}", Summary: "Delete a user (memberships, roles and sessions cascade; own account refuses)",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
-		{Method: "PUT", Path: "/api/v1/admin/users/{id}/roles/{project}", Summary: "Set the user's DIRECT role in a project (viewer|editor|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
+		{Method: "PUT", Path: "/api/v1/admin/users/{id}/roles/{project}", Summary: "Set the user's DIRECT role in a project (viewer|developer|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
 			Tags: []string{"users"}, BodyRef: "RoleAssign", RespRef: "RoleAssigned"},
+		{Method: "PUT", Path: "/api/v1/admin/users/{id}/org-role", Summary: "Set (or suspend) the target's home-org membership — the plane-1 escalation ladder: only owners assign admins/owners, org admins assign up to maintainer, the instance plane assigns anything (every write audited)",
+			Tags: []string{"users"}, BodyRef: "OrgRoleSet", RespRef: "UserRecord"},
 		{Method: "DELETE", Path: "/api/v1/admin/users/{id}/roles/{project}", Summary: "Clear the user's direct role in a project (group roles keep applying)",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
 		{Method: "POST", Path: "/api/v1/admin/groups", Summary: "Create a group",
@@ -1191,6 +1202,28 @@ func buildSchemas() map[string]any {
 		}),
 		"AttachmentList": obj("A result's attachments", map[string]any{
 			"data": arr(ref("AttachmentItem")), "page": ref("PageInfo"),
+		}),
+		// Run-level artifacts (openspec add-run-artifacts): the globals
+		// plane — global errors + global attachments at the RUN level.
+		"RunArtifactItem": obj("One run-level global (error, attachment, stdout/stderr capture)", map[string]any{
+			"id":          str("run artifact id (the full-body endpoint key)"),
+			"kind":        str("stdout | stderr | error | attachment"),
+			"name":        str("display name (error headline, attachment name, 'stdout'…)"),
+			"mime":        str("content type (attachments)"),
+			"size":        num("bytes (inline text = stored capped body; attachment = blob size)"),
+			"hash":        str("blob sha256 (attachment rows)"),
+			"pending":     boo("attachment whose bytes have not landed yet"),
+			"body":        str("capped preview (text kinds; empty for attachments)"),
+			"truncated":   boo("preview shorter than the stored body"),
+			"environment": str("the allure3 globals environment tag"),
+			"source":      str("ingested | api | cli"),
+			"createdAt":   num("epoch ms"),
+		}),
+		"RunGlobals": obj("The run's globals section (the run detail envelope's same block): per-kind counts + capped previews of every row", map[string]any{
+			"counts": obj("", map[string]any{
+				"errors": num(""), "attachments": num(""), "stdout": num(""), "stderr": num(""), "total": num(""),
+			}),
+			"artifacts": arr(ref("RunArtifactItem")),
 		}),
 		"ResultDocument": obj("The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — the awesome contract; ids are Testorama row ids, opaque keys the client echoes into fetch paths)", map[string]any{
 			"id":            str("result row id"),
@@ -2054,9 +2087,13 @@ func buildSchemas() map[string]any {
 		}),
 		"SessionList": obj("Own sessions", map[string]any{"data": arr(ref("SessionRecord"))}),
 		"MeProfile": obj("Caller identity: user sessions get the full profile; keys/admin/anonymous a flat summary", map[string]any{
-			"user":         ref("UserRecord"),
-			"global_admin": boo("the users.is_admin flag — all projects, all scopes"),
-			"groups":       arr(ref("GroupRecord")),
+			"user":           ref("UserRecord"),
+			"instance_admin": boo("the users.instance_admin flag — the operations plane (settings, config, keys, audit; never org content)"),
+			"global_admin":   boo("DEPRECATED mirror of instance_admin (kept until the web lane migrates)"),
+			"org_role":       str("the caller's org-membership role (owner|admin|maintainer|developer|viewer; '' = no active membership — the content door is closed)"),
+			"org_scopes":     arr(str("the org role's content bundle — applies to every org project")),
+			"gov_scopes":     arr(str("the org role's governance bundle (members/groups/org-settings; admin+owner only)")),
+			"groups":         arr(ref("GroupRecord")),
 			"projects": arr(obj("effective access in one project", map[string]any{
 				"project":                   str("project id"),
 				"roles":                     arr(str("effective role set (union of group roles + direct role)")),
@@ -2085,21 +2122,33 @@ func buildSchemas() map[string]any {
 			"updatedBy":      str("actor of the last write"),
 		}),
 		"UserCreate": obj("Create a user", map[string]any{
-			"login":        str("lowercase-first handle, 3-64 chars of [a-z0-9_.-]"),
-			"display_name": str("human name"),
-			"email":        str("optional contact address"),
-			"password":     str("optional — without one the user cannot log in (service accounts)"),
-			"is_admin":     boo("the global-admin flag (all projects, all scopes)"),
+			"login":          str("lowercase-first handle, 3-64 chars of [a-z0-9_.-]"),
+			"display_name":   str("human name"),
+			"email":          str("optional contact address"),
+			"password":       str("optional — without one the user cannot log in (service accounts)"),
+			"instance_admin": boo("the operations-plane flag (settings, config, keys, audit — never org content); the FIRST user of an empty install is forced to instance_admin + org owner regardless"),
+			"is_admin":       boo("DEPRECATED alias of instance_admin"),
+			"org_role":       str("home-org membership role (owner|admin|maintainer|developer|viewer; default viewer — overrides only raise)"),
 		}, "login"),
 		"UserUpdate": obj("Partial user update (nil fields keep values)", map[string]any{
 			"display_name": str(""), "email": str(""),
-			"disabled": boo("blocks login and kills live sessions"),
-			"is_admin": boo(""),
-			"password": str("admin RESET — revokes every session of the user"),
+			"disabled":       boo("blocks login and kills live sessions"),
+			"instance_admin": boo("the operations-plane flag"),
+			"is_admin":       boo("DEPRECATED alias of instance_admin"),
+			"password":       str("admin RESET — revokes every session of the user"),
+		}),
+		"OrgRoleSet": obj("Set (or suspend) the target's home-org membership — the membership seam of plane 1", map[string]any{
+			"role":     str("owner|admin|maintainer|developer|viewer — only owners (or the audited instance plane) assign admin/owner; org admins assign up to maintainer"),
+			"disabled": boo("suspend the membership — login fails byte-identically to no-such-user and org reach dies; the instance flag survives (operations only)"),
 		}),
 		"UserRecord": obj("A user (password hashes never appear on the surface)", map[string]any{
 			"id": str("user id"), "login": str("login handle"), "display_name": str(""),
-			"email": str(""), "disabled": boo(""), "is_admin": boo(""), "created_at": num("epoch ms"),
+			"email": str(""), "disabled": boo(""),
+			"org_id":         str("the user's one org (the default-org pointer)"),
+			"org_role":       str("home-org membership role ('' = missing or suspended)"),
+			"instance_admin": boo("the operations-plane flag"),
+			"is_admin":       boo("DEPRECATED mirror of instance_admin"),
+			"created_at":     num("epoch ms"),
 		}),
 		"UserList": obj("User list", map[string]any{"data": arr(ref("UserRecord"))}),
 		"UserDetail": obj("One user with groups and direct assignments", map[string]any{

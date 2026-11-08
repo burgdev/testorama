@@ -129,12 +129,12 @@ func TestUserManagementAdminSurface(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("add member: %d", status)
 	}
-	apiSetRole(t, e, "/api/v1/admin/groups/"+groupID+"/roles/alpha", "editor",
+	apiSetRole(t, e, "/api/v1/admin/groups/"+groupID+"/roles/alpha", "developer",
 		"label.platform == im910")
 
 	// Standing filters validate as RSQL at write time.
 	status, _, _ = e.call("PUT", "/api/v1/admin/groups/"+groupID+"/roles/alpha",
-		adminToken, jsonBody(t, map[string]string{"role": "editor", "standing_filter": "not rsql !!!"}), nil)
+		adminToken, jsonBody(t, map[string]string{"role": "developer", "standing_filter": "not rsql !!!"}), nil)
 	if status != http.StatusBadRequest {
 		t.Fatalf("bad standing filter = %d, want 400", status)
 	}
@@ -177,8 +177,11 @@ func TestUserManagementAdminSurface(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("list %s: %d", path, status)
 		}
-		if list, _ := body["data"].([]any); len(list) != 1 {
-			t.Fatalf("list %s = %v", path, list)
+		// users: env.installer (the first-user-bootstrap absorber) +
+		// dev.one; groups: the one crew group this test created.
+		want := map[string]int{"/api/v1/admin/users": 2, "/api/v1/admin/groups": 1}[path]
+		if list, _ := body["data"].([]any); len(list) != want {
+			t.Fatalf("list %s = %v (want %d)", path, list, want)
 		}
 	}
 
@@ -371,7 +374,7 @@ func TestUserProjectScopedAccess(t *testing.T) {
 	if status, _, _ := e.call("POST", "/api/v1/admin/groups/"+gID+"/members/"+edID, adminToken, nil, nil); status != http.StatusOK {
 		t.Fatal("member add failed")
 	}
-	apiSetRole(t, e, "/api/v1/admin/groups/"+gID+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/groups/"+gID+"/roles/alpha", "developer", "")
 	edTok := loginAs(t, e, "group.editor", "password-one")
 
 	// viewer via DIRECT role on alpha.
@@ -395,16 +398,27 @@ func TestUserProjectScopedAccess(t *testing.T) {
 	if status, _, body := e.call("GET", "/api/v1/projects/alpha/testruns", edTok, nil, nil); status != http.StatusOK {
 		t.Fatalf("editor reads alpha: %d %v", status, body)
 	}
-	if status, _, _ := e.call("GET", "/api/v1/projects/beta/testruns", edTok, nil, nil); status != http.StatusNotFound {
-		t.Fatalf("editor reads beta (foreign): %d, want 404 no-leak", status)
+	// add-rbac-model: beta is IN-ORG — the org viewer floor reads it (the
+	// pre-RBAC project 404 was the restriction the org floor lifted);
+	// WRITE powers on beta stay refused (the developer override is
+	// alpha-only, the org floor is read-only).
+	if status, _, _ := e.call("GET", "/api/v1/projects/beta/testruns", edTok, nil, nil); status != http.StatusOK {
+		t.Fatalf("editor reads beta (in-org): %d, want 200 (org viewer floor)", status)
+	}
+	if status, _, _ := e.call("POST", "/api/v1/projects/beta/defects", edTok,
+		jsonBody(t, map[string]any{"title": "beta probe", "category": "product"}), nil); status != http.StatusForbidden {
+		t.Fatalf("editor writes beta via the org floor = %d, want 403 (floor is read-only)", status)
 	}
 	if status, _, body := e.call("POST", "/api/v1/projects/alpha/defects", edTok,
 		jsonBody(t, map[string]any{"title": "editor can file", "category": "product"}), nil); status != http.StatusCreated {
 		t.Fatalf("editor files defect on alpha: %d %v", status, body)
 	}
+	// add-rbac-model: beta is reachable (org floor) and the write refuses
+	// at the SCOPE check — the floor is read-only, the developer override
+	// is alpha-only.
 	if status, _, _ := e.call("POST", "/api/v1/projects/beta/defects", edTok,
-		jsonBody(t, map[string]any{"title": "x"}), nil); status != http.StatusNotFound {
-		t.Fatalf("editor files defect on beta: %d, want 404 (isolation before scope)", status)
+		jsonBody(t, map[string]any{"title": "x"}), nil); status != http.StatusForbidden {
+		t.Fatalf("editor files defect on beta: %d, want 403 (org floor is read-only)", status)
 	}
 	if status, _, _ := e.call("PUT", "/api/v1/projects/alpha/settings", edTok,
 		jsonBody(t, map[string]any{"values": map[string]any{"theme": `"dark"`}}), nil); status != http.StatusForbidden {
@@ -431,9 +445,12 @@ func TestUserProjectScopedAccess(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("maintainer writes project settings: %d %v", status, mbody)
 	}
+	// add-rbac-model: beta is reachable (org floor); the write refuses at
+	// the scope check — the floor is read-only, the maintainer override is
+	// alpha-only.
 	if status, _, _ := e.call("PUT", "/api/v1/projects/beta/settings", mtTok,
-		jsonBody(t, map[string]any{"values": map[string]any{}}), nil); status != http.StatusNotFound {
-		t.Fatalf("maintainer writes beta settings: %d, want 404", status)
+		jsonBody(t, map[string]any{"values": map[string]any{}}), nil); status != http.StatusForbidden {
+		t.Fatalf("maintainer writes beta settings: %d, want 403 (org floor is read-only)", status)
 	}
 
 	// --- service ------------------------------------------------------------------
@@ -441,8 +458,12 @@ func TestUserProjectScopedAccess(t *testing.T) {
 		jsonBody(t, map[string]any{"external_ref": "svc-1", "executor": "svc"}), nil); status != http.StatusCreated {
 		t.Fatalf("service creates testrun: %d %v", status, body)
 	}
-	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns", svTok, nil, nil); status != http.StatusForbidden {
-		t.Fatalf("service reads testruns: %d, want 403 (no read wildcard by design)", status)
+	// add-rbac-model: the service OVERRIDE stays write-only (no read
+	// wildcard — the unit suite pins the bundle), but this user's org
+	// viewer floor reads; the machine-lane narrowness lives in service
+	// KEYS (scope-based, unchanged).
+	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns", svTok, nil, nil); status != http.StatusOK {
+		t.Fatalf("service user reads testruns: %d, want 200 (org viewer floor)", status)
 	}
 
 	// --- admin surface wall ---------------------------------------------------
@@ -499,7 +520,7 @@ func TestPATPlane(t *testing.T) {
 
 	// pat.user: editor in alpha, viewer in beta (direct roles).
 	uid := apiCreateUser(t, e, "pat.user", "password-one", false)
-	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "developer", "")
 	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/beta", "viewer", "")
 	tok := loginAs(t, e, "pat.user", "password-one")
 
@@ -536,11 +557,15 @@ func TestPATPlane(t *testing.T) {
 		!strings.Contains(body["message"].(string), "defects:write") {
 		t.Fatalf("excess mint = %d %v, want 400 naming defects:write", status, body)
 	}
-	// Foreign project narrows into a refusal too.
-	status, _, _ = e.call("POST", "/api/v1/me/tokens", tok,
+	// ORG-MEMBER NARROWING (add-rbac-model): a member may name any org
+	// project — the token is org-bound and the org gate owns the boundary
+	// at use (a ghost project is an inert 404 there, byte-identical to
+	// any unknown project — pinned by the tenancy battery). The refusal
+	// survives only for principals without org reach.
+	status, _, body = e.call("POST", "/api/v1/me/tokens", tok,
 		jsonBody(t, map[string]any{"name": "wide", "projects": []string{"alpha", "ghost"}}), nil)
-	if status != http.StatusBadRequest {
-		t.Fatalf("foreign-project mint = %d, want 400", status)
+	if status != http.StatusCreated {
+		t.Fatalf("org-member in-org naming mint = %d %v, want 201 (ghosts are inert at use)", status, body)
 	}
 
 	// Narrowed mint: defects:write in alpha only - allowed there.
@@ -609,13 +634,20 @@ func TestPATPlane(t *testing.T) {
 	if status, _, _ = e.call("DELETE", "/api/v1/me/tokens/"+triagerID, tok, nil, nil); status != http.StatusNotFound {
 		t.Fatalf("double revoke = %d, want 404", status)
 	}
-	// A role-less user has nothing to delegate.
+	// An override-less MEMBER delegates the org default (add-rbac-model):
+	// an org-wide read-only token — the viewer bundle, every org project.
+	// (A user with NO membership cannot log in at all — the door law —
+	// so the nothing-to-delegate refusal is unreachable from this plane
+	// and lives in the unit suite.)
 	_ = apiCreateUser(t, e, "nobody.user", "password-one", false)
 	nbTok := loginAs(t, e, "nobody.user", "password-one")
 	status, _, body = e.call("POST", "/api/v1/me/tokens", nbTok,
 		jsonBody(t, map[string]any{"name": "empty"}), nil)
-	if status != http.StatusBadRequest || body["error"] != "nothing-to-delegate" {
-		t.Fatalf("role-less mint = %d %v, want 400 nothing-to-delegate", status, body)
+	if status != http.StatusCreated {
+		t.Fatalf("member default mint = %d %v, want 201", status, body)
+	}
+	if nbData, _ := body["data"].(map[string]any); mustJSON(t, nbData["scopes"]) != `["read:*"]` {
+		t.Fatalf("member default scopes = %v, want the org viewer bundle", nbData["scopes"])
 	}
 }
 
@@ -783,9 +815,12 @@ func TestServiceRoleRunsCILane(t *testing.T) {
 		t.Fatalf("finished lifecycle = %v", body["lifecycle"])
 	}
 
-	// The read wildcard is still absent: list reads stay 403 by design.
-	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns", svTok, nil, nil); status != http.StatusForbidden {
-		t.Fatalf("service reads testruns: %d, want 403 (no read wildcard)", status)
+	// add-rbac-model: the service OVERRIDE stays write-only (no read
+	// wildcard — pinned at unit level), but the user's org viewer floor
+	// reads. The narrowness that matters operationally: the CI LANE's
+	// service KEY (scope-based) still has no read wildcard.
+	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns", svTok, nil, nil); status != http.StatusOK {
+		t.Fatalf("service user reads testruns: %d, want 200 (the org viewer floor; the service bundle itself stays write-only)", status)
 	}
 }
 
@@ -814,20 +849,26 @@ func TestProjectAdminStaysProjectScoped(t *testing.T) {
 		jsonBody(t, map[string]any{"values": map[string]any{"theme": "dark"}}), nil); status != http.StatusOK {
 		t.Fatalf("project-admin writes alpha settings: %d", status)
 	}
-	// Foreign project stays a 404 no-leak (the wildcard never widens the
-	// project list).
-	if status, _, _ := e.call("GET", "/api/v1/projects/beta/testruns", paTok, nil, nil); status != http.StatusNotFound {
-		t.Fatalf("project-admin reads beta: %d, want 404 no-leak", status)
+	// add-rbac-model: beta is IN-ORG — the org viewer floor reads it; the
+	// project-admin STAR never widens beyond alpha for WRITES (beta writes
+	// refuse by the org floor being read-only).
+	if status, _, _ := e.call("GET", "/api/v1/projects/beta/testruns", paTok, nil, nil); status != http.StatusOK {
+		t.Fatalf("project-admin reads beta (in-org): %d, want 200 (org viewer floor)", status)
 	}
 
 	// The admin plane refuses the role-sourced wildcard - even though the
-	// flat scope set would grant every admin-resource scope.
+	// flat scope set would grant every admin-resource scope. add-rbac-
+	// model: with the org viewer floor the flat set no longer carries a
+	// star for these surfaces, so the SCOPE check names the missing
+	// resource first (an even more precise boundary verdict; the star
+	// gate remains the belt for star-holding principals).
 	for _, path := range []string{"/api/v1/admin/keys", "/api/v1/admin/users", "/api/v1/settings"} {
 		status, _, body := e.call("GET", path, paTok, nil, nil)
 		if status != http.StatusForbidden {
 			t.Fatalf("project-admin at %s: %d, want 403 (role wildcards stay project-scoped)", path, status)
 		}
-		if msg, _ := body["message"].(string); !strings.Contains(msg, "unrestricted principal") {
+		msg, _ := body["message"].(string)
+		if !strings.Contains(msg, "unrestricted principal") && !strings.Contains(msg, "missing scope") {
 			t.Fatalf("admin-plane denial must name the boundary: %v", body)
 		}
 	}
@@ -841,9 +882,11 @@ func TestProjectAdminStaysProjectScoped(t *testing.T) {
 	}
 	pat, _ := body["token"].(string)
 	data, _ := body["data"].(map[string]any)
-	// The default mint intersects the minter's flat set - ScopeAll
-	// renders as "*:*" on the wire (scope.go Strings).
-	if mustJSON(t, data["scopes"]) != `["*:*"]` || mustJSON(t, data["projects"]) != `["alpha"]` {
+	// add-rbac-model: the default mint intersects the minter's flat set —
+	// the run-4 star containment keeps the project-admin wildcard OFF
+	// default tokens, so the org viewer floor's read:* is the shape (the
+	// star stays requestable only for instance-admin minters).
+	if mustJSON(t, data["scopes"]) != `["read:*"]` || mustJSON(t, data["projects"]) != `["alpha"]` {
 		t.Fatalf("PAT shape for a project-admin minter: %v", data)
 	}
 	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns", pat, nil, nil); status != http.StatusOK {
@@ -879,7 +922,7 @@ func TestGroupDeleteCascadeHTTP(t *testing.T) {
 			t.Fatalf("add member %s: %d", uid, status)
 		}
 	}
-	apiSetRole(t, e, "/api/v1/admin/groups/"+gID+"/roles/alpha", "editor", "")
+	apiSetRole(t, e, "/api/v1/admin/groups/"+gID+"/roles/alpha", "developer", "")
 
 	if status, _, _ := e.call("DELETE", "/api/v1/admin/groups/"+gID, adminToken, nil, nil); status != http.StatusNoContent {
 		t.Fatalf("delete group: %d", status)

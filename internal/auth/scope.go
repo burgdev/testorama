@@ -130,46 +130,51 @@ const (
 // (spec 08: `results:write read:*` on one project).
 var DefaultKeyScopes = []string{"results:write", "read:*"}
 
-// Project roles (add-user-management): the five-role vocabulary assigned
-// PER PROJECT through groups or direct user assignment. A role IS a scope
-// bundle — the middleware still only ever checks resource:action; the
-// bundle expands at assignment-resolution time (internal/auth users.go).
+// Project roles (add-user-management; reshaped by add-rbac-model): the
+// per-project OVERRIDE vocabulary assigned through groups or direct user
+// assignment. A role IS a scope bundle — the middleware still only ever
+// checks resource:action; the bundle expands at assignment-resolution
+// time (internal/auth users.go). add-rbac-model: the ORG role
+// (org_members.role) is the default across all org projects — these rows
+// only RAISE the effective role (max(org role, override)); "editor" was
+// renamed "developer" (the user-approved GitLab muscle memory).
 //
 // viewer     reads within visibility
-// editor     viewer + triage (defects, links, requirement links) + personal
+// developer  viewer + triage (defects, links, requirement links) + personal
 //
-//	saved filters
+//	saved filters (was "editor" pre-RBAC)
 //
-// maintainer editor + project settings (imports, requirements config,
+// maintainer developer + project settings (imports, requirements config,
 //
 //	trackers, label registry, group/project saved filters) —
 //	bypasses standing filters (must see all to configure)
 //
 // admin      maintainer + every scope WITHIN the assigned projects (the
 //
-//	flat `*` covers project routes only — the no-project admin
-//	plane needs the users.is_admin flag, the everywhere variant)
+//	flat `*` covers project routes only — under add-rbac-model the
+//	project-admin star folds to org-governance semantics for plane
+//	questions and NEVER opens the instance plane)
 //
 // service    narrow write scopes for machine principals — the API-key
 //
 //	model formalized; named service, not ci/agent (executor-name
-//	collision)
+//	collision); stays scope-based, never a role in the max lattice
 const (
 	RoleViewer     = "viewer"
-	RoleEditor     = "editor"
+	RoleDeveloper  = "developer" // was "editor" (add-rbac-model rename)
 	RoleMaintainer = "maintainer"
 	RoleAdmin      = "admin"
 	RoleService    = "service"
 )
 
 // ProjectRoles is the complete per-project role vocabulary.
-var ProjectRoles = []string{RoleViewer, RoleEditor, RoleMaintainer, RoleAdmin, RoleService}
+var ProjectRoles = []string{RoleViewer, RoleDeveloper, RoleMaintainer, RoleAdmin, RoleService}
 
 // ValidProjectRole reports whether role is part of the project-role
 // vocabulary (the CHECK constraints in 00019 mirror this list).
 func ValidProjectRole(role string) bool {
 	switch role {
-	case RoleViewer, RoleEditor, RoleMaintainer, RoleAdmin, RoleService:
+	case RoleViewer, RoleDeveloper, RoleMaintainer, RoleAdmin, RoleService:
 		return true
 	}
 	return false
@@ -201,25 +206,25 @@ func ValidProjectRole(role string) bool {
 //     can run its full lane: upload → poll → finish.
 func ProjectRoleScopes(role string) ([]string, bool) {
 	viewer := []string{"read:*"}
-	editor := append(append([]string{}, viewer...),
+	developer := append(append([]string{}, viewer...),
 		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write", "dashboards:write",
-		"comments:write", // case collaboration (add-case-collaboration): editor+ roles comment
-		"testcases:hide") // case hiding (add-deletion-hiding): a case is a triage object — editor+ may hide one (runs/results stay maintainer)
-	maintainer := append(append([]string{}, editor...),
+		"comments:write", // case collaboration (add-case-collaboration): developer+ roles comment
+		"testcases:hide") // case hiding (add-deletion-hiding): a case is a triage object — developer+ may hide one (runs/results stay maintainer)
+	maintainer := append(append([]string{}, developer...),
 		"project-settings:write", "imports:write", "tracker:write", "schedules:write",
 		"testruns:hide") // run/result hiding (add-deletion-hiding): rewriting which runs count is a maintainer action
 	switch role {
 	case RoleViewer:
 		return viewer, true
-	case RoleEditor:
-		return editor, true
+	case RoleDeveloper:
+		return developer, true
 	case RoleMaintainer:
 		return maintainer, true
 	case RoleAdmin:
 		// The full wildcard — but ROLE-sourced: it covers project routes
 		// (GrantsIn within assigned projects) and never the no-project
-		// admin plane. The middleware's KindGlobal gate enforces that;
-		// only the users.is_admin flag is the everywhere variant.
+		// admin plane. The middleware's plane gates enforce that; only the
+		// instance_admin flag is the operations-plane variant.
 		return []string{"*"}, true
 	case RoleService:
 		return []string{"results:write", "testruns:write", "imports:write", "uploads:read"}, true
@@ -232,12 +237,156 @@ func ProjectRoleScopes(role string) ([]string, bool) {
 // a project to configure it (maintainer/admin write project settings —
 // the standing-filter boundary is for the managed viewers, never the
 // managers). The visibility slice consults this on the effective role set.
+// add-rbac-model: this is the PROJECT-override lane; the org lane has its
+// own law (OrgRoleBypassesStandingFilters) — a content-blind org admin
+// NEVER bypasses (the user-approved ruling).
 func BypassesStandingFilters(role string) bool {
 	return role == RoleMaintainer || role == RoleAdmin
 }
 
+// --- org roles (add-rbac-model plane 1) ---------------------------------------
+//
+// The membership roles of org_members.role — the DEFAULT role across all
+// org projects (per-project overrides only raise). Two DIFFERENT planes,
+// never one ladder:
+//
+//	content (project routes)    viewer < developer < maintainer < owner
+//	governance (members/groups/ owner, admin
+//	org settings)
+//
+// org admin is CONTENT-BLIND by construction (the user ruling: "Cleaner
+// tenant story" — grant a project role when diagnosis is needed); org
+// owner carries the content wildcard ("everything below") plus the full
+// governance set. The org-maintainer bundle adds projects:write — the
+// proposal's "create/archive projects" rung (POST /api/v1/projects is
+// org-scoped through the stamped context).
+const (
+	OrgOwner      = "owner"
+	OrgAdmin      = "admin"
+	OrgMaintainer = "maintainer"
+	OrgDeveloper  = "developer"
+	OrgViewer     = "viewer"
+)
+
+// OrgRoles is the complete org-membership vocabulary (org_members CHECK).
+var OrgRoles = []string{OrgOwner, OrgAdmin, OrgMaintainer, OrgDeveloper, OrgViewer}
+
+// ValidOrgRole reports whether role is part of the org-role vocabulary.
+func ValidOrgRole(role string) bool {
+	switch role {
+	case OrgOwner, OrgAdmin, OrgMaintainer, OrgDeveloper, OrgViewer:
+		return true
+	}
+	return false
+}
+
+// ContentRank places a role on the CONTENT ladder (the max() of the
+// effective-role law). 0 = no content access: org admin (content-blind
+// by ruling) and every non-role shape. A project-override maps onto the
+// same ladder (ProjectOverrideRank).
+func ContentRank(role string) int {
+	switch role {
+	case OrgViewer:
+		return 1
+	case OrgDeveloper:
+		return 2
+	case OrgMaintainer:
+		return 3
+	case OrgOwner:
+		return 4 // "everything below": the full content wildcard
+	default:
+		return 0 // org admin (governance-only), unknown, service (scope-based)
+	}
+}
+
+// ProjectOverrideRank maps a project-override role onto the content
+// ladder. viewer→Viewer, developer→Developer, maintainer→Maintainer,
+// admin→4 (the org Owner/Admin semantics fold: the project-admin star
+// is the everything-rung WITHIN that project), service→0 (scope-based,
+// never a role in the lattice — its bundle rides alongside).
+func ProjectOverrideRank(role string) int {
+	switch role {
+	case RoleViewer:
+		return 1
+	case RoleDeveloper:
+		return 2
+	case RoleMaintainer:
+		return 3
+	case RoleAdmin:
+		return 4
+	default:
+		return 0
+	}
+}
+
+// OrgContentScopes is the CONTENT bundle an org role carries across EVERY
+// project of the org (Principal.GrantsIn unions it with per-project
+// overrides). The empty set for org admin is the content-blind ruling —
+// not a bug: governance never reads test content.
+func OrgContentScopes(role string) ([]string, bool) {
+	switch role {
+	case OrgViewer:
+		return []string{"read:*"}, true
+	case OrgDeveloper:
+		return ProjectRoleScopes(RoleDeveloper)
+	case OrgMaintainer:
+		scopes, _ := ProjectRoleScopes(RoleMaintainer)
+		return append(append([]string{}, scopes...), "projects:write"), true
+	case OrgOwner:
+		return []string{"*"}, true
+	case OrgAdmin:
+		return nil, true // content-blind (the user ruling)
+	default:
+		return nil, false
+	}
+}
+
+// OrgGovScopes is the GOVERNANCE bundle (members, groups, org settings).
+// Owner and admin carry it; nobody else — and no content role ever grows
+// it (the governance/content split enforced at the bundle seam).
+func OrgGovScopes(role string) ([]string, bool) {
+	switch role {
+	case OrgOwner, OrgAdmin:
+		return []string{"users:read", "users:write", "groups:read", "groups:write",
+			"org-settings:read", "org-settings:write"}, true
+	default:
+		return nil, role != "" // known role without governance: empty set, ok
+	}
+}
+
+// OrgRoleBypassesStandingFilters: org maintainer/owner must see
+// everything they configure. A content-blind org admin NEVER bypasses
+// (the ruling) — standing filters stay meaningful for the viewers an
+// admin manages.
+func OrgRoleBypassesStandingFilters(role string) bool {
+	return role == OrgMaintainer || role == OrgOwner
+}
+
+// InstanceAdminScopes is the OPERATIONS plane of the instance_admin flag
+// (plane 2): instance config, keys, audit, plugins, storage usage, and
+// the global user-operations lane. Explicit scopes, NEVER a star — the
+// flag is not a content pass (org test content is reachable only through
+// visible, audited membership; org CRUD rides this set when the org
+// surface ships in slice 3).
+var InstanceAdminScopes = []string{
+	"settings:read", "settings:write",
+	"config:read", "config:write",
+	"keys:read", "keys:write",
+	"audit:read",
+	"plugins:read", "plugins:write",
+	"usage:read", "status:read",
+	"virtual-projects:read", "virtual-projects:write",
+	"notify:read", "notify:write",
+	"projects:write",            // the operator's project-create lane (org-scoped by the stamped context)
+	"users:read", "users:write", // global user operations (plane 2)
+	"groups:read", "groups:write",
+}
+
 // RoleScopes maps a KEY role name (spec 08 role table — UI sugar over
-// scope sets for API keys) to its normative scope set.
+// scope sets for API keys) to its normative scope set. Plane 3 is
+// UNCHANGED by add-rbac-model: these names are the API-key vocabulary,
+// distinct from the project/org role ladders ("editor" survives here as
+// the key-lane name; the project ladder says developer).
 func RoleScopes(role string) ([]string, bool) {
 	triager := append([]string{"read:*"}, "defects:write", "triage:write", "mutes:write")
 	editor := append(append([]string{}, triager...), "testruns:write", "filters:write", "reruns:write", "dashboards:write")
@@ -246,7 +395,7 @@ func RoleScopes(role string) ([]string, bool) {
 		return []string{"read:*"}, true
 	case RoleTriager:
 		return triager, true
-	case RoleEditor:
+	case "editor": // key-lane name (deliberately NOT RoleDeveloper)
 		return editor, true
 	case RoleAdmin:
 		return []string{"*"}, true

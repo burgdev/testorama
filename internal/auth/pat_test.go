@@ -40,7 +40,8 @@ func principalWith(t *testing.T, s *UserStore, login string, roles map[string]st
 // nothing to delegate, and global admins may mint anything.
 func TestPATCeiling(t *testing.T) {
 	s := NewUserStore(testDB(t))
-	ed := principalWith(t, s, "editor-viewer", map[string]string{"alpha": RoleEditor, "beta": RoleViewer})
+	installFirstUser(t, s)
+	ed := principalWith(t, s, "editor-viewer", map[string]string{"alpha": RoleDeveloper, "beta": RoleViewer})
 	has := func(list []string, want string) bool {
 		for _, v := range list {
 			if v == want {
@@ -99,9 +100,17 @@ func TestPATCeiling(t *testing.T) {
 		t.Fatalf("narrow read refused: %v", err)
 	}
 
-	// Foreign projects refuse with the project named.
-	_, _, err = patCeiling(ed, nil, []string{"alpha", "ghost"})
-	if !errors.Is(err, ErrPATProjectForeign) || !strings.Contains(err.Error(), "ghost") {
+	// ORG-MEMBER NARROWING (add-rbac-model): every org project is the
+	// member's to name — the org gate owns the boundary at use, and a
+	// ghost project is an inert 404 there (byte-identical to any unknown
+	// project probe — the server battery pins it). The refusal survives
+	// only for principals WITHOUT org reach (the override-only shape).
+	if _, _, err := patCeiling(ed, nil, []string{"alpha", "ghost"}); err != nil {
+		t.Fatalf("org member narrowing refused in-org naming: %v", err)
+	}
+	overrideOnly := &Principal{Kind: KindUser, ID: "ov", OrgID: model.DefaultOrgID,
+		Projects: []string{"alpha"}, ProjectScopes: map[string]ScopeSet{"alpha": mustScopes("read:*")}}
+	if _, _, err := patCeiling(overrideOnly, nil, []string{"alpha", "ghost"}); !errors.Is(err, ErrPATProjectForeign) || !strings.Contains(err.Error(), "ghost") {
 		t.Fatalf("foreign project = %v, want ErrPATProjectForeign naming ghost", err)
 	}
 
@@ -110,10 +119,17 @@ func TestPATCeiling(t *testing.T) {
 		t.Fatal("malformed scope accepted")
 	}
 
-	// Role-less users: nothing to delegate.
+	// Override-less MEMBERS (add-rbac-model): the org viewer default is
+	// real delegated power — an org-wide read-only token. The nothing-to-
+	// delegate refusal survives for principals with NO org reach at all.
 	roleless := principalWith(t, s, "roleless", nil)
-	if _, _, err := patCeiling(roleless, nil, nil); !errors.Is(err, ErrPATNoProjects) {
-		t.Fatalf("role-less mint = %v, want ErrPATNoProjects", err)
+	defScopes, defProjects, err := patCeiling(roleless, nil, nil)
+	if err != nil || !has(defScopes, "read:*") || has(defScopes, "defects:write") || len(defProjects) != 0 {
+		t.Fatalf("member default mint = %v %v %v, want the org viewer bundle org-wide", defScopes, defProjects, err)
+	}
+	doorless := &Principal{Kind: KindUser, ID: "nd", OrgID: model.DefaultOrgID}
+	if _, _, err := patCeiling(doorless, nil, nil); !errors.Is(err, ErrPATNoProjects) {
+		t.Fatalf("membership-less mint = %v, want ErrPATNoProjects", err)
 	}
 
 	// Non-user principals cannot mint PATs at all.
@@ -122,7 +138,7 @@ func TestPATCeiling(t *testing.T) {
 	}
 
 	// Global admins mint anything, including unrestricted tokens.
-	ga := &Principal{Kind: KindUser, ID: "ga", GlobalAdmin: true, Scopes: ScopeSet{ScopeAll}}
+	ga := &Principal{Kind: KindUser, ID: "ga", InstanceAdmin: true, Scopes: ScopeSet{ScopeAll}}
 	scopes, projects, err = patCeiling(ga, nil, nil)
 	if err != nil || !has(scopes, "*") || projects != nil {
 		t.Fatalf("global-admin default = %v %v %v", scopes, projects, err)
@@ -139,10 +155,11 @@ func TestPATCeiling(t *testing.T) {
 func TestPATMintAndUse(t *testing.T) {
 	d := testDB(t)
 	users := NewUserStore(d)
+	installFirstUser(t, users)
 	keys := NewKeyStore(d, []byte("pepper"))
 	ctx := context.Background()
 
-	ed := principalWith(t, users, "pat-minter", map[string]string{"alpha": RoleEditor, "beta": RoleViewer})
+	ed := principalWith(t, users, "pat-minter", map[string]string{"alpha": RoleDeveloper, "beta": RoleViewer})
 	token, rec, err := keys.MintPAT(ctx, ed, "my laptop", []string{"defects:write"}, []string{"alpha"})
 	if err != nil {
 		t.Fatal(err)
@@ -209,12 +226,13 @@ func TestPATMintAndUse(t *testing.T) {
 // POST /api/v1/admin/users with is_admin=true).
 func TestPATCeilingAdminPlaneWildcardRefused(t *testing.T) {
 	s := NewUserStore(testDB(t))
+	installFirstUser(t, s)
 	pa := principalWith(t, s, "delegated-admin", map[string]string{"alpha": RoleAdmin})
 
 	// Fixture sanity: exactly the attack shape - the flat wildcard in the
 	// assigned project, WITHOUT the global-admin flag.
-	if pa.GlobalAdmin || !pa.ProjectScopes["alpha"].Grants(ScopeAll) {
-		t.Fatalf("fixture drifted: GlobalAdmin=%v alpha=%v", pa.GlobalAdmin, pa.ProjectScopes["alpha"])
+	if pa.InstanceAdmin || !pa.ProjectScopes["alpha"].Grants(ScopeAll) {
+		t.Fatalf("fixture drifted: InstanceAdmin=%v alpha=%v", pa.InstanceAdmin, pa.ProjectScopes["alpha"])
 	}
 
 	// Every admin-plane resource, both actions and the action-wildcard
@@ -281,7 +299,7 @@ func TestPATCeilingAdminPlaneWildcardRefused(t *testing.T) {
 	}
 	// The global-admin flag keeps minting admin-plane scopes (the only
 	// user lane that legitimately can).
-	ga := &Principal{Kind: KindUser, ID: "ga", GlobalAdmin: true, Scopes: ScopeSet{ScopeAll}}
+	ga := &Principal{Kind: KindUser, ID: "ga", InstanceAdmin: true, Scopes: ScopeSet{ScopeAll}}
 	if _, _, err := patCeiling(ga, []string{"users:write"}, nil); err != nil {
 		t.Fatalf("global-admin users:write mint refused: %v", err)
 	}
@@ -297,6 +315,7 @@ func TestPATCeilingAdminPlaneWildcardRefused(t *testing.T) {
 func TestPATWildcardMintContainedAtMiddleware(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	users := NewUserStore(storeOf(mw).d)
+	installFirstUser(t, users)
 	pa := principalWith(t, users, "delegated-admin", map[string]string{"alpha": RoleAdmin})
 	// The reviewer's probe shape: mint `*:write` as the project-admin →
 	// REFUSED at the ceiling (before the fix the token reached POST
