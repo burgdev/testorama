@@ -6,21 +6,48 @@ TestRunReportView.vue header) has exactly one owner at a time.
 
 ## S0 backend (BLOCKED until the rbac/orgs lane commits internal/server)
 
-- [ ] GET /defects/{id}/occurrences (keyset; run name, branch, case
+Delivered 2026-11-08 (base HEAD 8bcf4cc): every endpoint gates on the
+content-plane scopes (reads defects:read via read:*, writes
+defects:write / mutes:write — developer+; org admin stays content-blind).
+Compare lives in internal/triage, not internal/query (the zone moved to
+the analytics lane mid-flight; the star pairing is defect-domain data,
+and the query plane's scan/digest helpers are unexported anyway).
+
+- [x] GET /defects/{id}/occurrences (keyset; run name, branch, case
       name, duration, message first line, bodyDiffers) + adversarial
       tests (foreign-project ids, hidden runs, virtual-project 400,
       defects:write scope)
-- [ ] GET /defects/{id}/timeline + batched GET /defects/timeline?ids=
+- [x] GET /defects/{id}/timeline + batched GET /defects/timeline?ids=
       &runs=N (the registry sparkline source)
-- [ ] GET /defects/{id}/activity (the triage log feed)
-- [ ] POST /defects/{id}/merge {into, invalidate} - the ATOMIC merge
-      (replaces the non-atomic client path; the design's finding 8)
-- [ ] PATCH /defects/{id} {title?, category?} (inline rename)
-- [ ] POST /mutes accepts defectId (Until-fixed mutes from the defect)
-- [ ] GET /defects?result=<rid> (the report's known-defect chip)
-- [ ] GET /defects/{id}/compare (the star pairing, rid-keyed; body
-      digests split message/trace/other; envelope delta; keyset)
-- [ ] OpenAPI + it_ tests for every endpoint above
+- [x] GET /defects/{id}/activity (the triage log feed)
+- [x] POST /defects/{id}/merge {into, invalidate} - the ATOMIC merge
+      (replaces the non-atomic client path; the design's finding 8).
+      The non-broadened outcomes ride `reason`: opposite-wildcards
+      (source voids, target unchanged) and already-covered
+- [x] PATCH /defects/{id} {title?, category?} (inline rename)
+- [x] POST /mutes accepts defectId (Until-fixed mutes from the defect;
+      idempotent per (case, defect); until+defectId compose - whichever
+      comes first lifts)
+- [x] GET /defects?result=<rid> (the report's known-defect chip)
+- [x] GET /defects/{id}/compare (the star pairing, rid-keyed; body
+      digests split message/trace/other; envelope delta; keyset;
+      scope=all|case|branch, branch strict-equal on the run's branch
+      property, '' clusters with '')
+- [x] OpenAPI + it_ tests for every endpoint above
+      (it_defectview_s0_test.go + it_defectview_s0_orgs_test.go,
+      race-green; pointed cross-org no-leak probes included — see the
+      lane report's finding on the orgs sweep's dead ORG-1/ORG-2 legs)
+- [x] Fix round (sonnet review, FIX-FIRST): occurrences cursor uses a
+      limit+1 probe (final page + exact multiples never advertise next);
+      merge into an INVALID target refuses 409; signature-less computed
+      targets answer reason `target-patternless` (distinct from a
+      wildcard override's `already-covered`); defectId mutes against
+      already fixed/verified/invalid defects refuse 409; until+defectId
+      composition + both-fields re-POST (idempotent, new until/reason
+      ignored) documented in openapi and pinned; PATCH audit deduped
+      (service layer wins); org-admin 403 leg + standing-boundary
+      byte-identical 404s (occurrences/timeline/activity/compare/merge +
+      batch skip) pinned; three design notes ledgered in design.md §1.4
 
 ## S1 shell split (can start once the defect-pattern-ui lane lands)
 

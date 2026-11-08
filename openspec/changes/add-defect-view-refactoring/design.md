@@ -264,11 +264,16 @@ T0, inline edit on the header title (click or `r`). This needs S0 `PATCH /defect
 
 ### 1.4 Pattern lifecycle (backend law, restated as UI invariants)
 
-- **Narrow means split.** Detached rows re-enter triage as fresh suggestions. They never vanish, and they never auto-merge back (no-resurrection). The UI always says where they went (the Queue) and offers the jump.
+- **Narrow means split.** Detached rows re-enter triage as fresh suggestions. They never vanish, and they never auto-merge back (no-resurrection — holds against ingest and re-merge; an explicit human pattern-clear restores computed matching, so the no-resurrection rule is a machine rule, not a data-sealing rule). The UI always says where they went (the Queue) and offers the jump.
 - **Broaden means absorb.** Covered open suggestions resolve as confirmed. The UI names the count before saving.
 - **Clear** restores computed matching but never re-merges.
 - **An override wins on overlap.** The registry marks `matchSource: override` rows (existing marker). The popover explains precedence (existing).
 - **Re-match cost.** Re-matching runs in one transaction (about 10k occurrences can block ingest). When `defect.occurrences` is above 5000, the confirm strip adds: "This defect has <n> occurrences; saving may take a while and briefly delays imports." It is a warning, not a block.
+
+S0 fix-round notes (review ledger, one line each):
+- The Postgres read-committed merge-attach window is inherited from `SavePatternOverride` (`applyOverrideTx` runs detach+re-match in the same tx shape) — not a new S0 risk.
+- The void "no resurrection" holds against ingest and re-merge only; an explicit human pattern-clear restores matching (wording above softened to match).
+- Defect compare loads ALL occurrence rows per page (fixed-size digests, no payload retention) — a row cap or streamed pass is the ledgered follow-up if defects grow past ~10k occurrences.
 
 ## 2. The view architecture
 
