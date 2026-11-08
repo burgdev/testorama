@@ -300,7 +300,8 @@ func (st stagedFile) registryKey() string {
 type parsedFile struct {
 	results []model.Result
 	props   []model.Property
-	err     error // parse failure → quarantine, batch proceeds
+	globals []model.RunArtifactInput // *-globals.json entries (add-run-artifacts)
+	err     error                    // parse failure → quarantine, batch proceeds
 }
 
 // IngestBatch runs the full pipeline for one upload request. The batch
@@ -572,7 +573,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	pctx, parseSpan := obs.StartIngestStage(ctx, "parse")
 	parsed := make([]parsedFile, len(p.req.Files))
 	for i := range p.req.Files {
-		parsed[i].results, parsed[i].props, parsed[i].err = parseFile(p.req.Files[i])
+		parsed[i].results, parsed[i].props, parsed[i].globals, parsed[i].err = parseFile(p.req.Files[i])
 		if parsed[i].err == nil {
 			s.opt.Metrics.IngestResultsAdd(p.projectID,
 				formatOf(p.req.Files[i].Name), len(parsed[i].results))
@@ -631,6 +632,13 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
 	metricAtts := s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results)
 	obs.EndOK(attSpan)
+
+	// --- 5a. Run-artifact globals (add-run-artifacts): fill PENDING global
+	// attachment rows from earlier batches' registry or THIS batch's late
+	// files (bytes that arrive after their *-globals.json). Best-effort
+	// post-commit, same posture as the attachment pass above — the rows
+	// are honestly pending until the bytes exist.
+	s.resolveRunArtifacts(sctx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed)
 
 	// --- 5b. Metric extraction (add-metric-history): the post-store
 	// transform-hook lane. Per attachment, behind the per-project toggle
@@ -730,19 +738,19 @@ func (s *Service) observeFinish(ctx context.Context, projectID, testRunID string
 
 // parseFile dispatches one file to its parser. Context files contribute
 // testRun properties; categories.json is raw-only.
-func parseFile(f FileInput) ([]model.Result, []model.Property, error) {
+func parseFile(f FileInput) ([]model.Result, []model.Property, []model.RunArtifactInput, error) {
 	base := path.Base(f.Name)
 	switch {
 	case IsAllure2Result(base):
 		r, err := ParseAllure2Result(f.Name, f.Content)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return []model.Result{r}, nil, nil
+		return []model.Result{r}, nil, nil, nil
 	case IsJUnit(base):
 		out, err := ParseJUnit(f.Name, f.Content)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		// Suite timestamp (UTC when offset-less) anchors ordering for JUnit
 		// results that carry no absolute times (spec 02).
@@ -753,15 +761,24 @@ func parseFile(f FileInput) ([]model.Result, []model.Property, error) {
 				r.StopMs = out.StartedMs + r.DurationMs
 			}
 		}
-		return out.Results, out.TestRunProps, nil
+		return out.Results, out.TestRunProps, nil, nil
 	case base == allureEnvPropsFile:
-		return nil, ParseEnvironmentProperties(f.Content), nil
+		return nil, ParseEnvironmentProperties(f.Content), nil, nil
 	case base == allureExecutorFile:
 		_, _, props := ParseExecutor(f.Content)
-		return nil, props, nil
+		return nil, props, nil, nil
+	case IsAllure2Globals(base):
+		// allure3 run-level globals (add-run-artifacts): the entries land
+		// as run_artifacts rows inside the batch commit (executor.json's
+		// journal discipline); malformed JSON quarantines like a bad result.
+		globals, err := ParseRunGlobals(f.Content)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return nil, nil, globals, nil
 	default:
 		// Attachments and unknown files: raw storage only.
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 }
 
@@ -1107,6 +1124,17 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			p.org, p.testRun.ID, prop.Key, prop.Value, prop.Source); err != nil {
 			return out, fmt.Errorf("insert testrun_property %s: %w", prop.Key, err)
 		}
+	}
+
+	// Run-level artifacts (add-run-artifacts): the batch's *-globals.json
+	// entries land as run_artifacts rows here — INSIDE the transaction, the
+	// same journal anchoring as the props lane (a noop re-upload's rows
+	// already rode its first commit; the registry compare gates above).
+	// Attachment bytes resolve from same-batch files; the rest stay pending
+	// for the post-commit pass (late/earlier-batch linking).
+	if err := s.insertRunArtifactsTx(ctx, tx, q, p.org, p.projectID, p.testRun.ID,
+		p.parsed, out.staged, p.now); err != nil {
+		return out, err
 	}
 
 	// Replaced files: drop the superseded version's indexed rows (counters
