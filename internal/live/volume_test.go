@@ -109,6 +109,11 @@ func newVolumeReplica(t *testing.T, core *volumeCore, mappings []config.VolumeMa
 	r.sup = NewVolumeSupervisor(VolumeDeps{
 		Registry: r.reg,
 		Ingest:   core.svc,
+		// OrgOf mirrors the server wiring (jobs.go): resolve through the
+		// store — the replica set shares one core, so one resolver serves all.
+		OrgOf: func(ctx context.Context, project string) (string, bool, error) {
+			return core.d.ProjectOrg(ctx, project)
+		},
 		Heartbeat: func(ctx context.Context, projectID, testRunID string) error {
 			_, err := core.mgr.Heartbeat(ctx, projectID, testRunID)
 			return err

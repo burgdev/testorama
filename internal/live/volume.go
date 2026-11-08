@@ -496,9 +496,15 @@ func (w *mappingWatcher) flush(ctx context.Context, m config.VolumeMapping, st *
 			continue
 		}
 		if !ok {
-			// The project vanished (or never existed): the honest
-			// project-not-found shape, no batch, no event noise.
-			continue
+			// Bootstrap order: with AutoCreateProject the FIRST batch is what
+			// creates the project — requiring a pre-existing row here would
+			// deadlock the mapping forever. Pass the empty org through;
+			// IngestBatch's write-org law stamps the default org. Without
+			// auto-create this stays the honest project-not-found shape.
+			if !m.AutoCreateProject {
+				continue
+			}
+			org = ""
 		}
 		res, aerr := w.sup.dep.Ingest.IngestBatch(ctx, org, ingest.BatchRequest{
 			Project:           m.Project,

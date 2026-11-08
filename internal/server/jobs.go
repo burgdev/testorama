@@ -67,12 +67,19 @@ func (s *Server) startJobs(ctx context.Context) *ops.Registry {
 	// stale and the finisher auto-finishes it, reason=timeout). No config
 	// dir → no mappings → nothing to watch.
 	if s.cfgMgr != nil {
+		heartbeatFn := func(ctx context.Context, projectID, testRunID string) error {
+			_, err := s.lv.Heartbeat(ctx, projectID, testRunID)
+			return err
+		}
 		sup := live.NewVolumeSupervisor(live.VolumeDeps{
-			Registry: reg,
-			Ingest:   s.svc,
-			Heartbeat: func(ctx context.Context, projectID, testRunID string) error {
-				_, err := s.lv.Heartbeat(ctx, projectID, testRunID)
-				return err
+			Registry:  reg,
+			Ingest:    s.svc,
+			Heartbeat: heartbeatFn,
+			// OrgOf (orgs slice 2): tenancy for volume ingests — nil here
+			// would panic the flush loop on the first batch (add-orgs-tenancy
+			// regression). Resolves via the store; unknown project = no batch.
+			OrgOf: func(ctx context.Context, project string) (string, bool, error) {
+				return s.db.ProjectOrg(ctx, project)
 			},
 			Mappings: func() []config.VolumeMapping {
 				snap := s.cfgMgr.Current()
