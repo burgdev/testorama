@@ -66,7 +66,7 @@ this file is the master; the lane's change dir references it).
       like env-file entries (flag > env var > env-file per key; {KEY}
       expands from the [cli] env_file); server consumption via the
       section-1 source rules (key `milestone`)
-- [ ] Bulk-assign API: POST milestones/{id}/testruns {ids|rsql} —
+- [x] Bulk-assign API: POST milestones/{id}/testruns {ids|rsql} —
       bounded, audited (BLOCKED: needs internal/server shared wiring
       owned by the nav lane)
 

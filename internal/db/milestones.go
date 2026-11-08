@@ -126,6 +126,11 @@ type MilestoneDeriveOutcome struct {
 	Name        string // the derived name (diagnostics)
 	RuleName    string // the matching rule
 	Warning     string // cap text for Action=capped
+	// OldMilestoneID is the assignment the pass REPLACED (the id read
+	// before the write; '' when the run was unassigned). Section 2's
+	// rollup wiring reads it to know which milestone LOST membership —
+	// assigned/cleared outcomes affect both sides of the move.
+	OldMilestoneID string
 }
 
 // milestoneAutoCreate reads the project's auto-create setting
@@ -335,6 +340,10 @@ func (d *DB) deriveTestRunMilestone(ctx context.Context, ex MilestoneExecer,
 		return MilestoneDeriveOutcome{}, err
 	}
 	der, matched := model.ResolveMilestoneName(rules, props)
+	oldID := ""
+	if curID.Valid {
+		oldID = curID.String
+	}
 	if !matched {
 		if curID.Valid && curSource.String == model.TestRunMilestoneSourceDerived {
 			wrote, err := engineClearMilestone(ctx, d, ex, runID)
@@ -345,7 +354,7 @@ func (d *DB) deriveTestRunMilestone(ctx context.Context, ex MilestoneExecer,
 				// A manual assignment landed mid-derivation: it wins.
 				return MilestoneDeriveOutcome{Action: MilestoneDeriveSkipped}, nil
 			}
-			return MilestoneDeriveOutcome{Action: MilestoneDeriveCleared}, nil
+			return MilestoneDeriveOutcome{Action: MilestoneDeriveCleared, OldMilestoneID: oldID}, nil
 		}
 		return MilestoneDeriveOutcome{Action: MilestoneDeriveNoMatch}, nil
 	}
@@ -385,7 +394,7 @@ func (d *DB) deriveTestRunMilestone(ctx context.Context, ex MilestoneExecer,
 		// A manual assignment landed mid-derivation: it wins.
 		return MilestoneDeriveOutcome{Action: MilestoneDeriveSkipped}, nil
 	}
-	return MilestoneDeriveOutcome{Action: MilestoneDeriveAssigned, MilestoneID: mstID, Name: der.Name, RuleName: der.RuleName}, nil
+	return MilestoneDeriveOutcome{Action: MilestoneDeriveAssigned, MilestoneID: mstID, Name: der.Name, RuleName: der.RuleName, OldMilestoneID: oldID}, nil
 }
 
 // engineAssignMilestone and engineClearMilestone are the engine's only

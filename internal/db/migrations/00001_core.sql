@@ -148,6 +148,15 @@ CREATE TABLE milestones (
     starts_at   BIGINT,                    -- iteration window start (unix ms)
     ends_at     BIGINT,                    -- iteration window end (unix ms)
     released_at BIGINT,                    -- set at the released transition
+    -- The milestone verdict (section 2, rollup lane): the ordered rule over
+    -- milestone_cases (new failed > broken > known > unknown/not-run >
+    -- passed — db.RecomputeMilestoneVerdict is the single writer),
+    -- recomputed on run finish / assignment changes, FROZEN at released
+    -- (the same snapshot posture as the run verdict). NULL = no case
+    -- stamps yet (no data, no verdict).
+    verdict    TEXT
+                CHECK (verdict IS NULL OR verdict IN ('failed', 'broken', 'known', 'unknown', 'passed')),
+    verdict_at BIGINT,                     -- last verdict (re)compute
     description TEXT NOT NULL DEFAULT '',
     created_at  BIGINT NOT NULL,
     updated_at  BIGINT NOT NULL,

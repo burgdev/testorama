@@ -141,6 +141,39 @@ Ship WITH the foundations:
 - **The last-10 history strip** on the result/case view (the most-
   copied per-test surface across the rivals)
 
+## Section 2 fix-round ratifications (review FIX-FIRST, 2026-11)
+
+Mid-work spec updates (rule 7) — the delivered semantics of section 2,
+as ratified in the fix round:
+
+- **The freeze covers the census**: FillMilestoneCases no-ops for
+  released/archived milestones (force=true is the release transition's
+  own write). Runs assigned/merged after a release therefore never make
+  milestone_cases disagree with the frozen verdict; a manual unrelease
+  re-enables the live fill + verdict. A retirement (released →
+  archived) never re-stamps — only ENTERING the frozen set force-stamps.
+- **Known (aligned, not divergent)**: milestone_cases.known mirrors the
+  run verdict's fail-knowledge law (internal/ingest/verdict.go) — a
+  failing result is known when an OPEN defect (new|known) links through
+  defect_occurrences OR defect_links at fill time. The bare match-time
+  defect_id snapshot alone is not "known" (a closed defect reads
+  resolved), and non-failing statuses are never known.
+- **Late signals name their days**: both ops walks (run finishes, result
+  writes) return the affected (project, run-created-day) slices and the
+  rollup recomputes them even outside the trailing window — a late
+  batch on an 8-day-old run re-rolls its day. Hide/unhide/purge write
+  no created_at anywhere and stay the reconcile job's territory.
+- **Promoted-key switch re-rolls history**: SetAnalyticsPromotedKey
+  kicks a bounded backfill — every day from the project's first run to
+  today, oldest first, capped at ~10 years (analyticsDaysCap); history
+  past the cap waits for `job run analytics-reconcile`.
+- **promoted_value caps at 256 chars** in the rollup PK (the Postgres
+  btree entry limit); longer values truncate, sharing a prefix bucket.
+- **Watermarks only advance**: SetAnalyticsWatermark refuses to rewind
+  (keyset-ordered guard) — an overlapping job + CLI pass can never drag
+  a cursor back. Concurrent same-slice rollups on Postgres can still
+  deadlock; the loser errors and the next idempotent pass heals.
+
 ## Schema law
 
 The fresh-schema ruling (user): edit the owning CREATEs in place, no

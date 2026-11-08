@@ -28,12 +28,25 @@ import (
 
 // --- items --------------------------------------------------------------------
 
-// MilestoneItem is the list-surface entity (run counts included).
+// MilestoneItem is the list-surface entity (run counts + the section-2
+// verdict + case census included — the readiness summary reads the same
+// numbers the verdict rule orders by).
 type MilestoneItem struct {
 	model.Milestone
 	RunCount    int64 `json:"runCount"`
 	AliasCount  int64 `json:"aliasCount"`
 	OpenDefects int64 `json:"openDefects"` // defects introduced in this milestone, not fixed
+	// Verdict (section 2): the ordered rule over milestone_cases, frozen
+	// at released ('' = no case stamps yet). VerdictAt is the last
+	// (re)compute stamp.
+	Verdict     string `json:"verdict"`
+	VerdictAt   int64  `json:"verdictAt"`
+	CaseTotal   int64  `json:"caseTotal"`  // cases stamped for this milestone
+	CaseFailed  int64  `json:"caseFailed"` // NEW fails (not defect-linked)
+	CaseBroken  int64  `json:"caseBroken"`
+	CaseKnown   int64  `json:"caseKnown"`   // known fails (defect-linked at stamp)
+	CaseUnknown int64  `json:"caseUnknown"` // unknown + skipped (not-run)
+	CasePassed  int64  `json:"casePassed"`
 }
 
 // MilestoneSource is one stored source rule (either plane) as surfaced
@@ -100,10 +113,22 @@ func (s *Service) ListMilestones(ctx context.Context, org, project, status, kind
 		where += " AND m.kind = ?"
 		args = append(args, kind)
 	}
+	// The milestone census subselects (verdict + readiness counters —
+	// milestone_cases aggregates; kept as correlated subselects because
+	// milestone lists are small and the row shape stays trivial).
+	const mstCaseCensus = `
+	       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id), 0),
+	       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'failed' AND mc.known = 0), 0),
+	       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'broken'), 0),
+	       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'failed' AND mc.known = 1), 0),
+	       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status IN ('unknown', 'skipped')), 0),
+	       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'passed'), 0)`
+
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT m.id, m.project_id, m.name, m.kind, m.status, m.origin, COALESCE(m.tracker_ref,''),
 		       COALESCE(m.starts_at,0), COALESCE(m.ends_at,0), COALESCE(m.released_at,0),
 		       COALESCE(m.description,''), m.created_at, m.updated_at, COALESCE(m.updated_by,''),
+		       COALESCE(m.verdict,''), COALESCE(m.verdict_at,0),`+mstCaseCensus+`,
 		       (SELECT COUNT(*) FROM testruns t WHERE t.milestone_id = m.id),
 		       (SELECT COUNT(*) FROM milestone_aliases a WHERE a.milestone_id = m.id),
 		       (SELECT COUNT(*) FROM defects d WHERE d.introduced_milestone_id = m.id
@@ -119,7 +144,9 @@ func (s *Service) ListMilestones(ctx context.Context, org, project, status, kind
 		var it MilestoneItem
 		if err := rows.Scan(&it.ID, &it.ProjectID, &it.Name, &it.Kind, &it.Status, &it.Origin,
 			&it.TrackerRef, &it.StartsAt, &it.EndsAt, &it.ReleasedAt, &it.Description,
-			&it.CreatedAt, &it.UpdatedAt, &it.UpdatedBy, &it.RunCount, &it.AliasCount, &it.OpenDefects); err != nil {
+			&it.CreatedAt, &it.UpdatedAt, &it.UpdatedBy, &it.Verdict, &it.VerdictAt,
+			&it.CaseTotal, &it.CaseFailed, &it.CaseBroken, &it.CaseKnown, &it.CaseUnknown, &it.CasePassed,
+			&it.RunCount, &it.AliasCount, &it.OpenDefects); err != nil {
 			return nil, s.internalQ(err)
 		}
 		out = append(out, it)
@@ -136,10 +163,19 @@ func (s *Service) GetMilestone(ctx context.Context, org, project, id string) (*M
 		return nil, nil, aerr
 	}
 	var it MilestoneItem
+	// mstCaseCensus (declared at ListMilestones): the verdict + case
+	// counters subselects shared by both list reads.
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT m.id, m.project_id, m.name, m.kind, m.status, m.origin, COALESCE(m.tracker_ref,''),
 		       COALESCE(m.starts_at,0), COALESCE(m.ends_at,0), COALESCE(m.released_at,0),
 		       COALESCE(m.description,''), m.created_at, m.updated_at, COALESCE(m.updated_by,''),
+		       COALESCE(m.verdict,''), COALESCE(m.verdict_at,0),
+		       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id), 0),
+		       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'failed' AND mc.known = 0), 0),
+		       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'broken'), 0),
+		       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'failed' AND mc.known = 1), 0),
+		       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status IN ('unknown', 'skipped')), 0),
+		       COALESCE((SELECT COUNT(*) FROM milestone_cases mc WHERE mc.milestone_id = m.id AND mc.status = 'passed'), 0),
 		       (SELECT COUNT(*) FROM testruns t WHERE t.milestone_id = m.id),
 		       (SELECT COUNT(*) FROM milestone_aliases a WHERE a.milestone_id = m.id),
 		       (SELECT COUNT(*) FROM defects d WHERE d.introduced_milestone_id = m.id
@@ -147,7 +183,9 @@ func (s *Service) GetMilestone(ctx context.Context, org, project, id string) (*M
 		FROM milestones m WHERE m.id = ? AND m.project_id = ?`), id, project).
 		Scan(&it.ID, &it.ProjectID, &it.Name, &it.Kind, &it.Status, &it.Origin,
 			&it.TrackerRef, &it.StartsAt, &it.EndsAt, &it.ReleasedAt, &it.Description,
-			&it.CreatedAt, &it.UpdatedAt, &it.UpdatedBy, &it.RunCount, &it.AliasCount, &it.OpenDefects)
+			&it.CreatedAt, &it.UpdatedAt, &it.UpdatedBy, &it.Verdict, &it.VerdictAt,
+			&it.CaseTotal, &it.CaseFailed, &it.CaseBroken, &it.CaseKnown, &it.CaseUnknown, &it.CasePassed,
+			&it.RunCount, &it.AliasCount, &it.OpenDefects)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, notFound("milestone", id)
 	}
@@ -353,6 +391,34 @@ func (s *Service) UpdateMilestone(ctx context.Context, org, project, id, actor s
 		}
 		return nil, s.internalQ(err)
 	}
+	// Section 2 wiring — THE VERDICT FREEZE: ENTERING the frozen set
+	// (open -> released/archived) stamps the FINAL verdict from the
+	// freshest case census in the SAME transaction (fill + forced
+	// recompute — force bypasses the frozen guard that every later
+	// recompute honors). A transition WITHIN the frozen set
+	// (released -> archived, a retirement) never re-stamps — the pair
+	// (census, verdict) frozen at release is the snapshot. Leaving the
+	// frozen set (manual unrelease) re-enables the LIVE fill + recompute
+	// in the same transaction, so the verdict tracks current truth again.
+	wasFrozen := cur.Status == model.MilestoneReleased || cur.Status == model.MilestoneArchived
+	if status != nil && (*status == model.MilestoneReleased || *status == model.MilestoneArchived) && !wasFrozen {
+		if _, err := s.db.FillMilestoneCases(ctx, tx, id, now, true); err != nil {
+			return nil, s.internalQ(err)
+		}
+		if _, _, err := s.db.RecomputeMilestoneVerdict(ctx, tx, id, now, true); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	if status != nil && *status == model.MilestoneOpen && wasFrozen {
+		// Manual unrelease/unarchive: status is already open in this tx,
+		// so the engine's guards are naturally off — fill + recompute live.
+		if _, err := s.db.FillMilestoneCases(ctx, tx, id, now, false); err != nil {
+			return nil, s.internalQ(err)
+		}
+		if _, _, err := s.db.RecomputeMilestoneVerdict(ctx, tx, id, now, false); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
 	// The rename keeps the old name resolving (alias) — but never shadows
 	// an existing alias of ANOTHER entity (that conflict is a 409).
 	if oldName != "" {
@@ -494,6 +560,19 @@ func (s *Service) MergeMilestones(ctx context.Context, org, project, fromID, int
 		ON CONFLICT(milestone_id, case_id) DO NOTHING`), intoID, now, fromID); err != nil {
 		return nil, s.internalQ(err)
 	}
+	// Section 2 wiring: the merged run set re-fills the TARGET's case
+	// stamps (live truth over the moved memory rows — a case whose only
+	// live evidence is now a target run gets the target's final result;
+	// tombstoned memory survives the stale delete) and recomputes its
+	// verdict; a released/archived target stays frozen (the engine's
+	// fill skip + verdict guard keep the release pair intact — runs
+	// merged in after the release wait for an unrelease).
+	if _, err := s.db.FillMilestoneCases(ctx, tx, intoID, now, false); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if _, _, err := s.db.RecomputeMilestoneVerdict(ctx, tx, intoID, now, false); err != nil {
+		return nil, s.internalQ(err)
+	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO milestone_aliases (org_id, project_id, milestone_id, name, created_at, created_by)
 		VALUES (?, ?, ?, ?, ?, ?)`), org, project, intoID, from.Name, now, actor); err != nil {
@@ -540,10 +619,16 @@ func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, test
 	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
 	}
-	// The run must exist IN this project.
-	var runProject string
+	// The run must exist IN this project. milestone_id rides along: the
+	// assignment move affects BOTH sides (the milestone that loses the
+	// run re-fills too — section 2's rollup wiring).
+	var runProject, runOldMst string
+	var oldMst sql.NullString
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT project_id FROM testruns WHERE id = ?`), testRunID).Scan(&runProject)
+		`SELECT project_id, milestone_id FROM testruns WHERE id = ?`), testRunID).Scan(&runProject, &oldMst)
+	if oldMst.Valid {
+		runOldMst = oldMst.String
+	}
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && runProject != project) {
 		return nil, notFound("testrun", testRunID)
 	}
@@ -591,6 +676,15 @@ func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, test
 			milestoneID, testRunID); err != nil {
 			return nil, s.internalQ(err)
 		}
+		// Section 2 wiring: membership moved — re-fill both sides' case
+		// stamps + verdicts inside the SAME transaction (a LIVE run fills
+		// nothing yet; its finish stamp arrives via the rollup job).
+		now := time.Now().UnixMilli()
+		for _, m := range []string{milestoneID, runOldMst} {
+			if err := s.fillMilestoneTx(ctx, tx, m, now); err != nil {
+				return nil, s.internalQ(err)
+			}
+		}
 		if err := s.emitMstEvent(ctx, tx, model.EventMilestoneAssigned, project, actor, map[string]any{
 			"testrunId": testRunID, "milestoneId": milestoneID, "source": model.TestRunMilestoneSourceManual}); err != nil {
 			return nil, s.internalQ(err)
@@ -601,8 +695,18 @@ func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, test
 			`UPDATE testruns SET milestone_id = NULL, milestone_source = NULL WHERE id = ?`), testRunID); err != nil {
 			return nil, s.internalQ(err)
 		}
-		if _, err := s.db.DeriveTestRunMilestone(ctx, tx, org, project, testRunID, time.Now().UnixMilli()); err != nil {
-			return nil, s.internalQ(err)
+		der, derr := s.db.DeriveTestRunMilestone(ctx, tx, org, project, testRunID, time.Now().UnixMilli())
+		if derr != nil {
+			return nil, s.internalQ(derr)
+		}
+		// Section 2 wiring: the cleared side AND whatever the engine
+		// re-derived both re-fill (der.MilestoneID; '' = stayed
+		// unassigned). der.OldMilestoneID is the pre-clear id.
+		now := time.Now().UnixMilli()
+		for _, m := range []string{runOldMst, der.MilestoneID} {
+			if err := s.fillMilestoneTx(ctx, tx, m, now); err != nil {
+				return nil, s.internalQ(err)
+			}
 		}
 		if err := s.emitMstEvent(ctx, tx, model.EventMilestoneCleared, project, actor, map[string]any{
 			"testrunId": testRunID}); err != nil {
@@ -1151,6 +1255,9 @@ type ReDerivePreviewResult struct {
 	// the apply's change budget) with rows still remaining — run again;
 	// every run makes progress (the keyset advances past re-walked rows).
 	Truncated bool `json:"truncated"`
+	// MilestonesFilled (apply only, section 2): how many affected
+	// milestones re-filled their case stamps + verdicts after the walk.
+	MilestonesFilled int64 `json:"milestonesFilled,omitempty"`
 }
 
 // ReDeriveApply runs the bounded, audited job: it loops keyset-bounded
@@ -1180,6 +1287,10 @@ func (s *Service) reDeriveApply(ctx context.Context, org, project, actor string,
 	var afterAt int64
 	var afterID string
 	changes := 0
+	// Section 2 wiring: the affected-milestone set (assigned/cleared
+	// outcomes touch the target AND the side that lost the run) fills
+	// after the walk — one tx per milestone, idempotent.
+	affected := map[string]bool{}
 	for {
 		// The change budget caps the CHUNK size too — one chunk may not
 		// spend more changes than the job has left (a budget-1 job that
@@ -1208,9 +1319,16 @@ func (s *Service) reDeriveApply(ctx context.Context, org, project, actor string,
 			case "assigned":
 				p.WouldMove++ // in apply these DID move
 				changes++
+				affected[o.MilestoneID] = true
+				if o.OldMilestoneID != "" {
+					affected[o.OldMilestoneID] = true
+				}
 			case "cleared":
 				p.WouldUnassign++
 				changes++
+				if o.OldMilestoneID != "" {
+					affected[o.OldMilestoneID] = true
+				}
 			case "capped":
 				p.Capped++
 			case "skipped":
@@ -1232,6 +1350,13 @@ func (s *Service) reDeriveApply(ctx context.Context, org, project, actor string,
 			break // change budget spent; re-run to continue
 		}
 	}
+	// Fill the affected milestones' case stamps + verdicts (bounded set
+	// from the outcomes; frozen verdicts skip inside the engine).
+	filledN, ferr := s.fillMilestonesLoop(ctx, affected)
+	if ferr != nil {
+		return nil, s.internalQ(ferr)
+	}
+	p.MilestonesFilled = int64(filledN)
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -1239,7 +1364,8 @@ func (s *Service) reDeriveApply(ctx context.Context, org, project, actor string,
 	defer func() { _ = tx.Rollback() }()
 	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneReDerived, project, actor, map[string]any{
 		"examined": p.Examined, "moved": p.WouldMove, "unassigned": p.WouldUnassign,
-		"capped": p.Capped, "skipped": p.Skipped, "truncated": p.Truncated}); err != nil {
+		"capped": p.Capped, "skipped": p.Skipped, "truncated": p.Truncated,
+		"milestonesFilled": filledN}); err != nil {
 		return nil, s.internalQ(err)
 	}
 	if err := tx.Commit(); err != nil {

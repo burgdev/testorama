@@ -152,7 +152,10 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 	}); err != nil {
 		return err
 	}
-	return dd.registerQuota(r)
+	if err := dd.registerQuota(r); err != nil {
+		return err
+	}
+	return dd.registerAnalytics(r)
 }
 
 // QuotaIntervalFromEnv resolves TESTORAMA_QUOTA_INTERVAL (Go duration,
@@ -222,6 +225,65 @@ func (dd DefaultDeps) registerQuota(r *Registry) error {
 			return nil, err
 		},
 	})
+}
+
+// registerAnalytics adds the analytics jobs (add-analytics-foundations
+// section 2): the hourly rollup (milestone fills since the watermarks +
+// the trailing-day recompute) and the CLI-first-class full reconcile
+// (interval 0 — operators run it on demand; `job run analytics-reconcile`).
+// RunOnStart lands the boot backfill right after deploy (staggered by
+// the registry's boot slots, after audit-prune/quota).
+func (dd DefaultDeps) registerAnalytics(r *Registry) error {
+	interval, err := AnalyticsIntervalFromEnv(nil)
+	if err != nil {
+		return err
+	}
+	opts := AnalyticsOptions{Now: dd.Now}
+	if err := r.Register(Job{
+		Name:       JobAnalytics,
+		Interval:   interval,
+		RunOnStart: true,
+		Run: func(ctx context.Context) (map[string]any, error) {
+			summary, aerr := RunAnalyticsRollup(ctx, dd.DB, opts)
+			if summary != nil {
+				return summary.report(), aerr
+			}
+			return nil, aerr
+		},
+	}); err != nil {
+		return err
+	}
+	return r.Register(Job{
+		Name:     JobAnalyticsReconcile,
+		Interval: 0, // CLI one-shot only: the full pass is an operator call
+		Run: func(ctx context.Context) (map[string]any, error) {
+			summary, aerr := RunAnalyticsReconcile(ctx, dd.DB, opts)
+			if summary != nil {
+				return summary.report(), aerr
+			}
+			return nil, aerr
+		},
+	})
+}
+
+// report renders a summary for the audit row / job.finished payload.
+func (s *AnalyticsSummary) report() map[string]any {
+	return map[string]any{
+		"runs_walked": s.RunsWalked, "result_batches": s.ResultBatches,
+		"milestones_filled": s.MilestonesFilled, "verdicts_changed": s.VerdictsChanged,
+		"projects_rolled": s.ProjectsRolled, "days_rolled": s.DaysRolled,
+		"rows_written": s.RowsWritten, "backlog": s.Backlog,
+	}
+}
+
+// report renders the reconcile summary.
+func (s *AnalyticsReconcileSummary) report() map[string]any {
+	return map[string]any{
+		"milestones_walked": s.MilestonesWalked, "cases_upserted": s.CasesUpserted,
+		"cases_deleted": s.CasesDeleted, "verdicts_changed": s.VerdictsChanged,
+		"projects_rolled": s.ProjectsRolled, "days_rolled": s.DaysRolled,
+		"rows_written": s.RowsWritten,
+	}
 }
 
 // pruneAudit applies the audit retention window (spec 09: audit rows are
