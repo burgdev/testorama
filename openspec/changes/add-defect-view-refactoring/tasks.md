@@ -142,3 +142,19 @@ and the query plane's scan/digest helpers are unexported anyway).
 - [ ] R5. D4 grouped compare: DefectCompareView + CaseRunGroups (the
       owner's sketch), shared chip header in run compare
 - [ ] R6. D5 docs per lane
+
+## OWNER RULING 2 (2026-11-08): unify the three tabs into one status-filtered registry
+- "Do we even need 3 tabs (Defects, Queue and mutes). Are this not all
+  the same with different status? Just show the status and add a toggle
+  to filter them fast (like a test run status (pass, fail, ...). Maybe
+  use different color or icon or status badge to make it obvious. But
+  the detail content is for all almost the same. Queue needs confirm
+  and mute a 'demute' button."
+- [ ] U1. ONE registry: Defects/Queue/Mutes tabs + Open/Closed pill
+      collapse into status filter chips with counts (run-view grammar:
+      Total N / Open N / Closed N / Queue N / Muted N); rows carry a
+      status glyph (icon+color+label never color alone)
+- [ ] U2. ONE detail shape: the row's status selects the primary verb
+      (queue -> Confirm, muted -> Demute/Lift, open -> state actions);
+      the tabbed detail unchanged otherwise
+- [ ] U3. Dispatch AFTER D3/D4 land (they own the defects web files)
