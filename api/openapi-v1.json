@@ -487,6 +487,158 @@
         },
         "type": "object"
       },
+      "CaseRuns": {
+        "description": "The grouped case×run rail envelope",
+        "properties": {
+          "base": {
+            "description": "",
+            "properties": {
+              "resolved": {
+                "description": "explicit | oldest",
+                "type": "string"
+              },
+              "rid": {
+                "description": "the RESOLVED base",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "data": {
+            "items": {
+              "description": "one case group",
+              "properties": {
+                "caseId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "caseName": {
+                  "description": "",
+                  "type": "string"
+                },
+                "matches": {
+                  "description": "runs of the window that carried this defect",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "runs": {
+                  "items": {
+                    "description": "one run that executed the case (newest first)",
+                    "properties": {
+                      "at": {
+                        "description": "run created, epoch ms",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "body": {
+                        "description": "same | message | trace | other — body class vs the base (matches only; null otherwise)",
+                        "type": "string"
+                      },
+                      "match": {
+                        "description": "this run carried the defect's failure",
+                        "type": "boolean"
+                      },
+                      "rid": {
+                        "description": "result id",
+                        "type": "string"
+                      },
+                      "runTitle": {
+                        "description": "",
+                        "type": "string"
+                      },
+                      "status": {
+                        "description": "",
+                        "type": "string"
+                      },
+                      "testrunId": {
+                        "description": "",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "delta": {
+            "description": "over the WHOLE set (never just the page)",
+            "properties": {
+              "broken": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "cases": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "failed": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "matches": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "passed": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "runs": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unknown": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "links": {
+            "description": "",
+            "properties": {
+              "next": {
+                "description": "same walk + cursor (base pinned to the resolved rid); '' = done",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "page": {
+            "description": "",
+            "properties": {
+              "limit": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "cases before paging",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "CaseSummary": {
         "description": "Case summary (stable identity across testRuns)",
         "properties": {
@@ -4138,6 +4290,99 @@
               }
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PatternPreview": {
+        "description": "The preview answer — server-exact, read-only (no row ever moves)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "message": {
+                "description": "echoed candidate",
+                "type": "string"
+              },
+              "trace": {
+                "description": "echoed candidate",
+                "type": "string"
+              },
+              "wouldAbsorb": {
+                "description": "open suggestions the broadened pair would resolve confirmed",
+                "properties": {
+                  "count": {
+                    "description": "exact",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "sampleRids": {
+                    "items": {
+                      "description": "the suggestions' result ids, capped",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "wouldAlsoMatch": {
+                "description": "failed/broken results of the last 20 runs owned by OTHER defects the pair also claims (they never move on save — the merge nudge)",
+                "properties": {
+                  "count": {
+                    "description": "exact, distinct results",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "defects": {
+                    "description": "distinct owning defects over the matches",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "sampleRids": {
+                    "items": {
+                      "description": "newest-first sample, capped",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "wouldDetach": {
+                "description": "own occurrences the narrowed pair would split off",
+                "properties": {
+                  "count": {
+                    "description": "exact",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "sampleRids": {
+                    "items": {
+                      "description": "newest-first sample, capped",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PatternPreviewBody": {
+        "description": "Preview body (either regex may be empty = wildcard, not both; validation mirrors the save exactly)",
+        "properties": {
+          "message": {
+            "description": "message regex",
+            "type": "string"
+          },
+          "trace": {
+            "description": "trace regex",
+            "type": "string"
           }
         },
         "type": "object"
@@ -14976,6 +15221,96 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/defects/{id}/case-runs": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "last N runs that executed each case, per-case window (default 20; values over 100 clamp to 100, never silently the default)",
+            "in": "query",
+            "name": "runs",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "explicit base result id (default: the defect's oldest occurrence; a rid outside the defect is a 400; an earlier RETRIED attempt of a (case, run) resolves to the pair's latest attempt)",
+            "in": "query",
+            "name": "base",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor from links.next (fingerprinted to runs+base — a base swap mid-walk is a 400)",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "cases per page (default 50, cap 200)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseRuns"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The grouped case×run rail: linked ∪ affected cases × their results in the last N runs that executed each case (latest attempt per run), the match flag, body-difference class vs the base occurrence for matches, envelope delta over the whole set, keyset paging by case",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/defects/{id}/compare": {
       "get": {
         "parameters": [
@@ -15604,6 +15939,74 @@
           }
         },
         "summary": "Save a pattern override (REPLACES the computed fingerprint; occurrences re-match — split = narrow, merge = broaden; the abandoned fingerprint stays unclaimed)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/pattern/preview": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Read-only pattern preview: compiles the candidate pair with the save's own engine and reports what a save would do — own occurrences that would detach, open suggestions the broadened pair would absorb, and failed/broken results of the last 20 runs owned by OTHER defects that would also match (with the distinct owning-defect count, the merge nudge) — without writing a row",
         "tags": [
           "triage"
         ]

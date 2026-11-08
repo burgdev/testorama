@@ -59,6 +59,11 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("GET "+p+"/defects/{id}/timeline", s.handleDefectTimeline)
 	m.HandleFunc("GET "+p+"/defects/{id}/activity", s.handleDefectActivity)
 	m.HandleFunc("GET "+p+"/defects/{id}/compare", s.handleDefectCompare)
+	// D0 defect-view backend (add-defect-view-refactoring R1): the
+	// read-only pattern preview (the "Check on server" layer, POST but
+	// write-free) and the case-runs grouped rail (B3).
+	m.HandleFunc("POST "+p+"/defects/{id}/pattern/preview", s.handleDefectPatternPreview)
+	m.HandleFunc("GET "+p+"/defects/{id}/case-runs", s.handleDefectCaseRuns)
 	m.HandleFunc("PUT "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyPut)
 	m.HandleFunc("DELETE "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyDelete)
 	m.HandleFunc("POST "+p+"/defects/{id}/links", s.handleDefectLinkAdd)

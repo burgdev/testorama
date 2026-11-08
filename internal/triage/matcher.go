@@ -72,7 +72,8 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 			if !od.matcher.matches(msgHalf, traceHalf) {
 				continue
 			}
-			return s.attachTx(ctx, tx, seq, od.defect, in.resultID, in.caseID, in.project, in.testRunID, ActorSystem)
+			_, err := s.attachTx(ctx, tx, seq, od.defect, in.resultID, in.caseID, in.project, in.testRunID, ActorSystem)
+			return err
 		}
 	}
 
@@ -80,7 +81,8 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	if d, err := s.activeDefectByFingerprintTx(ctx, tx, in.project, fp); err != nil {
 		return err
 	} else if d != nil {
-		return s.attachTx(ctx, tx, seq, d, in.resultID, in.caseID, in.project, in.testRunID, ActorSystem)
+		_, err := s.attachTx(ctx, tx, seq, d, in.resultID, in.caseID, in.project, in.testRunID, ActorSystem)
+		return err
 	}
 
 	// 3. Message-only tier: same normalized message, different surviving
@@ -174,12 +176,21 @@ type overrideMatcher struct {
 }
 
 func newOverrideMatcher(d *Defect) overrideMatcher {
-	m := overrideMatcher{hasMsg: d.OverrideMessage != "", hasTrace: d.OverrideTrace != ""}
+	return compileOverridePair(d.OverrideMessage, d.OverrideTrace)
+}
+
+// compileOverridePair compiles an arbitrary regex pair under override
+// semantics — the one engine SavePatternOverride, the ingest matcher
+// and the read-only preview all evaluate with (empty side = wildcard,
+// both empty never matches, an uncompilable stored pattern matches
+// nothing — the human edit is authoritative but never a poison pill).
+func compileOverridePair(messageRe, traceRe string) overrideMatcher {
+	m := overrideMatcher{hasMsg: messageRe != "", hasTrace: traceRe != ""}
 	if m.hasMsg {
-		m.msgRe, _ = regexp.Compile(d.OverrideMessage) // invalid → nil → matches nothing
+		m.msgRe, _ = regexp.Compile(messageRe)
 	}
 	if m.hasTrace {
-		m.traceRe, _ = regexp.Compile(d.OverrideTrace)
+		m.traceRe, _ = regexp.Compile(traceRe)
 	}
 	return m
 }

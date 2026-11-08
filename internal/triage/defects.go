@@ -417,12 +417,14 @@ func testRunOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
 }
 
 // attachTx records one result occurrence on a defect (idempotent by
-// (defect_id, result_id)), bumps the counter once, reopens fixed/verified
-// defects on recurrence, and (policy) mutes newly-hit cases of known
-// defects. Reopen is the spec-12 recurrence rule: a failure signature
-// that returns after fixed/verified re-enters triage as known.
+// (defect_id, result_id)) and reports whether it WROTE a row — the
+// absorb-attach path counts real additions, not attempts. Bumps the
+// counter once, reopens fixed/verified defects on recurrence, and
+// (policy) mutes newly-hit cases of known defects. Reopen is the
+// spec-12 recurrence rule: a failure signature that returns after
+// fixed/verified re-enters triage as known.
 func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
-	d *Defect, resultID, caseID, projectID, testRunID, actor string) error {
+	d *Defect, resultID, caseID, projectID, testRunID, actor string) (bool, error) {
 	now := nowMillis()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
@@ -430,14 +432,15 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 		 ON CONFLICT (defect_id, result_id) DO NOTHING`,
 		d.ID, resultID, projectID, caseID, testRunID, now)
 	if err != nil {
-		return fmt.Errorf("attach occurrence: %w", err)
+		return false, fmt.Errorf("attach occurrence: %w", err)
 	}
-	added, _ := res.RowsAffected()
-	if added > 0 {
+	wrote := false
+	if added, _ := res.RowsAffected(); added > 0 {
+		wrote = true
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE defects SET occurrences = occurrences + 1, last_occurrence_at = ?, updated_at = ?
 			 WHERE id = ?`, now, now, d.ID); err != nil {
-			return fmt.Errorf("bump occurrences: %w", err)
+			return false, fmt.Errorf("bump occurrences: %w", err)
 		}
 		d.Occurrences++
 		d.LastOccurrenceAt = &now
@@ -445,12 +448,12 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	if d.State == StateFixed || d.State == StateVerified {
 		if err := s.transitionTx(ctx, tx, seq, d, StateKnown, ActorSystem,
 			"reopened by a recurring occurrence after "+d.State, true); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if d.State == StateKnown && s.cfg.AutoMuteKnown {
 		if err := s.muteCaseForDefectTx(ctx, tx, projectID, d.ID, caseID, ActorSystem); err != nil {
-			return err
+			return false, err
 		}
 	}
 	// Suppress re-triage: resolve any open suggestion this occurrence
@@ -459,9 +462,9 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 		`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
 		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open' AND fingerprint = ?`,
 		d.ID, now, now, projectID, d.Fingerprint); err != nil {
-		return fmt.Errorf("suppress open suggestions: %w", err)
+		return false, fmt.Errorf("suppress open suggestions: %w", err)
 	}
-	return nil
+	return wrote, nil
 }
 
 // linkCaseTx adds one N:M case link (idempotent).

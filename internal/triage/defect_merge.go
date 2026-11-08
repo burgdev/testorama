@@ -236,10 +236,13 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	}
 
 	// (1) Broaden the target (skip when the union is not representable
-	// or already covered - reason rides the result).
+	// or already covered - reason rides the result). The broaden's
+	// absorb now ATTACHES (the absorb-attach fix): the suggestions a
+	// merged pattern covers resolve confirmed with their results on the
+	// target — the merge the queue entry promised.
 	absorbed := 0
 	if reason == "" {
-		_, abs, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor)
+		_, abs, _, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor)
 		if err != nil {
 			return nil, err
 		}
@@ -250,8 +253,9 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// pattern claims nothing) and re-enters the matching order - the
 	// target's fresh override (broadened above, same tx) attaches the
 	// same-shape ones; the rest tier-2 suggest or re-queue. The source's
-	// fingerprint stays unclaimed for good (no resurrection).
-	detached, _, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor)
+	// fingerprint stays unclaimed for good (no resurrection). The void's
+	// own absorb pass can claim nothing (neverMatch matches nothing).
+	detached, _, _, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor)
 	if err != nil {
 		return nil, err
 	}

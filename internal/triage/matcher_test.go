@@ -263,6 +263,10 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	// BROADEN: message-only override (trace wildcard) absorbs the open
 	// suggestion and future failures without duplicates — and the save
 	// REPORTS the absorption (the humans never saw those resolves).
+	// THE ABSORB-ATTACH FIX (design A9): the absorbed suggestion's result
+	// becomes an occurrence NOW (attachTx + linkCaseTx, the confirm-merge
+	// path) — broadening must surface the current runs' failures on the
+	// defect, not just drain the Queue.
 	out, err = e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, `boom\s+alpha`, "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -273,13 +277,22 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	if out.Absorbed != 1 {
 		t.Fatalf("broadened override must report 1 absorbed suggestion, got %d", out.Absorbed)
 	}
+	if out.Attached != 1 {
+		t.Fatalf("absorbed suggestion must ATTACH its result (the fix), attached %d", out.Attached)
+	}
+	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ? AND result_id = 'r3'`, d.ID); got != 1 {
+		t.Fatalf("absorb-attach: the suggestion's result must be an occurrence, got %d rows", got)
+	}
+	if got := e.count(t, `SELECT COUNT(*) FROM defect_links WHERE defect_id = ? AND case_id = 'c2'`, d.ID); got != 1 {
+		t.Fatalf("absorb-attach: the suggestion's case must be linked, got %d rows", got)
+	}
 	if got := e.count(t, `SELECT COUNT(*) FROM triage_suggestions WHERE state = 'open'`); got != 0 {
 		t.Fatalf("broadened override must absorb the open suggestion, %d open", got)
 	}
 	e.seedResultFull(t, "r7", "c5", "failed", msg, traceB)
 	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 3 {
-		t.Fatalf("broadened override must absorb future failures: occurrences = %d, want 3", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 4 {
+		t.Fatalf("broadened override must absorb future failures: occurrences = %d, want 4", got)
 	}
 	if sg := e.openFingerprintSuggestion(t); sg != nil {
 		t.Fatalf("no duplicate suggestion may open for an absorbed shape: %+v", sg)
@@ -298,8 +311,8 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	}
 	e.seedResultFull(t, "r8", "c6", "failed", msg, traceA)
 	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 4 {
-		t.Fatalf("cleared defect must claim its fingerprint again: occurrences = %d, want 4", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 5 {
+		t.Fatalf("cleared defect must claim its fingerprint again: occurrences = %d, want 5", got)
 	}
 	// Clearing is idempotent-rejecting: no override → conflict.
 	if _, err := e.svc.ClearPatternOverride(ctx, "human", "p1", d.ID, ""); err == nil {

@@ -238,24 +238,30 @@ func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
 	// BROADEN: message-only override absorbs the open suggestion and
 	// future would-be suggestions without duplicates — and the save
 	// REPORTS the absorption (nobody human-resolved that suggestion).
+	// THE ABSORB-ATTACH FIX (design A9): the absorbed suggestion's
+	// current-run result lands on the defect NOW (attachTx + linkCaseTx,
+	// the confirm-merge path) — the Queue drains AND the Runs tab grows.
 	code, pb = e.put(t, "/api/v1/projects/proj/defects/"+defectID+"/pattern", map[string]any{
 		"message": `(?i)expected\s+ok\s+got\s+card_declined`,
 	})
 	if code != 200 {
 		t.Fatalf("broaden: %d %v", code, pb)
 	}
-	if pd := pb["data"].(map[string]any); mnum(t, pd, "detached") != 0 || mnum(t, pd, "absorbed") != 1 {
-		t.Fatalf("broaden must detach 0 and absorb 1 open suggestion: %v", pd)
+	if pd := pb["data"].(map[string]any); mnum(t, pd, "detached") != 0 || mnum(t, pd, "absorbed") != 1 || mnum(t, pd, "attached") != 1 {
+		t.Fatalf("broaden must detach 0, absorb 1 and ATTACH its result (the fix): %v", pd)
 	}
 	eventually(t, "open suggestion absorbed", func() bool {
 		return len(e.sigQueueOpen(t)) == 0
 	})
+	if n := mnum(t, e.sigDefect(t, defectID), "occurrences"); n != 3 {
+		t.Fatalf("absorb-attach: the current-run failure must be an occurrence (3 want), got %v", n)
+	}
 	if code, ub := e.upload(t, failedResult("b5000000-0000-0000-0000-000000000001",
 		"hist-own-d", "OtherTests.regression covers checkout", sigMsgDeclined, traceShapeB)); code != 200 {
 		t.Fatalf("upload B3: %d %v", code, ub)
 	}
 	eventually(t, "broadened override absorbs future failures", func() bool {
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 3
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 4
 	})
 	if got := len(e.sigQueueOpen(t)); got != 0 {
 		t.Fatalf("absorbed shape must not duplicate queue entries: %d open", got)

@@ -37,6 +37,7 @@ type OccurrenceView struct {
 	MessageFirstLine string `json:"messageFirstLine"`
 	BodyDiffers      bool   `json:"bodyDiffers"`
 	CreatedAt        int64  `json:"createdAt"`
+	RunTotal         int64  `json:"runTotal"` // the run's total result count (testruns counters) — the group row's "3 of 412 failed", one join instead of the old per-run fetches
 }
 
 // OccurrencePage is the paged answer: rows newest-first (order=asc
@@ -73,6 +74,7 @@ const occJoinSQL = `FROM defect_occurrences o
 const occSelectSQL = `SELECT o.result_id, o.case_id, COALESCE(c.full_name,''), o.testrun_id,
 	COALESCE(l.title,''), ` + branchPropSQL + `,
 	COALESCE(r.status,''), COALESCE(r.duration_ms,0), COALESCE(r.message,''), o.created_at,
+	COALESCE(l.cnt_total,0),
 	r.name, r.full_name, COALESCE(r.trace,''), COALESCE(r.parameters_json,''), COALESCE(r.steps_json,'')`
 
 // scanOccView folds one row; payload text streams through the digest.
@@ -81,7 +83,7 @@ func scanOccView(sc interface{ Scan(...any) error }) (*occViewRow, error) {
 	var name, fullName, message, trace, params, steps string
 	if err := sc.Scan(&row.view.ResultID, &row.view.CaseID, &row.view.CaseName, &row.view.TestRunID,
 		&row.view.RunTitle, &row.view.Branch, &row.view.Status, &row.view.DurationMS, &message,
-		&row.view.CreatedAt, &name, &fullName, &trace, &params, &steps); err != nil {
+		&row.view.CreatedAt, &row.view.RunTotal, &name, &fullName, &trace, &params, &steps); err != nil {
 		return nil, err
 	}
 	row.view.MessageFirstLine = boundText(firstLine(message), 300)

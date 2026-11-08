@@ -107,13 +107,33 @@ and the query plane's scan/digest helpers are unexported anyway).
 - Items 3 + 5: no objection raised; proceed as designed (Closes when + the pattern fixes)
 
 ## R-redesign (owner feedback 2026-11-08 + Opus design DESIGN-REDESIGN.md — RATIFIED)
-- [ ] R1. D0 backend: absorb-attach BUG fix (broadened pattern must attach
+- [x] R1. D0 backend: absorb-attach BUG fix (broadened pattern must attach
       results, not just confirm suggestions) + pattern/preview endpoint +
       case-runs endpoint + OccurrenceView run totals
-- [ ] R2. D1 shell+list: run-report anatomy, self-scrolling panes,
+- [x] R2. D1 shell+list: run-report anatomy, self-scrolling panes,
       two-line rows, no horizontal scroll; UNSELECTED = OVERVIEW pane
       (owner ruling: latest defects + how-often plot + useful stats,
       like the run report's overview — NOT the full table)
+      Delivered 2026-11-08 (base HEAD 867fed4): DefectsView is the
+      report-anatomy grid (left pane owns title+tabs; divider + right
+      pane span full height; each pane scrolls itself, page never
+      scrolls — live-verified at a 238px list: no h-scroll, sparkline
+      hidden under 300px via container query); RegistryRow carries the
+      two anatomies (list: clamp-2 except the selected row, AA
+      text-secondary meta line, 60×14 DefectBars from the batched
+      /defects/timeline feed; table: Category+Age columns, header-
+      sortable, behind the List|Table toggle — the ruling replaced the
+      DEFAULT, the table survives); the OVERVIEW pane (stat strip all
+      clickable, aggregate per-run occurrence plot with run links,
+      latest defects newest-seen-first with sparklines, oldest-open) +
+      the sort menu replaces columns in split mode; ?tab= detail-tab
+      key in useDefectsRoute (replace-writes, survives defect switches,
+      drops on close — disjoint value set from lane tabs); prev/next
+      n/total pager + ←/→; overflow-x DELETED. Full-width table view,
+      sparklines, overview honesty (first-N-of-total notes) tested in
+      defectsShellRedesign.spec.ts (13) + defectsRoute.spec.ts ?tab=
+      block; the vision-critic screenshot round (light+dark, 1280/
+      1600) still owed to the orchestrator
 - [ ] R3. D2 detail tabs: Overview/Runs/Cases/Pattern/Activity; read-only
       stepper + action bar; Closes-when naming; created/last-found result
       links with RUN- short ids

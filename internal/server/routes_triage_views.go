@@ -234,6 +234,88 @@ func (s *Server) handleDefectMerge(w http.ResponseWriter, r *http.Request) {
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": out})
 }
 
+// --- pattern preview (read-only, the "Check on server" layer) -----------------------
+
+// handleDefectPatternPreview serves POST /defects/{id}/pattern/preview
+// {message?, trace?}: compiles the candidate pair with the save's own
+// engine and evaluates it WITHOUT WRITING against the defect's own
+// occurrences (would-detach), open suggestions (would-absorb) and the
+// other-defect failures of the last 20 runs (would-also-match + the
+// owning-defect count). Ownership first — the 404-before-body-shape
+// law every defect mutation carries (the boundary sweeps probe this
+// route with empty bodies; the gate must answer before any decode).
+func (s *Server) handleDefectPatternPreview(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if _, _, _, _, _, err := s.tri.GetDefect(r.Context(), project, id); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	var body struct {
+		Message string `json:"message"`
+		Trace   string `json:"trace"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+			return
+		}
+	}
+	out, err := s.tri.PatternPreview(r.Context(), project, id, body.Message, body.Trace)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": out})
+}
+
+// --- case-runs (the grouped compare rail, B3) ---------------------------------------
+
+// handleDefectCaseRuns serves GET /defects/{id}/case-runs?runs=&base=&cursor=&limit=:
+// linked+affected cases × their results in the last N runs that executed
+// them, the match flag, body digests for matches, the delta envelope
+// over the whole set, keyset paging by (caseName, caseId).
+func (s *Server) handleDefectCaseRuns(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	runs := timelineRunsOpt(w, r)
+	if runs < 0 {
+		return
+	}
+	limit := 50
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-limit",
+				Message: "invalid limit " + strconv.Quote(v) + " (want a positive integer)"})
+			return
+		}
+		limit = n
+	}
+	res, err := s.tri.DefectCaseRuns(r.Context(), r.PathValue("project"), r.PathValue("id"),
+		runs, q.Get("base"), q.Get("cursor"), limit)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	next := ""
+	if res.NextCursor != "" {
+		v := r.URL.Query()
+		v.Set("cursor", res.NextCursor)
+		if res.BaseRID != "" {
+			// Cursor pin: page 2+ digests against the SAME base even if new
+			// occurrences land mid-walk (the compare law).
+			v.Set("base", res.BaseRID)
+		}
+		next = r.URL.Path + "?" + v.Encode()
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data":  res.Items,
+		"delta": res.Delta,
+		"base":  map[string]any{"rid": res.BaseRID, "resolved": res.BaseResolved},
+		"page":  map[string]any{"limit": res.Limit, "total": res.Total},
+		"links": map[string]any{"next": next},
+	})
+}
+
 // --- defect compare (the star pairing) ----------------------------------------------------
 
 // handleDefectCompare serves GET /defects/{id}/compare?base=<rid>&

@@ -281,6 +281,9 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/compare", Summary: "Defect compare (star pairing): one base occurrence vs every other occurrence of the defect, body-difference class per row (message/trace/other digests), envelope delta over the whole set",
 			Tags: triage, RespRef: "DefectCompare",
 			Query: []apiParam{{"base", "explicit base result id (default: the oldest occurrence; a rid outside the defect is a 400)"}, {"order", "asc | desc (default desc)"}, {"scope", "all (default) | case (same case as base) | branch (same branch property as base)"}, {"cursor", "keyset cursor from links.next"}, {"limit", "page size (default 50, cap 200)"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/case-runs", Summary: "The grouped case×run rail: linked ∪ affected cases × their results in the last N runs that executed each case (latest attempt per run), the match flag, body-difference class vs the base occurrence for matches, envelope delta over the whole set, keyset paging by case",
+			Tags: triage, RespRef: "CaseRuns",
+			Query: []apiParam{{"runs", "last N runs that executed each case, per-case window (default 20; values over 100 clamp to 100, never silently the default)"}, {"base", "explicit base result id (default: the defect's oldest occurrence; a rid outside the defect is a 400; an earlier RETRIED attempt of a (case, run) resolves to the pair's latest attempt)"}, {"cursor", "keyset cursor from links.next (fingerprinted to runs+base — a base swap mid-walk is a 400)"}, {"limit", "cases per page (default 50, cap 200)"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/merge", Summary: "Atomic two-defect merge (the client's 3-call composition in ONE transaction: broaden target pattern → void source (no resurrection) → optional retire; opposite-wildcard unions void the source without broadening, reason rides the result). Non-broadened reasons: opposite-wildcards | target-patternless (a signature-less computed target has no pattern to broaden) | already-covered. An INVALID target refuses 409 — nothing can ever attach to a voided defect; re-open it first",
 			Tags: triage, BodyRef: "DefectMerge", RespRef: "DefectMergeResult"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/transition", Summary: "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes; a HUMAN fixed/verified→known reopen pins the auto-verify exemption)",
@@ -295,6 +298,8 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/scopes/{sid}", Summary: "Remove a scope", Tags: triage, NoBody: true, Status: 204},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/defects/{id}/pattern", Summary: "Save a pattern override (REPLACES the computed fingerprint; occurrences re-match — split = narrow, merge = broaden; the abandoned fingerprint stays unclaimed)",
 			Tags: triage, BodyRef: "PatternOverrideBody", RespRef: "PatternOverrideResult"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/pattern/preview", Summary: "Read-only pattern preview: compiles the candidate pair with the save's own engine and reports what a save would do — own occurrences that would detach, open suggestions the broadened pair would absorb, and failed/broken results of the last 20 runs owned by OTHER defects that would also match (with the distinct owning-defect count, the merge nudge) — without writing a row",
+			Tags: triage, BodyRef: "PatternPreviewBody", RespRef: "PatternPreview"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/pattern", Summary: "Clear the pattern override (computed fingerprint matching restored; no silent re-merge)", Tags: triage, BodyRef: "PatternClear", RespRef: "DefectView"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/mutes", Summary: "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
 			Tags: triage, RespRef: "MuteList",
@@ -1812,6 +1817,24 @@ func buildSchemas() map[string]any {
 			}),
 		}),
 		"PatternClear": obj("Clear-override body", map[string]any{"note": str("triage-log note")}),
+		"PatternPreviewBody": obj("Preview body (either regex may be empty = wildcard, not both; validation mirrors the save exactly)", map[string]any{
+			"message": str("message regex"), "trace": str("trace regex"),
+		}),
+		"PatternPreview": obj("The preview answer — server-exact, read-only (no row ever moves)", map[string]any{
+			"data": obj("", map[string]any{
+				"message": str("echoed candidate"), "trace": str("echoed candidate"),
+				"wouldDetach": obj("own occurrences the narrowed pair would split off", map[string]any{
+					"count": num("exact"), "sampleRids": arr(str("newest-first sample, capped")),
+				}),
+				"wouldAbsorb": obj("open suggestions the broadened pair would resolve confirmed", map[string]any{
+					"count": num("exact"), "sampleRids": arr(str("the suggestions' result ids, capped")),
+				}),
+				"wouldAlsoMatch": obj("failed/broken results of the last 20 runs owned by OTHER defects the pair also claims (they never move on save — the merge nudge)", map[string]any{
+					"count": num("exact, distinct results"), "sampleRids": arr(str("newest-first sample, capped")),
+					"defects": num("distinct owning defects over the matches"),
+				}),
+			}),
+		}),
 		"DefectList": obj("Paged defects", map[string]any{
 			"data": arr(ref("DefectView")), "page": ref("PageInfo"),
 		}),
@@ -1916,6 +1939,23 @@ func buildSchemas() map[string]any {
 			"base":  obj("", map[string]any{"rid": str(""), "resolved": str("explicit | oldest")}),
 			"page":  obj("", map[string]any{"limit": num(""), "total": num("filtered rows before paging")}),
 			"links": obj("", map[string]any{"next": str("same base/order/scope + cursor; '' = done")}),
+		}),
+		"CaseRuns": obj("The grouped case×run rail envelope", map[string]any{
+			"data": arr(obj("one case group", map[string]any{
+				"caseId": str(""), "caseName": str(""), "matches": num("runs of the window that carried this defect"),
+				"runs": arr(obj("one run that executed the case (newest first)", map[string]any{
+					"rid": str("result id"), "testrunId": str(""), "runTitle": str(""), "at": num("run created, epoch ms"),
+					"status": str(""), "match": boo("this run carried the defect's failure"),
+					"body": str("same | message | trace | other — body class vs the base (matches only; null otherwise)"),
+				})),
+			})),
+			"delta": obj("over the WHOLE set (never just the page)", map[string]any{
+				"matches": num(""), "failed": num(""), "broken": num(""), "passed": num(""),
+				"skipped": num(""), "unknown": num(""), "cases": num(""), "runs": num(""),
+			}),
+			"base":  obj("", map[string]any{"rid": str("the RESOLVED base"), "resolved": str("explicit | oldest")}),
+			"page":  obj("", map[string]any{"limit": num(""), "total": num("cases before paging")}),
+			"links": obj("", map[string]any{"next": str("same walk + cursor (base pinned to the resolved rid); '' = done")}),
 		}),
 		"Mute": obj("One mute", map[string]any{
 			"id": str(""), "projectId": str(""), "caseId": str(""), "caseName": str(""),

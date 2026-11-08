@@ -24,6 +24,7 @@ type PatternOverrideResult struct {
 	Defect   *Defect `json:"defect"`
 	Detached int     `json:"detached"` // occurrences split off (re-entered triage)
 	Absorbed int     `json:"absorbed"` // open suggestions the broadened pattern resolved confirmed (would-be merges that already happened)
+	Attached int     `json:"attached"` // occurrences WRITTEN by the absorb (the fix for the "I don't see current runs" bug: absorb attaches, like confirm-merge)
 }
 
 // SavePatternOverride stores a human pattern override for one defect and
@@ -62,12 +63,13 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	if err != nil {
 		return nil, err
 	}
-	detached, absorbed, err := s.applyOverrideTx(ctx, tx, seq, d, messageRe, traceRe, actor)
+	detached, absorbed, attached, err := s.applyOverrideTx(ctx, tx, seq, d, messageRe, traceRe, actor)
 	if err != nil {
 		return nil, err
 	}
 	if note == "" {
-		note = fmt.Sprintf("pattern override saved (%d occurrence(s) split off, %d suggestion(s) absorbed)", detached, absorbed)
+		note = fmt.Sprintf("pattern override saved (%d occurrence(s) split off, %d suggestion(s) absorbed, %d occurrence(s) attached)",
+			detached, absorbed, attached)
 	}
 	if err := triageRow(tx, project, d.ID, "", actor, note); err != nil {
 		return nil, err
@@ -78,35 +80,40 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	s.auditf(ctx, actor, "defect.pattern_override", "defect:"+d.ID,
 		map[string]any{"matchSource": d.MatchSource}, map[string]any{
 			"matchSource": MatchOverride, "message": messageRe, "trace": traceRe,
-			"detached": detached, "absorbed": absorbed})
+			"detached": detached, "absorbed": absorbed, "attached": attached})
 	reloaded, err := s.defectById(ctx, project, d.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &PatternOverrideResult{Defect: reloaded, Detached: detached, Absorbed: absorbed}, nil
+	return &PatternOverrideResult{Defect: reloaded, Detached: detached, Absorbed: absorbed, Attached: attached}, nil
 }
 
 // applyOverrideTx writes one pattern override and re-matches the
 // defect's world INSIDE the caller's transaction (SavePatternOverride's
 // extracted core; the atomic merge (defects.go MergeDefects) runs it
 // twice in ONE tx). Caller has loaded d (defectTxVis) and validated the
-// regexes. Returns detached (occurrences split off, re-entered triage)
-// and absorbed (open suggestions the broadened pattern resolved).
+// regexes. Returns detached (occurrences split off, re-entered triage),
+// absorbed (open suggestions the broadened pattern resolved) and
+// attached (occurrence rows the absorb WROTE — the absorb-attach fix:
+// resolving a suggestion confirmed must also attach its result and link
+// its case, exactly like ConfirmSuggestion's one-click merge; a
+// suggestion whose result retention already pruned resolves without an
+// attachment, never a poison pill for the save).
 func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
-	d *Defect, messageRe, traceRe, actor string) (detached, absorbed int, err error) {
+	d *Defect, messageRe, traceRe, actor string) (detached, absorbed, attached int, err error) {
 	now := nowMillis()
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE defects SET match_source = 'override', override_message = ?, override_trace = ?,
 		 overridden_by = ?, overridden_at = ?, updated_at = ? WHERE id = ?`,
 		messageRe, traceRe, actor, now, now, d.ID); err != nil {
-		return 0, 0, fmt.Errorf("save pattern override: %w", err)
+		return 0, 0, 0, fmt.Errorf("save pattern override: %w", err)
 	}
 	// The in-memory copy carries the fresh override for the re-match below.
 	d.MatchSource, d.OverrideMessage, d.OverrideTrace = MatchOverride, messageRe, traceRe
 	if err := emit(tx, seq, EventDefectUpdated, d.ProjectID, "", actor, map[string]any{
 		"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
 	}); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 
 	// Re-match: detach occurrences the narrowed pattern no longer claims,
@@ -123,7 +130,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
 		 ORDER BY o.created_at`, d.ID)
 	if err != nil {
-		return 0, 0, fmt.Errorf("load occurrences for re-match: %w", err)
+		return 0, 0, 0, fmt.Errorf("load occurrences for re-match: %w", err)
 	}
 	type rematch struct{ in matchInput }
 	var queue []rematch
@@ -132,7 +139,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
 			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
 			rows.Close()
-			return 0, 0, err
+			return 0, 0, 0, err
 		}
 		in.project = d.ProjectID
 		if matcher.matches(preNormalize(in.message), preNormalize(in.trace)) {
@@ -142,17 +149,17 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	rows.Close()
 	for _, rm := range queue {
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ?`, d.ID, rm.in.resultID); err != nil {
-			return 0, 0, fmt.Errorf("detach occurrence: %w", err)
+			return 0, 0, 0, fmt.Errorf("detach occurrence: %w", err)
 		}
 		detached++
 		if err := s.matchResultTx(ctx, tx, seq, rm.in); err != nil {
-			return 0, 0, fmt.Errorf("re-match detached occurrence: %w", err)
+			return 0, 0, 0, fmt.Errorf("re-match detached occurrence: %w", err)
 		}
 	}
 	if detached > 0 {
@@ -160,7 +167,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 			`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
 		   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
 		   updated_at = ? WHERE id = ?`, d.ID, d.ID, now, d.ID); err != nil {
-			return 0, 0, fmt.Errorf("recount occurrences: %w", err)
+			return 0, 0, 0, fmt.Errorf("recount occurrences: %w", err)
 		}
 	}
 
@@ -172,38 +179,74 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	// left for that human. Every absorbed suggestion is counted: these
 	// resolves are confirmed by the pattern, not by a human, and the
 	// result/note/audit must say how many disappeared.
+	//
+	// THE ABSORB-ATTACH FIX (design A9, the "I don't see current runs"
+	// bug): resolving a suggestion confirmed must ALSO attach its result
+	// as an occurrence and link its case — exactly what ConfirmSuggestion's
+	// one-click merge does (service.go: attachTx + linkCaseTx). Before
+	// this, a broadened pattern drained the Queue while the current-run
+	// failures it covered never appeared on the defect. The same path
+	// rides MergeDefects' broaden step (defect_merge.go). A suggestion
+	// whose result retention already pruned resolves WITHOUT an attachment
+	// (the row is gone; a poison-pill 500 would freeze every future save).
 	srows, err := tx.QueryContext(ctx,
-		`SELECT id, sample_status, sample_message, sample_trace FROM triage_suggestions
-		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
-		   AND (defect_id = ? OR defect_id IS NULL OR defect_id = '')`, d.ProjectID, d.ID)
+		`SELECT sg.id, sg.sample_status, sg.sample_message, sg.sample_trace, COALESCE(sg.case_id,''), COALESCE(sg.result_id,'')
+		 FROM triage_suggestions sg
+		 WHERE sg.project_id = ? AND sg.kind = 'fingerprint' AND sg.state = 'open'
+		   AND (sg.defect_id = ? OR sg.defect_id IS NULL OR sg.defect_id = '')`, d.ProjectID, d.ID)
 	if err != nil {
-		return 0, 0, fmt.Errorf("load absorbable suggestions: %w", err)
+		return 0, 0, 0, fmt.Errorf("load absorbable suggestions: %w", err)
 	}
-	var absorb []string
+	type absorbable struct{ id, caseID, resultID string }
+	var absorb []absorbable
 	for srows.Next() {
-		var id, st, msg, tr string
-		if err := srows.Scan(&id, &st, &msg, &tr); err != nil {
+		var ab absorbable
+		var st, msg, tr string
+		if err := srows.Scan(&ab.id, &st, &msg, &tr, &ab.caseID, &ab.resultID); err != nil {
 			srows.Close()
-			return 0, 0, err
+			return 0, 0, 0, err
 		}
 		if matcher.matches(preNormalize(msg), preNormalize(tr)) {
-			absorb = append(absorb, id)
+			absorb = append(absorb, ab)
 		}
 	}
 	if err := srows.Err(); err != nil {
 		srows.Close()
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	srows.Close()
-	for _, id := range absorb {
+	for _, ab := range absorb {
+		// defect_id rides the resolve exactly like ConfirmSuggestion's
+		// suppress path (attachTx): a resolved-with-attachment row
+		// carries its defect pointer forever after. The candidate set is
+		// only this defect's rows and unowned ones, so the write never
+		// overwrites another defect's pointer.
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE triage_suggestions SET state = 'confirmed', resolved_at = ?, resolved_by = ?, updated_at = ?
-			 WHERE id = ? AND state = 'open'`, now, actor, now, id); err != nil {
-			return 0, 0, fmt.Errorf("absorb suggestion: %w", err)
+			`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+			 WHERE id = ? AND state = 'open'`, d.ID, now, actor, now, ab.id); err != nil {
+			return 0, 0, 0, fmt.Errorf("absorb suggestion: %w", err)
 		}
 		absorbed++
+		if ab.resultID == "" {
+			continue // no sample result to attach (defensive; fingerprint rows always carry one)
+		}
+		// The merge the suggestion promised: attach its result, link its
+		// case. testRunOfResult resolving "" means retention pruned the
+		// result — resolve without the attachment rather than fail the save.
+		if runID := testRunOfResult(ctx, tx, ab.resultID); runID != "" {
+			added, aerr := s.attachTx(ctx, tx, seq, d, ab.resultID, ab.caseID, d.ProjectID, runID, actor)
+			if aerr != nil {
+				return 0, 0, 0, fmt.Errorf("absorb-attach occurrence: %w", aerr)
+			}
+			if added {
+				attached++
+			}
+			if err := s.linkCaseTx(ctx, tx, seq, d.ProjectID, d.ID, ab.caseID, actor); err != nil {
+				return 0, 0, 0, fmt.Errorf("absorb-link case: %w", err)
+			}
+		}
 	}
-	return detached, absorbed, nil
+	return detached, absorbed, attached, nil
 }
 
 // ClearPatternOverride restores computed fingerprint matching for a
