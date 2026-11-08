@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * RegistryRow (openspec add-defect-view-refactoring §2.3, slice S1):
- * one registry row, moved verbatim out of DefectsView — select
- * checkbox, title button (opens the detail), override marker, count,
- * cases, last found, updated, and the state chip + state select. Every
- * class, testid and aria attribute is the monolith's own; the shell
- * owns the actions (transition, selection, opening).
+ * RegistryRow (openspec add-defect-view-refactoring §2.3, slice S2):
+ * one registry row — select checkbox (x / Shift+X), title button
+ * (Enter opens), override marker, count, cases, last found, updated,
+ * and the state chip. The monolith's free state NSelect is GONE: it
+ * could request disallowed transitions (the machine's 409); the
+ * designed row is a chip, and transitions live in the detail's stepper
+ * (only allowed moves render, §1.1) and the bulk bar.
  */
-import { NSelect } from 'naive-ui'
+import { ref } from 'vue'
 import { relTime } from '@/lib/format'
 import type { SignatureDefect } from '@/components/defects/signature'
 
@@ -17,6 +18,8 @@ defineProps<{
   selected: boolean
   /** this defect's detail pane is open */
   current: boolean
+  /** the registry keyboard cursor (j/k) sits on this row */
+  cursor: boolean
   /** id of the in-flight action (disables its controls) */
   acting: string
 }>()
@@ -24,18 +27,22 @@ defineProps<{
 const emit = defineEmits<{
   toggle: [d: SignatureDefect, on: boolean]
   open: [id: string]
-  transition: [d: SignatureDefect, to: string]
+  'set-cursor': [id: string]
 }>()
 
 const CLOSED_STATES = ['fixed', 'verified', 'invalid']
 
-const DEFECT_STATES = ['new', 'known', 'fixed', 'verified', 'invalid'] as const
-const stateOptions = DEFECT_STATES.map((s) => ({ label: s, value: s }))
+const openBtn = ref<HTMLButtonElement | null>(null)
+
+/** j/k focus target: the row's open button */
+defineExpose({
+  focusOpen: () => openBtn.value?.focus(),
+})
 </script>
 
 <template>
   <tr
-    :class="{ on: current }"
+    :class="{ on: current, cursor }"
     :data-defect="d.id"
   >
     <td>
@@ -44,14 +51,18 @@ const stateOptions = DEFECT_STATES.map((s) => ({ label: s, value: s }))
         class="checkbox"
         :checked="selected"
         :aria-label="`Select ${d.title}`"
+        aria-keyshortcuts="x Shift+X"
         @change.stop="emit('toggle', d, ($event.target as HTMLInputElement).checked)"
       >
     </td>
     <td class="dtitle">
       <button
+        ref="openBtn"
         class="dopen"
         type="button"
+        aria-keyshortcuts="Enter"
         @click.stop="emit('open', d.id)"
+        @focus="emit('set-cursor', d.id)"
       >
         <span class="dname">{{ d.title }}</span>
         <span class="dsub">{{ d.category }}<template v-if="d.matchSource === 'override'"> · <span
@@ -78,15 +89,6 @@ const stateOptions = DEFECT_STATES.map((s) => ({ label: s, value: s }))
         :class="{ closed: CLOSED_STATES.includes(d.state) }"
         :data-state="d.state"
       >{{ d.state }}</span>
-      <NSelect
-        :value="d.state"
-        :options="stateOptions"
-        size="small"
-        :disabled="acting === d.id"
-        style="width: 104px"
-        :aria-label="`Defect state for ${d.title}`"
-        @update:value="(to: string) => emit('transition', d, to)"
-      />
     </td>
   </tr>
 </template>
@@ -107,6 +109,10 @@ const stateOptions = DEFECT_STATES.map((s) => ({ label: s, value: s }))
 }
 .reg tbody tr.on td {
   background: var(--tor-row-selected);
+}
+/* the j/k cursor: a quiet focus-adjacent mark (never a selection) */
+.reg tbody tr.cursor td {
+  box-shadow: inset 0 0 0 1px var(--color-focus-ring);
 }
 .dopen {
   display: flex;

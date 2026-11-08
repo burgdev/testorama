@@ -1,38 +1,51 @@
 <script setup lang="ts">
 /**
- * DefectDetail (openspec add-defect-view-refactoring §2.3, slice S1):
- * the registry's right pane, moved verbatim out of DefectsView — the
- * detail fetch (GET defects/{id}: defect + links + occurrences +
- * resolution policy), the per-testrun health bars, provenance links,
- * the pattern section (SignaturePopover + PatternEditor + MergeDefects,
- * the pattern-ui lane's delivered surface), the verification-policy
- * override, the embedded occurrences view, and the cases section.
+ * DefectDetail (openspec add-defect-view-refactoring §2.3 + §1.3,
+ * slice S2): the registry's right pane — the detail fetch (GET
+ * defects/{id}: defect + links + occurrences + mutes + resolution
+ * policy), the per-testrun health bars, provenance links, the pattern
+ * section (SignaturePopover + PatternEditor + MergeDefects), the
+ * verification-policy override, the affected-cases section, and the
+ * S2 workflow layer:
  *
- * S1 keeps every embedded section as-is: OccurrenceTimeline,
- * OccurrenceTable and DefectActivity are S3; the header composition
- * (DefectHeader + StateStepper + DefectCasesSection) is the §2.3 cut.
- * The lane only mounts on the Defects tab, so mounting IS the tab
- * switch the monolith's watch implemented.
+ *   - the state stepper's intents, tiered per §1.3 (T1 transitions via
+ *     the deferred-action engine: optimistic + 6 s hold + true Undo;
+ *     T2 verify-skip / reopen / invalidate as ConsequenceStrips with
+ *     the exact design copy);
+ *   - link/unlink as T1 actions (the mute-lift copy on unlink);
+ *   - "Mute affected cases…" as the §1.3 #17 strip (Until-fixed expiry
+ *     hidden until POST /mutes takes defectId, the S0 extension).
+ *
+ * The engine is INJECTED (one per view: a second T1 anywhere flushes
+ * the first); a standalone mount falls back to its own.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import type {
-  Defect,
   DefectLink,
   DefectOccurrence,
   EffectiveResolution,
+  Mute,
   TestRunItem,
 } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
+import {
+  DEFERRED_ACTION_KEY,
+  useDeferredAction,
+  type DeferredActionEngine,
+} from '@/composables/useDeferredAction'
 import EmptyState from '@/components/EmptyState.vue'
 import SignaturePopover from '@/components/defects/SignaturePopover.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import MergeDefects from '@/components/defects/MergeDefects.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
 import DefectCasesSection from '@/components/defects/DefectCasesSection.vue'
-import type { SignatureDefect } from '@/components/defects/signature'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
+import { actionTier, transitionAllowed } from '@/components/defects/workflow'
+import type { SignatureDefect, SignaturePattern, SignatureSuggestion } from '@/components/defects/signature'
 
 const props = defineProps<{
   project: string
@@ -40,13 +53,25 @@ const props = defineProps<{
   defectId: string
   /** the registry's current rows: the merge target picker's feed */
   rows: SignatureDefect[]
+  /** the pre-merged pattern a "Broaden pattern" toast handed over (the
+   *  queue merge's §1.3 #2 follow-up): the editor opens on it once */
+  patternPrefill?: SignaturePattern | null
+  /** the queue's open fingerprint suggestions: the absorb preview feed */
+  openSuggestions?: SignatureSuggestion[]
 }>()
 
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{
+  changed: []
+  'prefill-consumed': []
+  'review-queue': []
+}>()
 const toast = useToastStore()
+const deferred: DeferredActionEngine =
+  inject(DEFERRED_ACTION_KEY, null) ?? useDeferredAction()
 
 // GET defects/{id} → defect + links (affected cases) + occurrences (the
-// provenance + per-run facts). Occurrences group by testrun: red = this
+// provenance + per-run facts) + mutes (the defect-driven set: what a
+// closing move lifts). Occurrences group by testrun: red = this
 // defect's results in that run, green = the run's remaining results
 // (run counters fetched per shown run — bounded at 5).
 
@@ -54,6 +79,7 @@ const detail = ref<{
   defect: SignatureDefect
   links: DefectLink[]
   occurrences: DefectOccurrence[]
+  mutes: Mute[]
   resolutionPolicy?: EffectiveResolution
 } | null>(null)
 const detailLoading = ref(false)
@@ -80,17 +106,10 @@ watch(
     detailLoading.value = true
     detail.value = null
     try {
-      const res = await api<{
-        data: {
-          defect: SignatureDefect
-          links: DefectLink[]
-          occurrences: DefectOccurrence[]
-          resolutionPolicy?: EffectiveResolution
-        }
-      }>(`/api/v1/projects/${props.project}/defects/${id}`)
+      const res = await fetchDetail(id)
       if (mySeq !== dseq) return
-      detail.value = res.data
-      await loadRunHealth(res.data.occurrences, mySeq)
+      detail.value = res
+      await loadRunHealth(res.occurrences, mySeq)
     } catch {
       if (mySeq === dseq) detail.value = null
     } finally {
@@ -100,6 +119,19 @@ watch(
   { immediate: true },
 )
 
+async function fetchDetail(id: string) {
+  const res = await api<{
+    data: {
+      defect: SignatureDefect
+      links: DefectLink[]
+      occurrences: DefectOccurrence[]
+      mutes?: Mute[]
+      resolutionPolicy?: EffectiveResolution
+    }
+  }>(`/api/v1/projects/${props.project}/defects/${id}`)
+  return { ...res.data, mutes: res.data.mutes ?? [] }
+}
+
 /** pattern ops (editor save/clear, merge) swap the defect in place: refetch
  *  the detail (occurrences re-shuffled) + tell the shell to reload lanes */
 async function reloadDetail() {
@@ -107,17 +139,10 @@ async function reloadDetail() {
   if (!id) return
   const mySeq = ++dseq
   try {
-    const res = await api<{
-      data: {
-        defect: SignatureDefect
-        links: DefectLink[]
-        occurrences: DefectOccurrence[]
-        resolutionPolicy?: EffectiveResolution
-      }
-    }>(`/api/v1/projects/${props.project}/defects/${id}`)
+    const res = await fetchDetail(id)
     if (mySeq !== dseq) return
-    detail.value = res.data
-    await loadRunHealth(res.data.occurrences, mySeq)
+    detail.value = res
+    await loadRunHealth(res.occurrences, mySeq)
   } catch {
     /* keep the previous detail; the toasts already said what happened */
   }
@@ -183,6 +208,238 @@ const provenance = computed(() => {
   return { first, last }
 })
 
+// --- the workflow layer (§1.3, S2) ---------------------------------------------
+
+/** which T2 strip is armed ('' = none): verify-skip, reopen, invalidate */
+const strip = ref<'' | 'verify' | 'reopen' | 'invalid'>('')
+/** the §1.3 #17 mute strip */
+const muteOpen = ref(false)
+/** opens MergeDefects from the header overflow (its openHint prop) */
+const mergeHint = ref(0)
+/** opens the PatternEditor from the `e` key */
+const editorHint = ref(0)
+const busy = ref(false)
+
+/** the queue's open fingerprint suggestions (the absorb preview feed):
+ *  the shell passes its queue; open + fingerprint only */
+const queueOpenSuggestions = computed(
+  () => props.openSuggestions?.filter((s) => s.kind === 'fingerprint' && s.state === 'open') ?? [],
+)
+
+const defect = computed(() => detail.value?.defect ?? null)
+const muteCount = computed(() => detail.value?.mutes.length ?? 0)
+/** "its mutes" at 0, "its 2 mutes" otherwise (the design copy's <m>) */
+const mutePhrase = computed(() =>
+  muteCount.value === 0 ? 'its mutes' : `its ${muteCount.value} mute${muteCount.value === 1 ? '' : 's'}`,
+)
+
+/** the verification policy in one sentence (the fix pre-hint, §1.3 #5) */
+const policySummary = computed(() => {
+  const eff = detail.value?.resolutionPolicy
+  if (!eff) return null
+  const p = eff.policy
+  if (p.mode === 'occurrence') return `after ${p.n ?? 3} green runs (${eff.source} policy)`
+  if (p.mode === 'quietWindow')
+    return `within ${p.withinDays ?? '?'} days without a failure (${eff.source} policy)`
+  return `manual only (${eff.source} policy)`
+})
+
+/** a T1 transition: optimistic state, 6 s hold, true Undo (§1.2 — a
+ *  reverse call would pin verifyExempt and not restore lifted mutes) */
+function deferTransition(to: string) {
+  const d = defect.value
+  if (!d) return
+  const from = d.state
+  const title = d.title
+  const mutes = muteCount.value
+  deferred.defer({
+    key: `transition-${d.id}-${to}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${props.project}/defects/${d.id}/transition`,
+      body: { to },
+    },
+    apply: () => {
+      d.state = to
+    },
+    revert: () => {
+      d.state = from
+    },
+    toast: transitionToast(to, title, mutes),
+    onDone: () => void reloadDetail(),
+  })
+}
+
+/** the §1.3 toast copy per target state */
+function transitionToast(to: string, title: string, mutes: number): string {
+  const q = (s: string) => `"${s}"`
+  switch (to) {
+    case 'known':
+      // the linked-cases-muted clause needs AutoMuteKnown, which the
+      // client cannot read; the design drops the clause then
+      return `${q(title)} acknowledged.`
+    case 'fixed':
+      return `${q(title)} marked fixed.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
+    case 'verified':
+      return `${q(title)} verified.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
+    case 'new':
+      return `${q(title)} restored as new.`
+    default:
+      return `${q(title)} → ${to}.`
+  }
+}
+
+/** a T2 confirmation: the strip said its consequence; send now (no undo) */
+async function confirmStrip(to: string) {
+  const d = defect.value
+  if (!d || busy.value) return
+  busy.value = true
+  try {
+    await api(`/api/v1/projects/${props.project}/defects/${d.id}/transition`, {
+      method: 'POST',
+      body: { to },
+    })
+    toast.success(transitionToast(to, d.title, muteCount.value).replace(/\.$/, ''))
+    strip.value = ''
+    await reloadDetail()
+  } catch (err) {
+    toast.error(transitionToast(to, d.title, 0).replace(/\.$/, '') + ` failed: ${(err as Error).message}`)
+  } finally {
+    busy.value = false
+  }
+}
+
+/** the stepper's and the action bar's single entry point: the tier
+ *  decides T1 (deferred + Undo) or T2 (the armed strip) */
+function onIntent(to: string) {
+  const d = defect.value
+  if (!d || to === d.state) return
+  if (actionTier(d.state, to) === 't1') {
+    deferTransition(to)
+    return
+  }
+  strip.value = to === 'invalid' ? 'invalid' : to === 'verified' ? 'verify' : 'reopen'
+}
+
+/** link/unlink (§1.3 #11/#12): T1 both — the 6 s hold, never a reverse
+ *  call (re-linking would re-create the mute with a fresh row) */
+function linkCase(caseId: string, name: string) {
+  const d = defect.value
+  if (!d) return
+  const links = detail.value?.links ?? []
+  const already = links.some((l) => l.caseId === caseId)
+  if (already) return
+  deferred.defer({
+    key: `link-${d.id}-${caseId}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${props.project}/defects/${d.id}/links`,
+      body: { caseIds: [caseId] },
+    },
+    apply: () => {
+      detail.value?.links.push({ caseId, fullName: name, createdAt: Date.now() })
+      if (detail.value) detail.value.defect = { ...detail.value.defect, caseCount: (detail.value.defect.caseCount ?? 0) + 1 }
+    },
+    revert: () => {
+      if (!detail.value) return
+      detail.value.links = detail.value.links.filter((l) => l.caseId !== caseId)
+      detail.value.defect = { ...detail.value.defect, caseCount: Math.max(0, (detail.value.defect.caseCount ?? 1) - 1) }
+    },
+    toast: `Case ${name} linked.`,
+    onDone: () => void reloadDetail(),
+  })
+}
+
+function unlinkCase(link: DefectLink) {
+  const d = defect.value
+  if (!d) return
+  const name = link.fullName || link.caseId.slice(0, 14)
+  const links = detail.value?.links ?? []
+  const idx = links.findIndex((l) => l.caseId === link.caseId)
+  if (idx < 0) return
+  const removed = links[idx]
+  deferred.defer({
+    key: `unlink-${d.id}-${link.caseId}-${Date.now()}`,
+    request: {
+      method: 'DELETE',
+      path: `/api/v1/projects/${props.project}/defects/${d.id}/links/${link.caseId}`,
+    },
+    apply: () => {
+      if (!detail.value) return
+      detail.value.links.splice(idx, 1)
+      detail.value.defect = { ...detail.value.defect, caseCount: Math.max(0, (detail.value.defect.caseCount ?? 1) - 1) }
+    },
+    revert: () => {
+      detail.value?.links.splice(idx, 0, removed)
+      if (detail.value)
+        detail.value.defect = { ...detail.value.defect, caseCount: (detail.value.defect.caseCount ?? 0) + 1 }
+    },
+    toast: `Case ${name} unlinked. Its defect mute lifts.`,
+    onDone: () => void reloadDetail(),
+  })
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href)
+    toast.success('Link copied.')
+  } catch {
+    toast.info('Copy is unavailable in this context.')
+  }
+}
+
+// --- the §2.5 detail-context keys (a/f/v/i/m/e/r) ------------------------------
+// Inert while focus is in an input; only the machine's allowed moves
+// answer. `r` (rename) needs S0's PATCH /defects/{id}: the title stays
+// read-only until then, and the key says so.
+
+function inEditable(t: EventTarget | null): boolean {
+  return (
+    t instanceof HTMLElement &&
+    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+  )
+}
+
+function onDetailKeydown(e: KeyboardEvent) {
+  if (inEditable(e.target) || !defect.value) return
+  // browser/OS combos (Ctrl+F, Ctrl+Z, Ctrl+C…) pass through untouched
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const d = defect.value
+  switch (e.key) {
+    case 'a':
+      if (transitionAllowed(d.state, 'known')) onIntent('known')
+      e.preventDefault()
+      break
+    case 'f':
+      if (transitionAllowed(d.state, 'fixed')) onIntent('fixed')
+      e.preventDefault()
+      break
+    case 'v':
+      onIntent('verified')
+      e.preventDefault()
+      break
+    case 'i':
+      onIntent('invalid')
+      e.preventDefault()
+      break
+    case 'm':
+      mergeHint.value++
+      e.preventDefault()
+      break
+    case 'e':
+      editorHint.value++
+      e.preventDefault()
+      break
+    case 'r':
+      // REGISTERED but inert: rename needs S0's PATCH /defects/{id},
+      // and the feature-check law forbids placeholder noise
+      break
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onDetailKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onDetailKeydown))
+
 // --- resolution policy (add-resolution-policies): badge + override ------
 
 const SOURCE_WORD: Record<string, string> = {
@@ -240,10 +497,7 @@ async function saveOverride() {
       body,
     })
     toast.success('Verification policy set for this defect')
-    const res = await api<{ data: { defect: Defect; resolutionPolicy?: EffectiveResolution } }>(
-      `/api/v1/projects/${props.project}/defects/${d.id}`,
-    )
-    detail.value = { defect: res.data.defect, links: detail.value?.links ?? [], occurrences: detail.value?.occurrences ?? [], resolutionPolicy: res.data.resolutionPolicy }
+    await reloadDetail()
   } catch (err) {
     toast.error(`Policy not saved: ${(err as Error).message}`)
   } finally {
@@ -258,10 +512,7 @@ async function clearOverride() {
   try {
     await api(`/api/v1/projects/${props.project}/defects/${d.id}/resolution-policy`, { method: 'DELETE' })
     toast.success('This defect inherits the project policy again')
-    const res = await api<{ data: { defect: Defect; resolutionPolicy?: EffectiveResolution } }>(
-      `/api/v1/projects/${props.project}/defects/${d.id}`,
-    )
-    detail.value = { defect: res.data.defect, links: detail.value?.links ?? [], occurrences: detail.value?.occurrences ?? [], resolutionPolicy: res.data.resolutionPolicy }
+    await reloadDetail()
   } catch (err) {
     toast.error(`Policy not cleared: ${(err as Error).message}`)
   } finally {
@@ -287,7 +538,89 @@ async function clearOverride() {
       hint="Pick a defect on the left for provenance, affected runs, and cases."
     />
     <template v-else>
-      <DefectHeader :defect="detail.defect" />
+      <DefectHeader
+        :defect="detail.defect"
+        :mute-count="muteCount"
+        :policy-summary="policySummary"
+        @intent="onIntent"
+        @mute="muteOpen = true"
+        @merge="mergeHint++"
+        @copy-link="copyLink"
+      />
+
+      <!-- the T2 strips (§1.3 #6/#7/#8): in place under the header,
+           exact copy, Esc or Cancel aborts, no undo -->
+      <ConsequenceStrip
+        v-if="strip === 'verify'"
+        label="Confirm verifying without a fix"
+        testid="verify-skip-strip"
+        :verb="`Verify &quot;${detail.defect.title}&quot;`"
+        verb-testid="verify-skip-confirm"
+        primary
+        :busy="busy"
+        @confirm="confirmStrip('verified')"
+        @cancel="strip = ''"
+      >
+        <template #consequence>
+          <p class="t2-copy">
+            Verify without a fix. The defect closes now and {{ mutePhrase }} lift.
+          </p>
+          <p class="t2-copy">
+            If this failure returns, the defect reopens automatically.
+          </p>
+        </template>
+      </ConsequenceStrip>
+      <ConsequenceStrip
+        v-if="strip === 'reopen'"
+        label="Confirm reopening"
+        testid="reopen-strip"
+        verb="Reopen"
+        verb-testid="reopen-confirm"
+        primary
+        :busy="busy"
+        @confirm="confirmStrip('known')"
+        @cancel="strip = ''"
+      >
+        <template #consequence>
+          <p class="t2-copy">
+            Reopen "{{ detail.defect.title }}". Automatic verification turns off
+            for this defect until someone verifies or invalidates it.
+          </p>
+        </template>
+      </ConsequenceStrip>
+      <ConsequenceStrip
+        v-if="strip === 'invalid'"
+        label="Confirm invalidating"
+        testid="invalidate-strip"
+        verb="Invalidate"
+        verb-testid="invalidate-confirm"
+        primary
+        :busy="busy"
+        @confirm="confirmStrip('invalid')"
+        @cancel="strip = ''"
+      >
+        <template #consequence>
+          <p class="t2-copy">
+            Invalidate "{{ detail.defect.title }}". It stops matching failures and
+            {{ mutePhrase }} lift.
+          </p>
+          <p class="t2-copy">
+            Its {{ detail.defect.occurrences }} occurrence{{ detail.defect.occurrences === 1 ? '' : 's' }}
+            stay in history. Restore brings it back as new.
+          </p>
+        </template>
+      </ConsequenceStrip>
+
+      <!-- §1.3 #17: Mute affected cases (Until-fixed expiry arrives with
+           S0's POST /mutes defectId) -->
+      <MuteDefectCases
+        v-if="muteOpen"
+        :project="project"
+        :defect-title="detail.defect.title"
+        :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.caseId.slice(0, 14) }))"
+        @done="muteOpen = false; void reloadDetail()"
+        @close="muteOpen = false"
+      />
 
       <!-- provenance: where this defect was born + last seen -->
       <dl
@@ -361,12 +694,18 @@ async function clearOverride() {
           :project="project"
           :defect="detail.defect"
           :occurrences="detail.occurrences"
+          :open-suggestions="queueOpenSuggestions"
+          :prefill="patternPrefill"
+          :open-hint="editorHint"
           @changed="reloadDetail"
+          @prefill-consumed="emit('prefill-consumed')"
+          @review-queue="emit('review-queue')"
         />
         <MergeDefects
           :project="project"
           :defect="detail.defect"
           :candidates="mergeCandidates"
+          :open-hint="mergeHint"
           @merged="reloadDetail"
         />
       </section>
@@ -516,6 +855,9 @@ async function clearOverride() {
       <DefectCasesSection
         :project="project"
         :links="detail.links"
+        :mutes="detail.mutes"
+        @link="linkCase"
+        @unlink="unlinkCase"
       />
     </template>
   </aside>
@@ -544,7 +886,7 @@ async function clearOverride() {
 }
 .dwhen {
   color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-2xs);
 }
 .dfacts {
   display: grid;
@@ -555,7 +897,7 @@ async function clearOverride() {
   border-top: 1px solid var(--color-border-subtle);
 }
 .dfacts dt {
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
@@ -580,7 +922,7 @@ async function clearOverride() {
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-2xs);
 }
 /* the disambiguating note beside the Test runs count */
 .h3-note {
@@ -776,5 +1118,11 @@ async function clearOverride() {
   color: var(--color-text-primary);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
+}
+.t2-copy {
+  margin: 0;
+  color: var(--tor-diff-text);
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
 }
 </style>

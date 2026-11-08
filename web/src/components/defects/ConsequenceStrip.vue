@@ -61,6 +61,10 @@ onMounted(() => {
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.preventDefault()
+    // the strip owns this Esc: without the stop, the event bubbles to
+    // the window handlers (the shell would close the whole detail
+    // under the strip it was cancelling)
+    e.stopPropagation()
     emit('cancel')
   }
 }
@@ -68,11 +72,11 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <div
+    ref="rootEl"
     class="cstrip"
     role="group"
     :aria-label="label"
     :data-testid="testid"
-    ref="rootEl"
     tabindex="-1"
     @keydown="onKeydown"
   >

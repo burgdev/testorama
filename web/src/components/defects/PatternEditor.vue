@@ -27,14 +27,26 @@ import {
   RE2_DIVERGENT,
   type OccurrenceRow,
   type SignatureDefect,
+  type SignaturePattern,
+  type SignatureSuggestion,
 } from './signature'
 
-const props = defineProps<{
-  project: string
-  defect: SignatureDefect
-  occurrences: DefectOccurrence[]
-}>()
-const emit = defineEmits<{ changed: [] }>()
+const props = withDefaults(
+  defineProps<{
+    project: string
+    defect: SignatureDefect
+    occurrences: DefectOccurrence[]
+    /** the queue's open suggestions: the absorb (broaden) preview feed */
+    openSuggestions?: SignatureSuggestion[]
+    /** a pre-merged pattern handed over by a Broaden-pattern toast
+     *  (§1.3 #2): the editor opens on it once, then it is consumed */
+    prefill?: SignaturePattern | null
+    /** increment to open the editor from outside (the `e` key) */
+    openHint?: number
+  }>(),
+  { openSuggestions: () => [], prefill: null, openHint: 0 },
+)
+const emit = defineEmits<{ changed: []; 'prefill-consumed': []; 'review-queue': [] }>()
 const toast = useToastStore()
 
 /** preview bound: the most recent occurrences whose failure text is fetched */
@@ -80,47 +92,74 @@ const splitRows = computed(() =>
     (r) => !patternMatches(draftMsg.value, draftTrace.value, r.message, r.trace),
   ),
 )
+/** the absorb (broaden) preview: open fingerprint suggestions the
+ *  draft covers — they are absorbed and confirmed on save (§1.3 #14) */
+const absorbRows = computed(() => {
+  if (!previewable.value) return []
+  return props.openSuggestions.filter(
+    (s) =>
+      s.kind === 'fingerprint' &&
+      s.state === 'open' &&
+      !!s.sampleMessage &&
+      patternMatches(draftMsg.value, draftTrace.value, s.sampleMessage ?? '', s.sampleTrace ?? ''),
+  )
+})
 const scopeNote = computed(() =>
   props.occurrences.length > PREVIEW_LIMIT
     ? ` the ${PREVIEW_LIMIT} most recent of ${props.occurrences.length} retained occurrences`
     : ` all ${props.occurrences.length} retained occurrence${props.occurrences.length === 1 ? '' : 's'}`,
 )
 
-/** the save-confirm consequence, derived from the preview evidence */
+/** the save-confirm consequence, derived from the preview evidence —
+ *  the §1.3 #13/#14 exact copy, decided by preview: a draft rows fall
+ *  out of = the split copy; open suggestions it covers = the broaden
+ *  group; both kinds of change show both groups */
 const consequence = computed(() => {
   const bits: string[] = []
-  if (previewable.value && splitRows.value.length) {
+  const x = previewable.value ? splitRows.value.length : 0
+  const y = previewable.value ? evaluated.value.length : 0
+  const a = previewable.value ? absorbRows.value.length : 0
+  if (x > 0) bits.push(`Narrow the pattern of "${props.defect.title}".`)
+  else if (a > 0) bits.push(`Broaden the pattern of "${props.defect.title}".`)
+  else bits.push(`Change the pattern of "${props.defect.title}".`)
+  if (x > 0)
     bits.push(
-      `Saving re-matches this defect's occurrences: ${splitRows.value.length} of ${evaluated.value.length} previewed rows fall out of the pattern and re-enter the matching order (they may attach to another defect or open as new suggestions).`,
+      `• ${x} of ${y} previewed occurrences no longer match and go back to the Queue as new suggestions.`,
     )
-  } else if (previewable.value && evaluated.value.length) {
+  if (previewable.value && unpreviewable.value)
+    bits.push(`• ${unpreviewable.value} occurrences could not be checked (pruned by retention).`)
+  if (x > 0) bits.push('• Failures of the old shape will never re-attach here; they arrive as suggestions.')
+  if (a > 0) {
     bits.push(
-      `Saving re-matches this defect's occurrences: none of the ${evaluated.value.length} previewed rows fall out of the pattern.`,
+      `• ${a} open suggestion${a === 1 ? ' it covers is' : 's it covers are'} absorbed and confirmed.`,
     )
-  } else if (previewable.value) {
-    bits.push('Saving stores this pattern as this defect\'s match.')
-  } else {
-    bits.push('Saving re-matches this defect\'s occurrences on the server.')
+    bits.push('• Future failures of those shapes attach here without triage.')
   }
-  bits.push(
-    'Open suggestions the pattern covers are absorbed, resolved confirmed (plain misses too, not only ones pointing at this defect).',
-  )
+  if (!previewable.value) {
+    bits.push('Saving re-matches this defect\'s occurrences on the server.')
+    bits.push(
+      `The browser cannot evaluate this regex, so the preview is unavailable; the server validates it on save. ${RE2_DIVERGENT} mean different things in the browser preview even when they compile.`,
+    )
+  }
   if (!overridden.value) {
     bits.push(
       'This defect stops fingerprint-matching: from now on the human pattern is authoritative and the abandoned fingerprint shape is unclaimed (no resurrection).',
     )
   }
-  if (browserLimited.value) {
+  // §1.4: the re-match cost warning above 5k occurrences (a warning,
+  //  never a block)
+  if (props.defect.occurrences > 5000)
     bits.push(
-      `The browser cannot evaluate this regex, so the preview is unavailable; the server validates it on save. ${RE2_DIVERGENT} mean different things in the browser preview even when they compile.`,
+      `This defect has ${props.defect.occurrences} occurrences; saving may take a while and briefly delays imports.`,
     )
-  }
-  if (previewable.value && unpreviewable.value) {
-    bits.push(
-      `${unpreviewable.value} occurrence(s) could not be previewed (retention-pruned); the server re-matches every occurrence on save.`,
-    )
-  }
   return bits.join(' ')
+})
+
+/** the verb: the stronger promise leads (detached rows named first) */
+const saveVerb = computed(() => {
+  if (previewable.value && splitRows.value.length) return 'Save and split'
+  if (previewable.value && absorbRows.value.length) return 'Save and absorb'
+  return 'Save override'
 })
 
 function reset() {
@@ -135,6 +174,32 @@ watch(
   () => {
     open.value = false
     reset()
+  },
+)
+
+/** a handed-over pre-merged pattern (the §1.3 #2 Broaden-pattern
+ *  follow-up): the editor opens on it once, then the caller consumes */
+watch(
+  () => props.prefill,
+  (p) => {
+    if (!p) return
+    draftMsg.value = p.message
+    draftTrace.value = p.trace
+    saveArmed.value = false
+    clearArmed.value = false
+    open.value = true
+    void loadRows()
+    emit('prefill-consumed')
+  },
+  { immediate: true },
+)
+
+/** the `e` key (§2.5): open the editor */
+watch(
+  () => props.openHint,
+  () => {
+    if (!props.openHint) return
+    openEditor()
   },
 )
 
@@ -180,10 +245,15 @@ async function save() {
       { method: 'PUT', body: { message: draftMsg.value, trace: draftTrace.value } },
     )
     const { detached, absorbed } = res.data
-    const parts: string[] = ['Pattern saved']
-    if (detached) parts.push(`${detached} occurrence${detached === 1 ? '' : 's'} re-entered triage`)
-    if (absorbed) parts.push(`${absorbed} suggestion${absorbed === 1 ? '' : 's'} absorbed`)
-    toast.success(parts.join(': ') + (detached || absorbed ? '' : ': occurrences unchanged'))
+    // the §1.3 #13 after-copy: where the detached rows went + the jump
+    if (detached)
+      toast.success(`${detached} occurrence${detached === 1 ? '' : 's'} went to the Queue.`, {
+        label: 'Review',
+        run: () => emit('review-queue'),
+      })
+    else if (absorbed)
+      toast.success(`${absorbed} suggestion${absorbed === 1 ? '' : 's'} absorbed and confirmed.`)
+    else toast.success('Pattern saved: occurrences unchanged')
     open.value = false
     emit('changed')
   } catch (err) {
@@ -472,14 +542,14 @@ async function clearOverride() {
 
     <!-- inline confirms (never a modal): outside the branches so the quiet
          view's Clear arms the strip too. The shared ConsequenceStrip
-         (add-defect-view-refactoring §1.2) carries the frame; the copy
-         here is the editor's own, unchanged -->
+         (add-defect-view-refactoring §1.2) carries the frame; the copy is
+         the §1.3 #13/#14 exact text, decided by the preview -->
     <ConsequenceStrip
       v-if="saveArmed"
       label="Confirm the pattern override"
       testid="pattern-save-confirm"
       :copy="consequence"
-      verb="Save override"
+      :verb="saveVerb"
       verb-testid="pattern-save-confirm-ok"
       primary
       :busy="saving"
@@ -491,7 +561,7 @@ async function clearOverride() {
       v-if="clearArmed"
       label="Confirm clearing the pattern override"
       testid="pattern-clear-confirm"
-      copy="Clearing returns this defect to computed fingerprint matching. Occurrences the override split off are not merged back automatically; future failures of the computed shape attach again."
+      :copy="`Return &quot;${defect.title}&quot; to computed fingerprint matching. Occurrences the override split off are not merged back; they stay in the Queue for a human.`"
       verb="Clear override"
       verb-testid="pattern-clear-confirm-ok"
       :busy="saving"

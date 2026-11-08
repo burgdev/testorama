@@ -32,14 +32,21 @@ TestRunReportView.vue header) has exactly one owner at a time.
 
 ## S2 workflows
 
-- [ ] StateStepper (5 chips; allowed transitions as buttons; 409
+- [x] StateStepper (5 chips; allowed transitions as buttons; 409
       impossible from the UI)
-- [ ] useDeferredAction (T1: hold 6s, undo sends NOTHING, flush on
+- [x] useDeferredAction (T1: hold 6s, undo sends NOTHING, flush on
       leave/pagehide/next action; keepalive fetch)
-- [ ] Every §1.3 action with the exact copy (T0/T1/T2 tiers); verify
+- [x] Every §1.3 action with the exact copy (T0/T1/T2 tiers); verify
       the dismiss reminting claim in the consumer before shipping
-- [ ] Link/unlink UI; mute-from-defect (Until fixed); queue + registry
+      (verified: the fingerprint unique index is partial on state=open,
+      so a dismissed shape re-mints; verify-kind rows pin to anchor_at
+      and never re-mint for the same fix — both copies shipped)
+- [x] Link/unlink UI; mute-from-defect (Until fixed); queue + registry
       bulk; the keyboard map (§2.5)
+      (Until-fixed expiry hidden until S0's POST /mutes defectId: the
+      endpoint exists but silently ignores defectId, so a stand-in
+      expiry would promise a lift it cannot run; queue bulk Category…
+      absent: BulkSuggestions accepts only confirm/dismiss)
 
 ## S3 detail + the navigation loop
 

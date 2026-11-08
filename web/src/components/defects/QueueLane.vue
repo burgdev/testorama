@@ -1,13 +1,20 @@
 <script setup lang="ts">
 /**
- * QueueLane (openspec add-defect-view-refactoring §2.3, slice S1):
- * the triage queue's master-detail, moved verbatim out of DefectsView
- * (1217-1448 in the monolith) — the suggestion list on the left, the
- * full context pane on the right (confirm/dismiss, the message-tier
- * merge callout, the signature popover, the affected-results history).
- * The shell owns the queue data, the optimistic actions and the URL
- * state; this lane renders and emits. Every class, testid and aria
- * attribute is the monolith's own.
+ * QueueLane (openspec add-defect-view-refactoring §2.3 + §1.3 #1-#3,
+ * slice S2): the triage queue's master-detail. The list gains bulk
+ * select; the detail pane's confirm/dismiss become tiered:
+ *
+ *   - confirm-as-new: T2 strip when the suggestion has more than one
+ *     occurrence, otherwise T0 immediate (§1.3 #1);
+ *   - message-tier merge: the T2 strip carries the #2 copy (the old
+ *     callout became the strip), and the shell's toast offers
+ *     Broaden pattern (handed to the target's PatternEditor);
+ *   - dismiss: T2 with the optional note field (§1.3 #3; the
+ *     reminting copy is verified against the consumer's partial
+ *     open-state unique index), with the verify-kind variant;
+ *   - bulk: Confirm/Dismiss via POST /triage/queue/bulk (the endpoint
+ *     takes no category action; Category… is therefore absent), T1
+ *     under the threshold, the T2 strip at 10 or more.
  */
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -17,6 +24,10 @@ import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SignaturePopover from '@/components/defects/SignaturePopover.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import {
+  BULK_T2_THRESHOLD,
+} from '@/components/defects/workflow'
 import {
   generatePatterns,
   type SignatureSuggestion,
@@ -34,8 +45,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [id: string]
   confirm: [s: SignatureSuggestion]
-  dismiss: [s: SignatureSuggestion]
+  dismiss: [s: SignatureSuggestion, note: string]
   'open-defect': [id: string]
+  bulk: [action: 'confirm' | 'dismiss', ids: string[]]
 }>()
 
 const selectedSuggestion = computed(
@@ -55,6 +67,15 @@ const queueMerge = computed(() => {
   const s = selectedSuggestion.value
   return !!s && s.kind === 'fingerprint' && s.confidence === 'medium' && !!s.defectId
 })
+/** the fingerprint-tier, no-candidate row: confirm creates a new defect */
+const confirmAsNew = computed(() => {
+  const s = selectedSuggestion.value
+  return !!s && s.kind === 'fingerprint' && s.confidence !== 'medium' && !s.defectId
+})
+/** §1.3 #1: T2 when the suggestion has more than one occurrence */
+const confirmNeedsStrip = computed(
+  () => confirmAsNew.value && (selectedSuggestion.value?.occurrences ?? 0) > 1,
+)
 const confirmLabel = computed(() => {
   const s = selectedSuggestion.value
   if (!s) return 'Confirm'
@@ -70,6 +91,96 @@ const confirmTitle = computed(() => {
   if (queueMerge.value)
     return 'One-click merge: attach this occurrence, link the case, policy-mute it. The fingerprint is not rewritten.'
   return `Confirm: create the known defect, link the case, attach, policy-mute (${s.category})`
+})
+
+// --- the T2 strips (§1.3 #1/#2/#3): armed in place, never a modal -------
+
+const strip = ref<'' | 'confirm' | 'merge' | 'dismiss'>('')
+const note = ref('')
+/** the merge candidate's title (fetched on arm; the id prefix degrades) */
+const candidateTitle = ref('')
+let candSeq = 0
+
+async function armMerge(s: SignatureSuggestion) {
+  strip.value = 'merge'
+  note.value = ''
+  candidateTitle.value = s.defectId!.slice(0, 10)
+  const mySeq = ++candSeq
+  try {
+    const res = await api<{ data: { defect: { title: string } } }>(
+      `/api/v1/projects/${props.project}/defects/${s.defectId}`,
+    )
+    if (mySeq === candSeq) candidateTitle.value = res.data.defect.title
+  } catch {
+    /* the id prefix stands in */
+  }
+}
+
+function onConfirmClick() {
+  const s = selectedSuggestion.value
+  if (!s) return
+  if (queueMerge.value) {
+    void armMerge(s)
+    return
+  }
+  if (confirmNeedsStrip.value) {
+    strip.value = 'confirm'
+    note.value = ''
+    return
+  }
+  emit('confirm', s)
+}
+
+function onDismissClick() {
+  strip.value = 'dismiss'
+  note.value = ''
+}
+
+function confirmStrip() {
+  const s = selectedSuggestion.value
+  if (!s) return
+  const which = strip.value
+  strip.value = ''
+  if (which === 'dismiss') emit('dismiss', s, note.value)
+  else emit('confirm', s)
+}
+
+/** §1.3 #1: the occurrences count; the across-<k>-cases clause needs a
+ *  per-suggestion case count the payload does not carry (dropped, never
+ *  invented) */
+const confirmStripLines = computed(() => {
+  const s = selectedSuggestion.value
+  if (!s) return []
+  return [
+    `Create defect "${s.sampleMessage?.split('\n')[0]?.slice(0, 60) || s.id.slice(0, 12)}" from this failure shape.`,
+    `• ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attach now.`,
+    '• Future failures with the same signature attach automatically and skip triage.',
+  ]
+})
+
+/** §1.3 #2: the old callout's promise, as the strip */
+const mergeStripLines = computed(() => {
+  const s = selectedSuggestion.value
+  if (!s) return []
+  return [
+    `Attach this failure to "${candidateTitle.value}" and link case ${(s.caseId || '').slice(0, 14)}.`,
+    "• The defect's pattern does not change: the next failure of this shape arrives as a suggestion again.",
+    '• To make this permanent, broaden the pattern on the defect.',
+  ]
+})
+
+/** §1.3 #3: the reminting copy (consumer-verified: the fingerprint
+ *  unique index is partial on state='open', so a dismissed row never
+ *  blocks a fresh suggestion); verify-kind rows pin to their anchor */
+const dismissStripLines = computed(() => {
+  const s = selectedSuggestion.value
+  if (!s) return []
+  if (s.kind === 'verify')
+    return ['Keep waiting for evidence. This row does not come back for the same fix.']
+  return [
+    `Dismiss this suggestion. The ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} stay unassigned.`,
+    'A later failure of the same shape opens a new suggestion.',
+  ]
 })
 
 const affected = ref<HistoryItem[]>([])
@@ -97,6 +208,57 @@ watch(
   },
   { immediate: true },
 )
+
+// --- bulk (§1.3): T1 under the threshold, the T2 strip at/above it -------
+
+const selectedIds = ref<Set<string>>(new Set())
+const bulkStrip = ref<'' | 'confirm' | 'dismiss'>('')
+const selectedCount = computed(() => selectedIds.value.size)
+const isT2 = computed(() => selectedCount.value >= BULK_T2_THRESHOLD)
+
+function toggleBulk(s: SignatureSuggestion, on: boolean) {
+  const next = new Set(selectedIds.value)
+  if (on) next.add(s.id)
+  else next.delete(s.id)
+  selectedIds.value = next
+}
+
+/** selection survives reloads only for rows still shown */
+watch(
+  () => props.queue,
+  (q) => {
+    const shown = new Set(q.map((s) => s.id))
+    selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
+  },
+)
+
+function onBulk(action: 'confirm' | 'dismiss') {
+  if (!selectedCount.value) return
+  if (isT2.value) {
+    bulkStrip.value = action
+    return
+  }
+  emit('bulk', action, [...selectedIds.value])
+  selectedIds.value = new Set()
+}
+
+function confirmBulkStrip() {
+  const action = bulkStrip.value
+  bulkStrip.value = ''
+  if (!action || !selectedCount.value) return
+  emit('bulk', action, [...selectedIds.value])
+  selectedIds.value = new Set()
+}
+
+const bulkCopy = computed(() => {
+  const n = selectedCount.value
+  const verb = bulkStrip.value === 'confirm' ? 'Confirm' : 'Dismiss'
+  const tail =
+    bulkStrip.value === 'confirm'
+      ? 'Each creates or attaches a defect and mutes its case.'
+      : 'The failures stay unassigned; a later failure of the same shape opens a new suggestion.'
+  return `${verb} ${n} suggestion${n === 1 ? '' : 's'}. ${tail}`
+})
 </script>
 
 <template>
@@ -114,30 +276,81 @@ watch(
       >
         Queue is empty: nothing is waiting for a triage decision.
       </p>
-      <ul
-        v-else
-        class="qlist"
-      >
-        <li
-          v-for="q in queue"
-          :key="q.id"
+      <template v-else>
+        <div
+          v-if="selectedCount"
+          class="bulkbar"
+          data-testid="queue-bulk-bar"
         >
+          <span class="tor-nums">{{ selectedCount }} selected</span>
           <button
-            class="qitem"
+            class="btn"
             type="button"
-            :class="{ on: q.id === selected }"
-            :data-suggestion="q.id"
-            :aria-current="q.id === selected ? 'true' : undefined"
-            @click="emit('select', q.id)"
+            :disabled="acting === 'bulk'"
+            data-testid="queue-bulk-confirm"
+            @click="onBulk('confirm')"
           >
-            <span class="qkind">{{ q.kind }}</span>
-            <span class="qname">{{ q.sampleMessage || q.id.slice(0, 24) }}</span>
-            <span class="qmeta tor-nums">
-              {{ q.occurrences }}× · {{ relTime(q.lastSeenAt) }}
-            </span>
+            Confirm
           </button>
-        </li>
-      </ul>
+          <button
+            class="btn"
+            type="button"
+            :disabled="acting === 'bulk'"
+            data-testid="queue-bulk-dismiss"
+            @click="onBulk('dismiss')"
+          >
+            Dismiss
+          </button>
+          <button
+            class="btn ghost"
+            type="button"
+            @click="selectedIds = new Set()"
+          >
+            Clear
+          </button>
+        </div>
+        <ConsequenceStrip
+          v-if="bulkStrip"
+          :label="`Confirm the bulk ${bulkStrip}`"
+          testid="queue-bulk-strip"
+          :copy="bulkCopy"
+          :verb="`${bulkStrip === 'confirm' ? 'Confirm' : 'Dismiss'} ${selectedCount} suggestions`"
+          verb-testid="queue-bulk-confirm-verb"
+          primary
+          @confirm="confirmBulkStrip"
+          @cancel="bulkStrip = ''"
+        />
+        <ul class="qlist">
+          <li
+            v-for="q in queue"
+            :key="q.id"
+            class="qitem-li"
+          >
+            <input
+              type="checkbox"
+              class="checkbox"
+              :checked="selectedIds.has(q.id)"
+              :aria-label="`Select suggestion ${q.sampleMessage || q.id}`"
+              aria-keyshortcuts="x Shift+X"
+              @change="toggleBulk(q, ($event.target as HTMLInputElement).checked)"
+            >
+            <button
+              class="qitem"
+              type="button"
+              :class="{ on: q.id === selected }"
+              :data-suggestion="q.id"
+              :aria-current="q.id === selected ? 'true' : undefined"
+              @click="emit('select', q.id)"
+            >
+              <span class="qkind">{{ q.kind }}</span>
+              <span class="qname">{{ q.sampleMessage || q.id.slice(0, 24) }}</span>
+              <span class="qmeta tor-nums">
+                {{ q.occurrences }}× · {{ relTime(q.lastSeenAt) }}
+              </span>
+            </button>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <div
@@ -159,7 +372,7 @@ watch(
               :disabled="acting === selectedSuggestion.id"
               :title="confirmTitle"
               data-testid="triage-confirm"
-              @click="emit('confirm', selectedSuggestion)"
+              @click="onConfirmClick"
             >
               {{ confirmLabel }}
             </button>
@@ -168,45 +381,92 @@ watch(
               type="button"
               :disabled="acting === selectedSuggestion.id"
               data-testid="triage-dismiss"
-              @click="emit('dismiss', selectedSuggestion)"
+              @click="onDismissClick"
             >
               Dismiss
             </button>
           </div>
         </div>
 
+        <!-- the T2 strips (§1.3 #1/#2/#3), in place under the actions -->
+        <ConsequenceStrip
+          v-if="strip === 'confirm'"
+          label="Confirm this suggestion as a new defect"
+          testid="queue-confirm-strip"
+          verb="Create defect"
+          verb-testid="queue-confirm-strip-ok"
+          primary
+          :busy="acting === selectedSuggestion.id"
+          @confirm="confirmStrip"
+          @cancel="strip = ''"
+        >
+          <template #consequence>
+            <p
+              v-for="(line, i) in confirmStripLines"
+              :key="i"
+              class="t2-copy"
+            >
+              {{ line }}
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <ConsequenceStrip
+          v-if="strip === 'merge'"
+          label="Confirm the merge into the candidate defect"
+          testid="queue-merge-strip"
+          :verb="`Merge into &quot;${candidateTitle}&quot;`"
+          verb-testid="queue-merge-strip-ok"
+          primary
+          :busy="acting === selectedSuggestion.id"
+          @confirm="confirmStrip"
+          @cancel="strip = ''"
+        >
+          <template #consequence>
+            <p
+              v-for="(line, i) in mergeStripLines"
+              :key="i"
+              class="t2-copy"
+            >
+              {{ line }}
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <ConsequenceStrip
+          v-if="strip === 'dismiss'"
+          label="Confirm dismissing this suggestion"
+          testid="queue-dismiss-strip"
+          verb="Dismiss"
+          verb-testid="queue-dismiss-strip-ok"
+          primary
+          :busy="acting === selectedSuggestion.id"
+          @confirm="confirmStrip"
+          @cancel="strip = ''"
+        >
+          <template #consequence>
+            <p
+              v-for="(line, i) in dismissStripLines"
+              :key="i"
+              class="t2-copy"
+            >
+              {{ line }}
+            </p>
+          </template>
+          <template #fields>
+            <label class="dn-field">
+              <span>Note (optional)</span>
+              <input
+                v-model="note"
+                type="text"
+                maxlength="200"
+                data-testid="queue-dismiss-note"
+              >
+            </label>
+          </template>
+        </ConsequenceStrip>
+
         <p class="dmsg">
           {{ selectedSuggestion.sampleMessage || '(no sample message)' }}
         </p>
-
-        <!-- message-tier rows are one-click merges: state exactly what the
-             confirm endpoint does (attach + link) and does not (rewrite) -->
-        <div
-          v-if="queueMerge"
-          class="merge-callout"
-          data-testid="queue-merge-callout"
-        >
-          <p class="mc-title">
-            Merge candidate <span class="qkind">medium confidence</span>
-          </p>
-          <p class="mc-copy">
-            Same normalized message as
-            <button
-              class="dlink"
-              type="button"
-              title="open the defect in the Defects lane"
-              @click="emit('open-defect', selectedSuggestion.defectId || '')"
-            >
-              defect {{ selectedSuggestion.defectId!.slice(0, 10) }}
-            </button>,
-            different surviving trace frames. Merge attaches this occurrence,
-            links the case, and policy-mutes the case for the defect (the
-            mute lifts when the defect is fixed or voided); it never rewrites
-            the defect's fingerprint. If the candidate was closed as invalid
-            meanwhile, the server refuses the merge. To absorb this shape
-            going forward, edit the defect's pattern.
-          </p>
-        </div>
 
         <dl
           v-if="selectedSuggestion.kind !== 'verify'"
@@ -368,6 +628,32 @@ watch(
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
+.bulkbar {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  margin-bottom: var(--tor-space-3);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  font-size: var(--tor-text-sm);
+  color: var(--color-intent-primary-text);
+  flex-wrap: wrap;
+}
+.bulkbar .btn {
+  background: var(--color-bg-overlay);
+  color: var(--color-text-primary);
+}
+.qitem-li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.qitem-li .checkbox {
+  margin-top: 10px;
+  accent-color: var(--color-intent-primary-bg);
+}
 .detail-head {
   display: flex;
   align-items: flex-start;
@@ -422,29 +708,39 @@ watch(
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
-.merge-callout {
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-accent-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
-}
-.mc-title {
-  margin: 0 0 4px;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  color: var(--color-intent-primary-text);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.mc-copy {
+.t2-copy {
   margin: 0;
-  color: var(--color-text-secondary);
+  color: var(--tor-diff-text);
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
 }
-.mc-copy .dlink {
-  font-family: var(--tor-font-mono);
+.dn-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+.dn-field span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.dn-field input {
+  flex: 1;
+  min-width: 180px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.dn-field input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .qlist {
   list-style: none;

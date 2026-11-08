@@ -1,22 +1,22 @@
 <script setup lang="ts">
 /**
  * DefectsView — the SHELL (openspec add-defect-view-refactoring §2.3,
- * slice S1): the tab bar (Defects · Queue · Mutes with honest badge
- * counts), the URL<->state sync (useDefectsRoute: the §2.2 query keys
- * and the replace-vs-push law), and the registry|detail split laid out
- * with the shared SplitDivider (the split-separator law: min 240 list /
- * 280 detail, list capped 560). The lanes and the detail pane are the
- * §2.3 components this file was cut into — moves, not rewrites: every
- * fetch, optimistic rollback, toast, class, testid and aria attribute
- * is preserved verbatim in its new home (defects.spec.ts and
- * defectsPattern.spec.ts pass unchanged).
+ * S1; the S2 workflow layer): the tab bar (Defects · Queue · Mutes with
+ * honest badge counts), the URL<->state sync (useDefectsRoute), the
+ * registry|detail split (the split-separator law), and what crosses
+ * lanes:
  *
- * The shell keeps what crosses lanes: the load that feeds all three
- * badge counts, the optimistic actions, and the bulk-selection state.
+ *   - ONE deferred-action engine (T1: optimistic + 6 s hold + true
+ *     Undo) provided to every child, so a second T1 action anywhere
+ *     flushes the first; flush is wired to route leave and pagehide;
+ *   - the §2.5 keyboard map (the detail-context keys live in
+ *     DefectDetail; this shell owns registry, lanes, z, g, ?, Esc);
+ *   - the bulk actions (registry transitions/category/merge-two/mute,
+ *     queue confirm/dismiss) with the 10-row T1/T2 threshold.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { api } from '@/api/client'
-import type { Defect, ListEnvelope, Mute } from '@/api/types'
+import type { ListEnvelope, Mute } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -25,9 +25,20 @@ import RegistryLane from '@/components/defects/RegistryLane.vue'
 import DefectDetail from '@/components/defects/DefectDetail.vue'
 import QueueLane from '@/components/defects/QueueLane.vue'
 import MutesLane from '@/components/defects/MutesLane.vue'
+import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
+import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
+import { runClientMerge } from '@/components/defects/workflow'
+import {
+  effectivePattern,
+  generatePatterns,
+  mergePatterns,
+  type SignatureDefect,
+  type SignaturePattern,
+  type SignatureSuggestion,
+} from '@/components/defects/signature'
 import { useDefectsRoute } from '@/composables/useDefectsRoute'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
-import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
 
 const toast = useToastStore()
 
@@ -47,9 +58,21 @@ const {
   toggleSort,
   setS,
   openDefect,
+  closeDetail,
 } = useDefectsRoute()
 
+// ONE T1 engine per view (§1.2): provided down; a second T1 anywhere
+// flushes the first; route leave and pagehide flush it out.
+const deferred = useDeferredAction()
+deferred.install()
+provide(DEFERRED_ACTION_KEY, deferred)
+
 const loading = ref(true)
+/** skeleton rows only on the FIRST load: action-triggered reloads swap
+ *  data in place (unmounting the panes would also kill toast actions
+ *  that hand work back to mounted components, e.g. the split flow's
+ *  Review jump) */
+const loadedOnce = ref(false)
 const error = ref<Error | null>(null)
 const acting = ref('') // id of the in-flight action (disables its controls)
 
@@ -61,9 +84,9 @@ const closedTotal = ref(0)
 const mutesTotal = ref(0)
 
 const tabs = computed(() => [
-  { key: 'defects' as const, label: 'Defects', count: openTotal.value, testid: 'triage-tab-defects' },
-  { key: 'queue' as const, label: 'Queue', count: queueTotal.value, testid: 'triage-tab-queue' },
-  { key: 'mutes' as const, label: 'Mutes', count: mutesTotal.value, testid: 'triage-tab-mutes' },
+  { key: 'defects' as const, label: 'Defects', count: openTotal.value, testid: 'triage-tab-defects', keys: 'g d' },
+  { key: 'queue' as const, label: 'Queue', count: queueTotal.value, testid: 'triage-tab-queue', keys: 'g q' },
+  { key: 'mutes' as const, label: 'Mutes', count: mutesTotal.value, testid: 'triage-tab-mutes', keys: 'g m' },
 ])
 
 // --- defects registry (master) ----------------------------------------------------
@@ -78,7 +101,16 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const selectedIds = ref<Set<string>>(new Set())
 
-const sortValue = (d: Defect, k: RegistrySortKey): string | number => {
+/** the queue's open fingerprint suggestions: the PatternEditor's absorb
+ *  (broaden) preview feed */
+const queue = ref<SignatureSuggestion[]>([])
+const mutes = ref<Mute[]>([])
+
+/** the pre-merged pattern handed to the target's PatternEditor by a
+ *  Broaden-pattern toast (§1.3 #2); consumed on open */
+const patternPrefill = ref<SignaturePattern | null>(null)
+
+const sortValue = (d: SignatureDefect, k: RegistrySortKey): string | number => {
   switch (k) {
     case 'title':
       return d.title.toLowerCase()
@@ -109,7 +141,7 @@ const allShownSelected = computed(
   () => rows.value.length > 0 && rows.value.every((d) => selectedIds.value.has(d.id)),
 )
 
-function toggleRow(d: Defect, on: boolean) {
+function toggleRow(d: SignatureDefect, on: boolean) {
   const next = new Set(selectedIds.value)
   if (on) next.add(d.id)
   else next.delete(d.id)
@@ -122,11 +154,8 @@ function toggleAll(on: boolean) {
 
 // --- the lanes' shared data --------------------------------------------------------
 
-const queue = ref<SignatureSuggestion[]>([])
-const mutes = ref<Mute[]>([])
-
 async function load() {
-  loading.value = true
+  if (!loadedOnce.value) loading.value = true
   error.value = null
   try {
     const [q, open, closed, m] = await Promise.all([
@@ -167,6 +196,7 @@ async function load() {
   } catch (err) {
     error.value = err as Error
   } finally {
+    loadedOnce.value = true
     loading.value = false
   }
 }
@@ -179,70 +209,201 @@ watch(queue, (q) => {
   if (!q.some((s) => s.id === selected.value)) selected.value = q[0]?.id ?? ''
 })
 
-async function transition(d: Defect, to: string) {
-  if (to === d.state) return
-  acting.value = d.id
-  const prev = d.state
-  d.state = to // optimistic
-  try {
-    await api(`/api/v1/projects/${project.value}/defects/${d.id}/transition`, {
-      method: 'POST',
-      body: { to },
-    })
-    toast.success(`Defect → ${to}${to === 'fixed' || to === 'invalid' ? ' (defect-driven mutes lifted)' : ''}`)
-    void load() // the open/closed sets re-shuffle
-  } catch (err) {
-    d.state = prev // rollback
-    toast.error(`Transition failed: ${(err as Error).message}`)
-  } finally {
-    acting.value = ''
-  }
+// --- bulk (§1.3): T1 via the engine under the threshold -----------------------------
+
+const PAST_TENSE: Record<string, string> = {
+  known: 'acknowledged',
+  fixed: 'marked fixed',
+  verified: 'verified',
+  invalid: 'invalidated',
 }
 
-/** bulk transitions ride the bulk endpoint (cap 500; per-id failures
- *  counted server-side) — optimistic deselect, then an honest reload. */
-async function bulkTransition(to: string) {
+/** a bulk transition rides the T1 engine when below the threshold (the
+ *  lane's strip already confirmed the T2 cases): optimistic state move,
+ *  hold, Undo restores every row. The T2-confirmed path sends at once
+ *  (a strip confirmation IS the commit: no undo after it). */
+function bulkTransition(to: string, immediate = false) {
+  const targets = rows.value.filter((d) => selectedIds.value.has(d.id))
+  if (!targets.length) return
+  const ids = targets.map((d) => d.id)
+  const n = ids.length
+  const before = new Map(targets.map((d) => [d.id, d.state] as const))
+  const selection = new Set(selectedIds.value)
+  const run = async () => {
+    try {
+      const res = await api<{ data: { applied: number; failed: number } }>(
+        `/api/v1/projects/${project.value}/defects/bulk`,
+        { method: 'POST', body: { ids, action: 'transition', to } },
+      )
+      const { applied, failed } = res.data
+      if (failed)
+        toast.push(
+          'error',
+          `${applied} ${PAST_TENSE[to] ?? to}. ${failed} could not move: open the list`,
+          { label: 'Open the list', run: () => setTab('defects') },
+        )
+    } catch (err) {
+      toast.error(`Bulk action failed: ${(err as Error).message}`)
+    }
+    void load()
+  }
+  if (immediate) {
+    for (const d of targets) d.state = to
+    selectedIds.value = new Set()
+    void run()
+    return
+  }
+  deferred.defer({
+    key: `bulk-${to}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${project.value}/defects/bulk`,
+      body: { ids, action: 'transition', to },
+    },
+    apply: () => {
+      for (const d of targets) d.state = to
+      selectedIds.value = new Set()
+    },
+    revert: () => {
+      for (const d of targets) d.state = before.get(d.id) ?? d.state
+      selectedIds.value = selection
+    },
+    toast: `${n} defect${n === 1 ? '' : 's'} ${PAST_TENSE[to] ?? to}.`,
+    onDone: () => void load(),
+  })
+}
+
+/** the server's {applied, failed} answer (§1.3 Bulk): counts only, so
+ *  "open the list" opens the registry, honestly without a failed-ids
+ *  filter the API cannot provide */
+async function bulkCategory(category: string) {
   const ids = [...selectedIds.value]
   if (!ids.length) return
   acting.value = 'bulk'
   try {
     const res = await api<{ data: { applied: number; failed: number } }>(
       `/api/v1/projects/${project.value}/defects/bulk`,
-      { method: 'POST', body: { ids, action: 'transition', to } },
+      { method: 'POST', body: { ids, action: 'category', category } },
     )
     const { applied, failed } = res.data
-    if (applied) toast.success(`${applied} defect${applied === 1 ? '' : 's'} → ${to}`)
-    if (failed) toast.error(`${failed} transition${failed === 1 ? '' : 's'} failed (state machine rejected)`)
+    if (applied)
+      toast.success(`${applied} defect${applied === 1 ? '' : 's'} moved to ${category}.`)
+    if (failed) toast.error(`${failed} could not move.`)
     selectedIds.value = new Set()
     void load()
   } catch (err) {
-    toast.error(`Bulk action failed: ${(err as Error).message}`)
+    toast.error(`Category change failed: ${(err as Error).message}`)
   } finally {
     acting.value = ''
   }
 }
 
-// --- queue actions (optimistic, with rollback) --------------------------------------
+/** merge-two from the bulk bar: the same ordered client composition the
+ *  detail's MergeDefects runs (S0's atomic endpoint replaces both) */
+async function bulkMerge(source: SignatureDefect, target: SignatureDefect) {
+  acting.value = 'bulk'
+  try {
+    const res = await runClientMerge(project.value, source, target, true)
+    if (res.reason === 'opposite-wildcards') {
+      toast.info(
+        `Not merged into one pattern: "${target.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). Its occurrences re-entered triage.`,
+      )
+    } else {
+      toast.success(
+        `Merged into "${target.title}": its occurrences re-matched. "${source.title}" no longer matches.`,
+      )
+    }
+    selectedIds.value = new Set()
+    void load()
+  } catch (err) {
+    const e = err as Error & { stage?: string }
+    if (e.stage === 'void')
+      toast.error(
+        `"${target.title}" was broadened but "${source.title}" still matches. Retry merge or clear "${target.title}"'s override.`,
+      )
+    else toast.error(`Merge failed: ${e.message}`)
+    void load()
+  } finally {
+    acting.value = ''
+  }
+}
+
+// the bulk Mute cases… strip: the union of the selected defects' linked cases
+const bulkMuteCases = ref<MuteCaseRow[] | null>(null)
+const bulkMuteLoading = ref(false)
+
+async function openBulkMute() {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  bulkMuteLoading.value = true
+  const union = new Map<string, MuteCaseRow>()
+  await Promise.allSettled(
+    ids.map(async (id) => {
+      try {
+        const res = await api<{ data: { links: { caseId: string; fullName: string }[] } }>(
+          `/api/v1/projects/${project.value}/defects/${id}`,
+        )
+        for (const l of res.data.links)
+          union.set(l.caseId, { caseId: l.caseId, fullName: l.fullName || l.caseId.slice(0, 14) })
+      } catch {
+        /* a closed defect may have emptied; the rest still mute */
+      }
+    }),
+  )
+  bulkMuteLoading.value = false
+  if (!union.size) {
+    toast.info('The selected defects have no linked cases.')
+    return
+  }
+  bulkMuteCases.value = [...union.values()]
+}
+
+function onBulkMuteDone() {
+  bulkMuteCases.value = null
+  void load()
+}
+
+// --- queue actions ----------------------------------------------------------------
 
 async function confirmSuggestion(s: SignatureSuggestion) {
   acting.value = s.id
   const prev = queue.value
   queue.value = prev.filter((x) => x.id !== s.id) // optimistic
   const merging = s.kind === 'fingerprint' && s.confidence === 'medium' && !!s.defectId
+  const creating = s.kind === 'fingerprint' && !merging && !s.defectId
   try {
-    await api(`/api/v1/projects/${project.value}/triage/queue/${s.id}/confirm`, {
+    const res = await api<{
+      data: { suggestionId: string; defectId?: string; attached?: boolean; defect?: SignatureDefect }
+    }>(`/api/v1/projects/${project.value}/triage/queue/${s.id}/confirm`, {
       method: 'POST',
       body: merging ? { note: 'merged from the triage queue: attach + case link' } : {},
     })
+    const out = res.data
+    const title = out.defect?.title ?? s.sampleMessage?.split('\n')[0]?.slice(0, 60) ?? s.id
     if (s.kind === 'verify') {
       toast.success('Defect verified: the human decision is recorded')
-    } else if (merging) {
-      toast.success(
-        `Merged into defect ${s.defectId!.slice(0, 10)}: occurrence attached, case linked (fingerprint untouched)`,
-      )
+    } else if (merging && out.defectId) {
+      // §1.3 #2 after: the Broaden pattern hand-off (pre-merged shape)
+      const src = s.signature ? generatePatterns(s.signature) : null
+      const tgt = out.defect ? effectivePattern(out.defect) : null
+      const merged = src && tgt ? mergePatterns(tgt, src) : null
+      toast.success(`Attached to "${title}". The fingerprint is untouched.`, {
+        label: 'Broaden pattern',
+        run: () => {
+          if (merged) patternPrefill.value = merged
+          openDefect(out.defectId!)
+        },
+      })
+    } else if (creating) {
+      // §1.3 #1 after: Defect "<title>" created. Open
+      toast.success(`Defect "${title}" created.`, {
+        label: 'Open',
+        run: () => {
+          if (out.defectId) openDefect(out.defectId)
+        },
+      })
     } else {
-      toast.success(`Confirmed: defect created & linked (${s.sampleMessage ? s.sampleMessage.slice(0, 40) : s.id.slice(0, 10)}…)`,
-      )
+      toast.success(`Case linked to "${title}".`)
     }
     void load() // defects registry grew
   } catch (err) {
@@ -253,7 +414,7 @@ async function confirmSuggestion(s: SignatureSuggestion) {
   }
 }
 
-async function dismissSuggestion(s: SignatureSuggestion) {
+async function dismissSuggestion(s: SignatureSuggestion, note = '') {
   acting.value = s.id
   const prev = queue.value
   queue.value = prev.filter((x) => x.id !== s.id) // optimistic
@@ -261,7 +422,7 @@ async function dismissSuggestion(s: SignatureSuggestion) {
   try {
     await api(`/api/v1/projects/${project.value}/triage/queue/${s.id}/dismiss`, {
       method: 'POST',
-      body: {},
+      body: note ? { note } : {},
     })
     toast.info('Suggestion dismissed')
   } catch (err) {
@@ -271,6 +432,33 @@ async function dismissSuggestion(s: SignatureSuggestion) {
   } finally {
     acting.value = ''
   }
+}
+
+/** queue bulk (T1 under the threshold; the lane's strip confirmed T2):
+ *  optimistic removal, hold, Undo restores rows and badge */
+function queueBulk(action: 'confirm' | 'dismiss', ids: string[]) {
+  const n = ids.length
+  if (!n) return
+  const prev = queue.value
+  const prevTotal = queueTotal.value
+  deferred.defer({
+    key: `queue-bulk-${action}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${project.value}/triage/queue/bulk`,
+      body: { ids, action },
+    },
+    apply: () => {
+      queue.value = prev.filter((x) => !ids.includes(x.id))
+      queueTotal.value = Math.max(0, queueTotal.value - n)
+    },
+    revert: () => {
+      queue.value = prev
+      queueTotal.value = prevTotal
+    },
+    toast: `${n} suggestion${n === 1 ? '' : 's'} ${action === 'confirm' ? 'confirmed' : 'dismissed'}.`,
+    onDone: () => void load(),
+  })
 }
 
 // --- mutes --------------------------------------------------------------------------
@@ -287,6 +475,149 @@ async function liftMute(m: Mute) {
     toast.error(`Unmute failed: ${(err as Error).message}`)
   } finally {
     acting.value = ''
+  }
+}
+
+// --- the §2.5 keyboard map (view half) ----------------------------------------------
+//
+// The detail-context keys (a/f/v/i/m/e/r) live in DefectDetail, mounted
+// only when a defect is open. This shell owns: the registry keys (j/k,
+// Enter, x, Shift+X, /), the lane keys (g d/q/m), z (undo the pending
+// T1), ? (the cheat sheet), Esc (close the detail), and the occurrence
+// keys' S3 hint. Keys are inert while focus is in an input.
+
+const helpOpen = ref(false)
+const cursorId = ref('')
+let gPending = false
+let gTimer: ReturnType<typeof setTimeout> | null = null
+const registryLane = ref<InstanceType<typeof RegistryLane> | null>(null)
+/** the last row x selected (the Shift+X range anchor) */
+let selectAnchor = ''
+
+const cursorIndex = computed(() => {
+  const i = rows.value.findIndex((d) => d.id === cursorId.value)
+  return i < 0 ? 0 : i
+})
+
+function focusRow(i: number) {
+  const row = rows.value[i]
+  if (!row) return
+  cursorId.value = row.id
+  // roving focus: the row's open button takes it, so Enter is native
+  registryLane.value?.focusRow(i)
+}
+
+function moveCursor(delta: 1 | -1) {
+  const next = Math.min(rows.value.length - 1, Math.max(0, cursorIndex.value + delta))
+  focusRow(next)
+}
+
+function toggleCursorSelect(range: boolean) {
+  const row = rows.value[cursorIndex.value]
+  if (!row) return
+  if (range && selectAnchor) {
+    const a = rows.value.findIndex((d) => d.id === selectAnchor)
+    const b = cursorIndex.value
+    const [lo, hi] = a < 0 ? [b, b] : a < b ? [a, b] : [b, a]
+    const next = new Set(selectedIds.value)
+    for (let i = lo; i <= hi; i++) next.add(rows.value[i]!.id)
+    selectedIds.value = next
+  } else {
+    toggleRow(row, !selectedIds.value.has(row.id))
+    selectAnchor = row.id
+  }
+}
+
+function inEditable(t: EventTarget | null): boolean {
+  return (
+    t instanceof HTMLElement &&
+    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+  )
+}
+
+/** Enter's grid meaning yields to the control the focus sits on: a
+ *  focused button/link/tab/summary activates itself (the browser's
+ *  native Enter), never the cursor row. Letter keys keep their grid
+ *  meaning from buttons — j/k must keep moving after focusing a row. */
+function onInteractiveTarget(t: EventTarget | null): boolean {
+  return (
+    t instanceof HTMLElement &&
+    t.closest('button, a[href], [role="button"], [role="tab"], select, summary') !== null
+  )
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (inEditable(e.target)) return
+  // browser/OS combos pass through untouched: Ctrl+F finds, Ctrl+Z is
+  // the browser's undo, Ctrl+C/V copy/paste (Shift stays live — '?' and
+  // Shift+X ride it)
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const k = e.key
+  if (k === '?') {
+    helpOpen.value = !helpOpen.value
+    e.preventDefault()
+    return
+  }
+  if (k === 'Escape') {
+    if (helpOpen.value) {
+      helpOpen.value = false
+      e.preventDefault()
+      return
+    }
+    if (selectedDefectId.value) {
+      closeDetail()
+      e.preventDefault()
+    }
+    return
+  }
+  // the g-prefix lane keys (g d / g q / g m)
+  if (gPending) {
+    gPending = false
+    if (gTimer) clearTimeout(gTimer)
+    if (k === 'd') setTab('defects')
+    else if (k === 'q') setTab('queue')
+    else if (k === 'm') setTab('mutes')
+    e.preventDefault()
+    return
+  }
+  if (k === 'g') {
+    gPending = true
+    if (gTimer) clearTimeout(gTimer)
+    gTimer = setTimeout(() => (gPending = false), 900)
+    e.preventDefault()
+    return
+  }
+  if (k === 'z') {
+    deferred.undo()
+    e.preventDefault()
+    return
+  }
+  // the occurrences keys ([ ] o c b): REGISTERED but inert until S3
+  // mounts their surfaces — the feature-check law forbids placeholder
+  // noise (no toast, no preventDefault, nothing)
+  if (k === '[' || k === ']' || k === 'o' || k === 'c' || k === 'b') return
+  if (tab.value === 'defects') {
+    if (k === 'j') {
+      moveCursor(1)
+      e.preventDefault()
+    } else if (k === 'k') {
+      moveCursor(-1)
+      e.preventDefault()
+    } else if (k === 'Enter') {
+      if (onInteractiveTarget(e.target)) return // the control's own activation wins
+      const row = rows.value[cursorIndex.value]
+      if (row) openDefect(row.id)
+      e.preventDefault()
+    } else if (k === 'x') {
+      toggleCursorSelect(false)
+      e.preventDefault()
+    } else if (k === 'X') {
+      toggleCursorSelect(true)
+      e.preventDefault()
+    } else if (k === '/') {
+      registryLane.value?.focusSearch()
+      e.preventDefault()
+    }
   }
 }
 
@@ -377,10 +708,13 @@ onMounted(() => {
   void load()
   splitWidth.value = splitEl.value?.clientWidth ?? 0
   window.addEventListener('resize', onBodyResize)
+  window.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
+  if (gTimer) clearTimeout(gTimer)
   window.removeEventListener('resize', onBodyResize)
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>
 
@@ -393,7 +727,7 @@ onBeforeUnmount(() => {
         </h1>
         <p class="subtitle">
           Confirm failure-signature suggestions, move defects through their states, lift mutes:
-          every action applies immediately.
+          every action states its consequence first.
         </p>
       </div>
     </header>
@@ -411,6 +745,7 @@ onBeforeUnmount(() => {
         type="button"
         role="tab"
         :aria-selected="tab === t.key"
+        :aria-keyshortcuts="t.keys"
         :data-testid="t.testid"
         @click="setTab(t.key)"
       >
@@ -438,6 +773,8 @@ onBeforeUnmount(() => {
         data-testid="defect-list"
       >
         <RegistryLane
+          ref="registryLane"
+          :project="project"
           :rows="rows"
           :lifecycle="lifecycle"
           :open-total="openTotal"
@@ -447,17 +784,25 @@ onBeforeUnmount(() => {
           :sort-dir="sortDir"
           :selected-ids="selectedIds"
           :selected-defect-id="selectedDefectId"
+          :cursor-id="cursorId"
           :acting="acting"
           :all-shown-selected="allShownSelected"
+          :bulk-mute-cases="bulkMuteCases"
+          :bulk-mute-loading="bulkMuteLoading"
           @life="setLife"
           @update:search="setQ"
           @sort="toggleSort"
           @toggle-row="toggleRow"
           @toggle-all="toggleAll"
-          @bulk="bulkTransition"
+          @bulk-transition="bulkTransition"
+          @bulk-transition-now="(to: string) => bulkTransition(to, true)"
+          @bulk-category="bulkCategory"
+          @bulk-merge="bulkMerge"
+          @bulk-mute-open="openBulkMute"
+          @bulk-mute-done="onBulkMuteDone"
           @clear="selectedIds = new Set()"
           @open="openDefect"
-          @transition="transition"
+          @set-cursor="(id: string) => (cursorId = id)"
         />
 
         <SplitDivider
@@ -478,7 +823,11 @@ onBeforeUnmount(() => {
           :project="project"
           :defect-id="selectedDefectId"
           :rows="rows"
+          :pattern-prefill="patternPrefill"
+          :open-suggestions="queue"
           @changed="() => void load()"
+          @prefill-consumed="patternPrefill = null"
+          @review-queue="setTab('queue')"
         />
       </div>
 
@@ -493,6 +842,7 @@ onBeforeUnmount(() => {
         @confirm="confirmSuggestion"
         @dismiss="dismissSuggestion"
         @open-defect="openDefect"
+        @bulk="queueBulk"
       />
       <MutesLane
         v-else
@@ -501,6 +851,11 @@ onBeforeUnmount(() => {
         @lift="liftMute"
       />
     </template>
+
+    <KeyboardHelp
+      :open="helpOpen"
+      @close="helpOpen = false"
+    />
   </section>
 </template>
 
@@ -509,6 +864,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
+  position: relative;
 }
 .title {
   margin: 0;

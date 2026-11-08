@@ -1,32 +1,26 @@
 <script setup lang="ts">
 /**
- * MergeDefects (openspec add-defect-pattern-ui): merge-two-defects,
- * composed on the override API the backend exposes (there is no
- * dedicated merge endpoint by design: the archived spec's merge path is
- * the override ownership rule). The composition, stated in the confirm
- * copy and executed in order:
+ * MergeDefects (openspec add-defect-pattern-ui + add-defect-view-
+ * refactoring §1.3 #16, slice S2): merge-two-defects. The S0 atomic
+ * endpoint (POST /defects/{id}/merge) does not exist yet, so the
+ * ordered client composition runs (shared with the registry bulk bar
+ * via runClientMerge): (1) the TARGET's pattern broadens to claim the
+ * source's shape, (2) the SOURCE's pattern voids (occurrences re-match,
+ * fingerprint unclaims, no resurrection), (3) optional retire.
  *
- *   1. the TARGET's pattern is broadened to also claim the source's
- *      shape (PUT override, alternation of the two effective pairs);
- *   2. the SOURCE's pattern is voided (PUT an unmatchable override): its
- *      occurrences re-match, attaching to the target where the broadened
- *      pattern claims them, the rest re-entering triage;
- *   3. the source's computed fingerprint stays unclaimed while it is
- *      overridden (the no-resurrection rule).
- *
- * Order matters: broadening the target first means the voided source's
- * occurrences attach directly instead of bouncing through the queue.
+ * The strip carries the §1.3 #16 copy with the counts computed; the
+ * non-atomic warning stays while S0 is pending, and a step-2 failure
+ * toasts the exact state left behind (finding 8).
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
-import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import { runClientMerge } from '@/components/defects/workflow'
 import {
   effectivePattern,
   mergeOutcome,
-  NEVER_MATCH,
   type SignatureDefect,
 } from './signature'
 
@@ -35,6 +29,8 @@ const props = defineProps<{
   defect: SignatureDefect
   /** other defects eligible as merge targets (open set, self excluded) */
   candidates: SignatureDefect[]
+  /** increment to open from outside (the header overflow's Merge…) */
+  openHint?: number
 }>()
 const emit = defineEmits<{ merged: [] }>()
 const toast = useToastStore()
@@ -43,6 +39,13 @@ const open = ref(false)
 const targetId = ref<string | null>(null)
 const retire = ref(true)
 const merging = ref(false)
+
+watch(
+  () => props.openHint,
+  () => {
+    open.value = true
+  },
+)
 
 const target = computed(() => props.candidates.find((c) => c.id === targetId.value) ?? null)
 const mergeVerb = computed(() =>
@@ -55,81 +58,66 @@ const targetOptions = computed(() =>
   })),
 )
 
+/** can one pattern pair represent the union? (for the strip's bullets) */
+const outcome = computed(() =>
+  target.value ? mergeOutcome(effectivePattern(target.value), effectivePattern(props.defect)) : null,
+)
+
+/** the §1.3 #16 strip copy with computed counts; the first bullet is
+ *  honest about the wildcard case where no single pair can combine */
+const stripCopy = computed(() => {
+  const src = props.defect
+  const tgt = target.value
+  if (!tgt) return []
+  const bits = [
+    `Merge "${src.title}" into "${tgt.title}".`,
+    outcome.value?.reason === 'opposite-wildcards'
+      ? `• No single pattern can cover both shapes ("${tgt.title}" is NOT broadened): "${src.title}" only stops matching, and its occurrences re-enter triage.`
+      : `• "${tgt.title}" pattern broadens to cover both shapes.`,
+    `• ${src.occurrences} occurrence${src.occurrences === 1 ? '' : 's'} of "${src.title}" re-attach to "${tgt.title}".`,
+    `• "${src.title}" stops matching${retire.value ? ' and is invalidated.' : '.'}`,
+    'This cannot be undone in one step.',
+  ]
+  return bits
+})
+
 async function merge() {
   const src = props.defect
   const tgt = target.value
   if (!tgt || merging.value) return
   merging.value = true
   try {
-    // 1. broaden the target first: the re-matched occurrences must meet
-    //    an override that already claims their shape.
-    const outcome = mergeOutcome(effectivePattern(tgt), effectivePattern(src))
-    const merged = outcome.pattern
-    if (merged) {
-      try {
-        await api(`/api/v1/projects/${props.project}/defects/${tgt.id}/pattern`, {
-          method: 'PUT',
-          body: {
-            message: merged.message,
-            trace: merged.trace,
-            note: `merge ${src.id} into ${tgt.id}: pattern broadened to claim the merged shape`,
-          },
-        })
-      } catch (err) {
-        toast.error(`Target pattern not broadened: ${(err as Error).message}`)
-        return
-      }
-    }
-    // 2. void the source: occurrences detach and re-match (the target's
-    //    fresh override claims the matching ones), the fingerprint unclaims.
-    let detached = 0
-    try {
-      const res = await api<{ data: { detached: number } }>(
-        `/api/v1/projects/${props.project}/defects/${src.id}/pattern`,
-        {
-          method: 'PUT',
-          body: {
-            message: NEVER_MATCH,
-            trace: '',
-            note: `merged into ${tgt.id}: pattern voided, fingerprint unclaimed (no resurrection)`,
-          },
-        },
-      )
-      detached = res.data.detached
-    } catch (err) {
-      toast.error(
-        `This defect could not be emptied: ${(err as Error).message}` +
-          (merged ? ' The target was already broadened; retry or edit its pattern.' : ''),
-      )
-      emit('merged')
-      return
-    }
-    // 3. optional bookkeeping: retire the emptied defect.
-    if (retire.value) {
-      try {
-        await api(`/api/v1/projects/${props.project}/defects/${src.id}/transition`, {
-          method: 'POST',
-          body: { to: 'invalid', note: `merged into ${tgt.id}` },
-        })
-      } catch (err) {
-        toast.info(`Merge done, but retiring failed: ${(err as Error).message}`)
-      }
-    }
-    if (outcome.reason === 'opposite-wildcards') {
+    const res = await runClientMerge(props.project, src, tgt, retire.value)
+    if (res.reason === 'opposite-wildcards') {
       toast.info(
-        `Not merged into one pattern: "${tgt.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). ${detached} occurrence${detached === 1 ? '' : 's'} re-entered the matching order.`,
+        `Not merged into one pattern: "${tgt.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-entered the matching order.`,
       )
-    } else if (outcome.reason === 'already-covered') {
+    } else if (res.reason === 'already-covered') {
       toast.success(
-        `Merged into "${tgt.title}": the target already claims this defect's shape. ${detached} occurrence${detached === 1 ? '' : 's'} re-matched. The emptied defect's fingerprint stays unclaimed.`,
+        `Merged into "${tgt.title}": the target already claims this defect's shape. ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-matched. The emptied defect's fingerprint stays unclaimed.`,
       )
     } else {
       toast.success(
-        `Merged into "${tgt.title}": ${detached} occurrence${detached === 1 ? '' : 's'} re-matched; the target pattern now claims this defect's shape. The emptied defect's fingerprint stays unclaimed.`,
+        `Merged into "${tgt.title}": ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-matched; the target pattern now claims this defect's shape. The emptied defect's fingerprint stays unclaimed.`,
       )
     }
     open.value = false
     emit('merged')
+  } catch (err) {
+    const e = err as Error & { stage?: string; broadened?: boolean }
+    if (e.stage === 'broaden') {
+      toast.error(`Target pattern not broadened: ${e.message}`)
+    } else if (e.stage === 'void') {
+      // finding 8: the exact state left behind, in the design's words
+      const tgtName = tgt.title
+      const srcName = src.title
+      toast.error(
+        `"${tgtName}" was broadened but "${srcName}" still matches. Retry merge or clear "${tgtName}"'s override.`,
+      )
+      emit('merged')
+    } else {
+      toast.error(`Merge failed: ${e.message}`)
+    }
   } finally {
     merging.value = false
   }
@@ -148,6 +136,7 @@ async function merge() {
       <button
         class="btn"
         type="button"
+        aria-keyshortcuts="m"
         data-testid="merge-open"
         @click="open = true"
       >
@@ -182,10 +171,10 @@ async function merge() {
             @update:value="(v: string | null) => (targetId = v)"
           />
         </div>
-        <!-- the shared ConsequenceStrip (add-defect-view-refactoring §1.2):
-             the frame + confirm/cancel interaction are the component's;
-             the plan, the warn note and the retire checkbox are this
-             flow's own copy, unchanged (the workflow redesign is S2) -->
+        <!-- the shared ConsequenceStrip (add-defect-view-refactoring
+             §1.2) carries the frame; the copy is §1.3 #16 with the
+             counts computed, plus the two-saves warning while the S0
+             atomic endpoint is pending -->
         <ConsequenceStrip
           label="Confirm the merge"
           testid="merge-strip"
@@ -199,24 +188,11 @@ async function merge() {
         >
           <template #consequence>
             <ol class="dmerge-plan">
-              <li>
-                If the two shapes combine, the target's pattern is broadened into an
-                override that also claims this defect's shape; alternated sides also
-                claim cross combinations of the two shapes' message and trace parts
-                that neither defect had on its own. A computed target stops
-                fingerprint-matching: from then on the override is authoritative
-                and the target's old fingerprint is unclaimed.
-              </li>
-              <li>
-                This defect's pattern is voided: its occurrences re-match, attaching
-                to the target where its pattern claims them; any it cannot claim
-                re-enter the matching order (another defect may claim them, or they
-                open as suggestions).
-              </li>
-              <li>
-                This defect's computed fingerprint stays unclaimed: failures of the
-                abandoned shape open fresh suggestions, they never re-attach (no
-                resurrection).
+              <li
+                v-for="(line, i) in stripCopy"
+                :key="i"
+              >
+                {{ line }}
               </li>
             </ol>
             <p class="dmerge-warn">
