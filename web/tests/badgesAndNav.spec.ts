@@ -1,13 +1,14 @@
 /**
- * Items 4+5 spec: the collapsible main navbar (mini view = logo + icons,
- * per-user nav_collapsed pref, keyboard-accessible toggle). The v2
- * LabelBadges block is retired with the component — report-v3 task 2.2
- * replaced it with the history tab's union picker (HistoryKeyPicker +
- * the history_columns pref, covered in composedResultDetail.spec.ts).
+ * Items 4+5 spec + lane G6 badges: the collapsible main navbar (mini
+ * view = logo + icons, per-user nav_collapsed pref, keyboard-accessible
+ * toggle STRADDLING the rail/content divider) and the badge rendering
+ * on the nav items (dot-only in mini per the user ruling 2026-11-08,
+ * count chip when expanded, aria-label carrying the meaning).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -16,9 +17,18 @@ vi.mock('@/api/client', () => ({
   storeKey: () => {},
 }))
 
+// reactive: the G6 visit test flips routeState.name and the App's
+// visit watcher must see it (a plain object would never trigger)
+const routeState = reactive({
+  name: 'dashboard',
+  params: { project: 'demo' } as Record<string, string>,
+  query: {} as Record<string, unknown>,
+  fullPath: '/projects/demo',
+  meta: {} as Record<string, unknown>,
+})
 const replaceMock = vi.fn()
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { project: 'demo' }, query: {}, name: 'testruns', meta: {}, fullPath: '/projects/demo/testruns' }),
+  useRoute: () => routeState,
   useRouter: () => ({ replace: replaceMock, push: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
   RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
@@ -33,6 +43,8 @@ const App = (await import('@/App.vue')).default
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  localStorage.clear()
+  routeState.name = 'dashboard'
   apiMock.mockImplementation((path: string) => {
     if (path.includes('label-kinds'))
       return Promise.resolve({ data: [
@@ -43,11 +55,14 @@ beforeEach(() => {
     if (path === '/api/v1/me/prefs') return Promise.resolve({ data: [{ key: 'badge_labels', value: ['platform'] }] })
     if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
     if (path === '/api/v1/me') return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
+    if (path === '/api/v1/me/nav-badges')
+      return Promise.resolve({ data: { new_testruns: 3, new_testcases: 1, open_defects: 7, storage: null } })
     return Promise.resolve({ data: [] })
   })
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
 })
 
 describe('the collapsible main navbar (item 5)', () => {
@@ -103,6 +118,196 @@ describe('the collapsible main navbar (item 5)', () => {
     expect(w.find('[data-testid="nav-collapse-toggle"]').attributes('aria-expanded')).toBe('false')
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { nav_collapsed: true } } }))
+    // round-trip back to expanded: the pref cache is module-level and
+    // leaks across tests in this file (every later mount must start open)
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    w.unmount()
+  })
+})
+
+describe('nav badges on the rail (lane G6)', () => {
+  it('the poll asks for the effective project with the visit stamps', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    const call = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/nav-badges' && !(o as { method?: string })?.method)
+    expect(call).toBeTruthy()
+    const params = (call?.[1] as { params?: Record<string, number> })?.params
+    expect(params?.project).toBe('demo')
+    expect(typeof params?.since_runs).toBe('number')
+    expect(typeof params?.since_cases).toBe('number')
+    w.unmount()
+  })
+
+  it('expanded: the count chip rides beside the label; the link aria-label carries the meaning', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    const chips = w.findAll('[data-testid="nav-badge-chip"]')
+    expect(chips.length).toBe(3) // testruns (3 new), cases (1 new), defects (7 open)
+    const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
+    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    expect(runs?.attributes('title')).toBe('Test runs (3 new test runs)')
+    const defects = w.findAll('ul li .nav-item').find((it) => it.text().includes('Defects'))
+    expect(defects?.attributes('aria-label')).toBe('Defects (7 open defects)')
+    // the chips are aria-hidden (the link carries the meaning; no focus
+    // traps inside the link)
+    for (const chip of chips) expect(chip.attributes('aria-hidden')).toBe('true')
+    w.unmount()
+  })
+
+  it('mini: a DOT ONLY on the icon (user ruling) — no count text anywhere in the rail', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    const dots = w.findAll('[data-testid="nav-badge-dot"]')
+    expect(dots.length).toBe(3)
+    expect(w.findAll('[data-testid="nav-badge-chip"]').length).toBe(0)
+    // the dot carries the LEVEL (intent class), never the magnitude text
+    const runsDot = dots.find((d) =>
+      d.element.closest('.nav-item')?.textContent?.includes('Test runs'),
+    )
+    expect(runsDot?.classes()).toContain('new')
+    // the accessible name still carries the full meaning
+    const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
+    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    w.unmount()
+  })
+
+  it('visiting the surface clears its new badge (the visit-clears semantics)', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    // mounted on the projects overview: NO surface visited, both new
+    // badges + the sticky defects badge render
+    let runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
+    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    // landing on the testruns section: the visit watcher stamps the
+    // surface and the badge clears IMMEDIATELY (client-side)
+    routeState.name = 'testruns'
+    routeState.fullPath = '/projects/demo/testruns'
+    await flushPromises()
+    runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
+    expect(runs?.attributes('aria-label')).toBe('Test runs')
+    // the OTHER surfaces keep theirs (cases not visited, defects sticky)
+    const cases = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test cases'))
+    expect(cases?.attributes('aria-label')).toBe('Test cases (1 new test case)')
+    const defects = w.findAll('ul li .nav-item').find((it) => it.text().includes('Defects'))
+    expect(defects?.attributes('aria-label')).toBe('Defects (7 open defects)')
+    w.unmount()
+  })
+
+  it('deep link + reload on /testruns clears the badge AFTER auth settles (fix round)', async () => {
+    // the reload repro: the route watcher's markVisited runs at setup,
+    // BEFORE the profile exists (userId '' → dropped); the identity
+    // settles only when /me answers — the fix re-stamps the CURRENT
+    // surface at that bind, so the badge the reload should clear clears
+    const SEED_TS = 1_730_000_000_000
+    // the anonymous principal 'a' has OLD stamps: setUser keeps them
+    // (no baseline), so the server-side since-count is live and honest
+    localStorage.setItem(
+      'testorama.navbadges.visits.a',
+      JSON.stringify({ testruns: 1, cases: 1 }),
+    )
+    // the mock acts like the SERVER: counts only what is newer than
+    // the since stamp it was asked about (the static mock would
+    // resurrect the badge no matter what the client stamped)
+    apiMock.mockImplementation((path: string, opts?: { params?: Record<string, number> }) => {
+      if (path.includes('label-kinds')) return Promise.resolve({ data: [] })
+      if (path === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+      if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
+      if (path === '/api/v1/me') return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
+      if (path === '/api/v1/me/nav-badges') {
+        const p = opts?.params ?? {}
+        return Promise.resolve({
+          data: {
+            new_testruns: (p.since_runs ?? 0) < SEED_TS ? 3 : 0,
+            new_testcases: (p.since_cases ?? 0) < SEED_TS ? 1 : 0,
+            open_defects: 7,
+            storage: null,
+          },
+        })
+      }
+      return Promise.resolve({ data: [] })
+    })
+    // mount straight onto the testruns surface (the deep-linked reload)
+    routeState.name = 'testruns'
+    routeState.fullPath = '/projects/demo/testruns'
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
+    expect(runs?.attributes('aria-label')).toBe('Test runs') // CLEARED
+    // the other surfaces keep theirs (cases not visited, defects sticky)
+    const cases = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test cases'))
+    expect(cases?.attributes('aria-label')).toBe('Test cases (1 new test case)')
+    // and the poll that answered used the REFRESHED stamp (else the
+    // server-honest mock would have re-counted 3)
+    const call = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/nav-badges' && !(o as { method?: string })?.method)
+    const since = (call?.[1] as { params?: { since_runs?: number } })?.params?.since_runs
+    expect(since).toBeGreaterThan(SEED_TS)
+    w.unmount()
+  })
+
+  it('narrow viewport = mini COMPONENTS (fix round): matchMedia drives the same rail law as the pref', async () => {
+    // the blocking repro: at <=860px the CSS forced a 56px rail, but the
+    // badge rendered the CHIP and the info row stayed inline TEXT —
+    // railMini is the union (pref OR breakpoint) the components follow
+    const mql = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    vi.stubGlobal('matchMedia', vi.fn(() => mql))
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    // normalize the pref (the module-level cache leaks collapsed from
+    // earlier tests): expand it, so the MINI state below can only come
+    // from the breakpoint — the exact contract under test
+    const toggle = w.find('[data-testid="nav-collapse-toggle"]')
+    if (toggle.attributes('aria-expanded') === 'false') {
+      await toggle.trigger('click')
+      await flushPromises()
+    }
+    expect(toggle.attributes('aria-expanded')).toBe('true') // pref: expanded
+    // the rail is mini WITHOUT any pref flip (the breakpoint owns it)
+    expect(w.find('.sidenav').classes()).toContain('mini')
+    expect(w.find('.shell').classes()).toContain('mini-nav')
+    // the components followed: DOT form in the icon slot, no chip
+    expect(w.findAll('[data-testid="nav-badge-dot"]').length).toBe(3)
+    expect(w.findAll('[data-testid="nav-badge-chip"]').length).toBe(0)
+    // the info row is the button form (never the expanded inline text)
+    expect(w.find('[data-testid="nav-info-btn"]').exists()).toBe(true)
+    expect(w.find('[data-testid="nav-info-text"]').exists()).toBe(false)
+    // and the media query is wired to re-evaluate on resize
+    expect(mql.addEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+    w.unmount()
+  })
+})
+
+// where the chip rides (fix round: AFTER the label at the row's end,
+// never inside .nav-icon — the row read [icon][3] label)
+describe('badge chip placement', () => {
+  it('expanded rows read [icon] label [chip]: the chip follows .nav-label inside the link', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    // normalize the pref (the module-level cache leaks collapsed from
+    // earlier tests in this file): the chip is the EXPANDED form
+    const toggle = w.find('[data-testid="nav-collapse-toggle"]')
+    if (toggle.attributes('aria-expanded') === 'false') {
+      await toggle.trigger('click')
+      await flushPromises()
+    }
+    const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
+    const row = runs?.element as HTMLElement
+    const slots = [...row.children].map((c) => c.className.split(' ')[0])
+    expect(slots).toEqual(['nav-icon', 'nav-label', 'nav-badge-chip'])
+    // the icon slot holds NO chip in expanded form (the dot does not
+    // render at all — badges.badgeFor is truthy, mini false)
+    expect(runs?.find('.nav-icon [data-testid="nav-badge-chip"]').exists()).toBe(false)
+    expect(runs?.find('.nav-icon [data-testid="nav-badge-dot"]').exists()).toBe(false)
     w.unmount()
   })
 })

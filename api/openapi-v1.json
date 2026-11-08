@@ -3677,6 +3677,52 @@
         },
         "type": "object"
       },
+      "NavBadges": {
+        "description": "The nav rail's aggregate counts; visit stamps are client-owned (localStorage per user), the levels over storage.pct are UI thresholds",
+        "properties": {
+          "new_testcases": {
+            "description": "test cases first seen after since_cases (0 when the param is absent)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "new_testruns": {
+            "description": "testruns created after since_runs (0 when the param is absent)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open_defects": {
+            "description": "open defects (state new|known) — sticky, clears only when the defects change",
+            "format": "int64",
+            "type": "integer"
+          },
+          "storage": {
+            "description": "quota pressure for usage:read holders; null = no badge (no cap set, config unreadable, or the caller lacks usage:read)",
+            "properties": {
+              "cap_bytes": {
+                "description": "configured global quota (0 = off)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "pct": {
+                "description": "used/cap; null when cap_bytes \u003c= 0",
+                "type": "number"
+              },
+              "used_bytes": {
+                "description": "global blob usage (ledger SUM, dedupe-aware)",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "new_testruns",
+          "new_testcases",
+          "open_defects"
+        ],
+        "type": "object"
+      },
       "NotificationChannelList": {
         "description": "Available channels: running events-capable plugins",
         "properties": {
@@ -12565,6 +12611,62 @@
         "summary": "Who am I: the user profile with groups and effective per-project access (roles, scopes, standing-filter boundary); flat principal summary for keys/admin",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/me/nav-badges": {
+      "get": {
+        "parameters": [
+          {
+            "description": "project scope (required)",
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "unix ms — count testruns created after (absent = 0)",
+            "in": "query",
+            "name": "since_runs",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "unix ms — count testcases first seen after (absent = 0)",
+            "in": "query",
+            "name": "since_cases",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavBadges"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Nav badge counts for one project (add-ux-overhaul G6): new testruns/testcases since client visit stamps, open defects, storage usage vs cap (usage:read holders only)",
+        "tags": [
+          "settings"
         ]
       }
     },

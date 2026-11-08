@@ -408,6 +408,8 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/me/prefs/{key}", Summary: "Remove one own preference", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/me/prefs/export", Summary: "Own-preferences export document", Tags: settags, RespRef: "SettingsDoc"},
 		{Method: "POST", Path: "/api/v1/me/prefs/import", Summary: "Import own preferences (preview or apply — same document shape)", Tags: settags, BodyRef: "ImportBody", RespRef: "ImportDiff"},
+		{Method: "GET", Path: "/api/v1/me/nav-badges", Summary: "Nav badge counts for one project (add-ux-overhaul G6): new testruns/testcases since client visit stamps, open defects, storage usage vs cap (usage:read holders only)", Tags: settags, RespRef: "NavBadges",
+			Query: []apiParam{{"project", "project scope (required)"}, {"since_runs", "unix ms — count testruns created after (absent = 0)"}, {"since_cases", "unix ms — count testcases first seen after (absent = 0)"}}},
 
 		// notification subscriptions (add-notifications): the self plane is
 		// notify:self semantics (KindSelf — the principal is the resource);
@@ -1415,6 +1417,16 @@ func buildSchemas() map[string]any {
 			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value"},
 			"updatedAt": num(""), "updatedBy": str(""),
 		}))}),
+		"NavBadges": obj("The nav rail's aggregate counts; visit stamps are client-owned (localStorage per user), the levels over storage.pct are UI thresholds", map[string]any{
+			"new_testruns":  num("testruns created after since_runs (0 when the param is absent)"),
+			"new_testcases": num("test cases first seen after since_cases (0 when the param is absent)"),
+			"open_defects":  num("open defects (state new|known) — sticky, clears only when the defects change"),
+			"storage": obj("quota pressure for usage:read holders; null = no badge (no cap set, config unreadable, or the caller lacks usage:read)", map[string]any{
+				"used_bytes": num("global blob usage (ledger SUM, dedupe-aware)"),
+				"cap_bytes":  num("configured global quota (0 = off)"),
+				"pct":        map[string]any{"type": "number", "description": "used/cap; null when cap_bytes <= 0"},
+			}),
+		}, "new_testruns", "new_testcases", "open_defects"),
 		"SettingsSet": obj("", map[string]any{
 			"values": obj("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated", map[string]any{"type": "object"}),
 		}, "values"),

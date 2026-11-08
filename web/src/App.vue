@@ -21,13 +21,15 @@ import {
 } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
-import BuildBadge from '@/components/BuildBadge.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
+import NavBadge from '@/components/nav/NavBadge.vue'
+import NavInfoItem from '@/components/nav/NavInfoItem.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useAuthStore } from '@/stores/auth'
+import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { storedKey } from '@/api/client'
@@ -43,9 +45,74 @@ const auth = useAuthStore()
 const project = computed(() => (route.params.project as string) ?? '')
 const hasKey = ref(!!storedKey())
 
+// ── nav badges (lane G6): ONE aggregate poll per effective project ──
+const badges = useNavBadgesStore()
+/** badges bind to the project the rail's section links OPEN (navTarget's
+ *  own fallback: the current project, else the first known) */
+const badgeProject = computed(() => project.value || projects.items[0]?.id || '')
+function refreshBadges() {
+  // wait for the auth probe (fix round): binding before the profile
+  // loads stamps and polls under the WRONG identity — 'anon' for a
+  // signed-in user — and the reload's first counts arrive keyed to a
+  // stamp set that isn't theirs
+  if (auth.status === 'loading') return
+  const prevUid = badges.userId
+  badges.setUser(badgeUserId(auth.profile))
+  // identity settled mid-visit: re-stamp the CURRENT surface (fix
+  // round). A deep link/reload on /testruns runs the route watcher
+  // BEFORE the profile exists — its markVisited hit the empty identity
+  // and was dropped, so the badge survived the very visit that should
+  // have cleared it. Only on identity CHANGE: polls never re-stamp.
+  if (prevUid !== badges.userId) {
+    const surface = VISIT_SECTIONS[String(route.name)]
+    if (surface) badges.markVisited(surface)
+  }
+  if (badgeProject.value) void badges.load(badgeProject.value)
+}
+let badgeTimer: ReturnType<typeof setInterval> | undefined
+/** visit-clears (the G6 semantics): landing on a surface stamps it — the
+ *  same section mapping isActive uses, so what the badge points at is
+ *  exactly what clears it. Defects stay sticky; storage is state. */
+const VISIT_SECTIONS: Record<string, 'testruns' | 'cases'> = {
+  testruns: 'testruns',
+  'testrun-report': 'testruns',
+  'testrun-compare': 'testruns',
+  cases: 'cases',
+  'case-detail': 'cases',
+  'case-metrics': 'cases',
+}
+watch(
+  () => route.name,
+  (name) => {
+    const surface = VISIT_SECTIONS[String(name)]
+    if (surface) badges.markVisited(surface)
+  },
+  { immediate: true },
+)
+watch(badgeProject, refreshBadges)
+watch(
+  // profile AND status: a signed-out settle (profile stays null) must
+  // re-run refreshBadges too — the profile-only watcher never fired
+  () => [auth.profile, auth.status],
+  () => refreshBadges(), // identity change: new stamp set + counts
+)
+
 /** the collapsible nav (item 5): mini = logo + icons, persisted per user
  *  through the user-plane settings seam (nav_collapsed — verified live) */
 const { value: navCollapsed, set: setNavCollapsed } = useUserPref<boolean>('nav_collapsed', false)
+
+/** ONE rail law, TWO triggers (fix round, blocking): the CSS breakpoint
+ *  already renders the mini treatment at <=860px, but the COMPONENTS
+ *  (badge dot vs chip, the info button vs inline text) and the .mini
+ *  class followed the PREF alone — a narrow viewport got a 56px rail
+ *  with expanded-chrome children (chips, the inline info text).
+ *  railMini is the union: the pref OR the same 860px media query. */
+const narrow = ref(false)
+const railMini = computed(() => navCollapsed.value || narrow.value)
+let railMq: MediaQueryList | undefined
+function onRailMq(e: MediaQueryListEvent) {
+  narrow.value = e.matches
+}
 
 /** the topbar filter exists only on routes whose list reads ?filter= */
 const filterable = computed(() => route.meta.filterable === true)
@@ -173,6 +240,14 @@ function isNavActive(item: { name: string }): boolean {
   return item.name === 'settings' ? route.name === 'settings' : isActive(item.name)
 }
 
+/** the accessible name of one nav item: label + the badge's meaning —
+ *  the DOT (mini) and the count chip (expanded) are aria-hidden, so the
+ *  LINK carries the full sense ("Test runs (3 new test runs)") */
+function navAriaLabel(item: { name: string; label: string }): string {
+  const badge = badges.badgeFor(item.name)
+  return badge ? `${item.label} (${badge.aria})` : item.label
+}
+
 /** nav highlight: a detail view highlights its section */
 function isActive(name?: string): boolean {
   if (!name) return false
@@ -273,11 +348,27 @@ onMounted(async () => {
   // key-auth lifecycle: client dispatches tor:* window events
   window.addEventListener('tor:unauthorized', onUnauthorized)
   window.addEventListener('tor:keychange', onKeyChange)
+  // the narrow trigger of the rail law above: matchMedia mirrors the
+  // 860px CSS breakpoint into the component state (guarded — jsdom and
+  // exotic embedders may not implement it)
+  if (typeof window.matchMedia === 'function') {
+    railMq = window.matchMedia('(max-width: 860px)')
+    narrow.value = railMq.matches
+    railMq.addEventListener('change', onRailMq)
+  }
+  refreshBadges()
+  // the ambient badge poll (60s, hidden tabs skip): the rail nudges,
+  // it never races the live surfaces' own refreshes
+  badgeTimer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') refreshBadges()
+  }, BADGE_POLL_MS)
   await Promise.all([projects.load(), auth.load()])
 })
 onUnmounted(() => {
   window.removeEventListener('tor:unauthorized', onUnauthorized)
   window.removeEventListener('tor:keychange', onKeyChange)
+  railMq?.removeEventListener('change', onRailMq)
+  if (badgeTimer) clearInterval(badgeTimer)
 })
 
 /** remember the last visited project (§1.3): AppLanding's 2nd
@@ -358,7 +449,7 @@ function initials(name: string): string {
     </div>
     <div
       v-else
-      :class="['shell', { 'mini-nav': navCollapsed }]"
+      :class="['shell', { 'mini-nav': railMini }]"
     >
       <a
         href="#main"
@@ -366,7 +457,7 @@ function initials(name: string): string {
       >Skip to content</a>
       <nav
         class="sidenav"
-        :class="{ mini: navCollapsed }"
+        :class="{ mini: railMini }"
         aria-label="Primary"
       >
         <div class="nav-head">
@@ -386,11 +477,13 @@ function initials(name: string): string {
             >
             <span class="brand-name">Testorama</span>
           </router-link>
-          <!-- the collapse toggle (user ruling): next-to-logo. The icon is
-               the DOUBLE chevron pointing where the action goes (« collapses
-               the rail leftward, » expands it rightward); in the collapsed
-               rail the toggle sits RIGHT OF THE LOGO (the [logo][toggle]
-               top row of the user's sketch — never stacked below it). -->
+          <!-- the collapse toggle (lane G1, user sketch 2026-11-08): the
+               button STRADDLES the rail/content divider — a bordered
+               circular affordance ON the line, vertically in the band
+               between the logo and the project switcher row — never a
+               bare glyph floating inside the rail. The double chevron
+               points where the action goes (« collapses leftward, »
+               expands rightward). -->
           <button
             class="collapse-toggle"
             type="button"
@@ -403,10 +496,11 @@ function initials(name: string): string {
             <TorIcon :name="navCollapsed ? 'chevrons-right' : 'chevrons-left'" />
           </button>
         </div>
-        <!-- the main items: icon at a FIXED left inset — the label sits at
-             a fixed offset right of it and the mini state only clips the
-             label; the icons never move (UX batch 3) -->
-        <ul>
+        <!-- the main items: expanded rows are icon + label + badge chip;
+         the rail's middle section scrolls ITSELF (the head and the tail
+         stay pinned — G2; the rail never scrolls as a whole, so nothing
+         can ever overflow it horizontally — G5's scrollbar killer) -->
+        <ul class="nav-main">
           <li
             v-for="item in mainNavItems"
             :key="item.label"
@@ -416,16 +510,32 @@ function initials(name: string): string {
               :to="navTarget(item)"
               :class="isNavActive(item) ? 'active' : undefined"
               :aria-current="isNavActive(item) ? 'page' : undefined"
-              :title="item.label"
+              :aria-label="navAriaLabel(item)"
+              :title="navAriaLabel(item)"
             >
-              <TorIcon :name="item.icon" />
-              <span>{{ item.label }}</span>
+              <span class="nav-icon">
+                <TorIcon :name="item.icon" />
+                <!-- the DOT lives in the icon slot (mini only — the user's
+                     dot-only ruling); the CHIP mounts after the label -->
+                <NavBadge
+                  v-if="railMini && badges.badgeFor(item.name)"
+                  :badge="badges.badgeFor(item.name)!"
+                  mini
+                />
+              </span>
+              <span class="nav-label">{{ item.label }}</span>
+              <!-- the chip at the ROW'S END (fix round: it used to sit in
+                   .nav-icon, so the row read [icon][3] label) -->
+              <NavBadge
+                v-if="!railMini && badges.badgeFor(item.name)"
+                :badge="badges.badgeFor(item.name)!"
+              />
             </router-link>
           </li>
         </ul>
-        <!-- the tail group (UX batch 2): Storage + Settings are the
-             "not commonly used" bottom cluster — same separator pattern,
-             pinned above the build stamp -->
+        <!-- the tail group (lane G2, the user ruling "settings and info
+             needs to be on the bottom"): Storage + Settings + the build
+             info row, pinned to the rail's bottom above nothing else -->
         <ul
           class="nav-tail"
           data-testid="nav-tail"
@@ -440,18 +550,26 @@ function initials(name: string): string {
               :to="navTarget(item)"
               :class="isNavActive(item) ? 'active' : undefined"
               :aria-current="isNavActive(item) ? 'page' : undefined"
-              :title="item.label"
+              :aria-label="navAriaLabel(item)"
+              :title="navAriaLabel(item)"
             >
-              <TorIcon :name="item.icon" />
-              <span>{{ item.label }}</span>
+              <span class="nav-icon">
+                <TorIcon :name="item.icon" />
+                <NavBadge
+                  v-if="railMini && badges.badgeFor(item.name)"
+                  :badge="badges.badgeFor(item.name)!"
+                  mini
+                />
+              </span>
+              <span class="nav-label">{{ item.label }}</span>
+              <NavBadge
+                v-if="!railMini && badges.badgeFor(item.name)"
+                :badge="badges.badgeFor(item.name)!"
+              />
             </router-link>
           </li>
+          <NavInfoItem :mini="railMini" />
         </ul>
-        <!-- build provenance (add-test-strategy layer 4): the stamp travels
-             with the dist: an old stamp here means an old embedded bundle -->
-        <div class="sidenav-footer">
-          <BuildBadge />
-        </div>
       </nav>
 
       <header class="topbar">
@@ -668,8 +786,14 @@ function initials(name: string): string {
 }
 .shell {
   display: grid;
-  grid-template-columns: 240px 1fr;
-  transition: grid-template-columns var(--tor-motion-fast) var(--tor-ease-out);
+  /* G5 (user ruling "you can even reduce width a bit"): 240 → 220 —
+   * the labels never needed the slack; the scrollbar was the tooltip,
+   * not the text */
+  grid-template-columns: 220px 1fr;
+  /* the rail resize animates the COLUMN (progressive enhancement —
+   * engines without animatable grid tracks snap; reduced motion snaps
+   * everywhere) */
+  transition: grid-template-columns var(--tor-motion-base) var(--tor-ease-out);
   /* auto topbar: 48px at rest, grows when the filter's chips wrap */
   grid-template-rows: auto 1fr;
   grid-template-areas: 'sidenav topbar' 'sidenav content';
@@ -691,17 +815,10 @@ function initials(name: string): string {
 }
 
 .shell.mini-nav {
-  /* the collapsed rail: 76px fits the [logo][toggle] top row of the
-   * user's sketch (24 + 4 + 28 + the rail's own padding) with the icon
-   * items below — icons stay at their FIXED left inset (UX batch 1+3) */
-  grid-template-columns: 76px 1fr;
-}
-/* the rail resize animates the COLUMN, never the icons inside (UX
- * batch 3): progressive enhancement — engines without animatable grid
- * tracks just snap (no motion, still correct); reduced motion snaps
- * everywhere */
-.shell {
-  transition: grid-template-columns var(--tor-motion-base) var(--tor-ease-out);
+  /* the collapsed rail (G1, user ruling "the mini menu width is too
+   * wide" — ~50% was dead): 56px of centered icon, tight padding —
+   * an activity-bar rail, not a clipped-down expanded one */
+  grid-template-columns: 56px 1fr;
 }
 @media (prefers-reduced-motion: reduce) {
   .shell {
@@ -720,7 +837,14 @@ function initials(name: string): string {
   flex-direction: column;
   padding: var(--tor-space-3) var(--tor-space-2);
   gap: var(--tor-space-2);
-  overflow-y: auto;
+  /* the straddle anchor (G1): the toggle rides the rail's right border;
+   * the rail must paint ABOVE its grid siblings so the half of the
+   * button that crosses the divider stays visible over the topbar */
+  position: relative;
+  z-index: 2;
+  /* G5 (the audit's nav-rail scrollbar): the rail NEVER scrolls as a
+   * whole — the middle list scrolls itself (below), so no child can
+   * push the rail's scroll box wider than its column */
 }
 .brand {
   display: flex;
@@ -735,14 +859,14 @@ function initials(name: string): string {
 .brand-name {
   letter-spacing: 0.01em;
 }
-/* the nav header row: brand at left, the collapse toggle next-to-logo
- * at right (the user-ruled position); the icon rail stacks them
- * (mini pref or the narrow breakpoint) so both stay centered in 56px */
+/* the nav header row: the brand alone flows here — the toggle is
+ * absolutely positioned ON the divider (below), vertically aligned
+ * with this row */
 .nav-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--tor-space-2);
+  flex-shrink: 0;
 }
 .sidenav ul {
   list-style: none;
@@ -752,15 +876,26 @@ function initials(name: string): string {
   flex-direction: column;
   gap: 2px;
 }
-.sidenav-footer {
-  /* the tail group owns the bottom pin (margin-top auto); the stamp
-   * follows it directly (UX batch 2) */
-  padding: var(--tor-space-2) var(--tor-space-2) 0;
+/* G2+G5: the MAIN list is the rail's own scroll pane (short viewports
+ * scroll the sections, never the rail); the head and the tail stay
+ * pinned. overflow-x is EXPLICIT (fix round): overflow-y:auto alone
+ * computes overflow-x to auto, so a focus ring on the edge rows opened
+ * a horizontal scrollbox — hidden kills it, and the 2px inline padding
+ * gives the global :focus-visible ring (2px, no offset) room to paint */
+.sidenav .nav-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-inline: 2px;
+  overscroll-behavior: contain;
 }
-/* the tail group: Storage + Settings, the separated "not commonly
- * used" cluster pinned above the build stamp */
+/* the tail group (G2, user ruling "settings and info needs to be on
+ * the bottom"): Storage + Settings + the build-info row — the bottom
+ * pin, always flush at the rail's end */
 .nav-tail {
   margin-top: auto;
+  flex-shrink: 0;
 }
 .nav-item {
   display: flex;
@@ -772,6 +907,22 @@ function initials(name: string): string {
   text-decoration: none;
   font-size: var(--tor-text-base);
   transition: background var(--tor-motion-fast) var(--tor-ease-out), color var(--tor-motion-fast) var(--tor-ease-out);
+}
+/* the icon slot: the badge dot's anchor (mini) and a stable flex unit */
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+/* the label: ellipsizes (never wraps, never widens the row — G5) so the
+ * badge chip beside it always fits */
+.nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nav-item:hover {
   background: var(--color-accent-bg-subtle);
@@ -787,6 +938,14 @@ function initials(name: string): string {
 }
 .nav-item.active:hover {
   background: var(--color-nav-item-bg-active-hover);
+}
+/* the badge dot's lift-off ring follows the row it sits on (fix round):
+ * on the ACTIVE pill the default canvas ring read as a halo mismatch */
+.nav-item.active :deep(.nav-badge-dot) {
+  box-shadow: 0 0 0 2px var(--color-nav-item-bg-active);
+}
+.nav-item.active:hover :deep(.nav-badge-dot) {
+  box-shadow: 0 0 0 2px var(--color-nav-item-bg-active-hover);
 }
 .nav-sep {
   height: 1px;
@@ -972,61 +1131,112 @@ function initials(name: string): string {
 }
 
 
-/* the COLLAPSIBLE mini view: logo + icons only — the per-user
- * nav_collapsed pref. THE ICON-LOCK LAW (UX batch 3): the icons sit at
- * a FIXED left inset (the sidenav's padding + the item's padding are
- * state-INVARIANT); the mini state only clips the labels out of flow
- * (absolute sr-only) — nothing re-centers, nothing shifts. The rail's
- * WIDTH is the only thing that changes (the .shell column transition). */
+/* the COLLAPSIBLE mini view (G1, user ruling): 56px of CENTERED icon —
+ * the icon-lock law is RETIRED by the same ruling ("narrow it so icons
+ * center with tight padding"): mini centers every icon in the tight
+ * rail, the labels clip out of flow, and the rail's WIDTH is the only
+ * thing the expanded state shares with the mini. */
+.sidenav.mini {
+  padding: var(--tor-space-3) var(--tor-space-1);
+}
+.sidenav.mini .brand {
+  justify-content: center;
+  padding: 6px 0;
+}
 .sidenav.mini .brand-name,
-.sidenav.mini .nav-item span {
+.sidenav.mini .nav-label {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-/* the head row NEVER stacks (UX batch 1): collapsed shows [logo][toggle]
- * side by side — the space-between row in the 76px rail IS that sketch */
-/* the collapse toggle: a quiet icon button (tooltip + aria-label name
- * it; the double chevron points where the action goes). Same hover
- * vocabulary as nav items. */
+.sidenav.mini .nav-item {
+  justify-content: center;
+  gap: 0;
+  padding: 7px 0;
+}
+.sidenav.mini .nav-info {
+  display: flex;
+  justify-content: center;
+}
+/* the collapse toggle (G1, user sketch): a bordered CIRCULAR affordance
+ * STRADDLING the rail/content divider — centered on the border line,
+ * vertically in the band between the logo row and the project switcher
+ * row. Raised surface + border + shadow so it reads as a physical
+ * handle on the seam, and the focus ring completes the affordance. */
 .collapse-toggle {
+  position: absolute;
+  left: calc(100% - 14px); /* 28px button, center ON the 1px divider */
+  top: var(--tor-space-4); /* the logo row's band */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%; /* the circle is the straddle's affordance */
+  background: var(--color-bg-raised);
+  box-shadow: var(--tor-shadow-sm);
   color: var(--color-text-muted);
   font: inherit;
   cursor: pointer;
+  z-index: 3; /* above the content pane's edge as the rail resizes */
   transition:
     background var(--tor-motion-fast) var(--tor-ease-out),
-    color var(--tor-motion-fast) var(--tor-ease-out);
+    color var(--tor-motion-fast) var(--tor-ease-out),
+    border-color var(--tor-motion-fast) var(--tor-ease-out);
 }
 .collapse-toggle:hover {
-  background: var(--color-accent-bg-subtle);
+  background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+  /* the accent border, NOT the focus ring (fix round): hover and focus
+   * must never paint the same — accent-border is the app's hover-border
+   * token (the keyed chip, the signin chip, the card hovers) */
+  border-color: var(--color-accent-border);
+}
+.collapse-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 
 @media (max-width: 860px) {
   .shell {
-    grid-template-columns: 76px 1fr;
+    grid-template-columns: 56px 1fr;
     grid-template-areas: 'sidenav topbar' 'sidenav content';
   }
+  /* the narrow breakpoint is the MINI treatment (same 56px rail,
+   * centered icons, clipped labels — one rail law, two triggers) */
   .brand-name,
-  .nav-item span {
-    /* the icon-lock law holds at the narrow breakpoint too: labels
-     * clip, icons keep their fixed inset, nothing centers */
+  .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+  }
+  /* the breakpoint owns the rail (one rail law, two triggers): the
+   * collapse toggle only governs the PREF, so at this width it would
+   * claim a state it cannot change — hide it rather than lie (Opus I1) */
+  .collapse-toggle {
+    display: none;
+  }
+  .nav-head {
+    justify-content: center;
+  }
+  .brand {
+    justify-content: center;
+    padding: 6px 0;
+  }
+  .nav-item {
+    justify-content: center;
+    gap: 0;
+    padding: 7px 0;
+  }
+  .nav-info {
+    display: flex;
+    justify-content: center;
   }
   .content {
     padding: var(--tor-space-4);

@@ -219,6 +219,13 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "timeline")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "activity")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "compare")),
+		// D0 defect-view reads (add-defect-view-refactoring R1): the
+		// pattern preview is a POST that writes nothing (the "Check on
+		// server" layer rides the read plane — viewer+ via read:*), and
+		// case-runs is the grouped compare rail's read. Both keep the
+		// content-plane law: no admin-ish special casing.
+		spSegs(http.MethodPost, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "pattern", "preview")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "case-runs")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "transition")),
 		// resolution policies (add-resolution-policies): the effective
 		// read rides the defects plane (readers see the provenance);
@@ -371,6 +378,11 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "me", "prefs", "{key}"),
 		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "prefs", "export"),
 		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "me", "prefs", "import"),
+		// nav badges (add-ux-overhaul G6): the me plane's aggregate read —
+		// KindSelf like the prefs surface; the handler runs its own project
+		// isolation (AllowedProject + the no-leak 404) because the self
+		// lane carries no {project} segment for the middleware to gate.
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "nav-badges"),
 
 		// notification subscriptions — self plane (add-notifications):
 		// notify:self semantics (the prefs precedent — the principal is the

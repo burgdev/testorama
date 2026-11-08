@@ -68,23 +68,23 @@
 ## G. Nav rail polish + badges (USER PRIORITY — starts NOW, not gated on the rulings; user 2026-11-08 with screenshots)
 
 User wording, verbatim requirements:
-- [ ] G1. "In mini version, the open button should be ON the line (with
+- [x] G1. "In mini version, the open button should be ON the line (with
       a nice border around) between logo and Project. Now the mini menu
       width is too wide." (straddle the rail/content divider, bordered
       affordance; narrow the mini rail; center icons — ~50% dead width
       today)
-- [ ] G2. "Settings and info needs to be on the bottom" (pin the
+- [x] G2. "Settings and info needs to be on the bottom" (pin the
       storage/settings/help group to the rail bottom)
-- [ ] G3. "When open show the info text, not the button" (expanded rail
+- [x] G3. "When open show the info text, not the button" (expanded rail
       shows the version/commit text inline, no tooltip-button round trip)
-- [ ] G4. "Info tooltip is cut off (see image 2). Does info work on tap
+- [x] G4. "Info tooltip is cut off (see image 2). Does info work on tap
       on mobile?" (fix the right-edge clip; verify touch: tap toggles,
       tap-away closes)
-- [ ] G5. "With full width (normal menu), there is still a scrollbar on
+- [x] G5. "With full width (normal menu), there is still a scrollbar on
       the bottom, but there is plenty of space for the nav text,
       actually you can even reduce width a bit." (kill the horizontal
       scrollbar — matches audit finding; slim the expanded rail)
-- [ ] G6. "Add badges for new content (e.g. testruns, test cases,
+- [x] G6. "Add badges for new content (e.g. testruns, test cases,
       defects, storage too high). Some should go away as soon the user
       visited it (e.g. new testruns), other stay until 'fixed' (e.g.
       defects). Might have warning and error level (e.g. storage)"
@@ -98,7 +98,7 @@ User wording, verbatim requirements:
       error dots carry the level via intent color, a plain "new" dot
       uses the standard accent; aria-label carries the full meaning
       (e.g. "3 new testruns") since the dot alone carries no magnitude
-- [ ] G7. "Use impeccable and ux designer (opus) to verify it when
+- [x] G7. "Use impeccable and ux designer (opus) to verify it when
       finished." (implementation lane runs the impeccable workflow;
       Opus plan-mode verification pass before commit)
 

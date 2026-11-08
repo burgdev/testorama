@@ -1,12 +1,14 @@
 /**
- * sidebarChrome spec (owner UX batch 2 + 3): the tail group (Storage +
- * Settings at the separated bottom), the build-info tooltip (hover,
- * focus, Escape, aria-describedby), and THE ICON-LOCK LAW — normal →
- * mini must not move the nav icons (fixed left inset; only the labels
- * clip). jsdom lays nothing out, so the geometry assertion pins the
- * DOM + stylesheet CONTRACT that guarantees the lock: the icon stays
- * the first child at the same inset (state-invariant paddings, no
- * mini centering rule), the label stays second and clips.
+ * sidebarChrome spec (owner: add-ux-overhaul lane G): the rail's chrome
+ * laws — the tail group pinned at the bottom (Storage + Settings + the
+ * build-info row), the info item's two forms (expanded = INLINE text,
+ * never a button; mini = tap-toggle popover with tap-away close), and
+ * THE CENTERED-MINI LAW (G1, user ruling 2026-11-08: the mini rail is
+ * 56px of centered icon with tight padding — the icon-lock law is
+ * retired by the same ruling), plus the STRADDLE contract for the
+ * collapse toggle (bordered circle ON the rail/content divider).
+ * jsdom lays nothing out, so the geometry assertions pin the DOM +
+ * stylesheet CONTRACT in the component source (deterministic).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -55,6 +57,9 @@ beforeEach(() => {
     if (path === '/api/v1/me') {
       return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
     }
+    if (path === '/api/v1/me/nav-badges') {
+      return Promise.resolve({ data: { new_testruns: 0, new_testcases: 0, open_defects: 0, storage: null } })
+    }
     return Promise.resolve({ data: [] })
   })
 })
@@ -62,37 +67,14 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** the DOM geometry contract of one nav item: icon FIRST at the fixed
- *  inset, label SECOND — captured as a comparable snapshot */
-function itemGeometry(w: ReturnType<typeof mount>) {
-  const items = w.findAll('ul li .nav-item')
-  const head = w.find('.nav-head')
-  return {
-    items: items.map((it) => {
-      const icon = it.element.firstElementChild as HTMLElement
-      const label = it.element.children[1] as HTMLElement
-      return {
-        iconTag: icon?.tagName,
-        // the icon's DOM offset inside the item (the layout x driver:
-        // padding + order — invariant iff nothing reorders/recenters)
-        iconIsFirst: it.element.firstElementChild?.tagName === 'svg' || it.element.firstElementChild?.classList.contains('lucide') || !!icon?.querySelector('svg') || icon?.tagName === 'svg',
-        labelIsSecond: !!label && label.tagName === 'SPAN',
-        text: it.text(),
-      }
-    }),
-    headOrder: [...head.element.children].map((c) => c.className.split(' ')[0]),
-  }
-}
-
-describe('the tail group (UX batch 2)', () => {
-  it('Storage + Settings render AFTER the separator at the rail bottom, under the main items', async () => {
+describe('the tail group (lane G2: settings and info on the bottom)', () => {
+  it('Storage + Settings + the info row render AFTER the separator, pinned under the main items', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
     const main = w.findAll('ul')[0]
     const tail = w.find('[data-testid="nav-tail"]')
     expect(tail.exists()).toBe(true)
-    // the tail leads with the separator, then Storage + Settings
     expect(tail.find('li.nav-sep').exists()).toBe(true)
     const tailText = tail.text()
     expect(tailText).toContain('Storage')
@@ -103,94 +85,202 @@ describe('the tail group (UX batch 2)', () => {
     for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects']) {
       expect(main.text()).toContain(label)
     }
-    // the tail sits BELOW the main list and ABOVE the build stamp
-    const sidenav = w.find('nav.sidenav')
-    const order = [...sidenav.element.children].map((c) => c.className.split(' ')[0] || c.tagName)
-    expect(order.indexOf('nav-tail')).toBeGreaterThan(order.findIndex((c) => c === 'ul' || c === 'UL'))
-    expect(w.find('.sidenav-footer [data-testid="build-badge"]').exists()).toBe(true)
-    // document order: main list, tail, footer
-    const mainEl = main.element
-    const tailEl = tail.element
-    const footEl = w.find('.sidenav-footer').element
-    expect(mainEl.compareDocumentPosition(tailEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(tailEl.compareDocumentPosition(footEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // the info row is the tail's LAST child — the footer slot is gone
+    const tailChildren = [...tail.element.children]
+    const last = tailChildren[tailChildren.length - 1]
+    expect(last.classList.contains('nav-info')).toBe(true)
+    expect(w.find('.sidenav-footer').exists()).toBe(false)
+    // document order: main list, then tail (the bottom pin)
+    expect(
+      main.element.compareDocumentPosition(tail.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     w.unmount()
   })
 })
 
-describe('the build-info tooltip (UX batch 2)', () => {
-  it('an info-icon button: hover shows the tip with the build info; Escape dismisses', async () => {
+describe('the info item (lane G3: expanded shows the text, not a button)', () => {
+  it('expanded: inline mono text carries the build stamp — no button, no tooltip round trip', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
-    const btn = w.find('[data-testid="build-badge"]')
+    const text = w.find('[data-testid="nav-info-text"]')
+    expect(text.exists()).toBe(true)
+    expect(text.text()).toContain(BUILD_SHA)
+    // NOT a button: the expanded form is static text (the user ruling)
+    expect(w.find('[data-testid="nav-info-btn"]').exists()).toBe(false)
+    // and NO tooltip span rides along (fix round): with no button to
+    // describe, an always-rendered tip sat in the a11y tree as an
+    // orphan at opacity 0 — the tip is a MINI-only element
+    expect(w.find('[data-testid="nav-build-tip"]').exists()).toBe(false)
+    // the full string rides the title for hover reveal, still no click
+    expect(text.attributes('title')).toContain(BUILD_SHA)
+    w.unmount()
+  })
+
+  it('one gesture never opens-then-closes (fix round): touch taps, mouse clicks, and Enter all pin', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    const btn = w.find('[data-testid="nav-info-btn"]')
+    const tip = w.find('[data-testid="nav-build-tip"]')
+
+    // THE TOUCH REPRO: a tap arrives as pointerenter → focus → click;
+    // the old handlers showed on the first two and the click "toggle"
+    // closed what the same gesture opened
+    await btn.trigger('pointerdown', { pointerType: 'touch' })
+    await btn.trigger('pointerenter', { pointerType: 'touch' })
+    await btn.trigger('focus')
+    await btn.trigger('click')
+    expect(tip.classes()).toContain('shown') // the tap OPENS, stays open
+    // the touch lift's pointerleave must not close a pinned popover
+    await btn.trigger('pointerleave', { pointerType: 'touch' })
+    expect(tip.classes()).toContain('shown')
+    // a second tap closes it (the toggle)
+    await btn.trigger('pointerdown', { pointerType: 'touch' })
+    await btn.trigger('click')
+    expect(tip.classes()).not.toContain('shown')
+
+    // THE MOUSE PATH: hover previews, the click PINS (never closes)
+    await btn.trigger('pointerenter', { pointerType: 'mouse' })
+    expect(tip.classes()).toContain('shown')
+    await btn.trigger('pointerdown', { pointerType: 'mouse' })
+    await btn.trigger('focus')
+    await btn.trigger('click')
+    expect(tip.classes()).toContain('shown') // pinned: still shown
+    await btn.trigger('pointerleave', { pointerType: 'mouse' })
+    expect(tip.classes()).toContain('shown') // pinned survives the leave
+
+    // THE KEYBOARD PATH: Tab previews on focus, Enter PINS (the click
+    // stands in for the button's Enter activation, which jsdom does
+    // not synthesize)
+    await btn.trigger('click') // close the pinned popover first
+    expect(tip.classes()).not.toContain('shown')
+    await btn.trigger('focus')
+    expect(tip.classes()).toContain('shown') // focus preview
+    await btn.trigger('click') // Enter
+    expect(tip.classes()).toContain('shown') // pinned
+    await btn.trigger('blur')
+    expect(tip.classes()).toContain('shown') // pinned survives blur
+
+    // ESCAPE WITHOUT FOCUS (fix round): a hover-opened popover has no
+    // focused element — the document-level capture listener answers
+    await btn.trigger('click') // close, then hover-open without focus
+    expect(tip.classes()).not.toContain('shown')
+    await btn.trigger('pointerenter', { pointerType: 'mouse' })
+    expect(tip.classes()).toContain('shown')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(tip.classes()).not.toContain('shown')
+
+    // round-trip the rail back to expanded (the pref cache leaks across
+    // tests in this file — later mounts must start open)
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    w.unmount()
+  })
+
+  it('mini: tap toggles the popover, tap-away closes, Escape closes (no hover-only path)', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    const btn = w.find('[data-testid="nav-info-btn"]')
     expect(btn.exists()).toBe(true)
-    expect(btn.attributes('aria-describedby')).toBe('build-tip')
-    // always rendered for the aria contract, hidden until shown
-    const tip = w.find('[data-testid="build-tip"]')
+    // always rendered for the aria-describedby contract, hidden until shown
+    const tip = w.find('[data-testid="nav-build-tip"]')
     expect(tip.exists()).toBe(true)
     expect(tip.classes()).not.toContain('shown')
-    await btn.trigger('mouseenter')
+    expect(btn.attributes('aria-describedby')).toBe('nav-build-tip')
+    // TAP toggles open (the touch-first path)
+    await btn.trigger('click')
     expect(tip.classes()).toContain('shown')
+    expect(btn.attributes('aria-expanded')).toBe('true')
     expect(tip.text()).toContain(BUILD_SHA)
-    // Escape dismisses (keyboard access)
+    // tap toggles CLOSED again
+    await btn.trigger('click')
+    expect(tip.classes()).not.toContain('shown')
+    // tap-away closes: a pointerdown outside the item
+    await btn.trigger('click')
+    expect(tip.classes()).toContain('shown')
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(tip.classes()).not.toContain('shown')
+    // Escape dismisses (keyboard access), keeping focus on the button
+    await btn.trigger('click')
     await btn.trigger('keydown', { key: 'Escape' })
     expect(tip.classes()).not.toContain('shown')
-    // focus opens too
-    await btn.trigger('focus')
-    expect(tip.classes()).toContain('shown')
-    await btn.trigger('blur')
-    expect(tip.classes()).not.toContain('shown')
+    // round-trip the rail back to expanded (the pref cache leaks across
+    // tests in this file — later mounts must start open)
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
     w.unmount()
   })
 })
 
-describe('THE ICON-LOCK LAW (UX batch 3: normal → mini never moves an icon)', () => {
-  it('the nav item icons keep their DOM geometry contract across the collapse; only the labels clip', async () => {
+describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', () => {
+  it('mini DOM keeps icon-first rows while the labels clip; the head stays [brand, toggle]', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
-    const before = itemGeometry(w)
-    // collapse (mini): [logo][toggle] stay a row; items keep icon-first
-    const toggle = w.find('[data-testid="nav-collapse-toggle"]')
-    expect(toggle.find('svg').exists()).toBe(true)
-    await toggle.trigger('click')
+    const before = w.findAll('ul li .nav-item')
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     expect(w.find('nav.sidenav').classes()).toContain('mini')
-    const after = itemGeometry(w)
-    // every item: icon first, label second, same order — UNCHANGED
-    expect(after.items.map((i) => i.iconIsFirst && i.labelIsSecond)).toEqual(before.items.map(() => true))
-    expect(after.items.map((i) => i.text)).toEqual(before.items.map((i) => i.text))
-    expect(after.headOrder).toEqual(before.headOrder) // brand, then toggle — never stacked
-    // the head row keeps [brand][toggle] side by side (the DOM order is
-    // the collapsed sketch; the CSS never switches to a column)
-    expect(after.headOrder[0]).toContain('brand')
-    expect(after.headOrder[1]).toContain('collapse-toggle')
+    const after = w.findAll('ul li .nav-item')
+    // every row keeps the icon slot first, label second (the badge dot
+    // anchors inside the icon slot, never before it)
+    expect(before.length).toBe(after.length)
+    for (const it of after) {
+      expect(it.element.firstElementChild?.classList.contains('nav-icon')).toBe(true)
+      expect(it.element.children[1]?.classList.contains('nav-label')).toBe(true)
+    }
+    // the head row keeps [brand, toggle] — the toggle is the straddle
+    const headOrder = [...w.find('.nav-head').element.children].map((c) => c.className.split(' ')[0])
+    expect(headOrder[0]).toContain('brand')
+    expect(headOrder[1]).toContain('collapse-toggle')
+    // round-trip back to expanded (the pref cache leaks across tests)
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
     w.unmount()
   })
 
-  it('the stylesheet contract: NO mini rule recenters items or re-pads the rail (the icon-inset killers)', async () => {
+  it('the stylesheet contract: mini CENTERS (the G1 law), the rail never scrolls horizontally', async () => {
     // vitest does not inject SFC styles into jsdom — the CONTRACT lives
-    // in the component source; assert it there (deterministic, and it is
-    // exactly the class of rule that used to move the icons)
+    // in the component source; assert it there
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const src = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
-    // every .sidenav.mini rule: no centering, no column head, no padding
+    // the mini rail: CENTERED icons with tight padding (the user ruling
+    // that RETIRED the icon-lock law)
     const miniRules = src.match(/\.sidenav\.mini[^{]*\{[^}]*\}/g) ?? []
     expect(miniRules.length).toBeGreaterThan(0)
+    const centered = miniRules.filter((r) => /justify-content:\s*center/.test(r))
+    expect(centered.length).toBeGreaterThan(0)
+    // every mini rule that pads does it TIGHT (4px, never the expanded 8)
     for (const rule of miniRules) {
-      expect(rule).not.toMatch(/justify-content:\s*center/)
-      expect(rule).not.toMatch(/flex-direction:\s*column/)
-      expect(rule).not.toMatch(/padding:/)
+      const pad = rule.match(/padding:\s*([^;]+);/)
+      if (pad) expect(pad[1]).not.toContain('var(--tor-space-2)')
     }
-    // the collapsed rail is the [logo][toggle] width (76px, both states:
-    // the mini pref AND the narrow breakpoint)
-    expect(src).toMatch(/grid-template-columns:\s*76px\s+1fr/)
+    // the rail widths: 220 expanded, 56 mini (pref AND breakpoint — one
+    // rail law, two triggers)
+    expect(src).toMatch(/grid-template-columns:\s*220px\s+1fr/)
     const cols = src.match(/grid-template-columns:\s*(\d+)px\s+1fr/g) ?? []
-    // every COLLAPSED width is 76px (the base 240px aside) — one rail
-    // width for the mini pref and the narrow breakpoint alike
-    expect(cols.filter((c) => !c.includes('240px')).every((c) => c.includes('76px'))).toBe(true)
-    // the rail resize rides the grid transition (never the icons)
-    expect(src).toMatch(/transition:\s*grid-template-columns/)
+    expect(cols.filter((c) => !c.includes('220px')).every((c) => c.includes('56px'))).toBe(true)
+    // the rail itself NEVER scrolls (G5: the scrollbar killer) — the
+    // MAIN LIST is the scroll pane, and it scrolls vertically only
+    const sidenavRule = src.match(/\.sidenav\s*\{[^}]*\}/g) ?? []
+    for (const rule of sidenavRule) {
+      expect(rule).not.toMatch(/overflow[^;]*auto/)
+    }
+    expect(src).toMatch(/\.sidenav\s+\.nav-main\s*\{[^}]*overflow-y:\s*auto/)
+    // the toggle STRADDLES the divider: absolutely positioned, centered
+    // on the border, circular, bordered
+    const toggle = src.match(/\.collapse-toggle\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(toggle).toMatch(/position:\s*absolute/)
+    expect(toggle).toMatch(/left:\s*calc\(100%\s*-\s*14px\)/)
+    expect(toggle).toMatch(/border-radius:\s*50%/)
+    expect(toggle).toMatch(/border:\s*1px solid/)
   })
 })

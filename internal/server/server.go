@@ -509,7 +509,8 @@ func (s *Server) routes() {
 	s.routesCompare(m)   // add-report-v3 C3 [FLAGGED shared-wiring mount: 1 line]
 	s.routesUI(m)
 	s.routesMetrics(m)
-	s.routesGates(m) // add-quality-gates [FLAGGED shared-wiring mount: 1 line]
+	s.routesGates(m)  // add-quality-gates [FLAGGED shared-wiring mount: 1 line]
+	s.routesBadges(m) // add-ux-overhaul lane G [FLAGGED shared-wiring mount: 1 line]
 	s.routesTus(m)
 	s.routesSnapshot(m)
 	s.routesRemoteImport(m)
