@@ -65,6 +65,37 @@
       inline confirm strips
 - [ ] F5. Review (sonnet-5-5), fix round, commit
 
+## G. Nav rail polish + badges (USER PRIORITY — starts NOW, not gated on the rulings; user 2026-11-08 with screenshots)
+
+User wording, verbatim requirements:
+- [ ] G1. "In mini version, the open button should be ON the line (with
+      a nice border around) between logo and Project. Now the mini menu
+      width is too wide." (straddle the rail/content divider, bordered
+      affordance; narrow the mini rail; center icons — ~50% dead width
+      today)
+- [ ] G2. "Settings and info needs to be on the bottom" (pin the
+      storage/settings/help group to the rail bottom)
+- [ ] G3. "When open show the info text, not the button" (expanded rail
+      shows the version/commit text inline, no tooltip-button round trip)
+- [ ] G4. "Info tooltip is cut off (see image 2). Does info work on tap
+      on mobile?" (fix the right-edge clip; verify touch: tap toggles,
+      tap-away closes)
+- [ ] G5. "With full width (normal menu), there is still a scrollbar on
+      the bottom, but there is plenty of space for the nav text,
+      actually you can even reduce width a bit." (kill the horizontal
+      scrollbar — matches audit finding; slim the expanded rail)
+- [ ] G6. "Add badges for new content (e.g. testruns, test cases,
+      defects, storage too high). Some should go away as soon the user
+      visited it (e.g. new testruns), other stay until 'fixed' (e.g.
+      defects). Might have warning and error level (e.g. storage)"
+      — levels: new (count, clears on visit), sticky (stays until
+      fixed, e.g. open defects), warning + error (storage thresholds);
+      intent tokens not status hues; mini rail = dot/count on icon,
+      expanded = count beside label
+- [ ] G7. "Use impeccable and ux designer (opus) to verify it when
+      finished." (implementation lane runs the impeccable workflow;
+      Opus plan-mode verification pass before commit)
+
 ## User decisions (BLOCKED — wave does not start until ruled)
 - [ ] Ruling 1: last-board restore vs DESIGN.md "never across sessions"
 - [ ] Ruling 2: .tor-type-v1 11px → raise to 12 or parity exception
