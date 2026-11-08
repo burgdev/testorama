@@ -395,6 +395,59 @@ func extractFromFile(src, file string) []uiUse {
 // 'POST' })). Bound to the token end so `myMethod:` etc. don't match.
 var methodPrevCodeRe = regexp.MustCompile(`(?:^|[^\w$.])method\s*:\s*$`)
 
+// pathPrevCodeRe is methodPrevCodeRe's sibling for `path:` — the signal
+// that a /api/v1 literal is an OBJECT KEY VALUE (deferred.defer's
+// request: { method: 'POST', path: `…` }), not a positional api() argument.
+var pathPrevCodeRe = regexp.MustCompile(`(?:^|[^\w$.])path\s*:\s*$`)
+
+// siblingMethodBefore resolves the verb for call shapes that declare
+// `method:` as an EARLIER SIBLING KEY of `path:` in the same object
+// literal (the deferred.defer request object used by the defect
+// workflows: request: { method: 'POST', path: `/api/v1/…` }). The
+// forward scan in usesFromTokens cannot see those — the verb literal
+// precedes the path. It walks back from the path literal's token index,
+// only after confirming the `path:` key (so positional api(path, …)
+// calls never match), and stops at the first scope closer (`)]}`) or an
+// earlier /api/v1 literal — only tokens within the path's own object
+// can attribute a verb, so a verb from an enclosing or neighboring call
+// is never stolen.
+func siblingMethodBefore(toks []token, idx int) (string, bool) {
+	// The first code token before the literal must be the `path:` key;
+	// anything else (a positional argument, another key) means the
+	// method: sibling shape does not apply.
+	for k := idx - 1; k >= 0 && k >= idx-4; k-- {
+		if toks[k].kind == tokCode {
+			if !pathPrevCodeRe.MatchString(strings.TrimRight(toks[k].text, " \t\n\r")) {
+				return "", false
+			}
+			break
+		}
+	}
+	for j := idx - 1; j >= 0 && j >= idx-12; j-- {
+		tk := toks[j]
+		if tk.kind == tokLiteral {
+			if strings.Contains(tk.text, "/api/v1") {
+				return "", false // an earlier call site owns this span
+			}
+			if httpVerbs[strings.ToUpper(tk.text)] {
+				for k := j - 1; k >= 0 && k >= idx-12; k-- {
+					if toks[k].kind == tokCode {
+						if methodPrevCodeRe.MatchString(strings.TrimRight(toks[k].text, " \t\n\r")) {
+							return strings.ToUpper(tk.text), true
+						}
+						break // the first code token before the literal decides
+					}
+				}
+			}
+			continue
+		}
+		if tk.kind == tokCode && strings.ContainsAny(tk.text, ")]}") {
+			return "", false // left the path's own object literal
+		}
+	}
+	return "", false
+}
+
 // usesFromTokens collects path literals and resolves each one's HTTP
 // verb by scanning forward through the same call expression: the first
 // `method: 'VERB'` before the call's closing paren (or the next path
@@ -408,6 +461,16 @@ func usesFromTokens(toks []token, baseLine int, src, file string) []uiUse {
 		use := uiUse{file: file, line: baseLine + tk.lit.line - 1, method: "GET", raw: tk.lit.raw}
 		use.shapes = templateShapes(tk.lit)
 		if len(use.shapes) == 0 {
+			continue
+		}
+		// Verb resolution, sibling-first: deferred.defer's request object
+		// declares `method:` BEFORE `path:` — a shape the forward scan
+		// below cannot see (it only finds verbs AFTER the path). Resolve
+		// the sibling key first; the positional api(path, { method })
+		// shape falls through to the forward walk.
+		if verb, ok := siblingMethodBefore(toks, idx); ok {
+			use.method = verb
+			uses = append(uses, use)
 			continue
 		}
 		// Verb resolution: walk forward, tracking bracket depth over code

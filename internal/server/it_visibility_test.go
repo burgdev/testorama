@@ -36,15 +36,33 @@ func itVisRun(t *testing.T, e *authEnv, id, platform, lifecycle string) string {
 			t.Fatalf("seed run %s: %v", id, err)
 		}
 	}
+	//	Current-time stamps, not a fixed epoch: the heartbeat sweeper
+	//	auto-finishes LIVE runs whose created_at predates the timeout, and
+	//	the RETENTION ladder purges result rows past raw_failed_days +
+	//	result_grace_days (210 d by default) — with epoch stamps (created_at=
+	//	1000) the quota job's RunOnStart boot pass (~15 s after env boot, its
+	//	phase-0 pre-quota sweep) hard-deleted the seeded result rows mid-test
+	//	(3 of 4 gone; the live run's row survives the lifecycle guard) —
+	//	case visibility collapsed and the bounded snapshot answered defects: []
+	//	(add-straggler-fixes fix round; reproduced 4/5 on the lane tree).
+	//	Per-call stamps keep the seeded order stable: the live run is
+	//	inserted after its finished sibling and stays ahead of it.
+	//
+	//	EVERY stamped column matters: testruns.{created_at,finished_at} for
+	//	the finisher, test_results.created_at + test_cases.first_seen_at for
+	//	the retention purge. Callers that boot their own env with the default
+	//	role set (pat/case-collab tests) still run the sweeper — these stamps
+	//	are what keep their seeds sweep-proof.
+	now := time.Now().UnixMilli()
 	must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_failed, cnt_total)
-		VALUES (?, 'alpha', ?, ?, 'failed', 1000, 1000, 1, 1)`, id, "ref-"+id, lifecycle)
+		VALUES (?, 'alpha', ?, ?, 'failed', ?, ?, 1, 1)`, id, "ref-"+id, lifecycle, now, now)
 	if platform != "" {
 		must(`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'label.platform', ?, 'file')`, id, platform)
 	}
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
-		VALUES (?, 'alpha', ?, 'full-name-hash', ?, ?, ?, 1000)`, "case-"+id, "sk-"+id, "fn-"+id, "n-"+id, id)
+		VALUES (?, 'alpha', ?, 'full-name-hash', ?, ?, ?, ?)`, "case-"+id, "sk-"+id, "fn-"+id, "n-"+id, id, now)
 	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES (abs(random()), ?, ?, 'alpha', ?, 'f.json', 1, 'failed', ?, ?, 1000)`, "res-"+id, id, "case-"+id, "n-"+id, "fn-"+id)
+		VALUES (abs(random()), ?, ?, 'alpha', ?, 'f.json', 1, 'failed', ?, ?, ?)`, "res-"+id, id, "case-"+id, "n-"+id, "fn-"+id, now)
 	return id
 }
 
@@ -59,7 +77,16 @@ type itVisActor struct {
 // maintainer, and an ordinary read key (no boundary by design).
 func itVisEnv(t *testing.T) (e *authEnv, bounded, both, userPred, maint itVisActor) {
 	t.Helper()
-	e = newAuthEnv(t, nil)
+	// API-role boot (add-straggler-fixes fix round): the default role set
+	// starts the job registry, whose quota job carries RunOnStart — a
+	// boot pass ~15 s in runs the pre-quota RETENTION SWEEP in-process
+	// against the test env (RunQuota phase 0 walks the gc ladder purge
+	// even with quotas off). That sweep raced this family mid-test and is
+	// what emptied the seeded rows behind "bounded snapshot defects: []"
+	// (4/5 repro). This family exercises the HTTP read plane only — an
+	// api-role process runs no maintenance jobs by construction
+	// (config.RunsJobs), so no background writer can race the assertions.
+	e = newAuthEnv(t, func(c *config.Config) { c.Roles = config.RoleAPI })
 	seedProj(t, e.dbh, "alpha")
 	itVisRun(t, e, "run-im910", "im910", "finished")
 	itVisRun(t, e, "run-im910-live", "im910", "live")
@@ -825,6 +852,20 @@ func TestVisibilitySnapshotIT(t *testing.T) {
 		return out
 	}
 
+	// Seeded-rows canary (add-straggler-fixes fix round): the flake this
+	// round chased surfaced as an empty defect list 30 lines later; the
+	// real event was a background remover deleting the seeded rows after
+	// itVisEnv returned. The api-role boot + current-time stamps make
+	// that impossible by construction — if this guard ever fires again, a
+	// NEW remover exists; fail here, with the counts, not on the symptom.
+	for _, table := range []string{"testruns", "test_results"} {
+		var n int
+		if err := e.dbh.Read.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM `+table+` WHERE project_id = 'alpha'`).Scan(&n); err != nil || n != 4 {
+			t.Fatalf("seeded rows vanished before the snapshot fetch: %s has %d rows (err=%v) — a background remover raced the test", table, n, err)
+		}
+	}
+
 	// The bounded viewer: only visible-run-tied defects and visible-case
 	// mutes - matching the gated defects/cases endpoints.
 	bDoc := fetch(bounded.token)
@@ -861,10 +902,22 @@ func TestVisibilitySnapshotIT(t *testing.T) {
 			t.Fatalf("bounded %s: %d %v", path, status, body)
 		}
 	}
-	// The maintainer persists a full version (proving store=1 works when
-	// unbounded) - and the bounded viewer still cannot read it back.
-	if status, hdr, _ := e.call("GET", "/api/v1/projects/alpha/snapshot?store=1", maint.token, nil, nil); status != http.StatusOK {
-		t.Fatalf("maintainer store=1: %d", status)
+	// The maintainer is REFUSED on ?store=1 (ruling, add-straggler-fixes
+	// item 3): the uniform lane rule (2736094, audit wave 2) makes storing
+	// a complete-document surface — it persists instance-global config
+	// sections too — and config/plugins are admin-plane resources no
+	// project role bundles (read:* never unlocks them; only config:read
+	// AND plugins:read, or the instance admin, pass). Unbounded is
+	// necessary, no longer sufficient. Empirically this refusal landed
+	// with 2736094, not the run-artifacts window the bisect named.
+	if status, _, body := e.call("GET", "/api/v1/projects/alpha/snapshot?store=1", maint.token, nil, nil); status != http.StatusForbidden || body["error"] != "snapshot-global-sections" {
+		t.Fatalf("maintainer store=1: %d %v", status, body)
+	}
+	// The instance admin persists a full version (proving store=1 works
+	// with the global read caps) - and the bounded viewer still cannot
+	// read it back.
+	if status, hdr, _ := e.call("GET", "/api/v1/projects/alpha/snapshot?store=1", adminToken, nil, nil); status != http.StatusOK {
+		t.Fatalf("admin store=1: %d", status)
 	} else if hdr.Get("X-Testorama-Snapshot-Version") == "" {
 		t.Fatal("store=1 must name the persisted version")
 	}

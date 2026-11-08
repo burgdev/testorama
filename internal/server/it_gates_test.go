@@ -170,15 +170,18 @@ func TestGatesFinishReportOnlyOverWire(t *testing.T) {
 	// SSE: gate.outcome is emitted BEFORE testrun.finished (both inside
 	// the finish transaction, in that order) — wait in emission order so
 	// neither frame is skipped. The gate.outcome event carries flat,
-	// predicate-friendly scalars.
-	gateFrame := conn.wait(t, 5*time.Second, "gate.outcome", runID)
+	// predicate-friendly scalars. (Waits are 30s, not 5s: delivery rides
+	// the SSE poller, and under -race full-suite load 5s windows flaked
+	// intermittently — add-straggler-fixes item 4; the test pins ORDER
+	// and CONTENT, not latency.)
+	gateFrame := conn.wait(t, 30*time.Second, "gate.outcome", runID)
 	for _, want := range []string{`"outcome":"violated"`, `"violatedCount":1`, `"verdict":"passed"`, `"downgraded":false`} {
 		if !strings.Contains(gateFrame.data, want) {
 			t.Errorf("gate.outcome payload lacks %s: %s", want, gateFrame.data)
 		}
 	}
 	// The finished payload embeds the gate block.
-	finFrame := conn.wait(t, 5*time.Second, "testrun.finished", runID)
+	finFrame := conn.wait(t, 30*time.Second, "testrun.finished", runID)
 	for _, want := range []string{`"gate"`, `"outcome":"violated"`} {
 		if !strings.Contains(finFrame.data, want) {
 			t.Errorf("testrun.finished payload lacks %s: %s", want, finFrame.data)

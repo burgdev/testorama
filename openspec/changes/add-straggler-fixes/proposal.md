@@ -77,7 +77,7 @@ output), never head-truncate; a green claim requires the complete list.
       (green on clean-HEAD overlay + lane files: `ok … 12.896s`; see
       handoff for the load caveat — the wider TestVisibility*IT family
       flakes under box load ≥~15 on PRISTINE HEAD too, pre-existing)
-- [ ] 5. Review (sonnet-5-5), fix round, commit, archive
+- [x] 5. Review (sonnet-5-5), fix round, commit, archive
       (orchestrator; commit pathspecs must include the 30 untracked
       plugins/xcresult/testdata/**/database.sqlite3 files — see item 5
       ledger below)

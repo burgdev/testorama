@@ -10,6 +10,12 @@ dist/
 /data/
 *.sqlite3
 *.sqlite3-*
+# …except the xcresult oracle fixtures: their database.sqlite3 files ARE
+# repo content — the Xcode 16+ relational store the conformance suite
+# parses natively. Without the negation every pristine checkout/clone
+# fails the whole plugin suite at 0.00s (add-straggler-fixes item 5:
+# the wholesale "bundle: map[confidence:0 detected:false]" failures).
+!plugins/xcresult/testdata/**/*.sqlite3
 
 # docs build
 /site/
