@@ -100,12 +100,20 @@ and the query plane's scan/digest helpers are unexported anyway).
       delta (states, tiers, routes); lands with each slice (rule 6)
 - [ ] Review (sonnet-5-5), fix round, commit, archive
 
-## R-redesign (owner feedback 2026-11-08 + Opus design DESIGN-REDESIGN.md — BLOCKED on the owner's top-5 ratification)
+## OWNER RATIFICATIONS (2026-11-08, verbatim)
+- Item 1 layout: "looks good, the only thing I would do different is showing an overview, similiar to a test run, when nothing is selcted, and not the full table. Maybe latest defacts, plot how often, and so on .. you figure it out what is useful info." -> OVERVIEW pane (not the full table) when nothing is selected; content: latest defects, occurrence-frequency plot, + what proves useful
+- Item 2 tabs: "loooking got. Probably even more then just the 10 should be implemented. Also let opus review the left navigation menu (mini and normal, toggle button)."
+- Item 4 actions: "keep working .."
+- Items 3 + 5: no objection raised; proceed as designed (Closes when + the pattern fixes)
+
+## R-redesign (owner feedback 2026-11-08 + Opus design DESIGN-REDESIGN.md — RATIFIED)
 - [ ] R1. D0 backend: absorb-attach BUG fix (broadened pattern must attach
       results, not just confirm suggestions) + pattern/preview endpoint +
       case-runs endpoint + OccurrenceView run totals
 - [ ] R2. D1 shell+list: run-report anatomy, self-scrolling panes,
-      two-line rows, no horizontal scroll, full-width table unselected
+      two-line rows, no horizontal scroll; UNSELECTED = OVERVIEW pane
+      (owner ruling: latest defects + how-often plot + useful stats,
+      like the run report's overview — NOT the full table)
 - [ ] R3. D2 detail tabs: Overview/Runs/Cases/Pattern/Activity; read-only
       stepper + action bar; Closes-when naming; created/last-found result
       links with RUN- short ids

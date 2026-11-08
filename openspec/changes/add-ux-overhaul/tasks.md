@@ -102,6 +102,15 @@ User wording, verbatim requirements:
       finished." (implementation lane runs the impeccable workflow;
       Opus plan-mode verification pass before commit)
 
+## OWNER ADDITIONS (2026-11-08)
+- "Probably even more then just the 10 should be implemented" — the
+  just-below-top-10 tail joins the wave scope (pill chips, em-dash sweep,
+  spacing rhythm, naming cleanup, skeleton variant, dead ends, toast
+  a11y): fold into lanes E/F where zones fit, ledger the rest.
+- "Also let opus review the left navigation menu (mini and normal,
+  toggle button)" — an Opus review of the nav rail AFTER lane G's fix
+  round lands.
+
 ## User decisions (BLOCKED — wave does not start until ruled)
 - [ ] Ruling 1: last-board restore vs DESIGN.md "never across sessions"
 - [ ] Ruling 2: .tor-type-v1 11px → raise to 12 or parity exception
