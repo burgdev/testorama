@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   axisLabelRotation,
   categoryAxisLabel,
+  runLabelSelection,
   runLabels,
   verdictTrendOption,
   type RunLabelMode,
@@ -114,6 +115,131 @@ describe('runLabels — title / date / title+date (§6.4)', () => {
     ]
     const out = runLabels(intraday, 'date')
     expect(out.data[0]).toMatch(/:\d\d/)
+  })
+})
+
+describe('runLabels — the identity modes (add-run-identity-labels)', () => {
+  // full ULID ids: shared timestamp prefix, distinct entropy suffixes
+  const IDS = [
+    'run_01M6VZA2NM02VB4BP69STV7QT7',
+    'run_01M6VZA2NM02VB4BP69SAAAAAAA',
+    'run_01M6VZA2NM02VB4BP69SZZZZZZZ',
+  ]
+  const seeded = (titles: (string | undefined)[]) =>
+    titles.map((title, i) => ({
+      testrunId: IDS[i],
+      title,
+      createdAt: new Date(2026, 10, 1 + i).getTime(),
+    }))
+
+  it('legacy title/date values still resolve (stored dashboards)', () => {
+    const pts = seeded(['Nightly 1', 'Nightly 2'])
+    expect(runLabels(pts, 'title').data).toEqual(['Nightly 1', 'Nightly 2'])
+    expect(runLabels(pts, 'title+date').formatter).toBeTypeOf('function')
+    expect(runLabels(pts, 'date').data[0]).toMatch(/Nov/)
+  })
+
+  it('short-name: the trailing #N tail is the label', () => {
+    const pts = seeded(['Python demo suite #25', 'Python demo suite #26'])
+    expect(runLabels(pts, 'short-name').data).toEqual(['#25', '#26'])
+  })
+
+  it('short-name without a #N tail falls back to the short id', () => {
+    const pts = seeded(['Python demo suite', 'ad hoc upload'])
+    expect(runLabels(pts, 'short-name').data).toEqual(['RUN-STV7QT7', 'RUN-AAAAAAA'])
+  })
+
+  it('short-id: the entropy suffix, never the shared timestamp prefix', () => {
+    const pts = seeded(['a', 'b', 'c'])
+    expect(runLabels(pts, 'short-id').data).toEqual(['RUN-STV7QT7', 'RUN-AAAAAAA', 'RUN-ZZZZZZZ'])
+  })
+
+  it('sequence prefers the executor buildOrder', () => {
+    const pts = seeded(['run A', 'run B']).map((p, i) => ({ ...p, buildOrder: 25 + i }))
+    expect(runLabels(pts, 'sequence').data).toEqual(['#25', '#26'])
+  })
+
+  it('sequence falls back to the #N tail, then the short id', () => {
+    expect(runLabels(seeded(['suite #7', 'suite #8']), 'sequence').data).toEqual(['#7', '#8'])
+    expect(runLabels(seeded(['one', 'two']), 'sequence').data).toEqual(['RUN-STV7QT7', 'RUN-AAAAAAA'])
+  })
+
+  it('short identity + date composes ONE line with the “ · ” join', () => {
+    const pts = seeded(['suite #25', 'suite #26']) // spans Nov 1–2
+    expect(runLabels(pts, { identity: 'short-name', withDate: true }).data).toEqual([
+      `#25 · ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(2026, 10, 1))}`,
+      `#26 · ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(2026, 10, 2))}`,
+    ])
+  })
+
+  it('a one-day window composes with the time only (RUN-… · 14:02)', () => {
+    const pts = [
+      { testrunId: IDS[0], createdAt: new Date(2026, 10, 8, 14, 2).getTime() },
+      { testrunId: IDS[1], createdAt: new Date(2026, 10, 8, 15, 40).getTime() },
+    ]
+    const out = runLabels(pts, { identity: 'short-id', withDate: true })
+    // the time part is locale-shaped (14:02 or 02:02 PM) — build the
+    // expectation with the same formatter the pipeline uses
+    const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+    expect(out.data[0]).toBe(`RUN-STV7QT7 · ${fmtTime.format(new Date(pts[0]!.createdAt))}`)
+    expect(out.data[1]).toBe(`RUN-AAAAAAA · ${fmtTime.format(new Date(pts[1]!.createdAt))}`)
+  })
+
+  it('name + date keeps the two-line rich treatment (full titles are long)', () => {
+    const out = runLabels(seeded(['Nightly 1', 'Nightly 2']), { identity: 'name', withDate: true })
+    expect(out.data).toEqual(['Nightly 1', 'Nightly 2'])
+    expect(out.formatter!('Nightly 1')).toBe('{t|Nightly 1}\n{d|Nov 1}')
+  })
+
+  it('withDate on the date identity is a no-op', () => {
+    const out = runLabels(seeded(['a', 'b']), { identity: 'date', withDate: true })
+    expect(out.data[0]).toMatch(/Nov/)
+    expect(out.formatter).toBeUndefined()
+  })
+})
+
+describe('runLabelSelection — stored display prefs → the label choice', () => {
+  it('unset and legacy values normalize (title+date → name+date)', () => {
+    expect(runLabelSelection(undefined)).toBe('auto')
+    expect(runLabelSelection({ runLabel: 'title' })).toEqual({ identity: 'name' })
+    expect(runLabelSelection({ runLabel: 'title+date' })).toEqual({ identity: 'name', withDate: true })
+  })
+
+  it('the runLabelDate checkbox composes the identity with its date', () => {
+    expect(runLabelSelection({ runLabel: 'short-id' })).toEqual({ identity: 'short-id' })
+    expect(runLabelSelection({ runLabel: 'short-id', runLabelDate: true })).toEqual({ identity: 'short-id', withDate: true })
+    // an already-composed legacy value keeps its date even without the checkbox
+    expect(runLabelSelection({ runLabel: 'title+date', runLabelDate: false })).toEqual({ identity: 'name', withDate: true })
+  })
+})
+
+describe('rotation applies AFTER the label choice', () => {
+  const counts = { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 1, flaky: 0 }
+  const wide = [
+    { testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT7', title: 'Python demo suite #25', createdAt: 1, counts },
+    { testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT8', title: 'Python demo suite #26', createdAt: 2, counts },
+    { testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT9', title: 'Python demo suite #27', createdAt: 3, counts },
+    { testrunId: 'run_01M6VZA2NM02VB4BP69STV7QT0', title: 'Python demo suite #28', createdAt: 4, counts },
+  ]
+
+  it('full names rotate at a width where short labels stay flat', () => {
+    const nameOpt = verdictTrendOption(wide, { scheme: 'light', widthPx: 240, display: { runLabel: 'name' } })
+    const shortOpt = verdictTrendOption(wide, { scheme: 'light', widthPx: 360, display: { runLabel: 'short-name' } })
+    const nameAxis = nameOpt.xAxis as { axisLabel: { rotate: number } }
+    const shortAxis = shortOpt.xAxis as { axisLabel: { rotate: number } }
+    expect([45, 90]).toContain(nameAxis.axisLabel.rotate)
+    expect(shortAxis.axisLabel.rotate).toBe(0)
+  })
+
+  it('short labels keep the SAME escalation ladder when crowded', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      testrunId: `run_01M6VZA2NM02VB4BP69STV7QT${i}`,
+      createdAt: i,
+      counts,
+    }))
+    const opt = verdictTrendOption(many, { scheme: 'light', widthPx: 150, display: { runLabel: 'short-id' } })
+    const axis = opt.xAxis as { axisLabel: { rotate: number } }
+    expect([45, 90]).toContain(axis.axisLabel.rotate)
   })
 })
 

@@ -127,6 +127,15 @@ before it is code).
   (`--tor-lh-body`), tables 1.35 (`--tor-lh-table`). Code/ids `ui-monospace`/JetBrainsMono
   14. Body line length 65–75ch. **Raw `font-size: Npx` is banned in components** (the
   `tor/no-raw-font-size` lint + the fontSizeLint spec) — new sizes land as tokens.
+* **Run short-id form law (add-run-identity-labels)**: run ids are ULIDs whose
+  leading body chars are a timestamp — concurrent runs share it, so a prefix cut
+  (`run_01M6VZ…`) is ambiguous. Wherever a run id is shortened for display it reads
+  `RUN-` + the last 7 chars of the ULID body, uppercase, mono
+  (`run_01M6VZA2NM02VB4BP69STV7QT7` → `RUN-STV7QT7`); the full id rides the element's
+  `title` attribute, and non-run ids are never re-cast into this form. One helper owns
+  the format (`web/src/lib/runIdentity.ts` — `shortRunId`); there is no lookup by
+  short id (ids stay full ULIDs server-side). Chart x-axes compose it with the
+  "short name" tail (`#N`) and the date (`#25 · Nov 8`, `RUN-… · 14:02`).
 * **Allure parity pin**: the composed report surfaces match the AWESOME oracle's type
   sizes, so the report roots (`TestRunReportView`, `ReportExternalView`,
   `TestRunCompareView`, `CompareResultsView`) carry `.tor-type-v1`, pinning their subtree

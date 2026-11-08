@@ -63,6 +63,7 @@ import type {
   ViewerStep,
 } from '@/api/types'
 import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { resultReportPath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { normalizeGroups } from '@/lib/metricCharts'
@@ -364,10 +365,15 @@ const HISTORY_DOTS = 6
 /** NAMED history dots (ux-overhaul P1-7): every dot carries its
  *  outcome, the run it came from, and when — not six identical
  *  "failed" titles. The id is the PRIOR RUN's id (the doc contract);
- *  the audit's label shape: `failed · run #19 · 4h ago`. */
+ *  the audit's label shape: `failed · run #19 · 4h ago` — the run
+ *  reads shortRunId (add-run-identity-labels: prefix truncation is
+ *  ambiguous for concurrent runs), the full id rides the parens. */
 const historyDots = computed(() => {
   const h = [...(doc.value?.history ?? [])].sort((a, b) => a.timestamp - b.timestamp)
-  return h.slice(-HISTORY_DOTS).map((x) => ({ ...x, label: `${x.status} · run ${x.id.slice(0, 8)} · ${relTime(x.timestamp)}` }))
+  return h.slice(-HISTORY_DOTS).map((x) => ({
+    ...x,
+    label: `${x.status} · run ${shortRunId(x.id)} · ${relTime(x.timestamp)} (${x.id})`,
+  }))
 })
 
 /** history-dot deep link: the synthesized doc's history entries carry
@@ -1634,7 +1640,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 class="row-link tor-mono"
                 :to="resultReportPath(project, h.testrun.id, h.id)"
                 :title="`Open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
-              >{{ h.testrun.title || h.testrun.externalRef || h.testrun.id.slice(0, 14) }}</router-link>
+              >{{ h.testrun.title || h.testrun.externalRef || shortRunId(h.testrun.id) }}</router-link>
               <span
                 v-else
                 class="row-link current-run"

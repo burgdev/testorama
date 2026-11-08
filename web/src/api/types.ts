@@ -905,8 +905,14 @@ export interface GridPos {
 export interface WidgetDisplay {
   /** x-axis label mode: auto | horizontal | angled | vertical */
   xLabels?: 'auto' | 'horizontal' | 'angled' | 'vertical'
-  /** run label mode (trend widgets): auto | title | date | title+date */
-  runLabel?: 'auto' | 'title' | 'date' | 'title+date'
+  /** run label mode (trend widgets): auto | name | short-name (#N tail,
+   *  else short id) | short-id (RUN-…) | sequence (buildOrder, else #N
+   *  tail) | date — legacy stored values title/title+date still load
+   *  (normalized to name / name+date at render) */
+  runLabel?: 'auto' | 'name' | 'short-name' | 'short-id' | 'sequence' | 'date' | 'title' | 'title+date'
+  /** compose the run label with its date/time ("#25 · Nov 8",
+   *  "RUN-STV7QT7 · 14:02") — two-line rich under the full name */
+  runLabelDate?: boolean
   /** legend mode: auto | show | hide */
   legend?: 'auto' | 'show' | 'hide'
 }
@@ -979,12 +985,17 @@ export interface TrendPoint {
   title?: string
   createdAt: number
   counts: Counts
+  /** the executor's build.order property when the server sends it
+   *  (sequence labels prefer it; today titles carry the #N tail) */
+  buildOrder?: number
 }
 
 export interface QualityPoint {
   testrunId: string
   title?: string
   createdAt: number
+  /** the executor's build.order property when the server sends it */
+  buildOrder?: number
   knownFails: number
   newFails: number
   flaky: number

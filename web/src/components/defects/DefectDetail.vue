@@ -30,6 +30,7 @@ import type {
   TestRunItem,
 } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { useToastStore } from '@/stores/toast'
 import {
   DEFERRED_ACTION_KEY,
@@ -633,8 +634,8 @@ async function clearOverride() {
             <router-link
               class="tor-mono dlink"
               :to="{ name: 'testrun-report', params: { project: project, testrunId: provenance.first.testrunId } }"
-              :title="`open the test run that first hit this defect`"
-            >test run {{ provenance.first.testrunId.slice(0, 10) }}</router-link>
+              :title="`open the test run that first hit this defect (${provenance.first.testrunId})`"
+            >test run {{ shortRunId(provenance.first.testrunId) }}</router-link>
             <span class="dwhen"> · {{ relTime(provenance.first.createdAt) }}</span>
           </dd>
         </div>
@@ -644,8 +645,8 @@ async function clearOverride() {
             <router-link
               class="tor-mono dlink"
               :to="{ name: 'testrun-report', params: { project: project, testrunId: provenance.last.testrunId } }"
-              :title="`open the most recent test run that hit this defect`"
-            >test run {{ provenance.last.testrunId.slice(0, 10) }}</router-link>
+              :title="`open the most recent test run that hit this defect (${provenance.last.testrunId})`"
+            >test run {{ shortRunId(provenance.last.testrunId) }}</router-link>
             <span class="dwhen"> · {{ relTime(provenance.last.createdAt) }}</span>
           </dd>
         </div>
@@ -829,7 +830,7 @@ async function clearOverride() {
               class="tor-mono dlink"
               :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrunId } }"
               :title="`open test run ${h.testrunId}`"
-            >{{ h.testrunId.slice(0, 10) }}</router-link>
+            >{{ shortRunId(h.testrunId) }}</router-link>
             <span
               class="hbar"
               :title="`${h.red} with this defect${h.total !== null ? ` of ${h.total} results` : ''}`"

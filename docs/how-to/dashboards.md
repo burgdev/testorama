@@ -63,6 +63,37 @@ one widget is:
 - Document version is currently `2`; `1` is migrated, anything else is
   refused.
 
+## Run labels: what the x-axis calls each run
+
+Trend widgets (`verdict-trend`, `quality-stack`) name every run on the
+x-axis. `display.runLabel` picks the identity:
+
+| Mode | Label | Example |
+| --- | --- | --- |
+| `auto` (default) | Title + date when titles span days, date when titles are missing or all identical, title otherwise. | `Nightly · Nov 8` |
+| `name` | The full run title. | `Python demo suite #25` |
+| `short-name` | The distinguishing tail: a trailing `#N`, else the run's short id. | `#25` |
+| `short-id` | The run's short id (see below). | `RUN-STV7QT7` |
+| `sequence` | The executor's build order when the point carries one, else the `#N` tail, else the short id. | `#25` |
+| `date` | The run date (time-of-day when several runs share a day). | `Nov 8` |
+
+Legacy documents that stored `title` / `title+date` still load (they
+read as `name` / `name` + date).
+
+Tick **Append date/time** (`display.runLabelDate`) to compose the
+identity with its date or time on one line: `#25 · Nov 8`, or
+`RUN-STV7QT7 · 14:02` when the whole window is a single day. The full
+name keeps the two-line title-over-date treatment instead.
+
+**Run short ids.** Everywhere a run id is shortened for display
+(defect pages, run lists, compare pickers, charts) the form is
+`RUN-` + the **last 7 characters** of the id's ULID body:
+`run_01M6VZA2NM02VB4BP69STV7QT7` reads `RUN-STV7QT7`. The id's first
+characters are a timestamp many concurrent runs share, so a prefix cut
+would be ambiguous; the random suffix is the identity. Hovering a short
+id shows the full id (the `title` attribute); lookups still want the
+full id.
+
 ## Widget types (slice 1)
 
 | Type | Source | Reads |

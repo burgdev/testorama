@@ -385,6 +385,48 @@ describe('the run globals fold (add-run-artifacts task 5: the envelope wiring)',
   })
 })
 
+describe('the build chip (add-run-identity-labels fix round: build.url is INGESTED executor data)', () => {
+  // build.order / build.url ride the run envelope's properties — the
+  // header chip binds the url through safeHref like every other href
+  // in this view (review finding 1; AGENTS rule 4: adversarial, not
+  // happy path — the payloads below are run data an ATTACKER controls)
+  const BASE_PROPS = { ...run.properties }
+
+  beforeEach(() => {
+    run.properties = { ...BASE_PROPS }
+  })
+
+  it('a safe https build.url renders the CI link (positive control)', async () => {
+    run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': 'https://ci.example.com/job/demo/25' }
+    const { w } = await mountReport()
+    const link = w.find('a.rp-build')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('https://ci.example.com/job/demo/25')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.text()).toContain('build 25')
+    w.unmount()
+  })
+
+  it.each([
+    ['javascript:alert(document.domain)', 'javascript: scheme'],
+    ['data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==', 'data: scheme'],
+    [' jav\tascript:alert(1)', 'scheme hidden behind a stripped control char'],
+  ])('%s (%s) renders NO anchor — the inert span chip', async (payload) => {
+    run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
+    const { w } = await mountReport()
+    // the payload never reaches an href: no build anchor at all
+    expect(w.find('a.rp-build').exists()).toBe(false)
+    expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
+    // the "build N ·" chip still reads — as a harmless span, no href
+    const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
+    expect(chip).toBeTruthy()
+    expect(chip!.text()).toContain('build 25 ·')
+    expect(chip!.attributes('href')).toBeUndefined()
+    expect(chip!.attributes('title')).toContain('build.order 25')
+    w.unmount()
+  })
+})
+
 describe('the left panel contract', () => {
   it('left-only header: Overview button + 3-dot menu; the run title + verdict render in the LEFT panel', async () => {
     const { w } = await mountReport()

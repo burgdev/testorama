@@ -18,6 +18,7 @@ import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -302,7 +303,7 @@ function retry() {
             :key="r.run.id"
             class="recent-card"
             tabindex="0"
-            :title="`Open ${r.run.externalRef || r.run.title || r.run.id}`"
+            :title="`Open ${r.run.externalRef || r.run.title ? `${r.run.externalRef || r.run.title} (${r.run.id})` : r.run.id}`"
             @click="openRun(r.projectId, r.run.id)"
             @keydown.enter.prevent="openRun(r.projectId, r.run.id)"
           >
@@ -310,7 +311,7 @@ function retry() {
               <StatusLabel :status="r.run.verdict || 'unknown'" />
               <span class="rc-when tor-nums">{{ relTime(r.run.createdAt) }}</span>
             </div>
-            <span class="rc-ref tor-mono">{{ r.run.externalRef || r.run.title || r.run.id.slice(0, 14) }}</span>
+            <span class="rc-ref tor-mono">{{ r.run.externalRef || r.run.title || shortRunId(r.run.id) }}</span>
             <span class="rc-project">{{ projects.items.find((p) => p.id === r.projectId)?.name || r.projectId }}</span>
             <CounterBar
               class="rc-bar"

@@ -20,6 +20,7 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -576,8 +577,8 @@ const bulkCopy = computed(() => {
               <router-link
                 class="arow-testrun tor-mono"
                 :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrun.id }, hash: `#${h.id}` }"
-                :title="`open this exact test in ${h.testrun.externalRef || h.testrun.id}`"
-              >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
+                :title="`open this exact test in ${h.testrun.externalRef ? `${h.testrun.externalRef} (${h.testrun.id})` : h.testrun.id}`"
+              >{{ h.testrun.externalRef || h.testrun.title || shortRunId(h.testrun.id) }}</router-link>
               <span
                 v-if="h.message"
                 class="arow-msg"

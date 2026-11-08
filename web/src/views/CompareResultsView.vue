@@ -28,6 +28,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
 import { absTime, humanDuration } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -237,9 +238,11 @@ function markersOf(d: ResultDetail): { flaky: boolean; retry: boolean } {
   return { flaky: !!d.flaky, retry: !d.flaky && !!(d.isRetry || d.retry) }
 }
 
-/** a run id shortened for display (full id in the title attr) */
+/** a run id shortened for display (full id in the title attr) —
+ *  the entropy-suffix short form (RUN-…), never the shared timestamp
+ *  prefix (add-run-identity-labels) */
 function shortRun(id: string): string {
-  return id ? id.slice(0, 14) : '—'
+  return shortRunId(id) || '—'
 }
 
 // --- attachments: the ONE shared disclosure (AttachmentsSection) ------------------

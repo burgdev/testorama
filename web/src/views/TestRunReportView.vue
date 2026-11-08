@@ -880,6 +880,23 @@ const propRows = computed(() => {
   return { env, rest }
 })
 
+// the executor's build identity (add-run-identity-labels): build.order
+// is the CI run number testo watch captures (GITHUB_RUN_NUMBER,
+// BUILD_NUMBER, CI_JOB_ID) — the run's sequence identity. Surfaced as a
+// header chip (the Infos tab lists it as a property row either way).
+const buildOrder = computed(() => {
+  const v = run.value?.properties?.['build.order']
+  return v && v.trim() !== '' ? v.trim() : null
+})
+// build.url is INGESTED executor data (whatever the CI published) —
+// the chip's anchor binds it through safeHref; an unsafe scheme
+// (javascript:, data:) never reaches an href and the chip falls back
+// to the plain span (fix round; adversarial test in testRunReport.spec)
+const buildUrl = computed(() => {
+  const v = run.value?.properties?.['build.url']
+  return v && v.trim() !== '' ? v.trim() : null
+})
+
 // defects tied to this run's failing cases (bounded fan-out; one row per
 // defect, its failing cases noted).
 // OWNERSHIP + GUARDS (review round): the [run, results] watcher below
@@ -1741,7 +1758,18 @@ const durationText = computed(() => {
             <span
               v-if="run.externalRef && run.title && run.externalRef !== run.title"
               class="tor-mono rp-ref"
-            >{{ run.externalRef }} · </span>started {{ absTime(run.startedAt || run.createdAt) }} ({{ relTime(run.startedAt || run.createdAt) }})<template v-if="durationText">
+            >{{ run.externalRef }} · </span><a
+              v-if="buildOrder && safeHref(buildUrl)"
+              class="tor-mono rp-ref rp-build"
+              :href="safeHref(buildUrl)"
+              target="_blank"
+              rel="noopener noreferrer"
+              :title="`build.order ${buildOrder} (build ${buildOrder} of this CI job); opens the CI build`"
+            >build {{ buildOrder }} · </a><span
+              v-else-if="buildOrder"
+              class="tor-mono rp-ref"
+              :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
+            >build {{ buildOrder }} · </span>started {{ absTime(run.startedAt || run.createdAt) }} ({{ relTime(run.startedAt || run.createdAt) }})<template v-if="durationText">
               · ran {{ durationText }}
             </template>
           </p>
@@ -2902,6 +2930,13 @@ const durationText = computed(() => {
 }
 .rp-ref {
   color: var(--color-text-secondary);
+}
+.rp-build {
+  color: var(--color-link-text);
+}
+.rp-build:hover,
+.rp-build:focus-visible {
+  text-decoration: underline;
 }
 
 /* the scroll region: sections scroll away, the filter cluster sticks */

@@ -20,7 +20,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
-import { KPI_METRICS } from '@/lib/dashboardCharts'
+import { KPI_METRICS, runLabelSpec } from '@/lib/dashboardCharts'
 import type { DashboardFilterVar, LabelKind, Widget, WidgetDisplay } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
@@ -93,9 +93,11 @@ const XLABEL_MODES = [
 ]
 const RUNLABEL_MODES = [
   { value: 'auto', label: 'Auto' },
-  { value: 'title', label: 'Title' },
+  { value: 'name', label: 'Name (full title)' },
+  { value: 'short-name', label: 'Short name (#N)' },
+  { value: 'short-id', label: 'Short id (RUN-…)' },
+  { value: 'sequence', label: 'Sequence (build #)' },
   { value: 'date', label: 'Date' },
-  { value: 'title+date', label: 'Title + date' },
 ]
 const LEGEND_MODES = [
   { value: 'auto', label: 'Auto' },
@@ -111,7 +113,32 @@ const IGNORE_LAYERS: { value: IgnoreLayer; label: string }[] = [
 function setDisplay(key: keyof WidgetDisplay, v: string | null) {
   if (!widget.value.display) widget.value.display = {}
   widget.value.display[key] = (v ?? undefined) as never
-  if (!widget.value.display.xLabels && !widget.value.display.runLabel && !widget.value.display.legend) {
+  if (!widget.value.display.xLabels && !widget.value.display.runLabel && !widget.value.display.runLabelDate && !widget.value.display.legend) {
+    widget.value.display = undefined
+  }
+  emit('change')
+}
+
+// run label (add-run-identity-labels): the stored mode may be a legacy
+// value (title/title+date) or the new identity vocabulary — the select
+// always shows the normalized identity; the date checkbox composes
+// ("#25 · Nov 8"). Auto and Date decide their own date handling, so
+// picking them clears the checkbox.
+const runLabelView = computed(() => runLabelSpec(widget.value.display?.runLabel)?.identity ?? null)
+const runLabelDateView = computed(
+  () =>
+    !!(runLabelSpec(widget.value.display?.runLabel)?.withDate || widget.value.display?.runLabelDate) &&
+    runLabelView.value !== null &&
+    runLabelView.value !== 'date',
+)
+function setRunLabel(v: string | null) {
+  setDisplay('runLabel', v)
+  if (!v || v === 'auto' || v === 'date') setDisplay('runLabelDate', null)
+}
+function toggleRunLabelDate(e: Event) {
+  if (!widget.value.display) widget.value.display = {}
+  widget.value.display.runLabelDate = (e.target as HTMLInputElement).checked || undefined
+  if (!widget.value.display.xLabels && !widget.value.display.runLabel && !widget.value.display.runLabelDate && !widget.value.display.legend) {
     widget.value.display = undefined
   }
   emit('change')
@@ -264,13 +291,29 @@ function toggleIgnore(layer: IgnoreLayer) {
       <label class="f">
         <span>Run label</span>
         <NSelect
-          :value="dispVal('runLabel')"
+          :value="runLabelView"
           :options="RUNLABEL_MODES"
           size="small"
           data-testid="config-runlabel"
-          @update:value="(v: string | null) => setDisplay('runLabel', v)"
+          @update:value="setRunLabel"
         />
       </label>
+      <div class="f runlabel-date">
+        <span>Label composition</span>
+        <label
+          class="ignore-row"
+          :class="{ muted: runLabelView === null || runLabelView === 'date' }"
+        >
+          <input
+            type="checkbox"
+            :checked="runLabelDateView"
+            :disabled="runLabelView === null || runLabelView === 'date'"
+            data-testid="config-runlabel-date"
+            @change="toggleRunLabelDate"
+          >
+          Append date/time ("#25 · Nov 8")
+        </label>
+      </div>
       <label class="f">
         <span>Legend</span>
         <NSelect
@@ -403,5 +446,9 @@ function toggleIgnore(layer: IgnoreLayer) {
   margin: 0;
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
+}
+.runlabel-date .muted {
+  color: var(--color-text-muted);
+  cursor: default;
 }
 </style>

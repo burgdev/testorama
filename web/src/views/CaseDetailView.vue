@@ -12,6 +12,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
@@ -176,7 +177,7 @@ function runTitle(i: number): string {
   const p = strip.value[i]
   if (!p) return ''
   const h = p.run
-  const ref = h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14)
+  const ref = h.testrun.externalRef || h.testrun.title || shortRunId(h.testrun.id)
   return `${ref} · ${h.status} · ${absTime(h.createdAt)} · ${humanDuration(h.duration)}`
 }
 
@@ -524,7 +525,7 @@ async function onMembersChanged() {
                   class="ttestrun tor-mono"
                   :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrun.id }, hash: `#${h.id}` }"
                   :title="`open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
-                >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
+                >{{ h.testrun.externalRef || h.testrun.title || shortRunId(h.testrun.id) }}</router-link>
                 <span
                   v-if="h.message"
                   class="tmsg"

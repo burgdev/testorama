@@ -887,6 +887,32 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
+  it('history-dot titles carry the SUFFIX short id + the FULL id (add-run-identity-labels fix round)', async () => {
+    // prefix truncation (`run ${id.slice(0, 8)}`) is ambiguous for
+    // concurrent runs — the label reads shortRunId, and the full id
+    // rides the parens (title + aria-label are the dot's whole surface)
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) {
+        return { ...doc, history: [
+          { id: 'run_01M6VZA2NM02VB4BP69STV7QT7', status: 'passed', timestamp: 1793590000000 },
+          { id: 'l1', status: 'failed', timestamp: 1793600000000 },
+        ] }
+      }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const dot = w.findAll('.info-history-item')[0]! // oldest = the prior run's dot
+    const label = dot.attributes('title')!
+    expect(label).toContain('run RUN-STV7QT7') // the suffix short form
+    expect(label).toContain('(run_01M6VZA2NM02VB4BP69STV7QT7)') // full id in the parens
+    expect(label).not.toContain('run run_') // the truncated-prefix shape is gone
+    expect(dot.attributes('aria-label')).toBe(label)
+    w.unmount()
+  })
+
   it('history status chips drive the server-side filter', async () => {
     const w = await mountDetail()
     await w.find('[data-testid="detail-tab-history"]').trigger('click')

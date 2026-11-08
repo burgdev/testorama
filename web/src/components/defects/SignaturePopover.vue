@@ -11,6 +11,7 @@ import { computed, ref } from 'vue'
 import { NPopover } from 'naive-ui'
 import type { DefectOccurrence } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import TorIcon from '@/components/TorIcon.vue'
 import type { PatternOverrideView, SignatureInfo, SignaturePattern } from './signature'
 
@@ -154,8 +155,9 @@ v-for="(l, i) in sigLines.trace"
               v-for="o in examples"
               :key="o.resultId"
               class="tor-nums"
+              :title="o.testrunId"
             >
-              case {{ o.caseId.slice(0, 10) }} · test run {{ o.testrunId.slice(0, 10) }} · {{ relTime(o.createdAt) }}
+              case {{ o.caseId.slice(0, 10) }} · test run {{ shortRunId(o.testrunId) }} · {{ relTime(o.createdAt) }}
             </li>
           </ul>
         </div>

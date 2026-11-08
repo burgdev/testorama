@@ -31,6 +31,7 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultItem, TestRunItem, TreeLevelCap, TreeNode, TreeResult } from '@/api/types'
 import { humanDuration } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
@@ -105,11 +106,11 @@ async function loadRuns() {
  *  beyond the newest 50, or a failed fetch, must not break the selector). */
 const runOptions = computed(() => {
   const out = runs.value.map((r) => ({
-    label: `${r.title || r.externalRef || r.id.slice(0, 14)} · ${r.counters.total}`,
+    label: `${r.title || r.externalRef || shortRunId(r.id)} · ${r.counters.total}`,
     value: r.id,
   }))
   if (!out.some((o) => o.value === testrunId.value)) {
-    out.unshift({ label: testrunId.value.slice(0, 14), value: testrunId.value })
+    out.unshift({ label: shortRunId(testrunId.value), value: testrunId.value })
   }
   return out
 })

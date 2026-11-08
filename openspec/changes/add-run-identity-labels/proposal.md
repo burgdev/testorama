@@ -38,13 +38,13 @@ generation (ids stay full ULIDs everywhere server-side).
 
 ## Tasks
 
-- [ ] 1. shortRunId helper + unit tests (format law, non-run ids pass
+- [x] 1. shortRunId helper + unit tests (format law, non-run ids pass
       through unchanged) + the prefix-truncation sweep
-- [ ] 2. Chart label-mode options (name | short name | short id | date |
+- [x] 2. Chart label-mode options (name | short name | short id | date |
       sequence/buildOrder + checkbox combos) in the widget config +
       dashboardCharts label pipeline + tests
-- [ ] 3. Defect surfaces use shortRunId (occurrences, detail,
+- [x] 3. Defect surfaces use shortRunId (occurrences, detail,
       compare pickers); full id on hover
-- [ ] 4. Run detail: buildOrder visible as a property row when present
-- [ ] 5. DESIGN.md short-id form law + how-to note
+- [x] 4. Run detail: buildOrder visible as a property row when present
+- [x] 5. DESIGN.md short-id form law + how-to note
 - [ ] 6. Review (sonnet-5-5), fix round, commit

@@ -12,6 +12,7 @@
  */
 import { api } from '@/api/client'
 import { SERIES_EMPHASIS, chartVar } from '@/lib/echartsCore'
+import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 import type {
   CountsBarData,
@@ -126,7 +127,26 @@ export function categoryAxisLabel(
 
 // ── run labels: title + date, rich text (§6.4) ──────────────────────────────
 
-export type RunLabelMode = 'auto' | 'title' | 'date' | 'title+date'
+export type RunLabelMode =
+  | 'auto'
+  // legacy stored values (add-dashboard-refactoring §6.4), normalized at render
+  | 'title'
+  | 'title+date'
+  // identity modes (add-run-identity-labels): what the axis calls each run
+  | 'name'
+  | 'short-name'
+  | 'short-id'
+  | 'sequence'
+  | 'date'
+
+export type RunLabelIdentity = 'name' | 'short-name' | 'short-id' | 'sequence' | 'date'
+
+/** one resolved label choice: an identity + the optional date composition */
+export interface RunLabelSpec {
+  identity: RunLabelIdentity
+  /** compose with the point's date/time ("#25 · Nov 8") */
+  withDate?: boolean
+}
 
 export interface RunLabelRender {
   /** plain axis data — tooltip-safe (no rich markup leaks into tooltips) */
@@ -139,6 +159,7 @@ export interface RunLabelRender {
 
 const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const fmtDayTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 
 function dateLabel(points: { createdAt: number }[]): string[] {
   // HH:mm precision when any two points share a day (intraday trends)
@@ -147,41 +168,42 @@ function dateLabel(points: { createdAt: number }[]): string[] {
   return points.map((p, i) => (dupDay && days.indexOf(days[i]) === i ? fmtDayTime.format(new Date(p.createdAt)) : fmtDay.format(new Date(p.createdAt))))
 }
 
+/** a stored runLabel value (legacy included) → the spec; null = auto */
+export function runLabelSpec(mode: RunLabelMode | undefined): RunLabelSpec | null {
+  switch (mode) {
+    case 'title': return { identity: 'name' }
+    case 'title+date': return { identity: 'name', withDate: true }
+    case 'name':
+    case 'short-name':
+    case 'short-id':
+    case 'sequence':
+    case 'date':
+      return { identity: mode }
+    default: return null // auto (and unset)
+  }
+}
+
+/** the runLabel selection from a widget's display prefs: the stored mode
+ *  (legacy values normalized) + the date checkbox — what the builders pass */
+export function runLabelSelection(display?: WidgetDisplay): RunLabelMode | RunLabelSpec {
+  const spec = runLabelSpec(display?.runLabel)
+  if (!spec) return 'auto'
+  return spec.withDate || display?.runLabelDate ? { identity: spec.identity, withDate: true } : spec
+}
+
 /** user text going into rich markup: braces would open/close styles —
  *  strip them (labels stay plain text; the full label rides tooltips) */
 function richSafe(s: string): string {
   return s.replace(/[{}]/g, '')
 }
 
-/** the run x-axis labels: the display mode (§3.4) forces title/date/
- *  title+date; auto = title+date when titles exist and the window spans
- *  more than one day; date when titles are missing or all identical;
- *  title otherwise (§6.4). */
-export function runLabels(
-  points: { title?: string; createdAt: number }[],
-  mode: RunLabelMode = 'auto',
-): RunLabelRender {
-  const titles = points.map((p) => p.title ?? '')
-  const haveTitles = titles.some((t) => t !== '')
-  const allIdentical = haveTitles && new Set(titles).size === 1
-  const dates = dateLabel(points)
-  const spansDays =
-    points.length > 1 && new Set(points.map((p) => new Date(p.createdAt).toDateString())).size > 1
-
-  let resolved: Exclude<RunLabelMode, 'auto'> = 'title'
-  if (mode !== 'auto') resolved = mode
-  else if (!haveTitles || allIdentical) resolved = 'date'
-  else if (spansDays) resolved = 'title+date'
-  // titles without a multi-day span: title alone (no redundant date row)
-
-  if (resolved === 'date') return { data: dates }
-  if (resolved === 'title') return { data: points.map((p) => p.title || fmtDay.format(new Date(p.createdAt))) }
-
-  // title+date: two-line rich text, date row a step quieter
+/** name + date as two-line rich text (§6.4): a full title is long — the
+ *  date gets its own muted row instead of an inline join */
+function nameRich(points: { title?: string; createdAt: number }[], dates: string[]): RunLabelRender {
   const byLabel = new Map<string, string>()
   const data: string[] = []
   points.forEach((p, i) => {
-    const t = p.title || dates[i]
+    const t = p.title || dates[i] || ''
     data.push(t)
     byLabel.set(t, `{t|${richSafe(t)}}\n{d|${dates[i]}}`)
   })
@@ -193,6 +215,64 @@ export function runLabels(
       d: { color: chartVar('--color-text-muted', '#5f6b6a'), fontSize: 12, lineHeight: 16 },
     },
   }
+}
+
+/** the per-point label for an explicit spec; every short identity
+ *  degrades to the date when it has nothing to show (the "short name"
+ *  law: #N tail, else short id — "sequence" prefers the executor's
+ *  buildOrder when the point carries one) */
+function identityLabel(
+  identity: RunLabelIdentity,
+  p: { title?: string; createdAt: number; testrunId?: string; buildOrder?: number },
+  date: string,
+): string {
+  if (identity === 'date') return date
+  if (identity === 'name') return p.title || date
+  const fallback = shortRunId(p.testrunId) || date
+  if (identity === 'short-id') return fallback
+  if (identity === 'sequence' && p.buildOrder != null) return `#${p.buildOrder}`
+  return runNameTail(p.title) ?? fallback
+}
+
+/** the run x-axis labels: an explicit spec renders its identity (+date
+ *  combo — one line " · " for the short identities per the user's
+ *  examples, two-line rich under the full name); auto keeps the §6.4
+ *  resolution (title+date when titles span days, date when titles are
+ *  missing or all identical, title otherwise). */
+export function runLabels(
+  points: { title?: string; createdAt: number; testrunId?: string; buildOrder?: number }[],
+  mode: RunLabelMode | RunLabelSpec = 'auto',
+): RunLabelRender {
+  const spec = typeof mode === 'object' ? mode : runLabelSpec(mode)
+  const titles = points.map((p) => p.title ?? '')
+  const haveTitles = titles.some((t) => t !== '')
+  const allIdentical = haveTitles && new Set(titles).size === 1
+  const dates = dateLabel(points)
+  const spansDays =
+    points.length > 1 && new Set(points.map((p) => new Date(p.createdAt).toDateString())).size > 1
+
+  if (!spec) {
+    if (!haveTitles || allIdentical) return { data: dates }
+    if (spansDays) return nameRich(points, dates)
+    return { data: points.map((p, i) => p.title || dates[i]) } // no redundant date row
+  }
+
+  if (spec.identity === 'date') return { data: dates }
+
+  if (spec.identity === 'name') {
+    if (!spec.withDate) return { data: points.map((p, i) => p.title || dates[i]) }
+    return nameRich(points, dates)
+  }
+
+  const identity = (p: (typeof points)[number], i: number) => identityLabel(spec.identity, p, dates[i])
+  if (!spec.withDate) return { data: points.map(identity) }
+
+  // short identity + date: ONE line, " · " join ("#25 · Nov 8",
+  // "RUN-STV7QT7 · 14:02"); a one-day window drops the redundant day
+  // and keeps the time
+  const oneDay = new Set(points.map((p) => new Date(p.createdAt).toDateString())).size === 1
+  const comboDates = oneDay ? points.map((p) => fmtTime.format(new Date(p.createdAt))) : dates
+  return { data: points.map((p, i) => `${identity(p, i)} · ${comboDates[i]}`) }
 }
 
 /** the category axis block shared by the run-over-run builders */
@@ -216,7 +296,7 @@ function legendBlock(
 
 /** verdict-trend: native stacked bars per status over runs */
 export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
-  const labels = runLabels(points, ctx.display?.runLabel ?? 'auto')
+  const labels = runLabels(points, runLabelSelection(ctx.display))
   return {
     animationDurationUpdate: 200,
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
@@ -237,7 +317,7 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
 
 /** quality-stack: known/new/flaky per run */
 export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
-  const labels = runLabels(points, ctx.display?.runLabel ?? 'auto')
+  const labels = runLabels(points, runLabelSelection(ctx.display))
   const fields = [
     { key: 'knownFails', name: 'known fails', color: statusColor('skipped', ctx.scheme) },
     { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
