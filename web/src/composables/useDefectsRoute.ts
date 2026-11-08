@@ -8,6 +8,9 @@
  *   opening a defect (list -> detail)  router.push (Back closes it)
  *   switching defects inside the detail  router.replace (a selection
  *   change, not a new place)
+ *   the detail pane's tab (?tab=, D2)  router.replace; on the
+ *   defect-detail route the key holds the DETAIL tab (its value set
+ *   is disjoint from the lane tabs), everywhere else the lane tab
  *   opening compare  router.push
  *
  * State is the source the view reads (refs, initialized from a deep
@@ -23,11 +26,31 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 export type DefectsTab = 'defects' | 'queue' | 'mutes'
 export type DefectsLifecycle = 'open' | 'closed'
-export type RegistrySortKey = 'title' | 'occurrences' | 'cases' | 'lastFound' | 'updated'
+export type RegistrySortKey =
+  | 'title'
+  | 'category'
+  | 'occurrences'
+  | 'cases'
+  | 'age'
+  | 'lastFound'
+  | 'updated'
 export type RegistrySortDir = 'asc' | 'desc'
+/** the detail pane's tab set (D2's tab bar rides ?tab= on the
+ *  defect-detail route — the values are DISJOINT from the lane tabs,
+ *  so one key carries both meanings unambiguously) */
+export type DefectsDetailTab = 'overview' | 'runs' | 'cases' | 'pattern' | 'activity'
 
 const TABS: readonly DefectsTab[] = ['defects', 'queue', 'mutes']
-const SORT_KEYS: readonly RegistrySortKey[] = ['title', 'occurrences', 'cases', 'lastFound', 'updated']
+const DETAIL_TABS: readonly DefectsDetailTab[] = ['overview', 'runs', 'cases', 'pattern', 'activity']
+const SORT_KEYS: readonly RegistrySortKey[] = [
+  'title',
+  'category',
+  'occurrences',
+  'cases',
+  'age',
+  'lastFound',
+  'updated',
+]
 
 /** `sort=<key>:<dir>` — anything malformed falls back to the default */
 function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir } | null {
@@ -39,6 +62,10 @@ function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir }
 }
 
 export function useDefectsRoute() {
+  // NOTE (D1 → D2): every useDefectsRoute() call is its own instance —
+  // the view that renders the detail tab bar should hold the ONE
+  // instance (its own or provided) and pass detailTab/setDetailTab
+  // down, so ?tab= never forks between two refs.
   const route = useRoute()
   const router = useRouter()
 
@@ -52,6 +79,14 @@ export function useDefectsRoute() {
   const initialSort = parseSort(route.query.sort)
   const sortKey = ref<RegistrySortKey>(initialSort?.key ?? 'updated')
   const sortDir = ref<RegistrySortDir>(initialSort?.dir ?? 'desc')
+  /** the detail pane's tab (D2 consumes; ?tab= replace-writes). Parsed
+   *  from the same key as the lane tab — the value sets are disjoint,
+   *  so 'runs' can only mean a detail tab and 'queue' only a lane */
+  const detailTab = ref<DefectsDetailTab>(
+    DETAIL_TABS.includes(route.query.tab as DefectsDetailTab)
+      ? (route.query.tab as DefectsDetailTab)
+      : 'overview',
+  )
   /** registry category filter (no producer yet — S2/S3 lanes write it) */
   const cat = ref(typeof route.query.cat === 'string' ? route.query.cat : '')
   /** the queue lane's selected suggestion */
@@ -89,11 +124,14 @@ export function useDefectsRoute() {
   }
 
   /** the shared keys every defects route carries (§2.2: defect-detail
-   *  reads "query as above plus occ/sec") */
+   *  reads "query as above plus occ/sec"). On the defect-detail route
+   *  ?tab= holds the DETAIL tab (A3: switching defects keeps it), so it
+   *  travels; everywhere else it is the lane tab and drops */
   function carriedQuery(): Record<string, string> {
     const query: Record<string, string> = {}
+    const keepTab = route.name === 'defect-detail'
     for (const [k, v] of Object.entries(route.query)) {
-      if (v !== undefined && v !== '' && k !== 'tab' && k !== 'occ' && k !== 'sec') {
+      if (v !== undefined && v !== '' && k !== 'occ' && k !== 'sec' && (keepTab || k !== 'tab')) {
         query[k] = String(v)
       }
     }
@@ -105,7 +143,18 @@ export function useDefectsRoute() {
   function setTab(t: DefectsTab) {
     if (tab.value === t) return
     tab.value = t
+    // returning to the defects lane drops ?tab= from the query — the
+    // detail tab follows the URL (the truth), back to its default
+    if (t === 'defects') detailTab.value = 'overview'
     writeQuery({ tab: t !== 'defects' ? t : undefined })
+  }
+
+  /** the detail pane's tab: a selection change, REPLACE-written into
+   *  ?tab= (A1/A3); 'overview' is the default and is never written */
+  function setDetailTab(t: DefectsDetailTab) {
+    if (detailTab.value === t) return
+    detailTab.value = t
+    writeQuery({ tab: t !== 'overview' ? t : undefined })
   }
 
   function setLife(l: DefectsLifecycle) {
@@ -120,13 +169,15 @@ export function useDefectsRoute() {
     writeQuery({ q: v || undefined })
   }
 
-  /** the column-header sort toggle, verbatim semantics from the old view */
+  /** the column-header / sort-menu toggle, verbatim semantics from the
+   *  old view; 'age' sorts by createdAt with oldest-first its natural
+   *  default (the triage-debt view), like Title's A→Z */
   function toggleSort(k: RegistrySortKey) {
     if (sortKey.value === k) {
       sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
     } else {
       sortKey.value = k
-      sortDir.value = k === 'title' ? 'asc' : 'desc'
+      sortDir.value = k === 'title' || k === 'age' ? 'asc' : 'desc'
     }
     writeQuery({
       sort:
@@ -189,14 +240,17 @@ export function useDefectsRoute() {
 
   /** close the detail (§2.5 Esc): behaves like Back — the bare registry
    *  route with the carried query; the param watcher clears the
-   *  selection, and Forward can still return */
+   *  selection, and Forward can still return. The DETAIL tab dies with
+   *  the detail: on the bare registry ?tab= is lane-tab space again */
   function closeDetail() {
     if (!defectId.value) return
+    const q = carriedQuery()
+    delete q.tab
     go(
       {
         name: 'defects',
         params: { project: project.value },
-        query: carriedQuery(),
+        query: q,
       },
       'push',
     )
@@ -232,7 +286,9 @@ export function useDefectsRoute() {
     occ,
     sec,
     defectId,
+    detailTab,
     setTab,
+    setDetailTab,
     setLife,
     setQ,
     toggleSort,

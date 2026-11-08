@@ -159,10 +159,10 @@ describe('the defects routes (§2.2, S1)', () => {
     expect(router.currentRoute.value.name).toBe('defects')
     expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
     // the pane CLOSED (review fix): the selection cleared and the
-    // detail renders its empty state (the URL is the truth - the old
-    // ignore-empty watcher left the stale defect loaded)
-    const empty = w.find('[data-testid="defect-detail"]').text()
-    expect(empty).toContain('Nothing selected')
+    // right pane shows the OVERVIEW (R2/D1, the owner ruling — the
+    // empty state the monolith rendered is gone; the URL is the truth)
+    expect(w.find('[data-testid="defects-overview"]').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -223,6 +223,81 @@ describe('the defects routes (§2.2, S1)', () => {
   })
 })
 
+/** boot a HARNESS that only instantiates useDefectsRoute (the real
+ *  router, no app fetches) — the composable-level URL law tests; the
+ *  router's push/replace are SPIED so the law is asserted directly,
+ * not inferred from history choreography */
+async function bootHarness(at: string) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  const replaceSpy = vi.spyOn(router, 'replace')
+  const pushSpy = vi.spyOn(router, 'push')
+  await router.push(at)
+  await router.isReady()
+  const { useDefectsRoute } = await import('@/composables/useDefectsRoute')
+  let r!: ReturnType<typeof useDefectsRoute>
+  const harness = defineComponent({
+    setup() {
+      r = useDefectsRoute()
+      return {}
+    },
+    template: '<div />',
+  })
+  const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  await flushPromises()
+  return { router, w, r, replaceSpy, pushSpy }
+}
+
+describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1)', () => {
+  it('a deep link initializes it; setDetailTab REPLACE-writes; the default drops the key', async () => {
+    const { router, w, r, replaceSpy, pushSpy } = await bootHarness('/projects/p1/defects/d1?tab=runs')
+    expect(r.detailTab.value).toBe('runs')
+    replaceSpy.mockClear()
+    pushSpy.mockClear()
+    r.setDetailTab('cases')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe('cases')
+    // REPLACE, never a push: a tab pick is no place in history
+    expect(replaceSpy).toHaveBeenCalledTimes(1)
+    expect(pushSpy).not.toHaveBeenCalled()
+    // back to the default: the key is dropped, not written 'overview'
+    r.setDetailTab('overview')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    w.unmount()
+  })
+
+  it('switching defects INSIDE the detail keeps the detail tab (A3); closing drops it', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?tab=pattern')
+    r.openDefect('d2') // inside the detail: replace, and ?tab= travels
+    await flushPromises()
+    expect(router.currentRoute.value.params.defectId).toBe('d2')
+    expect(router.currentRoute.value.query.tab).toBe('pattern')
+    r.closeDetail()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defects')
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    w.unmount()
+  })
+
+  it('the lane tab and the detail tab share the key without colliding (disjoint value sets)', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?tab=queue')
+    // 'queue' is a LANE value: the detail tab falls back to its default
+    expect(r.detailTab.value).toBe('overview')
+    // and a detail value on the bare registry route is not a lane tab:
+    // switching back to defects resets the detail tab with the query
+    r.setDetailTab('activity')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe('activity')
+    r.setTab('defects')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    expect(r.detailTab.value).toBe('overview')
+    w.unmount()
+  })
+})
+
 describe('the T1 route-leave flush (S2, real router)', () => {
   it('leaving the defects route sends the pending T1 action exactly once', async () => {
     let transitions = 0
@@ -250,8 +325,9 @@ describe('the T1 route-leave flush (S2, real router)', () => {
     })
     const { router, w } = await boot('/projects/p1/defects/d1')
     await flushPromises()
-    // Acknowledge (T1): optimistic, held, nothing on the wire yet
-    const ack = w.findAll('[data-testid="stepper-known"]').filter((x) => x.attributes('type') === 'button')[0]
+    // Acknowledge (T1): optimistic, held, nothing on the wire yet (the
+    // action bar's action-<to> buttons, moved out of the stepper in R3)
+    const ack = w.findAll('[data-testid="action-known"]').filter((x) => x.attributes('type') === 'button')[0]
     expect(ack).toBeTruthy()
     await ack!.trigger('click')
     await flushPromises()

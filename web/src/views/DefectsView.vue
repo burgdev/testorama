@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * DefectsView — the SHELL (openspec add-defect-view-refactoring §2.3,
- * S1; the S2 workflow layer): the tab bar (Defects · Queue · Mutes with
- * honest badge counts), the URL<->state sync (useDefectsRoute), the
- * registry|detail split (the split-separator law), and what crosses
- * lanes:
+ * S1 + S2; R2/D1 for the anatomy): the RUN-REPORT anatomy the owner
+ * ratified — a left list pane that owns the page header (title, the
+ * Defects · Queue · Mutes tabs) with rows that scroll themselves, a
+ * right pane that carries the prev/next pager and scrolls itself, and
+ * the URL<->state sync (useDefectsRoute). What crosses lanes:
  *
  *   - ONE deferred-action engine (T1: optimistic + 6 s hold + true
  *     Undo) provided to every child, so a second T1 action anywhere
@@ -12,22 +13,39 @@
  *   - the §2.5 keyboard map (the detail-context keys live in
  *     DefectDetail; this shell owns registry, lanes, z, g, ?, Esc);
  *   - the bulk actions (registry transitions/category/merge-two/mute,
- *     queue confirm/dismiss) with the 10-row T1/T2 threshold.
+ *     queue confirm/dismiss) with the 10-row T1/T2 threshold;
+ *   - the batched timeline feed (S0 GET /defects/timeline) — ONE fetch
+ *     feeding every registry-row sparkline AND the overview's plot.
+ *
+ * The right pane carries D2's DefectDetail, which FILLS it
+ * (height:100%/overflow:hidden, its header + tab bar fixed, the tab
+ * body scrolling itself — not a sticky child of .def-scroll) and,
+ * when nothing is selected, the OVERVIEW (the owner's ruling — not
+ * the full table; the full-width sortable table stays one toggle
+ * away, because the ruling replaced only the default).
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
+import TorIcon from '@/components/TorIcon.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
 import DefectDetail from '@/components/defects/DefectDetail.vue'
+import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
 import QueueLane from '@/components/defects/QueueLane.vue'
 import MutesLane from '@/components/defects/MutesLane.vue'
 import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
 import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import { runClientMerge } from '@/components/defects/workflow'
+import {
+  SPARK_RUNS,
+  TIMELINE_IDS_CAP,
+  type DefectTimelines,
+} from '@/components/defects/overview/defectOverview'
 import {
   effectivePattern,
   generatePatterns,
@@ -41,6 +59,7 @@ import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
 
 const toast = useToastStore()
+const router = useRouter()
 
 const {
   project,
@@ -89,6 +108,26 @@ const tabs = computed(() => [
   { key: 'mutes' as const, label: 'Mutes', count: mutesTotal.value, testid: 'triage-tab-mutes', keys: 'g m' },
 ])
 
+// --- the registry's anatomy (R2/D1): overview default, table behind a
+//     toggle; a selection always forces the list|detail split ----------
+
+/** 'list' | 'table' for the UNSELECTED defects lane; the default is the
+ *  split with the OVERVIEW (owner ruling) — the full-width sortable
+ *  table is the explicit alternative, never the landing */
+const view = ref<'list' | 'table'>('list')
+
+/** split = list|detail (a defect is open) or list|overview (nothing is
+ *  selected, table not toggled). The table view spans full width, but a
+ *  selection from it drops back into the split with the list anatomy */
+const splitLayout = computed(() =>
+  tab.value === 'defects' && (!!selectedDefectId.value || view.value === 'list'),
+)
+/** the lane's anatomy: a selected defect forces the two-line rows (the
+ *  table cannot live in a 240px pane) */
+const laneView = computed<'list' | 'table'>(() =>
+  selectedDefectId.value ? 'list' : view.value,
+)
+
 // --- defects registry (master) ----------------------------------------------------
 
 /** Open shows the open set; Closed fetches the server's closed set
@@ -114,10 +153,14 @@ const sortValue = (d: SignatureDefect, k: RegistrySortKey): string | number => {
   switch (k) {
     case 'title':
       return d.title.toLowerCase()
+    case 'category':
+      return d.category
     case 'occurrences':
       return d.occurrences
     case 'cases':
       return d.caseCount ?? 0
+    case 'age':
+      return d.createdAt
     case 'lastFound':
       return d.lastOccurrenceAt ?? d.updatedAt
     case 'updated':
@@ -137,10 +180,6 @@ const rows = computed(() => {
   })
 })
 
-const allShownSelected = computed(
-  () => rows.value.length > 0 && rows.value.every((d) => selectedIds.value.has(d.id)),
-)
-
 function toggleRow(d: SignatureDefect, on: boolean) {
   const next = new Set(selectedIds.value)
   if (on) next.add(d.id)
@@ -148,9 +187,47 @@ function toggleRow(d: SignatureDefect, on: boolean) {
   selectedIds.value = next
 }
 
+const allShownSelected = computed(
+  () => rows.value.length > 0 && rows.value.every((d) => selectedIds.value.has(d.id)),
+)
+
 function toggleAll(on: boolean) {
   selectedIds.value = on ? new Set(rows.value.map((d) => d.id)) : new Set()
 }
+
+// --- the batched timeline feed (S0): rows' sparklines + the overview ------
+
+const timelines = ref<DefectTimelines>({})
+let timelineSeq = 0
+
+async function loadTimelines() {
+  const ids = rows.value.map((d) => d.id).slice(0, TIMELINE_IDS_CAP)
+    const seq = ++timelineSeq
+  if (!ids.length) {
+    timelines.value = {}
+    return
+  }
+  try {
+    const res = await api<{ data: DefectTimelines }>(
+      `/api/v1/projects/${project.value}/defects/timeline`,
+      { params: { ids: ids.join(','), runs: String(SPARK_RUNS) } },
+    )
+    if (seq === timelineSeq) timelines.value = res.data ?? {}
+  } catch {
+    if (seq === timelineSeq) timelines.value = {} // sparklines degrade to none
+  }
+}
+
+/** the fed id set, canonically keyed (sorted): a re-sort reorders ids
+ *  but rarely changes WHO is fed — the fetch memoizes by SET, so only
+ *  a real membership change (lifecycle switch, search, a >cap
+ *  reorder) refires the endpoint, never a bare re-sort. The overview's
+ *  plot caption counts THIS set, never rows.length (60 closed rows
+ *  would claim 60 while the feed carries 50). */
+const timelineIdKey = computed(() =>
+  [...rows.value.map((d) => d.id).slice(0, TIMELINE_IDS_CAP)].sort().join(','),
+)
+watch(timelineIdKey, () => void loadTimelines())
 
 // --- the lanes' shared data --------------------------------------------------------
 
@@ -208,6 +285,38 @@ watch(search, () => {
 watch(queue, (q) => {
   if (!q.some((s) => s.id === selected.value)) selected.value = q[0]?.id ?? ''
 })
+
+// --- the right pane's pager (A1): prev/next + n / total over the FILTERED
+//     list, exactly like the report; ←/→ drive it from the pane, [ and ]
+//     stay registered for S3's occurrences -------------------------------
+
+const pagerIndex = computed(() => rows.value.findIndex((d) => d.id === selectedDefectId.value))
+const pagerText = computed(() =>
+  pagerIndex.value >= 0
+    ? `${pagerIndex.value + 1} / ${rows.value.length}`
+    : `${rows.value.length} defect${rows.value.length === 1 ? '' : 's'}`,
+)
+
+function goNeighbor(delta: 1 | -1) {
+  if (!selectedDefectId.value) return
+  const next = rows.value[pagerIndex.value + delta]
+  if (next) openDefect(next.id)
+}
+
+/** ←/→ inside the right pane walk the filtered list; fields and tab
+ *  strips own their arrows (the report's exact posture) */
+function onRightKeydown(e: KeyboardEvent) {
+  if (!selectedDefectId.value) return
+  const t = e.target as HTMLElement | null
+  if (t?.closest('input, textarea, select, [contenteditable], [role="tab"], [role="tablist"]')) return
+  if (e.key === 'ArrowLeft') {
+    goNeighbor(-1)
+    e.preventDefault()
+  } else if (e.key === 'ArrowRight') {
+    goNeighbor(1)
+    e.preventDefault()
+  }
+}
 
 // --- bulk (§1.3): T1 via the engine under the threshold -----------------------------
 
@@ -707,6 +816,10 @@ function onBodyResize() {
 onMounted(() => {
   void load()
   splitWidth.value = splitEl.value?.clientWidth ?? 0
+  // a ratio saved at a different width obeys TODAY's bounds on load —
+  // without this, 0.65 saved at 800px renders a ~1235px list pane at
+  // 1900px until the first manual resize clamps it
+  split.value = clampSplit(split.value)
   window.addEventListener('resize', onBodyResize)
   window.addEventListener('keydown', onKeydown)
 })
@@ -719,9 +832,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="defects">
-    <header class="head">
-      <div>
+  <!-- the RUN-REPORT ANATOMY (R2/D1): the left column owns the page
+       header and never lets the page scroll — the lanes and the right
+       pane each scroll themselves; the divider and the right pane span
+       the full height -->
+  <section
+    ref="splitEl"
+    class="defects"
+    :class="{ 'is-split': splitLayout }"
+    data-testid="defect-list"
+  >
+    <!-- the ONE page header (A1): title + the count-badged lane tabs -->
+    <header class="def-head">
+      <div class="def-titles">
         <h1 class="title">
           Defects
         </h1>
@@ -730,96 +853,193 @@ onBeforeUnmount(() => {
           every action states its consequence first.
         </p>
       </div>
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label="Defects sections"
+      >
+        <button
+          v-for="t in tabs"
+          :key="t.key"
+          class="tab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === t.key"
+          :aria-keyshortcuts="t.keys"
+          :data-testid="t.testid"
+          @click="setTab(t.key)"
+        >
+          {{ t.label }}
+          <span
+            class="tab-count tor-nums"
+            :class="{ zero: !t.count }"
+          >{{ t.count }}</span>
+        </button>
+      </div>
     </header>
 
-    <!-- count-badged tab bar: one surface, three lanes -->
-    <div
-      class="tabs"
-      role="tablist"
-      aria-label="Defects sections"
-    >
-      <button
-        v-for="t in tabs"
-        :key="t.key"
-        class="tab"
-        type="button"
-        role="tab"
-        :aria-selected="tab === t.key"
-        :aria-keyshortcuts="t.keys"
-        :data-testid="t.testid"
-        @click="setTab(t.key)"
+    <!-- the lane column: the one body area that owns its scroll -->
+    <div class="def-body">
+      <LoadingSkeleton v-if="loading" />
+      <ErrorState
+        v-else-if="error"
+        :message="error.message"
+        @retry="load"
+      />
+      <!-- DEFECTS: the registry (list rows beside the detail/overview,
+           or the full-width table behind the toggle) -->
+      <RegistryLane
+        v-else-if="tab === 'defects'"
+        ref="registryLane"
+        class="def-lane"
+        :project="project"
+        :rows="rows"
+        :lifecycle="lifecycle"
+        :open-total="openTotal"
+        :closed-total="closedTotal"
+        :search="search"
+        :sort-key="sortKey"
+        :sort-dir="sortDir"
+        :selected-ids="selectedIds"
+        :selected-defect-id="selectedDefectId"
+        :cursor-id="cursorId"
+        :acting="acting"
+        :all-shown-selected="allShownSelected"
+        :bulk-mute-cases="bulkMuteCases"
+        :bulk-mute-loading="bulkMuteLoading"
+        :view="laneView"
+        :timelines="timelines"
+        @life="setLife"
+        @update:search="setQ"
+        @sort="toggleSort"
+        @view="(v: 'list' | 'table') => (view = v)"
+        @toggle-row="toggleRow"
+        @toggle-all="toggleAll"
+        @bulk-transition="bulkTransition"
+        @bulk-transition-now="(to: string) => bulkTransition(to, true)"
+        @bulk-category="bulkCategory"
+        @bulk-merge="bulkMerge"
+        @bulk-mute-open="openBulkMute"
+        @bulk-mute-done="onBulkMuteDone"
+        @clear="selectedIds = new Set()"
+        @open="openDefect"
+        @set-cursor="(id: string) => (cursorId = id)"
+      />
+      <!-- QUEUE + MUTES: their own lanes (§2.3 components), the same
+           self-scrolling column -->
+      <div
+        v-else-if="tab === 'queue'"
+        class="def-lane-fill"
       >
-        {{ t.label }}
-        <span
-          class="tab-count tor-nums"
-          :class="{ zero: !t.count }"
-        >{{ t.count }}</span>
-      </button>
+        <QueueLane
+          :project="project"
+          :queue="queue"
+          :selected="selected"
+          :acting="acting"
+          @select="setS"
+          @confirm="confirmSuggestion"
+          @dismiss="dismissSuggestion"
+          @open-defect="openDefect"
+          @bulk="queueBulk"
+        />
+      </div>
+      <div
+        v-else
+        class="def-lane-fill"
+      >
+        <MutesLane
+          :mutes="mutes"
+          :acting="acting"
+          @lift="liftMute"
+        />
+      </div>
     </div>
 
-    <LoadingSkeleton v-if="loading" />
-    <ErrorState
-      v-else-if="error"
-      :message="error.message"
-      @retry="load"
+    <SplitDivider
+      v-if="splitLayout"
+      class="def-split"
+      label="Resize the defect registry"
+      :min="ariaSplitMin"
+      :max="ariaSplitMax"
+      :now="splitPct"
+      testid="defects-split"
+      @resize="onSplitResize"
+      @key="onSplitKeyStep"
+      @bound="onSplitBound"
+      @dragend="onSplitDragEnd"
+      @reset="setSplit(DEFAULT_SPLIT)"
     />
-    <template v-else>
-      <!-- DEFECTS: sortable registry + bulk-select, master-detail in the
-           resizable split -->
+
+    <!-- ══ RIGHT: the detail chrome — pager top right, body scrolls ══
+         (A1; D2's DefectDetail FILLS the pane — height:100%, its
+         header + tab bar fixed and the tab body scrolling itself;
+         .def-scroll is the scroll context for the OVERVIEW that
+         shows when nothing is selected) -->
+    <section
+      v-if="splitLayout"
+      class="def-right"
+      aria-label="Defect details"
+      data-testid="defect-right"
+      @keydown="onRightKeydown"
+    >
+      <div class="def-rightbar">
+        <span class="def-right-spacer" />
+        <template v-if="selectedDefectId">
+          <span
+            class="pager-pos tor-nums"
+            data-testid="defect-pager-pos"
+          >{{ pagerText }}</span>
+          <button
+            type="button"
+            class="def-iconbtn"
+            :disabled="pagerIndex <= 0"
+            title="Previous defect (←)"
+            aria-label="Previous defect"
+            data-testid="defect-prev"
+            @click="goNeighbor(-1)"
+          >
+            <TorIcon
+              name="chevron-up"
+              :size="15"
+            />
+          </button>
+          <button
+            type="button"
+            class="def-iconbtn"
+            :disabled="pagerIndex < 0 || pagerIndex >= rows.length - 1"
+            title="Next defect (→)"
+            aria-label="Next defect"
+            data-testid="defect-next"
+            @click="goNeighbor(1)"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="15"
+            />
+          </button>
+          <span class="def-right-sep" />
+          <button
+            type="button"
+            class="def-iconbtn"
+            title="Close the detail (Esc)"
+            aria-label="Close the detail"
+            data-testid="defect-close"
+            @click="closeDetail()"
+          >
+            <TorIcon
+              name="x"
+              :size="14"
+            />
+          </button>
+        </template>
+      </div>
       <div
-        v-if="tab === 'defects'"
-        ref="splitEl"
-        class="master-detail"
-        data-testid="defect-list"
+        class="def-scroll"
+        data-testid="defect-detail-scroll"
       >
-        <RegistryLane
-          ref="registryLane"
-          :project="project"
-          :rows="rows"
-          :lifecycle="lifecycle"
-          :open-total="openTotal"
-          :closed-total="closedTotal"
-          :search="search"
-          :sort-key="sortKey"
-          :sort-dir="sortDir"
-          :selected-ids="selectedIds"
-          :selected-defect-id="selectedDefectId"
-          :cursor-id="cursorId"
-          :acting="acting"
-          :all-shown-selected="allShownSelected"
-          :bulk-mute-cases="bulkMuteCases"
-          :bulk-mute-loading="bulkMuteLoading"
-          @life="setLife"
-          @update:search="setQ"
-          @sort="toggleSort"
-          @toggle-row="toggleRow"
-          @toggle-all="toggleAll"
-          @bulk-transition="bulkTransition"
-          @bulk-transition-now="(to: string) => bulkTransition(to, true)"
-          @bulk-category="bulkCategory"
-          @bulk-merge="bulkMerge"
-          @bulk-mute-open="openBulkMute"
-          @bulk-mute-done="onBulkMuteDone"
-          @clear="selectedIds = new Set()"
-          @open="openDefect"
-          @set-cursor="(id: string) => (cursorId = id)"
-        />
-
-        <SplitDivider
-          class="reg-split"
-          label="Resize the defect registry"
-          :min="ariaSplitMin"
-          :max="ariaSplitMax"
-          :now="splitPct"
-          testid="defects-split"
-          @resize="onSplitResize"
-          @key="onSplitKeyStep"
-          @bound="onSplitBound"
-          @dragend="onSplitDragEnd"
-          @reset="setSplit(DEFAULT_SPLIT)"
-        />
-
+        <!-- the DETAIL (D2's surface; only with a selection) -->
         <DefectDetail
+          v-if="selectedDefectId"
           :project="project"
           :defect-id="selectedDefectId"
           :rows="rows"
@@ -829,28 +1049,25 @@ onBeforeUnmount(() => {
           @prefill-consumed="patternPrefill = null"
           @review-queue="setTab('queue')"
         />
+        <!-- NOTHING SELECTED → the OVERVIEW (the owner's ruling) -->
+        <DefectsOverview
+          v-else
+          :rows="rows"
+          :open-rows="openRows"
+          :lifecycle="lifecycle"
+          :open-total="openTotal"
+          :closed-total="closedTotal"
+          :queue-total="queueTotal"
+          :mutes-total="mutesTotal"
+          :timelines="timelines"
+          @open="openDefect"
+          @life="setLife"
+          @tab="setTab"
+          @table="view = 'table'"
+          @run="(id: string) => router.push({ name: 'testrun-report', params: { project: project, testrunId: id } })"
+        />
       </div>
-
-      <!-- QUEUE + MUTES: their own lanes (§2.3 components) -->
-      <QueueLane
-        v-else-if="tab === 'queue'"
-        :project="project"
-        :queue="queue"
-        :selected="selected"
-        :acting="acting"
-        @select="setS"
-        @confirm="confirmSuggestion"
-        @dismiss="dismissSuggestion"
-        @open-defect="openDefect"
-        @bulk="queueBulk"
-      />
-      <MutesLane
-        v-else
-        :mutes="mutes"
-        :acting="acting"
-        @lift="liftMute"
-      />
-    </template>
+    </section>
 
     <KeyboardHelp
       :open="helpOpen"
@@ -860,11 +1077,29 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* the run-report anatomy: a two-column grid whose panes scroll
+ * themselves (the page never scrolls); the right pane and the divider
+ * span the full height, the header belongs to the LEFT column only */
 .defects {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: var(--tor-space-3);
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+.defects.is-split {
+  grid-template-columns: v-bind(registryCol) var(--tor-split-track) minmax(280px, 1fr);
+}
+.def-head {
+  grid-column: 1;
+  min-width: 0;
+}
+.def-titles {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
-  position: relative;
+  gap: 2px;
+  margin-bottom: var(--tor-space-3);
 }
 .title {
   margin: 0;
@@ -873,13 +1108,12 @@ onBeforeUnmount(() => {
   letter-spacing: -0.01em;
 }
 .subtitle {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
   max-width: 70ch;
 }
-
-/* tabs: count-badged, full-width surface */
+/* tabs: count-badged, the head's second row */
 .tabs {
   display: flex;
   gap: var(--tor-space-1);
@@ -920,21 +1154,117 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 
-/* the registry|detail split: the registry as a share of the body width,
- * the shared SplitDivider's track between, the detail pane floored */
-.master-detail {
-  display: grid;
-  grid-template-columns: v-bind(registryCol) var(--tor-split-track) minmax(280px, 1fr);
-  align-items: start;
+/* the lane column: RegistryLane owns its card + inner scroll; the
+ * queue/mutes lanes fill the same box and scroll the box */
+.def-body {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
-/* narrow screens keep the monolith's stacked fallback: one column, the
- * separator hidden (nothing to resize between stacked panes) */
+.def-lane {
+  flex: 1;
+  min-height: 0;
+}
+.def-lane-fill {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* the divider and the right pane span the full height */
+.def-split {
+  grid-column: 2;
+  grid-row: 1 / -1;
+}
+.def-right {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-pane);
+  box-shadow: var(--tor-shadow-sm);
+  overflow: hidden;
+}
+.def-rightbar {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  flex: none;
+  min-height: 40px;
+  padding: var(--tor-space-1) var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+.def-right-spacer {
+  flex: 1;
+}
+.pager-pos {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+  margin-right: var(--tor-space-1);
+  white-space: nowrap;
+}
+.def-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.def-iconbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.def-iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.def-right-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--tor-space-1);
+  background: var(--color-border-default);
+}
+/* the overview's scroll context (the page never scrolls; D2's detail
+ * fills the pane — height:100%, overflow:hidden, self-scrolling tab
+ * body — so it never scrolls THIS box) */
+.def-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* narrow screens: the stacked fallback — one column, the browser is
+ * the surface (the page may scroll), the divider has no pane pair */
 @media (max-width: 1080px) {
-  .master-detail {
-    grid-template-columns: 1fr;
+  .defects {
+    display: flex;
+    flex-direction: column;
+    height: auto;
   }
-  .reg-split {
+  .def-split {
     display: none;
+  }
+  .def-right {
+    margin-top: var(--tor-space-3);
+    min-height: 320px;
+  }
+  .def-scroll {
+    overflow-y: visible;
   }
 }
 </style>
