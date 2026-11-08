@@ -91,7 +91,13 @@ User wording, verbatim requirements:
       — levels: new (count, clears on visit), sticky (stays until
       fixed, e.g. open defects), warning + error (storage thresholds);
       intent tokens not status hues; mini rail = dot/count on icon,
-      expanded = count beside label
+      expanded = count beside label. USER REFINEMENT (2026-11-08,
+      mid-flight): in mini view the badge is a DOT ONLY on the icon
+      (no count text, no number) for every level; the count text
+      appears only in the expanded rail beside the label; warning/
+      error dots carry the level via intent color, a plain "new" dot
+      uses the standard accent; aria-label carries the full meaning
+      (e.g. "3 new testruns") since the dot alone carries no magnitude
 - [ ] G7. "Use impeccable and ux designer (opus) to verify it when
       finished." (implementation lane runs the impeccable workflow;
       Opus plan-mode verification pass before commit)

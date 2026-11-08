@@ -99,3 +99,18 @@ and the query plane's scan/digest helpers are unexported anyway).
 - [ ] docs/how-to/defects.md + zensical nav; the triage-defects spec
       delta (states, tiers, routes); lands with each slice (rule 6)
 - [ ] Review (sonnet-5-5), fix round, commit, archive
+
+## R-redesign (owner feedback 2026-11-08 + Opus design DESIGN-REDESIGN.md — BLOCKED on the owner's top-5 ratification)
+- [ ] R1. D0 backend: absorb-attach BUG fix (broadened pattern must attach
+      results, not just confirm suggestions) + pattern/preview endpoint +
+      case-runs endpoint + OccurrenceView run totals
+- [ ] R2. D1 shell+list: run-report anatomy, self-scrolling panes,
+      two-line rows, no horizontal scroll, full-width table unselected
+- [ ] R3. D2 detail tabs: Overview/Runs/Cases/Pattern/Activity; read-only
+      stepper + action bar; Closes-when naming; created/last-found result
+      links with RUN- short ids
+- [ ] R4. D3 pattern editor: always-on, in-house highlighter, helper +
+      generalize-selection, browser preview + server check-on-click
+- [ ] R5. D4 grouped compare: DefectCompareView + CaseRunGroups (the
+      owner's sketch), shared chip header in run compare
+- [ ] R6. D5 docs per lane
