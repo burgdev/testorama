@@ -55,15 +55,21 @@ this file is the master; the lane's change dir references it).
 
 ## 3. CLI (the user law: NO git runtime dependency)
 
-- [ ] CI env detection: GITHUB_REF_NAME/REF_TYPE/SHA, CI_COMMIT_*
+- [x] CI env detection: GITHUB_REF_NAME/REF_TYPE/SHA, CI_COMMIT_*
       (GitLab), GIT_BRANCH/TAG_NAME/GIT_COMMIT (Jenkins) — zero spawns
-- [ ] Direct .git file reads (pure file access): .git/HEAD -> branch
+- [x] Direct .git file reads (pure file access): .git/HEAD -> branch
       (or detached sha); refs/tags/ + packed-refs walk for the tag;
       --no-git-props opt-out. Branch AND tag AND commit
 - [ ] --milestone / TESTORAMA_MILESTONE + --version /
       TESTORAMA_VERSION (both {KEY} templates) as ci-source properties
 - [ ] Bulk-assign API: POST milestones/{id}/testruns {ids|rsql} —
       bounded, audited
+
+- [ ] 3.5 Review follow-ups (GREEN nits): readCapped IsRegular check
+      (FIFO hang); env-vs-.git branch disagreement + GITHUB_HEAD_REF
+      fallback + CRLF/NUL/truncated packed-refs/orphan-^ tests (native
+      fuzz target); URL-source uploads documented env-only or guarded;
+      GitLab MR CI_MERGE_REQUEST_SOURCE_BRANCH_NAME fallback
 
 ## 4. UI (ships WITH the foundations — user law)
 

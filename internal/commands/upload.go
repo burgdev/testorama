@@ -37,6 +37,7 @@ import (
 	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/units"
+	"github.com/burgdev/testorama/internal/vcs"
 )
 
 func Upload(args []string) error {
@@ -101,6 +102,11 @@ func Upload(args []string) error {
 		"with a URL source: bytes per streaming batch in human units (b/kb/mb/gb; bare number = MB)")
 	resumeFlag := fs.Bool("resume", true,
 		"with a URL source: keep the per-source resume journal in the spool dir (default true; --resume=false re-imports everything — server idempotency makes re-uploads harmless)")
+	// --no-git-props (add-analytics-foundations task 3.2): opt out of
+	// the automatic git context capture (CI env vars + direct .git
+	// reads — never the git binary).
+	noGitProps := fs.Bool("no-git-props", false,
+		"skip the automatic git context capture (git.branch/git.tag/git.commit from CI environment variables or direct .git file reads — no git binary needed)")
 	// Ref-less server lane (add-remote-import-identity): overall bound on
 	// waiting for one server-side job — a stuck "running" lease must not
 	// hang the CLI forever; past the bound it exits with the job id and
@@ -221,6 +227,30 @@ func Upload(args []string) error {
 	envProps, _ := loadClientEnvProps(cs, func(format string, a ...any) {
 		fmt.Fprintf(os.Stderr, "testorama upload: "+format+"\n", a...)
 	})
+	// Git context capture (add-analytics-foundations §3.1+3.2, the
+	// no-git-runtime user law): CI env vars first, direct .git file
+	// reads the fallback, env-over-.git per field. Runs at upload time
+	// on every lane; --no-git-props opts out. The git.branch/git.tag/
+	// git.commit pairs overlay the env-file entries (the capture knows
+	// the real VCS context; file-authored values fill the REST) and are
+	// exposed for the ingest-side wiring (the property source stamp —
+	// the ci tier — lands with the analytics schema lane).
+	if !*noGitProps {
+		dirs := []string{"."}
+		if srcURL == "" {
+			dirs = append(dirs, *resultsDir) // the results dir may sit inside the checkout while testo runs from outside it
+		}
+		if gc := vcs.Capture(os.Getenv, dirs...); len(gc.Properties()) > 0 {
+			if envProps == nil {
+				envProps = map[string]string{}
+			}
+			for _, p := range gc.Properties() {
+				envProps[p.Key] = p.Value
+			}
+			cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity()).Note(cli.LevelVerbose,
+				"git context: %s", gc)
+		}
+	}
 	expand := func(s string) string {
 		if s == "" || envProps == nil {
 			return s

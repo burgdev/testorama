@@ -73,6 +73,7 @@ nav = [
     { "Choose and manage dependencies" = "how-to/dependencies.md" },
     { "Add analytics and error tracking" = "how-to/analytics.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
+    { "Capture git context in CI" = "how-to/ci-git-capture.md" },
     { "Use the CLI" = "how-to/cli.md" },
     { "Run the terminal dashboard" = "how-to/tui-dashboard.md" },
     { "Connect LLM agents (MCP)" = "how-to/mcp.md" },
