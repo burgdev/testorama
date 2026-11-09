@@ -280,7 +280,7 @@ func (s *Service) CreateMilestone(ctx context.Context, org, project, actor, name
 		}
 		return nil, s.internalQ(err)
 	}
-	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneCreated, project, actor, map[string]any{
+	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneCreated, project, "", actor, map[string]any{
 		"milestoneId": id, "name": name, "kind": kind, "origin": model.MilestoneOriginManual}); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -440,7 +440,7 @@ func (s *Service) UpdateMilestone(ctx context.Context, org, project, id, actor s
 			}
 		}
 	}
-	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneUpdated, project, actor, map[string]any{
+	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneUpdated, project, "", actor, map[string]any{
 		"milestoneId": id, "renamedFrom": oldName}); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -481,7 +481,7 @@ func (s *Service) DeleteMilestone(ctx context.Context, org, project, id, actor s
 	if n, _ := res.RowsAffected(); n == 0 {
 		return notFound("milestone", id)
 	}
-	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneDeleted, project, actor, map[string]any{
+	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneDeleted, project, "", actor, map[string]any{
 		"milestoneId": id}); err != nil {
 		return s.internalQ(err)
 	}
@@ -597,7 +597,7 @@ func (s *Service) MergeMilestones(ctx context.Context, org, project, fromID, int
 		`UPDATE milestones SET updated_at = ?, updated_by = ? WHERE id = ?`), now, actor, intoID); err != nil {
 		return nil, s.internalQ(err)
 	}
-	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneMerged, project, actor, map[string]any{
+	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneMerged, project, "", actor, map[string]any{
 		"fromMilestoneId": fromID, "intoMilestoneId": intoID, "keptName": from.Name}); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -613,8 +613,9 @@ func (s *Service) MergeMilestones(ctx context.Context, org, project, fromID, int
 // AssignTestRunMilestone writes the MANUAL assignment (source='manual';
 // manual always wins — derivation never overwrites it). milestoneID=""
 // CLEARS the assignment and re-derives from the current rules (the
-// Opus law: "clearing a manual assignment re-derives"). Cross-project
-// milestone ids refuse (the adversarial cross-project id refusal).
+// Opus law: "clearing a manual assignment re-derives"). Foreign
+// milestone ids — another project's, another org's — refuse with the
+// SAME 404 as unknown ids (no existence oracle; the family's posture).
 func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, testRunID, milestoneID, actor string) (*ingest.APIError, *ingest.APIError) {
 	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
@@ -641,25 +642,21 @@ func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, test
 	}
 	defer func() { _ = tx.Rollback() }()
 	if milestoneID != "" {
-		// Cross-project refusal + assignability: the milestone must
-		// belong to the SAME project as the run (same-org cross-project
-		// ids are the 409) and be an ASSIGNABLE target — kind='milestone',
+		// Ownership + assignability: the milestone must belong to the
+		// SAME project as the run (a foreign id is indistinguishable
+		// from an unknown one — the 404 carries no existence signal)
+		// and be an ASSIGNABLE target — kind='milestone',
 		// status != archived. Iterations are date-window entities whose
 		// membership is computed (created_at ∈ window); archived entities
 		// are retired from new assignments (merge them away instead).
-		var mstProject, mstKind, mstStatus string
+		var mstKind, mstStatus string
 		err := tx.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT project_id, kind, status FROM milestones WHERE id = ?`), milestoneID).Scan(&mstProject, &mstKind, &mstStatus)
+			`SELECT kind, status FROM milestones WHERE id = ? AND project_id = ?`), milestoneID, project).Scan(&mstKind, &mstStatus)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, notFound("milestone", milestoneID)
 		}
 		if err != nil {
 			return nil, s.internalQ(err)
-		}
-		if mstProject != project {
-			return nil, &ingest.APIError{Status: 409, Code: "milestone-cross-project",
-				Message:  fmt.Sprintf("milestone %s belongs to another project", milestoneID),
-				Guidance: "milestones are project-scoped; use an entity of the run's project"}
 		}
 		if mstKind == model.MilestoneKindIteration {
 			return nil, &ingest.APIError{Status: 400, Code: "milestone-not-assignable",
@@ -685,8 +682,8 @@ func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, test
 				return nil, s.internalQ(err)
 			}
 		}
-		if err := s.emitMstEvent(ctx, tx, model.EventMilestoneAssigned, project, actor, map[string]any{
-			"testrunId": testRunID, "milestoneId": milestoneID, "source": model.TestRunMilestoneSourceManual}); err != nil {
+		if err := s.emitMstEvent(ctx, tx, model.EventMilestoneAssigned, project, testRunID, actor, map[string]any{
+			"milestoneId": milestoneID, "source": model.TestRunMilestoneSourceManual}); err != nil {
 			return nil, s.internalQ(err)
 		}
 	} else {
@@ -708,8 +705,7 @@ func (s *Service) AssignTestRunMilestone(ctx context.Context, org, project, test
 				return nil, s.internalQ(err)
 			}
 		}
-		if err := s.emitMstEvent(ctx, tx, model.EventMilestoneCleared, project, actor, map[string]any{
-			"testrunId": testRunID}); err != nil {
+		if err := s.emitMstEvent(ctx, tx, model.EventMilestoneCleared, project, testRunID, actor, map[string]any{}); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -729,7 +725,14 @@ func isUniqueViolationMst(err error) bool {
 		strings.Contains(s, "constraint failed: UNIQUE")
 }
 
-func (s *Service) emitMstEvent(ctx context.Context, tx *sql.Tx, typ, projectID, actor string, payload map[string]any) error {
+// emitMstEvent writes one milestone-plane event to the outbox.
+// testrunID rides the event_outbox.testrun_id COLUMN (not just the
+// payload): TestRunETag is MAX(id) WHERE testrun_id = ?, so an event
+// that changes a run's milestone block MUST carry the run or the
+// detail's conditional GET keeps answering 304 with the STALE block
+// (the staleness the review caught on assign/clear). Run-scoped
+// mutations pass the run; entity-level events pass ”.
+func (s *Service) emitMstEvent(ctx context.Context, tx *sql.Tx, typ, projectID, testrunID, actor string, payload map[string]any) error {
 	if actor == "" {
 		actor = "system"
 	}
@@ -739,8 +742,8 @@ func (s *Service) emitMstEvent(ctx context.Context, tx *sql.Tx, typ, projectID, 
 	}
 	_, err = tx.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
-		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, '', ?, ?, ?)`),
-		ids.NewEvent(), projectID, typ, projectID, actor, raw, time.Now().UnixMilli())
+		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, ?, ?, ?, ?)`),
+		ids.NewEvent(), projectID, typ, projectID, testrunID, actor, raw, time.Now().UnixMilli())
 	return err
 }
 
@@ -1362,7 +1365,7 @@ func (s *Service) reDeriveApply(ctx context.Context, org, project, actor string,
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneReDerived, project, actor, map[string]any{
+	if err := s.emitMstEvent(ctx, tx, model.EventMilestoneReDerived, project, "", actor, map[string]any{
 		"examined": p.Examined, "moved": p.WouldMove, "unassigned": p.WouldUnassign,
 		"capped": p.Capped, "skipped": p.Skipped, "truncated": p.Truncated,
 		"milestonesFilled": filledN}); err != nil {

@@ -1841,16 +1841,193 @@
         "type": "object"
       },
       "DefectIssueCreate": {
-        "description": "File-on-tracker body",
+        "description": "Sync create body (tracker omitted → the only one serving the project)",
         "properties": {
+          "body": {
+            "description": "issue body (default: composer render, defect marker appended)",
+            "type": "string"
+          },
+          "format": {
+            "description": "markdown | text",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "description": "composer sections (default set)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "issue title (default: composer render)",
+            "type": "string"
+          },
           "tracker": {
             "description": "tracker definition name",
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DefectIssueCreated": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "issue": {
+                "$ref": "#/components/schemas/DefectIssueView"
+              },
+              "key": {
+                "description": "issue key on the tracker",
+                "type": "string"
+              },
+              "tracker": {
+                "description": "definition used",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DefectIssueDraft": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "available": {
+                "items": {
+                  "description": "every valid section",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "body": {
+                "description": "",
+                "type": "string"
+              },
+              "defaults": {
+                "items": {
+                  "description": "the default-on set",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "format": {
+                "description": "markdown | text",
+                "type": "string"
+              },
+              "sections": {
+                "items": {
+                  "description": "sections actually rendered",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "title": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DefectIssueLinkAdd": {
+        "description": "Paste-a-URL link body",
+        "properties": {
+          "title": {
+            "description": "optional chip label",
+            "type": "string"
+          },
+          "url": {
+            "description": "absolute http(s) issue URL",
+            "type": "string"
+          }
+        },
         "required": [
-          "tracker"
+          "url"
         ],
+        "type": "object"
+      },
+      "DefectIssueList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "issues": {
+                "items": {
+                  "$ref": "#/components/schemas/DefectIssueView"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DefectIssueRow": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "issue": {
+                "$ref": "#/components/schemas/DefectIssueView"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DefectIssueView": {
+        "description": "One linked issue chip (manual link or tracker-filed)",
+        "properties": {
+          "addedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "addedBy": {
+            "description": "actor who linked (manual rows)",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "issueRef": {
+            "description": "owner/repo#N (parsed); tracker rows: the issue key",
+            "type": "string"
+          },
+          "source": {
+            "description": "manual | tracker",
+            "type": "string"
+          },
+          "state": {
+            "description": "last-known issue state (tracker rows)",
+            "type": "string"
+          },
+          "title": {
+            "description": "chip label (manual rows)",
+            "type": "string"
+          },
+          "tracker": {
+            "description": "github | gitlab | custom (manual) or the tracker definition name (auto)",
+            "type": "string"
+          },
+          "url": {
+            "description": "browsable URL",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "DefectList": {
@@ -3228,6 +3405,19 @@
         },
         "type": "object"
       },
+      "LabelKindTypeBody": {
+        "description": "",
+        "properties": {
+          "type": {
+            "description": "text | int | float | semver | date | enum | commit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "LinkBody": {
         "description": "Case-link body",
         "properties": {
@@ -3713,6 +3903,274 @@
           "mode": {
             "description": "off | auto | strict (default off)",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Milestone": {
+        "description": "One milestone entity with the list census (run/alias/open-defect counts, the frozen verdict, the case-census readiness counters)",
+        "properties": {
+          "aliasCount": {
+            "description": "names that still resolve here",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseBroken": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseFailed": {
+            "description": "new fails (not defect-linked)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseKnown": {
+            "description": "known fails (defect-linked at stamp)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "casePassed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseTotal": {
+            "description": "census rows",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseUnknown": {
+            "description": "unknown + skipped (the not-run bucket)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "endsAt": {
+            "description": "epoch ms window end",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "mst_-prefixed id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "milestone | iteration (iterations are date-window entities, not assignable)",
+            "type": "string"
+          },
+          "name": {
+            "description": "unique per project; renames keep the old name as an alias",
+            "type": "string"
+          },
+          "openDefects": {
+            "description": "defects introduced here, not yet fixed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "origin": {
+            "description": "manual | ingest | tracker",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "owning project",
+            "type": "string"
+          },
+          "releasedAt": {
+            "description": "stamped at the release transition",
+            "format": "int64",
+            "type": "integer"
+          },
+          "runCount": {
+            "description": "assigned runs",
+            "format": "int64",
+            "type": "integer"
+          },
+          "startsAt": {
+            "description": "epoch ms window start (0 = none)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "open | released | archived",
+            "type": "string"
+          },
+          "trackerRef": {
+            "description": "tracker-side identity for origin=tracker",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "last writer principal",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "the frozen-at-release verdict ('' = no case stamps yet): failed \u003e broken \u003e known \u003e unknown/not-run \u003e passed",
+            "type": "string"
+          },
+          "verdictAt": {
+            "description": "last (re)compute stamp",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneBody": {
+        "description": "",
+        "properties": {
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "endsAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "default milestone",
+            "type": "string"
+          },
+          "name": {
+            "description": "1..MilestoneNameMax chars, no control characters",
+            "type": "string"
+          },
+          "startsAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "MilestoneCase": {
+        "description": "One milestone_cases row — the post-retention census",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "fullName": {
+            "description": "best-effort — the case row may be gone",
+            "type": "string"
+          },
+          "known": {
+            "description": "failing + an open defect linked at stamp time",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "the case's final status in this milestone",
+            "type": "string"
+          },
+          "testrunId": {
+            "description": "the stamping run (may be purged — no FK by design)",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneCaseList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MilestoneCase"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneMergeBody": {
+        "description": "",
+        "properties": {
+          "into": {
+            "description": "the surviving milestone's id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "into"
+        ],
+        "type": "object"
+      },
+      "MilestonePatch": {
+        "description": "",
+        "properties": {
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "endsAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "milestone | iteration",
+            "type": "string"
+          },
+          "name": {
+            "description": "rename keeps the old name resolving as an alias (409 when it shadows another entity's alias)",
+            "type": "string"
+          },
+          "startsAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "open | released | archived; entering the frozen set force-stamps the final verdict",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneView": {
+        "description": "",
+        "properties": {
+          "aliases": {
+            "items": {
+              "description": "names that resolve to this milestone (renames + merges)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Milestone"
           }
         },
         "type": "object"
@@ -4850,6 +5308,132 @@
         },
         "type": "object"
       },
+      "PropertyKey": {
+        "description": "One typed-dimension registry row",
+        "properties": {
+          "distinctValues": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "enumSuggested": {
+            "description": "\u003c=20 distinct values — a suggestion, never auto-committed",
+            "type": "boolean"
+          },
+          "firstSeenAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "base key, or \u003ckey\u003e.\u003cgroup\u003e for derived fields",
+            "type": "string"
+          },
+          "parentKey": {
+            "description": "set on derived named-group fields",
+            "type": "string"
+          },
+          "regex": {
+            "description": "the named-group derivation (confirmed base keys)",
+            "type": "string"
+          },
+          "status": {
+            "description": "inferred (scan-owned, refreshes) | confirmed (operator truth, never re-inferred over)",
+            "type": "string"
+          },
+          "type": {
+            "description": "text | int | float | semver | date | enum | commit",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "",
+            "type": "string"
+          },
+          "valuesMatching": {
+            "description": "values matching the inferred type",
+            "format": "int64",
+            "type": "integer"
+          },
+          "valuesSeen": {
+            "description": "scan window size",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PropertyKeyList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyKey"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PropertyKeyScan": {
+        "description": "The inference scan's base-key samples (the confidence surface)",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "distinctValues": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "inferred": {
+                  "description": "the type the heuristic inferred from the window",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "",
+                  "type": "string"
+                },
+                "valuesMatching": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "valuesSeen": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PropertyKeyTypeBody": {
+        "description": "",
+        "properties": {
+          "regex": {
+            "description": "optional named-group derivation (semver implies the preset)",
+            "type": "string"
+          },
+          "type": {
+            "description": "text | int | float | semver | date | enum | commit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "PropertyList": {
         "description": "",
         "properties": {
@@ -4938,6 +5522,57 @@
           "note": {
             "description": "triage-log note",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReDeriveBody": {
+        "description": "",
+        "properties": {
+          "limit": {
+            "description": "change budget (default 2000, max 10000)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ReDeriveReport": {
+        "description": "The re-derive dry-run / apply report",
+        "properties": {
+          "capped": {
+            "description": "auto-create cap hits (runs left unassigned)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "examined": {
+            "description": "source-derived runs walked",
+            "format": "int64",
+            "type": "integer"
+          },
+          "milestonesFilled": {
+            "description": "apply only: affected milestones re-filled",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "re-examined, no change",
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "the walk stopped at a bound with rows remaining — re-run; every run makes progress",
+            "type": "boolean"
+          },
+          "wouldMove": {
+            "description": "would be assigned/moved (apply: DID move)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "wouldUnassign": {
+            "description": "would lose their assignment",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -6618,6 +7253,19 @@
         ],
         "type": "object"
       },
+      "RunMilestoneBody": {
+        "description": "",
+        "properties": {
+          "milestoneId": {
+            "description": "'' = clear AND re-derive from the current source rules",
+            "type": "string"
+          }
+        },
+        "required": [
+          "milestoneId"
+        ],
+        "type": "object"
+      },
       "SavedFilter": {
         "description": "",
         "properties": {
@@ -8184,68 +8832,6 @@
         },
         "type": "object"
       },
-      "TrackerIssueLink": {
-        "description": "One defect↔issue mapping (link-back)",
-        "properties": {
-          "createdAt": {
-            "description": "epoch ms",
-            "format": "int64",
-            "type": "integer"
-          },
-          "defectId": {
-            "description": "",
-            "type": "string"
-          },
-          "id": {
-            "description": "",
-            "type": "string"
-          },
-          "issueKey": {
-            "description": "github number | jira QA-123",
-            "type": "string"
-          },
-          "issueUrl": {
-            "description": "browsable URL",
-            "type": "string"
-          },
-          "projectId": {
-            "description": "",
-            "type": "string"
-          },
-          "state": {
-            "description": "last-known issue state",
-            "type": "string"
-          },
-          "tracker": {
-            "description": "tracker definition name",
-            "type": "string"
-          },
-          "updatedAt": {
-            "description": "epoch ms",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "TrackerIssueList": {
-        "description": "",
-        "properties": {
-          "data": {
-            "description": "",
-            "properties": {
-              "issues": {
-                "items": {
-                  "$ref": "#/components/schemas/TrackerIssueLink"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "type": "object"
-      },
       "TrackerJob": {
         "description": "One queued tracker operation (visible status)",
         "properties": {
@@ -8300,34 +8886,6 @@
             "description": "epoch ms",
             "format": "int64",
             "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "TrackerJobAccepted": {
-        "description": "202: the queue owns the call",
-        "properties": {
-          "data": {
-            "description": "",
-            "properties": {
-              "defect": {
-                "description": "",
-                "type": "string"
-              },
-              "job": {
-                "description": "job id",
-                "type": "string"
-              },
-              "status": {
-                "description": "pending",
-                "type": "string"
-              },
-              "tracker": {
-                "description": "",
-                "type": "string"
-              }
-            },
-            "type": "object"
           }
         },
         "type": "object"
@@ -15409,7 +15967,7 @@
         ]
       }
     },
-    "/api/v1/projects/{project}/defects/{id}/issues": {
+    "/api/v1/projects/{project}/defects/{id}/issue-draft": {
       "get": {
         "parameters": [
           {
@@ -15427,6 +15985,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "comma list (default: everything but patterns)",
+            "in": "query",
+            "name": "sections",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "markdown | text (default markdown)",
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15434,7 +16008,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TrackerIssueList"
+                  "$ref": "#/components/schemas/DefectIssueDraft"
                 }
               }
             },
@@ -15461,11 +16035,137 @@
             "description": "Not found"
           }
         },
-        "summary": "Link-back: tracker issues filed for the defect, with URLs and last-known state",
+        "summary": "The copy-issue-text composer render — the SAME server-side fn the create endpoint files (title/message/traceback/environment/frequency/cases/runs/history/patterns)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/issues": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectIssueList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Every issue linked to the defect: manual paste-a-URL links + tracker-filed issues, URL-deduped, newest first (chips: manual | tracker source)",
         "tags": [
           "triage"
         ]
       },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectIssueLinkAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectIssueRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Link an existing issue by URL (github.com/gitlab.com issue URLs parse to tracker+issueRef; anything else http(s) is a custom link; re-pasting the same URL refreshes its row)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/issues/create": {
       "post": {
         "parameters": [
           {
@@ -15496,11 +16196,11 @@
           "required": true
         },
         "responses": {
-          "202": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TrackerJobAccepted"
+                  "$ref": "#/components/schemas/DefectIssueCreated"
                 }
               }
             },
@@ -15527,7 +16227,66 @@
             "description": "Not found"
           }
         },
-        "summary": "File the defect on a tracker (async: 202 + job id; failures are visible job status, never failed triage)",
+        "summary": "Create the issue on a configured tracker NOW and store the link (title/body render server-side from the composer when not provided; 409 no-tracker / issue-exists / create-queued; 502 on a tracker outage)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/issues/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove one manual issue link (tracker-filed mappings are the plane's rows and answer the same 404)",
         "tags": [
           "triage"
         ]
@@ -17212,6 +17971,531 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/milestones": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "open | released | archived filter",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "milestone | iteration filter",
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = include archived entities",
+            "in": "query",
+            "name": "includeArchived",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List milestones (run counts, alias counts, the frozen verdict + case-census readiness counters; archived excluded unless includeArchived=1)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Milestone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a manual-origin milestone (name unique per project; a name that already resolves as an alias refuses with 409)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/re-derive": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReDeriveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReDeriveReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Re-derive APPLY: the bounded audited job — keyset-chunked to completion, change budget limit (default 2000, max 10000), manual rows never touched, affected milestones re-fill their case census + verdict; one event_outbox row records the outcome",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/re-derive/preview": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReDeriveReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Re-derive DRY RUN: what the current source rules would assign/unassign over SOURCE-derived runs (manual rows never walked; zero writes; hard examine cap — truncated=true says the walk stopped)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a milestone (409 while runs are assigned — merge it into its successor or unassign first; the old name keeps resolving after a merge)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One milestone (entity + census counters) with its alias list (names that still resolve to it after renames/merges)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestonePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Milestone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Patch a milestone (rename keeps the old name resolving as an alias; releasing stamps released_at + freezes the verdict; entering released/archived force-stamps the final case census)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/{id}/cases": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "passed | failed | broken | skipped | unknown filter",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "offset page",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneCaseList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The per-milestone case census (the post-retention \"what was in X\" answer — rows survive run purge; testrunId may no longer resolve)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/{id}/merge": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneMergeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Milestone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Merge this milestone into {into} (self-merge refuses; archived target refuses): every run repoints (source AND manual), aliases and defect stamps move, the merged name keeps resolving as an alias of the target",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/mutes": {
       "get": {
         "parameters": [
@@ -17420,6 +18704,144 @@
         "summary": "Distinct testRun-property keys with value samples and run counts",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/property-keys": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyKeyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "The typed-dimension registry (base keys then their derived named-group fields; inferred rows carry the scan confidence, confirmed rows are operator truth)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/property-keys/scan": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyKeyScan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "The type-inference scan: windowed samples over run-property, label and derived-group values upsert INFERRED registry rows (confirmed rows never re-inferred over); answers the base-key confidence samples",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/property-keys/{key}/type": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyKeyTypeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyKeyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Confirm one base key's value type (operator truth — the scan never overwrites it): text|int|float|semver|date|enum|commit; a named-group regex registers the derived \u003ckey\u003e.\u003cgroup\u003e fields (semver implies the preset); answers the refreshed registry",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -19549,6 +20971,57 @@
           }
         },
         "summary": "Upsert one registry entry (display name, order, usage toggles; confirm a draft with status=confirmed)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/label-kinds/{kind}/type": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelKindTypeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Confirm one label kind's value type (the label-side override of the shared type system; materializes the registry row when absent)",
         "tags": [
           "settings"
         ]
@@ -22127,6 +23600,67 @@
         "summary": "Hide a testRun (body {reason?, purge?}; it exits every list/statistic/dashboard/report — the ?show=hidden maintainer view still lists it)",
         "tags": [
           "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/milestone": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunMilestoneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Assign (or clear) a run's milestone: manual always wins over derivation; milestoneId='' clears AND re-derives from the current source rules; iterations are not assignable; archived milestones take no new assignments; cross-project ids refuse",
+        "tags": [
+          "settings"
         ]
       }
     },

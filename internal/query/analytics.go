@@ -259,10 +259,27 @@ type MilestoneCaseItem struct {
 
 // ListMilestoneCases answers the per-milestone case census (the
 // post-retention surface: rows survive run purge). status filters
-// (passed|failed|broken|skipped|unknown); ” = all.
+// (passed|failed|broken|skipped|unknown); ” = all. The census is
+// project-scoped like the entity reads: a milestone id outside THIS
+// project answers the same 404 as an unknown one — never another
+// project's (or another org's) case names, statuses, or run ids.
 func (s *Service) ListMilestoneCases(ctx context.Context, org, project, milestoneID, status string, limit, offset int) ([]MilestoneCaseItem, *ingest.APIError) {
 	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
 		return nil, aerr
+	}
+	// Ownership guard (GetMilestone's shape): the project check above
+	// proves nothing about the MILESTONE — filtering by milestone_id
+	// alone would serve a foreign entity's census through any project
+	// the caller owns (the leak the review caught). project_id here
+	// transitively enforces the org too (the project row is org-scoped).
+	var own int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM milestones WHERE id = ? AND project_id = ?`), milestoneID, project).Scan(&own)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("milestone", milestoneID)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
 	}
 	if status != "" && !validResultStatusMst(status) {
 		return nil, badMst("bad-case-status", "status %q is not passed|failed|broken|skipped|unknown", status)
@@ -438,7 +455,7 @@ func (s *Service) ReconcileMilestoneCases(ctx context.Context, org, project, act
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
-	if err := s.emitMstEvent(ctx, tx, "milestone.rollup_reconciled", project, actor, map[string]any{
+	if err := s.emitMstEvent(ctx, tx, "milestone.rollup_reconciled", project, "", actor, map[string]any{
 		"milestones": sum.MilestonesWalked, "upserted": sum.CasesUpserted,
 		"deleted": sum.CasesDeleted, "truncated": sum.Truncated}); err != nil {
 		_ = tx.Rollback()

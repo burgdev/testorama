@@ -401,6 +401,45 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/gates", Summary: "The project's gate policy (404 when none — no policy ≠ empty policy)", Tags: settags, RespRef: "GatePolicy"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/gates", Summary: "Replace the gate policy (whole ordered rule list + downgrade opt-in; 1..max_rules rules, whole-list replace)", Tags: settags, BodyRef: "GatePolicyBody", RespRef: "GatePolicy"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/gates", Summary: "Remove the gate policy (runs finish ungated from now on; history keeps its outcomes)", Tags: settags, NoBody: true, Status: 204},
+
+		// Milestones + typed-dimension registry (openspec add-analytics-
+		// foundations §1/§4): entity CRUD with rename/merge alias memory,
+		// manual run assignment (manual always wins; '' clears +
+		// re-derives), the audited Re-derive job (dry-run preview + bounded
+		// apply), the per-milestone case census, and the property_keys
+		// registry (scan, confirmed-type override, label-side override).
+		// Writes are the project-settings:write plane (maintainer bundle);
+		// the preview is a read (project-settings:read — read:* viewers).
+		{Method: "GET", Path: "/api/v1/projects/{project}/milestones", Summary: "List milestones (run counts, alias counts, the frozen verdict + case-census readiness counters; archived excluded unless includeArchived=1)",
+			Tags: settags, RespRef: "MilestoneList",
+			Query: []apiParam{{"status", "open | released | archived filter"}, {"kind", "milestone | iteration filter"}, {"includeArchived", "1 = include archived entities"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones", Summary: "Create a manual-origin milestone (name unique per project; a name that already resolves as an alias refuses with 409)",
+			Tags: settags, BodyRef: "MilestoneBody", RespRef: "Milestone", Status: 201},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones/re-derive/preview", Summary: "Re-derive DRY RUN: what the current source rules would assign/unassign over SOURCE-derived runs (manual rows never walked; zero writes; hard examine cap — truncated=true says the walk stopped)",
+			Tags: settags, RespRef: "ReDeriveReport"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones/re-derive", Summary: "Re-derive APPLY: the bounded audited job — keyset-chunked to completion, change budget limit (default 2000, max 10000), manual rows never touched, affected milestones re-fill their case census + verdict; one event_outbox row records the outcome",
+			Tags: settags, BodyRef: "ReDeriveBody", RespRef: "ReDeriveReport"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/milestones/{id}", Summary: "One milestone (entity + census counters) with its alias list (names that still resolve to it after renames/merges)",
+			Tags: settags, RespRef: "MilestoneView"},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/milestones/{id}", Summary: "Patch a milestone (rename keeps the old name resolving as an alias; releasing stamps released_at + freezes the verdict; entering released/archived force-stamps the final case census)",
+			Tags: settags, BodyRef: "MilestonePatch", RespRef: "Milestone"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/milestones/{id}", Summary: "Delete a milestone (409 while runs are assigned — merge it into its successor or unassign first; the old name keeps resolving after a merge)",
+			Tags: settags, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones/{id}/merge", Summary: "Merge this milestone into {into} (self-merge refuses; archived target refuses): every run repoints (source AND manual), aliases and defect stamps move, the merged name keeps resolving as an alias of the target",
+			Tags: settags, BodyRef: "MilestoneMergeBody", RespRef: "Milestone"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/milestones/{id}/cases", Summary: "The per-milestone case census (the post-retention \"what was in X\" answer — rows survive run purge; testrunId may no longer resolve)",
+			Tags: settags, RespRef: "MilestoneCaseList",
+			Query: []apiParam{{"status", "passed | failed | broken | skipped | unknown filter"}, {"limit", "page size (default 50)"}, {"offset", "offset page"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/milestone", Summary: "Assign (or clear) a run's milestone: manual always wins over derivation; milestoneId='' clears AND re-derives from the current source rules; iterations are not assignable; archived milestones take no new assignments; cross-project ids refuse",
+			Tags: settags, BodyRef: "RunMilestoneBody", NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/property-keys", Summary: "The typed-dimension registry (base keys then their derived named-group fields; inferred rows carry the scan confidence, confirmed rows are operator truth)",
+			Tags: settags, RespRef: "PropertyKeyList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/property-keys/scan", Summary: "The type-inference scan: windowed samples over run-property, label and derived-group values upsert INFERRED registry rows (confirmed rows never re-inferred over); answers the base-key confidence samples",
+			Tags: settags, RespRef: "PropertyKeyScan"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/property-keys/{key}/type", Summary: "Confirm one base key's value type (operator truth — the scan never overwrites it): text|int|float|semver|date|enum|commit; a named-group regex registers the derived <key>.<group> fields (semver implies the preset); answers the refreshed registry",
+			Tags: settags, BodyRef: "PropertyKeyTypeBody", RespRef: "PropertyKeyList"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/settings/label-kinds/{kind}/type", Summary: "Confirm one label kind's value type (the label-side override of the shared type system; materializes the registry row when absent)",
+			Tags: settags, BodyRef: "LabelKindTypeBody", NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/group-by", Summary: "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)", Tags: query, RespRef: "GroupByOptions"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/groupings", Summary: "The report/tree grouping tabs, settings-derived (grouping_options project setting, ordered subset; default Suites only — the web's single source for the tab list)", Tags: query, RespRef: "GroupingTabs"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/config/vars", Summary: "Project template variables: project rows, global fallback rows, and the merged effective set", Tags: settags, RespRef: "ProjectVars"},
@@ -502,8 +541,12 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/config/trackers/{name}", Summary: "Delete one API-managed tracker definition (trackers.yaml-owned names refuse with 409)", Tags: admin, RespRef: "TrackerList"},
 		{Method: "POST", Path: "/api/v1/config/trackers/preview", Summary: "Render a tracker's issue title/body templates against one defect (latest occurrence's test run fills {testrun.*})", Tags: admin, BodyRef: "TrackerPreview", RespRef: "TrackerPreviewResult"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/trackers", Summary: "Effective, enabled trackers serving this project (redacted views)", Tags: triage, RespRef: "TrackerList"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/issues", Summary: "Link-back: tracker issues filed for the defect, with URLs and last-known state", Tags: triage, RespRef: "TrackerIssueList"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/issues", Summary: "File the defect on a tracker (async: 202 + job id; failures are visible job status, never failed triage)", Tags: triage, BodyRef: "DefectIssueCreate", RespRef: "TrackerJobAccepted", Status: 202},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/issues", Summary: "Every issue linked to the defect: manual paste-a-URL links + tracker-filed issues, URL-deduped, newest first (chips: manual | tracker source)", Tags: triage, RespRef: "DefectIssueList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/issues", Summary: "Link an existing issue by URL (github.com/gitlab.com issue URLs parse to tracker+issueRef; anything else http(s) is a custom link; re-pasting the same URL refreshes its row)", Tags: triage, BodyRef: "DefectIssueLinkAdd", RespRef: "DefectIssueRow", Status: 201},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/issues/{name}", Summary: "Remove one manual issue link (tracker-filed mappings are the plane's rows and answer the same 404)", Tags: triage, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/issue-draft", Summary: "The copy-issue-text composer render — the SAME server-side fn the create endpoint files (title/message/traceback/environment/frequency/cases/runs/history/patterns)", Tags: triage, RespRef: "DefectIssueDraft",
+			Query: []apiParam{{"sections", "comma list (default: everything but patterns)"}, {"format", "markdown | text (default markdown)"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/issues/create", Summary: "Create the issue on a configured tracker NOW and store the link (title/body render server-side from the composer when not provided; 409 no-tracker / issue-exists / create-queued; 502 on a tracker outage)", Tags: triage, BodyRef: "DefectIssueCreate", RespRef: "DefectIssueCreated", Status: 201},
 		{Method: "GET", Path: "/api/v1/projects/{project}/trackers/{name}/jobs", Summary: "Tracker job queue for one tracker (visible status incl. failures and retries)", Tags: triage, RespRef: "TrackerJobList",
 			Query: []apiParam{{"state", "pending | running | done | failed | all (default all)"}, {"limit", "page size (default 50)"}}},
 		{Method: "POST", Path: "/api/v1/trackers/{name}/webhook", Summary: "Tracker webhook IN (GitHub/Jira): HMAC-SHA256 signature-verified, replay-deduped; comment → defect note, issue state → defect state via the tracker's state map", Tags: []string{"ingest"}, BodyRef: "TrackerWebhook", RespRef: "TrackerWebhookResult",
@@ -1447,6 +1490,64 @@ func buildSchemas() map[string]any {
 			"status": str("draft | confirmed — confirm an ingest-discovered kind with confirmed"),
 		}),
 		"LabelKindList": obj("", map[string]any{"data": arr(ref("LabelKind"))}),
+		// Milestones + typed-dimension registry (openspec add-analytics-
+		// foundations §1/§4) — shapes mirror the service JSON structs in
+		// internal/query/milestones.go byte-for-byte (the §4a contract).
+		"Milestone": obj("One milestone entity with the list census (run/alias/open-defect counts, the frozen verdict, the case-census readiness counters)", map[string]any{
+			"id": str("mst_-prefixed id"), "projectId": str("owning project"), "name": str("unique per project; renames keep the old name as an alias"),
+			"kind": str("milestone | iteration (iterations are date-window entities, not assignable)"), "status": str("open | released | archived"),
+			"origin": str("manual | ingest | tracker"), "trackerRef": str("tracker-side identity for origin=tracker"),
+			"startsAt": num("epoch ms window start (0 = none)"), "endsAt": num("epoch ms window end"), "releasedAt": num("stamped at the release transition"),
+			"description": str(""), "createdAt": num("epoch ms"), "updatedAt": num("epoch ms"), "updatedBy": str("last writer principal"),
+			"runCount": num("assigned runs"), "aliasCount": num("names that still resolve here"), "openDefects": num("defects introduced here, not yet fixed"),
+			"verdict": str("the frozen-at-release verdict ('' = no case stamps yet): failed > broken > known > unknown/not-run > passed"), "verdictAt": num("last (re)compute stamp"),
+			"caseTotal": num("census rows"), "caseFailed": num("new fails (not defect-linked)"), "caseBroken": num(""), "caseKnown": num("known fails (defect-linked at stamp)"),
+			"caseUnknown": num("unknown + skipped (the not-run bucket)"), "casePassed": num(""),
+		}),
+		"MilestoneList": obj("", map[string]any{"data": arr(ref("Milestone"))}),
+		"MilestoneView": obj("", map[string]any{"data": ref("Milestone"), "aliases": arr(str("names that resolve to this milestone (renames + merges)"))}),
+		"MilestoneBody": obj("", map[string]any{
+			"name": str("1..MilestoneNameMax chars, no control characters"), "kind": str("default milestone"),
+			"startsAt": num("epoch ms"), "endsAt": num("epoch ms"), "description": str(""),
+		}, "name"),
+		"MilestonePatch": obj("", map[string]any{
+			"name":   str("rename keeps the old name resolving as an alias (409 when it shadows another entity's alias)"),
+			"status": str("open | released | archived; entering the frozen set force-stamps the final verdict"),
+			"kind":   str("milestone | iteration"), "description": str(""), "startsAt": num("epoch ms"), "endsAt": num("epoch ms"),
+		}),
+		"MilestoneMergeBody": obj("", map[string]any{"into": str("the surviving milestone's id")}, "into"),
+		"MilestoneCaseList":  obj("", map[string]any{"data": arr(ref("MilestoneCase"))}),
+		"MilestoneCase": obj("One milestone_cases row — the post-retention census", map[string]any{
+			"caseId": str(""), "fullName": str("best-effort — the case row may be gone"), "status": str("the case's final status in this milestone"),
+			"known": boo("failing + an open defect linked at stamp time"), "testrunId": str("the stamping run (may be purged — no FK by design)"), "updatedAt": num("epoch ms"),
+		}),
+		"ReDeriveReport": obj("The re-derive dry-run / apply report", map[string]any{
+			"examined": num("source-derived runs walked"), "wouldMove": num("would be assigned/moved (apply: DID move)"), "wouldUnassign": num("would lose their assignment"),
+			"capped": num("auto-create cap hits (runs left unassigned)"), "skipped": num("re-examined, no change"),
+			"truncated":        boo("the walk stopped at a bound with rows remaining — re-run; every run makes progress"),
+			"milestonesFilled": num("apply only: affected milestones re-filled"),
+		}),
+		"ReDeriveBody": obj("", map[string]any{"limit": num("change budget (default 2000, max 10000)")}),
+		"RunMilestoneBody": obj("", map[string]any{
+			"milestoneId": str("'' = clear AND re-derive from the current source rules"),
+		}, "milestoneId"),
+		"PropertyKeyList": obj("", map[string]any{"data": arr(ref("PropertyKey"))}),
+		"PropertyKey": obj("One typed-dimension registry row", map[string]any{
+			"key": str("base key, or <key>.<group> for derived fields"), "parentKey": str("set on derived named-group fields"),
+			"type": str("text | int | float | semver | date | enum | commit"), "regex": str("the named-group derivation (confirmed base keys)"),
+			"status":     str("inferred (scan-owned, refreshes) | confirmed (operator truth, never re-inferred over)"),
+			"valuesSeen": num("scan window size"), "valuesMatching": num("values matching the inferred type"), "distinctValues": num(""),
+			"enumSuggested": boo("<=20 distinct values — a suggestion, never auto-committed"),
+			"firstSeenAt":   num("epoch ms"), "updatedAt": num("epoch ms"), "updatedBy": str(""),
+		}),
+		"PropertyKeyScan": obj("The inference scan's base-key samples (the confidence surface)", map[string]any{"data": arr(obj("", map[string]any{
+			"key": str(""), "valuesSeen": num(""), "valuesMatching": num(""), "distinctValues": num(""),
+			"inferred": str("the type the heuristic inferred from the window"),
+		}))}),
+		"PropertyKeyTypeBody": obj("", map[string]any{
+			"type": str("text | int | float | semver | date | enum | commit"), "regex": str("optional named-group derivation (semver implies the preset)"),
+		}, "type"),
+		"LabelKindTypeBody": obj("", map[string]any{"type": str("text | int | float | semver | date | enum | commit")}, "type"),
 		"FilterGroup": obj("", map[string]any{
 			"id": str(""), "projectId": str(""), "name": str(""), "position": num(""),
 			"createdAt": num(""), "updatedAt": num(""),
@@ -1627,15 +1728,29 @@ func buildSchemas() map[string]any {
 			"defect_id": str(""), "title": str("rendered title (falls back to the defect title)"),
 			"body": str("rendered body with the defect marker"), "missing": arr(str("namespace.key placeholders that stayed empty")),
 		})}),
-		"TrackerIssueLink": obj("One defect↔issue mapping (link-back)", map[string]any{
-			"id": str(""), "projectId": str(""), "tracker": str("tracker definition name"), "defectId": str(""),
-			"issueKey": str("github number | jira QA-123"), "issueUrl": str("browsable URL"), "state": str("last-known issue state"),
-			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+		"DefectIssueView": obj("One linked issue chip (manual link or tracker-filed)", map[string]any{
+			"id": str(""), "url": str("browsable URL"), "tracker": str("github | gitlab | custom (manual) or the tracker definition name (auto)"),
+			"issueRef": str("owner/repo#N (parsed); tracker rows: the issue key"), "title": str("chip label (manual rows)"),
+			"addedBy": str("actor who linked (manual rows)"), "addedAt": num("epoch ms"),
+			"source": str("manual | tracker"), "state": str("last-known issue state (tracker rows)"),
 		}),
-		"TrackerIssueList": obj("", map[string]any{"data": obj("", map[string]any{"issues": arr(ref("TrackerIssueLink"))})}),
-		"DefectIssueCreate": obj("File-on-tracker body", map[string]any{
-			"tracker": str("tracker definition name"),
-		}, "tracker"),
+		"DefectIssueList": obj("", map[string]any{"data": obj("", map[string]any{"issues": arr(ref("DefectIssueView"))})}),
+		"DefectIssueLinkAdd": obj("Paste-a-URL link body", map[string]any{
+			"url": str("absolute http(s) issue URL"), "title": str("optional chip label"),
+		}, "url"),
+		"DefectIssueRow": obj("", map[string]any{"data": obj("", map[string]any{"issue": ref("DefectIssueView")})}),
+		"DefectIssueCreate": obj("Sync create body (tracker omitted → the only one serving the project)", map[string]any{
+			"tracker": str("tracker definition name"), "title": str("issue title (default: composer render)"),
+			"body": str("issue body (default: composer render, defect marker appended)"),
+			"sections": arr(str("composer sections (default set)")), "format": str("markdown | text"),
+		}),
+		"DefectIssueCreated": obj("", map[string]any{"data": obj("", map[string]any{
+			"issue": ref("DefectIssueView"), "tracker": str("definition used"), "key": str("issue key on the tracker"),
+		})}),
+		"DefectIssueDraft": obj("", map[string]any{"data": obj("", map[string]any{
+			"title": str(""), "body": str(""), "sections": arr(str("sections actually rendered")),
+			"format": str("markdown | text"), "available": arr(str("every valid section")), "defaults": arr(str("the default-on set")),
+		})}),
 		"TrackerJob": obj("One queued tracker operation (visible status)", map[string]any{
 			"id": str(""), "projectId": str(""), "tracker": str(""), "defectId": str(""),
 			"op": str("create_issue | comment | close"), "payload": map[string]any{"type": "object", "description": "op payload (from/to defect states, target issue state)"},
@@ -1643,9 +1758,6 @@ func buildSchemas() map[string]any {
 			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"), "doneAt": num("epoch ms when done"),
 		}),
 		"TrackerJobList": obj("", map[string]any{"data": obj("", map[string]any{"jobs": arr(ref("TrackerJob"))})}),
-		"TrackerJobAccepted": obj("202: the queue owns the call", map[string]any{"data": obj("", map[string]any{
-			"job": str("job id"), "tracker": str(""), "defect": str(""), "status": str("pending"),
-		})}),
 		"TrackerWebhook": obj("Tracker webhook payload (GitHub issues/issue_comment or Jira issue_updated shape)", nil),
 		"TrackerWebhookResult": obj("", map[string]any{"data": obj("", map[string]any{
 			"applied": boo("an event applied to a defect"), "duplicate": boo("replay: acknowledged, nothing applied"),

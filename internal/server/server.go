@@ -341,6 +341,12 @@ func (s *Server) initTriage(opts Options) {
 		settings = &st
 	}
 	s.tri = triage.NewService(s.db, *settings)
+	// DATA BUG B1 (add-defect-view-refactoring): wire the triage
+	// matcher onto the ingest result-insert path — a failure matching an
+	// existing defect stamps test_results.defect_id + records the
+	// occurrence in the SAME transaction as the insert (the async
+	// consumer stays as the suggestion-tier engine + safety net).
+	s.svc.AttachDefectMatcher(s.tri)
 	// add-resolution-policies: a CONFIGURED triage.yaml verify window
 	// maps to the global quietWindow policy once (an admin-set row always
 	// wins). Unconfigured deployments answer the new default.
@@ -524,6 +530,7 @@ func (s *Server) routes() {
 	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]
 	s.routesAnalytics(m)  // add-pluggable-analytics [FLAGGED mount line]
 	s.routesArtifacts(m)  // add-run-artifacts [FLAGGED shared-wiring mount: 1 line — POST/GET run-artifacts routes; auth table + openapi entries follow the same change]
+	s.routesMilestones(m) // add-analytics-foundations §1/§4 API [FLAGGED shared-wiring mount: 1 line — milestones/property-keys routes; auth table + openapi entries in the same change]
 }
 
 // storageScheme extracts the backend name for metric labels

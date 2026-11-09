@@ -38,6 +38,7 @@ type fmSeeds struct {
 	runArtifact                  string // a run-level global (add-run-artifacts)
 	suggestion, trackerName      string
 	remoteImport, tusUpload      string
+	milestone                    string // a milestones-plane entity (add-analytics-foundations)
 	markers                      []string
 }
 
@@ -154,6 +155,7 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		{"/schedules/{id}", s.schedule},
 		{"/settings/filter-groups/{id}", s.filterGroup},
 		{"/testcases/{case}/comments/{id}", s.comment},
+		{"/milestones/{id}", s.milestone}, // {id}/merge + {id}/cases ride the prefix
 		{"/remote-import/{id}", s.remoteImport},
 		{"/testruns/{testRun}/remote-import/{id}", s.remoteImport},
 		{"/testruns/{testRun}/attachments/upload/{id}", s.tusUpload},
@@ -189,6 +191,11 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"PATCH /requirements/{id}":                        `{"title":"fm-patch"}`,
 		"PATCH /requirements/sources/{id}":                `{"name":"fm-patch"}`,
 		"PATCH /testcases/{case}/comments/{id}":           `{"body":"fm-patch"}`,
+		"PATCH /milestones/{id}":                          `{"name":"fm-patch"}`, // add-analytics-foundations
+		"POST /milestones/{id}/merge":                     `{"into":"fm-merge-target"}`,
+		"POST /testruns/{testRun}/milestone":              `{"milestoneId":"mst_fm_probe"}`,
+		"PUT /property-keys/{key}/type":                   `{"type":"text"}`,
+		"PUT /settings/label-kinds/{kind}/type":           `{"type":"text"}`,
 		"PUT /testcases/{case}/members/{user}":            `{"role":"watcher"}`,
 		"POST /testcases/{case}/comments":                 `{"body":"fm-probe"}`,
 		"POST /requirements/{id}/links":                   `{"caseIds":["` + s.caseID + `"]}`,
@@ -213,6 +220,12 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"DELETE /testruns/{testRun}/storage":  {status: 200, wantBody: `"deleted":0`, why: "idempotent prefix purge — foreign prefix deletes nothing"},
 		"PUT /settings/label-kinds/{kind}":    {status: 200, why: "upsert: PUT creates the CALLER project's own entry (no B data)"},
 		"DELETE /settings/label-kinds/{kind}": {status: 204, why: "upsert delete: idempotent no-op in the caller's own namespace"},
+		// The registry's type overrides are upserts by design (the
+		// confirmed-never-reinferred tie: an operator may confirm a type
+		// before discovery) — a foreign key/kind materializes the CALLER
+		// project's OWN row, never B's data.
+		"PUT /property-keys/{key}/type":         {status: 200, why: "upsert: the type override confirms the CALLER project's own registry row (no B data)"},
+		"PUT /settings/label-kinds/{kind}/type": {status: 204, why: "upsert: the type override materializes the CALLER project's own label-kind row (no B data)"},
 		// The former KNOWN GAP (classification-before-ownership oracle)
 		// is CLOSED (add-review-hygiene task 10): the source-hide handler
 		// now checks ownership first — a foreign project source hide is
@@ -391,6 +404,12 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 	dname := mark("fm-dash-x7")
 	s.dash = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/dashboards",
 		`{"name":"`+dname+`","scope":"project","doc":{"version":1,"widgets":[]}}`, http.StatusCreated))
+	// A milestones-plane entity (add-analytics-foundations §1): the
+	// /milestones/{id} family (get/patch/delete/merge/cases) pins
+	// ownership against it.
+	mtname := mark("fm-mst-x7")
+	s.milestone = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/milestones",
+		`{"name":"`+mtname+`"}`, http.StatusCreated))
 	dtname := mark("fm-defect-x7")
 	defect := create("POST", "/api/v1/projects/"+fmOwner+"/defects",
 		`{"title":"`+dtname+`","category":"test"}`, http.StatusCreated)

@@ -440,7 +440,7 @@ func TestReDerivePreviewAndApply(t *testing.T) {
 	}
 }
 
-// --- cross-project id refusal -------------------------------------------------------
+// --- cross-project id refusal (no-oracle 404) ---------------------------------------
 
 func TestCrossProjectMilestoneRefusal(t *testing.T) {
 	s := newMstTestService(t)
@@ -453,8 +453,14 @@ func TestCrossProjectMilestoneRefusal(t *testing.T) {
 		t.Fatal(aerr)
 	}
 	_, aerr = s.AssignTestRunMilestone(mstCtx(), model.DefaultOrgID, "p1", run, foreign.ID, "tester")
-	if aerr == nil || aerr.Code != "milestone-cross-project" {
+	if aerr == nil || aerr.Code != "milestone-not-found" || aerr.Status != 404 {
 		t.Fatalf("cross-project refusal: %v", aerr)
+	}
+	// Indistinguishable from an unknown id — the refusal carries NO
+	// signal that the entity exists elsewhere (no existence oracle).
+	_, ghost := s.AssignTestRunMilestone(mstCtx(), model.DefaultOrgID, "p1", run, "mst_ghost", "tester")
+	if ghost == nil || ghost.Code != aerr.Code || ghost.Status != aerr.Status {
+		t.Fatalf("foreign vs unknown refusal drift: %v vs %v", aerr, ghost)
 	}
 	// Unknown run / unknown milestone 404.
 	if _, aerr := s.AssignTestRunMilestone(mstCtx(), model.DefaultOrgID, "p1", "ghost", "", "t"); aerr == nil || aerr.Code != "testrun-not-found" {

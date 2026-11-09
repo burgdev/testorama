@@ -352,6 +352,35 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("gates")),
 		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("gates")),
 
+		// Milestones + typed-dimension registry (openspec add-analytics-
+		// foundations §1/§4): reads ride the CONTENT plane — milestone
+		// entities/census on testruns:read (they organize runs), the
+		// registry on properties:read, the re-derive PREVIEW on
+		// project-settings:read (a POST that writes nothing — the
+		// dashboards/data + defects/pattern-preview precedent) — all
+		// read:* for viewers. Writes (entity CRUD, merge, assign/clear,
+		// the audited re-derive apply, registry overrides and the scan)
+		// carry project-settings:write: milestones are project-management
+		// entities on the maintainer lane, and the combobox's
+		// create+assign flow needs one coherent write scope. The org
+		// admin stays content-blind (403) on all of it. The literal
+		// re-derive shapes register BEFORE the {id} family — ResolveRoute
+		// matches specs in order, and "re-derive" must not satisfy {id}.
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones")),
+		spSegs(http.MethodPost, Scope{"project-settings", "read"}, KindProject, proj("milestones", "re-derive", "preview")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", "re-derive")),
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones", pID)),
+		spSegs(http.MethodPatch, Scope{"project-settings", "write"}, KindProject, proj("milestones", pID)),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("milestones", pID)),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", pID, "merge")),
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones", pID, "cases")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, testRun("milestone")),
+		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("property-keys")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("property-keys", "scan")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("property-keys", "{key}", "type")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("settings", "label-kinds", "{kind}", "type")),
+
 		// results-tree group_by options (registry-backed; the query plane's
 		// helper for the tree tabs — viewer-readable like the tree itself).
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, proj("results", "group-by")),
@@ -555,8 +584,16 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "trackers", "{name}"),
 		sp(http.MethodPost, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "trackers", "preview"),
 		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("trackers")),
-		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("defects", pID, "issues")),
-		spSegs(http.MethodPost, Scope{"tracker", "write"}, KindProject, proj("defects", pID, "issues")),
+		// Defect issues (openspec add-defect-issues): viewing/linking/
+		// creating issues is DEFECT-plane work (the chips + composer live
+		// on the defect view) — defects:read for the list + draft,
+		// defects:write for link/create/remove. tracker:* keeps the defs
+		// + jobs surfaces (above/below).
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", pID, "issues")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", pID, "issues")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", pID, "issues", "{name}")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", pID, "issue-draft")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", pID, "issues", "create")),
 		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("trackers", "{name}", "jobs")),
 		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "trackers", "{name}", "webhook"),
 
