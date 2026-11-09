@@ -155,7 +155,7 @@ describe('the defects routes (§2.2, S1)', () => {
     expect(router.currentRoute.value.params).toMatchObject({ project: 'p1', defectId: 'd1' })
     // the registry lane AND the filled detail pane render together
     expect(w.find('[data-testid="defect-list"]').exists()).toBe(true)
-    const detail = w.find('[data-testid="defect-detail"]')
+    const detail = w.find('[data-testid="defect-view"]')
     expect(detail.exists()).toBe(true)
     expect(detail.text()).toContain('login 500s')
     w.unmount()
@@ -168,7 +168,7 @@ describe('the defects routes (§2.2, S1)', () => {
     expect(router.currentRoute.value.name).toBe('defect-detail')
     expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d2')
     // the pane is open
-    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-view"]').exists()).toBe(true)
     // the push carried no stray keys (the queue-tab key would have
     // leaked had the URL law not dropped it on open)
     expect(router.currentRoute.value.query.tab).toBeUndefined()
@@ -180,7 +180,7 @@ describe('the defects routes (§2.2, S1)', () => {
     // right pane shows the OVERVIEW (R2/D1, the owner ruling — the
     // empty state the monolith rendered is gone; the URL is the truth)
     expect(w.find('[data-testid="defects-overview"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-view"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -231,8 +231,9 @@ describe('the defects routes (§2.2, S1)', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defects')
     expect(router.currentRoute.value.query.s).toBe('sug-1')
-    // the detail pane shows the suggestion's context (U2)
-    expect(w.find('[data-testid="triage-detail"]').exists()).toBe(true)
+    // the detail pane shows the suggestion's context (U2: the ONE
+    // view, suggestion kind)
+    expect(w.find('[data-testid="defect-view"][data-kind="suggestion"]').exists()).toBe(true)
     // Back closes it — the URL is the truth
     await router.back()
     await flushPromises()
@@ -285,14 +286,15 @@ async function bootHarness(at: string) {
 }
 
 describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', () => {
-  it('a deep link initializes it; setDetailTab REPLACE-writes; the default drops the key', async () => {
+  it('a deep link initializes it (v1 names migrate); setDetailTab REPLACE-writes; the default drops the key', async () => {
     const { router, w, r, replaceSpy, pushSpy } = await bootHarness('/projects/p1/defects/d1?tab=runs')
-    expect(r.detailTab.value).toBe('runs')
+    // a v1 tab name migrates to its v2 home (Runs -> Test runs)
+    expect(r.detailTab.value).toBe('testruns')
     replaceSpy.mockClear()
     pushSpy.mockClear()
-    r.setDetailTab('cases')
+    r.setDetailTab('testcases')
     await flushPromises()
-    expect(router.currentRoute.value.query.tab).toBe('cases')
+    expect(router.currentRoute.value.query.tab).toBe('testcases')
     // REPLACE, never a push: a tab pick is no place in history
     expect(replaceSpy).toHaveBeenCalledTimes(1)
     expect(pushSpy).not.toHaveBeenCalled()
@@ -308,11 +310,54 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
     r.openDefect('d2') // inside the detail: replace, and ?tab= travels
     await flushPromises()
     expect(router.currentRoute.value.params.defectId).toBe('d2')
-    expect(router.currentRoute.value.query.tab).toBe('pattern')
+    // a v1 tab name migrated at BOOT (the composable reads signature);
+    // the URL keeps its raw value until the next write migrates it
+    expect(r.detailTab.value).toBe('signature')
     r.closeDetail()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defects')
     expect(router.currentRoute.value.query.tab).toBeUndefined()
+    w.unmount()
+  })
+
+  it('the full-width key (F2): setFull replace-writes ?full=1; it survives selection changes and drops on close', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects/d1')
+    expect(r.full.value).toBe(false)
+    r.setFull(true)
+    await flushPromises()
+    expect(router.currentRoute.value.query.full).toBe('1')
+    // switching defects inside the detail: the width travels (replace)
+    r.openDefect('d2')
+    await flushPromises()
+    expect(router.currentRoute.value.params.defectId).toBe('d2')
+    expect(router.currentRoute.value.query.full).toBe('1')
+    // close: the width dies with the detail, like the tab
+    r.closeDetail()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defects')
+    expect(router.currentRoute.value.query.full).toBeUndefined()
+    // the session remembered the choice (Q2): a fresh open adopts it
+    r.openDefect('d3')
+    await flushPromises()
+    expect(router.currentRoute.value.query.full).toBe('1')
+    expect(r.full.value).toBe(true)
+    // an explicit exit re-remembers the pane for the session
+    r.setFull(false)
+    await flushPromises()
+    expect(router.currentRoute.value.query.full).toBeUndefined()
+    w.unmount()
+  })
+
+  it('a deep link with ?full=1 answers it (reload/Back parity); Back out of full lands in the split', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?full=1&tab=signature')
+    expect(r.full.value).toBe(true)
+    expect(r.detailTab.value).toBe('signature')
+    // an explicit key wins over the session memory, whatever it says
+    sessionStorage.setItem('tor.defects-full', '0')
+    r.openDefect('d2')
+    await flushPromises()
+    expect(r.full.value).toBe(true)
+    expect(router.currentRoute.value.query.full).toBe('1')
     w.unmount()
   })
 

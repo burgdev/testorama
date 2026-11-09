@@ -9,9 +9,9 @@ defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 /** the §2.5 map this surface can HONESTLY list today: the occurrence
- *  keys ([ ] o c b) and rename (r) stay off the sheet until S3/S0
- *  mount their surfaces (the feature-check law: never list a key that
- *  does nothing). The g-prefix lane keys retired with the lanes (U1). */
+ *  keys ([ ] o c b) stay off the sheet until S3/S0 mount their
+ *  surfaces (the feature-check law: never list a key that does
+ *  nothing). The g-prefix lane keys retired with the lanes (U1). */
 const SECTIONS: { title: string; rows: [string, string][] }[] = [
   {
     title: 'Registry',
@@ -31,8 +31,11 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['v', 'verify'],
       ['i', 'invalidate (opens the strip)'],
       ['m', 'merge'],
-      ['e', 'edit pattern'],
-      ['Esc', 'close the detail'],
+      ['s', 'open the Signature tab'],
+      ['e', 'open Signature with the editor focused'],
+      ['r', 'rename'],
+      ['Shift+F', 'toggle full width'],
+      ['Esc', 'close the open strip, then full width, then the detail'],
     ],
   },
   {

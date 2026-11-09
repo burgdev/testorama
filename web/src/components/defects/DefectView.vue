@@ -1,0 +1,1654 @@
+<script setup lang="ts">
+/**
+ * DefectView (DETAIL V2 §1, F1-F3): the ONE detail surface for every
+ * registry row kind — a subject union (defect | suggestion | mute) in
+ * one component, never three. All kinds share the header grammar, the
+ * strip slot, the tab bar and the tab bodies; kinds differ only in the
+ * primary verb, the stepper's lit step, and which tabs are disabled
+ * (each with its one-sentence reason). Grown from DefectDetail.vue;
+ * QueueDetail's and MuteDetail's logic MOVED in, not rewritten.
+ *
+ * Widths (F2): pane and full (?full=1, in-place — the list hides, the
+ * shell stays, ruling Q1) are the SAME component; the right bar (pager
+ * · sep · Full size · Open standalone · Close) lives here so the
+ * standalone width has it too. Esc closes, in order: an open strip or
+ * popover, then full width, then the detail (the shell's ladder).
+ *
+ * Tabs (F3): Overview · Test runs · Test cases · Issues · Signature ·
+ * Activity — ids identical across kinds, the selected tab PERSISTS
+ * across selection and kind changes (falling back to Overview on a
+ * kind that lacks it, remembering the preference), Activity is ALWAYS
+ * enabled (ruling Q8: an honest empty state for kinds whose feed has
+ * not landed, never a disabled tab).
+ */
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { PreactIsland } from '@/lib/preactIsland'
+import { Counter } from '@allurereport/web-components/core'
+import { radioKeyNav } from '@/components/settings/rovingRadio'
+import { api } from '@/api/client'
+import type {
+  DefectLink,
+  DefectOccurrence,
+  DefectTimelineTick,
+  EffectiveResolution,
+  Mute,
+} from '@/api/types'
+import { useToastStore } from '@/stores/toast'
+import {
+  DEFERRED_ACTION_KEY,
+  useDeferredAction,
+  type DeferredActionEngine,
+} from '@/composables/useDeferredAction'
+import { migrateDetailTab } from '@/composables/useDefectsRoute'
+import EmptyState from '@/components/EmptyState.vue'
+import TorIcon from '@/components/TorIcon.vue'
+import DefectHeader from '@/components/defects/DefectHeader.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
+import IssueComposer from '@/components/defects/IssueComposer.vue'
+import OverviewTab from '@/components/defects/tabs/OverviewTab.vue'
+import RunsTab from '@/components/defects/tabs/RunsTab.vue'
+import CasesTab from '@/components/defects/tabs/CasesTab.vue'
+import IssuesTab from '@/components/defects/tabs/IssuesTab.vue'
+import SignatureTab from '@/components/defects/tabs/SignatureTab.vue'
+import ActivityTab from '@/components/defects/tabs/ActivityTab.vue'
+import CaseResultsTab from '@/components/defects/tabs/CaseResultsTab.vue'
+import SuggestionOverview from '@/components/defects/tabs/SuggestionOverview.vue'
+import MuteOverview from '@/components/defects/tabs/MuteOverview.vue'
+import { actionTier, transitionAllowed } from '@/components/defects/workflow'
+import type { DefectIssueView } from '@/components/defects/issues'
+import type {
+  RootCauseGroupView,
+  SignatureDefect,
+  SignaturePattern,
+  SignatureSuggestion,
+} from '@/components/defects/signature'
+
+const props = defineProps<{
+  project: string
+  /** the selected defect ('' = a side subject or nothing selected) */
+  defectId: string
+  /** the selected suggestion (the ?s= channel) */
+  suggestion?: SignatureSuggestion | null
+  /** the selected mute (the ?m= channel) */
+  mute?: Mute | null
+  /** the registry's current rows: the merge target picker's feed */
+  rows: SignatureDefect[]
+  /** the pre-merged pattern a "Broaden pattern" toast handed over */
+  patternPrefill?: SignaturePattern | null
+  /** the queue's open fingerprint suggestions: the absorb preview feed */
+  openSuggestions?: SignatureSuggestion[]
+  /** U2: a row-level tiered verb arms the confirm strip on open */
+  arm?: 'confirm' | null
+  /** id of the in-flight action (disables its controls) */
+  acting?: string
+  /** the just-attached occurrence (Q9's merge-tier landing): the Test
+   *  runs tab marks its row, gone on the next selection */
+  attachedResultId?: string
+  // --- the width chrome (F2) ---
+  /** ?full=1 — the in-place expand */
+  full: boolean
+  /** ?nav=0&full=1 — the bare, shareable standalone width */
+  standalone?: boolean
+  /** the pager (walks the FILTERED registry, both widths) */
+  pagerText: string
+  pagerIndex: number
+  rowCount: number
+}>()
+
+const emit = defineEmits<{
+  changed: []
+  'prefill-consumed': []
+  'review-queue': []
+  confirm: [s: SignatureSuggestion]
+  dismiss: [s: SignatureSuggestion, note: string]
+  demute: [m: Mute]
+  'open-defect': [id: string]
+  prev: []
+  next: []
+  close: []
+  'toggle-full': []
+}>()
+
+const toast = useToastStore()
+const deferred: DeferredActionEngine =
+  inject(DEFERRED_ACTION_KEY, null) ?? useDeferredAction()
+
+const route = useRoute()
+const router = useRouter()
+
+// --- the SUBJECT union (F1) ------------------------------------------------------
+
+const kind = computed<'defect' | 'suggestion' | 'mute'>(() => {
+  if (props.defectId) return 'defect'
+  if (props.suggestion) return 'suggestion'
+  if (props.mute) return 'mute'
+  return 'defect'
+})
+const subjectKey = computed(() => {
+  if (kind.value === 'defect') return `defect:${props.defectId}`
+  if (kind.value === 'suggestion') return `suggestion:${props.suggestion?.id ?? ''}`
+  return `mute:${props.mute?.id ?? ''}`
+})
+
+// --- the defect detail (the existing fetch, unchanged shape) ----------------------
+
+const detail = ref<{
+  defect: SignatureDefect
+  links: DefectLink[]
+  occurrences: DefectOccurrence[]
+  mutes: Mute[]
+  resolutionPolicy?: EffectiveResolution
+  /** the shared-by-root-cause group (the fingerprint-scope lane's
+   *  feed): which open defects share this defect's raise chain — the
+   *  Signature tab's fast-merge surface. undefined = not loaded */
+  rootCauseGroup?: RootCauseGroupView | null
+} | null>(null)
+const detailLoading = ref(false)
+let dseq = 0
+
+/** the Activity feed's server total once its tab has loaded (per-defect
+ *  state — the selection watcher resets it) */
+const activityTotal = ref<number | null>(null)
+
+// --- the view-level feeds: issues, timeline (runs badge + Overview),
+//     trackers — declared BEFORE the selection watcher (it writes them
+//     immediately) ------------------------------------------------------
+
+const issues = ref<DefectIssueView[]>([])
+const timeline = ref<DefectTimelineTick[]>([])
+const timelineLoading = ref(false)
+const trackerNames = ref<string[]>([])
+
+watch(
+  () => props.defectId,
+  async (id) => {
+    activityTotal.value = null
+    issues.value = []
+    timeline.value = []
+    if (!id) {
+      detail.value = null
+      return
+    }
+    const mySeq = ++dseq
+    detailLoading.value = true
+    detail.value = null
+    try {
+      const res = await fetchDetail(id)
+      if (mySeq !== dseq) return
+      detail.value = res
+    } catch {
+      if (mySeq === dseq) detail.value = null
+    } finally {
+      if (mySeq === dseq) detailLoading.value = false
+    }
+    void loadIssues(id, mySeq)
+    void loadTimeline(id, mySeq)
+  },
+  { immediate: true },
+)
+
+async function fetchDetail(id: string) {
+  const res = await api<{
+    data: {
+      defect: SignatureDefect
+      links: DefectLink[]
+      occurrences: DefectOccurrence[]
+      mutes?: Mute[]
+      resolutionPolicy?: EffectiveResolution
+      rootCauseGroup?: RootCauseGroupView | null
+    }
+  }>(`/api/v1/projects/${props.project}/defects/${id}`)
+  return { ...res.data, mutes: res.data.mutes ?? [] }
+}
+
+/** the root-cause fast merge (fingerprint-scope addendum 2, MOVED from
+ *  the retiring DefectDetail): every listed root-cause twin merges into
+ *  THIS defect through the ATOMIC endpoint, sequentially — each merge
+ *  carries its occurrences (or re-enters triage with the honest
+ *  non-broadened reason), and the broadened pattern keeps them
+ *  attached going forward. The survivor is the defect you are looking
+ *  at (the context IS the pick). */
+const fastMerging = ref(false)
+
+async function fastMergeIntoCurrent(memberIds: string[]) {
+  if (!detail.value || !memberIds.length || fastMerging.value) return
+  const target = detail.value.defect
+  fastMerging.value = true
+  let merged = 0
+  let notBroadened = 0
+  const failedTitles: string[] = []
+  for (const id of memberIds) {
+    try {
+      const res = await api<{ data: { broadened?: boolean } }>(
+        `/api/v1/projects/${props.project}/defects/${id}/merge`,
+        { method: 'POST', body: { into: target.id, note: `root-cause fast merge into ${target.id}` } },
+      )
+      merged++
+      if (!res.data.broadened) notBroadened++
+    } catch (err) {
+      // honest per twin: NAME the one that failed and why
+      const t = detail.value?.rootCauseGroup?.defects.find((d) => d.id === id)?.title ?? id.slice(0, 10)
+      failedTitles.push(`"${t}" (${(err as Error).message})`)
+    }
+  }
+  fastMerging.value = false
+  const tail = failedTitles.length ? ` Not merged: ${failedTitles.join('; ')}.` : ''
+  if (!merged) {
+    toast.error(`Nothing merged into "${target.title}".${tail}`)
+  } else if (notBroadened) {
+    toast.info(
+      `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${target.title}": occurrences carried. ${notBroadened} re-entered triage (no single pattern covers both shapes honestly).${tail}`,
+    )
+  } else {
+    toast.success(
+      `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${target.title}": occurrences carried, the pattern keeps them attached.${tail}`,
+    )
+  }
+  await reloadDetail()
+}
+
+/** pattern ops (editor save/clear, merge) and title/policy writes swap
+ *  the defect in place: refetch the detail + tell the shell to reload */
+async function reloadDetail() {
+  const id = props.defectId
+  if (!id) return
+  const mySeq = ++dseq
+  try {
+    const res = await fetchDetail(id)
+    if (mySeq !== dseq) return
+    detail.value = res
+  } catch {
+    /* keep the previous detail; the toasts already said what happened */
+  }
+  void loadIssues(id, mySeq)
+  void loadTimeline(id, mySeq)
+  emit('changed')
+}
+
+// --- the view-level feed loaders ----------------------------------------------
+
+async function loadIssues(id: string, seq: number) {
+  try {
+    const res = await api<{ data: { issues: DefectIssueView[] } }>(
+      `/api/v1/projects/${props.project}/defects/${id}/issues`,
+    )
+    if (seq === dseq) issues.value = res.data.issues ?? []
+  } catch {
+    if (seq === dseq) issues.value = []
+  }
+}
+
+async function loadTimeline(id: string, seq: number) {
+  timelineLoading.value = true
+  try {
+    const res = await api<{ data: DefectTimelineTick[] }>(
+      `/api/v1/projects/${props.project}/defects/${id}/timeline`,
+      { params: { runs: 30 } },
+    )
+    if (seq === dseq) timeline.value = res.data ?? []
+  } catch {
+    if (seq === dseq) timeline.value = []
+  } finally {
+    if (seq === dseq) timelineLoading.value = false
+  }
+}
+
+/** the Create-issue picker's feed: the project's ENABLED trackers (the
+ *  create endpoint stays authoritative — a tokenless definition 409s
+ *  and its guidance surfaces in the strip slot) */
+watch(
+  () => [props.project, kind.value] as const,
+  ([p, k]) => {
+    trackerNames.value = []
+    if (!p || k !== 'defect') return
+    void (async () => {
+      try {
+        const res = await api<{
+          data: { trackers?: { name?: string; enabled?: boolean }[] }
+        }>(`/api/v1/projects/${p}/trackers`)
+        trackerNames.value = (res.data.trackers ?? [])
+          .filter((t) => t.enabled !== false && !!t.name)
+          .map((t) => t.name!)
+      } catch {
+        trackerNames.value = []
+      }
+    })()
+  },
+  { immediate: true },
+)
+
+/** the runs count: the timeline feed's length (one feed serves the
+ *  badge, the facts line and the Overview strip) */
+const runsCount = computed(() => timeline.value.length)
+
+// --- the side subjects' one-fetch facts (candidate / driver titles) ---------------
+
+const candidateTitle = ref('')
+const driverTitle = ref('')
+
+watch(
+  [kind, () => props.suggestion?.defectId, () => props.mute?.defectId],
+  ([k, sid, mid]) => {
+    const id = k === 'suggestion' ? (sid as string | undefined) : k === 'mute' ? (mid as string | undefined) : ''
+    candidateTitle.value = ''
+    driverTitle.value = ''
+    if (!id) return
+    void (async () => {
+      try {
+        const res = await api<{ data: { defect: { title: string } } }>(
+          `/api/v1/projects/${props.project}/defects/${id}`,
+        )
+        if (k === 'suggestion') candidateTitle.value = res.data.defect.title
+        else driverTitle.value = res.data.defect.title
+      } catch {
+        /* the id prefix stands in */
+      }
+    })()
+  },
+  { immediate: true },
+)
+
+// --- the merge target picker feed off the same rows -------------------------------
+
+const mergeCandidates = computed(() =>
+  props.rows.filter(
+    (d) => d.id !== detail.value?.defect.id && ['new', 'known', 'fixed'].includes(d.state),
+  ),
+)
+
+// --- the TAB SET (F3): ids identical across kinds, persisted across kinds ----------
+
+type Tab = 'overview' | 'testruns' | 'testcases' | 'issues' | 'signature' | 'activity'
+const TABS: readonly { key: Tab; label: string }[] = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'testruns', label: 'Test runs' },
+  { key: 'testcases', label: 'Test cases' },
+  { key: 'issues', label: 'Issues' },
+  { key: 'signature', label: 'Signature' },
+  { key: 'activity', label: 'Activity' },
+]
+
+/** the PREFERENCE outlives kinds (the v2 law): the subject that lacks
+ *  the preferred tab falls back to Overview and the preference waits */
+const preferredTab = ref<Tab>(migrateDetailTab(route.query.tab))
+const activeTab = computed<Tab>(() =>
+  tabAvailable(preferredTab.value) ? preferredTab.value : 'overview',
+)
+
+function setTab(t: Tab) {
+  if (preferredTab.value === t) return
+  preferredTab.value = t
+  const next: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (v !== undefined && v !== '' && k !== 'tab') next[k] = String(v)
+  }
+  if (t !== 'overview') next.tab = t
+  void router.replace({ query: next })
+}
+
+/** deep links / Back-Forward drive the tab back from the URL: a
+ *  MISSING (or unknown) key means Overview — v1 names migrate */
+watch(
+  () => route.query.tab,
+  (raw) => {
+    preferredTab.value = migrateDetailTab(raw)
+  },
+)
+
+/** a handed-over prefill means the editor: make its tab visible */
+watch(
+  () => props.patternPrefill,
+  (p) => {
+    if (p && kind.value === 'defect') setTab('signature')
+  },
+)
+
+const runsCountOf = computed(() => detail.value?.defect.occurrences ?? 0)
+const casesCount = computed(() => detail.value?.links.length ?? 0)
+
+function tabCount(key: Tab): number {
+  switch (key) {
+    case 'testruns':
+      // the RUNS count (the v2 grammar: "37× across 12 test runs")
+      return kind.value === 'defect' ? runsCount.value : 0
+    case 'testcases':
+      if (kind.value === 'defect') return casesCount.value
+      if (kind.value === 'suggestion') return 1
+      return 0
+    case 'issues':
+      return kind.value === 'defect' ? issues.value.length : 0
+    case 'activity':
+      return kind.value === 'defect' ? (activityTotal.value ?? 0) : 0
+    default:
+      return 0
+  }
+}
+
+/** the per-kind availability law (§4): disabled tabs carry a reason */
+function tabReason(key: Tab): string {
+  if (kind.value === 'defect') {
+    if (key === 'testruns' && runsCountOf.value === 0) return 'No retained occurrences.'
+    if (key === 'testcases' && casesCount.value === 0) return 'No linked test cases.'
+    return ''
+  }
+  if (kind.value === 'suggestion') {
+    if (key === 'issues') return 'Issues attach to defects. Confirm first.'
+    return ''
+  }
+  // mute
+  if (key === 'testcases') return "The test case is this mute's subject."
+  if (key === 'issues')
+    return driverTitle.value
+      ? `Issues attach to defects. See "${driverTitle.value}".`
+      : 'Issues attach to defects.'
+  if (key === 'signature') return 'A mute carries no signature: it suppresses a case, not a failure shape.'
+  return ''
+}
+
+function tabAvailable(key: Tab): boolean {
+  // Q8 ruling: Activity is NEVER disabled — every kind shows the tab
+  if (key === 'activity') return true
+  if (key === 'issues') return kind.value === 'defect'
+  if (key === 'signature') return kind.value !== 'mute'
+  if (key === 'testcases') {
+    if (kind.value === 'defect') return casesCount.value > 0
+    return kind.value === 'suggestion'
+  }
+  if (key === 'testruns') {
+    if (kind.value === 'defect') return runsCountOf.value > 0
+    return true
+  }
+  return true
+}
+
+const disabledTabs = computed(() =>
+  TABS.map((t) => ({ ...t, disabled: !tabAvailable(t.key), reason: tabReason(t.key) })),
+)
+
+/** the tablist element: arrow-key roving focuses through it */
+const tabsEl = ref<HTMLElement | null>(null)
+
+function onTablistKeydown(e: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  const next = radioKeyNav(
+    e.key,
+    disabledTabs.value.map((t) => ({ value: t.key, disabled: t.disabled })),
+    activeTab.value,
+  )
+  if (!next) return
+  e.preventDefault()
+  setTab(next as Tab)
+  void nextTick().then(() => {
+    tabsEl.value
+      ?.querySelector<HTMLButtonElement>(`[data-testid="detail-tab-${next}"]`)
+      ?.focus()
+  })
+}
+
+/* a tab the subject cannot show falls back to Overview (computed). The
+ * URL is NOT rewritten: ?tab= is the PREFERENCE that outlives kinds, and
+ * stripping it would make the route watcher above forget it */
+
+// --- the strip slot (§2): ONE slot, one strip at a time ---------------------------
+
+/** which T2 strip is armed for defects ('' = none) */
+const strip = ref<'' | 'verify' | 'reopen' | 'invalid'>('')
+/** the §1.3 #17 mute strip */
+const muteOpen = ref(false)
+/** the issue-create guidance line (a 409 from the tracker plane) */
+const issueNotice = ref('')
+/** opens MergeDefects from the header overflow (its openHint prop) */
+const mergeHint = ref(0)
+/** opens the PatternEditor from the `e` key */
+const editorHint = ref(0)
+/** opens the inline rename from the `r` key */
+const renameHint = ref(0)
+const busy = ref(false)
+/** the composer dialog (Copy issue text…) */
+const composerOpen = ref(false)
+
+/** the suggestion strips (QueueDetail's tier logic, verbatim) */
+const qStrip = ref<'' | 'confirm' | 'merge' | 'dismiss'>('')
+const note = ref('')
+
+const queueMerge = computed(() => {
+  const s = props.suggestion
+  return !!s && s.kind === 'fingerprint' && s.confidence === 'medium' && !!s.defectId
+})
+const confirmAsNew = computed(() => {
+  const s = props.suggestion
+  return !!s && s.kind === 'fingerprint' && s.confidence !== 'medium' && !s.defectId
+})
+const confirmNeedsStrip = computed(
+  () => confirmAsNew.value && (props.suggestion?.occurrences ?? 0) > 1,
+)
+
+function onConfirmClick() {
+  const s = props.suggestion
+  if (!s) return
+  if (queueMerge.value) {
+    qStrip.value = 'merge'
+    note.value = ''
+    return
+  }
+  if (confirmNeedsStrip.value) {
+    qStrip.value = 'confirm'
+    note.value = ''
+    return
+  }
+  emit('confirm', s)
+}
+
+function onDismissClick() {
+  qStrip.value = 'dismiss'
+  note.value = ''
+}
+
+function confirmQStrip() {
+  const s = props.suggestion
+  if (!s) return
+  const which = qStrip.value
+  qStrip.value = ''
+  if (which === 'dismiss') emit('dismiss', s, note.value)
+  else emit('confirm', s)
+}
+
+/** §1.3 #1: the occurrences count (the across-cases clause needs a
+ *  per-suggestion case count the payload does not carry: dropped,
+ *  never invented) */
+const confirmStripLines = computed(() => {
+  const s = props.suggestion
+  if (!s) return []
+  return [
+    `Create defect "${s.sampleMessage?.split('\n')[0]?.slice(0, 60) || s.id.slice(0, 12)}" from this failure shape.`,
+    `• ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attach now.`,
+    '• Future failures with the same signature attach automatically and skip triage.',
+  ]
+})
+
+/** §1.3 #2: the old callout's promise, as the strip */
+const mergeStripLines = computed(() => {
+  const s = props.suggestion
+  if (!s) return []
+  return [
+    `Attach this failure to "${candidateTitle.value || s.defectId!.slice(0, 10)}" and link case ${(s.caseId || '').slice(0, 14)}.`,
+    "• The defect's pattern does not change: the next failure of this shape arrives as a suggestion again.",
+    '• To make this permanent, broaden the pattern on the defect.',
+  ]
+})
+
+/** §1.3 #3: the reminting copy (consumer-verified) */
+const dismissStripLines = computed(() => {
+  const s = props.suggestion
+  if (!s) return []
+  if (s.kind === 'verify')
+    return ['Keep waiting for evidence. This row does not come back for the same fix.']
+  return [
+    `Dismiss this suggestion. The ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} stay unassigned.`,
+    'A later failure of the same shape opens a new suggestion.',
+  ]
+})
+
+/** a suggestion switch resets the armed strips; a row-verb arm
+ *  presents the consequence path for the subject (U2) — watching the
+ *  ARM too, so the verb on an ALREADY-OPEN row still arms */
+watch(
+  () => [props.suggestion?.id, props.arm] as const,
+  ([, arm]) => {
+    qStrip.value = ''
+    note.value = ''
+    if (arm === 'confirm' && props.suggestion) onConfirmClick()
+  },
+  { immediate: true },
+)
+
+/** the editor and the merge picker live on the Signature tab: mount it
+ *  FIRST, bump the child's hint AFTER (a hint set while unmounted
+ *  never fires the child's watch) */
+function openPatternSurface(which: 'editor' | 'merge') {
+  setTab('signature')
+  void nextTick().then(() => {
+    if (which === 'editor') editorHint.value++
+    else mergeHint.value++
+  })
+}
+
+const queueOpenSuggestions = computed(
+  () => props.openSuggestions?.filter((s) => s.kind === 'fingerprint' && s.state === 'open') ?? [],
+)
+
+const defect = computed(() => detail.value?.defect ?? null)
+const muteCount = computed(() => detail.value?.mutes.length ?? 0)
+/** "its mutes" at 0, "its 2 mutes" otherwise (the design copy's <m>) */
+const mutePhrase = computed(() =>
+  muteCount.value === 0 ? 'its mutes' : `its ${muteCount.value} mute${muteCount.value === 1 ? '' : 's'}`,
+)
+
+/** the verification policy in one sentence (the fix pre-hint, §1.3 #5) */
+const policySummary = computed(() => {
+  const eff = detail.value?.resolutionPolicy
+  if (!eff) return null
+  const p = eff.policy
+  if (p.mode === 'occurrence') return `after ${p.n ?? 3} green runs (${eff.source} policy)`
+  if (p.mode === 'quietWindow')
+    return `within ${p.withinDays ?? '?'} days without a failure (${eff.source} policy)`
+  return `manual only (${eff.source} policy)`
+})
+
+// --- the workflow layer (§1.3, S2) — unchanged tiers, same intents -----------------
+
+/** a T1 transition: optimistic state, 6 s hold, true Undo (§1.2 — a
+ *  reverse call would pin verifyExempt and not restore lifted mutes) */
+function deferTransition(to: string) {
+  const d = defect.value
+  if (!d) return
+  const from = d.state
+  const title = d.title
+  const mutes = muteCount.value
+  deferred.defer({
+    key: `transition-${d.id}-${to}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${props.project}/defects/${d.id}/transition`,
+      body: { to },
+    },
+    apply: () => {
+      d.state = to
+    },
+    revert: () => {
+      d.state = from
+    },
+    toast: transitionToast(to, title, mutes),
+    onDone: () => void reloadDetail(),
+  })
+}
+
+/** the §1.3 toast copy per target state */
+function transitionToast(to: string, title: string, mutes: number): string {
+  const q = (s: string) => `"${s}"`
+  switch (to) {
+    case 'known':
+      // the linked-cases-muted clause needs AutoMuteKnown, which the
+      // client cannot read; the design drops the clause then
+      return `${q(title)} acknowledged.`
+    case 'fixed':
+      return `${q(title)} marked fixed.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
+    case 'verified':
+      return `${q(title)} verified.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
+    case 'new':
+      return `${q(title)} restored as new.`
+    default:
+      return `${q(title)} → ${to}.`
+  }
+}
+
+/** a T2 confirmation: the strip said its consequence; send now (no undo) */
+async function confirmStrip(to: string) {
+  const d = defect.value
+  if (!d || busy.value) return
+  busy.value = true
+  try {
+    await api(`/api/v1/projects/${props.project}/defects/${d.id}/transition`, {
+      method: 'POST',
+      body: { to },
+    })
+    toast.success(transitionToast(to, d.title, muteCount.value).replace(/\.$/, ''))
+    strip.value = ''
+    await reloadDetail()
+  } catch (err) {
+    toast.error(transitionToast(to, d.title, 0).replace(/\.$/, '') + ` failed: ${(err as Error).message}`)
+  } finally {
+    busy.value = false
+  }
+}
+
+/** the action bar's single entry point: the tier decides T1 (deferred
+ *  + Undo) or T2 (the armed strip) */
+function onIntent(to: string) {
+  const d = defect.value
+  if (!d || to === d.state) return
+  if (actionTier(d.state, to) === 't1') {
+    deferTransition(to)
+    return
+  }
+  strip.value = to === 'invalid' ? 'invalid' : to === 'verified' ? 'verify' : 'reopen'
+}
+
+/** link/unlink (§1.3 #11/#12): T1 both — the 6 s hold, never a reverse
+ *  call (re-linking would re-create the mute with a fresh row) */
+function linkCase(caseId: string, name: string) {
+  const d = defect.value
+  if (!d) return
+  const links = detail.value?.links ?? []
+  const already = links.some((l) => l.caseId === caseId)
+  if (already) return
+  deferred.defer({
+    key: `link-${d.id}-${caseId}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${props.project}/defects/${d.id}/links`,
+      body: { caseIds: [caseId] },
+    },
+    apply: () => {
+      detail.value?.links.push({ caseId, fullName: name, createdAt: Date.now() })
+      if (detail.value) detail.value.defect = { ...detail.value.defect, caseCount: (detail.value.defect.caseCount ?? 0) + 1 }
+    },
+    revert: () => {
+      if (!detail.value) return
+      detail.value.links = detail.value.links.filter((l) => l.caseId !== caseId)
+      detail.value.defect = { ...detail.value.defect, caseCount: Math.max(0, (detail.value.defect.caseCount ?? 1) - 1) }
+    },
+    toast: `Case ${name} linked.`,
+    onDone: () => void reloadDetail(),
+  })
+}
+
+function unlinkCase(link: DefectLink) {
+  const d = defect.value
+  if (!d) return
+  const name = link.fullName || link.caseId.slice(0, 14)
+  const links = detail.value?.links ?? []
+  const idx = links.findIndex((l) => l.caseId === link.caseId)
+  if (idx < 0) return
+  const removed = links[idx]
+  deferred.defer({
+    key: `unlink-${d.id}-${link.caseId}-${Date.now()}`,
+    request: {
+      method: 'DELETE',
+      path: `/api/v1/projects/${props.project}/defects/${d.id}/links/${link.caseId}`,
+    },
+    apply: () => {
+      if (!detail.value) return
+      detail.value.links.splice(idx, 1)
+      detail.value.defect = { ...detail.value.defect, caseCount: Math.max(0, (detail.value.defect.caseCount ?? 1) - 1) }
+    },
+    revert: () => {
+      detail.value?.links.splice(idx, 0, removed)
+      if (detail.value)
+        detail.value.defect = { ...detail.value.defect, caseCount: (detail.value.defect.caseCount ?? 0) + 1 }
+    },
+    toast: `Case ${name} unlinked. Its defect mute lifts.`,
+    onDone: () => void reloadDetail(),
+  })
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href)
+    toast.success('Link copied.')
+  } catch {
+    toast.info('Copy is unavailable in this context.')
+  }
+}
+
+// --- the issues actions (F5) -------------------------------------------------------
+
+/** Remove: T1, the 6 s hold, true Undo */
+function removeIssue(i: DefectIssueView) {
+  if (!defect.value) return
+  const id = defect.value.id
+  const idx = issues.value.findIndex((x) => x.id === i.id)
+  if (idx < 0) return
+  const removed = issues.value[idx]!
+  const label = removed.issueRef || removed.url
+  deferred.defer({
+    key: `issue-${id}-${removed.id}-${Date.now()}`,
+    request: {
+      method: 'DELETE',
+      path: `/api/v1/projects/${props.project}/defects/${id}/issues/${encodeURIComponent(removed.id)}`,
+    },
+    apply: () => {
+      issues.value.splice(idx, 1)
+    },
+    revert: () => {
+      issues.value.splice(idx, 0, removed)
+    },
+    toast: `Issue link ${label} removed.`,
+    onDone: () => void loadIssues(id, dseq),
+  })
+}
+
+const creatingIssue = ref(false)
+
+async function createIssue(tracker: string) {
+  const id = defect.value?.id
+  if (!id || creatingIssue.value) return
+  creatingIssue.value = true
+  issueNotice.value = ''
+  try {
+    const res = await api<{ data: { key?: string; tracker?: string } }>(
+      `/api/v1/projects/${props.project}/defects/${id}/issues/create`,
+      { method: 'POST', body: { tracker } },
+    )
+    toast.success(`Issue ${res.data.key ? `${res.data.key} ` : ''}filed in ${tracker}.`)
+    await loadIssues(id, dseq)
+    emit('changed')
+  } catch (err) {
+    const e = err as Error & { guidance?: string }
+    issueNotice.value = e.guidance || e.message || `Creating in ${tracker} failed.`
+  } finally {
+    creatingIssue.value = false
+  }
+}
+
+// --- the §2.5 detail-context keys (a/f/v/i/m/e/r/s) ------------------------------
+// Inert while focus is in an input; only the machine's allowed moves
+// answer. `s` opens Signature; `e` opens Signature with the editor
+// focused; `r` the inline rename.
+
+function inEditable(t: EventTarget | null): boolean {
+  return (
+    t instanceof HTMLElement &&
+    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+  )
+}
+
+function onDetailKeydown(e: KeyboardEvent) {
+  if (inEditable(e.target)) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (kind.value !== 'defect' || !defect.value) return
+  const d = defect.value
+  switch (e.key) {
+    case 'a':
+      if (transitionAllowed(d.state, 'known')) onIntent('known')
+      e.preventDefault()
+      break
+    case 'f':
+      if (transitionAllowed(d.state, 'fixed')) onIntent('fixed')
+      e.preventDefault()
+      break
+    case 'v':
+      onIntent('verified')
+      e.preventDefault()
+      break
+    case 'i':
+      onIntent('invalid')
+      e.preventDefault()
+      break
+    case 'm':
+      openPatternSurface('merge')
+      e.preventDefault()
+      break
+    case 'e':
+      openPatternSurface('editor')
+      e.preventDefault()
+      break
+    case 's':
+      setTab('signature')
+      e.preventDefault()
+      break
+    case 'r':
+      renameHint.value++
+      e.preventDefault()
+      break
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onDetailKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onDetailKeydown))
+
+// --- the Esc ladder's first rung (F2): the view closes its own open
+//     things before the shell acts; true = consumed ---------------------
+
+function escClose(): boolean {
+  // the composer dialog owns its own Esc (document-capture) — reported
+  // closed here so the shell never falls through under it
+  if (composerOpen.value) {
+    composerOpen.value = false
+    return true
+  }
+  // an armed strip (any kind)
+  if (qStrip.value) {
+    qStrip.value = ''
+    return true
+  }
+  if (strip.value) {
+    strip.value = ''
+    return true
+  }
+  if (muteOpen.value) {
+    muteOpen.value = false
+    return true
+  }
+  if (issueNotice.value) {
+    issueNotice.value = ''
+    return true
+  }
+  // an open disclosure menu (Change state / Create issue / ⋯)
+  const open = rootEl.value?.querySelectorAll<HTMLDetailsElement>('details[open]')
+  if (open?.length) {
+    open.forEach((d) => (d.open = false))
+    return true
+  }
+  return false
+}
+
+const rootEl = ref<HTMLElement | null>(null)
+
+defineExpose({ escClose })
+
+/** the standalone URL (?nav=0&full=1): defect subjects only — the
+ *  registry route is the only home for ?s=/?m= */
+function openStandalone() {
+  if (!defect.value) return
+  void router.push({
+    name: 'defect-detail',
+    params: { project: props.project, defectId: defect.value.id },
+    query: { ...route.query, nav: '0', full: '1' },
+  })
+}
+</script>
+
+<template>
+  <section
+    ref="rootEl"
+    class="dview"
+    :class="{ wide: full }"
+    :data-kind="kind"
+    data-testid="defect-view"
+  >
+    <p
+      v-if="detailLoading"
+      class="dnote"
+    >
+      loading defect…
+    </p>
+    <EmptyState
+      v-else-if="kind === 'defect' && !detail"
+      title="Nothing selected"
+      hint="Pick a defect on the left for provenance, affected test runs and test cases."
+    />
+    <template v-else>
+      <!-- the right bar (F2): pager · sep · Full size · Open standalone ·
+           Close — the report's exact order, in the view so the
+           standalone width has it too -->
+      <div class="rightbar">
+        <span class="rightbar-spacer" />
+        <template v-if="kind !== 'defect' || detail">
+          <span
+            class="pager-pos tor-nums"
+            data-testid="defect-pager-pos"
+          >{{ pagerText }}</span>
+          <button
+            type="button"
+            class="iconbtn"
+            :disabled="pagerIndex <= 0"
+            title="Previous row (←)"
+            aria-label="Previous row"
+            data-testid="defect-prev"
+            @click="emit('prev')"
+          >
+            <TorIcon
+              name="chevron-up"
+              :size="15"
+            />
+          </button>
+          <button
+            type="button"
+            class="iconbtn"
+            :disabled="pagerIndex < 0 || pagerIndex >= rowCount - 1"
+            title="Next row (→)"
+            aria-label="Next row"
+            data-testid="defect-next"
+            @click="emit('next')"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="15"
+            />
+          </button>
+          <span class="rightbar-sep" />
+          <button
+            type="button"
+            class="iconbtn"
+            :class="{ on: full }"
+            :disabled="standalone"
+            title="Full size: the whole content area (Shift+F)"
+            aria-label="Full size"
+            data-testid="defect-fullsize"
+            @click="emit('toggle-full')"
+          >
+            <TorIcon
+              :name="full ? 'exit-fullscreen' : 'fullscreen'"
+              :size="14"
+            />
+          </button>
+          <button
+            type="button"
+            class="iconbtn"
+            :disabled="kind !== 'defect' || standalone"
+            title="Open standalone (chrome-free, shareable)"
+            aria-label="Open standalone"
+            data-testid="defect-standalone"
+            @click="openStandalone"
+          >
+            <TorIcon
+              name="external"
+              :size="14"
+            />
+          </button>
+          <span
+            v-if="!standalone"
+            class="rightbar-sep"
+          />
+          <button
+            v-if="!standalone"
+            type="button"
+            class="iconbtn"
+            title="Close the detail (Esc)"
+            aria-label="Close the detail"
+            data-testid="defect-close"
+            @click="emit('close')"
+          >
+            <TorIcon
+              name="x"
+              :size="14"
+            />
+          </button>
+        </template>
+      </div>
+
+      <DefectHeader
+        :project="project"
+        :kind="kind"
+        :defect="detail?.defect ?? null"
+        :suggestion="suggestion ?? null"
+        :mute="mute ?? null"
+        :candidate-title="candidateTitle"
+        :driver-title="driverTitle"
+        :mute-count="muteCount"
+        :policy-summary="policySummary"
+        :rename-hint="renameHint"
+        :tracker-names="trackerNames"
+        :runs-count="runsCount"
+        :issues-count="issues.length"
+        @intent="onIntent"
+        @mute="muteOpen = true"
+        @merge="openPatternSurface('merge')"
+        @copy-link="copyLink"
+        @renamed="() => void reloadDetail()"
+        @confirm="onConfirmClick"
+        @dismiss="onDismissClick"
+        @demute="mute && emit('demute', mute)"
+        @create-issue="(t) => createIssue(t)"
+        @compose-issues="composerOpen = true"
+        @open-tab="(t) => setTab(t as Tab)"
+        @open-defect="(id) => emit('open-defect', id)"
+      />
+
+      <!-- ══ the STRIP SLOT: one slot, one strip at a time (a second arm
+           replaces the first) ══ -->
+      <template v-if="kind === 'defect' && detail">
+        <ConsequenceStrip
+          v-if="strip === 'verify'"
+          label="Confirm verifying without a fix"
+          testid="verify-skip-strip"
+          :verb="`Verify &quot;${detail.defect.title}&quot;`"
+          verb-testid="verify-skip-confirm"
+          primary
+          :busy="busy"
+          @confirm="confirmStrip('verified')"
+          @cancel="strip = ''"
+        >
+          <template #consequence>
+            <p class="t2-copy">
+              Verify without a fix. The defect closes now and {{ mutePhrase }} lift.
+            </p>
+            <p class="t2-copy">
+              If this failure returns, the defect reopens automatically.
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <ConsequenceStrip
+          v-if="strip === 'reopen'"
+          label="Confirm reopening"
+          testid="reopen-strip"
+          verb="Reopen"
+          verb-testid="reopen-confirm"
+          primary
+          :busy="busy"
+          @confirm="confirmStrip('known')"
+          @cancel="strip = ''"
+        >
+          <template #consequence>
+            <p class="t2-copy">
+              Reopen "{{ detail.defect.title }}". Automatic verification turns off
+              for this defect until someone verifies or invalidates it.
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <ConsequenceStrip
+          v-if="strip === 'invalid'"
+          label="Confirm invalidating"
+          testid="invalidate-strip"
+          verb="Invalidate"
+          verb-testid="invalidate-confirm"
+          primary
+          :busy="busy"
+          @confirm="confirmStrip('invalid')"
+          @cancel="strip = ''"
+        >
+          <template #consequence>
+            <p class="t2-copy">
+              Invalidate "{{ detail.defect.title }}". It stops matching failures and
+              {{ mutePhrase }} lift.
+            </p>
+            <p class="t2-copy">
+              Its {{ detail.defect.occurrences }} occurrence{{ detail.defect.occurrences === 1 ? '' : 's' }}
+              stay in history. Restore brings it back as new.
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <!-- the issue-create guidance line (a 409 from the tracker
+             plane): one honest line, dismissable -->
+        <p
+          v-if="issueNotice"
+          class="notice"
+          data-testid="issue-create-notice"
+        >
+          {{ issueNotice }}
+          <button
+            type="button"
+            class="notice-x"
+            aria-label="Dismiss the notice"
+            @click="issueNotice = ''"
+          >
+            ×
+          </button>
+        </p>
+        <!-- §1.3 #17: Mute affected cases -->
+        <MuteDefectCases
+          v-if="muteOpen"
+          :project="project"
+          :defect-title="detail.defect.title"
+          :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.caseId.slice(0, 14) }))"
+          @done="muteOpen = false; void reloadDetail()"
+          @close="muteOpen = false"
+        />
+      </template>
+
+      <!-- the suggestion strips (§1.3 #1/#2/#3, QueueDetail verbatim) -->
+      <template v-else-if="kind === 'suggestion' && suggestion">
+        <ConsequenceStrip
+          v-if="qStrip === 'confirm'"
+          label="Confirm this suggestion as a new defect"
+          testid="queue-confirm-strip"
+          verb="Create defect"
+          verb-testid="queue-confirm-strip-ok"
+          primary
+          :busy="acting === suggestion.id"
+          @confirm="confirmQStrip"
+          @cancel="qStrip = ''"
+        >
+          <template #consequence>
+            <p
+              v-for="(line, i) in confirmStripLines"
+              :key="i"
+              class="t2-copy"
+            >
+              {{ line }}
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <ConsequenceStrip
+          v-if="qStrip === 'merge'"
+          label="Confirm the merge into the candidate defect"
+          testid="queue-merge-strip"
+          :verb="`Merge into &quot;${candidateTitle || (suggestion.defectId || '').slice(0, 10)}&quot;`"
+          verb-testid="queue-merge-strip-ok"
+          primary
+          :busy="acting === suggestion.id"
+          @confirm="confirmQStrip"
+          @cancel="qStrip = ''"
+        >
+          <template #consequence>
+            <p
+              v-for="(line, i) in mergeStripLines"
+              :key="i"
+              class="t2-copy"
+            >
+              {{ line }}
+            </p>
+          </template>
+        </ConsequenceStrip>
+        <ConsequenceStrip
+          v-if="qStrip === 'dismiss'"
+          label="Confirm dismissing this suggestion"
+          testid="queue-dismiss-strip"
+          verb="Dismiss"
+          verb-testid="queue-dismiss-strip-ok"
+          primary
+          :busy="acting === suggestion.id"
+          @confirm="confirmQStrip"
+          @cancel="qStrip = ''"
+        >
+          <template #consequence>
+            <p
+              v-for="(line, i) in dismissStripLines"
+              :key="i"
+              class="t2-copy"
+            >
+              {{ line }}
+            </p>
+          </template>
+          <template #fields>
+            <label class="dn-field">
+              <span>Note (optional)</span>
+              <input
+                v-model="note"
+                type="text"
+                maxlength="200"
+                data-testid="queue-dismiss-note"
+              >
+            </label>
+          </template>
+        </ConsequenceStrip>
+      </template>
+
+      <!-- the tab bar (F3): the ComposedResultDetail rules — disabled
+           tabs carry their reason, Counter badges, and the tab KEPT
+           across selection AND kind -->
+      <div
+        ref="tabsEl"
+        class="tabs"
+        role="tablist"
+        aria-label="Defect sections"
+        @keydown="onTablistKeydown"
+      >
+        <button
+          v-for="t in disabledTabs"
+          :key="t.key"
+          class="tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === t.key"
+          :tabindex="activeTab === t.key ? 0 : -1"
+          :disabled="t.disabled"
+          :aria-disabled="t.disabled"
+          :data-empty="t.disabled"
+          :title="t.reason || undefined"
+          :data-testid="`detail-tab-${t.key}`"
+          @click="setTab(t.key)"
+        >
+          <span class="tab-label">{{ t.label }}</span>
+          <PreactIsland
+            v-if="tabCount(t.key) > 0"
+            :comp="Counter"
+            :island-props="{ count: tabCount(t.key), size: 's' }"
+          />
+        </button>
+      </div>
+
+      <!-- the tab body scrolls itself (A1); the switch crossfades 120ms -->
+      <div
+        :key="subjectKey + activeTab"
+        class="tab-body"
+        role="tabpanel"
+        :data-testid="`detail-tab-panel-${activeTab}`"
+      >
+        <OverviewTab
+          v-if="activeTab === 'overview' && kind === 'defect' && detail"
+          :project="project"
+          :defect="detail.defect"
+          :occurrences="detail.occurrences"
+          :mutes="detail.mutes"
+          :resolution-policy="detail.resolutionPolicy"
+          :timeline="timeline"
+          :timeline-loading="timelineLoading"
+          :issues="issues"
+          @policy-saved="() => void reloadDetail()"
+          @open-signature="setTab('signature')"
+          @open-issues="setTab('issues')"
+        />
+        <SuggestionOverview
+          v-else-if="activeTab === 'overview' && kind === 'suggestion' && suggestion"
+          :project="project"
+          :suggestion="suggestion"
+          :candidate-title="candidateTitle"
+          @open-defect="(id) => emit('open-defect', id)"
+          @open-signature="setTab('signature')"
+        />
+        <MuteOverview
+          v-else-if="activeTab === 'overview' && kind === 'mute' && mute"
+          :mute="mute"
+          :driver-title="driverTitle"
+          @open-defect="(id) => emit('open-defect', id)"
+        />
+
+        <RunsTab
+          v-else-if="activeTab === 'testruns' && kind === 'defect' && detail"
+          :project="project"
+          :defect-id="detail.defect.id"
+          :attached-result-id="attachedResultId"
+        />
+        <CaseResultsTab
+          v-else-if="activeTab === 'testruns' && kind !== 'defect'"
+          :project="project"
+          :case-id="suggestion?.caseId ?? mute?.caseId ?? ''"
+          :muted="kind === 'mute'"
+        />
+
+        <CasesTab
+          v-else-if="activeTab === 'testcases' && kind === 'defect' && detail"
+          :project="project"
+          :links="detail.links"
+          :mutes="detail.mutes"
+          @link="linkCase"
+          @unlink="unlinkCase"
+          @mute="muteOpen = true"
+        />
+        <!-- a suggestion's test case: the one case this shape lives in -->
+        <div
+          v-else-if="activeTab === 'testcases' && kind === 'suggestion' && suggestion"
+          class="s-case"
+          data-testid="cases-tab"
+        >
+          <p class="s-case-line">
+            This suggestion lives in
+            <router-link
+              class="s-case-link tor-mono"
+              :to="{ name: 'case-detail', params: { project: project, caseId: suggestion.caseId } }"
+              :title="suggestion.caseId"
+            >{{ suggestion.caseId.slice(0, 14) }}</router-link>.
+            Confirming links it to the defect.
+          </p>
+        </div>
+
+        <IssuesTab
+          v-else-if="activeTab === 'issues' && kind === 'defect' && detail"
+          :project="project"
+          :defect-id="detail.defect.id"
+          :issues="issues"
+          :tracker-names="trackerNames"
+          :acting="acting"
+          @changed="() => { void loadIssues(detail!.defect.id, dseq); emit('changed') }"
+          @remove="removeIssue"
+          @create="(t) => createIssue(t)"
+          @compose="composerOpen = true"
+        />
+
+        <SignatureTab
+          v-else-if="activeTab === 'signature' && kind === 'defect' && detail"
+          :project="project"
+          :defect="detail.defect"
+          :occurrences="detail.occurrences"
+          :merge-candidates="mergeCandidates"
+          :open-suggestions="queueOpenSuggestions"
+          :prefill="patternPrefill"
+          :root-cause-group="detail.rootCauseGroup"
+          :fast-merging="fastMerging"
+          :open-hint="editorHint"
+          :merge-hint="mergeHint"
+          @changed="() => void reloadDetail()"
+          @prefill-consumed="emit('prefill-consumed')"
+          @review-queue="emit('review-queue')"
+          @fast-merge="(ids: string[]) => void fastMergeIntoCurrent(ids)"
+        />
+        <SignatureTab
+          v-else-if="activeTab === 'signature' && kind === 'suggestion' && suggestion"
+          :project="project"
+          :suggestion="suggestion"
+          :occurrences="[]"
+          :merge-candidates="[]"
+          :open-suggestions="[]"
+          :open-hint="0"
+          :merge-hint="0"
+          @confirm-merge="onConfirmClick"
+        />
+
+        <ActivityTab
+          v-else-if="activeTab === 'activity' && kind === 'defect' && detail"
+          :project="project"
+          :defect-id="detail.defect.id"
+          @total="activityTotal = $event"
+        />
+        <!-- Q8 ruling: NEVER a disabled tab — the kinds whose feed has
+             not landed show the honest empty state -->
+        <div
+          v-else-if="activeTab === 'activity'"
+          class="act-empty"
+          data-testid="activity-tab"
+        >
+          <p class="act-note">
+            Actions on this row land here with the activity feed round.
+            Nothing is recorded yet.
+          </p>
+        </div>
+      </div>
+    </template>
+
+    <!-- the copy-issue-text composer (the owner asked for a dialog) -->
+    <IssueComposer
+      :project="project"
+      :defect-id="defectId"
+      :defect-title="detail?.defect.title ?? ''"
+      :open="composerOpen"
+      @close="composerOpen = false"
+    />
+  </section>
+</template>
+
+<style scoped>
+/* container queries on the view root, not viewport media (the v2 law):
+ * the Overview's two-column rail reads THIS container */
+.dview {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-pane);
+  background: var(--color-bg-primary);
+  padding: var(--tor-space-2) var(--tor-space-4) var(--tor-space-3);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  box-shadow: var(--tor-shadow-sm);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.dnote {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+/* the right bar (the report's order: pager · sep · Full size · Open
+ * standalone · Close) */
+.rightbar {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  flex: none;
+  min-height: 34px;
+  margin: 0 calc(-1 * var(--tor-space-2));
+}
+.rightbar-spacer {
+  flex: 1;
+}
+.pager-pos {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+  margin-right: var(--tor-space-1);
+  white-space: nowrap;
+}
+.iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.iconbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.iconbtn.on {
+  color: var(--color-intent-primary-text);
+  background: var(--color-accent-bg-subtle);
+}
+.rightbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--tor-space-1);
+  background: var(--color-border-default);
+}
+/* the tab bar (ComposedResultDetail parity): 2px full underline on the
+ * active tab — never a side stripe */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--color-border-default);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  margin: var(--tor-space-2) calc(-1 * var(--tor-space-4)) 0;
+  padding: 0 var(--tor-space-4);
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  margin-bottom: -1px;
+}
+.tab:hover {
+  color: var(--color-text-primary);
+}
+.tab[aria-selected='true'] {
+  color: var(--color-intent-primary-text);
+  border-bottom-color: var(--color-intent-primary-bg);
+}
+.tab:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* disabled-tab honesty: dimmed + no pointer + the reason in title;
+ * native disabled keeps the tab keyboard-skip by construction */
+.tab:disabled,
+.tab[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  cursor: default;
+  border-bottom-color: transparent;
+}
+.tab:disabled:hover {
+  color: var(--color-text-muted);
+}
+.tab-label {
+  min-width: 0;
+}
+/* the tab body owns the pane's scroll (A1: the page never scrolls);
+ * the keyed remount crossfades the switch (120ms, opacity only) */
+.tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: var(--tor-space-3);
+  animation: tabfade 120ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+@keyframes tabfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-body {
+    animation: none;
+  }
+}
+.t2-copy {
+  margin: 0;
+  color: var(--tor-diff-text);
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+}
+.dn-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+.dn-field span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.dn-field input {
+  flex: 1;
+  min-width: 180px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.dn-field input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.notice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--tor-space-2);
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px solid var(--tor-diff-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-diff-bg-subtle);
+  color: var(--tor-diff-text);
+  font-size: var(--tor-text-sm);
+}
+.notice-x {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--tor-text-base);
+  line-height: 1;
+  cursor: pointer;
+}
+/* the suggestion's test case line */
+.s-case-line,
+.act-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
+  max-width: 78ch;
+}
+.s-case-link {
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.s-case-link:hover {
+  text-decoration: underline;
+}
+</style>

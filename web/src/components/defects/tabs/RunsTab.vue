@@ -28,6 +28,10 @@ import { runNameTail, shortRunId } from '@/lib/runIdentity'
 const props = defineProps<{
   project: string
   defectId: string
+  /** the just-attached occurrence (Q9's merge-tier landing): the row
+   *  carries a transient amber 'attached' mark — emphasis for the
+   *  triager's eye, gone on the next selection */
+  attachedResultId?: string
 }>()
 
 interface RunGroup {
@@ -238,6 +242,12 @@ const loadedAll = computed(() => !cursor.value)
               class="r-changed"
               title="This failure's body differs from the defect's first occurrence"
             >changed</span>
+            <span
+              v-if="r.resultId === attachedResultId"
+              class="r-changed"
+              data-testid="runs-row-attached"
+              title="Just attached by the confirm you ran"
+            >attached</span>
           </router-link>
         </div>
       </section>

@@ -1,25 +1,24 @@
 <script setup lang="ts">
 /**
- * OverviewTab (openspec add-defect-view-refactoring, redesign A3/A5/A6):
- * the defect detail's default tab — the surface a triager lands on.
+ * OverviewTab (openspec add-defect-view-refactoring, redesign A3/A5/A6
+ * → DETAIL V2 §3.1): the defect view's default tab.
  *
- *   - the LATEST FAILURE: the newest occurrence's result document,
- *     rendered by the report's own TracebackView (Allure component
- *     reuse — the same failure surface a run report shows);
- *   - CREATED FROM / LAST FOUND as RESULT links (A6): the case name
- *     links to the report's #rid hash, the RUN- short id links to the
- *     run, the run title tail and a relative age ride along. The
- *     embedded detail occurrence lacks caseName/runTitle, so the two
- *     keyset limit-1 rows from GET /defects/{id}/occurrences feed the
- *     sentence (embedded data is the graceful fallback);
- *   - the CLOSES-WHEN sentence (A5: "Verification" renamed — the
- *     outcome, not the mechanism) plus the Edit popover holding the
- *     per-defect override fields ("Use project default" replaces
- *     "Inherit");
- *   - the compact timeline strip (§2.4): one bar per run that
- *     exercised the defect's cases, red = this defect hit, green dot =
- *     a linked case passed;
- *   - the mutes summary and the fingerprint chip.
+ *   MAIN column
+ *   - the LATEST FAILURE: the newest occurrence's result document via
+ *     the report's own TracebackView (Allure reuse, the parity pair),
+ *     header line "Last found <case> in RUN-… · #N · 2 h ago";
+ *   - the compact timeline strip (per-run ticks), fed by the VIEW's
+ *     timeline fetch (one feed serves the runs badge and this strip);
+ *
+ *   FACTS RAIL (two columns at ≥ 1100px container width, the v2 law)
+ *   - Created from / Last found as RESULT links (A6);
+ *   - the CLOSES-WHEN sentence (A5) plus the Edit popover;
+ *   - SIGNATURE: the first message line in mono + "Matching on …" +
+ *     "Open signature →" (replaces the clipped fingerprint chip: the
+ *     full hash lives on the Signature tab, never a tooltip);
+ *   - ISSUES: tracker-glyph chips or "No linked issues" with the link
+ *     to the Issues tab;
+ *   - MUTES summary.
  */
 import { computed, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -36,8 +35,11 @@ import { absTime, relTime } from '@/lib/format'
 import { reportRoutePath, resultReportPath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { fetchResultDoc } from '@/components/report/resultDoc'
+import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
+import TorIcon from '@/components/TorIcon.vue'
 import TracebackView from '@/components/report/TracebackView.vue'
+import type { DefectIssueView } from '@/components/defects/issues'
 import type { SignatureDefect } from '@/components/defects/signature'
 
 const props = defineProps<{
@@ -47,11 +49,20 @@ const props = defineProps<{
   occurrences: DefectOccurrence[]
   mutes: Mute[]
   resolutionPolicy?: EffectiveResolution
+  /** the view's timeline feed (one fetch serves the strip + the runs
+   *  badge): ticks newest-first like the API answers */
+  timeline?: DefectTimelineTick[]
+  timelineLoading?: boolean
+  /** the defect's linked issues (the view's feed) */
+  issues?: DefectIssueView[]
 }>()
 
 const emit = defineEmits<{
   /** the override was saved/cleared: the parent refetches the detail */
   'policy-saved': []
+  /** the rail's links into the view's tab set (the v2 law) */
+  'open-signature': []
+  'open-issues': []
 }>()
 
 const toast = useToastStore()
@@ -79,8 +90,6 @@ function embeddedEnd(which: 'first' | 'last'): EndRow | null {
 
 const firstRow = ref<EndRow | null>(null)
 const lastRow = ref<EndRow | null>(null)
-const timeline = ref<DefectTimelineTick[]>([])
-const timelineLoading = ref(false)
 
 async function fetchEnd(order: 'asc' | 'desc'): Promise<EndRow | null> {
   try {
@@ -115,22 +124,10 @@ let seq = 0
 async function loadOverview() {
   const mySeq = ++seq
   const d = props.defect
-  timelineLoading.value = true
-  const [first, last, ticks] = await Promise.all([
-    fetchEnd('asc'),
-    fetchEnd('desc'),
-    api<{ data: DefectTimelineTick[] }>(
-      `/api/v1/projects/${props.project}/defects/${d.id}/timeline`,
-      { params: { runs: 30 } },
-    )
-      .then((r) => r.data)
-      .catch(() => [] as DefectTimelineTick[]),
-  ])
+  const [first, last] = await Promise.all([fetchEnd('asc'), fetchEnd('desc')])
   if (mySeq !== seq || props.defect.id !== d.id) return
   firstRow.value = first
   lastRow.value = last
-  timeline.value = ticks
-  timelineLoading.value = false
   // the latest failure's document rides the enriched last row
   const target = last ?? embeddedEnd('last')
   if (!target) {
@@ -276,10 +273,10 @@ async function saveOverride() {
   }
 }
 
-// --- the timeline strip (§2.4, compact) -------------------------------------------
+// --- the timeline strip (§2.4, compact — the view's feed) ------------------------
 
 /** oldest → newest, left → right; the API answers newest first */
-const stripTicks = computed(() => [...timeline.value].reverse())
+const stripTicks = computed(() => [...(props.timeline ?? [])].reverse())
 const stripMax = computed(() => Math.max(1, ...stripTicks.value.map((t) => t.occurrences)))
 
 function tickTitle(t: DefectTimelineTick): string {
@@ -296,11 +293,28 @@ function tickTitle(t: DefectTimelineTick): string {
   return bits.filter(Boolean).join(' · ')
 }
 
-// --- the mutes summary + fingerprint chip ------------------------------------------
+// --- the rail: signature, issues, mutes -------------------------------------------
+
+/** the matching-on sentence in one line (the full story lives on the
+ *  Signature tab — this is the rail's teaser, never a clipped value) */
+const matchingOn = computed(() =>
+  props.defect.matchSource === 'override'
+    ? 'Matches on a pattern override.'
+    : 'Matches on its computed fingerprint.',
+)
+
+const firstMessageLine = computed(() => props.defect.message?.split('\n')[0] ?? '')
+
+/** the tracker glyph name per tracker field (github/gitlab brand
+ *  marks; anything else reads as a custom link) */
+function trackerIcon(tracker: string): string {
+  if (tracker === 'github' || tracker === 'gitlab') return tracker
+  return 'link'
+}
 
 const mutesSummary = computed(() => {
   const n = props.mutes.length
-  if (!n) return 'No cases muted.'
+  if (!n) return 'No test cases muted.'
   const allFixed = props.mutes.every((m) => m.defectId)
   const withUntil = props.mutes.filter((m) => m.until)
   const qualifier = allFixed
@@ -308,12 +322,13 @@ const mutesSummary = computed(() => {
     : withUntil.length === n
       ? `until ${relTime(withUntil[0]!.until)}`
       : ''
-  return `${n} case${n === 1 ? '' : 's'} muted${qualifier ? ` ${qualifier}` : ''}`
+  return `${n} test case${n === 1 ? '' : 's'} muted${qualifier ? ` ${qualifier}` : ''}`
 })
 </script>
 
 <template>
   <div class="ov">
+    <!-- ══ MAIN column ══ -->
     <!-- the latest failure: the report's own traceback surface -->
     <section
       class="ov-sec"
@@ -340,13 +355,24 @@ const mutesSummary = computed(() => {
           v-if="lastFound"
           class="ov-when"
         >
-          from
+          Last found
           <router-link
             class="ov-link"
             :to="lastFound.caseLink"
             :title="`open this result (${lastFound.row.resultId})`"
           >{{ lastFound.row.caseName || lastFound.row.resultId.slice(0, 14) }}</router-link>
-          <span class="ov-mono"> · {{ lastFound.when }}</span>
+          in
+          <router-link
+            class="ov-link ov-mono"
+            :to="lastFound.runLink"
+            :title="`open the test run (${lastFound.row.testrunId})`"
+          >{{ lastFound.short }}</router-link><span
+            v-if="lastFound.tail"
+            class="ov-meta"
+          > · {{ lastFound.tail }}</span><span
+            class="ov-meta"
+            :title="lastFound.at"
+          > · {{ lastFound.when }}</span>
         </p>
         <TracebackView
           :message="failureDoc.error?.message ?? defect.message ?? ''"
@@ -359,9 +385,8 @@ const mutesSummary = computed(() => {
         v-else
         class="ov-note"
       >
-        The latest failure's document is unavailable
+        The latest failure's document is unavailable. Open
         <template v-if="lastFound">
-          — open
           <router-link
             class="ov-link"
             :to="lastFound.caseLink"
@@ -370,9 +395,52 @@ const mutesSummary = computed(() => {
       </p>
     </section>
 
-    <!-- provenance as RESULT links (A6) -->
+    <!-- the compact timeline strip (§2.4) -->
     <section
       class="ov-sec"
+      aria-label="Occurrences by run"
+      data-testid="overview-timeline"
+    >
+      <h3 class="ov-h">
+        Occurrences by run
+      </h3>
+      <p
+        v-if="timelineLoading"
+        class="ov-note"
+      >
+        loading the run timeline…
+      </p>
+      <div
+        v-else-if="stripTicks.length"
+        class="ov-strip"
+        role="img"
+        :aria-label="`${stripTicks.length} recent runs; ${(timeline ?? []).reduce((a, t) => a + t.occurrences, 0)} occurrences`"
+      >
+        <span
+          v-for="t in stripTicks"
+          :key="t.testrunId"
+          class="ov-tick"
+          :class="{ hit: t.occurrences > 0, pass: t.evidence }"
+          :title="tickTitle(t)"
+        ><span
+          class="ov-bar"
+          :style="{ height: `${Math.max(3, Math.round((t.occurrences / stripMax) * 22))}px` }"
+        /></span>
+      </div>
+      <p
+        v-else
+        class="ov-note"
+      >
+        No recent runs exercised this defect's cases.
+      </p>
+    </section>
+
+    <!-- ══ the FACTS RAIL sections (top-to-bottom in one column;
+         two columns at ≥ 1100px container width, the v2 law) ══ -->
+
+    <!-- provenance as RESULT links (A6) -->
+    <section
+      class="ov-sec ov-rail"
       aria-label="Provenance"
       data-testid="overview-provenance"
     >
@@ -444,7 +512,7 @@ const mutesSummary = computed(() => {
     <!-- the Closes-when sentence (A5) + the Edit popover -->
     <section
       v-if="closesWhen"
-      class="ov-sec"
+      class="ov-sec ov-rail"
       aria-label="Close rule"
       data-testid="overview-closes-when"
     >
@@ -534,73 +602,113 @@ const mutesSummary = computed(() => {
       </div>
     </section>
 
-    <!-- the compact timeline strip (§2.4) -->
+    <!-- the SIGNATURE teaser (v2 §3.1: replaces the clipped chip) -->
     <section
-      class="ov-sec"
-      aria-label="Occurrences by run"
-      data-testid="overview-timeline"
+      class="ov-sec ov-rail"
+      aria-label="Signature"
+      data-testid="overview-signature"
     >
       <h3 class="ov-h">
-        Occurrences by run
+        Signature
       </h3>
       <p
-        v-if="timelineLoading"
-        class="ov-note"
+        v-if="firstMessageLine"
+        class="ov-sig-line tor-mono"
       >
-        loading the run timeline…
+        {{ firstMessageLine }}
       </p>
-      <div
-        v-else-if="stripTicks.length"
-        class="ov-strip"
-        role="img"
-        :aria-label="`${stripTicks.length} recent runs; ${timeline.reduce((a, t) => a + t.occurrences, 0)} occurrences`"
-      >
-        <span
-          v-for="t in stripTicks"
-          :key="t.testrunId"
-          class="ov-tick"
-          :class="{ hit: t.occurrences > 0, pass: t.evidence }"
-          :title="tickTitle(t)"
-        ><span
-          class="ov-bar"
-          :style="{ height: `${Math.max(3, Math.round((t.occurrences / stripMax) * 22))}px` }"
-        /></span>
-      </div>
-      <p
-        v-else
-        class="ov-note"
-      >
-        No recent runs exercised this defect's cases.
+      <p class="ov-note">
+        {{ matchingOn }}
       </p>
+      <button
+        class="ov-signature-link"
+        type="button"
+        data-testid="overview-open-signature"
+        @click="emit('open-signature')"
+      >
+        Open signature →
+      </button>
     </section>
 
-    <!-- mutes summary + fingerprint chip -->
+    <!-- the ISSUES line (v2 §3.1: chips or the honest empty state) -->
     <section
-      class="ov-sec ov-facts"
-      aria-label="Mutes and fingerprint"
+      class="ov-sec ov-rail"
+      aria-label="Issues"
+      data-testid="overview-issues"
     >
+      <h3 class="ov-h">
+        Issues
+      </h3>
+      <ul
+        v-if="issues?.length"
+        class="ov-issues"
+      >
+        <li
+          v-for="i in issues"
+          :key="i.id"
+        >
+          <a
+            v-if="safeHref(i.url)"
+            class="ov-issue-link"
+            :href="safeHref(i.url)"
+            target="_blank"
+            rel="noopener noreferrer"
+            :title="i.title || i.url"
+          ><TorIcon
+            :name="trackerIcon(i.tracker)"
+            :size="12"
+          /> {{ i.issueRef || i.url }}</a>
+          <span
+            v-else
+            class="ov-issue-link"
+            :title="i.title || i.url"
+          ><TorIcon
+            :name="trackerIcon(i.tracker)"
+            :size="12"
+          /> {{ i.issueRef || i.url }}</span>
+        </li>
+      </ul>
+      <button
+        v-else
+        class="ov-signature-link"
+        type="button"
+        data-testid="overview-open-issues"
+        @click="emit('open-issues')"
+      >
+        No linked issues. Link or create one →
+      </button>
+    </section>
+
+    <!-- mutes summary -->
+    <section class="ov-sec ov-rail">
       <p
         class="ov-mutes"
         data-testid="overview-mutes-summary"
       >
         {{ mutesSummary }}
       </p>
-      <code
-        v-if="defect.fingerprint"
-        class="fp-chip tor-mono"
-        :title="defect.fingerprint"
-        data-testid="overview-fingerprint"
-      >{{ defect.fingerprint }}</code>
     </section>
   </div>
 </template>
 
 <style scoped>
+/* two columns at ≥ 1100px CONTAINER width (the v2 law: container
+ * queries on the view root, never viewport media); the rail sections
+ * flow top-to-bottom in the narrow case */
 .ov {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--tor-space-4);
   padding-bottom: var(--tor-space-4);
+  align-items: start;
+}
+@container (min-width: 1100px) {
+  .ov {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .ov-rail {
+    grid-column: 2;
+  }
 }
 .ov-sec {
   min-width: 0;
@@ -812,32 +920,63 @@ const mutesSummary = computed(() => {
   border-radius: var(--tor-radius-pill);
   background: var(--tor-seg-passed);
 }
-/* mutes + fingerprint row */
-.ov-facts {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  flex-wrap: wrap;
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--tor-space-3);
-}
-.ov-mutes {
-  margin: 0;
-  color: var(--color-text-secondary);
+/* the signature teaser (never a clipped chip: the line wraps, the
+ * story lives one click away) */
+.ov-sig-line {
+  margin: 0 0 var(--tor-space-1);
+  color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
+  overflow-wrap: anywhere;
 }
-.fp-chip {
-  display: inline-block;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
+.ov-signature-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.ov-signature-link:hover {
+  text-decoration: underline;
+}
+.ov-signature-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--tor-radius-control);
+}
+/* the issues chips */
+.ov-issues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tor-space-1);
+}
+.ov-issue-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 1px 8px;
   border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
   font-size: var(--tor-text-2xs);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+}
+.ov-issue-link:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-default);
+}
+/* mutes row */
+.ov-mutes {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
 }
 </style>

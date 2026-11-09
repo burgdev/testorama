@@ -23,6 +23,10 @@ defineProps<{
   state: string
   /** the §1.3 #7 regressed mark (system reopen by recurrence) */
   regressed?: boolean
+  /** the suggestion variant (detail v2 §4): a leading Queue step lit,
+   *  the five defect states dimmed — confirming creates the defect as
+   *  Known. An empty state string renders no current defect chip. */
+  queue?: boolean
 }>()
 
 /** every chip in stepper order — all five, always: this is a gauge */
@@ -58,6 +62,11 @@ const STATE_ORDER: readonly WireState[] = ['new', 'known', 'fixed', 'verified', 
       <template v-if="bandStates(band).length">
         <span class="band-label">{{ band.label }}</span>
         <div class="band-chips">
+          <span
+            v-if="queue && band.label === 'Open'"
+            class="chip queue-lead"
+            data-testid="stepper-queue"
+          >queue</span>
           <span
             v-for="s in bandStates(band)"
             :key="s"
@@ -138,11 +147,30 @@ const STATE_ORDER: readonly WireState[] = ['new', 'known', 'fixed', 'verified', 
   border-color: var(--color-border-default);
   color: var(--color-text-secondary);
 }
-/* the current state: filled (accent means "you are here", never status) */
+/* the current state: filled (accent means "you are here", never status).
+ * The fill crossfades 200ms — the kind-change moment (a suggestion
+ * confirmed into a defect) reads as the Known chip filling in */
 .chip.current {
   background: var(--color-intent-primary-bg);
   border-color: transparent;
   color: var(--color-intent-primary-on-bg);
+  transition:
+    background-color 200ms cubic-bezier(0.25, 1, 0.5, 1),
+    color 200ms cubic-bezier(0.25, 1, 0.5, 1),
+    border-color 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+/* the suggestion lead step: violet (the Queue status hue), icon-less —
+ * the word IS the label, never color alone */
+.chip.queue-lead {
+  background: var(--color-status-unknown-bg, var(--tor-chip-bg));
+  border-color: transparent;
+  color: var(--color-status-unknown-text, var(--color-text-secondary));
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip.current {
+    transition: none;
+  }
 }
 .regressed {
   display: inline-flex;

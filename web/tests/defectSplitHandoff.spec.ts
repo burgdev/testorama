@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
-import DefectDetail from '@/components/defects/DefectDetail.vue'
+import DefectView from '@/components/defects/DefectView.vue'
 import {
   peekSplitHandoff,
   pinSplitOccurrences,
@@ -120,9 +120,18 @@ async function mountDetail(defectId = 'd1') {
   const pinia = createPinia()
   setActivePinia(pinia)
   routeState.params = { project: 'p1' }
+  // a v1 tab name: the mount migrates it to the v2 home (signature)
   routeState.query = { tab: 'pattern' }
-  const w = mount(DefectDetail, {
-    props: { project: 'p1', defectId, rows: [d1] },
+  const w = mount(DefectView, {
+    props: {
+      project: 'p1',
+      defectId,
+      rows: [d1],
+      full: false,
+      pagerText: '1 / 1',
+      pagerIndex: 0,
+      rowCount: 1,
+    },
     global: { plugins: [pinia] },
     attachTo: document.body,
   })

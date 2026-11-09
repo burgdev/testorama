@@ -19,7 +19,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { NSelect } from 'naive-ui'
-import DefectDetail from '@/components/defects/DefectDetail.vue'
+import DefectView from '@/components/defects/DefectView.vue'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect } from '@/components/defects/signature'
 
@@ -211,8 +211,16 @@ async function selectDefect(wrapper: Awaited<ReturnType<typeof mountDetail>>, id
 async function mountDetail(defectId = 'd1') {
   const pinia = createPinia()
   setActivePinia(pinia)
-  const wrapper = mount(DefectDetail, {
-    props: { project: 'p1', defectId, rows: [] },
+  const wrapper = mount(DefectView, {
+    props: {
+      project: 'p1',
+      defectId,
+      rows: [],
+      full: false,
+      pagerText: '1 / 1',
+      pagerIndex: 0,
+      rowCount: 1,
+    },
     global: {
       plugins: [pinia],
       components: {
@@ -234,9 +242,9 @@ async function mountDetail(defectId = 'd1') {
 }
 
 describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
-  it('five tabs; Overview default; switching replaces ?tab= and the panel', async () => {
+  it('six tabs; Overview default; switching replaces ?tab= and the panel', async () => {
     const wrapper = await mountDetail()
-    for (const t of ['overview', 'runs', 'cases', 'pattern', 'activity']) {
+    for (const t of ['overview', 'testruns', 'testcases', 'issues', 'signature', 'activity']) {
       const el = wrapper.find(`[data-testid="detail-tab-${t}"]`)
       expect(el.exists()).toBe(true)
       expect(el.attributes('role')).toBe('tab')
@@ -245,11 +253,11 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
     expect(wrapper.find('[data-testid="detail-tab-panel-overview"]').exists()).toBe(true)
     // switch to Runs: replace-written, panel swaps
     routerReplace.mockClear()
-    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.find('[data-testid="detail-tab-panel-runs"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-panel-testruns"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="runs-tab"]').exists()).toBe(true)
-    expect(routerReplace).toHaveBeenCalledWith({ query: { tab: 'runs' } })
+    expect(routerReplace).toHaveBeenCalledWith({ query: { tab: 'testruns' } })
     // back to Overview: the key drops (never ?tab=overview)
     await wrapper.find('[data-testid="detail-tab-overview"]').trigger('click')
     expect(routerReplace).toHaveBeenLastCalledWith({ query: {} })
@@ -258,14 +266,14 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
 
   it('the tab is KEPT across defect selection (the triager law)', async () => {
     const wrapper = await mountDetail()
-    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
-    expect(wrapper.find('[data-testid="detail-tab-panel-cases"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-panel-testcases"]').exists()).toBe(true)
     routerReplace.mockClear()
     await selectDefect(wrapper, 'd2')
     await flushPromises()
     await flushPromises()
     // still Cases, on the new defect — no rewrite needed
-    expect(wrapper.find('[data-testid="detail-tab-cases"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-testcases"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="cases-tab"]').exists()).toBe(true)
     expect(routerReplace).not.toHaveBeenCalled()
     wrapper.unmount()
@@ -279,20 +287,21 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
     wrapper.unmount()
   })
 
-  it('Back/Forward drives the tab: a MISSING ?tab= means Overview', async () => {
+  it('Back/Forward drives the tab: a MISSING ?tab= means Overview; a v1 name migrates', async () => {
+    // a v1 deep link (?tab=runs) migrates to its v2 home (Test runs)
     routeState.query = { tab: 'runs' }
     const wrapper = await mountDetail()
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('aria-selected')).toBe('true')
     // Back to the no-tab URL: Overview must activate (never the stale
     // old tab while the URL says Overview)
     routeState.query = {}
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="detail-tab-panel-overview"]').exists()).toBe(true)
-    // Forward: ?tab=runs returns and re-activates Runs
-    routeState.query = { tab: 'runs' }
+    // Forward: the v2 key returns and re-activates Test runs
+    routeState.query = { tab: 'testruns' }
     await flushPromises()
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('aria-selected')).toBe('true')
     // an unknown key degrades to Overview the same way
     routeState.query = { tab: 'garbage' }
     await flushPromises()
@@ -304,8 +313,8 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
     defectOver = { occurrences: 0 }
     detailOver = { occurrences: [], links: [] }
     const wrapper = await mountDetail('d1')
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-testid="detail-tab-cases"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-testcases"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
@@ -314,14 +323,14 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
     const wrapper = await mountDetail('d1')
     // cases: switch to a defect whose detail carries zero links — the
     // tab empties while active and must not stay selected
-    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
-    expect(wrapper.find('[data-testid="detail-tab-panel-cases"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-panel-testcases"]').exists()).toBe(true)
     detailOver = { links: [], occurrences: [] }
     defectOver = { occurrences: 0 }
     await selectDefect(wrapper, 'd2')
     await flushPromises()
     await flushPromises()
-    expect(wrapper.find('[data-testid="detail-tab-cases"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-testcases"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
     // runs: same law on the occurrence count — select onto a defect
     // with zero occurrences while Runs is the kept tab
@@ -330,14 +339,14 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
     await selectDefect(wrapper, 'd1')
     await flushPromises()
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
-    expect(wrapper.find('[data-testid="detail-tab-panel-runs"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
+    expect(wrapper.find('[data-testid="detail-tab-panel-testruns"]').exists()).toBe(true)
     detailOver = { links: [], occurrences: [] }
     defectOver = { occurrences: 0 }
     await selectDefect(wrapper, 'd2')
     await flushPromises()
     await flushPromises()
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
   })
@@ -349,15 +358,15 @@ describe('the tablist keyboard (the audit\'s tabs pattern: arrows select)', () =
     const overview = wrapper.find('[data-testid="detail-tab-overview"]')
     // roving tabindex: the selected tab is the one Tab stop
     expect(overview.attributes('tabindex')).toBe('0')
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('tabindex')).toBe('-1')
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('tabindex')).toBe('-1')
     await overview.trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('tabindex')).toBe('0')
-    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-runs')
-    expect(routerReplace).toHaveBeenLastCalledWith({ query: { tab: 'runs' } })
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('tabindex')).toBe('0')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-testruns')
+    expect(routerReplace).toHaveBeenLastCalledWith({ query: { tab: 'testruns' } })
     // Left returns to Overview
-    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('keydown', { key: 'ArrowLeft' })
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('keydown', { key: 'ArrowLeft' })
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
     expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-overview')
@@ -373,8 +382,8 @@ describe('the tablist keyboard (the audit\'s tabs pattern: arrows select)', () =
 
   it('Home/End jump to the first/last tab', async () => {
     const wrapper = await mountDetail()
-    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
-    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('keydown', { key: 'Home' })
+    await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('keydown', { key: 'Home' })
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
     expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-overview')
@@ -389,14 +398,15 @@ describe('the tablist keyboard (the audit\'s tabs pattern: arrows select)', () =
     defectOver = { occurrences: 0 }
     detailOver = { occurrences: [], links: [] }
     const wrapper = await mountDetail('d1')
-    expect(wrapper.find('[data-testid="detail-tab-runs"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('disabled')).toBeDefined()
     await wrapper.find('[data-testid="detail-tab-overview"]').trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
-    // runs+cases are empty: Right lands on Pattern
-    expect(wrapper.find('[data-testid="detail-tab-pattern"]').attributes('aria-selected')).toBe('true')
-    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-pattern')
-    // End still reaches the LAST ENABLED tab (activity: unknown total)
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('keydown', { key: 'End' })
+    // Test runs + Test cases are empty: Right lands on Issues (always
+    // enabled for defects: the teaching empty state is its content)
+    expect(wrapper.find('[data-testid="detail-tab-issues"]').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-issues')
+    // End still reaches the LAST tab (activity: always enabled, Q8)
+    await wrapper.find('[data-testid="detail-tab-issues"]').trigger('keydown', { key: 'End' })
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
@@ -404,17 +414,20 @@ describe('the tablist keyboard (the audit\'s tabs pattern: arrows select)', () =
 })
 
 describe('Activity availability is per defect (no stale totals across selection)', () => {
-  it("empty-activity A → B (has activity): the tab re-enables and opens B's feed", async () => {
+  it("empty-activity A → B (has activity): A shows the honest empty state (never a disabled tab), B opens its feed", async () => {
     emptyActivityIds = new Set(['d1'])
     const wrapper = await mountDetail('d1')
-    // open Activity on A: its empty feed loads, the tab disables and
-    // the active tab falls back to Overview
+    // open Activity on A: the empty feed loads and the tab SHOWS the
+    // honest empty state — Q8 ruling: NEVER a disabled tab, never a
+    // fallback off the selected tab
     await wrapper.find('[data-testid="detail-tab-activity"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    const tabA = wrapper.find('[data-testid="detail-tab-activity"]')
+    expect(tabA.attributes('disabled')).toBeUndefined()
+    expect(tabA.attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="activity-tab"]').text()).toContain('No triage actions recorded yet')
     // switch to B: availability must reset with the selection (a stale
-    // 0 would keep B's Activity disabled forever)
+    // 0 would keep B's Activity empty forever)
     await selectDefect(wrapper, 'd2')
     await flushPromises()
     await flushPromises()
@@ -437,7 +450,7 @@ describe('Activity availability is per defect (no stale totals across selection)
     await wrapper.find('[data-testid="detail-tab-activity"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-tab-activity"] .preact-island').exists()).toBe(true)
-    await wrapper.find('[data-testid="detail-tab-cases"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('click')
     await flushPromises()
     // switch to the empty defect: no stale non-zero badge may render,
     // and unknown is not empty (the tab stays openable)
@@ -447,11 +460,13 @@ describe('Activity availability is per defect (no stale totals across selection)
     const tab = wrapper.find('[data-testid="detail-tab-activity"]')
     expect(tab.find('.preact-island').exists()).toBe(false)
     expect(tab.attributes('disabled')).toBeUndefined()
-    // opening it loads B's own empty feed: honest disable + fallback
+    // opening it loads B's own empty feed: the honest empty state, the
+    // tab STAYS selected (Q8: never a disabled tab)
     await tab.trigger('click')
     await flushPromises()
-    expect(tab.attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
+    expect(tab.attributes('disabled')).toBeUndefined()
+    expect(tab.attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="activity-tab"]').text()).toContain('No triage actions recorded yet')
     wrapper.unmount()
   })
 })
@@ -595,7 +610,7 @@ describe('the action bar per state (A4: one primary + the Change-state menu)', (
   for (const [state, id, primary, menu, rendered] of CASES) {
     it(`${state}: primary "${primary}" + menu [${menu.join(', ')}]; unreachable moves absent`, async () => {
       const wrapper = await mountDetail(id)
-      const bar = wrapper.find('[data-testid="defect-detail"]')
+      const bar = wrapper.find('[data-testid="defect-view"]')
       const primaryBtn = bar.find('button[data-testid^="action-"].primary')
       expect(primaryBtn.text()).toBe(primary)
       const items = bar.findAll('[data-testid="change-state-menu"] button[data-testid^="action-"]')
@@ -662,7 +677,7 @@ describe('the Overview (A6 result links + the latest failure)', () => {
       ],
     }
     const wrapper = await mountDetail()
-    expect(wrapper.find('[data-testid="overview-mutes-summary"]').text()).toBe('2 cases muted until fixed')
+    expect(wrapper.find('[data-testid="overview-mutes-summary"]').text()).toBe('2 test cases muted until fixed')
     wrapper.unmount()
   })
 })
@@ -670,7 +685,7 @@ describe('the Overview (A6 result links + the latest failure)', () => {
 describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
   it('groups by run with RUN- ids, the count sentence, the changed tag', async () => {
     const wrapper = await mountDetail()
-    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
     await flushPromises()
     const groups = wrapper.findAll('[data-testid^="runs-group-"]')
     expect(groups).toHaveLength(2)
@@ -711,7 +726,7 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
       return Promise.reject(new Error(`unmocked ${method} ${path}`))
     })
     const wrapper = await mountDetail()
-    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid^="runs-group-"]').text()).toContain('1 of 412 failed with this defect')
     wrapper.unmount()
@@ -745,7 +760,7 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
       return Promise.reject(new Error(`unmocked ${method} ${path}`))
     })
     const wrapper = await mountDetail()
-    await wrapper.find('[data-testid="detail-tab-runs"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="runs-load-more"]').exists()).toBe(true)
     await wrapper.find('[data-testid="runs-load-more"]').trigger('click')

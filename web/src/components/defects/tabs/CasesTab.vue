@@ -34,7 +34,7 @@ const emit = defineEmits<{
         data-testid="cases-mute-cases"
         @click="emit('mute')"
       >
-        Mute cases…
+        Mute test cases…
       </button>
       <span class="hint">Mutes this defect drives lift when it closes.</span>
     </p>

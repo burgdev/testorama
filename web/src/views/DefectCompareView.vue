@@ -584,13 +584,13 @@ function splitSelected() {
   })
   pinSplitOccurrences(defectId.value, occs)
   toast.info(
-    `${occs.length} occurrence${occs.length === 1 ? '' : 's'} pinned for the pattern editor — opening the Pattern tab.`,
+    `${occs.length} occurrence${occs.length === 1 ? '' : 's'} pinned for the pattern editor: opening the Signature tab.`,
   )
   selectedRids.value = []
   void router.push({
     name: 'defect-detail',
     params: { project: project.value, defectId: defectId.value },
-    query: { ...laneQuery(), tab: 'pattern' },
+    query: { ...laneQuery(), tab: 'signature' },
   })
 }
 
@@ -738,7 +738,9 @@ const stateChipClass = computed(() => `dcv-state-${detail.value?.defect.state ??
 const backHref = computed(() => ({
   name: 'defect-detail',
   params: { project: project.value, defectId: defectId.value },
-  query: laneQuery(),
+  // DETAIL V2 F6: the back link lands on Test cases — the axis the
+  // compare view came from
+  query: { ...laneQuery(), tab: 'testcases' },
 }))
 </script>
 
@@ -1024,7 +1026,7 @@ const backHref = computed(() => ({
           class="dcv-hint"
           data-testid="dcv-selection-empty"
         >
-          Select a run row on the left: its content diff against the base renders here. Non-matching rows compare too — that is what the case looked like when it passed.
+          Select a run row on the left: its content diff against the base renders here. Non-matching rows compare too: that is what the case looked like when it passed.
         </p>
       </section>
     </div>

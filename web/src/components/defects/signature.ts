@@ -23,6 +23,11 @@ export interface SignatureInfo {
   /** the API omits/nulls the side when the failure carried no trace —
    *  an absent side is an empty constraint, never a crash */
   trace: string[] | null
+  /** the BOTTOM-anchored window (the raise chain) — always computed,
+   *  informational only: the root-cause view that groups tests sharing
+   *  one chain. Never the matching key unless the anchor knob says
+   *  bottom (add-triage-fingerprint-scope). */
+  rootCause?: string[] | null
 }
 
 /** one concrete regex pair: message regex + ordered-trace regex */
@@ -58,6 +63,28 @@ export interface SuggestionPatternFields {
 }
 
 export type SignatureSuggestion = TriageSuggestion & SuggestionPatternFields
+
+// --- the root-cause group (add-triage-fingerprint-scope, addendum 2) ------------
+
+/** one OTHER defect sharing this defect's root-cause signature */
+export interface RootCauseMember {
+  id: string
+  title: string
+  state: string
+  occurrences: number
+  caseCount: number
+}
+
+/** the defect detail's root-cause answer: which open defects share
+ *  this defect's bottom-anchored raise chain, and how many open
+ *  suggestions ride the same chain — the fast-merge feed */
+export interface RootCauseGroupView {
+  key: string
+  defects: RootCauseMember[]
+  defectTotal: number
+  openSuggestions: number
+  openSuggestionOccurrences: number
+}
 
 // --- the halfway form (preNormalize port) ----------------------------------------
 

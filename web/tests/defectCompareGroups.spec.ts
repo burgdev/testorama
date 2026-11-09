@@ -460,7 +460,7 @@ describe('the bulk bar (B2: the existing tiers)', () => {
     expect(w.find('[data-testid="dcv-bulk-link"]').exists()).toBe(true)
   })
 
-  it('Split selected off… pins the MATCH occurrences (oldest first, full rows) and opens the Pattern tab', async () => {
+  it('Split selected off… pins the MATCH occurrences (oldest first, full rows) and opens the Signature tab', async () => {
     const w = await mountView([envelope([sketchGroup()])])
     await w.find('[data-testid="crg-chip-matches"]').trigger('click') // all four rows visible
     await w.find('[data-testid="crg-check-case-1"]').trigger('click')
@@ -479,11 +479,11 @@ describe('the bulk bar (B2: the existing tiers)', () => {
     expect(routerPush).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'defect-detail',
-        query: expect.objectContaining({ tab: 'pattern' }),
+        query: expect.objectContaining({ tab: 'signature' }),
       }),
     )
     // the toast no longer lies: it says WHERE the rids went
-    expectInfoToast('2 occurrences pinned for the pattern editor — opening the Pattern tab.')
+    expectInfoToast('2 occurrences pinned for the pattern editor: opening the Signature tab.')
     // D3's one-shot take: present for d1, null afterwards
     expect(takeSplitHandoff('d1')?.defectId).toBe('d1')
     expect(takeSplitHandoff('d1')).toBeNull()

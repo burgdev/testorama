@@ -95,7 +95,13 @@ const emit = defineEmits<{
   /** threshold bulk: the T2 strip confirmed it — send NOW, no undo */
   'bulk-transition-now': [to: string]
   'bulk-category': [category: string]
-  'bulk-merge': [source: UnifiedRow, target: UnifiedRow]
+  /** the registry MERGE verb (add-triage-fingerprint-scope): N selected
+   *  defects, one survivor — the shell runs the ATOMIC merge endpoint
+   *  per non-survivor (occurrences carried) */
+  'bulk-merge': [survivorId: string, sourceIds: string[]]
+  /** queue Merge: the medium-tier candidates merge (attach + case link)
+   *  into their own candidate defects behind the T2 strip */
+  'queue-merge': [ids: string[]]
   'bulk-mute-open': []
   'bulk-mute-done': []
   /** queue bulk (§1.3): T1 under the threshold, the strip at 10+ */
@@ -259,7 +265,7 @@ const mergePair = computed(() =>
 const mergeSource = computed(() => mergePair.value.find((d) => d.id !== mergeSurvivor.value) ?? null)
 const mergeTarget = computed(() => mergePair.value.find((d) => d.id === mergeSurvivor.value) ?? null)
 
-/** the bulk verb: the §1.1 verb vocabulary applied to N rows */
+/** the §1.3 bulk verb: the §1.1 verb vocabulary applied to N rows */
 function bulkVerb(to: string): string {
   return verbFor('new', to)
 }
@@ -272,13 +278,51 @@ function onBulk(to: string) {
   emit('bulk-transition', to)
 }
 
+/** the N-way merge confirm: every selected defect EXCEPT the picked
+ *  survivor merges into it (the shell loops the atomic endpoint). */
 function confirmBulkMerge() {
-  const src = mergeSource.value
   const tgt = mergeTarget.value
-  if (!src || !tgt) return
+  if (!tgt || mergePair.value.length < 2) return
   mergeOpen.value = false
-  emit('bulk-merge', src, tgt)
+  const sources = mergePair.value.filter((d) => d.id !== tgt.id).map((d) => d.id)
+  emit('bulk-merge', tgt.id, sources)
 }
+
+// --- queue Merge (add-triage-fingerprint-scope): the medium-tier
+//     candidates only — plain misses and verify rows have nothing to
+//     merge into and keep Confirm/Verify -----------------------------------------
+
+const queueMergeable = computed(() =>
+  selectedSuggestions.value.filter(
+    (r) => r.suggestion!.kind === 'fingerprint' && r.suggestion!.confidence === 'medium' && !!r.suggestion!.defectId,
+  ),
+)
+/** a queue selection can Merge ONLY when every selected row is a
+ *  medium-tier candidate (a mixed tier selection refuses honestly:
+ *  Confirm covers the rest) */
+const queueMergeOnly = computed(
+  () => selectedSuggestions.value.length > 1 && queueMergeable.value.length === selectedSuggestions.value.length,
+)
+const queueMergeStrip = ref('')
+
+function onQueueMerge() {
+  if (!queueMergeOnly.value || !queueMergeable.value.length) return
+  queueMergeStrip.value = 'merge'
+}
+
+function confirmQueueMergeStrip() {
+  if (queueMergeStrip.value !== 'merge' || !queueMergeable.value.length) {
+    queueMergeStrip.value = ''
+    return
+  }
+  queueMergeStrip.value = ''
+  emit('queue-merge', queueMergeable.value.map((r) => r.id))
+}
+
+const queueMergeCopy = computed(() => {
+  const n = queueMergeable.value.length
+  return `Merge ${n} suggestion${n === 1 ? '' : 's'}. Each attaches its occurrence and links its case to its own candidate defect. No fingerprint is rewritten.`
+})
 
 /** the §1.3 bulk T2 copy: "<Verb> <n> defects. <aggregate side effects>." */
 const stripCopy = computed(() => {
@@ -533,12 +577,12 @@ const emptyText = computed(() => {
           Category…
         </button>
         <button
-          v-if="selectedIds.size === 2"
+          v-if="mergePair.length >= 2"
           class="btn"
           type="button"
           aria-keyshortcuts="m"
-          :disabled="acting === 'bulk' || mergePair.length !== 2"
-          :title="mergePair.length === 2 ? 'Merge the two selected defects' : 'Both selected defects must be in an open or fixed state'"
+          :disabled="acting === 'bulk' || mergePair.length < 2"
+          :title="mergePair.length >= 2 ? `Merge the ${mergePair.length} selected defects` : 'The selected defects must be in an open or fixed state'"
           data-testid="bulk-merge"
           @click="mergeOpen = true"
         >
@@ -555,6 +599,17 @@ const emptyText = computed(() => {
         </button>
       </template>
       <template v-else-if="selectedSuggestions.length">
+        <button
+          v-if="queueMergeOnly"
+          class="btn"
+          type="button"
+          :disabled="acting === 'bulk'"
+          data-testid="queue-bulk-merge"
+          title="Every selected suggestion is a merge candidate: attach + case link into its candidate defect"
+          @click="onQueueMerge"
+        >
+          Merge
+        </button>
         <button
           class="btn"
           type="button"
@@ -636,13 +691,13 @@ const emptyText = computed(() => {
       @cancel="queueBulkStrip = ''"
     />
 
-    <!-- Merge… (exactly two): which one survives, then the shared
-         composition runs in the shell -->
+    <!-- Merge… (two or more): which one survives, then the shell runs
+         the atomic merge endpoint per non-survivor -->
     <ConsequenceStrip
-      v-if="mergeOpen && mergePair.length === 2"
+      v-if="mergeOpen && mergePair.length >= 2"
       label="Confirm the merge"
       testid="bulk-merge-strip"
-      verb="Merge"
+      :verb="`Merge ${mergePair.length - 1} into the survivor`"
       verb-testid="bulk-merge-confirm"
       primary
       :busy="busy"
@@ -652,8 +707,10 @@ const emptyText = computed(() => {
     >
       <template #consequence>
         <p class="mstrip-copy">
-          Pick the survivor. The other defect stops matching and its
-          occurrences re-attach to the survivor.
+          Pick the survivor. The other {{ mergePair.length - 1 }} defect{{ mergePair.length - 1 === 1 ? '' : 's' }}
+          {{ mergePair.length - 1 === 1 ? 'stops' : 'stop' }} matching and its occurrences
+          re-attach to the survivor (or re-enter triage when no single
+          pattern covers both shapes honestly).
         </p>
         <div class="mstrip-pick">
           <label
@@ -672,6 +729,20 @@ const emptyText = computed(() => {
         </div>
       </template>
     </ConsequenceStrip>
+
+    <!-- the queue Merge T2 strip (merges are always T2): each row merges
+         into its own candidate defect -->
+    <ConsequenceStrip
+      v-if="queueMergeStrip"
+      label="Confirm the bulk merge"
+      testid="queue-merge-strip"
+      :copy="queueMergeCopy"
+      :verb="`Merge ${queueMergeable.length} suggestions`"
+      verb-testid="queue-merge-confirm-verb"
+      primary
+      @confirm="confirmQueueMergeStrip"
+      @cancel="queueMergeStrip = ''"
+    />
 
     <!-- the bulk Mute cases… strip: the union of linked cases -->
     <p

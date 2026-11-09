@@ -241,17 +241,17 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="defect-pattern"] [data-testid="signature-popover-trigger"]').trigger('click')
-    await flushPromises()
-    const text = document.body.textContent ?? ''
+    // v2 F4: the popover retired INTO the tab — its content renders in
+    // place (sections B and C), never behind a trigger
+    const text = wrapper.find('[data-testid="signature-tab"]').text()
     expect(text).toContain('expected ok got card_declined') // the normalized message line
     expect(text).toContain('at shoptests.checkout (shop.spec.ts:<n>)') // the trace frame
-    expect(text).toContain('(?i)expected\\s+ok\\s+got\\s+card_declined') // generated message regex
-    expect(text).toContain('status  failed') // the status line
-    expect(text).toContain('Recent matching examples')
-    expect(text).toContain('case case-1'.slice(0, 14)) // example row (case id prefix)
+    expect(text).toContain('(?i)expected\\s+ok\\s+got\\s+card_declined') // generated message regex (C, with Copy)
+    expect(wrapper.find('[data-testid="signature-copy-message-re"]').exists()).toBe(true)
+    expect(text).toContain('status') // the status input line
+    expect(wrapper.find('[data-testid="signature-window-tag-entry"]').text()).toContain('matching key')
     wrapper.unmount()
   })
 
@@ -261,14 +261,16 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
     // detail pane is its detail
     await wrapper.find('[data-suggestion="sug-m"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="triage-detail"] [data-testid="signature-popover-trigger"]').trigger('click')
+    // v2: the suggestion opens the ONE view; its Signature tab carries
+    // the same surface (no override section, the candidate in section E)
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
-    const text = document.body.textContent ?? ''
+    const text = wrapper.find('[data-testid="signature-tab"]').text()
     // the GeneratePatterns port: tokens expand, whitespace becomes \s+
     expect(text).toContain('(?i)expected\\s+ok\\s+got\\s+card_declined')
     expect(text).toContain('at\\s+shoptests\\.checkout\\s+\\(shop\\.spec\\.ts')
-    expect(text).toContain('never rewrites that defect')
-    expect(text).toContain("expected 'OK' got 'CARD_DECLINED'") // the raw sample
+    expect(wrapper.find('[data-testid="signature-root-candidate"]').exists()).toBe(true)
+    expect(text).toContain("expected 'OK' got 'CARD_DECLINED'") // the raw sample (D)
     wrapper.unmount()
   })
 
@@ -279,14 +281,13 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
     expect(wrapper.find('[data-defect="d3"] .ovr').text()).toBe('override')
     await wrapper.find('[data-defect="d3"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('override')
-    await wrapper.find('[data-testid="defect-pattern"] [data-testid="signature-popover-trigger"]').trigger('click')
-    await flushPromises()
-    const text = document.body.textContent ?? ''
-    expect(text).toContain('Pattern overrides match first, computed fingerprints after')
-    expect(text).toContain('never re-attach (no resurrection)')
+    // v2 section A carries the precedence law as the matching-on sentence
+    const text = wrapper.find('[data-testid="signature-matching"]').text()
+    expect(text).toContain('Matches on a pattern override')
+    expect(text).toContain('Overrides match first; the computed fingerprint below is unclaimed')
     wrapper.unmount()
   })
 })
@@ -298,7 +299,7 @@ describe('the pattern editor (always-on, A8: highlighter, helper, two preview la
   async function openPatternTab(wrapper: Awaited<ReturnType<typeof mountDefects>>) {
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
   }
 
@@ -652,7 +653,7 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     await flushPromises()
@@ -669,7 +670,7 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     // pick d2 as the target through the merge section's select
@@ -715,7 +716,7 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     const mergeBox = wrapper.find('[data-testid="merge-defects"]')
@@ -745,7 +746,7 @@ describe('merge affordances', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d5"] .dopen').trigger('click') // message-only source
     await flushPromises()
-    await wrapper.find('[data-testid="detail-tab-pattern"]').trigger('click')
+    await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     const mergeBox = wrapper.find('[data-testid="merge-defects"]')

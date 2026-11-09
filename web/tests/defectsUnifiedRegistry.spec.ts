@@ -459,3 +459,110 @@ describe('the unified registry (mounted)', () => {
     expect(rowStatus(m)).toBe('muted')
   })
 })
+
+// ── the registry bulk MERGE verb (add-triage-fingerprint-scope) ───────────────
+//
+// Ruling 3 + addendum 2: N selected defects, ONE Merge verb, the ATOMIC
+// merge endpoint per non-survivor (occurrences carried); the queue's
+// medium-tier candidates merge into their own candidates behind the
+// always-T2 strip. Consequence-first copy, em-dash banned.
+
+describe('the registry bulk MERGE verb', () => {
+  it('three defects, one survivor: the strip lists every pick, the atomic endpoint runs per non-survivor', async () => {
+    const w = await mountDefects()
+    // select three defects (two open + one fixed, all mergeable states)
+    for (const id of ['d-new', 'd-known', 'd-fixed']) {
+      await w.find(`[data-defect="${id}"] input[type="checkbox"]`).setValue(true)
+    }
+    expect(w.find('[data-testid="bulk-merge"]').exists()).toBe(true)
+    await w.find('[data-testid="bulk-merge"]').trigger('click')
+    await flushPromises()
+    const strip = w.find('[data-testid="bulk-merge-strip"]')
+    expect(strip.exists()).toBe(true)
+    // the consequence names the count before the verb fires
+    expect(strip.text()).toContain('Pick the survivor')
+    expect(strip.text()).toContain('The other 2 defects stop matching')
+    // every selected defect is a survivor pick
+    for (const id of ['d-new', 'd-known', 'd-fixed']) {
+      expect(w.find(`[data-testid="bulk-survivor-${id}"]`).exists()).toBe(true)
+    }
+    // pick the survivor and confirm: TWO atomic merges, into the pick
+    apiMock.mockImplementation((path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+      const method = opts?.method ?? 'GET'
+      if (/\/defects\/[^/]+\/merge$/.test(path) && method === 'POST')
+        return Promise.resolve({ data: { defect: openDefects[0], source: closedDefects[0], broadened: true, detached: 1, absorbed: 0 } })
+      if (path.endsWith('/defects') && method === 'GET') return Promise.resolve(env(openDefects))
+      if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+      if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env(mutes))
+      if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
+      return Promise.reject(new Error(`unmocked ${method} ${path}`))
+    })
+    await w.find('[data-testid="bulk-survivor-d-known"]').setValue(true)
+    await w.find('[data-testid="bulk-merge-confirm"]').trigger('click')
+    await flushPromises()
+    const merges = apiMock.mock.calls.filter(
+      (c) => String(c[0]).endsWith('/merge') && (c[1] as { method?: string })?.method === 'POST',
+    )
+    expect(merges).toHaveLength(2)
+    const intoTargets = merges.map((c) => (c[1] as { body?: { into?: string } }).body?.into)
+    expect(intoTargets).toEqual(['d-known', 'd-known'])
+    const mergedIds = merges.map((c) => String(c[0]).split('/').slice(-2, -1)[0]).sort()
+    expect(mergedIds).toEqual(['d-fixed', 'd-new'])
+    // consequence-first toast, no em-dash anywhere
+    const toast = useToastStore().toasts.find((t) => t.text.includes('Merged 2 defects'))
+    expect(toast).toBeTruthy()
+    expect(toast!.text).toContain('occurrences carried')
+    expect(toast!.text).not.toContain('—')
+    w.unmount()
+  })
+
+  it('queue Merge: medium-tier selections merge into their own candidates behind the strip', async () => {
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      const method = opts?.method ?? 'GET'
+      if (path.endsWith('/triage/queue') && method === 'GET')
+        return Promise.resolve(env([
+          { ...suggestions[1]!, id: 'sug-m1' },
+          { ...suggestions[1]!, id: 'sug-m2', defectId: 'd-known' },
+        ]))
+      if (path.endsWith('/defects') && method === 'GET')
+        return Promise.resolve(env(method === 'GET' && path.includes('state=closed') ? [] : openDefects))
+      if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[]))
+      if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
+      if (/\/triage\/queue\/[^/]+\/confirm$/.test(path) && method === 'POST')
+        return Promise.resolve({ data: { suggestionId: 'x', defectId: 'd-new', attached: true } })
+      return Promise.reject(new Error(`unmocked ${method} ${path}`))
+    })
+    const w = await mountDefects()
+    for (const id of ['sug-m1', 'sug-m2']) {
+      await w.find(`[data-suggestion="${id}"] input[type="checkbox"]`).setValue(true)
+    }
+    expect(w.find('[data-testid="queue-bulk-merge"]').exists()).toBe(true)
+    await w.find('[data-testid="queue-bulk-merge"]').trigger('click')
+    await flushPromises()
+    // merges are ALWAYS T2: the strip states the consequence first
+    const strip = w.find('[data-testid="queue-merge-strip"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.text()).toContain('Merge 2 suggestions')
+    expect(strip.text()).toContain('No fingerprint is rewritten')
+    expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/confirm'))).toBe(false)
+    await w.find('[data-testid="queue-merge-confirm-verb"]').trigger('click')
+    await flushPromises()
+    const confirms = apiMock.mock.calls.filter(
+      (c) => /\/triage\/queue\/[^/]+\/confirm$/.test(String(c[0])) && (c[1] as { method?: string })?.method === 'POST',
+    )
+    expect(confirms.map((c) => String(c[0]).split('/').slice(-2, -1)[0]).sort()).toEqual(['sug-m1', 'sug-m2'])
+    expect(useToastStore().toasts.some((t) => t.text.includes('Merged 2 suggestions'))).toBe(true)
+    w.unmount()
+  })
+
+  it('a mixed-tier queue selection refuses Merge honestly (Confirm covers the rest)', async () => {
+    const w = await mountDefects()
+    await w.find('[data-suggestion="sug-merge"] input[type="checkbox"]').setValue(true)
+    await w.find('[data-suggestion="sug-plain"] input[type="checkbox"]').setValue(true)
+    expect(w.find('[data-testid="queue-bulk-merge"]').exists()).toBe(false)
+    expect(w.find('[data-testid="queue-bulk-confirm"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── the signature card's root-cause surface (ruling 3 + addendum 2) ─────────

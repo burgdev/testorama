@@ -24,30 +24,28 @@
  *   - the batched timeline feed (S0 GET /defects/timeline) — ONE fetch
  *     feeding every defect row's sparkline AND the overview's plot.
  *
- * U2: the right pane follows the selected row's kind — DefectDetail
- * (the tabbed detail, unchanged per the ruling), QueueDetail (its
- * primary verb Confirm, tier logic verbatim), MuteDetail (Demute) —
- * and, when nothing is selected, the OVERVIEW (the owner's ruling —
- * not the full table; the full-width sortable table stays one toggle
- * away, because the ruling replaced only the default).
+ * U2 → DETAIL V2: the right pane is the ONE DefectView for every row
+ *   kind (defect | suggestion | mute — the subject union; the old
+ *   QueueDetail/MuteDetail retired, their logic moved in), carrying
+ *   its own right bar (pager · sep · Full size · Open standalone ·
+ *   Close) at pane, full (?full=1, F2/Q1) and standalone (?nav=0&full=1)
+ *   width. When nothing is selected, the OVERVIEW (the owner's ruling
+ *   — not the full table; the full-width sortable table stays one
+ *   toggle away, because the ruling replaced only the default).
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
-import TorIcon from '@/components/TorIcon.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
-import DefectDetail from '@/components/defects/DefectDetail.vue'
-import QueueDetail from '@/components/defects/QueueDetail.vue'
-import MuteDetail from '@/components/defects/MuteDetail.vue'
+import DefectView from '@/components/defects/DefectView.vue'
 import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
 import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
 import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
-import { runClientMerge } from '@/components/defects/workflow'
 import {
   countForChip,
   matchesChips,
@@ -76,6 +74,7 @@ import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferre
 
 const toast = useToastStore()
 const router = useRouter()
+const route = useRoute()
 
 const {
   project,
@@ -87,6 +86,8 @@ const {
   m: selectedMuteId,
   defectId: selectedDefectId,
   selectionId,
+  full,
+  setFull,
   setChips,
   toggleChip,
   setQ,
@@ -124,6 +125,12 @@ const view = ref<'list' | 'table'>('list')
  *  but a selection from it drops back into the split with the list
  *  anatomy */
 const splitLayout = computed(() => view.value === 'list' || !!selectionId.value)
+/** DETAIL V2 F2: the in-place FULL width (?full=1 — the list hides, the
+ *  shell stays, the view takes the whole content area; Q1) and the
+ *  standalone width (?nav=0&full=1: bare, chrome-free via App.vue's
+ *  embed rule) */
+const standalone = computed(() => route.query.nav === '0')
+const fullLayout = computed(() => !!selectionId.value && (full.value || standalone.value))
 /** the lane's anatomy: a selection forces the two-line rows (the table
  *  cannot live in a 240px pane) */
 const laneView = computed<'list' | 'table'>(() =>
@@ -508,34 +515,77 @@ async function bulkCategory(category: string) {
   }
 }
 
-/** merge-two from the bulk bar: the same ordered client composition the
- *  detail's MergeDefects runs (S0's atomic endpoint replaces both) */
-async function bulkMerge(source: UnifiedRow, target: UnifiedRow) {
+/** the registry MERGE verb (ruling 3, add-triage-fingerprint-scope): N
+ *  selected defects, one survivor. Each non-survivor merges through the
+ *  ATOMIC endpoint (POST /defects/{id}/merge — occurrences carried, the
+ *  broadened pattern keeps them attached going forward); a step that
+ *  cannot broaden honestly states its reason and the occurrences
+ *  re-enter triage. Consequence-first copy, no em-dash. */
+async function bulkMerge(survivorId: string, sourceIds: string[]) {
+  if (!sourceIds.length) return
   acting.value = 'bulk'
-  try {
-    const res = await runClientMerge(project.value, source.defect!, target.defect!, true)
-    if (res.reason === 'opposite-wildcards') {
-      toast.info(
-        `Not merged into one pattern: "${target.defect!.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). Its occurrences re-entered triage.`,
+  const survivorTitle =
+    rows.value.find((r) => r.id === survivorId)?.defect?.title ?? survivorId
+  let merged = 0
+  let notBroadened = 0
+  let failed = 0
+  for (const id of sourceIds) {
+    try {
+      const res = await api<{ data: { broadened?: boolean } }>(
+        `/api/v1/projects/${project.value}/defects/${id}/merge`,
+        {
+          method: 'POST',
+          body: { into: survivorId, note: `registry bulk merge into ${survivorId}` },
+        },
       )
-    } else {
-      toast.success(
-        `Merged into "${target.defect!.title}": its occurrences re-matched. "${source.defect!.title}" no longer matches.`,
-      )
+      merged++
+      if (!res.data.broadened) notBroadened++
+    } catch {
+      failed++
     }
-    selectedIds.value = new Set()
-    void load()
-  } catch (err) {
-    const e = err as Error & { stage?: string }
-    if (e.stage === 'void')
-      toast.error(
-        `"${target.defect!.title}" was broadened but "${source.defect!.title}" still matches. Retry merge or clear "${target.defect!.title}"'s override.`,
-      )
-    else toast.error(`Merge failed: ${e.message}`)
-    void load()
-  } finally {
-    acting.value = ''
   }
+  selectedIds.value = new Set()
+  const tail = failed ? ` ${failed} could not merge: open the list.` : ''
+  if (notBroadened) {
+    toast.info(
+      `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${survivorTitle}": occurrences carried. ${notBroadened} re-entered triage (no single pattern covers both shapes honestly).${tail}`,
+    )
+  } else {
+    toast.success(
+      `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${survivorTitle}": occurrences carried, the pattern keeps them attached.${tail}`,
+    )
+  }
+  acting.value = ''
+  void load()
+}
+
+/** queue Merge: every selected medium-tier suggestion confirms as the
+ *  one-click merge (attach + case link into its own candidate; no
+ *  fingerprint rewrite). The strip already confirmed it (merges are
+ *  always T2). */
+async function queueMergeMany(ids: string[]) {
+  if (!ids.length) return
+  acting.value = 'bulk'
+  let merged = 0
+  let failed = 0
+  for (const id of ids) {
+    try {
+      await api(`/api/v1/projects/${project.value}/triage/queue/${id}/confirm`, {
+        method: 'POST',
+        body: { note: 'merged from the registry bulk merge: attach + case link' },
+      })
+      merged++
+    } catch {
+      failed++
+    }
+  }
+  selectedIds.value = new Set()
+  const tail = failed ? ` ${failed} could not merge: open the queue.` : ''
+  toast.success(
+    `Merged ${merged} suggestion${merged === 1 ? '' : 's'}: occurrences attached, cases linked. No fingerprint was rewritten.${tail}`,
+  )
+  acting.value = ''
+  void load()
 }
 
 // the bulk Mute cases… strip: the union of the selected defects' linked cases
@@ -573,11 +623,17 @@ function onBulkMuteDone() {
   void load()
 }
 
-// --- queue actions (the retired lane's, verbatim) ------------------------------------
+// --- queue actions (Q9: the open view transforms in place) --------------------------
 
+/** confirm: whatever the tier, the OPEN view transforms into the
+ *  resulting defect in place (?s= REPLACED by /defects/:id, the header
+ *  crossfades, the tab is kept, no Open toast — ruling Q9). The
+ *  merge tier lands on Test runs with the new occurrence marked and
+ *  the Broaden-pattern hand-off still one click away. */
 async function confirmSuggestion(s: SignatureSuggestion) {
   acting.value = s.id
   const prev = queue.value
+  confirming.value = s
   queue.value = prev.filter((x) => x.id !== s.id) // optimistic
   const merging = s.kind === 'fingerprint' && s.confidence === 'medium' && !!s.defectId
   const creating = s.kind === 'fingerprint' && !merging && !s.defectId
@@ -592,8 +648,14 @@ async function confirmSuggestion(s: SignatureSuggestion) {
     const title = out.defect?.title ?? s.sampleMessage?.split('\n')[0]?.slice(0, 60) ?? s.id
     if (s.kind === 'verify') {
       toast.success('Defect verified: the human decision is recorded')
+      if (out.defectId) openDefect(out.defectId) // the view transforms in place
     } else if (merging && out.defectId) {
-      // §1.3 #2 after: the Broaden pattern hand-off (pre-merged shape)
+      // §1.3 #2 after: land on the candidate's Test runs tab, the new
+      // occurrence marked; Broaden pattern opens Signature with the
+      // pre-merged shape (the prefill is set ON CLICK, never before)
+      attachedResultId.value = s.resultId
+      openDefect(out.defectId)
+      void router.replace({ query: { ...route.query, tab: 'testruns' } })
       const src = s.signature ? generatePatterns(s.signature) : null
       const tgt = out.defect ? effectivePattern(out.defect) : null
       const merged = src && tgt ? mergePatterns(tgt, src) : null
@@ -601,25 +663,25 @@ async function confirmSuggestion(s: SignatureSuggestion) {
         label: 'Broaden pattern',
         run: () => {
           if (merged) patternPrefill.value = merged
-          openDefect(out.defectId!)
-        },
-      })
-    } else if (creating) {
-      // §1.3 #1 after: Defect "<title>" created. Open
-      toast.success(`Defect "${title}" created.`, {
-        label: 'Open',
-        run: () => {
           if (out.defectId) openDefect(out.defectId)
         },
       })
+    } else if (creating) {
+      // §1.3 #1 after, Q9: the view IS open — transform it, no Open toast
+      openDefect(out.defectId!)
+      toast.success(
+        `Defect "${title}" created. ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attached.`,
+      )
     } else {
       toast.success(`Case linked to "${title}".`)
+      if (out.defectId) openDefect(out.defectId)
     }
     void load() // defects registry grew
   } catch (err) {
     queue.value = prev // rollback
     toast.error(`${merging ? 'Merge' : 'Confirm'} failed: ${(err as Error).message}`)
   } finally {
+    confirming.value = null
     acting.value = ''
   }
 }
@@ -692,11 +754,13 @@ async function liftMute(m: Mute) {
 
 // --- the §2.5 keyboard map (view half) ----------------------------------------------
 //
-// The detail-context keys (a/f/v/i/m/e/r) live in DefectDetail, mounted
-// only when a defect is open. This shell owns: the registry keys (j/k,
+// The detail-context keys (a/f/v/i/m/e/r/s) live in DefectView, mounted
+// only when a subject is open. This shell owns: the registry keys (j/k,
 // Enter, x, Shift+X, /), z (undo the pending T1), ? (the cheat sheet),
-// Esc (close whatever detail is open). The g-prefix lane keys retired
-// with the lanes (U1). Keys are inert while focus is in an input.
+// Shift+F (full width), Esc (the LADDER: the view's open strip or
+// popover first, then full width, then the detail). The g-prefix lane
+// keys retired with the lanes (U1). Keys are inert while focus is in
+// an input.
 
 const helpOpen = ref(false)
 const cursorId = ref('')
@@ -778,9 +842,26 @@ function onKeydown(e: KeyboardEvent) {
       return
     }
     if (selectionId.value) {
+      // the DETAIL V2 Esc ladder: an open strip or popover (the view's
+      // own things) → full width → the detail
+      if (detailRef.value?.escClose()) {
+        e.preventDefault()
+        return
+      }
+      if (full.value) {
+        setFull(false)
+        e.preventDefault()
+        return
+      }
       closeDetail()
       e.preventDefault()
     }
+    return
+  }
+  // Shift+F toggles the in-place full width (DETAIL V2 F2)
+  if (k === 'F') {
+    if (selectionId.value) setFull(!full.value)
+    e.preventDefault()
     return
   }
   if (k === 'z') {
@@ -900,14 +981,32 @@ function onBodyResize() {
 
 // --- the right pane's three-way detail (U2) ------------------------------------------
 
+/** the suggestion mid-confirm (Q9): the optimistic queue removal must
+ *  not blank the open view while the round trip runs — the view stays
+ *  the suggestion until openDefect() transforms it in place */
+const confirming = ref<SignatureSuggestion | null>(null)
 const selectedSuggestion = computed(
-  () => queue.value.find((sg) => sg.id === selectedSuggestionId.value) ?? null,
+  () =>
+    queue.value.find((sg) => sg.id === selectedSuggestionId.value) ??
+    (confirming.value?.id === selectedSuggestionId.value ? confirming.value : null),
 )
 const selectedMute = computed(() => mutes.value.find((mu) => mu.id === selectedMuteId.value) ?? null)
 
-/** a suggestion switch consumes the arm (QueueDetail watches the id) */
+/** a suggestion switch consumes the arm (the view watches the id) */
 watch(selectedSuggestionId, () => {
   if (!selectedSuggestionId.value) armStrip.value = null
+})
+
+/** the DETAIL V2 ref: the Esc ladder's first rung asks the view to
+ *  close its own open things (a strip, the composer, a menu) before
+ *  the shell exits full width or closes the detail */
+const detailRef = ref<InstanceType<typeof DefectView> | null>(null)
+
+/** Q9's merge-tier landing: the just-attached occurrence the Test runs
+ *  tab marks; gone on the next selection */
+const attachedResultId = ref('')
+watch(selectionId, () => {
+  attachedResultId.value = ''
 })
 
 /** the overview's defect feed (U1): the merged list's defect rows —
@@ -950,12 +1049,15 @@ onBeforeUnmount(() => {
   <section
     ref="splitEl"
     class="defects"
-    :class="{ 'is-split': splitLayout }"
+    :class="{ 'is-split': splitLayout, 'is-full': fullLayout }"
     data-testid="defect-list"
   >
-    <!-- the ONE page header (A1): the lane tabs retired (U1) — the
-         chips in the lane's toolbar are the fast filter now -->
-    <header class="def-head">
+    <!-- the ONE page header (A1): hidden at full width — the list pane
+         (its owner) hides with it; the standalone width never had it -->
+    <header
+      v-if="!fullLayout"
+      class="def-head"
+    >
       <div class="def-titles">
         <h1 class="title">
           Defects
@@ -969,7 +1071,10 @@ onBeforeUnmount(() => {
     </header>
 
     <!-- the lane column: the one body area that owns its scroll -->
-    <div class="def-body">
+    <div
+      v-if="!fullLayout"
+      class="def-body"
+    >
       <LoadingSkeleton v-if="loading" />
       <ErrorState
         v-else-if="error"
@@ -1010,6 +1115,7 @@ onBeforeUnmount(() => {
         @bulk-transition-now="(to: string) => bulkTransition(to, true)"
         @bulk-category="bulkCategory"
         @bulk-merge="bulkMerge"
+        @queue-merge="queueMergeMany"
         @bulk-mute-open="openBulkMute"
         @bulk-mute-done="onBulkMuteDone"
         @queue-bulk="queueBulk"
@@ -1021,7 +1127,7 @@ onBeforeUnmount(() => {
     </div>
 
     <SplitDivider
-      v-if="splitLayout"
+      v-if="splitLayout && !fullLayout"
       class="def-split"
       label="Resize the defect registry"
       :min="ariaSplitMin"
@@ -1035,106 +1141,56 @@ onBeforeUnmount(() => {
       @reset="setSplit(DEFAULT_SPLIT)"
     />
 
-    <!-- ══ RIGHT: the detail chrome — pager top right, body scrolls ══
-         (A1; U2: the pane follows the selected row's kind — DefectDetail
-         FILLS it when a defect is open; QueueDetail/MuteDetail scroll
-         .def-scroll; the OVERVIEW shows when nothing is selected) -->
+    <!-- ══ RIGHT: the DETAIL V2 view — ONE component for every subject
+         kind (defect | suggestion | mute), its own right bar (pager ·
+         sep · Full size · Open standalone · Close), self-scrolling;
+         the OVERVIEW shows when nothing is selected (the owner's
+         ruling). At full width (?full=1, F2) this pane spans the whole
+         content area — the list hides, the shell stays ══ -->
     <section
       v-if="splitLayout"
       class="def-right"
+      :class="{ 'def-right-full': fullLayout }"
       aria-label="Defect details"
       data-testid="defect-right"
       @keydown="onRightKeydown"
     >
-      <div class="def-rightbar">
-        <span class="def-right-spacer" />
-        <template v-if="selectionId">
-          <span
-            class="pager-pos tor-nums"
-            data-testid="defect-pager-pos"
-          >{{ pagerText }}</span>
-          <button
-            type="button"
-            class="def-iconbtn"
-            :disabled="pagerIndex <= 0"
-            title="Previous row (←)"
-            aria-label="Previous row"
-            data-testid="defect-prev"
-            @click="goNeighbor(-1)"
-          >
-            <TorIcon
-              name="chevron-up"
-              :size="15"
-            />
-          </button>
-          <button
-            type="button"
-            class="def-iconbtn"
-            :disabled="pagerIndex < 0 || pagerIndex >= rows.length - 1"
-            title="Next row (→)"
-            aria-label="Next row"
-            data-testid="defect-next"
-            @click="goNeighbor(1)"
-          >
-            <TorIcon
-              name="chevron-down"
-              :size="15"
-            />
-          </button>
-          <span class="def-right-sep" />
-          <button
-            type="button"
-            class="def-iconbtn"
-            title="Close the detail (Esc)"
-            aria-label="Close the detail"
-            data-testid="defect-close"
-            @click="closeDetail()"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </template>
-      </div>
+      <DefectView
+        v-if="selectionId"
+        ref="detailRef"
+        :project="project"
+        :defect-id="selectedDefectId"
+        :suggestion="selectedSuggestion"
+        :mute="selectedMute"
+        :rows="[...openRows, ...closedRows]"
+        :pattern-prefill="patternPrefill"
+        :open-suggestions="queue"
+        :arm="armStrip"
+        :acting="acting"
+        :attached-result-id="attachedResultId"
+        :full="full || standalone"
+        :standalone="standalone"
+        :pager-text="pagerText"
+        :pager-index="pagerIndex"
+        :row-count="rows.length"
+        @changed="() => void load()"
+        @prefill-consumed="patternPrefill = null"
+        @review-queue="setChips(new Set(['queue']))"
+        @confirm="confirmSuggestion"
+        @dismiss="dismissSuggestion"
+        @demute="liftMute"
+        @open-defect="openDefect"
+        @prev="goNeighbor(-1)"
+        @next="goNeighbor(1)"
+        @close="closeDetail()"
+        @toggle-full="setFull(!full)"
+      />
       <div
+        v-else
         class="def-scroll"
         data-testid="defect-detail-scroll"
       >
-        <!-- a DEFECT: D2's tabbed detail (unchanged per the ruling) -->
-        <DefectDetail
-          v-if="selectedDefectId"
-          :project="project"
-          :defect-id="selectedDefectId"
-          :rows="[...openRows, ...closedRows]"
-          :pattern-prefill="patternPrefill"
-          :open-suggestions="queue"
-          @changed="() => void load()"
-          @prefill-consumed="patternPrefill = null"
-          @review-queue="setChips(new Set(['queue']))"
-        />
-        <!-- a SUGGESTION: its detail, primary verb Confirm (U2) -->
-        <QueueDetail
-          v-else-if="selectedSuggestion"
-          :project="project"
-          :suggestion="selectedSuggestion"
-          :acting="acting"
-          :arm="armStrip"
-          @confirm="confirmSuggestion"
-          @dismiss="dismissSuggestion"
-          @open-defect="openDefect"
-        />
-        <!-- a MUTE: its detail, primary verb Demute (U2) -->
-        <MuteDetail
-          v-else-if="selectedMute"
-          :mute="selectedMute"
-          :acting="acting"
-          @demute="liftMute"
-          @open-defect="openDefect"
-        />
-        <!-- NOTHING SELECTED → the OVERVIEW (the owner's ruling) -->
         <DefectsOverview
-          v-else
           :rows="overviewDefectRows"
           :open-rows="openRows"
           :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
@@ -1172,6 +1228,23 @@ onBeforeUnmount(() => {
 }
 .defects.is-split {
   grid-template-columns: v-bind(registryCol) var(--tor-split-track) minmax(280px, 1fr);
+}
+/* DETAIL V2 F2: the in-place FULL width — the list pane (and its
+ * header) hide, the view takes the whole content area; the app shell
+ * stays (ruling Q1: never a modal). Grid column change is instant:
+ * layout is never animated */
+.defects.is-full {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  row-gap: 0;
+}
+.defects.is-full .def-right {
+  grid-column: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  overflow: visible;
 }
 .def-head {
   grid-column: 1;
@@ -1228,54 +1301,9 @@ onBeforeUnmount(() => {
   box-shadow: var(--tor-shadow-sm);
   overflow: hidden;
 }
-.def-rightbar {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-1);
-  flex: none;
-  min-height: 40px;
-  padding: var(--tor-space-1) var(--tor-space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-}
-.def-right-spacer {
-  flex: 1;
-}
-.pager-pos {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-sm);
-  margin-right: var(--tor-space-1);
-  white-space: nowrap;
-}
-.def-iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.def-iconbtn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.def-iconbtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.def-right-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 var(--tor-space-1);
-  background: var(--color-border-default);
-}
-/* the overview + side details' scroll context (the page never scrolls;
- * D2's DefectDetail fills the pane — height:100%, overflow:hidden,
- * self-scrolling tab body — so it never scrolls THIS box) */
+/* the overview's scroll context (the page never scrolls; the DETAIL
+ * VIEW fills the pane — height:100%, overflow:hidden, self-scrolling
+ * tab body — so it never scrolls THIS box) */
 .def-scroll {
   flex: 1;
   min-height: 0;
@@ -1291,12 +1319,24 @@ onBeforeUnmount(() => {
     flex-direction: column;
     height: auto;
   }
+  .defects.is-full {
+    /* full width keeps its own single-row posture even on narrow
+     * viewports: the detail IS the page then */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+  }
   .def-split {
     display: none;
   }
   .def-right {
     margin-top: var(--tor-space-3);
     min-height: 320px;
+  }
+  .defects.is-full .def-right {
+    margin-top: 0;
+    min-height: 0;
   }
   .def-scroll {
     overflow-y: visible;

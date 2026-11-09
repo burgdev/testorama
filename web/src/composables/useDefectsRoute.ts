@@ -39,12 +39,41 @@ export type RegistrySortKey =
   | 'lastFound'
   | 'updated'
 export type RegistrySortDir = 'asc' | 'desc'
-/** the detail pane's tab set (D2's tab bar rides ?tab= on the
- *  defect-detail route — since U1 the key belongs to the detail ALONE:
- *  the lane-tab values retired with the lanes) */
-export type DefectsDetailTab = 'overview' | 'runs' | 'cases' | 'pattern' | 'activity'
+/** the defect view's tab set (detail v2: Overview · Test runs · Test
+ *  cases · Issues · Signature · Activity — the Pattern tab folded into
+ *  Signature per ruling Q3, Issues new per F5). Deep links carrying a
+ *  v1 tab name migrate on read, never guessed away */
+export type DefectsDetailTab =
+  | 'overview'
+  | 'testruns'
+  | 'testcases'
+  | 'issues'
+  | 'signature'
+  | 'activity'
 
-const DETAIL_TABS: readonly DefectsDetailTab[] = ['overview', 'runs', 'cases', 'pattern', 'activity']
+const DETAIL_TABS: readonly DefectsDetailTab[] = [
+  'overview',
+  'testruns',
+  'testcases',
+  'issues',
+  'signature',
+  'activity',
+]
+
+/** v1 detail-tab names → their v2 home (Runs → Test runs, Cases →
+ *  Test cases, Pattern → Signature per Q3). Unknown values drop to
+ *  Overview. Exported for the route specs. */
+const LEGACY_DETAIL_TABS: Record<string, DefectsDetailTab> = {
+  runs: 'testruns',
+  cases: 'testcases',
+  pattern: 'signature',
+}
+
+export function migrateDetailTab(raw: unknown): DefectsDetailTab {
+  if (typeof raw !== 'string') return 'overview'
+  if ((DETAIL_TABS as readonly string[]).includes(raw)) return raw as DefectsDetailTab
+  return LEGACY_DETAIL_TABS[raw] ?? 'overview'
+}
 const SORT_KEYS: readonly RegistrySortKey[] = [
   'title',
   'category',
@@ -102,16 +131,40 @@ export function useDefectsRoute() {
   const initialSort = parseSort(route.query.sort)
   const sortKey = ref<RegistrySortKey>(initialSort?.key ?? 'updated')
   const sortDir = ref<RegistrySortDir>(initialSort?.dir ?? 'desc')
-  /** the detail pane's tab (D2 consumes; ?tab= replace-writes). Since
-   *  U1 the key means ONLY this: a legacy lane value never selects a
-   *  detail tab (it migrated into the chips above) */
-  const detailTab = ref<DefectsDetailTab>(
-    DETAIL_TABS.includes(route.query.tab as DefectsDetailTab)
-      ? (route.query.tab as DefectsDetailTab)
-      : 'overview',
-  )
+  /** the detail pane's tab (the view consumes; ?tab= replace-writes).
+   *  Since U1 the key means ONLY this: a legacy lane value never selects
+   *  a detail tab (it migrated into the chips above) and a v1 detail
+   *  value migrates to its v2 home */
+  const detailTab = ref<DefectsDetailTab>(migrateDetailTab(route.query.tab))
   /** registry category filter (no producer yet — S2/S3 lanes write it) */
   const cat = ref(typeof route.query.cat === 'string' ? route.query.cat : '')
+  /** the view's width (detail v2 F2): ?full=1 = the in-place expand
+   *  (list hidden, shell kept — ruling Q1). Written with replace,
+   *  survives selection changes, drops on close. The session's last
+   *  width is remembered (Q2): outside entries re-open full when the
+   *  triager last chose full in this tab session */
+  const FULL_SESSION_KEY = 'tor.defects-full'
+  const full = ref(route.query.full === '1')
+
+  function sessionFull(): string | null {
+    try {
+      return sessionStorage.getItem(FULL_SESSION_KEY)
+    } catch {
+      return null
+    }
+  }
+
+  /** ?full=1 / off — one state change, one URL write, one memory write */
+  function setFull(v: boolean) {
+    if (full.value === v && route.query.full === (v ? '1' : undefined)) return
+    full.value = v
+    try {
+      sessionStorage.setItem(FULL_SESSION_KEY, v ? '1' : '0')
+    } catch {
+      /* no storage: the width still works for this session */
+    }
+    writeQuery({ full: v ? '1' : undefined })
+  }
   /** the selected queue row (the unified registry's suggestion channel) */
   const s = ref(typeof route.query.s === 'string' ? route.query.s : '')
   /** the selected mute row */
@@ -153,7 +206,11 @@ export function useDefectsRoute() {
    *  drops. */
   function carriedQuery(): Record<string, string> {
     const query: Record<string, string> = {}
-    const keepTab = route.name === 'defect-detail'
+    // v2 (F3): the tab is a PREFERENCE that outlives kinds, so it also
+    // travels off a side-row (?s=/?m=) detail on the registry route:
+    // the Q9 confirm transform and every kind hop keep it
+    const keepTab =
+      route.name === 'defect-detail' || route.query.s !== undefined || route.query.m !== undefined
     for (const [k, v] of Object.entries(route.query)) {
       // s/m are the registry's side-row selection channels: a defect
       // (or compare) route never carries them, or a later side-row open
@@ -187,7 +244,11 @@ export function useDefectsRoute() {
     // agreeing with detailTab
     const t = route.query.tab
     const keepTab = typeof t === 'string' && (DETAIL_TABS as readonly string[]).includes(t)
-    writeQuery({ status: key || undefined, life: undefined, tab: keepTab ? (t as string) : undefined })
+    writeQuery({
+      status: key || undefined,
+      life: undefined,
+      tab: keepTab ? (t as string) : undefined,
+    })
   }
 
   function toggleChip(chip: StatusChip) {
@@ -259,20 +320,31 @@ export function useDefectsRoute() {
   // --- the URL law: what pushes, what replaces -------------------------
 
   /** open a defect: from the list this PUSHES (Back closes the detail);
-   *  switching defects inside the detail REPLACES (a selection change) */
+ *  switching subjects inside the detail REPLACES (a selection change —
+ *  also the Q9 confirm transform: ?s= becomes /defects/:id in place,
+ *  no Open toast, the view never unmounts). The session's remembered
+ *  width rides a fresh open (Q2). */
   function openDefect(id: string) {
     if (!id) return
+    const wasSelected = !!selectionId.value
+    const fromOutside = !wasSelected && route.name !== 'defect-detail'
     defectId.value = id
     s.value = ''
     m.value = ''
     if (route.name === 'defect-detail' && route.params.defectId === id) return
+    const query = carriedQuery()
+    // Q2: an outside entry lands full when this session last chose full
+    if (fromOutside && route.query.full === undefined && sessionFull() === '1') {
+      query.full = '1'
+      full.value = true
+    }
     go(
       {
         name: 'defect-detail',
         params: { project: project.value, defectId: id },
-        query: carriedQuery(),
+        query,
       },
-      route.name === 'defect-detail' ? 'replace' : 'push',
+      wasSelected || route.name === 'defect-detail' ? 'replace' : 'push',
     )
   }
 
@@ -295,7 +367,6 @@ export function useDefectsRoute() {
       // a defect detail is open: switching to a side row is a selection
       // change back onto the registry route — replace, like any switch
       const query = carriedQuery()
-      delete query.tab
       query[key] = id
       go({ name: 'defects', params: { project: project.value }, query }, 'replace')
       return
@@ -334,16 +405,19 @@ export function useDefectsRoute() {
 
   /** close whatever detail is open (§2.5 Esc): behaves like Back — the
    *  bare registry with the carried query (the selection keys drop);
-   *  Forward can still return. The DETAIL tab dies with the detail */
+   *  Forward can still return. The DETAIL tab and the WIDTH die with
+   *  the detail (v2 F2: both drop on close) */
   function closeDetail() {
     if (!selectionId.value) return
     const query = carriedQuery()
     delete query.tab
     delete query.s
     delete query.m
+    delete query.full
     defectId.value = ''
     s.value = ''
     m.value = ''
+    full.value = false
     go(
       {
         name: 'defects',
@@ -356,10 +430,13 @@ export function useDefectsRoute() {
 
   // deep links + Back/Forward into the detail drive the selection; the
   // selection is KEPT when the param goes away (leaving the detail is
-  // not a close — the list pane keeps its context, like today)
+  // not a close — the list pane keeps its context, like today). The
+  // width key mirrors back the same way (Back out of ?full=1 lands in
+  // the split), and a REMEMBERED full width (Q2) applies to a deep link
+  // that carries no key of its own — one replace, never a loop.
   watch(
-    () => [route.params.defectId, route.query.s, route.query.m] as const,
-    ([id, sQ, mQ]) => {
+    () => [route.params.defectId, route.query.s, route.query.m, route.query.full] as const,
+    ([id, sQ, mQ, fullQ]) => {
       const v = typeof id === 'string' ? id : ''
       if (v) defectId.value = v
       // Back/Forward closing the detail (the bare registry route, empty
@@ -373,6 +450,14 @@ export function useDefectsRoute() {
       // for them — only Back/Forward and foreign writes land here)
       s.value = typeof sQ === 'string' ? sQ : ''
       m.value = typeof mQ === 'string' ? mQ : ''
+      full.value = fullQ === '1'
+      // Q2 session memory: a fresh deep link with no width key of its
+      // own adopts the session's last width (a written key, whatever
+      // it says, always wins)
+      if (selectionId.value && fullQ === undefined && sessionFull() === '1' && !full.value) {
+        full.value = true
+        writeQuery({ full: '1' })
+      }
     },
   )
 
@@ -390,9 +475,11 @@ export function useDefectsRoute() {
     defectId,
     selectionId,
     detailTab,
+    full,
     setChips,
     toggleChip,
     setDetailTab,
+    setFull,
     setQ,
     toggleSort,
     setS,

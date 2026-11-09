@@ -1,0 +1,141 @@
+<script setup lang="ts">
+/**
+ * MuteOverview (DETAIL V2 §4, the mute Overview body): reason, the
+ * mute law sentence (MuteDetail's copy, moved), the test case link,
+ * and the driving defect link (a driven mute lifts when its defect
+ * closes).
+ */
+import { computed } from 'vue'
+import { relTime } from '@/lib/format'
+import type { Mute } from '@/api/types'
+
+const props = defineProps<{
+  mute: Mute
+  /** the driving defect's title (fetched by the view; '' degrades) */
+  driverTitle?: string
+}>()
+
+const emit = defineEmits<{
+  'open-defect': [id: string]
+}>()
+
+const driven = computed(() => !!props.mute.defectId)
+
+const law = computed(() =>
+  driven.value
+    ? 'This mute is driven by its defect: it lifts by itself the moment the defect closes. Until-fixed expiry and the defect close compose: whichever comes first lifts it.'
+    : 'While muted, this case stays recorded on test runs and defects but stops failing test run verdicts. Demuting is immediate.',
+)
+</script>
+
+<template>
+  <div class="mov">
+    <section class="m-sec">
+      <h3 class="m-h">
+        Reason
+      </h3>
+      <p class="m-sentence">
+        {{ mute.reason || '(no reason recorded)' }}
+      </p>
+      <p class="m-meta tor-nums">
+        by {{ mute.createdBy }} · {{ relTime(mute.createdAt) }}<template v-if="mute.until">
+          · expires {{ relTime(mute.until) }}
+        </template>
+      </p>
+    </section>
+
+    <section class="m-sec">
+      <h3 class="m-h">
+        The mute law
+      </h3>
+      <p class="m-sentence">
+        {{ law }}
+      </p>
+    </section>
+
+    <section class="m-sec">
+      <h3 class="m-h">
+        Test case
+      </h3>
+      <p class="m-sentence">
+        <router-link
+          class="m-link tor-mono"
+          :to="{ name: 'case-detail', params: { project: mute.projectId, caseId: mute.caseId } }"
+          :title="mute.caseId"
+        >{{ mute.caseName || mute.caseId.slice(0, 14) }}</router-link>
+        Its failures stay recorded; they stop failing verdicts.
+      </p>
+    </section>
+
+    <section
+      v-if="driven && mute.defectId"
+      class="m-sec"
+      data-testid="mute-driver"
+    >
+      <h3 class="m-h">
+        Driving defect
+      </h3>
+      <p class="m-sentence">
+        <button
+          class="m-link"
+          type="button"
+          title="Open the driving defect"
+          @click="emit('open-defect', mute.defectId!)"
+        >
+          {{ driverTitle || mute.defectId.slice(0, 14) }}
+        </button>
+      </p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.mov {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-4);
+  padding-bottom: var(--tor-space-4);
+}
+.m-sec {
+  min-width: 0;
+}
+.m-h {
+  margin: 0 0 var(--tor-space-2);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+.m-sentence {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
+  max-width: 78ch;
+  overflow-wrap: anywhere;
+}
+.m-meta {
+  margin: var(--tor-space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+}
+.m-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+.m-link:hover {
+  text-decoration: underline;
+}
+.m-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--tor-radius-control);
+}
+</style>

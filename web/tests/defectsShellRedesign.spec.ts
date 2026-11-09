@@ -251,7 +251,7 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
   it('renders when nothing is selected, with the clickable stat strip', async () => {
     const w = await mountDefects()
     expect(w.find('[data-testid="defects-overview"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-view"]').exists()).toBe(false)
     expect(w.find('[data-testid="ov-open"]').text()).toContain('3')
     expect(w.find('[data-testid="ov-closed"]').text()).toContain('1')
     expect(w.find('[data-testid="ov-queue"]').text()).toContain('0')
@@ -336,7 +336,7 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     // selecting it opens the mute's detail (U2)
     await w.find('[data-mute="mu1"] .dopen').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="mute-detail"]').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-view"][data-kind="mute"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -383,7 +383,7 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     await w.find('[data-testid="ov-defect-d2"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="defect-right"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-view"]').exists()).toBe(true)
     expect(w.find('[data-testid="registry-list"]').exists()).toBe(true)
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(false)
     w.unmount()
@@ -423,7 +423,7 @@ describe('the table behind the toggle (A1: the full sortable table)', () => {
     await flushPromises()
     // the split: right pane carries the detail + pager; the lane is the list
     expect(w.find('[data-testid="defect-right"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-view"]').exists()).toBe(true)
     expect(w.find('[data-testid="registry-list"]').exists()).toBe(true)
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(false)
     w.unmount()

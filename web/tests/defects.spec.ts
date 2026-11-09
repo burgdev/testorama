@@ -228,9 +228,9 @@ describe('DefectsView badges + registry', () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    const detail = wrapper.find('[data-testid="defect-detail"]')
-    // the tab bar: five tabs, Overview default-selected
-    for (const t of ['overview', 'runs', 'cases', 'pattern', 'activity']) {
+    const detail = wrapper.find('[data-testid="defect-view"]')
+    // the tab bar (v2): six tabs, Overview default-selected
+    for (const t of ['overview', 'testruns', 'testcases', 'issues', 'signature', 'activity']) {
       expect(detail.find(`[data-testid="detail-tab-${t}"]`).exists()).toBe(true)
     }
     expect(detail.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
@@ -243,8 +243,8 @@ describe('DefectsView badges + registry', () => {
     expect(detail.text()).toContain('Created from')
     expect(detail.text()).toContain('Last found')
     expect(detail.text()).toContain('run-1')
-    // the affected cases live on the Cases tab now
-    await detail.find('[data-testid="detail-tab-cases"]').trigger('click')
+    // the affected cases live on the Test cases tab now
+    await detail.find('[data-testid="detail-tab-testcases"]').trigger('click')
     expect(detail.text()).toContain('Login flow')
     wrapper.unmount()
   })
@@ -298,7 +298,7 @@ describe('DefectsView queue rollback (ported from TriageView)', () => {
     rejectDismiss!(new Error('server exploded'))
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
-    expect(wrapper.find('[data-testid="triage-detail"]').text()).toContain('expected 200, got 500')
+    expect(wrapper.find('[data-testid="defect-view"][data-kind="suggestion"]').text()).toContain('expected 200, got 500')
     const toasts = useToastStore().toasts
     expect(toasts.some((t) => t.kind === 'error' && t.text.includes('Dismiss failed'))).toBe(true)
     // the chip badge rolls back too (the envelope's 37, never 36)

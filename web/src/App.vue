@@ -145,7 +145,8 @@ const embedMode = computed(
     route.query.embed === '1' ||
     route.meta.bare === true ||
     (route.name === 'testrun-report' && route.query.nav === '0') ||
-    (route.name === 'board' && route.query.nav === '0'),
+    (route.name === 'board' && route.query.nav === '0') ||
+    (route.name === 'defect-detail' && route.query.nav === '0'),
 )
 const filter = computed(() => (route.query.filter as string) ?? '')
 
