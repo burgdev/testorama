@@ -184,6 +184,12 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 		// view in applyEnv — env wins per knob here.
 		setStr(a.OIDCIssuerURL, "TESTORAMA_OIDC_ISSUER_URL", &c.OIDCIssuerURL)
 		setStr(a.OIDCClientID, "TESTORAMA_OIDC_CLIENT_ID", &c.OIDCClientID)
+		// OIDC resource server (add-mcp-remote slice 2): same env-keyed
+		// overlay for the mcp knobs; pair/shape validation ran in cfgfile
+		// at load and runs again on the merged view in applyEnv.
+		setStr(a.MCPOIDCIssuerURL, "TESTORAMA_MCP_OIDC_ISSUER_URL", &c.MCPOIDCIssuerURL)
+		setStr(a.MCPOIDCAudience, "TESTORAMA_MCP_OIDC_AUDIENCE", &c.MCPOIDCAudience)
+		setStr(a.MCPOIDCClientID, "TESTORAMA_MCP_OIDC_CLIENT_ID", &c.MCPOIDCClientID)
 		if a.OIDCScopes != nil {
 			c.OIDCScopes = a.OIDCScopes
 			fs["TESTORAMA_OIDC_SCOPES"] = true

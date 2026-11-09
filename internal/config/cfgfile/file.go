@@ -351,6 +351,23 @@ type Auth struct {
 	// for issuers known never to send the claim. Env:
 	// TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.
 	AllowMissingEmailVerified *bool `toml:"oidc_allow_missing_email_verified"`
+	// OIDC resource server (add-mcp-remote slice 2): the issuer whose
+	// ACCESS TOKENS the server accepts as Bearer credentials on /mcp
+	// (and the API — one resolution path). https:// issuer (http allowed
+	// for loopback dev/test issuers). OFF unless set together with
+	// mcp_oidc_audience; requires auth.mode keys or single-admin. Env:
+	// TESTORAMA_MCP_OIDC_ISSUER_URL.
+	MCPOIDCIssuerURL *string `toml:"mcp_oidc_issuer_url"`
+	// The audience this server answers to: tokens whose aud does not
+	// contain it refuse. Pick the server's own identity at the issuer
+	// (e.g. "testorama"). Must be set together with
+	// mcp_oidc_issuer_url. Env: TESTORAMA_MCP_OIDC_AUDIENCE.
+	MCPOIDCAudience *string `toml:"mcp_oidc_audience"`
+	// Optional client id at the issuer — turns on the RFC 7662
+	// introspection fallback for OPAQUE tokens (public client: no
+	// secret exists anywhere by law). Empty = opaque tokens refuse.
+	// Env: TESTORAMA_MCP_OIDC_CLIENT_ID.
+	MCPOIDCClientID *string `toml:"mcp_oidc_client_id"`
 }
 
 type Observability struct {
@@ -491,7 +508,7 @@ var KeySet = map[string][]string{
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},
 	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
-	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified"},
+	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
@@ -715,6 +732,33 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 		if len(a.OIDCScopes) > 0 {
 			if err := ValidateOIDCScopes(a.OIDCScopes); err != nil {
 				return fmt.Errorf("config: %s: auth.oidc_scopes: %w", keyPos("auth", "oidc_scopes"), err)
+			}
+		}
+		// OIDC resource server (add-mcp-remote slice 2): the same
+		// file-context law for the mcp_oidc knobs — pair, issuer shape,
+		// audience shape; the merged view (config.validateMCPOIDCMerged)
+		// adds the env half and the auth-mode dependency.
+		if err := nonEmpty("auth", "mcp_oidc_issuer_url", a.MCPOIDCIssuerURL); err != nil {
+			return err
+		}
+		if err := nonEmpty("auth", "mcp_oidc_audience", a.MCPOIDCAudience); err != nil {
+			return err
+		}
+		if err := nonEmpty("auth", "mcp_oidc_client_id", a.MCPOIDCClientID); err != nil {
+			return err
+		}
+		rsIssuer, rsAudience := deref(a.MCPOIDCIssuerURL), deref(a.MCPOIDCAudience)
+		if err := ValidateMCPOIDCPair(rsIssuer, rsAudience); err != nil {
+			return fmt.Errorf("config: %s: %w (auth.mcp_oidc_issuer_url / auth.mcp_oidc_audience / TESTORAMA_MCP_OIDC_ISSUER_URL / TESTORAMA_MCP_OIDC_AUDIENCE)", keyPos("auth", "mcp_oidc_issuer_url"), err)
+		}
+		if rsIssuer != "" {
+			if err := ValidateOIDCIssuer(rsIssuer); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("auth", "mcp_oidc_issuer_url"), err)
+			}
+		}
+		if rsAudience != "" {
+			if err := ValidateMCPOIDCAudience(rsAudience); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("auth", "mcp_oidc_audience"), err)
 			}
 		}
 	}
@@ -1039,6 +1083,33 @@ func ValidateTLSCertPair(certFile, keyFile string) error {
 func ValidateOIDCPair(issuer, clientID string) error {
 	if (issuer == "") != (clientID == "") {
 		return fmt.Errorf("oidc issuer and client id must be set together (got issuer=%q client=%q)", issuer, clientID)
+	}
+	return nil
+}
+
+// ValidateMCPOIDCPair enforces the both-or-neither contract of the OIDC
+// resource-server knobs (add-mcp-remote slice 2): issuer and audience
+// are set together or not at all — a lone half would boot a lane that
+// can never validate a token while the operator believes bearer SSO is
+// on. Shared by the file and env layers.
+func ValidateMCPOIDCPair(issuer, audience string) error {
+	if (issuer == "") != (audience == "") {
+		return fmt.Errorf("mcp oidc issuer and audience must be set together (got issuer=%q audience=%q)", issuer, audience)
+	}
+	return nil
+}
+
+// ValidateMCPOIDCAudience validates the audience shape: a non-empty
+// token without whitespace — it is a compared string on every token
+// validation, never a URL (the issuer shape law stays with the issuer
+// knob, ValidateOIDCIssuer, shared with the login plane).
+func ValidateMCPOIDCAudience(audience string) error {
+	t := strings.TrimSpace(audience)
+	if t == "" {
+		return fmt.Errorf("mcp oidc audience must not be empty")
+	}
+	if t != audience || strings.ContainsAny(audience, " \t\r\n") {
+		return fmt.Errorf("mcp oidc audience must be a clean token without surrounding or embedded whitespace, got %q", audience)
 	}
 	return nil
 }

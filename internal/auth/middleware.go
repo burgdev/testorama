@@ -59,6 +59,11 @@ type MiddlewareConfig struct {
 	// even learn that an org-A project exists. nil = no org gate (bare
 	// tests, single-org none-mode servers).
 	ResolveProjectOrg func(ctx context.Context, project string) (string, bool, error)
+	// OIDCBearer validates external-issuer access tokens (the OIDC
+	// resource-server lane, add-mcp-remote slice 2): the LAST credential
+	// lane, resolved after admin/session/key for tokens that are NOT
+	// Testorama-shaped. nil = off (today's behavior everywhere).
+	OIDCBearer *OIDCResourceServer
 	// ResolveVirtualProject maps a project id to its virtual project's
 	// raw member list (add-virtual-projects); false = a real project.
 	// The middleware needs the raw list for the access check (≥1 member),
@@ -331,6 +336,22 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 				Projects: rec.Projects, PinnedVersion: rec.PinnedVersion, KeyID: rec.ID,
 			}
 		}
+	}
+	// OIDC resource-server lane (add-mcp-remote slice 2): a foreign
+	// bearer validates against the operator-configured issuer — the
+	// ONLY remaining lane. Failure is an INVALID TOKEN (RFC 6750): the
+	// challenge names the error so MCP clients and curl users see why,
+	// while the body stays this middleware's JSON envelope. The detail
+	// (which check failed) is server-side only — the log, never the 401.
+	if m.cfg.OIDCBearer != nil {
+		if p := m.cfg.OIDCBearer.Authenticate(r.Context(), token); p != nil {
+			return p
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama", error="invalid_token", error_description=`+
+			strconv.Quote("the bearer token is not valid for this server (unknown credential, wrong issuer/audience, bad signature or expiry)"))
+		writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "invalid bearer token",
+			"send a valid Authorization: Bearer credential — a Testorama key/PAT/session token, or an access token from the configured OIDC issuer")
+		return nil
 	}
 	writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "missing API key",
 		"send Authorization: Bearer tor_… or X-Testorama-Key: tor_…")

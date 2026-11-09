@@ -103,6 +103,28 @@ func (s *Server) initAuth() {
 	}
 	s.keys = auth.NewKeyStore(s.db, pepper)
 	s.sessions = auth.NewSessionStore(s.db, pepper, s.users, 0)
+	// OIDC resource server (add-mcp-remote slice 2): ON only when the
+	// operator configured issuer + audience (validated loudly at boot;
+	// OFF is the default) — the middleware's LAST credential lane:
+	// foreign-issuer access tokens validate against the issuer's JWKS
+	// (or RFC 7662 introspection when a client id is set) and map onto
+	// existing users. Boot-time knobs: restart applies. Constructed
+	// AFTER the user store; discovery/JWKS fetch lazily on first use
+	// (the login-plane provider's posture — a down issuer delays the
+	// first token, never the boot).
+	var mcprs *auth.OIDCResourceServer
+	if s.cfg.MCPOIDCConfigured() {
+		mcprs = auth.NewOIDCResourceServer(auth.OIDCRSConfig{
+			IssuerURL: s.cfg.MCPOIDCIssuerURL,
+			Audience:  s.cfg.MCPOIDCAudience,
+			ClientID:  s.cfg.MCPOIDCClientID,
+			Log:       s.log,
+		}, s.users)
+		s.log.Info("mcp oidc bearer auth active",
+			"issuer", s.cfg.MCPOIDCIssuerURL, "audience", s.cfg.MCPOIDCAudience,
+			"introspection_fallback", s.cfg.MCPOIDCClientID != "",
+			"leeway", auth.OIDCRSDefaultLeeway.String())
+	}
 	// OIDC single sign-on (add-mcp-oidc): ON only when the operator
 	// configured an issuer+client (validated loudly at boot; OFF is the
 	// default) - the login door grows the SSO option and the /mcp mount
@@ -127,6 +149,7 @@ func (s *Server) initAuth() {
 		AdminHash:             digest,
 		Store:                 s.keys,
 		Sessions:              s.sessions, // login lane (add-user-management)
+		OIDCBearer:            mcprs,      // resource-server lane (add-mcp-remote slice 2)
 		Limiter:               auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
 		AnonymousRead:         s.cfg.AnonymousRead,
 		ResolveUploadProject:  s.resolveUploadProject,

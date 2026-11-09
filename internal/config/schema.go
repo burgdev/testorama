@@ -43,7 +43,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 6
+	SchemaMinor = 7
 	SchemaPatch = 0
 )
 
@@ -250,6 +250,15 @@ var schemaHints = map[string]func(map[string]any){
 	"auth.oidc_scopes": func(m map[string]any) {
 		m["default"] = []string{"openid", "profile", "email"}
 		m["examples"] = []any{[]string{"openid", "profile", "email"}}
+	},
+	"auth.mcp_oidc_issuer_url": func(m map[string]any) {
+		m["examples"] = []string{"https://sso.example.com", "https://keycloak.example.com/realms/acme"}
+	},
+	"auth.mcp_oidc_audience": func(m map[string]any) {
+		m["examples"] = []string{"testorama"}
+	},
+	"auth.mcp_oidc_client_id": func(m map[string]any) {
+		m["examples"] = []string{"testorama-mcp"}
 	},
 	"server.api_version": func(m map[string]any) {
 		// The live registry: exactly the codes the loader accepts as a

@@ -162,6 +162,13 @@ var hintValidators = map[string]func(string) error{
 		return cfgfile.ValidateOIDCIssuer(s)
 	},
 	"auth.oidc_client_id": nonEmptyAdvertised,
+	"auth.mcp_oidc_issuer_url": func(s string) error {
+		return cfgfile.ValidateOIDCIssuer(s)
+	},
+	"auth.mcp_oidc_audience": func(s string) error {
+		return cfgfile.ValidateMCPOIDCAudience(s)
+	},
+	"auth.mcp_oidc_client_id": nonEmptyAdvertised,
 	"server.api_version": func(s string) error {
 		return apiversion.Default().ValidateDefault(s)
 	},
@@ -492,7 +499,7 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 // float + latest (alpha policy) — the directive URL pins the major
 // float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
-	if got, want := SchemaVersion(), "1.6.0"; got != want {
+	if got, want := SchemaVersion(), "1.7.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)
 	}
 	doc, err := FileSchema()

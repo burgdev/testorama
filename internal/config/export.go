@@ -52,6 +52,13 @@ func ExportYAML(snap *Snapshot, includeDBOverrides bool) []byte {
 		line("  oidc_scopes: [%s]", strings.Join(c.OIDCScopes, ", "))
 		line("  oidc_allow_missing_email_verified: %v", c.OIDCAllowMissingEmailVerified)
 	}
+	if c.MCPOIDCConfigured() {
+		line("  mcp_oidc_issuer_url: %s # boot; source: %s", c.MCPOIDCIssuerURL, src("auth.mcp_oidc_issuer_url"))
+		line("  mcp_oidc_audience: %s", c.MCPOIDCAudience)
+		if c.MCPOIDCClientID != "" { // optional: never an empty value line
+			line("  mcp_oidc_client_id: %s", c.MCPOIDCClientID)
+		}
+	}
 	line("limits:")
 	line("  max_body_mb: %d # source: %s", c.Limits.MaxBodyBytes>>20, src("limits.max_body_mb"))
 	line("  max_file_mb: %d # source: %s", c.Limits.MaxFileBytes>>20, src("limits.max_file_mb"))
@@ -150,6 +157,9 @@ func DiffSummary(old, new *Snapshot) []string {
 	cmp("auth.oidc_issuer_url", old.Eff.OIDCIssuerURL, new.Eff.OIDCIssuerURL)
 	cmp("auth.oidc_client_id", old.Eff.OIDCClientID, new.Eff.OIDCClientID)
 	cmp("auth.oidc_scopes", strings.Join(old.Eff.OIDCScopes, ","), strings.Join(new.Eff.OIDCScopes, ","))
+	cmp("auth.mcp_oidc_issuer_url", old.Eff.MCPOIDCIssuerURL, new.Eff.MCPOIDCIssuerURL)
+	cmp("auth.mcp_oidc_audience", old.Eff.MCPOIDCAudience, new.Eff.MCPOIDCAudience)
+	cmp("auth.mcp_oidc_client_id", old.Eff.MCPOIDCClientID, new.Eff.MCPOIDCClientID)
 	cmp("limits.max_body_mb", fmt.Sprint(old.Eff.Limits.MaxBodyBytes>>20), fmt.Sprint(new.Eff.Limits.MaxBodyBytes>>20))
 	cmp("limits.max_file_mb", fmt.Sprint(old.Eff.Limits.MaxFileBytes>>20), fmt.Sprint(new.Eff.Limits.MaxFileBytes>>20))
 	return out
@@ -369,6 +379,26 @@ func ExportTOML(c *Config) []byte {
 		line("# oidc_scopes = [\"openid\", \"profile\", \"email\"]  # env TESTORAMA_OIDC_SCOPES (comma-separated)")
 		line("# oidc_allow_missing_email_verified = false  # env TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED (only for issuers omitting the claim)")
 	}
+	// OIDC resource server (add-mcp-remote slice 2): same on/off export
+	// law — empty boot values export as comments, never as empty
+	// strings (the not-empty-boot-value contract).
+	if c.MCPOIDCConfigured() {
+		line("mcp_oidc_issuer_url = %s", tomlQuote(c.MCPOIDCIssuerURL))
+		line("mcp_oidc_audience = %s", tomlQuote(c.MCPOIDCAudience))
+		if c.MCPOIDCClientID != "" {
+			// Optional knob: an empty value would fail the file's
+			// not-empty-boot-value contract on re-load, so the
+			// JWT-only setup exports the line as a comment.
+			line("mcp_oidc_client_id = %s", tomlQuote(c.MCPOIDCClientID))
+		} else {
+			line("# mcp_oidc_client_id = \"testorama-mcp\"  # env TESTORAMA_MCP_OIDC_CLIENT_ID (optional: opaque-token introspection fallback)")
+		}
+	} else {
+		line("# The OIDC resource-server lane (bearer access tokens on /mcp) is OFF. To turn it on:")
+		line("# mcp_oidc_issuer_url = \"https://sso.example.com\"  # env TESTORAMA_MCP_OIDC_ISSUER_URL")
+		line("# mcp_oidc_audience = \"testorama\"  # env TESTORAMA_MCP_OIDC_AUDIENCE (the audience this server answers to at the issuer)")
+		line("# mcp_oidc_client_id = \"testorama-mcp\"  # env TESTORAMA_MCP_OIDC_CLIENT_ID (optional: opaque-token introspection fallback)")
+	}
 	line("")
 	line("[observability]")
 	line("otel_endpoint = %s", tomlQuote(c.OTelEndpoint))
@@ -412,7 +442,7 @@ func ExportJSON(c *Config) []byte {
 			"rate_per_min":         c.RateIngestPerMin,
 		},
 		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead, "insecure_bind": c.InsecureBind,
-			"oidc": oidcJSON(c)},
+			"oidc": oidcJSON(c), "mcp_oidc": mcpOIDCJSON(c)},
 		"observability": map[string]any{
 			"otel_endpoint": c.OTelEndpoint, "metrics_max_series": c.MetricsMaxSeries,
 		},
@@ -522,6 +552,17 @@ func oidcJSON(c *Config) any {
 	}
 	return map[string]any{"issuer_url": c.OIDCIssuerURL, "client_id": c.OIDCClientID,
 		"scopes": c.OIDCScopes, "allow_missing_email_verified": c.OIDCAllowMissingEmailVerified}
+}
+
+// mcpOIDCJSON renders the OIDC resource-server sub-object for
+// ExportJSON (null when off). All three values are public (a public
+// client has no secret), so they export like the login-plane OIDC.
+func mcpOIDCJSON(c *Config) any {
+	if !c.MCPOIDCConfigured() {
+		return nil
+	}
+	return map[string]any{"issuer_url": c.MCPOIDCIssuerURL, "audience": c.MCPOIDCAudience,
+		"client_id": c.MCPOIDCClientID}
 }
 
 // tomlQuote renders a TOML basic string. Like strconv.Quote but every

@@ -94,8 +94,10 @@ func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) 
 	// forced instance_admin+owner of the empty install, and the PAT
 	// ceiling's instance-admin early-return would mint WILDCARD tokens
 	// (observed: the viewer-scope MCP probe reached the resource).
+	// 503 = login-unavailable, the none-mode env (the newAuthEnv law:
+	// no user plane, no bootstrap to absorb).
 	if status, _, body := e.call("POST", "/api/v1/admin/users", adminToken,
-		jsonBody(t, map[string]any{"login": "mcp.installer", "password": "password-one"}), nil); status != http.StatusCreated {
+		jsonBody(t, map[string]any{"login": "mcp.installer", "password": "password-one"}), nil); status != http.StatusCreated && status != http.StatusServiceUnavailable {
 		t.Fatalf("mcp bootstrap absorber: %d %v", status, body)
 	}
 	return e

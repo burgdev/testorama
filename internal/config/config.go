@@ -115,6 +115,23 @@ type Config struct {
 	// refuses regardless of this knob. Set only for issuers known never
 	// to send the claim.
 	OIDCAllowMissingEmailVerified bool
+	// MCPOIDCIssuerURL / MCPOIDCAudience turn on the OIDC resource-server
+	// lane — the hosted MCP endpoint (and the API, one resolution path)
+	// accepts ACCESS TOKENS from this issuer as Bearer credentials,
+	// validated locally (discovery → JWKS → signature) or via RFC 7662
+	// introspection (add-mcp-remote slice 2; TESTORAMA_MCP_OIDC_ISSUER_URL
+	// / TESTORAMA_MCP_OIDC_AUDIENCE, or auth.mcp_oidc_* in
+	// testorama.toml). Both-or-neither, validated loudly at boot; empty
+	// = the lane is OFF (today's behavior everywhere — PATs, sessions,
+	// keys unchanged). Requires auth.mode keys or single-admin.
+	MCPOIDCIssuerURL string
+	MCPOIDCAudience  string
+	// MCPOIDCClientID is the optional client id at the issuer — it turns
+	// on the introspection fallback for OPAQUE tokens (public client:
+	// no secret exists anywhere by law; issuers requiring authenticated
+	// introspection are out of scope). TESTORAMA_MCP_OIDC_CLIENT_ID or
+	// auth.mcp_oidc_client_id. Empty = opaque tokens refuse.
+	MCPOIDCClientID string
 	// ConfigDir is the config-as-code directory (TESTORAMA_CONFIG_DIR,
 	// spec 09 layout); empty = env-only configuration.
 	ConfigDir string
@@ -296,6 +313,47 @@ var DefaultOIDCScopes = []string{"openid", "profile", "email"}
 // issuer and the client id set — the pair is enforced at every layer).
 func (c *Config) OIDCConfigured() bool {
 	return c.OIDCIssuerURL != "" && c.OIDCClientID != ""
+}
+
+// MCPOIDCConfigured reports whether the OIDC resource-server lane is on
+// (issuer + audience set — the pair is enforced at every layer).
+func (c *Config) MCPOIDCConfigured() bool {
+	return c.MCPOIDCIssuerURL != "" && c.MCPOIDCAudience != ""
+}
+
+// validateMCPOIDCMerged validates the MERGED resource-server knobs plus
+// the cross-checks only the merged view can see (the login-plane law,
+// mirrored): pair, issuer shape, audience shape — and the auth-mode
+// dependency. The lane maps tokens onto USER principals; auth mode none
+// has no user plane, so the knobs refuse to boot there instead of
+// mounting a lane that could never resolve anyone.
+func validateMCPOIDCMerged(c *Config) error {
+	issuer, audience := c.MCPOIDCIssuerURL, c.MCPOIDCAudience
+	if issuer == "" && audience == "" && c.MCPOIDCClientID == "" {
+		return nil // OFF — nothing to validate
+	}
+	const knobs = "(auth.mcp_oidc_issuer_url / auth.mcp_oidc_audience / TESTORAMA_MCP_OIDC_ISSUER_URL / TESTORAMA_MCP_OIDC_AUDIENCE)"
+	// The pair law, client-id aware: any lone half — including a
+	// client id with no issuer — refuses as a pair violation (never as
+	// a confusing empty-issuer shape error).
+	if issuer == "" || audience == "" {
+		return fmt.Errorf("config: oidc resource server: mcp oidc issuer and audience must be set together (got issuer=%q audience=%q client=%q) %s",
+			issuer, audience, c.MCPOIDCClientID, knobs)
+	}
+	if err := cfgfile.ValidateOIDCIssuer(issuer); err != nil {
+		return fmt.Errorf("config: TESTORAMA_MCP_OIDC_ISSUER_URL (or auth.mcp_oidc_issuer_url): %w", err)
+	}
+	if err := cfgfile.ValidateMCPOIDCAudience(audience); err != nil {
+		return fmt.Errorf("config: TESTORAMA_MCP_OIDC_AUDIENCE (or auth.mcp_oidc_audience): %w", err)
+	}
+	if c.MCPOIDCClientID != "" && strings.TrimSpace(c.MCPOIDCClientID) != c.MCPOIDCClientID {
+		return fmt.Errorf("config: TESTORAMA_MCP_OIDC_CLIENT_ID (or auth.mcp_oidc_client_id): the client id must be a clean token (no surrounding whitespace), got %q", c.MCPOIDCClientID)
+	}
+	if c.AuthMode == AuthNone {
+		return fmt.Errorf(
+			"config: the oidc resource server %s needs the user plane: auth.mode is none. Set auth.mode keys (or single-admin) too — bearer tokens map onto existing users, and mode none has none", knobs)
+	}
+	return nil
 }
 
 // validateOIDCMerged runs the shared OIDC validators over the MERGED
@@ -735,6 +793,16 @@ func applyEnv(c *Config) error {
 		}
 	}
 	if err := validateOIDCMerged(c); err != nil {
+		return err
+	}
+	// OIDC resource server (add-mcp-remote slice 2): env overlays the
+	// file, then the MERGED trio is validated (pair, issuer/audience
+	// shape, auth-mode dependency) — the login-plane precedent. OFF
+	// unless issuer AND audience are both set.
+	c.MCPOIDCIssuerURL = envOr("TESTORAMA_MCP_OIDC_ISSUER_URL", c.MCPOIDCIssuerURL)
+	c.MCPOIDCAudience = envOr("TESTORAMA_MCP_OIDC_AUDIENCE", c.MCPOIDCAudience)
+	c.MCPOIDCClientID = envOr("TESTORAMA_MCP_OIDC_CLIENT_ID", c.MCPOIDCClientID)
+	if err := validateMCPOIDCMerged(c); err != nil {
 		return err
 	}
 	// Analytics + error tracking (add-pluggable-analytics): env overlays
