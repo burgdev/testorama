@@ -397,6 +397,138 @@ func TestRunsPredatingTheDefectNeverCount(t *testing.T) {
 	}
 }
 
+// --- the same-millisecond boundary (owner decision: <=) -------------------------
+
+// finishedAt builds a testrun.finished with an explicit occurrence ms
+// (the boundary tests must NOT depend on wall-clock ms luck).
+func finishedAt(evID, run string, at int64) eventMessage {
+	return eventMessage{ID: evID, Type: "testrun.finished", Project: "p1", TestRun: run,
+		OccurredAt: at, Payload: map[string]any{"verdict": "passed"}}
+}
+
+// TestSameMillisecondRunIsNotEvidence: the boundary is <= — a green run
+// finishing in the SAME ms the defect was created is ambiguous evidence
+// and is under-counted (a false resolve costs more than a delayed one;
+// see engine.go's gate comment). One ms later it counts. The resolve
+// fires exactly once, and a replay of the resolving event (fresh event
+// id — worst case, a dedupe-ring miss) never double-fires.
+func TestSameMillisecondRunIsNotEvidence(t *testing.T) {
+	r := newRig(t, map[string]string{"auto_resolve_after_runs": "1"})
+	d := r.seedDefect("p1", "d1", "known", "caseA")
+	d.CreatedAt = 1_000
+
+	// Same-ms green: NOT evidence.
+	r.seedRun("p1", "run-same", resultItem{ID: "s", CaseID: "caseA", Status: statusPassed, Seq: 1})
+	ackRes := r.deliver(t, finishedAt("ev-same", "run-same", 1_000))
+	if !ackRes.Accepted || d.State != "known" {
+		t.Fatalf("same-ms green resolved the defect: %s %+v", d.State, ackRes)
+	}
+	if tr := r.a.st.Defects[defectKey("p1", "d1")]; tr != nil && tr.Streak != 0 {
+		t.Fatalf("same-ms green counted: streak %d", tr.Streak)
+	}
+
+	// +1ms green IS evidence (the boundary is exactly <=, not <).
+	r.seedRun("p1", "run-after", resultItem{ID: "a", CaseID: "caseA", Status: statusPassed, Seq: 1})
+	ackRes = r.deliver(t, finishedAt("ev-after", "run-after", 1_001))
+	if d.State != "fixed" || !strings.Contains(ackRes.Detail, "resolved d1") {
+		t.Fatalf("distinct-ms green did not resolve: %s %+v", d.State, ackRes)
+	}
+	// No double-fire: exactly one resolve transition for this defect.
+	if n := r.deliveredCount("p1/d1"); n != 1 {
+		t.Fatalf("transitions = %d, want exactly the one resolve", n)
+	}
+	// Replay of the resolving event under a FRESH id: the defect is
+	// closed, hence not in the open list, hence a no-op — zero further
+	// transitions, state untouched.
+	ackRes = r.deliver(t, finishedAt("ev-after-replay", "run-after", 1_001))
+	if !ackRes.Accepted {
+		t.Fatalf("replay refused: %+v", ackRes)
+	}
+	if n := r.deliveredCount("p1/d1"); n != 1 {
+		t.Fatalf("replay double-fired: transitions = %d", n)
+	}
+	if d.State != "fixed" {
+		t.Fatalf("replay moved the resolved defect: %s", d.State)
+	}
+}
+
+// TestSameMillisecondLateGreenMidStreakNotCounted: the E2E-observed flip
+// (a defect created in the very ms run-1 finished resolving on
+// [run1,run2] instead of [run2,run3]), unit-pinned: a late-delivered
+// same-ms green never joins a warm streak, and the evidence note names
+// exactly the runs that counted.
+func TestSameMillisecondLateGreenMidStreakNotCounted(t *testing.T) {
+	r := newRig(t, map[string]string{"auto_resolve_after_runs": "2"})
+	d := r.seedDefect("p1", "d1", "known", "caseA")
+	d.CreatedAt = 1_000
+	green := func(evID, run string, at int64) ack {
+		r.seedRun("p1", run, resultItem{ID: evID, CaseID: "caseA", Status: statusPassed, Seq: 1})
+		return r.deliver(t, finishedAt(evID, run, at))
+	}
+
+	if a := green("ev-g1", "run-g1", 1_005); strings.Contains(a.Detail, "resolved") {
+		t.Fatalf("streak=1 resolved under N=2: %+v", a)
+	}
+	// Late delivery of a green that finished in the defect's birth ms:
+	// skipped — streak stays 1, no resolve.
+	green("ev-same", "run-same", 1_000)
+	if tr := r.a.st.Defects[defectKey("p1", "d1")]; tr == nil || tr.Streak != 1 {
+		t.Fatalf("late same-ms green joined the streak: %+v", tr)
+	}
+	if d.State != "known" {
+		t.Fatalf("same-ms green resolved mid-streak: %s", d.State)
+	}
+	// The second distinct-ms green reaches N=2 on exactly [g1, g2].
+	a := green("ev-g2", "run-g2", 1_006)
+	if d.State != "fixed" || !strings.Contains(a.Detail, "resolved d1") {
+		t.Fatalf("second distinct-ms green did not resolve: %s %+v", d.State, a)
+	}
+	if n := r.deliveredCount("p1/d1"); n != 1 {
+		t.Fatalf("transitions = %d, want exactly one resolve", n)
+	}
+	// The evidence note backs the resolve with exactly the two
+	// distinct-ms runs — run-same never entered the evidence.
+	note := r.api.transitions[0]
+	if strings.Contains(note, "run-same") || !strings.Contains(note, "run-g1") || !strings.Contains(note, "run-g2") {
+		t.Fatalf("evidence runs wrong: %s", note)
+	}
+}
+
+// TestSameMillisecondFailDoesNotResetLateDeliveredStreak: the whole
+// same-ms boundary is skipped, fails included — deliberately. At
+// creation the streak is necessarily zero (nothing to reset), and a
+// same-ms fail arriving late mid-streak sits temporally AT the defect's
+// origin, BEFORE the greens that warmed the streak, so skipping it
+// keeps the streak temporally honest. A distinct-ms fail still resets
+// hard.
+func TestSameMillisecondFailDoesNotResetLateDeliveredStreak(t *testing.T) {
+	r := newRig(t, map[string]string{"auto_resolve_after_runs": "2"})
+	d := r.seedDefect("p1", "d1", "known", "caseA")
+	d.CreatedAt = 1_000
+	deliver := func(evID, run string, at int64, status string) ack {
+		r.seedRun("p1", run, resultItem{ID: evID, CaseID: "caseA", Status: status, Seq: 1})
+		return r.deliver(t, finishedAt(evID, run, at))
+	}
+
+	deliver("ev-g1", "run-g1", 1_005, statusPassed) // streak 1
+	// Same-ms fail, delivered LATE: skipped — no reset, no count.
+	ackRes := deliver("ev-f0", "run-f0", 1_000, statusFailed)
+	if !ackRes.Accepted {
+		t.Fatalf("same-ms fail refused: %+v", ackRes)
+	}
+	if tr := r.a.st.Defects[defectKey("p1", "d1")]; tr == nil || tr.Streak != 1 {
+		t.Fatalf("same-ms fail changed the streak: %+v, want streak 1 (skipped)", tr)
+	}
+	// Distinct-ms fail: THE LAW — any fail resets.
+	deliver("ev-f1", "run-f1", 1_006, statusFailed)
+	if tr := r.a.st.Defects[defectKey("p1", "d1")]; tr == nil || tr.Streak != 0 {
+		t.Fatalf("distinct-ms fail did not reset: %+v", tr)
+	}
+	if d.State != "known" {
+		t.Fatalf("fail path resolved the defect: %s", d.State)
+	}
+}
+
 // --- the reopen exemption (the law) ----------------------------------------------
 
 func TestHumanReopenExemptsForCurrentLifetime(t *testing.T) {

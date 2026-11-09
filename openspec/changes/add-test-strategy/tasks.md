@@ -32,13 +32,28 @@
 - [ ] 3.3 B3 testRun-detail "milestone" field drift without a dated
       version cut — BLOCKED: spec-10 review call belongs to the
       analytics lane; TestAPIVersionFixtureGate stays red until then
-- [ ] 3.4 B4 explicit-finish tx emits gate.outcome + testrun.finished
-      without an EventSequencer (ids.go contract) — BLOCKED:
-      internal/ingest product code; battery is green either way
-      (waitBoth), the wire-order guarantee is the ingest owner's fix
-- [ ] 3.5 B5 plugin evidence-gate same-ms semantics (strict < counts a
-      same-ms run) — BLOCKED: plugins/examples/defect-automation owner's
-      decision (keep < or move to <=); battery now pins distinct-ms
+- [x] 3.4 B4 explicit-finish tx emits gate.outcome + testrun.finished
+      without an EventSequencer (ids.go contract) — DELIVERED by this
+      follow-up lane (routed back): internal/ingest/service.go
+      FinishTestRun now mints BOTH ids from one ids.EventSequencer
+      (same discipline as commitBatch / the timeout finisher,
+      internal/live/finisher.go); pinned deterministically by
+      TestGatesFinishEventsSequenced (shared 48-bit nonce + increasing
+      seq + lexical order = emission order, gate.outcome first)
+- [x] 3.5 B5 plugin evidence-gate same-ms semantics — DELIVERED by
+      this lane: DECIDED `<=` — a run finishing in the same ms the
+      defect was created is NOT evidence (ms-precision ambiguity is
+      under-counted: a false resolve — defect closed while broken —
+      costs more than a delayed one; rationale comment at the gate,
+      engine.go). Adversarial battery: TestSameMillisecondRunIsNotEvidence
+      (boundary both sides + no double-fire + fresh-id replay no-op),
+      TestSameMillisecondLateGreenMidStreakNotCounted (the observed
+      [run1,run2]-vs-[run2,run3] flip, unit-pinned; evidence note names
+      exactly the counted runs),
+      TestSameMillisecondFailDoesNotResetLateDeliveredStreak (same-ms
+      fail skip is a no-op at birth and temporally honest late;
+      distinct-ms fail still resets). tickPastRunFinish() stays as
+      belt-and-braces (comments updated)
 - [ ] 3.6 B6 importfmt perf-smoke zero-headroom budget breaches under
       multi-lane load — BLOCKED: importfmt battery owner
 

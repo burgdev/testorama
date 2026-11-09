@@ -158,7 +158,22 @@ func (a *automation) onRunFinished(ctx context.Context, ev eventMessage) (ack, e
 		// hand old runs to a young defect (a defect filed between a run's
 		// finish and the router's pass), and counting those would let a
 		// brand-new defect resolve on history it never observed.
-		if ev.OccurredAt > 0 && detail.CreatedAt > 0 && ev.OccurredAt < detail.CreatedAt {
+		//
+		// The boundary is <=, deliberately (the owner's decision, pinned
+		// by tests both sides of it): both timestamps are millisecond
+		// precision, so a run finishing in the SAME millisecond the
+		// defect was created is genuinely ambiguous — before ⇒ it never
+		// observed the failure, after ⇒ it did, and nothing can order the
+		// two within the ms. The plugin fires on completed runs and never
+		// fights the truth: counting an ambiguous run risks a FALSE
+		// resolve (defect closed while broken — silent, unbounded cost),
+		// skipping it risks only a DELAYED resolve (the next distinct-ms
+		// run counts) — so ambiguous evidence is under-counted. Same-ms
+		// failing runs are skipped the same way: at creation the streak
+		// is necessarily zero (nothing to reset), and one arriving late
+		// mid-streak sits temporally AT the defect's origin — before the
+		// greens that warmed the streak — so no legitimate reset is lost.
+		if ev.OccurredAt > 0 && detail.CreatedAt > 0 && ev.OccurredAt <= detail.CreatedAt {
 			continue
 		}
 		t := a.st.tracker(ev.Project, d.ID)

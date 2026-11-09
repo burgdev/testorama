@@ -133,11 +133,12 @@ func (c *sseConn) wait(t *testing.T, d time.Duration, event, dataSub string) sse
 // waitBoth waits for two named frames (each must contain its dataSub) in
 // EITHER delivery order and returns them keyed by event name. Unlike two
 // chained wait calls it never discards one wanted frame while looking for
-// the other — necessary whenever two events leave one transaction in the
-// same millisecond: their outbox ids (48-bit ms prefix + random suffix,
-// ids.NewEvent) order by coin flip unless the emit path uses an
-// EventSequencer (ids.go), so SSE delivery order between them is not a
-// product guarantee. Pins CONTENT of both frames, not their order.
+// the other — the robust pin whenever two events leave one transaction
+// in the same millisecond. Multi-event transactions now mint their
+// outbox ids through an EventSequencer (the ids.go contract), so such
+// pairs DO carry a guaranteed replay order — but the battery
+// deliberately pins CONTENT of both frames, not their order:
+// content-ordering would test the transport, not the product.
 func (c *sseConn) waitBoth(t *testing.T, d time.Duration, aEvent, aSub, bEvent, bSub string) map[string]sseFrame {
 	t.Helper()
 	deadline := time.After(d)

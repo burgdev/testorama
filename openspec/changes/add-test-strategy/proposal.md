@@ -84,12 +84,27 @@ code) and is delivered to its owner with root cause + exact fix:
   Fix: evSeq := ids.NewEventSequencer() threading both emits (the
   timeout path already does: live/finisher.go:121). waitBoth keeps the
   battery green either way.
+  **DELIVERED (this follow-up lane)**: the sequencer now threads both
+  emissions; TestGatesFinishEventsSequenced pins it deterministically
+  (shared nonce + seq order — a coin-flip-free regression pin).
 - **B5 — defect-automation evidence gate same-ms semantics** (plugin
   owner): engine.go:161's strict `<` counts a run that finished in the
   same ms the defect was created (B5's flip side of fix 3 above).
   Decide: `<=` (conservative — under-count ambiguous evidence) or keep
   `<` and document that a same-ms run counts. The battery now tests the
   distinct-ms world deterministically.
+  **DECIDED + DELIVERED (this lane): `<=`** — same-ms runs are NOT
+  evidence. Both timestamps are ms precision, so a same-ms finish is
+  genuinely unordered against the defect's creation; counting one risks
+  a FALSE auto-resolve (defect closed while broken — silent, unbounded
+  cost), skipping it risks only a DELAYED resolve (the next distinct-ms
+  run counts). Same-ms failing runs are skipped too: at creation the
+  streak is necessarily zero, and late-delivered mid-streak they sit
+  temporally at the defect's origin — before the greens that warmed the
+  streak — so no legitimate reset is lost. Evidence: the adversarial
+  battery (3 tests, boundary both sides + no-double-fire/replay + the
+  observed flip unit-pinned) in engine_test.go; the E2E gate pattern
+  `Gates|Plugin|DefectAuto` green.
 - **B6 — load-sensitive perf threshold** (importfmt lane):
   TestImportPerfSmoke2000Files budget is 8s for 2000×20ms across a
   5-worker pool — zero headroom; breaches at 8.57s when ≥3 lanes run

@@ -13,10 +13,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/model"
 )
 
@@ -483,6 +485,74 @@ func TestGatesFinishReportOnlyNeverMutates(t *testing.T) {
 	if n := outboxCount(t, s, runID, GateOutcomeEvent); n != 1 {
 		t.Fatalf("gate.outcome events = %d, want 1", n)
 	}
+}
+
+// TestGatesFinishEventsSequenced: the explicit-finish transaction's two
+// outbox events (gate.outcome + testrun.finished) carry ids from ONE
+// EventSequencer — the ids.go contract for multi-event transactions.
+// Both are minted in the same millisecond; the sequencer gives them a
+// shared ms+nonce prefix and a strictly increasing seq, so consumers
+// replaying by id (SSE resume, webhooks) see the emission order,
+// gate.outcome first. Per-event ids.NewEvent ids share no prefix and
+// order 50/50 on their random suffixes — the shared-prefix + lexical-
+// order pin catches that regression deterministically, no coin flip.
+func TestGatesFinishEventsSequenced(t *testing.T) {
+	s := newBareService(t)
+	putPolicy(t, s, "proj", GatePolicy{Rules: []GateRule{
+		{Kind: GateNewFails, Value: 0},
+	}})
+	runID := uploadLive(t, s, "gate-seq#1", mkResult("a", "case-a", "passed"))
+	finishRun(t, s, runID)
+
+	rows, err := s.db.Read.QueryContext(context.Background(), s.db.Rebind(
+		`SELECT id, event_type FROM event_outbox
+		 WHERE testrun_id = ? AND event_type IN (?, ?)`),
+		runID, GateOutcomeEvent, events.TestRunFinished)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	byType := map[string]string{} // event_type → id
+	for rows.Next() {
+		var id, typ string
+		if err := rows.Scan(&id, &typ); err != nil {
+			t.Fatal(err)
+		}
+		byType[typ] = id
+	}
+	if len(byType) != 2 {
+		t.Fatalf("outbox events = %v, want exactly gate.outcome + testrun.finished", byType)
+	}
+	gateID, finID := byType[GateOutcomeEvent], byType[events.TestRunFinished]
+	// One sequencer ⇒ one shared 48-bit nonce (hex chars 12–24, after
+	// the 48-bit ms prefix): ids.NewEvent suffixes are pure random, so
+	// a shared nonce is proof both came from the SAME sequencer. (The
+	// ms prefix itself may tick forward mid-transaction — Next clamps
+	// only backward steps — so the prefix is deliberately NOT asserted.)
+	if gateID[12:24] != finID[12:24] {
+		t.Fatalf("ids share no sequencer nonce (per-event ids?): gate=%s finished=%s", gateID, finID)
+	}
+	// Emission order = lexical order, structurally: the trailing seq is
+	// strictly increasing in mint order (and the ms prefix never steps
+	// back), so gate.outcome replays before testrun.finished, always.
+	gateSeq, finSeq := mustSeq(t, gateID), mustSeq(t, finID)
+	if gateSeq >= finSeq {
+		t.Fatalf("sequencer seqs not increasing: gate=%d finished=%d (%s / %s)", gateSeq, finSeq, gateID, finID)
+	}
+	if gateID >= finID {
+		t.Fatalf("replay order broken: gate.outcome id %s sorts at/after testrun.finished id %s", gateID, finID)
+	}
+}
+
+// mustSeq decodes an EventSequencer id's trailing 32-bit sequence
+// number (last 8 hex chars).
+func mustSeq(t *testing.T, id string) uint32 {
+	t.Helper()
+	v, err := strconv.ParseUint(id[24:], 16, 32)
+	if err != nil {
+		t.Fatalf("id %s: trailing seq not sequencer-shaped: %v", id, err)
+	}
+	return uint32(v)
 }
 
 // TestGatesDowngradeOptIn: downgrade=true flips a passing run's stored

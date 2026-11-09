@@ -2201,17 +2201,31 @@ func (s *Service) FinishTestRun(ctx context.Context, org, projectID, testRunID, 
 			_ = tx.Rollback()
 			return nil, s.internalErr(err)
 		}
+		// Outbox ids are monotonic WITHIN this transaction (nonce+seq
+		// suffix, ids.EventSequencer — the ids.go contract for
+		// multi-event transactions, same discipline as commitBatch and the
+		// timeout finisher): gate.outcome and testrun.finished are minted
+		// in the same millisecond, and plain time-ordered ids would order
+		// them 50/50 on their random suffixes — consumers replaying by id
+		// (SSE resume, webhooks) must see the emission order, gate.outcome
+		// first.
+		evSeq := ids.NewEventSequencer()
 		// Quality gates (add-quality-gates): same transaction as the
 		// snapshot — the outcome lands atomically with the verdict and
 		// rides the finished payload. No policy → nil gate, no block.
 		gate, gerr := EvaluateGatesAtFinish(ctx, tx, s.db.Rebind, projectID,
-			testRunID, counts, now, func(e events.Event) error { return s.emit(ctx, tx, e) })
+			testRunID, counts, now, func(e events.Event) error {
+				e.ID = evSeq.Next()
+				return s.emit(ctx, tx, e)
+			})
 		if gerr != nil {
 			_ = tx.Rollback()
 			return nil, s.internalErr(gerr)
 		}
-		if err := s.emit(ctx, tx, events.New(events.TestRunFinished, projectID, testRunID,
-			FinishEventPayload(finishReason, counts, gate))); err != nil {
+		fin := events.New(events.TestRunFinished, projectID, testRunID,
+			FinishEventPayload(finishReason, counts, gate))
+		fin.ID = evSeq.Next()
+		if err := s.emit(ctx, tx, fin); err != nil {
 			_ = tx.Rollback()
 			return nil, s.internalErr(err)
 		}
