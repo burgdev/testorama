@@ -152,7 +152,7 @@ type Widget struct {
 // chart builders read — x-axis label mode, run label mode, legend mode.
 type WidgetDisplay struct {
 	XLabels  string `json:"xLabels,omitempty"`  // auto | horizontal | angled | vertical
-	RunLabel string `json:"runLabel,omitempty"` // auto | title | date | title+date
+	RunLabel string `json:"runLabel,omitempty"` // auto | name | short-name | short-id | sequence | date (+ legacy title | title+date, still valid in saved docs)
 	Legend   string `json:"legend,omitempty"`   // auto | show | hide
 }
 
@@ -542,9 +542,9 @@ func validWidgetDisplay(d *WidgetDisplay) error {
 		return fmt.Errorf("display.xLabels must be auto|horizontal|angled|vertical (got %q)", d.XLabels)
 	}
 	switch d.RunLabel {
-	case "", "auto", "title", "date", "title+date":
+	case "", "auto", "name", "short-name", "short-id", "sequence", "date", "title", "title+date":
 	default:
-		return fmt.Errorf("display.runLabel must be auto|title|date|title+date (got %q)", d.RunLabel)
+		return fmt.Errorf("display.runLabel must be auto|name|short-name|short-id|sequence|date (legacy title|title+date also valid) (got %q)", d.RunLabel)
 	}
 	switch d.Legend {
 	case "", "auto", "show", "hide":

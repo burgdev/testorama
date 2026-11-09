@@ -945,3 +945,21 @@ func TestDashboardWidgetOptionFunctionSafety(t *testing.T) {
 		}
 	}
 }
+
+// TestWidgetDisplayRunLabelModes (owner bug report 2026-11-09): the UI's
+// RUNLABEL_MODES (the run-identity chart-label modes) must ALL validate -
+// the panel emits name|short-name|short-id|sequence|date and the validator
+// rejected them with "must be auto|title|date|title+date"; legacy saved
+// docs still carry title|title+date and must keep saving.
+func TestWidgetDisplayRunLabelModes(t *testing.T) {
+	for _, m := range []string{"", "auto", "name", "short-name", "short-id", "sequence", "date", "title", "title+date"} {
+		if err := validWidgetDisplay(&WidgetDisplay{RunLabel: m}); err != nil {
+			t.Errorf("runLabel %q must validate: %v", m, err)
+		}
+	}
+	for _, m := range []string{"shortname", "Short-Name", "run", "nonsense"} {
+		if err := validWidgetDisplay(&WidgetDisplay{RunLabel: m}); err == nil {
+			t.Errorf("runLabel %q must refuse", m)
+		}
+	}
+}
