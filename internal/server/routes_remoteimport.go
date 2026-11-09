@@ -160,6 +160,11 @@ type importState struct {
 	Estimate     *importfmt.Estimate `json:"estimate,omitempty"`
 	FilesFetched int64               `json:"filesFetched,omitempty"`
 	BytesFetched int64               `json:"bytesFetched,omitempty"`
+	// ResultsSoFar is the live RESULT dimension (the progress-line
+	// meaning behind the file count): result records classified so far,
+	// updated as batches land, read against the preflight Estimate's
+	// ~results projection.
+	ResultsSoFar int64 `json:"resultsSoFar,omitempty"`
 
 	// Terminal payloads.
 	Report *importfmt.ImportReport `json:"report,omitempty"`
@@ -742,6 +747,16 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			s.imports.mutate(st, func(x *importState) {
 				x.Status, x.Phase, x.EndedAt = "error", "failed", end
 				x.Error = map[string]any{"status": status, "code": code, "message": err.Error()}
+				// Cap guidance (the owner report: the ErrTooManyBytes envelope
+				// named neither the setting nor the flag): every total-cap
+				// refusal — preflight projection or mid-stream crossing —
+				// carries the same knob names the snapshot lane's guidance
+				// already uses (routes_remoteimport.go's snapshot path).
+				if errors.Is(err, importfmt.ErrTooManyBytes) {
+					x.Error["guidance"] = fmt.Sprintf(
+						"the import total-byte cap is %s (imports.max_total_mb in the config dir; the CLI overrides it per invocation with --max-total) — attachments past the remaining budget are skipped and recorded, result bytes over the cap are refused",
+						units.Format(view.MaxTotalBytes))
+				}
 				envelope = x.Error
 			})
 			s.importEvent(ctx, st, map[string]any{"phase": "failed", "error": envelope})
@@ -779,6 +794,14 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		s.importEvent(ctx, st, map[string]any{"phase": "preflight", "estimate": est})
 		if over := est.OverCap(opts.MaxFiles, opts.MaxTotalBytes); over != nil {
 			return fail(over, 413, "cap-exceeded")
+		}
+		// SOFT total-cap proceed (the total-cap semantics change): the
+		// projection is over the cap but the overage is attachment-shaped —
+		// the import proceeds with attachment skipping (recorded, never
+		// fatal); the preflight event narrates it so the job's timeline
+		// carries the decision, not just the outcome.
+		if note := est.OverCapNote(opts.MaxTotalBytes); note != "" {
+			s.importEvent(ctx, st, map[string]any{"phase": "preflight", "warning": note})
 		}
 
 		// Live download progress (progress-surfacing fix): the budget
@@ -943,9 +966,21 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			lastBatchID = res.BatchID
 			snapshot := map[string]int64{"imported": totals["imported"],
 				"deduped": totals["deduped"], "quarantined": totals["quarantined"]}
-			s.imports.mutate(st, func(x *importState) { x.BatchID = lastBatchID; x.Counts = snapshot })
+			// The RESULT dimension rides the batch frame + live state (the
+			// progress line's meaning): the cumulative report's classified
+			// result count, going exact as batches land.
+			resultsSoFar := int64(0)
+			if b.Report != nil {
+				resultsSoFar = int64(b.Report.Results)
+			}
+			s.imports.mutate(st, func(x *importState) {
+				x.BatchID = lastBatchID
+				x.Counts = snapshot
+				x.ResultsSoFar = resultsSoFar
+			})
 			s.importEvent(bctx, st, map[string]any{"phase": "batch", "batch": b.Index,
-				"batchFiles": len(b.Files), "batchId": res.BatchID, "counts": snapshot})
+				"batchFiles": len(b.Files), "batchId": res.BatchID, "counts": snapshot,
+				"results": resultsSoFar})
 			return nil
 		}
 		out, ierr := importfmt.StreamFormat(ctx, format, loc, opts, importfmt.StreamConfig{}, nil, sink)
@@ -1016,10 +1051,11 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			"url": st.URL, "format": st.Format, "testrun": st.TestRunID, "ref": st.Ref,
 			"batchId": lastBatchID, "counts": totals,
 			"results": out.Report.Results, "files": out.Report.Files,
-			"skipped_attachments": len(out.Report.SkippedAttachments),
-			"warnings":            len(out.Report.Warnings),
-			"snapshot":            st.Snapshot,
-			"finished":            st.Finished,
+			"skipped_attachments":      len(out.Report.SkippedAttachments),
+			"skipped_attachment_bytes": out.Report.SkippedAttachmentBytes(),
+			"warnings":                 len(out.Report.Warnings),
+			"snapshot":                 st.Snapshot,
+			"finished":                 st.Finished,
 		}
 		if len(probeUnavailable) > 0 {
 			summary["probe_unavailable"] = probeUnavailable

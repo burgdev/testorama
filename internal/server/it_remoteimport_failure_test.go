@@ -25,10 +25,13 @@ import (
 func jsonUnmarshalPayload(raw string, v any) error { return json.Unmarshal([]byte(raw), v) }
 
 // failingAfterSource serves dir as a listing tree whose RESULT-file
-// bodies start failing (503) once more than `failAfter` have been
-// served — a source that breaks under the import mid-stream. After the
-// FIRST failure episode the source heals (serves everything again), so
-// a re-import of the SAME URL exercises the retry-convergence contract.
+// bodies start failing (500 — a NON-transient mid-stream break; the
+// transient classes 503/connection-refused now retry-and-heal inside
+// importfmt, pinned by importfmt/retry_test.go) once more than
+// `failAfter` have been served — a source that breaks under the
+// import mid-stream. After the FIRST failure episode the source heals
+// (serves everything again), so a re-import of the SAME URL exercises
+// the retry-convergence contract.
 // With the emitter's held-back discipline (a full batch flushes only at
 // the next boundary), 600 files failing after 520 fetches lands exactly
 // batch 1 (256), holds batch 2, and dies assembling batch 3.
@@ -46,8 +49,10 @@ func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Se
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			if strings.HasSuffix(p, "-result.json") && !healed.Load() {
 				if n := atomic.AddInt64(&bodyFetches, 1); n > failAfter && healed.CompareAndSwap(false, true) {
-					// the transient episode: one failure, then recovery
-					http.Error(w, "source changed mid-stream", http.StatusServiceUnavailable)
+					// the mid-stream break: one NON-transient failure, then
+					// recovery (a 503 here would now be retried and absorbed
+					// by the fetch layer — not the failure this test pins)
+					http.Error(w, "source changed mid-stream", http.StatusInternalServerError)
 					return
 				}
 			}
@@ -150,7 +155,7 @@ func TestRemoteImportFailureZeroBatchesStaysAbsent(t *testing.T) {
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
 	genImportResultsDir(t, dir, 5)
-	src, _ := failingAfterSource(t, dir, 0) // every result fetch 503s
+	src, _ := failingAfterSource(t, dir, 0) // the first result fetch 500s (non-transient)
 
 	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src.URL+`/"}`)
 	final := projectImportStatus(t, c, "imp", jobID, "error", 30*time.Second)

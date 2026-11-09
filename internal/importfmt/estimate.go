@@ -40,19 +40,38 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/burgdev/testorama/internal/ingest"
 )
 
 // Estimate is what the transport can know about a source before any
 // report body is fetched. -1 = unknown; the Exact flags mark which
 // numbers are measurements rather than approximations.
+//
+// Two dimensions (addendum — the progress-line result dimension):
+// Files/Bytes are TRANSPORT truth (what will be fetched); Results is
+// MEANING (how many test result records those files carry). A
+// static-report index knows results but not files (attachments are
+// unlistable) — projecting one as the other is the ~757-files-vs-3,398
+// bug; each branch fills only the dimensions it can honestly know.
 type Estimate struct {
-	Transport  string   `json:"transport"`
-	Files      int64    `json:"files"`      // projected file count (-1 unknown)
-	FilesExact bool     `json:"filesExact"` // count measured, not approximated
-	Bytes      int64    `json:"bytes"`      // projected total bytes (-1 unknown)
-	BytesExact bool     `json:"bytesExact"` // byte sum measured
-	Notes      []string `json:"notes,omitempty"`
-	Probes     []Probe  `json:"probes,omitempty"`
+	Transport  string `json:"transport"`
+	Files      int64  `json:"files"`      // projected file count (-1 unknown)
+	FilesExact bool   `json:"filesExact"` // count measured, not approximated
+	Bytes      int64  `json:"bytes"`      // projected total bytes (-1 unknown)
+	BytesExact bool   `json:"bytesExact"` // byte sum measured
+	// Results projects the result records (-1 unknown) — the number of
+	// tests the import will carry, as opposed to the file count.
+	Results      int64 `json:"results"`      // projected result records (-1 unknown)
+	ResultsExact bool  `json:"resultsExact"` // result count measured, not approximated
+	// AttachmentBytes projects how much of Bytes is ATTACHMENT bytes
+	// (-1 = split unknown): the SOFT total-cap lane (openspec
+	// add-remote-import, the total-cap semantics change) — a projection
+	// over the byte cap whose RESULT bytes stay in-cap proceeds with
+	// attachment skipping instead of refusing.
+	AttachmentBytes int64    `json:"attachmentBytes"` // -1 = split unknown
+	Notes           []string `json:"notes,omitempty"`
+	Probes          []Probe  `json:"probes,omitempty"`
 }
 
 func (e *Estimate) note(format string, args ...any) {
@@ -63,6 +82,18 @@ func (e *Estimate) note(format string, args ...any) {
 // caller's Options already carry the operator's --max-* overrides).
 // The returned error is the typed budget error carrying the projected
 // numbers (the spec: refusal MUST carry them). nil = proceed.
+//
+// Total-cap lanes (openspec add-remote-import, the total-cap semantics
+// change): attachments are SOFT. When the projection can SPLIT
+// attachment bytes from result bytes (AttachmentBytes >= 0 — zip
+// central directory, listing sizes, a fully streamed tar.gz), a source
+// whose TOTAL projects over the cap but whose RESULT bytes stay in-cap
+// PROCEEDS — the import skips attachments past the remaining budget
+// and records them (never fatal); only the result-byte crossing
+// refuses. When the split is unknown, the total projection decides as
+// before — the mid-stream budget caps remain the backstop, and an
+// unprovable overage never weakens them. OverCapNote() carries the
+// soft-proceed notice for the caller's preflight event.
 func (e *Estimate) OverCap(maxFiles int, maxBytes int64) error {
 	if e == nil {
 		return nil
@@ -72,11 +103,83 @@ func (e *Estimate) OverCap(maxFiles int, maxBytes int64) error {
 			ErrTooManyFiles, tilde(e.FilesExact), e.Files, maxFiles, strings.Join(e.Notes, "; "))
 	}
 	if e.Bytes > 0 && maxBytes > 0 && e.Bytes > maxBytes {
+		if e.AttachmentBytes >= 0 {
+			core := e.resultBytes()
+			if core <= maxBytes {
+				return nil // SOFT proceed: the overage is attachment-shaped; OverCapNote narrates
+			}
+			return fmt.Errorf("%w (preflight: source projects %s%s result bytes > cap %s, of %s%s total with %s%s attachments — %s)",
+				ErrTooManyBytes, tilde(e.BytesExact), unitsFormat(core), unitsFormat(maxBytes),
+				tilde(e.BytesExact), unitsFormat(e.Bytes), tilde(e.BytesExact), unitsFormat(e.AttachmentBytes),
+				strings.Join(e.Notes, "; "))
+		}
 		return fmt.Errorf("%w (preflight: source projects %s%s > cap %s — %s)",
 			ErrTooManyBytes, tilde(e.BytesExact), unitsFormat(e.Bytes), unitsFormat(maxBytes),
 			strings.Join(e.Notes, "; "))
 	}
 	return nil
+}
+
+// OverCapNote returns the preflight warning for the SOFT byte-cap case:
+// the total projects over the cap, the attachment split is known, and
+// the result bytes stay in-cap — the import proceeds and skips
+// attachments past the remaining budget (recorded, never fatal);
+// results and perf files always import. Empty when the soft path does
+// not apply (in-cap, split unknown, or result bytes over).
+func (e *Estimate) OverCapNote(maxBytes int64) string {
+	if e == nil || e.Bytes <= 0 || maxBytes <= 0 || e.Bytes <= maxBytes || e.AttachmentBytes < 0 {
+		return ""
+	}
+	if core := e.resultBytes(); core > maxBytes {
+		return ""
+	}
+	return fmt.Sprintf("source projects %s%s over the %s total-byte cap, but only %s%s of it is result bytes (%s%s attachments) — proceeding with the soft cap: attachments past the remaining budget are skipped and recorded (never fatal); results and perf files always import",
+		tilde(e.BytesExact), unitsFormat(e.Bytes), unitsFormat(maxBytes),
+		tilde(e.BytesExact), unitsFormat(e.resultBytes()), tilde(e.BytesExact), unitsFormat(e.AttachmentBytes))
+}
+
+// resultBytes is the projected non-attachment byte sum (the hard-cap
+// lane); AttachmentBytes < 0 callers must not use it.
+func (e *Estimate) resultBytes() int64 {
+	core := e.Bytes - e.AttachmentBytes
+	if core < 0 {
+		return 0
+	}
+	return core
+}
+
+// estimateEntryAttachmentish classifies one projected entry name as an
+// ATTACHMENT (the soft total-cap lane): the loose allure-results
+// attachment vocabulary ("*-attachment.*") or a report tree's
+// data/attachments directory. Only name-carrying transports use it
+// (zip central directory, listing walk, streamed tar.gz).
+func estimateEntryAttachmentish(p string) bool {
+	if ingest.IsAllure2Attachment(lastSegment(p)) {
+		return true
+	}
+	return hasDirPrefix(p, reportAttachDir) || hasDirPrefix(p, a3AttachDir)
+}
+
+// estimateEntryResultish classifies one projected entry name as a
+// RESULT record (the result dimension): a loose allure-results
+// *-result.json or a report tree's data/test-cases / data/test-results
+// directory.
+func estimateEntryResultish(p string) bool {
+	if ingest.IsAllure2Result(lastSegment(p)) {
+		return true
+	}
+	return hasDirPrefix(p, reportCasesDir) || hasDirPrefix(p, a3ResultsDir)
+}
+
+func lastSegment(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[i+1:]
+	}
+	return p
+}
+
+func hasDirPrefix(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, dir+"/")
 }
 
 // tilde marks approximate projections.
@@ -121,7 +224,7 @@ func EstimateSource(ctx context.Context, rawURL string, opts Options) (*Estimate
 	// own index files over plain HTTP).
 	loc.f = &staticFetcher{loc: loc}
 
-	est := &Estimate{Files: -1, Bytes: -1} // unknown until a branch measures
+	est := &Estimate{Files: -1, Bytes: -1, Results: -1, AttachmentBytes: -1} // unknown until a branch measures
 	probe := func(method, target, outcome, detail string) {
 		est.Probes = append(est.Probes, Probe{URL: target, Method: method, Outcome: outcome, Detail: detail})
 	}
@@ -151,6 +254,15 @@ func EstimateSource(ctx context.Context, rawURL string, opts Options) (*Estimate
 			est.Transport = KindManifest
 			est.Files, est.FilesExact = int64(len(mf)), true
 			est.Bytes = -1
+			// The manifest carries NAMES: the result dimension is countable
+			// exactly even though sizes stay unknown (the byte split is not).
+			var results int64
+			for _, name := range mf {
+				if estimateEntryResultish(name) {
+					results++
+				}
+			}
+			est.Results, est.ResultsExact = results, true
 			est.note("manifest lists files, not sizes")
 			return est, nil
 		}
@@ -207,12 +319,20 @@ func estimateZip(ctx context.Context, loc *Location, est *Estimate) {
 		est.note("central directory over ranges unavailable (%v) — count decided mid-stream", zerr)
 		return
 	}
-	var sum int64
+	var sum, attSum, results int64
 	for _, e := range idx {
 		sum += e.size
+		if estimateEntryAttachmentish(e.path) {
+			attSum += e.size
+		}
+		if estimateEntryResultish(e.path) {
+			results++
+		}
 	}
 	est.Files, est.FilesExact = int64(len(idx)), true
 	est.Bytes, est.BytesExact = sum, true
+	est.AttachmentBytes = attSum // exact: entry names and sizes are measured
+	est.Results, est.ResultsExact = results, true
 	est.note("central directory over Range requests: exact entries and uncompressed sizes")
 }
 
@@ -258,7 +378,7 @@ func estimateTarGZ(ctx context.Context, loc *Location, est *Estimate) {
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
-	var files, sum int64
+	var files, sum, attSum, results int64
 	for {
 		hd, herr := tr.Next()
 		if herr == io.EOF {
@@ -273,6 +393,12 @@ func estimateTarGZ(ctx context.Context, loc *Location, est *Estimate) {
 		}
 		files++
 		sum += hd.Size
+		if estimateEntryAttachmentish(hd.Name) {
+			attSum += hd.Size
+		}
+		if estimateEntryResultish(hd.Name) {
+			results++
+		}
 		if loc.opts.MaxFiles > 0 && files > int64(loc.opts.MaxFiles) {
 			est.Files, est.FilesExact = files, false
 			est.note("stream-count aborted: over the file cap at %d entries", files)
@@ -287,6 +413,13 @@ func estimateTarGZ(ctx context.Context, loc *Location, est *Estimate) {
 	}
 	est.Files, est.FilesExact = files, true
 	est.Bytes, est.BytesExact = sum, true
+	// A COMPLETE stream measured every name and size: both the byte
+	// split and the result count are exact. An ABORTED stream (the cap
+	// crossings above) keeps the split UNKNOWN — what it did not see
+	// could be result bytes, and a partial split must never green-light
+	// the soft path (the partial-walk invariant).
+	est.AttachmentBytes = attSum
+	est.Results, est.ResultsExact = results, true
 	est.note("streamed the archive (no staging) for the exact count")
 }
 
@@ -307,7 +440,7 @@ func estimateTarGZ(ctx context.Context, loc *Location, est *Estimate) {
 func estimateListing(ctx context.Context, loc *Location, est *Estimate) {
 	est.Transport = KindListing
 	lf := &listingFetcher{loc: loc}
-	var files, sum int64
+	var files, sum, attSum, results int64
 	sizesKnown := true
 	over := false
 	skippedDirs := 0
@@ -334,8 +467,14 @@ func estimateListing(ctx context.Context, loc *Location, est *Estimate) {
 			files++
 			if e.Size >= 0 {
 				sum += e.Size
+				if estimateEntryAttachmentish(e.Path) {
+					attSum += e.Size
+				}
 			} else {
 				sizesKnown = false
+			}
+			if estimateEntryResultish(e.Path) {
+				results++
 			}
 			if loc.opts.MaxFiles > 0 && files > int64(loc.opts.MaxFiles) {
 				over = true
@@ -363,12 +502,18 @@ func estimateListing(ctx context.Context, loc *Location, est *Estimate) {
 	// early never claims exactness — skippedDirs forces Bytes unknown,
 	// and a stopped walk's partial sum rides BytesExact=FilesExact=false
 	// (rendered ~) so no cap decision trusts a partial count as measured.
+	// The same discipline gates the ATTACHMENT SPLIT (the soft-cap lane
+	// feeds on it): only a complete, size-carrying walk sets it.
 	if sizesKnown {
 		est.Bytes, est.BytesExact = sum, est.FilesExact
+		if est.FilesExact {
+			est.AttachmentBytes = attSum
+		}
 	} else {
 		est.Bytes = -1
 		est.note("listing carries no sizes — byte cap decided mid-stream")
 	}
+	est.Results, est.ResultsExact = results, est.FilesExact
 }
 
 // estimateStaticReport approximates a static-host report (no listing,
@@ -389,14 +534,20 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 	if _, status, _ := loc.fetchPrefix(ctx, joinURL(loc.URL, "widgets/summary.json")); status == 200 {
 		est.Transport = "static-report"
 		if uids, ok := reportCaseIndex(ctx, loc); ok {
-			est.Files, est.FilesExact = int64(len(uids)), false
-			est.note("allure2 report index: ~%d cases (attachments and retry files add more)", len(uids))
+			est.Results, est.ResultsExact = int64(len(uids)), false
 			if sampled, perCase := sampleA2AttachmentDensity(ctx, loc, uids); sampled > 0 {
 				projectAttachmentDensity(est, sampled, perCase)
+			} else {
+				// No measurable density: the file total is UNKNOWABLE on a
+				// static host (attachments are unlistable) — a results count
+				// projected as files is the ~757-vs-3,398 lie; only the
+				// result dimension is honest here.
+				est.Files = -1
+				est.note("allure2 report index: ~%d results; attachment density unmeasurable — file total decided mid-stream", len(uids))
 			}
 		} else {
 			est.Files = -1
-			est.note("allure2 report index unavailable — count decided mid-stream")
+			est.note("allure2 report index unavailable — counts decided mid-stream")
 		}
 		est.Bytes = -1
 		return true
@@ -405,18 +556,26 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 	if body, status, _ := loc.fetchPrefix(ctx, joinURL(loc.URL, "test-results.json")); status == 200 {
 		if ids, ok := parseA3IndexBody(body); ok {
 			est.Transport = "static-report"
-			est.Files, est.FilesExact = int64(len(ids)), false
-			est.Bytes = -1
-			est.note("allure3 report index: ~%d results (retry files and attachments add more)", len(ids))
+			est.Results, est.ResultsExact = int64(len(ids)), false
 			if sampled, perCase := sampleA3AttachmentDensity(ctx, loc, ids); sampled > 0 {
 				projectAttachmentDensity(est, sampled, perCase)
+			} else {
+				// The owner-shaped case (addendum): the index names results
+				// the samples cannot read — the projection carries RESULTS,
+				// never a results count masquerading as a file total.
+				est.Files = -1
+				est.note("allure3 report index: ~%d results; attachment density unmeasurable — file total decided mid-stream", len(ids))
 			}
+			est.Bytes = -1
 			return true
 		}
 	}
 	// Root summary.json marker (the openLocation 3a twin): the allure3
 	// CLI writes the report's summary at the root; its stats.total is
-	// an honest ~ projection of the result records.
+	// an honest ~ projection of the RESULT records (never of files —
+	// this branch has no index to sample attachment density from, so
+	// the file total stays unknown; the owner's ~757-files line came
+	// from exactly this results-as-files conflation).
 	if body, status, _ := loc.fetchPrefix(ctx, joinURL(loc.URL, "summary.json")); status == 200 {
 		est.Transport = "static-report"
 		var sum struct {
@@ -425,11 +584,12 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 			} `json:"stats"`
 		}
 		if json.Unmarshal(body, &sum) == nil && sum.Stats.Total > 0 {
-			est.Files, est.FilesExact = sum.Stats.Total, false
-			est.note("root summary.json: ~%d results (retries and attachments add more)", sum.Stats.Total)
+			est.Results, est.ResultsExact = sum.Stats.Total, false
+			est.Files = -1
+			est.note("root summary.json: ~%d results (attachments uncountable without the result index — file total decided mid-stream)", sum.Stats.Total)
 		} else {
 			est.Files = -1
-			est.note("static report (root summary.json) — count decided mid-stream")
+			est.note("static report (root summary.json) — counts decided mid-stream")
 		}
 		est.Bytes = -1
 		return true
@@ -444,19 +604,22 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 const estimateSampleCases = 4
 
 // projectAttachmentDensity folds a measured attachments-per-case
-// density into the estimate: cases × (1 + density), marked ~, with the
-// sampling evidence in the notes. An all-zero density (nothing
-// sampled or no attachments anywhere) keeps the case-only count.
+// density into the estimate: results × (1 + density) files, marked ~,
+// with the sampling evidence in the notes. The RESULT dimension
+// (est.Results) is the case count; the FILE projection is the folded
+// total. An all-zero density (nothing sampled or no attachments
+// anywhere) keeps the caller's figures (Files stays unknown — the
+// honest static-host case).
 func projectAttachmentDensity(est *Estimate, sampled int, perCase float64) {
-	cases := est.Files
+	cases := est.Results
 	if cases <= 0 || perCase <= 0 {
 		return
 	}
 	projected := cases + int64(math.Ceil(float64(cases)*perCase))
 	est.Files = projected
 	est.FilesExact = false
-	est.note("sampled %d cases (~%.1f distinct attachments each): ~%d files projected",
-		sampled, perCase, projected)
+	est.note("sampled %d cases (~%.1f distinct attachments each): ~%d files projected for ~%d results",
+		sampled, perCase, projected, cases)
 }
 
 // sampleA2AttachmentDensity reads up to estimateSampleCases case files

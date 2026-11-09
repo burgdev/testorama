@@ -539,8 +539,15 @@ func importA3Attachments(ctx context.Context, loc *Location, em *Emitter, opts O
 			rep.addSkip(name, res.size, opts.MaxAttachmentBytes)
 			return nil // skip + record, never fatal
 		}
-		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: res.data}); aerr != nil {
+		// SOFT total-cap lane: an attachment that cannot fit the
+		// remaining budget skips and records — never fatal (the results
+		// for this report already landed through plain Add).
+		admitted, aerr := em.AddAttachment(p, ingest.FileInput{Name: name, Content: res.data})
+		if aerr != nil {
 			return aerr
+		}
+		if !admitted {
+			return nil
 		}
 		rep.Attachments++
 		return nil

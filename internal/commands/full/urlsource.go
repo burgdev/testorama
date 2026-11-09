@@ -88,6 +88,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 		MaxAttachmentBytes: o.Gate,
 		MaxFiles:           o.MaxFiles,
 		MaxTotalBytes:      o.MaxTotal,
+		FetchRetries:       o.FetchRetries,
 		Progress:           onProgress, // per emitted file, cumulative counts
 	}
 
@@ -104,7 +105,9 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	if onEstimate != nil {
 		onEstimate(commands.URLEstimate{
 			Transport: est.Transport, Files: est.Files, FilesExact: est.FilesExact,
-			Bytes: est.Bytes, BytesExact: est.BytesExact, Notes: est.Notes,
+			Bytes: est.Bytes, BytesExact: est.BytesExact,
+			Results: est.Results, ResultsExact: est.ResultsExact,
+			Notes: est.Notes,
 		})
 	}
 
@@ -172,7 +175,11 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	sp := &importfmt.Spooler{Root: spoolRoot}
 	sink := func(bctx context.Context, b *importfmt.StreamBatch) error {
 		return sp.Land(b, func(dir string, files []string) error {
-			return onBatch(commands.URLStreamBatch{Index: b.Index, Last: b.Last, Dir: dir, Files: files})
+			results := 0
+			if b.Report != nil {
+				results = b.Report.Results // cumulative result records through this batch
+			}
+			return onBatch(commands.URLStreamBatch{Index: b.Index, Last: b.Last, Dir: dir, Files: files, Results: results})
 		})
 	}
 	out, serr := importfmt.StreamFormat(ctx, format, loc, opts,
@@ -184,14 +191,15 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 		return nil, fmt.Errorf("import %s: %w", format.ID(), serr)
 	}
 	res := &commands.URLStreamResult{
-		Format:      out.Report.Format,
-		Files:       out.Report.Files,
-		Results:     out.Report.Results,
-		Attachments: out.Report.Attachments,
-		Skipped:     len(out.Report.SkippedAttachments),
-		Ignored:     out.Report.Ignored,
-		Resumed:     out.Report.Resumed,
-		Warnings:    out.Report.Warnings,
+		Format:       out.Report.Format,
+		Files:        out.Report.Files,
+		Results:      out.Report.Results,
+		Attachments:  out.Report.Attachments,
+		Skipped:      len(out.Report.SkippedAttachments),
+		SkippedBytes: out.Report.SkippedAttachmentBytes(),
+		Ignored:      out.Report.Ignored,
+		Resumed:      out.Report.Resumed,
+		Warnings:     out.Report.Warnings,
 	}
 	if o.KeepOpen {
 		res.Snapshot = &urlSnapshot{loc: loc, rec: rec}

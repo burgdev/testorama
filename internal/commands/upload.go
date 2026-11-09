@@ -55,7 +55,7 @@ func Upload(args []string) error {
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	format := fs.String("format", "text", "output: text | json")
-	retries := fs.Int("retries", 4, "upload attempts (exponential backoff, 30s cap)")
+	retries := fs.Int("retries", 4, "upload attempts (exponential backoff, 30s cap); on URL sources also bounds per-fetch retries for transient origin failures (connection refused/reset, EOF, 429/502/503/504 — Retry-After honored)")
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
@@ -79,7 +79,7 @@ func Upload(args []string) error {
 			"the server's [imports] max_files on the ref-less server lane; a non-zero value overrides either, "+
 			"the ref-less lane's override bounded by the server's hard ceiling)")
 	maxTotal := fs.String("max-total", "",
-		"with a URL source: total-byte cap in human units (b/kb/mb/gb; a bare number = MB; 0 = default 8GiB). The import refuses beyond the cap")
+		"with a URL source: total-byte cap in human units (b/kb/mb/gb; a bare number = MB; 0 = default 8GiB). SOFT for attachments: once the remaining budget cannot fit an attachment it and later attachments skip and are recorded (never fatal); result bytes over the cap still refuse")
 	headers := fs.StringArray("header", nil,
 		"with a URL source: request header `NAME: VALUE` (repeatable; env TESTORAMA_IMPORT_HEADER_<NAME> adds more)")
 	includeReport := fs.Bool("include-report", false,
@@ -621,7 +621,8 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 	res, serr := StreamURLSource(ctx, a.srcURL, URLStreamOptions{
 		FormatID: a.formatID, Ref: a.ref, Gate: a.gate,
 		MaxFiles: a.maxFiles, MaxTotal: a.maxTotal, Headers: a.headers,
-		BatchFiles: a.batchFiles, BatchBytes: a.batchBytes,
+		FetchRetries: a.retries, // --retries also bounds per-fetch transient retries on this lane
+		BatchFiles:   a.batchFiles, BatchBytes: a.batchBytes,
 		NoResume: !a.resume, KeepOpen: a.keepOpen,
 		AllowPrivateHosts: a.allowPrivateHosts,
 	}, spoolRoot,
@@ -643,6 +644,10 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			}
 			fmt.Fprintf(os.Stderr, "testorama upload: source %s (%s): %s, %s\n", a.srcURL, est.Transport, count, bytes)
 			if pl != nil {
+				// The RESULT dimension seeds from the projection (~R) and goes
+				// exact as batches land (pl.results) — the meaning behind the
+				// file count (addendum: files+bytes are transport truth).
+				pl.resultsProjected(est.Results, est.ResultsExact)
 				if est.Bytes > 0 && est.BytesExact {
 					pl.uploadPhase(est.Bytes)
 				} else {
@@ -685,6 +690,9 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			upBytes += nb
 			if pl != nil {
 				pl.uploaded(upBytes)
+				if b.Results > 0 {
+					pl.results(b.Results) // cumulative result records through this batch
+				}
 			}
 			return nil
 		},
@@ -733,8 +741,12 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 		return nil
 	}
 
-	fmt.Fprintf(os.Stderr, "testorama upload: imported %d results, %d attachments (%d skipped, %d ignored) in %d batches\n",
-		res.Results, res.Attachments, res.Skipped, res.Ignored, batches)
+	skippedNote := fmt.Sprintf("%d skipped", res.Skipped)
+	if res.SkippedBytes > 0 {
+		skippedNote = fmt.Sprintf("%d skipped (%s — the total-byte cap's remaining budget)", res.Skipped, units.Format(res.SkippedBytes))
+	}
+	fmt.Fprintf(os.Stderr, "testorama upload: imported %d results, %d attachments (%s, %d ignored) in %d batches\n",
+		res.Results, res.Attachments, skippedNote, res.Ignored, batches)
 	if a.format == "json" {
 		_ = json.NewEncoder(os.Stdout).Encode(lastRes)
 	} else {
@@ -920,9 +932,12 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 				Counts       map[string]int `json:"counts"`
 				FilesFetched int64          `json:"filesFetched"`
 				BytesFetched int64          `json:"bytesFetched"`
+				ResultsSoFar int64          `json:"resultsSoFar"`
 				Estimate     *struct {
-					Files      int64 `json:"files"`
-					FilesExact bool  `json:"filesExact"`
+					Files        int64 `json:"files"`
+					FilesExact   bool  `json:"filesExact"`
+					Results      int64 `json:"results"`
+					ResultsExact bool  `json:"resultsExact"`
 				} `json:"estimate"`
 				Error *struct {
 					Code    string `json:"code"`
@@ -954,10 +969,17 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 			return fmt.Errorf("upload: remote import was interrupted server-side — re-run the command; the idempotent pipeline dedupes already-landed files")
 		}
 		estimateFiles, estimateExact := int64(-1), false
+		estimateResults, estimateResultsExact := int64(-1), false
 		if st.Data.Estimate != nil {
 			estimateFiles, estimateExact = st.Data.Estimate.Files, st.Data.Estimate.FilesExact
+			estimateResults, estimateResultsExact = st.Data.Estimate.Results, st.Data.Estimate.ResultsExact
 		}
-		jp.update(st.Data.Phase, st.Data.FilesFetched, st.Data.BytesFetched, estimateFiles, estimateExact, st.Data.Counts)
+		jp.update(jobProgress{
+			Phase: st.Data.Phase, FilesFetched: st.Data.FilesFetched, BytesFetched: st.Data.BytesFetched,
+			EstimateFiles: estimateFiles, EstimateFilesExact: estimateExact,
+			ResultsSoFar: st.Data.ResultsSoFar, EstimateResults: estimateResults, EstimateResultsExact: estimateResultsExact,
+			Counts: st.Data.Counts,
+		})
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("upload: remote import interrupted (the server job %s continues; re-running the same command converges on the same run): %w", jobID, ctx.Err())
@@ -1040,21 +1062,30 @@ type URLEstimate struct {
 	FilesExact bool
 	Bytes      int64
 	BytesExact bool
-	Notes      []string
+	// Results projects the RESULT dimension (addendum — the progress
+	// line's meaning): ~N test results the import will carry, as opposed
+	// to the file count (-1 = not projected).
+	Results      int64
+	ResultsExact bool
+	Notes        []string
 }
 
 // URLStreamOptions carries the streaming lane's knobs across the seam.
 type URLStreamOptions struct {
-	FormatID   string
-	Ref        string // journal ref binding (marks reset under a new ref)
-	Gate       int64  // attachment gate
-	MaxFiles   int
-	MaxTotal   int64
-	Headers    map[string]string
-	BatchFiles int
-	BatchBytes int64
-	NoResume   bool // --resume=false: import everything, no journal
-	KeepOpen   bool // --include-report: return a live URLSnapshot
+	FormatID string
+	Ref      string // journal ref binding (marks reset under a new ref)
+	Gate     int64  // attachment gate
+	MaxFiles int
+	MaxTotal int64
+	// FetchRetries bounds per-fetch retry attempts for TRANSIENT
+	// transport failures inside importfmt's fetch layer (the mid-walk
+	// throttle fix; 0 = importfmt's default 3, -1 disables).
+	FetchRetries int
+	Headers      map[string]string
+	BatchFiles   int
+	BatchBytes   int64
+	NoResume     bool // --resume=false: import everything, no journal
+	KeepOpen     bool // --include-report: return a live URLSnapshot
 	// AllowPrivateHosts is --allow-private-hosts: the CLIENT fetch's
 	// private-destination opt-in (the machine running testo fetches),
 	// consumed by the fat seam to wire the fetch through the SSRF
@@ -1072,13 +1103,16 @@ type URLStreamOptions struct {
 }
 
 // URLStreamBatch is one landed batch: the staging directory (removed
-// after the callback returns — land must not hold references into it)
-// and the staged file names, slash-separated and relative to Dir.
+// after the callback returns — land must not hold references into it),
+// the staged file names (slash-separated, relative to Dir), and the
+// cumulative RESULT count through this batch (the progress line's
+// meaning dimension, going exact as batches land).
 type URLStreamBatch struct {
-	Index int
-	Last  bool
-	Dir   string
-	Files []string
+	Index   int
+	Last    bool
+	Dir     string
+	Files   []string
+	Results int
 }
 
 // URLStreamResult is the streaming import's outcome (plain report
@@ -1089,10 +1123,13 @@ type URLStreamResult struct {
 	Results     int
 	Attachments int
 	Skipped     int
-	Ignored     int
-	Resumed     int
-	Warnings    []string
-	Snapshot    URLSnapshot // non-nil when KeepOpen was set
+	// SkippedBytes sums the skip records' sizes (the soft total-cap
+	// lane's honest figure — attachments past the remaining budget).
+	SkippedBytes int64
+	Ignored      int
+	Resumed      int
+	Warnings     []string
+	Snapshot     URLSnapshot // non-nil when KeepOpen was set
 }
 
 // StreamURLSource runs the streaming URL import: transport-honest

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // listingFetcher walks an HTTP-indexed tree (Apache / nginx autoindex,
@@ -79,7 +80,29 @@ func (l *Location) httpOpen(ctx context.Context, p string) (io.ReadCloser, int64
 
 // httpOpenURL GETs one absolute same-origin URL (the single-file
 // transport's root fetch); p names the file for error reporting only.
+// Transient failures (connection refused/reset, EOF, 429/502/503/504)
+// retry a bounded number of times with exponential backoff, honoring
+// Retry-After when the origin declares it (retry.go — the mid-walk
+// throttle fix); non-transient failures (404, 403, DNS) fail fast.
 func (l *Location) httpOpenURL(ctx context.Context, target, p string) (io.ReadCloser, int64, error) {
+	var rc io.ReadCloser
+	var size int64
+	err := retryFetchGet(ctx, fetchAttempts(l.opts.FetchRetries), func() error {
+		r, n, oerr := l.httpOpenOnce(ctx, target, p)
+		rc, size = r, n
+		return oerr
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return rc, size, nil
+}
+
+// httpOpenOnce is one un-retried GET attempt (the body of the retry
+// loop above): every attempt gets its own request timeout and its own
+// body/cancel pairing — a 429's body is drained by the status branch,
+// a success hands the still-open body to the caller.
+func (l *Location) httpOpenOnce(ctx context.Context, target, p string) (io.ReadCloser, int64, error) {
 	cctx, cancel := context.WithTimeout(ctx, l.opts.RequestTimeout)
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -94,8 +117,17 @@ func (l *Location) httpOpenURL(ctx context.Context, target, p string) (io.ReadCl
 	}
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
+		fe := &FetchError{Path: p, Status: resp.StatusCode, NotFound: resp.StatusCode == http.StatusNotFound}
+		// Retry-After rides the throttling statuses (429/502/503/504) so
+		// the retry loop can honor the origin's own pacing word; unparsable
+		// or absent values stay zero (the exponential backoff applies).
+		if transientFetchErr(fe) {
+			if secs, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && secs > 0 {
+				fe.RetryAfter = time.Duration(secs) * time.Second
+			}
+		}
 		cancel()
-		return nil, 0, &FetchError{Path: p, Status: resp.StatusCode, NotFound: resp.StatusCode == http.StatusNotFound}
+		return nil, 0, fe
 	}
 	size := resp.ContentLength // -1 when unknown
 	return &ctxBody{rc: resp.Body, cancel: cancel}, size, nil

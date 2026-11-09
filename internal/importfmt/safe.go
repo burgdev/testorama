@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 )
 
 // ErrUnsafePath marks a location-relative path that could resolve outside
@@ -133,7 +134,11 @@ type FetchError struct {
 	Path     string
 	Status   int  // HTTP status when known; 0 = transport-level failure
 	NotFound bool // definitively absent (404 / missing archive entry)
-	Err      error
+	// RetryAfter is the origin's declared retry delay (the Retry-After
+	// header on a throttling status — 429/502/503/504), consumed by the
+	// fetch retry loop (retry.go); zero = none declared.
+	RetryAfter time.Duration
+	Err        error
 }
 
 func (e *FetchError) Error() string {

@@ -270,9 +270,15 @@ func TestEstimateStaticReportRootSummary(t *testing.T) {
 	if est.Transport != "static-report" {
 		t.Fatalf("transport = %s, want static-report", est.Transport)
 	}
-	// Fixture summary: stats.total = 2 → ~2 results (approximate).
-	if est.FilesExact || est.Files != 2 {
-		t.Fatalf("files = %d (exact=%v), want ~2", est.Files, est.FilesExact)
+	// Fixture summary: stats.total = 2 → ~2 RESULTS (approximate); the
+	// FILE total stays unknown on this branch — no index to sample
+	// attachment density from, so a files figure would be results
+	// masquerading as files.
+	if est.ResultsExact || est.Results != 2 {
+		t.Fatalf("results = %d (exact=%v), want ~2", est.Results, est.ResultsExact)
+	}
+	if est.Files != -1 {
+		t.Fatalf("files = %d, want unknown (results-as-files is the lie this branch must not tell)", est.Files)
 	}
 	if est.Bytes != -1 {
 		t.Fatalf("bytes = %d, want unknown", est.Bytes)

@@ -100,8 +100,16 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 				rep.addSkip(base, res.size, opts.MaxAttachmentBytes)
 				return nil // skip + record, never fatal
 			}
-			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: res.data}); aerr != nil {
+			// The SOFT total-cap lane (the total-cap semantics change): an
+			// attachment that cannot fit the remaining budget skips and
+			// records — never fatal; once one misses, later ones skip too.
+			// Results (plain Add) always land.
+			admitted, aerr := em.AddAttachment(fi.Path, ingest.FileInput{Name: base, Content: res.data})
+			if aerr != nil {
 				return aerr
+			}
+			if !admitted {
+				return nil
 			}
 			rep.Attachments++
 			return nil

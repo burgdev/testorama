@@ -159,6 +159,41 @@ func (e *Emitter) Add(key string, f ingest.FileInput) error {
 	return nil
 }
 
+// AddAttachment emits one attachment through the SOFT total-cap lane
+// (openspec add-remote-import, the total-cap semantics change): when
+// the remaining budget cannot fit it, the attachment is SKIPPED and
+// recorded in the report's skipped_attachments — never fatal — and
+// admitted=false tells the caller not to count it as landed. Once one
+// attachment misses, the lane is closed: every later attachment skips
+// the same way. Results and perf files (plain Add) always land.
+func (e *Emitter) AddAttachment(key string, f ingest.FileInput) (bool, error) {
+	admitted, remaining, aerr := e.bud.addAttachment(f.Name, int64(len(f.Content)))
+	if aerr != nil {
+		return false, aerr
+	}
+	if !admitted {
+		if e.rep != nil {
+			e.rep.addSkipTotal(f.Name, int64(len(f.Content)), remaining, e.bud.maxBytes)
+		}
+		return false, nil
+	}
+	if e.rep != nil {
+		e.rep.Files++
+	}
+	if !e.cfg.unbounded() {
+		if len(e.cur) > 0 &&
+			(len(e.cur) >= e.cfg.BatchFiles || e.curBytes+int64(len(f.Content)) > e.cfg.BatchBytes) {
+			if rerr := e.rotate(); rerr != nil {
+				return false, rerr
+			}
+		}
+	}
+	e.cur = append(e.cur, f)
+	e.keys = append(e.keys, key)
+	e.curBytes += int64(len(f.Content))
+	return true, nil
+}
+
 // rotate moves the current batch to held (flushing any previously held
 // batch without Last) — the held batch is only flushed at the next
 // boundary or Close, which is what keeps the final sink call the only

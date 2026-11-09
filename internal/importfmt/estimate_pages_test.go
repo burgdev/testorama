@@ -220,11 +220,13 @@ func TestEstimateStaticReportA3ProjectsAttachments(t *testing.T) {
 	}
 }
 
-// TestEstimateStaticReportNoSamplesKeepsCaseCount: when sampling
-// yields nothing (case files unreadable or OVER the sample read cap),
-// the projection keeps the honest case-only count — approximate,
-// never invented, never a truncated parse.
-func TestEstimateStaticReportNoSamplesKeepsCaseCount(t *testing.T) {
+// TestEstimateStaticReportNoSamplesResultsOnly: when sampling yields
+// nothing (case files unreadable or OVER the sample read cap), the
+// projection carries RESULTS and never a results count masquerading as
+// a file total — Files goes UNKNOWN (the owner's ~757-files line vs
+// 3,398 actual files was exactly this conflation), Results keeps the
+// honest index count, approximate.
+func TestEstimateStaticReportNoSamplesResultsOnly(t *testing.T) {
 	t.Run("unreadable", func(t *testing.T) {
 		dir := staticA2ReportDir(t, 3, 3)
 		// Break the case files: the index names them, the host 500s them.
@@ -236,11 +238,11 @@ func TestEstimateStaticReportNoSamplesKeepsCaseCount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if est.Files != 3 {
-			t.Fatalf("files = %d, want the case-only count 3", est.Files)
+		if est.Files != -1 {
+			t.Fatalf("files = %d, want unknown (no measurable density — a case count as files would lie)", est.Files)
 		}
-		if est.FilesExact {
-			t.Fatal("case-only static counts must stay approximate (~)")
+		if est.Results != 3 || est.ResultsExact {
+			t.Fatalf("results = %d (exact=%v), want ~3", est.Results, est.ResultsExact)
 		}
 	})
 	t.Run("over-cap sample excluded", func(t *testing.T) {

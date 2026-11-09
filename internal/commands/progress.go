@@ -26,20 +26,24 @@ import (
 // streaming lane feeds both segments with structured callbacks (emitter
 // Progress → fetched, per-batch staged bytes → uploaded).
 type progressLine struct {
-	w       io.Writer
-	isTTY   bool
-	mu      sync.Mutex
-	start   time.Time
-	dnDone  bool  // download segment shown at all
-	dnN     int   // files
-	dnB     int64 // bytes
-	upOn    bool  // upload segment shown
-	upB     int64 // uploaded bytes
-	upTot   int64 // spool total (0 = unknown)
-	active  bool  // a rewritten line is on screen
-	lastLog int   // last sparse non-TTY print (files)
-	tick    *time.Ticker
-	done    chan struct{}
+	w            io.Writer
+	isTTY        bool
+	mu           sync.Mutex
+	start        time.Time
+	dnDone       bool  // download segment shown at all
+	dnN          int   // files
+	dnB          int64 // bytes
+	resOn        bool  // exact results segment shown (a batch landed)
+	resN         int   // classified result records so far
+	resProj      int64 // ~results projection from the preflight (0 = none)
+	resProjExact bool
+	upOn         bool  // upload segment shown
+	upB          int64 // uploaded bytes
+	upTot        int64 // spool total (0 = unknown)
+	active       bool  // a rewritten line is on screen
+	lastLog      int   // last sparse non-TTY print (files)
+	tick         *time.Ticker
+	done         chan struct{}
 }
 
 func newProgressLine(w io.Writer) *progressLine {
@@ -82,6 +86,25 @@ func (p *progressLine) fetched(n int, b int64) {
 		fmt.Fprintf(p.w, "fetched %s files (%s)\n", humanCount(n), units.Format(b))
 		return
 	}
+	p.render()
+}
+
+// results records the live RESULT dimension (addendum — the meaning
+// behind the file count): cumulative classified result records as
+// batches land. Exact once present.
+func (p *progressLine) results(n int) {
+	p.mu.Lock()
+	p.resOn, p.resN = true, n
+	p.mu.Unlock()
+	p.render()
+}
+
+// resultsProjected seeds the ~results projection from the preflight
+// estimate — shown until the first batch lands an exact count.
+func (p *progressLine) resultsProjected(r int64, exact bool) {
+	p.mu.Lock()
+	p.resProj, p.resProjExact = r, exact
+	p.mu.Unlock()
 	p.render()
 }
 
@@ -144,6 +167,11 @@ func (p *progressLine) render() {
 	b.WriteString(elapsed(p.start))
 	if p.dnDone {
 		fmt.Fprintf(&b, "  ↓ %s files (%s)", humanCount(p.dnN), units.Format(p.dnB))
+	}
+	if p.resOn {
+		fmt.Fprintf(&b, "  ·  %s test results", humanCount(p.resN))
+	} else if p.resProj > 0 {
+		fmt.Fprintf(&b, "  ·  %s%s test results", tildeMark(p.resProjExact), humanCount(int(p.resProj)))
 	}
 	if p.upOn {
 		if p.upTot > 0 {
@@ -217,39 +245,71 @@ func newJobProgressLine(w io.Writer) *jobProgressLine {
 	return &jobProgressLine{w: w, isTTY: isTTY, start: time.Now()}
 }
 
-// update renders the current poll's snapshot. estimateFiles -1 = unknown
-// (the preflight estimate did not land yet, or the transport could not
-// measure it).
-func (p *jobProgressLine) update(phase string, filesFetched, bytesFetched, estimateFiles int64, estimateExact bool, counts map[string]int) {
+// update renders the current poll's snapshot. The RESULT dimension
+// rides alongside the file counters (addendum — the progress line's
+// meaning): resultsSoFar goes exact as batches land, against the
+// estimate's ~results projection (0/−1 = unknown/not projected).
+func (p *jobProgressLine) update(s jobProgress) {
 	if !p.isTTY {
-		if phase == p.lastLog {
+		if s.Phase == p.lastLog {
 			return
 		}
-		p.lastLog = phase
-		fmt.Fprintf(p.w, "testorama upload: remote import — %s\n", p.detail(phase, filesFetched, bytesFetched, estimateFiles, estimateExact, counts))
+		p.lastLog = s.Phase
+		fmt.Fprintf(p.w, "testorama upload: remote import — %s\n", p.detail(s))
 		return
 	}
-	fmt.Fprint(p.w, "\r\x1b[2K⠋ "+elapsed(p.start)+"  "+p.detail(phase, filesFetched, bytesFetched, estimateFiles, estimateExact, counts))
+	fmt.Fprint(p.w, "\r\x1b[2K⠋ "+elapsed(p.start)+"  "+p.detail(s))
 	p.active = true
 }
 
-func (p *jobProgressLine) detail(phase string, filesFetched, bytesFetched, estimateFiles int64, estimateExact bool, counts map[string]int) string {
+// jobProgress is one poll's snapshot: the live fetch counters, the
+// preflight projections (files −1 = unknown; results −1 = not
+// projected), and the ingest counts once they start landing.
+type jobProgress struct {
+	Phase                string
+	FilesFetched         int64
+	BytesFetched         int64
+	EstimateFiles        int64
+	EstimateFilesExact   bool
+	ResultsSoFar         int64
+	EstimateResults      int64
+	EstimateResultsExact bool
+	Counts               map[string]int
+}
+
+func (p *jobProgressLine) detail(s jobProgress) string {
 	switch {
-	case filesFetched > 0:
-		total := "?"
-		if estimateFiles > 0 {
-			tilde := "~"
-			if estimateExact {
-				tilde = ""
+	case s.FilesFetched > 0 || s.ResultsSoFar > 0 || s.EstimateResults > 0:
+		var b strings.Builder
+		fmt.Fprintf(&b, "%s:", s.Phase)
+		if s.FilesFetched > 0 {
+			// The file TOTAL only renders when the projection is a FILE-kind
+			// projection (exact or attachment-density-folded): a static
+			// report that only knows its RESULT count renders no file total —
+			// '↓ 3,398/~757 files' (files over results) was the owner's line.
+			if s.EstimateFiles > 0 {
+				tilde := "~"
+				if s.EstimateFilesExact {
+					tilde = ""
+				}
+				fmt.Fprintf(&b, " ↓ %s/%s%s files (%s)", humanCount(int(s.FilesFetched)), tilde,
+					humanCount(int(s.EstimateFiles)), units.Format(s.BytesFetched))
+			} else {
+				fmt.Fprintf(&b, " ↓ %s files (%s)", humanCount(int(s.FilesFetched)), units.Format(s.BytesFetched))
 			}
-			total = tilde + humanCount(int(estimateFiles))
 		}
-		return fmt.Sprintf("%s: ↓ %s/%s files (%s)", phase, humanCount(int(filesFetched)), total, units.Format(bytesFetched))
-	case len(counts) > 0:
+		// The RESULT dimension: exact once batches land, ~projected before.
+		if s.ResultsSoFar > 0 {
+			fmt.Fprintf(&b, " · %s test results", humanCount(int(s.ResultsSoFar)))
+		} else if s.EstimateResults > 0 {
+			fmt.Fprintf(&b, " · ~%s test results", humanCount(int(s.EstimateResults)))
+		}
+		return b.String()
+	case len(s.Counts) > 0:
 		return fmt.Sprintf("%s: imported %d, deduped %d, quarantined %d",
-			phase, counts["imported"], counts["deduped"], counts["quarantined"])
+			s.Phase, s.Counts["imported"], s.Counts["deduped"], s.Counts["quarantined"])
 	default:
-		return phase
+		return s.Phase
 	}
 }
 

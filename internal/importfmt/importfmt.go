@@ -68,9 +68,23 @@ type Options struct {
 	// renders it (TTY single-line / plain interval); never blocks the
 	// fetch loop.
 	Progress func(files int, bytes int64, current string)
-	// MaxTotalBytes caps the sum of emitted file bytes (default 8 GiB).
-	// Overflows fail with ErrTooManyBytes.
+	// MaxTotalBytes caps the summed emitted bytes. The cap is SOFT for
+	// attachments (openspec add-remote-import, the total-cap semantics
+	// change): once the remaining budget cannot fit an attachment, that
+	// attachment and every later attachment are skipped and recorded in
+	// the ImportReport — never fatal. It stays HARD for every other
+	// stream (results, perf, context/widget/manifest bytes): those
+	// crossing the cap fail with ErrTooManyBytes — a hostile or
+	// misconfigured source refusal (results always land, so a refusal
+	// means the results alone were over). Default 8 GiB.
 	MaxTotalBytes int64
+	// FetchRetries bounds the per-fetch retry ATTEMPTS for TRANSIENT
+	// transport failures (openspec add-remote-import, the mid-walk
+	// throttle fix): connection refused/reset, EOF, and 429/502/503/504
+	// — honoring Retry-After when the origin declares it. Non-transient
+	// failures (404, 403, DNS) stay fatal immediately. 0 = default 3
+	// attempts; -1 disables retries.
+	FetchRetries int
 	// Concurrency is the walk-fetch worker pool width (openspec
 	// add-import-parallel): fetched files ride a bounded reorder window
 	// and are emitted strictly in walk order. 0 = the default (6),
@@ -90,11 +104,24 @@ type Probe struct {
 }
 
 // SkippedAttachment records one gate skip (name, size, limit — spec).
+// For per-file gate skips (MaxAttachmentBytes) Limit is that gate; for
+// total-cap lane skips Limit is the budget that REMAINED when the lane
+// closed (the attachment did not fit in what was left of MaxTotalBytes).
 type SkippedAttachment struct {
 	Name  string `json:"name"`
 	Size  int64  `json:"size"`
 	Limit int64  `json:"limit"`
 }
+
+// Skip-lane reasons, carried in the report's warnings (the records
+// themselves stay the spec's {name, size, limit} shape).
+const (
+	// reasonAttachmentGate: skipped by Options.MaxAttachmentBytes.
+	reasonAttachmentGate = "attachment size gate"
+	// reasonTotalBudget: skipped because the total-cap budget left no
+	// room (the soft MaxTotalBytes lane).
+	reasonTotalBudget = "total-byte budget"
+)
 
 // ImportReport summarizes one import: counts plus the gate skips and
 // classification probes (surfaced in batch responses and job progress).
@@ -113,8 +140,14 @@ type ImportReport struct {
 	// Warnings names source-level oddities that degraded — but did not
 	// abort — the import: widgets that were unavailable (transient fetch
 	// error, as opposed to legitimately missing), index entries whose
-	// files never materialized, and similar. Empty on a clean import.
+	// files never materialized, the total-cap attachment lane closing,
+	// and similar. Empty on a clean import.
 	Warnings []string `json:"warnings,omitempty"`
+
+	// totalLaneWarned guards the one-time lane-closure warning (the
+	// first total-cap attachment skip narrates it; the records carry the
+	// rest). Never serialized.
+	totalLaneWarned bool
 }
 
 // addSkip appends a gate record, keeping the slice nil when empty.
@@ -123,41 +156,118 @@ func (r *ImportReport) addSkip(name string, size, limit int64) {
 		SkippedAttachment{Name: name, Size: size, Limit: limit})
 }
 
+// addSkipTotal records one SOFT total-cap skip (the attachment did not
+// fit the remaining MaxTotalBytes budget) and — once per import — the
+// warning that narrates the lane closure (the skip records carry the
+// per-file facts; the warning carries the why and the knob-agnostic
+// cap figure, so batch responses and SSE frames stay honest without
+// naming caller-side config).
+func (r *ImportReport) addSkipTotal(name string, size, remaining, cap int64) {
+	r.SkippedAttachments = append(r.SkippedAttachments,
+		SkippedAttachment{Name: name, Size: size, Limit: remaining})
+	if !r.totalLaneWarned {
+		r.totalLaneWarned = true
+		r.addWarning("total-byte cap %s reached: %s did not fit the remaining %s — it and later attachments are skipped and recorded (%s never fatal; results and perf files always import)",
+			unitsFormat(cap), name, unitsFormat(remaining), reasonTotalBudget)
+	}
+}
+
+// SkippedAttachmentBytes sums the skip records' sizes — the honest
+// bytes figure for job summaries and CLI output (the count rides
+// len(SkippedAttachments)).
+func (r *ImportReport) SkippedAttachmentBytes() int64 {
+	if r == nil {
+		return 0
+	}
+	var sum int64
+	for _, s := range r.SkippedAttachments {
+		sum += s.Size
+	}
+	return sum
+}
+
 // addWarning records one non-fatal degradation.
 func (r *ImportReport) addWarning(format string, args ...any) {
 	r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...))
 }
 
 // budget caps an Import's output as it accumulates (Options.MaxFiles /
-// MaxTotalBytes): one file too many or one byte too many fails the import
-// with the typed error instead of letting a hostile location size the
-// batch (client DoS today, server memory in the jobs slice).
+// MaxTotalBytes): one file too many or one non-attachment byte too many
+// fails the import with the typed error instead of letting a hostile
+// location size the batch (client DoS today, server memory in the jobs
+// slice).
+//
+// Total-cap lanes (openspec add-remote-import, the total-cap semantics
+// change): `bytes` counts EVERY emitted byte (the progress figure and
+// the envelope attachments must fit inside); `core` counts the
+// non-attachment streams (results, perf, context/widget/manifest).
+// Core adds are always admitted and hard-fail past the cap — results
+// ALWAYS land, so a core refusal means the results alone were over.
+// Attachments are admitted only while they fit the REMAINING budget
+// (maxBytes - bytes); the first one that does not fit closes the lane —
+// it and every later attachment skip (recorded in the report, never
+// fatal). Attachment bytes never trip the hard error.
 type budget struct {
-	maxFiles int
-	maxBytes int64
-	files    int
-	bytes    int64
-	progress func(files int, bytes int64, current string)
+	maxFiles   int
+	maxBytes   int64
+	files      int
+	bytes      int64 // all emitted bytes (admitted attachments included)
+	core       int64 // non-attachment emitted bytes (the hard-cap lane)
+	laneClosed bool  // once one attachment misses the remaining budget, later attachments skip unconditionally
+	progress   func(files int, bytes int64, current string)
 }
 
 func newBudget(o Options) *budget {
 	return &budget{maxFiles: o.MaxFiles, maxBytes: o.MaxTotalBytes, progress: o.Progress}
 }
 
-// add accounts for one emitted file of n bytes.
+// add accounts for one emitted non-attachment file of n bytes (result,
+// perf, context, widget, manifest, executor — everything the import
+// MUST land). Hard-fails past the caps.
 func (b *budget) add(name string, n int64) error {
 	b.files++
 	b.bytes += n
+	b.core += n
 	if b.progress != nil {
 		b.progress(b.files, b.bytes, name)
 	}
 	if b.files > b.maxFiles {
 		return fmt.Errorf("%w (%d > %d, at %s)", ErrTooManyFiles, b.files, b.maxFiles, name)
 	}
-	if b.bytes > b.maxBytes {
-		return fmt.Errorf("%w (%d > %d bytes, at %s)", ErrTooManyBytes, b.bytes, b.maxBytes, name)
+	if b.maxBytes > 0 && b.core > b.maxBytes {
+		return fmt.Errorf("%w (%d > %d non-attachment bytes, at %s)", ErrTooManyBytes, b.core, b.maxBytes, name)
 	}
 	return nil
+}
+
+// addAttachment decides the SOFT lane for one attachment of n bytes:
+// admitted=true when it fits the remaining budget (accounted like any
+// emitted file — files, bytes, progress, the MaxFiles hard cap);
+// admitted=false when it does not — the lane closes, the caller skips
+// and records, and every later attachment skips without a further
+// check. remaining is the budget left at the decision (the skip
+// record's Limit). Attachment bytes never fail the import.
+func (b *budget) addAttachment(name string, n int64) (admitted bool, remaining int64, err error) {
+	if b.maxBytes > 0 {
+		if remaining = b.maxBytes - b.bytes; remaining < 0 {
+			remaining = 0
+		}
+		if b.laneClosed || b.bytes+n > b.maxBytes {
+			b.laneClosed = true
+			return false, remaining, nil
+		}
+	}
+	b.files++
+	b.bytes += n
+	if b.progress != nil {
+		b.progress(b.files, b.bytes, name)
+	}
+	if b.files > b.maxFiles {
+		return false, remaining, fmt.Errorf("%w (%d > %d, at %s)", ErrTooManyFiles, b.files, b.maxFiles, name)
+	}
+	// Admitted: report the budget left AFTER the emission (the next
+	// attachment's decision bound).
+	return true, b.maxBytes - b.bytes, nil
 }
 
 // RunSummary carries run-level facts extracted from report widgets. It is

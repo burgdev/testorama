@@ -5,6 +5,10 @@ owner-reported bugs on **static report hosts** — hosts like nginx or
 GH-Pages serving a built Allure report with directory indexes off, the
 `staticFetcher` path in `internal/importfmt`.
 
+Update 2 (2026-11-09, mid-work — three further owner reports): the
+total-cap semantics, the progress line's result dimension, and the
+mid-walk transient fetch retry — see the "Update 2" section below.
+
 ## Why
 
 Two owner reports against published-report URLs:
@@ -85,3 +89,90 @@ reads absent) or run-level application outside `internal/importfmt`
 `internal/importfmt/*` + its tests + this change directory. Not touched:
 `internal/triage/*`, `internal/server/routes_*`, `internal/auth|mcp|config`,
 `web/**`, `internal/query`.
+
+(Update 1's zone. Update 2's zone, below, extends to the named server
+and CLI files.)
+
+## Update 2 — total-cap semantics, progress results, fetch retry
+
+Three further owner reports (each recorded verbatim):
+
+**OWNER REPORT A (total cap)** — 'Why this error? I set it to 10mb? And
+it should not fail, just give a warning and not upload the attachment?'
+— the user set `--max-attachment 10mb` but the import failed on the
+TOTAL cap (`imports.max_total_mb`, default 512MB; their report's
+attachments sum past it).
+
+**OWNER REPORT B (progress line)** — during a remote import the CLI
+spinner shows `import: ↓ 3,398/~757 files (27036869b)`. Owner: 'Would
+it not be better to show number of tests instead of file (this should
+be accurate?)'.
+
+**OWNER REPORT C (mid-walk throttle)** — a 3.5k-file remote import
+died at file ~3,501 with `fetch data/test-cases/<id>.json: Get
+"http://10.0.3.30/...": dial tcp 10.0.3.30:80: connect: connection
+refused (code import-failed)` — the origin (their artifact nginx)
+throttled/refused a new connection mid-burst; the URL works again
+after the burst. Owner: 'Maybe it was a throttle issue?'
+
+### What changes
+
+- **Total cap: soft for attachments, hard for results** (report A) —
+  results (and perf files) ALWAYS land; once the remaining budget
+  cannot fit an attachment, that attachment and every subsequent
+  attachment are SKIPPED and recorded in the ImportReport's
+  `skipped_attachments` (the MaxAttachmentBytes precedent: skipped and
+  recorded, never fatal — one lane-closure warning narrates it); the
+  import succeeds with an honest report, and the count + bytes skipped
+  surface in the job summary (`skipped_attachments`,
+  `skipped_attachment_bytes`) and the CLI output line. The cap stays
+  HARD (`ErrTooManyBytes`) for non-attachment streams only —
+  results/perf/context bytes crossing the cap is still a
+  hostile-or-misconfigured source refusal.
+- **Preflight split** — the estimate separates projected attachment
+  bytes from result bytes (`Estimate.AttachmentBytes`) wherever the
+  transport carries names+sizes (zip central directory, sized
+  listings, fully streamed tar.gz; unknown splits stay conservative —
+  total decides, unchanged). `OverCap` refuses only on the
+  result-byte crossing; a total overage that is attachment-shaped
+  PROCEEDS with a warning in the preflight event (`OverCapNote`).
+- **Failure guidance** — the `ErrTooManyBytes` envelope the owner saw
+  named neither the setting nor the flag; every total-cap failure
+  envelope (preflight 413 and mid-stream) now carries the same
+  guidance shape the snapshot path uses, naming `imports.max_total_mb`
+  AND `--max-total`.
+- **Progress result dimension** (report B) — the estimate carries TWO
+  dimensions: Files/Bytes (transport truth) and Results (meaning,
+  `Estimate.Results`). Static-report branches project results honestly
+  and leave the FILE total unknown when attachment density is
+  unmeasurable — the owner's `~757 files` was the RESULT count
+  projected as files (actual: 3,398); the root-summary branch never
+  had a file figure at all. Job progress carries `resultsSoFar` as
+  batches land; the CLI lines render `↓ N/~F files · R/~R test results
+  (B)` — the file TOTAL renders only when it is a file-kind projection.
+- **Transient fetch retry** (report C) — per-fetch bounded retry
+  inside importfmt's fetch layer for TRANSIENT failures only
+  (connection refused/reset/aborted, EOF, 429/502/503/504 — honoring
+  Retry-After when present, capped 30s; 3 attempts default,
+  exponential backoff 250ms→5s; `--retries` bounds it on the CLI
+  lane). Non-transient (404, 403, DNS, TLS, other statuses) stay fatal
+  immediately. A per-host pacing knob is noted as a future option,
+  not gated on.
+
+### Open question (owner's call)
+
+The 512MB default for `imports.max_total_mb` stays unchanged (config
+is read-only for this lane) — with the soft attachment lane the
+default is far less likely to bite (attachments beyond it skip, not
+fail), but whether 512MB remains the right default is the owner's
+call, not this change's.
+
+### Update 2 zone
+
+`internal/importfmt/*` + tests,
+`internal/server/routes_remoteimport.go` (+ its IT tests),
+`internal/commands/upload.go` (+ `progress.go`), and the minimal seam
+population in `internal/commands/full/urlsource.go` (new
+URLEstimate/URLStreamBatch/URLStreamResult/FetchRetries fields —
+adjacent, flagged to the orchestrator), plus this change directory.
+`internal/config/config.go` read-only.

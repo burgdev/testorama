@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -969,3 +970,164 @@ var _ = func() bool {
 	var _ context.Context
 	return true
 }()
+
+// softCapZip builds an in-memory allure-results zip: two 400B
+// attachments first (archive order = walk order), then n result
+// records — core bytes stay small, the attachment bytes blow past a
+// sub-1KB cap (the soft-lane shape).
+func softCapZip(t *testing.T, results int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i := 0; i < 2; i++ {
+		fw, err := zw.Create("uid-900" + strconv.Itoa(i) + "-attachment.bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fw.Write(bytes.Repeat([]byte("z"), 400)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < results; i++ {
+		fw, err := zw.Create("uid-" + fmt.Sprintf("%04d", i) + "-result.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Same body shape as the hard-cap test's zip (3 × 91B = 273B core —
+		// the skip-limit assertions below do byte arithmetic on it).
+		raw, _ := json.Marshal(map[string]any{
+			"uuid": fmt.Sprintf("uid-%04d", i), "name": "c", "status": "passed",
+			"start": int64(1700000000000 + i), "stop": int64(1700000001000 + i),
+		})
+		if _, err := fw.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// serveZipRange serves fixed zip bytes with full Range semantics (the
+// central directory preflight depends on them).
+func serveZipRange(t *testing.T, body []byte) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestRemoteImportTotalCapSoftAttachments pins the total-cap semantics
+// change: a source whose attachments overflow imports.max_total_mb
+// imports CLEAN — results all land, the non-fitting attachment (and
+// every later one) skips and is recorded in the report, the preflight
+// projected the attachment split and proceeded softly.
+func TestRemoteImportTotalCapSoftAttachments(t *testing.T) {
+	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
+		cfg.Imports.AllowPrivateHosts = true
+		cfg.Imports.MaxTotalBytes = 750 // core 273 fits; the second 400B attachment (673+400) does not
+	})
+	c := importClient{t: t, base: e.ts.URL, client: e.client}
+	srv := serveZipRange(t, softCapZip(t, 3))
+	createImportRun(t, c, "imp", "soft#1")
+
+	data := waitForImportDone(t, c, "imp", "soft#1", srv.URL, "", 20*time.Second)
+	report, _ := data["report"].(map[string]any)
+	if report == nil {
+		t.Fatalf("no report in %v", data)
+	}
+	if res, _ := report["results"].(float64); res != 3 {
+		t.Fatalf("results = %v, want all 3 landed", report["results"])
+	}
+	// Sorted archive walk: the 3 results land first (273B core), the
+	// first attachment fits (673 ≤ 750), the second does not (remaining 77).
+	if att, _ := report["attachments"].(float64); att != 1 {
+		t.Fatalf("attachments = %v, want 1 admitted (the second 400B misses the remaining budget)", report["attachments"])
+	}
+	skipped, _ := report["skipped_attachments"].([]any)
+	if len(skipped) != 1 {
+		t.Fatalf("skipped = %v, want exactly the non-fitting attachment recorded", report["skipped_attachments"])
+	}
+	skip, _ := skipped[0].(map[string]any)
+	if size, _ := skip["size"].(float64); size != 400 {
+		t.Fatalf("skip size = %v, want 400", skip["size"])
+	}
+	if limit, _ := skip["limit"].(float64); limit != 77 {
+		t.Fatalf("skip limit = %v, want 77 (750 − 273 results − 400 admitted)", skip["limit"])
+	}
+	// The live RESULT dimension (the progress-line meaning): the final
+	// status carries resultsSoFar from the landed batches.
+	if rso, _ := data["resultsSoFar"].(float64); rso != 3 {
+		t.Fatalf("resultsSoFar = %v, want 3", data["resultsSoFar"])
+	}
+	// The preflight projected the attachment split (soft-proceed).
+	if est, _ := data["estimate"].(map[string]any); est != nil {
+		if ab, _ := est["attachmentBytes"].(float64); ab != 800 {
+			t.Fatalf("estimate attachmentBytes = %v, want 800 (two 400B attachments)", est["attachmentBytes"])
+		}
+	} else {
+		t.Fatalf("no estimate in %v", data)
+	}
+}
+
+// TestRemoteImportCapExceededGuidance pins the owner-report fix: the
+// cap-exceeded failure envelope names the SETTING and the FLAG
+// (imports.max_total_mb / --max-total) and the refusal carries the
+// result-byte figures (results over the cap — the hostile-or-
+// misconfigured class — while attachments would have been soft).
+func TestRemoteImportCapExceededGuidance(t *testing.T) {
+	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
+		cfg.Imports.AllowPrivateHosts = true
+		cfg.Imports.MaxTotalBytes = 200 // 273B of results alone exceeds it
+	})
+	c := importClient{t: t, base: e.ts.URL, client: e.client}
+	// Results-only zip (no attachments): the RESULT bytes cross the cap.
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i := 0; i < 3; i++ {
+		fw, err := zw.Create(fmt.Sprintf("uid-%04d-result.json", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(map[string]any{
+			"uuid": fmt.Sprintf("uid-%04d", i), "name": "c", "status": "passed",
+			"start": int64(1700000000000 + i), "stop": int64(1700000001000 + i),
+		})
+		if _, err := fw.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	srv := serveZipRange(t, buf.Bytes())
+	createImportRun(t, c, "imp", "hard#1")
+
+	status, parsed := c.post("/api/v1/projects/imp/testruns/hard#1/remote-import",
+		`{"url":"`+srv.URL+`"}`)
+	if status != http.StatusAccepted {
+		t.Fatalf("remote-import POST = %d: %v", status, parsed)
+	}
+	data, _ := parsed["data"].(map[string]any)
+	jobID, _ := data["jobId"].(string)
+	final := importStatus(t, c, "imp", "hard#1", jobID, "error", 20*time.Second)
+	errEnv, _ := final["error"].(map[string]any)
+	if errEnv == nil {
+		t.Fatalf("no error envelope in %v", final)
+	}
+	if code, _ := errEnv["code"].(string); code != "cap-exceeded" {
+		t.Fatalf("code = %q, want cap-exceeded", code)
+	}
+	msg, _ := errEnv["message"].(string)
+	if !strings.Contains(msg, "result bytes") {
+		t.Fatalf("refusal must carry the result-byte figures: %q", msg)
+	}
+	guidance, _ := errEnv["guidance"].(string)
+	if !strings.Contains(guidance, "imports.max_total_mb") || !strings.Contains(guidance, "--max-total") {
+		t.Fatalf("guidance must name the setting and the flag: %q", guidance)
+	}
+}
