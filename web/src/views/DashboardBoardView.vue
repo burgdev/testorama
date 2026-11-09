@@ -228,6 +228,20 @@ const filterSelection = computed<FilterSelection>(() =>
  *  the embed shell and the shell hides the tab strip; this view swaps
  *  its normal header for the slim BoardBareHeader (§5.1) */
 const bare = computed(() => route.name === 'board' && route.query.nav === '0')
+
+/** the root's RUNTIME token overrides (the one sanctioned --tor-*
+ * override lane — static definitions live in tokens.css only, the
+ * token-lint law): tv multiplies the board's text (--tor-dash-scale
+ * 1.25, §5.1); the bare board owns its viewport, so the in-place
+ * focus surface sizes against its SHORTER offset (--tor-focus-h — the
+ * fixed TV header overlays the board, the shell's default offset
+ * would leave the focused widget clipped under it). */
+const rootStyle = computed<Record<string, string>>(() => {
+  const s: Record<string, string> = {}
+  if (tv.value) s['--tor-dash-scale'] = String(TV_SCALE)
+  if (bare.value) s['--tor-focus-h'] = 'calc(100dvh - 150px)'
+  return s
+})
 /** &tv=1: the TV/kiosk scale + no interactive affordances (§5.1) */
 const tv = computed(() => bare.value && route.query.tv === '1')
 /** ?focus=<wid>: one widget across the full board area (§5.2) */
@@ -312,7 +326,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <section
     class="view"
     :class="{ bare, tv }"
-    :style="tv ? { '--tor-dash-scale': String(TV_SCALE) } : undefined"
+    :style="rootStyle"
   >
     <!-- the inline unsaved-changes confirm bar (replaces window.confirm) -->
     <div
@@ -493,8 +507,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .view.bare {
   gap: var(--tor-space-2);
   padding: 0 0 var(--tor-space-4);
-  /* the TV header overlays the board (fixed) — keep the content clear */
-  --tor-focus-h: calc(100dvh - 150px);
+  /* the TV header overlays the board (fixed): the focus-surface height
+   * override rides the root's runtime :style binding (rootStyle) — no
+   * component-local --tor-* definition (token-lint law) */
 }
 .view.bare .runtime {
   padding: var(--tor-space-3) var(--tor-space-4) 0;
