@@ -299,32 +299,20 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 		t.Fatal("fixture drift: no viewer@alpha minter for the analytics carve-out parity leg")
 	}
 	// Known violations — the finding ledger (add-security-invariants
-	// layer 3, finding INV-3A). The property is STRICT: a violation not
-	// in this table fails the test; a table entry that stops reproducing
-	// also fails (the ledger entry must be dropped when its fix lands).
+	// layer 3). The property is STRICT: a violation not in this table
+	// fails the test; a table entry that stops reproducing also fails
+	// (the ledger entry must be dropped when its fix lands).
 	//
-	// INV-3A (found by this property, 2026-11): a delegated project-admin
-	// (role-sourced `*` in their projects) can self-mint a PAT carrying
+	// INV-3A (found by this property, 2026-11; FIXED by
+	// add-invariants-fixes): a delegated project-admin (role-sourced `*`
+	// in their projects) could self-mint a PAT carrying
 	// `projects:write` — a scope whose ONLY route is KindGlobal (POST
-	// /api/v1/projects, instance-wide project creation). patCeiling's
-	// grantsInEvery refuses role-wildcard certification for
-	// adminResources (the run-4 fix), but `projects` is not in that set,
-	// so the star certifies it; the middleware's KindGlobal star gate
-	// then correctly blocks the MINTER'S SESSION (a project-scoped star
-	// never opens the global plane) while the narrow explicit PAT walks
-	// through — the PAT exceeds its minter's authority, the run-4
-	// escalation class one resource over. Reach: instance-wide project
-	// CREATION (row sprawl, id namesquatting) by a delegated project
-	// admin; no data access. Fix routes to the normal lane pipeline
-	// (grantsInEvery must treat global-acting scopes like projects:write
-	// as non-certifiable from a role wildcard, mirroring adminResources).
-	known := map[string]string{
-		"admin@alpha (run-4 shape)|projects:write|POST|/api/v1/projects": "INV-3A",
-		"admin@alpha+viewer@beta|projects:write|POST|/api/v1/projects":   "INV-3A",
-		// The space-granted admin minters the same shape (same star, second
-		// source) — its ledger entry returns with the minter when the orgs
-		// slice lands (see the skip note in the cast).
-	}
+	// /api/v1/projects). grantsInEvery now treats global-only scopes
+	// like adminResources (scope.go globalOnlyScopes: explicit grants
+	// only, never a role wildcard), so the mint is refused at the
+	// ceiling; the ledger entries are dropped and this property is the
+	// regression guard — the mint shape must stay un-mintable.
+	known := map[string]string{}
 	seenViol := map[string]bool{}
 	fired := 0
 	// The unauthenticated leg fires ONCE per sampled route (not per
