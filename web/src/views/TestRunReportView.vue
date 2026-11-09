@@ -82,6 +82,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
+import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
@@ -93,6 +94,9 @@ import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
+import { projectLabel } from '@/lib/nav'
+import { useProjectsStore } from '@/stores/projects'
 
 /** the OVERVIEW dashboard (report-ux-refinements item 2): composed,
  *  never duplicated — the same RunOverviewView the retired run-detail
@@ -103,9 +107,26 @@ const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOv
 const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
+const projectsStore = useProjectsStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const testrunId = computed(() => (route.params.testrunId as string) ?? '')
+
+// --- ITEM 6 (report-v3): the run context — the breadcrumb switcher ------------------------
+
+/** ux-overhaul #7: the trail's project segment reads the project NAME
+ *  (ONE implementation, lib/nav.ts projectLabel) — the id stays the
+ *  pre-load fallback, never the resting label */
+const projectName = computed(() => projectLabel(project.value, projectsStore.items))
+const crumbSegments = computed<CrumbSegment[]>(() => [
+  { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
+  {
+    label: projectName.value,
+    to: { name: 'testruns', params: { project: project.value } },
+    title: `Test runs of ${projectName.value}`,
+    testid: 'report-crumb-project',
+  },
+])
 /** hidden runs load only under the maintainer view (?show=hidden — the
  *  server role-gates it); the deep link from the runs table carries it. */
 const showHidden = computed(() => (route.query.show as string) === 'hidden')
@@ -135,7 +156,13 @@ const run = ref<TestRunDetail | null>(null)
  *  globals (the fold renders nothing; a clean run never sees a fold) */
 const runGlobals = ref<RunGlobalsSection | null>(null)
 const runLoading = ref(false)
+/** BOOT failure: nothing is loaded for THIS run (route id ≠ any
+ *  loaded run) → the honest full-page error (with retry). */
 const runError = ref('')
+/** REFRESH failure while a run for this route IS loaded (ux-overhaul
+ *  blocker #2): the loaded report STAYS; this rides as the inline
+ *  stale note above the data, never a tree-emptying error state. */
+const runStale = ref('')
 const report = ref<ReportStatus | null>(null)
 let bseq = 0
 
@@ -143,6 +170,7 @@ async function fetchRun() {
   const mySeq = ++bseq
   runLoading.value = true
   runError.value = ''
+  runStale.value = ''
   try {
     const env = await api<TestRunDetailEnvelope>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
@@ -158,7 +186,13 @@ async function fetchRun() {
     if (stableJson(runGlobals.value) !== stableJson(nextGlobals)) runGlobals.value = nextGlobals
   } catch (err) {
     if (mySeq !== bseq) return
-    runError.value = (err as Error).message
+    const msg = (err as Error).message
+    // blocker #2: a failed refresh keeps the loaded report (inline
+    // stale note); the full-page error is reserved for a run this
+    // route has NOTHING loaded for (boot, or a run switch whose new
+    // run never landed — the old run must never show under the new id)
+    if (run.value && run.value.id === testrunId.value) runStale.value = msg
+    else runError.value = msg
   } finally {
     if (mySeq === bseq) runLoading.value = false
   }
@@ -285,6 +319,10 @@ const results = ref<ResultItem[]>([])
 const resultsRun = ref('')
 const resultsTotal = ref(0)
 const resultsLoading = ref(false)
+/** a failed refresh KEEPS the loaded set (blocker #2): the flag rides
+ *  the inline stale note; the flat list, the tab fan-out and the pager
+ *  keep serving the last good rows */
+const resultsStale = ref('')
 let rseq = 0
 
 /** NO-FLICKER LAW (report-ux-refinements item 3.2): unchanged data
@@ -348,6 +386,7 @@ function orderParams(): (string | number)[] {
 async function fetchResults() {
   const mySeq = ++rseq
   resultsLoading.value = true
+  resultsStale.value = ''
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
@@ -363,13 +402,42 @@ async function fetchResults() {
     // round: this used to fire attachments here AND in the watcher —
     // double the per-result fetches per settle)
     resultsRun.value = testrunId.value
-  } catch {
+  } catch (err) {
     if (mySeq !== rseq) return
-    results.value = []
-    resultsTotal.value = 0
+    // blocker #2: a failed refresh of a set THIS run owns NEVER empties
+    // the tree. The loaded set (and its resultsRun ownership) stays;
+    // only the inline stale note records the failure. resultsRun is
+    // left untouched too: the defects/attachments tab data keeps
+    // matching the rows on screen. A set the PREVIOUS run owns (a run
+    // switch whose results never landed) is dropped instead: the old
+    // run's rows must never sit under the new run's URL.
+    if (resultsRun.value !== testrunId.value) {
+      if (results.value.length) results.value = []
+      resultsTotal.value = 0
+      resultsRun.value = ''
+    }
+    resultsStale.value = (err as Error).message
   } finally {
     if (mySeq === rseq) resultsLoading.value = false
   }
+}
+
+/** blocker #2's inline note: ONE strip for a failed run and/or results
+ *  refresh, riding above the loaded report (never replacing it). A
+ *  failed run refresh says "this report" (the whole surface is stale);
+ *  a results-only failure narrows to "the results". */
+const staleNote = computed(() => {
+  const r = runStale.value
+  const x = resultsStale.value
+  if (!r && !x) return null
+  return {
+    subject: r ? 'this report' : 'the results',
+    reason: r && x ? `${r}; results: ${x}` : (r || x),
+  }
+})
+function retryRefresh() {
+  void fetchRun()
+  void fetchResults()
 }
 
 // --- the search index (labels for tag tokens — the SAME data the
@@ -1645,12 +1713,21 @@ const durationText = computed(() => {
     v-if="runError"
     class="rp-boot-error"
     role="alert"
+    data-testid="rp-boot-error"
   >
     <TorIcon
       name="alert"
       :size="16"
     />
     <span>Cannot load this report: {{ runError }}</span>
+    <button
+      type="button"
+      class="rp-inline-retry"
+      data-testid="rp-boot-retry"
+      @click="fetchRun"
+    >
+      Retry
+    </button>
   </div>
 
   <!-- link-mode testruns never embed anything (spec 06) -->
@@ -1695,51 +1772,31 @@ const durationText = computed(() => {
     <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
     <aside class="rp-left">
       <header class="rp-head">
-        <!-- ITEM 6 (report-v3): the report's own breadcrumb — Projects ›
-             project › RunSwitcher. With the shell present the topbar
-             carries its own trail; this one earns its place by ENDING in
-             the run dropdown (the topbar cannot), and bare (?nav=0) it is
-             the only nav context the report has. -->
-        <nav
-          class="rp-crumbs"
-          aria-label="Breadcrumb"
-          data-testid="report-breadcrumb"
-        >
-          <router-link
-            class="rp-crumb rp-crumb-root"
-            :to="{ name: 'dashboard' }"
-            title="All projects"
+        <!-- ITEM 6 (report-v3) + ux-overhaul #7: the report's trail renders
+             through the ONE crumb component (components/nav/Breadcrumbs)
+             — Projects › project NAME › RunSwitcher. It earns its place
+             by ENDING in the run dropdown (the topbar cannot), and the
+             shell hides its own trail here (App.vue hideCrumbs), so the
+             page never stacks two breadcrumbs; bare (?nav=0) it is the
+             only nav context the report has. -->
+        <div class="rp-crumbbar">
+          <Breadcrumbs
+            testid="report-breadcrumb"
+            :segments="crumbSegments"
           >
-            <TorIcon
-              name="projects"
-              :size="12"
-            />
-            <span>Projects</span>
-          </router-link>
-          <span
-            class="rp-crumb-sep"
-            aria-hidden="true"
-          >/</span>
-          <router-link
-            class="rp-crumb tor-mono"
-            :to="{ name: 'testruns', params: { project: project } }"
-            :title="`Test runs of ${project}`"
-            data-testid="report-crumb-project"
-          >{{ project }}</router-link>
-          <span
-            class="rp-crumb-sep"
-            aria-hidden="true"
-          >/</span>
-          <RunSwitcher
-            :project="project"
-            :current="testrunId"
-            :current-detail="run"
-            role="current"
-            :ref-scope="run?.externalRef || ''"
-            :show-hidden="showHidden"
-            @select="switchRun"
-          />
-        </nav>
+            <template #tail>
+              <RunSwitcher
+                :project="project"
+                :current="testrunId"
+                :current-detail="run"
+                role="current"
+                :ref-scope="run?.externalRef || ''"
+                :show-hidden="showHidden"
+                @select="switchRun"
+              />
+            </template>
+          </Breadcrumbs>
+        </div>
         <div class="rp-headrow">
           <!-- ITEM 2 (report-ux-refinements): `(< back)` + `(Overview)`
                replace the old `(< Overview)` navigation — the run-detail
@@ -1929,6 +1986,17 @@ const durationText = computed(() => {
         </div>
       </header>
 
+      <!-- blocker #2 (ux-overhaul): a failed live/background refresh
+           KEEPS this whole report; the quiet stale strip above the data
+           carries the failure + retry. Never a tree-emptying error. -->
+      <RefreshStaleNote
+        v-if="staleNote"
+        class="rp-stale"
+        :subject="staleNote.subject"
+        :reason="staleNote.reason"
+        @retry="retryRefresh"
+      />
+
       <div class="rp-scroll">
         <!-- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
              sections became tabs (icons + counts; no RESULT tab: the
@@ -2101,7 +2169,7 @@ const durationText = computed(() => {
                lane's, the projection itself is committed at ingest). -->
           <template v-else-if="paneTab === 'failures'">
             <p
-              v-if="failuresLoading"
+              v-if="failuresLoading && !failureGroups.length"
               class="rp-none"
               aria-busy="true"
             >
@@ -2168,7 +2236,7 @@ const durationText = computed(() => {
           <!-- DEFECTS: tied to this run's failing cases (bounded fan-out) -->
           <template v-else-if="paneTab === 'defects'">
             <p
-              v-if="defectsLoading"
+              v-if="defectsLoading && !defectsRows.length"
               class="rp-none"
               aria-busy="true"
             >
@@ -2211,7 +2279,7 @@ const durationText = computed(() => {
                surfaces; everything else lives on each result) -->
           <template v-else>
             <p
-              v-if="attachmentsLoading"
+              v-if="attachmentsLoading && !attachmentsRows.length"
               class="rp-none"
               aria-busy="true"
             >
@@ -3001,45 +3069,14 @@ const durationText = computed(() => {
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
 }
-/* ITEM 6: the report's own breadcrumb — quiet crumb vocabulary over the
- * headrow (context first, actions second). Mono project id: projects
- * have no display name, the id IS the label (App.vue's own law). */
-.rp-crumbs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+/* ITEM 6 + ux-overhaul #7: the trail itself is the ONE crumb component
+ * (components/nav/Breadcrumbs); this bar is the report's chrome — the
+ * quiet strip over the headrow (context first, actions second). */
+.rp-crumbbar {
   min-height: 28px;
   padding: 0 var(--tor-space-3);
   border-bottom: 1px solid var(--color-border-subtle);
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
   overflow: hidden;
-  white-space: nowrap;
-}
-.rp-crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  border-radius: var(--tor-radius-control);
-  padding: 1px 4px;
-}
-.rp-crumb:hover {
-  color: var(--color-link-text);
-}
-.rp-crumb:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.rp-crumb-root {
-  flex: none;
-}
-.rp-crumb-sep {
-  flex: none;
-  color: var(--color-text-muted);
-  opacity: 0.7;
 }
 .rp-headrow {
   display: flex;
@@ -3182,6 +3219,13 @@ const durationText = computed(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+/* blocker #2's stale strip: sits between the header and the scroll
+ * pane, full-width of the left pane, quiet (the component carries the
+ * warning intent + retry; this only places it) */
+.rp-stale {
+  flex: none;
+  margin: var(--tor-space-2) var(--tor-space-3) 0;
 }
 /* ── ITEM 2 (report-v3): the run-summary TAB strip — the L1 detail-tab
  * ── vocabulary (bottom-accent underline, quiet icons, Counter islands)

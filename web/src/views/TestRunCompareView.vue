@@ -43,7 +43,6 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
-import TorIcon from '@/components/TorIcon.vue'
 import ChangeList from '@/components/report/compare/ChangeList.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
@@ -65,11 +64,15 @@ import {
   type TransitionClass,
 } from '@/components/report/compare/comparePage'
 import { reapplyTheme } from '@/composables/useTheme'
+import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
+import { projectLabel } from '@/lib/nav'
+import { useProjectsStore } from '@/stores/projects'
 
 reapplyTheme()
 
 const route = useRoute()
 const router = useRouter()
+const projectsStore = useProjectsStore()
 
 // --- route state -------------------------------------------------------------------
 
@@ -789,6 +792,26 @@ const reportHref = computed(() => ({
   name: 'testrun-report',
   params: { project: project.value, testrunId: testrunId.value },
 }))
+
+// --- ux-overhaul #7: the trail renders through the ONE crumb component
+//     (components/nav/Breadcrumbs); the project segment reads the NAME
+//     (lib/nav.ts projectLabel), never the raw id -------------------------------
+const projectName = computed(() => projectLabel(project.value, projectsStore.items))
+const crumbSegments = computed<CrumbSegment[]>(() => [
+  { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
+  {
+    label: projectName.value,
+    to: { name: 'testruns', params: { project: project.value } },
+    title: `Test runs of ${projectName.value}`,
+  },
+  {
+    label: currentDetail.value?.title || currentDetail.value?.externalRef || testrunId.value,
+    to: reportHref.value,
+    title: `Open the report of ${currentDetail.value?.title || testrunId.value}`,
+    testid: 'compare-crumb-run',
+  },
+  { label: 'Compare' },
+])
 </script>
 
 <template>
@@ -797,49 +820,14 @@ const reportHref = computed(() => ({
     data-testid="testrun-compare"
     :data-mode="mode"
   >
-    <!-- the header: breadcrumb + the two selectors + swap + delta strip -->
+    <!-- the header: breadcrumb + the two selectors + swap + delta strip.
+         ux-overhaul #7: the trail renders through the ONE crumb component
+         (components/nav/Breadcrumbs) — Projects › project NAME › run › Compare -->
     <header class="cv-head">
-      <nav
-        class="cv-crumbs"
-        aria-label="Breadcrumb"
-        data-testid="compare-breadcrumb"
-      >
-        <router-link
-          class="cv-crumb"
-          :to="{ name: 'dashboard' }"
-          title="All projects"
-        >
-          <TorIcon
-            name="projects"
-            :size="12"
-          />
-          <span>Projects</span>
-        </router-link>
-        <span
-          class="cv-crumb-sep"
-          aria-hidden="true"
-        >/</span>
-        <router-link
-          class="cv-crumb tor-mono"
-          :to="{ name: 'testruns', params: { project } }"
-          :title="`Test runs of ${project}`"
-        >{{ project }}</router-link>
-        <span
-          class="cv-crumb-sep"
-          aria-hidden="true"
-        >/</span>
-        <router-link
-          class="cv-crumb"
-          :to="reportHref"
-          :title="`Open the report of ${currentDetail?.title || testrunId}`"
-          data-testid="compare-crumb-run"
-        >{{ currentDetail?.title || currentDetail?.externalRef || testrunId }}</router-link>
-        <span
-          class="cv-crumb-sep"
-          aria-hidden="true"
-        >/</span>
-        <span class="cv-crumb cv-crumb-here">Compare</span>
-      </nav>
+      <Breadcrumbs
+        testid="compare-breadcrumb"
+        :segments="crumbSegments"
+      />
 
       <div class="cv-selectors">
         <span class="cv-side">
@@ -1131,41 +1119,6 @@ const reportHref = computed(() => ({
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
 }
-.cv-crumbs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--tor-text-xs);
-}
-.cv-crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.cv-crumb:hover {
-  color: var(--color-link-text);
-  text-decoration: underline;
-}
-.cv-crumb:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.cv-crumb-here {
-  color: var(--color-text-muted);
-  cursor: default;
-}
-.cv-crumb-here:hover {
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-.cv-crumb-sep {
-  color: var(--color-text-muted);
-}
-
 .cv-selectors {
   display: flex;
   align-items: center;

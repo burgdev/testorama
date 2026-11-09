@@ -26,6 +26,7 @@ import SavedFiltersMenu from '@/components/SavedFiltersMenu.vue'
 import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
+import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -129,6 +130,8 @@ const propKeys = ref<PropKeyInfo[]>([])
 const loadingMore = ref(false)
 const exporting = ref(false)
 let loadSeq = 0
+/** the project the loaded list/groups belong to (blocker #2 ownership) */
+let loadedProject = ''
 
 async function fetchTestruns(append = false) {
   const mySeq = ++loadSeq
@@ -152,17 +155,22 @@ async function fetchTestruns(append = false) {
       { params },
     )
     if (mySeq !== loadSeq) return
+    loadedProject = project.value
     total.value = env.page?.total ?? env.data.length
     if (groupBy.value) {
       groups.value = env.data as TestRunGroup[]
       groupKeys.value = env.groupBy ?? groupBy.value.split(',')
       items.value = []
-      // result grouping v2: the group's row caches are snapshots of a
-      // moving set — refresh them (open groups + latest mode refetch;
-      // collapsed groups fetch again on expand)
+      // result grouping v2 + ux-overhaul blocker #2: a refresh (live
+      // settle, poll fallback, manual) KEEPS the cached group rows —
+      // wiping groupRows here made every expanded group flash to
+      // "loading runs…" every 3s. The cache belongs to the grouping
+      // INPUTS: resetGroupState() (their watcher) is the only owner of
+      // a wipe; vanished groups' entries are simply never rendered.
+      // Open groups + latest mode refetch in place (stale rows stay
+      // visible until their fetch lands); collapsed groups fetch again
+      // on expand.
       if (singleKeyGroup.value) {
-        groupRows.value = {}
-        groupRowsSeq++
         groups.value.forEach((g, idx) => {
           const key = groupKey(g)
           if ((latestPerGroup.value && idx < 30) || expandedGroups.value.has(key))
@@ -175,6 +183,14 @@ async function fetchTestruns(append = false) {
     }
   } catch (err) {
     if (mySeq !== loadSeq) return
+    // blocker #2: a failed refresh keeps THIS project's loaded list; a
+    // list another project owns (a project switch whose fetch failed)
+    // is dropped — project A's runs never sit under project B's URL
+    if (loadedProject !== project.value) {
+      items.value = []
+      groups.value = null
+      total.value = 0
+    }
     error.value = err as Error
   } finally {
     if (mySeq === loadSeq) {
@@ -259,6 +275,11 @@ const singleKeyGroup = computed(() => !!groupBy.value && !groupBy.value.includes
 const expandedGroups = ref<Set<string>>(new Set())
 const groupRows = ref<Record<string, TestRunItem[]>>({})
 const groupLoading = ref<Record<string, boolean>>({})
+/** groups whose row fetch FAILED with nothing cached (ux-overhaul
+ * blocker #2): a never-loaded group gets the honest retry note (not
+ * silence, not a lying "no testruns match"); a group with cached rows
+ * keeps them on failure instead */
+const groupFailed = ref<Set<string>>(new Set())
 let groupRowsSeq = 0
 
 /** the group's header value for display (missing value reads as no value) */
@@ -281,6 +302,11 @@ async function fetchGroupRows(g: TestRunGroup, latest: boolean) {
   const key = groupKey(g)
   const mySeq = groupRowsSeq
   groupLoading.value = { ...groupLoading.value, [key]: true }
+  if (groupFailed.value.has(key)) {
+    const next = new Set(groupFailed.value)
+    next.delete(key)
+    groupFailed.value = next
+  }
   try {
     const params: Record<string, string | number> = latest
       ? { limit: 1, order: 'created:desc' }
@@ -294,7 +320,12 @@ async function fetchGroupRows(g: TestRunGroup, latest: boolean) {
     if (mySeq !== groupRowsSeq) return
     groupRows.value = { ...groupRows.value, [key]: env.data ?? [] }
   } catch {
-    if (mySeq === groupRowsSeq) groupRows.value = { ...groupRows.value, [key]: [] }
+    // blocker #2: a failed fetch keeps whatever is loaded — cached rows
+    // stay on screen (never swapped for an empty lie); a never-loaded
+    // group flips to the honest retry note
+    if (mySeq === groupRowsSeq && !(key in groupRows.value)) {
+      groupFailed.value = new Set(groupFailed.value).add(key)
+    }
   } finally {
     if (mySeq === groupRowsSeq) groupLoading.value = { ...groupLoading.value, [key]: false }
   }
@@ -307,12 +338,12 @@ function toggleGroup(g: TestRunGroup) {
     next.delete(key)
   } else {
     next.add(key)
-    // expanding a latest-mode group swaps its 1-row snapshot for the
-    // full list (latest fetches answer limit=1 — a genuine 1-run group
-    // refetches to the same row)
-    const stale =
-      !groupRows.value[key] || (latestPerGroup.value && (groupRows.value[key]?.length ?? 0) <= 1)
-    if (stale) void fetchGroupRows(g, false)
+    // EVERY expand refetches (blocker #2: refreshes keep the group-row
+    // cache, and collapsed groups are not refetched by a refresh — so a
+    // cached set may be arbitrarily old). Cached rows stay visible while
+    // the fetch lands (visibleGroupRows !== null); a latest-mode group
+    // swaps its 1-row snapshot for the full list the same way.
+    void fetchGroupRows(g, false)
   }
   expandedGroups.value = next
 }
@@ -335,6 +366,7 @@ function resetGroupState() {
   expandedGroups.value = new Set()
   groupRows.value = {}
   groupLoading.value = {}
+  groupFailed.value = new Set()
 }
 
 // ── stability tags in the grouped rows (§4): the same smart tags as the
@@ -676,9 +708,18 @@ onBeforeUnmount(() => loadSeq++)
       </p>
     </template>
 
+    <!-- ux-overhaul blocker #2: a failed refresh KEEPS the loaded
+         table/groups; the stale note rides above them (ErrorState only
+         when NOTHING is loaded) -->
+    <RefreshStaleNote
+      v-if="error && (items.length || groups)"
+      subject="the testrun list"
+      :reason="error.message"
+      @retry="fetchTestruns()"
+    />
     <LoadingSkeleton v-if="loading && !items.length && !groups" />
     <ErrorState
-      v-else-if="error"
+      v-else-if="error && !items.length && !groups"
       :message="error.message"
       :guidance="error instanceof Error && 'guidance' in error ? String((error as Error & { guidance?: string }).guidance) : undefined"
       @retry="fetchTestruns()"
@@ -738,14 +779,15 @@ onBeforeUnmount(() => loadSeq++)
           class="grows"
         >
           <p
-            v-if="groupLoading[groupKey(g)]"
+            v-if="groupLoading[groupKey(g)] && visibleGroupRows(g) === null"
             class="gnote"
           >
             loading runs…
           </p>
           <!-- not loaded (groups past the eager cap): NOTHING — an empty
                state here would lie (the header count is the truth);
-               activating the group loads its rows -->
+               activating the group loads its rows. A FAILED first load
+               (nothing cached) gets the honest retry note instead. -->
           <template v-else-if="visibleGroupRows(g) !== null">
             <p
               v-if="!visibleGroupRows(g)!.length"
@@ -781,6 +823,20 @@ onBeforeUnmount(() => loadSeq++)
               }}</span>
             </RouterLink>
           </template>
+          <p
+            v-else-if="groupFailed.has(groupKey(g))"
+            class="gnote"
+            data-testid="group-load-failed"
+          >
+            could not load this group's runs
+            <button
+              type="button"
+              class="tor-verb"
+              @click="fetchGroupRows(g, latestPerGroup && !expandedGroups.has(groupKey(g)))"
+            >
+              Retry
+            </button>
+          </p>
           <p
             v-if="latestPerGroup && !expandedGroups.has(groupKey(g)) && g.testruns > 1"
             class="gnote more"

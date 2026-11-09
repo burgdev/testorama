@@ -207,13 +207,20 @@ afterEach(() => {
 })
 
 describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
-  it('renders the trail: Projects › project › the run switcher, the trigger carrying the current run; the list is LAZY', async () => {
+  it('renders the trail: Projects › project NAME › the run switcher, the trigger carrying the current run; the list is LAZY', async () => {
+    // ux-overhaul #7: the trail renders through the ONE crumb component
+    // and the project segment reads the NAME — seed the listing first
+    const { useProjectsStore } = await import('@/stores/projects')
+    useProjectsStore().items = [{ id: PROJECT, name: 'Project demo', createdAt: 1, testruns: 1 }] as never
     const { w } = await mountReport()
     const nav = w.find('[data-testid="report-breadcrumb"]')
     expect(nav.exists()).toBe(true)
     expect(nav.attributes('aria-label')).toBe('Breadcrumb')
-    expect(nav.find('.rp-crumb-root').text()).toContain('Projects')
-    expect(w.find('[data-testid="report-crumb-project"]').text()).toBe(PROJECT)
+    expect(nav.find('.bc-crumb.root').text()).toContain('Projects')
+    // the project segment: the NAME (never the raw id) when the
+    // listing has loaded; the id only as the pre-load fallback
+    expect(w.find('[data-testid="report-crumb-project"]').text()).toBe('Project demo')
+    expect(w.find('[data-testid="report-crumb-project"]').attributes('title')).toBe('Test runs of Project demo')
     // the trigger: the CURRENT run's title, collapsed, labeled for SRs
     const trigger = w.find('[data-testid="run-switcher"]')
     expect(trigger.attributes('aria-expanded')).toBe('false')
@@ -222,6 +229,12 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
     expect(trigger.attributes('aria-label')).toContain('Switch to another test run')
     // opening the report fetches no run list (the popover is on-demand)
     expect(listCalls()).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('before the listing loads the project segment degrades to the id (never an empty label)', async () => {
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="report-crumb-project"]').text()).toBe(PROJECT)
     w.unmount()
   })
 

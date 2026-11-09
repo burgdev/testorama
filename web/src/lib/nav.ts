@@ -38,6 +38,10 @@ const DETAIL_SECTIONS: Record<string, string> = {
   // route is the run's one surface — it maps to the section list
   'testrun-report': 'testruns',
   'testrun-compare': 'testruns',
+  // the DIRECT compare entry (ux-overhaul #4): same-run diffing is a
+  // testruns surface — switching projects lands on the section LIST,
+  // never on a param-less (and therefore empty) compare page
+  'compare-results': 'testruns',
   'case-detail': 'cases',
   'case-metrics': 'cases',
   // defect detail + defect compare (add-defect-view-refactoring §2.2):
@@ -67,4 +71,26 @@ export const NAV_ITEMS: NavItem[] = [
   // admin-scoped (the view degrades to a guidance state on 403)
   { name: 'storage', label: 'Storage', icon: 'database', global: true },
 ]
+
+/** project-scoped section LIST routes — the project switcher's legal
+ *  landing names. Detail views map here first (sectionRouteOf); any
+ *  other route (the spaces overview `/spaces/:spaceId`, the projects
+ *  overview, settings, storage, an unknown name) has no :project scope
+ *  to swap, so the switch opens the new project at FIRST_SECTION
+ *  (§1.2, ux-overhaul #4). milestones is a project-scoped section
+ *  without a rail item — it keeps its scope. */
+export const PROJECT_SECTIONS: ReadonlySet<string> = new Set([
+  ...NAV_ITEMS.flatMap((i) => (i.global ? [] : [i.name])),
+  'milestones',
+])
+
+/** the crumb label for a project id: the NAME (never the raw id once
+ *  the listing loads), virtual projects carrying their (view) marker,
+ *  the id as the pre-load fallback. ONE implementation for the shell
+ *  trail and the report/compare crumbs (ux-overhaul #7: project name,
+ *  not id). */
+export function projectLabel(id: string, items: { id: string; name?: string }[]): string {
+  if (id.startsWith('vp_')) return `${id} (view)`
+  return items.find((p) => p.id === id)?.name ?? id
+}
 

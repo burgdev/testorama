@@ -449,6 +449,28 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     w.unmount()
   })
 
+  it('ux-overhaul #7: the trail renders through the ONE Breadcrumbs component — Projects › project NAME › run › Compare', async () => {
+    // the project segment reads the NAME (lib/nav.ts projectLabel) —
+    // seed the listing; the raw id stays only as the pre-load fallback
+    const { useProjectsStore } = await import('@/stores/projects')
+    useProjectsStore().items = [{ id: PROJECT, name: 'Project demo', createdAt: 1, testruns: 1 }] as never
+    const { w } = await mountView()
+    const nav = w.find('[data-testid="compare-breadcrumb"]')
+    expect(nav.exists()).toBe(true)
+    expect(nav.attributes('aria-label')).toBe('Breadcrumb')
+    const links = nav.findAll('a')
+    expect(links).toHaveLength(3)
+    expect(links[0]!.classes()).toContain('root')
+    expect(links[0]!.text()).toContain('Projects')
+    // the project segment: the NAME, never the raw id
+    expect(links[1]!.text()).toContain('Project demo')
+    expect(links[1]!.attributes('title')).toBe('Test runs of Project demo')
+    // the run segment is a link into the report, the leaf is not
+    expect(links[2]!.attributes('data-testid')).toBe('compare-crumb-run')
+    expect(nav.find('[aria-current="page"]').text()).toBe('Compare')
+    w.unmount()
+  })
+
   it('the base switcher carries the C3 hint (default resolution) and excludes the current run', async () => {
     const { w } = await mountView()
     const base = w.findAll('[data-testid="run-switcher"]')[0]!

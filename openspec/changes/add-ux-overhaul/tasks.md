@@ -1,13 +1,13 @@
 # Tasks (lane split per AUDIT.md §6; zones disjoint)
 
 ## A. Shell, nav and crumbs (blockers #1, #4 + major #7)
-- [ ] A1. Settings opens the CURRENT project: query:{project} from every
+- [x] A1. Settings opens the CURRENT project: query:{project} from every
       entry point; fallback testorama.lastProject before items[0]
-- [ ] A2. Project switch works on /spaces/:spaceId (global set + params)
+- [x] A2. Project switch works on /spaces/:spaceId (global set + params)
       and /compare (map compare-results → testruns; unknown → FIRST_SECTION)
-- [ ] A3. Nav highlight + crumb section derive from DETAIL_SECTIONS
+- [x] A3. Nav highlight + crumb section derive from DETAIL_SECTIONS
       (defect-detail, defect-compare, case-metrics, compare-results)
-- [ ] A4. One crumb component: hideCrumbs covers report/case views or
+- [x] A4. One crumb component: hideCrumbs covers report/case views or
       their view-crumbs are dropped; crumbs show the project NAME, not id
 - [ ] A5. Review (sonnet-5-5), fix round, commit
 

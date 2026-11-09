@@ -31,7 +31,7 @@ import { useDashboardsStore } from '@/stores/dashboards'
 import { useAuthStore } from '@/stores/auth'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { useUserPref } from '@/composables/useUserPref'
-import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
+import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 
@@ -120,10 +120,12 @@ const filterable = computed(() => route.meta.filterable === true)
 /** D4 (the Opus review, add-compare-structure): the compare page
  *  carries its OWN richer breadcrumb (projects → run → Compare), so
  *  the shell hides its crumb there — two stacked breadcrumbs read as
- *  duplicated chrome. Route meta `hideCrumbs` is the general hook;
- *  the compare route's name is pinned here so the router file keeps
- *  its single owner (no meta edit needed for the first consumer). */
-const hideCrumbs = computed(() => route.meta.hideCrumbs === true || route.name === 'testrun-compare')
+ *  duplicated chrome. ux-overhaul #7: the REPORT joins it — its trail
+ *  ends in the run switcher, which the topbar cannot offer. Route meta
+ *  `hideCrumbs` stays the general hook; these names are pinned here so
+ *  the router file keeps its single owner. */
+const CRUMB_OWNERS = new Set(['testrun-compare', 'testrun-report'])
+const hideCrumbs = computed(() => route.meta.hideCrumbs === true || CRUMB_OWNERS.has(String(route.name)))
 
 /** embed mode (add-metric-history slice 2): ?embed=1 renders bare content
  *  — the tier-2 viewer augmentation iframes the metrics page same-origin
@@ -158,13 +160,36 @@ function setFilter(v: string) {
   router.replace({ query: q })
 }
 
-/** one option row: virtual projects (M6) carry the (view) marker */
-function projectLabel(id: string): string {
-  // the crumb shows the project NAME (UX batch 2a): the selector's
-  // selected label reads “Project demo”, not the raw id; unknown ids
-  // (not yet loaded, virtual) fall back to the id
-  if (id.startsWith('vp_')) return `${id} (view)`
-  return projects.items.find((p) => p.id === id)?.name ?? id
+// ── blocker #1 (ux-overhaul): Settings opens the CURRENT project ──────
+/** THE one project the shell acts on: the current route's :project, else
+ *  the in-view settings pick (?project= while ON /settings), else the
+ *  remembered last project (validated against the known listing once it
+ *  loads — a deleted project or revoked grant falls through, never rides),
+ *  else the first known. Every surface that must agree — the Settings
+ *  href, the identity chips, the rail's section links — reads THIS, so
+ *  nothing falls back to items[0] behind a user working in project B
+ *  (ux-overhaul #7 + review minors 2/3: one chain, no divergent copies) */
+const settingsProject = computed(() => {
+  let pick = ''
+  if (route.name === 'settings') {
+    const q = route.query.project
+    if (typeof q === 'string' && q) pick = q
+  }
+  let last = ''
+  try {
+    last = localStorage.getItem('testorama.lastProject') ?? ''
+  } catch {
+    /* private mode: fall through to the first known project */
+  }
+  if (last && projects.loaded && !projects.items.some((p) => p.id === last)) last = ''
+  return project.value || pick || last || projects.items[0]?.id || ''
+})
+/** every Settings entry point (nav item, user menu, identity chips)
+ *  routes through here: the target carries ?project= so the settings
+ *  view lands on the user's project scope */
+function openSettings() {
+  const query: Record<string, string> = settingsProject.value ? { project: settingsProject.value } : {}
+  router.push({ name: 'settings', query })
 }
 
 /**
@@ -177,7 +202,7 @@ const projectOptions = computed<
   Array<{ label: string; value: string } | { type: 'group'; label: string; key: string; children: { label: string; value: string }[] }>
 >(() => {
   const rows = projects.items.map((p) => ({
-    label: projectLabel(p.id),
+    label: projectLabel(p.id, projects.items),
     value: p.id,
     spaceName: p.spaceName ?? '',
     spaceId: p.spaceId ?? '',
@@ -203,18 +228,15 @@ const projectOptions = computed<
 
 function switchProject(id: string | null) {
   if (!id) return
-  // global surfaces (settings, the projects overview, storage) have no
-  // project scope to swap — they land on the opening section instead
-  // (§1.2: dashboards, following FIRST_SECTION)
-  if (route.name === 'settings' || route.name === 'dashboard' || route.name === 'storage') {
-    router.push({ name: FIRST_SECTION, params: { project: id } })
-    return
-  }
-  // same section, new project scope; a detail view maps to its section
-  // LIST — the old testrunId/caseId is not this project's; the filter
-  // does not carry over
+  // blocker #4 (ux-overhaul): the landing must be a project-scoped
+  // SECTION LIST — a detail view maps to its section first
+  // (sectionRouteOf: the old testrunId/caseId is not this project's)
+  // and any route without a :project scope (the spaces overview
+  // /spaces/:spaceId, the projects overview, settings, storage, an
+  // unknown name) opens the new project at its landing section (§1.2)
+  const target = sectionRouteOf(route.name as string)
   router.push({
-    name: sectionRouteOf(route.name as string) || FIRST_SECTION,
+    name: PROJECT_SECTIONS.has(target) ? target : FIRST_SECTION,
     params: { project: id },
     query: {},
   })
@@ -226,8 +248,18 @@ function switchProject(id: string | null) {
  *  route NAME ≠ URL segment (cases → /testcases), so hand-concatenated
  *  paths 404 on the first mismatch (the 'Test cases' NotFound bug). */
 function navTarget(item: { name: string; global?: boolean }): string {
-  if (item.global) return router.resolve({ name: item.name }).href
-  const p = project.value || projects.items[0]?.id || ''
+  // Settings is project-wired (blocker #1): the nav href carries
+  // ?project= so the rail item agrees with the user menu and the
+  // identity chips on what Settings opens
+  if (item.global) {
+    if (item.name === 'settings' && settingsProject.value)
+      return router.resolve({ name: item.name, query: { project: settingsProject.value } }).href
+    return router.resolve({ name: item.name }).href
+  }
+  // review minor 3: section links open the SAME project every other
+  // shell surface agrees on (the remembered/validated chain), never a
+  // silent items[0] behind the user's working project
+  const p = settingsProject.value
   return p ? router.resolve({ name: item.name, params: { project: p } }).href : '/projects'
 }
 
@@ -248,21 +280,15 @@ function navAriaLabel(item: { name: string; label: string }): string {
   return badge ? `${item.label} (${badge.aria})` : item.label
 }
 
-/** nav highlight: a detail view highlights its section */
+/** nav highlight (ux-overhaul #7): a detail view highlights its
+ *  section — derived from the SAME DETAIL_SECTIONS map the project
+ *  switcher uses, so defect-detail, defect-compare, case-metrics and
+ *  the direct compare keep their highlight (and crumb section)
+ *  instead of dropping it; section routes highlight themselves
+ *  (sectionRouteOf passes them through unchanged) */
 function isActive(name?: string): boolean {
   if (!name) return false
-  if (route.name === name) return true
-  if (name === 'testruns') {
-    // testrun-detail is retired (add-report-ux-refinements 2.3): the
-    // report route — now the run's ONE surface — highlights the section
-    return route.name === 'testrun-report' || route.name === 'testrun-compare'
-  }
-  if (name === 'cases') return route.name === 'case-detail'
-  // the dashboards shell's children (board view, board-edit, manage) all
-  // highlight the section (§2.1: they share the always-mounted tab strip)
-  if (name === 'dashboards')
-    return ['board', 'board-edit', 'dashboards-manage'].includes(String(route.name))
-  return false
+  return sectionRouteOf(String(route.name)) === name
 }
 
 const sectionLabel = computed(() => {
@@ -419,7 +445,7 @@ const userMenu = computed(() => [
 ])
 
 async function onUserMenu(key: string | number) {
-  if (key === 'settings') router.push({ name: 'settings' })
+  if (key === 'settings') openSettings()
   if (key === 'signout') {
     await auth.logout()
     router.push({ name: 'login' })
@@ -720,7 +746,7 @@ function initials(name: string): string {
                 class="user-chip keyed"
                 type="button"
                 data-testid="user-chip"
-                @click="router.push({ name: 'settings' })"
+                @click="openSettings()"
               >
                 <TorIcon
                   name="user"
@@ -740,7 +766,7 @@ function initials(name: string): string {
                 class="user-chip anon"
                 type="button"
                 data-testid="user-chip"
-                @click="router.push({ name: 'settings' })"
+                @click="openSettings()"
               >
                 <TorIcon
                   name="user"

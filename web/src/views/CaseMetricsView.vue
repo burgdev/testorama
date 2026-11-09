@@ -11,7 +11,6 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
-import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
 const project = computed(() => (route.params.project as string) ?? '')
@@ -44,31 +43,30 @@ watch(
     :class="{ embed }"
     data-testid="case-metrics"
   >
-    <nav
+    <!-- ux-overhaul #7: the "Case › name › Metrics" trail is gone — it
+         duplicated the shell crumb (Projects / project / Test cases).
+         The page keeps its subject: the case NAME as the page title
+         (the shareable URL names what it shows), the id beneath it;
+         ?embed=1 stays chrome-free (the iframe surface). -->
+    <header
       v-if="!embed"
-      class="crumbs"
-      aria-label="Breadcrumb"
+      class="cm-head"
     >
-      <router-link
-        class="back"
+      <p class="cm-kicker">
+        Case metrics
+      </p>
+      <h1 class="cm-title">
+        {{ caseName || caseId }}
+      </h1>
+      <RouterLink
+        v-if="caseName"
+        class="cm-sub tor-mono"
         :to="{ name: 'case-detail', params: { project, caseId } }"
+        title="Open the test case"
       >
-        <TorIcon
-          name="back"
-          :size="13"
-        /> Case
-      </router-link>
-      <TorIcon
-        name="chevron-right"
-        :size="12"
-      />
-      <span class="tor-mono crumb-ref">{{ caseName || caseId.slice(0, 16) }}</span>
-      <TorIcon
-        name="chevron-right"
-        :size="12"
-      />
-      <span class="crumb-here">Metrics</span>
-    </nav>
+        {{ caseId }}
+      </RouterLink>
+    </header>
     <MetricHistoryPanel
       :project="project"
       :case-id="caseId"
@@ -87,28 +85,32 @@ watch(
   gap: 0;
   padding: 6px;
 }
-.crumbs {
+/* the page head (ux-overhaul #7): the case NAME as the page title —
+ * the same title/sub pattern as SettingsView (kicker names the page
+ * type on a shareable deep link; the mono sub carries the full id) */
+.cm-head {
   display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  font-size: var(--tor-text-sm);
+  flex-direction: column;
+  gap: 2px;
+}
+.cm-kicker {
+  margin: 0;
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--color-text-muted);
 }
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-link-text);
-  text-decoration: none;
+.cm-title {
+  margin: 0;
+  font-size: var(--tor-text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
-.back:hover {
-  color: var(--color-link-text-hover);
-}
-.crumb-ref {
-  color: var(--color-text-secondary);
-}
-.crumb-here {
-  color: var(--color-text-primary);
-  font-weight: 500;
+.cm-sub {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
 }
 </style>

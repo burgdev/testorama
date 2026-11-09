@@ -1,0 +1,291 @@
+/**
+ * shellNavOverhaul spec (owner: add-ux-overhaul lane A): the shell's
+ * nav/crumb wiring over the three audit findings —
+ *
+ *   blocker #1  Settings opens the CURRENT project: every entry point
+ *               (the rail's Settings item, the user menu, the keyed and
+ *               anonymous identity chips) carries ?project=, resolved as
+ *               route :project → testorama.lastProject → first known.
+ *   blocker #4  the project switcher survives the spaces overview
+ *               (/spaces/:spaceId opens the new project at its landing
+ *               section) and the direct compare (compare-results maps
+ *               to the testruns list, never a param-less compare page).
+ *   major #7    the nav highlight derives from DETAIL_SECTIONS
+ *               (defect-detail, defect-compare, case-metrics and
+ *               compare-results keep their section highlight + crumb
+ *               leaf), the shell trail hides on crumb-owning surfaces
+ *               (report + compare), and the ONE crumb component
+ *               (components/nav/Breadcrumbs) renders context trails
+ *               with the project NAME.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { NDropdown, NSelect } from 'naive-ui'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+/** the mutable route the App reads (one shape, swapped per case) */
+const routeState: {
+  name: string
+  params: Record<string, string>
+  query: Record<string, unknown>
+  fullPath: string
+  meta: Record<string, unknown>
+} = {
+  name: 'testruns',
+  params: { project: 'demo' },
+  query: {},
+  fullPath: '/projects/demo/testruns',
+  meta: {},
+}
+const pushMock = vi.fn()
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({
+    push: pushMock,
+    replace: vi.fn(),
+    // query-aware hrefs: the Settings nav item's ?project= rides the
+    // resolved href (the contract under test)
+    resolve: (r: { name?: string; query?: Record<string, string> }) => ({
+      href: `/${r.name ?? ''}${r.query ? `?${new URLSearchParams(r.query).toString()}` : ''}`,
+    }),
+  }),
+  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+}))
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+const App = (await import('@/App.vue')).default
+
+/** the router-link stub: nav `to` targets are already resolved HREF
+ *  strings (navTarget), so the anchor carries a real href attribute */
+const RouterLinkStub = {
+  props: ['to'],
+  template: '<a :href="typeof to === \'string\' ? to : \'\'" :data-to="JSON.stringify(to)"><slot /></a>',
+}
+
+/** who /api/v1/me answers as (per case) */
+let meKind: 'anonymous' | 'principal' | 'user' = 'anonymous'
+/** the projects listing (per case) */
+let projectRows: Array<{ id: string; name: string; createdAt: number; testruns: number }> = [
+  { id: 'demo', name: 'Project demo', createdAt: 1, testruns: 3 },
+]
+
+function setRoute(name: string, params: Record<string, string> = { project: 'demo' }) {
+  routeState.name = name
+  routeState.params = params
+  routeState.fullPath = `/projects/${params.project ?? ''}/${name}`
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+  sessionStorage.clear()
+  pushMock.mockReset()
+  meKind = 'anonymous'
+  projectRows = [{ id: 'demo', name: 'Project demo', createdAt: 1, testruns: 3 }]
+  apiMock.mockImplementation((path: string) => {
+    if (path.includes('label-kinds')) return Promise.resolve({ data: [] })
+    if (path.startsWith('/api/v1/projects') && !path.includes('/test')) return Promise.resolve({ data: projectRows })
+    if (path === '/api/v1/me') {
+      if (meKind === 'principal') return Promise.resolve({ data: { kind: 'key', id: 'k1', name: 'ci-bot', scopes: ['*'] } })
+      if (meKind === 'user') return Promise.resolve({ data: { kind: 'user', user: { login: 'tobias', display_name: 'Tobias Q' } } })
+      return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
+    }
+    if (path === '/api/v1/me/nav-badges') return Promise.resolve({ data: { new_testruns: 0, new_testcases: 0, open_defects: 0, storage: null } })
+    if (path === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+    return Promise.resolve({ data: [] })
+  })
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+async function mountApp() {
+  const w = mount(App, { attachTo: document.body, global: { components: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  await flushPromises()
+  return w
+}
+
+/** the rail's settings item href */
+const settingsHref = (w: Awaited<ReturnType<typeof mountApp>>) =>
+  w.find('[data-testid="nav-tail"] a[href^="/settings"]')
+
+// ── blocker #1: Settings opens the CURRENT project ────────────────────────────
+
+describe('blocker #1 — every Settings entry point carries the current project', () => {
+  it('the rail Settings href carries ?project= of the route project', async () => {
+    setRoute('testruns', { project: 'demo' })
+    const w = await mountApp()
+    const href = settingsHref(w)
+    expect(href.exists()).toBe(true)
+    expect(href.attributes('href')).toBe('/settings?project=demo')
+    w.unmount()
+  })
+
+  it('no route project: the remembered (known) LAST project rides the href', async () => {
+    setRoute('space', { spaceId: 's1' })
+    localStorage.setItem('testorama.lastProject', 'beta')
+    // the memory must be a KNOWN project (a stale one is skipped, below)
+    projectRows = [
+      { id: 'demo', name: 'Project demo', createdAt: 1, testruns: 3 },
+      { id: 'beta', name: 'Beta', createdAt: 2, testruns: 0 },
+    ]
+    const w = await mountApp()
+    expect(settingsHref(w).attributes('href')).toBe('/settings?project=beta')
+    w.unmount()
+    // and without a memory, the first known project (never a bare push)
+    localStorage.removeItem('testorama.lastProject')
+    projectRows = [
+      { id: 'alpha', name: 'Alpha', createdAt: 1, testruns: 0 },
+      { id: 'beta', name: 'Beta', createdAt: 2, testruns: 0 },
+    ]
+    // a fresh store: the first mount already loaded (and cached) its list
+    setActivePinia(createPinia())
+    const w2 = await mountApp()
+    expect(settingsHref(w2).attributes('href')).toBe('/settings?project=alpha')
+    w2.unmount()
+  })
+
+  it('a STALE last project (deleted / revoked) is skipped once the listing loaded: the first known project rides instead', async () => {
+    setRoute('space', { spaceId: 's1' })
+    localStorage.setItem('testorama.lastProject', 'gone')
+    projectRows = [{ id: 'alpha', name: 'Alpha', createdAt: 1, testruns: 0 }]
+    const w = await mountApp()
+    expect(settingsHref(w).attributes('href')).toBe('/settings?project=alpha')
+    await w.find('[data-testid="user-chip"]').trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({ name: 'settings', query: { project: 'alpha' } })
+    w.unmount()
+  })
+
+  it('the anonymous identity chip opens Settings WITH the project query', async () => {
+    meKind = 'anonymous'
+    const w = await mountApp()
+    await w.find('[data-testid="user-chip"]').trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({ name: 'settings', query: { project: 'demo' } })
+    w.unmount()
+  })
+
+  it('the keyed identity chip opens Settings WITH the project query', async () => {
+    meKind = 'principal'
+    const w = await mountApp()
+    await w.find('[data-testid="user-chip"]').trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({ name: 'settings', query: { project: 'demo' } })
+    w.unmount()
+  })
+
+  it('the user menu Settings item opens Settings WITH the project query', async () => {
+    meKind = 'user'
+    const w = await mountApp()
+    const dd = w.findComponent(NDropdown)
+    expect(dd.exists()).toBe(true)
+    dd.vm.$emit('select', 'settings')
+    await flushPromises()
+    expect(pushMock).toHaveBeenCalledWith({ name: 'settings', query: { project: 'demo' } })
+    w.unmount()
+  })
+})
+
+// ── blocker #4: the project switcher lands on legal section lists ─────────────
+
+describe('blocker #4 — the project switch works on every surface', () => {
+  async function switchTo(id: string) {
+    pushMock.mockReset()
+    const w = await mountApp()
+    const sel = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'project-switcher')
+    expect(sel).toBeTruthy()
+    sel!.vm.$emit('update:value', id)
+    await flushPromises()
+    w.unmount()
+    return pushMock.mock.calls.at(-1)?.[0]
+  }
+
+  it('on /spaces/:spaceId the switch opens the new project at its landing section (no missing-param push)', async () => {
+    setRoute('space', { spaceId: 's1' })
+    const push = await switchTo('beta')
+    expect(push).toEqual({ name: 'dashboards', params: { project: 'beta' }, query: {} })
+  })
+
+  it('on compare-results the switch lands on the testruns list (never an empty compare page)', async () => {
+    setRoute('compare-results', { project: 'demo' })
+    const push = await switchTo('beta')
+    expect(push).toEqual({ name: 'testruns', params: { project: 'beta' }, query: {} })
+  })
+
+  it('detail views keep mapping to their section: defect-detail, case-metrics, board', async () => {
+    setRoute('defect-detail', { project: 'demo', defectId: 'd1' })
+    expect((await switchTo('beta'))?.name).toBe('defects')
+    setRoute('case-metrics', { project: 'demo', caseId: 'c1' })
+    expect((await switchTo('beta'))?.name).toBe('cases')
+    setRoute('board', { project: 'demo', dashboardId: 'b1' })
+    expect((await switchTo('beta'))?.name).toBe('dashboards')
+  })
+
+  it('project-scoped sections keep their scope (milestones); global and unknown names open the landing section', async () => {
+    setRoute('milestones', { project: 'demo' })
+    expect((await switchTo('beta'))?.name).toBe('milestones')
+    setRoute('settings', {})
+    expect((await switchTo('beta'))?.name).toBe('dashboards')
+    setRoute('not-found', {})
+    expect((await switchTo('beta'))?.name).toBe('dashboards')
+  })
+})
+
+// ── major #7: the highlight + the shell trail ─────────────────────────────────
+
+describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS', () => {
+  const activeNav = (w: Awaited<ReturnType<typeof mountApp>>) => w.find('a.nav-item.active')
+  const sectionLeaf = (w: Awaited<ReturnType<typeof mountApp>>) => w.find('.crumb-section')
+
+  it.each([
+    ['defect-detail', { project: 'demo', defectId: 'd1' }, 'Defects'],
+    ['defect-compare', { project: 'demo', defectId: 'd1' }, 'Defects'],
+    ['case-metrics', { project: 'demo', caseId: 'c1' }, 'Test cases'],
+    ['compare-results', { project: 'demo' }, 'Test runs'],
+  ] as const)('%s highlights its section and names the crumb leaf', async (name, params, label) => {
+    setRoute(name, { ...params })
+    const w = await mountApp()
+    const active = activeNav(w)
+    expect(active.exists()).toBe(true)
+    expect(active.text()).toContain(label)
+    expect(active.attributes('aria-current')).toBe('page')
+    expect(sectionLeaf(w).text()).toBe(label)
+    w.unmount()
+  })
+
+  it('the report keeps its NAV highlight even though the shell trail hides there (its own trail carries the page)', async () => {
+    setRoute('testrun-report', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const active = activeNav(w)
+    expect(active.exists()).toBe(true)
+    expect(active.text()).toContain('Test runs')
+    expect(active.attributes('aria-current')).toBe('page')
+    w.unmount()
+  })
+
+  it('the shell trail HIDES on crumb-owning surfaces (the report joins the compare page)', async () => {
+    setRoute('testruns', { project: 'demo' })
+    const w = await mountApp()
+    expect(w.find('.crumbs').exists()).toBe(true)
+    w.unmount()
+
+    for (const owner of ['testrun-report', 'testrun-compare']) {
+      setRoute(owner, { project: 'demo', testrunId: 'r1' })
+      const w2 = await mountApp()
+      expect(w2.find('.crumbs').exists()).toBe(false)
+      // the topbar itself stays (theme toggle + identity chip)
+      expect(w2.find('.topbar').exists()).toBe(true)
+      w2.unmount()
+    }
+  })
+})

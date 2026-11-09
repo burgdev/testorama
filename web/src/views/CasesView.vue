@@ -14,6 +14,7 @@ import { canCollabWrite, myUserId } from '@/lib/collab'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import StatusLabel from '@/components/StatusLabel.vue'
+import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -46,6 +47,8 @@ const setShowHidden = (v: boolean) => {
 const staleDays = ref(30)
 const staleCount = computed(() => cases.value.filter((c) => c.stale).length)
 let seq = 0
+/** the project the loaded table belongs to (blocker #2 ownership) */
+let loadedProject = ''
 
 async function fetchCases() {
   const mySeq = ++seq
@@ -59,12 +62,20 @@ async function fetchCases() {
       params,
     })
     if (mySeq !== seq) return
+    loadedProject = project.value
     cases.value = env.data
     total.value = env.page?.total ?? env.data.length
     // The removed-tests window rides the envelope (0 = facet off).
     staleDays.value = (env.page as { stale_after_days?: number } | undefined)?.stale_after_days ?? 30
   } catch (err) {
     if (mySeq !== seq) return
+    // blocker #2: a failed refresh keeps THIS project's table; a table
+    // another project owns (a project switch whose fetch failed) is
+    // dropped — never project A's cases under project B's URL
+    if (loadedProject !== project.value) {
+      cases.value = []
+      total.value = 0
+    }
     error.value = err as Error
   } finally {
     if (mySeq === seq) loading.value = false
@@ -201,9 +212,18 @@ async function assignMe(c: CaseItem) {
     <!-- the filter lives in the topbar (direction doc §3): the chip builder
      + ?filter= URL state are one global surface for every filterable list -->
 
+    <!-- ux-overhaul blocker #2: a failed refresh KEEPS the loaded
+         table; the stale note rides above it (ErrorState only when
+         NOTHING is loaded) -->
+    <RefreshStaleNote
+      v-if="error && cases.length"
+      subject="the case list"
+      :reason="error.message"
+      @retry="fetchCases()"
+    />
     <LoadingSkeleton v-if="loading && !cases.length" />
     <ErrorState
-      v-else-if="error"
+      v-else-if="error && !cases.length"
       :message="error.message"
       @retry="fetchCases()"
     />

@@ -229,26 +229,11 @@ async function onMembersChanged() {
 
 <template>
   <section class="cdetail">
-    <nav
-      class="crumbs"
-      aria-label="Breadcrumb"
-    >
-      <router-link
-        class="back"
-        :to="{ name: 'cases', params: { project } }"
-      >
-        <TorIcon
-          name="back"
-          :size="13"
-        /> Cases
-      </router-link>
-      <TorIcon
-        name="chevron-right"
-        :size="12"
-      />
-      <span class="tor-mono crumb-ref">{{ detail?.name || caseId.slice(0, 16) }}</span>
-    </nav>
-
+    <!-- ux-overhaul #7: NO view crumb here — the shell topbar trail
+         (Projects / project switcher / Test cases) plus this header's
+         own h1 carry the context; a second "← Cases" trail read as a
+         stacked duplicate of the shell crumb. Section navigation rides
+         the nav rail and the browser history. -->
     <LoadingSkeleton v-if="loading && !history.length" />
     <ErrorState
       v-else-if="error"
@@ -608,26 +593,6 @@ async function onMembersChanged() {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
-}
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-}
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-link-text);
-  text-decoration: none;
-}
-.back:hover {
-  color: var(--color-link-text-hover);
-}
-.crumb-ref {
-  color: var(--color-text-secondary);
 }
 .head {
   display: flex;
