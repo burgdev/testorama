@@ -305,7 +305,10 @@ type runArtifactExecer interface {
 // shape). A re-write of identical bytes never moves the refcount (the
 // review's leak: ON CONFLICT DO UPDATE reports RowsAffected=1 on the
 // update path too, so a naive bump-after-upsert inflated on every
-// re-POST and the superseded hash never came back down).
+// re-POST and the superseded hash never came back down). A real-hash →
+// PENDING rewrite (hash=”) decrements too — PENDING is 'unknown
+// bytes', not 'no bytes' (the ledgered hash=” over-hold fix:
+// openspec/changes/add-artifact-ledger-pending-fix).
 //
 // Error-kind rows with a same-named sibling carrying DIFFERENT content
 // get a deterministic -<hash8> name suffix — two failures sharing a
@@ -355,14 +358,24 @@ func writeRunArtifactRow(ctx context.Context, ex runArtifactExecer, q func(strin
 		return name, fmt.Errorf("insert run_artifact %s: %w", name, err)
 	}
 
-	if in.Kind == model.RunArtifactAttachment && hash != "" && prevHash != hash {
-		// New ref (prevHash="") or changed bytes: +1 on the new hash; a
-		// superseded hash hands its ref back (floor zero — the GC reaps
-		// zero-ref ledger rows; the shared bytes stay content-addressed).
-		if err := bumpBlobLedger(ctx, ex, q, org, hash, size, compressed, now); err != nil {
-			return name, fmt.Errorf("global blob ledger: %w", err)
+	// The ledger moves on ANY hash-state change of the ref row. PENDING is
+	// 'unknown bytes', NOT 'no bytes': a real-hash → PENDING rewrite (a
+	// re-uploaded globals file whose attachment bytes are not in the same
+	// batch) still hands the superseded hash's ref back — the row no
+	// longer references those bytes, and the post-commit resolve bumps
+	// whatever hash it later heals to. Skipping the handback here leaked
+	// the old hash's +1 forever (never GC-able), even after the heal.
+	if in.Kind == model.RunArtifactAttachment && prevHash != hash {
+		if hash != "" {
+			// New ref (prevHash="") or changed bytes: +1 on the new hash.
+			if err := bumpBlobLedger(ctx, ex, q, org, hash, size, compressed, now); err != nil {
+				return name, fmt.Errorf("global blob ledger: %w", err)
+			}
 		}
 		if prevHash != "" {
+			// A superseded hash hands its ref back (floor zero — the GC
+			// reaps zero-ref ledger rows; the shared bytes stay
+			// content-addressed).
 			if err := dropBlobLedgerRef(ctx, ex, q, org, prevHash); err != nil {
 				return name, fmt.Errorf("global blob ledger (superseded): %w", err)
 			}

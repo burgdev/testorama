@@ -395,6 +395,102 @@ func TestAddRunArtifactLedgerExactness(t *testing.T) {
 	}
 }
 
+// TestRunArtifactPendingRewriteLedgerExactness: the real-hash → PENDING
+// rewrite — a re-uploaded CHANGED globals file re-declaring an attachment
+// whose bytes are NOT in the same batch — hands the superseded hash's ref
+// back at rewrite time (PENDING is 'unknown bytes', not 'no bytes'; the
+// ledgered hash=” over-hold — pre-fix the old +1 leaked forever, and the
+// registry heal landed ON TOP of it: refs+1). The count returns to EXACT
+// after the post-commit resolve.
+func TestRunArtifactPendingRewriteLedgerExactness(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+
+	blobCount := func(hash string) int64 {
+		var n int64
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT refcount FROM blobs WHERE org_id = ? AND hash = ?`), model.DefaultOrgID, hash).Scan(&n); err != nil {
+			return 0 // no ledger row reads as zero
+		}
+		return n
+	}
+	rowState := func(run string) (hash, ref string) {
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT hash, ref FROM run_artifacts WHERE testrun_id = ? AND kind = 'attachment'`), run).Scan(&hash, &ref); err != nil {
+			t.Fatalf("read attachment row: %v", err)
+		}
+		return hash, ref
+	}
+	globalsFile := func(source string) FileInput {
+		return FileInput{Name: "aaaa0001-globals.json", Content: []byte(`{"attachments":[{"name":"led.bin","type":"application/octet-stream","source":"` +
+			source + `","environment":"default"}],"errors":[]}`)}
+	}
+
+	// Batch 1: globals + the bytes it names — the row lands RESOLVED, +1.
+	v1 := []byte("ledger-pending-v1-bytes")
+	h1 := testSHA256Hex(v1)
+	res := globalsBatch(t, s, "g#8", globalsFile("led-v1.bin"), FileInput{Name: "led-v1.bin", Content: v1})
+	run := res.TestRunID
+	if n := blobCount(h1); n != 1 {
+		t.Fatalf("v1 refcount = %d, want 1", n)
+	}
+	if hash, ref := rowState(run); hash != h1 || ref == "" {
+		t.Fatalf("batch-1 row = (%q, %q), want resolved h1", hash, ref)
+	}
+
+	// Batch 2: the SAME globals file re-uploaded CHANGED (environment
+	// field differs) — same attachment identity, bytes NOT in the batch.
+	// The row is rewritten PENDING inside the commit (the superseded ref
+	// handed back there), then the post-commit resolve heals it from
+	// batch 1's registry: the SAME hash re-bumps — EXACT 1, not the
+	// pre-fix 2 (stale 1 + heal 1).
+	g2 := globalsFile("led-v1.bin")
+	g2.Content = []byte(`{"attachments":[{"name":"led.bin","type":"application/octet-stream","source":"led-v1.bin","environment":"rewritten"}],"errors":[]}`)
+	globalsBatch(t, s, "g#8", g2)
+	if n := blobCount(h1); n != 1 {
+		t.Fatalf("after PENDING rewrite + registry heal refcount = %d, want EXACTLY 1 (pre-fix over-hold: 2)", n)
+	}
+	if hash, ref := rowState(run); hash != h1 || ref == "" {
+		t.Fatalf("healed row = (%q, %q), want resolved h1 again", hash, ref)
+	}
+	if n := countRunArtifacts(t, s, run); n != 1 {
+		t.Fatalf("rows = %d, want 1 (identity replace, never accumulation)", n)
+	}
+
+	// Batch 3: another changed rewrite naming a source whose bytes NEVER
+	// existed — the row goes PENDING and STAYS pending; the superseded
+	// ref must still come back (pre-fix this was the pure leak: refcount 1
+	// forever with no row referencing it — the blob never GC-able).
+	g3 := globalsFile("led-never-arrives.bin")
+	g3.Content = []byte(`{"attachments":[{"name":"led.bin","type":"application/octet-stream","source":"led-never-arrives.bin","environment":"drained"}],"errors":[]}`)
+	globalsBatch(t, s, "g#8", g3)
+	if n := blobCount(h1); n != 0 {
+		t.Fatalf("after rewrite to never-arriving source refcount(h1) = %d, want 0 (the handback is the fix)", n)
+	}
+	if hash, ref := rowState(run); hash != "" || ref != "" {
+		t.Fatalf("row = (%q, %q), want honestly PENDING", hash, ref)
+	}
+
+	// Batch 4: the bytes finally arrive — late linking heals the row and
+	// bumps the NEW hash: 1 ref per live row, the drained hash stays 0.
+	v9 := []byte("ledger-pending-late-v9-bytes")
+	h9 := testSHA256Hex(v9)
+	globalsBatch(t, s, "g#8", FileInput{Name: "led-never-arrives.bin", Content: v9})
+	if n := blobCount(h9); n != 1 {
+		t.Fatalf("late-linked refcount(h9) = %d, want 1", n)
+	}
+	if n := blobCount(h1); n != 0 {
+		t.Fatalf("drained refcount(h1) = %d, want 0 forever", n)
+	}
+	sec, aerr := s.RunGlobals(ctx, model.DefaultOrgID, "gproj", run, 0)
+	if aerr != nil {
+		t.Fatalf("RunGlobals: %d %s", aerr.Status, aerr.Message)
+	}
+	if len(sec.Artifacts) != 1 || sec.Artifacts[0].Pending || sec.Artifacts[0].Hash != h9 || sec.Artifacts[0].Size != int64(len(v9)) {
+		t.Fatalf("final row = %+v, want resolved h9 size %d", sec.Artifacts, len(v9))
+	}
+}
+
 // TestErrorNameDisambiguation: two errors sharing a first line (and two
 // empty messages) ACCUMULATE — the second row carries a deterministic
 // content suffix; an identical re-ingest keeps the bare idempotent name.
