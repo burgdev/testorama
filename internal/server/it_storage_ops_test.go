@@ -109,15 +109,21 @@ func TestRolesSplit(t *testing.T) {
 		t.Fatalf("worker lease row: %+v %v", rows, err)
 	}
 	// The scheduled loop is live too (auditable via the registry): the
-	// audit-prune job runs on start after the 5s stagger.
-	deadline := time.Now().Add(10 * time.Second)
+	// registry's RunOnStart slots stagger (analytics-rollup 5s, audit-
+	// prune 15s, milestone-pull 25s...), so the deadline must cover the
+	// slot, not the old single-job 5s stagger — and OTHER jobs' boot
+	// passes seed their own rows over the window, so the audit-prune row
+	// is found BY NAME, never by row count.
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		rows, err := wDB.ListJobs(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rows) == 1 && rows[0].Runs >= 2 {
-			return // boot pass fired
+		for _, r := range rows {
+			if r.Name == ops.JobAuditPrune && r.Runs >= 2 {
+				return // boot pass fired
+			}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

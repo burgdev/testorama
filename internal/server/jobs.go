@@ -12,6 +12,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/tracker"
 )
 
 // startJobs builds the registry (gc + audit-prune), starts it on the given
@@ -49,6 +50,32 @@ func (s *Server) startJobs(ctx context.Context) *ops.Registry {
 	}).RegisterDefaults(reg); err != nil {
 		s.log.Error("jobs: registry build failed", "err", err.Error())
 		return nil
+	}
+	// Tracker milestone pull (add-analytics-foundations section 5, Phase
+	// B): the periodic ONE-WAY pull of tracker milestones into origin=
+	// tracker entities — settings-gated per project
+	// (milestones.tracker_pull), so an unconfigured world is a cheap DB
+	// walk with zero outbound calls. analytics-rollup is the model: env
+	// interval knob ("0" = central scheduling), boot pass for freshness
+	// after a restart.
+	pullInterval, err := tracker.MilestonePullIntervalFromEnv(nil)
+	if err != nil {
+		s.log.Error("jobs: TESTORAMA_MILESTONE_PULL_INTERVAL invalid; default cadence kept", "err", err.Error())
+		pullInterval = tracker.DefaultMilestonePullInterval
+	}
+	if err := reg.Register(ops.Job{
+		Name:       tracker.JobMilestonePull,
+		Interval:   pullInterval,
+		RunOnStart: true,
+		Run: func(ctx context.Context) (map[string]any, error) {
+			summary, perr := s.trk.RunMilestonePull(ctx)
+			if summary != nil {
+				return summary.Report(), perr
+			}
+			return nil, perr
+		},
+	}); err != nil {
+		s.log.Error("jobs: milestone pull registration failed", "err", err.Error())
 	}
 	reg.Start(ctx)
 	jobs := reg.Jobs()

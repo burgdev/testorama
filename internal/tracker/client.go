@@ -12,15 +12,22 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/netguard"
 )
 
 // respCap bounds one response body read.
 const respCap = 16 << 10
+
+// respCapList bounds one LIST response body read (milestones/versions
+// pages are an order of magnitude heavier than a single issue body;
+// still bounded — a runaway tracker cannot balloon the worker).
+const respCapList = 256 << 10
 
 // CallError is a non-2xx tracker response (visible in job status).
 type CallError struct {
@@ -92,6 +99,12 @@ func (c *Client) pace(ctx context.Context) error {
 
 // do runs one JSON call with the def's timeout and auth headers.
 func (c *Client) do(ctx context.Context, op, method, path string, body any, out any) error {
+	return c.doCapped(ctx, respCap, op, method, path, body, out)
+}
+
+// doCapped is do with an explicit response-body bound (list calls read
+// bigger pages; every other shape keeps the small issue-body cap).
+func (c *Client) doCapped(ctx context.Context, cap int64, op, method, path string, body any, out any) error {
 	if err := c.pace(ctx); err != nil {
 		return err
 	}
@@ -125,7 +138,7 @@ func (c *Client) do(ctx context.Context, op, method, path string, body any, out 
 		return fmt.Errorf("tracker %s: %s: %w", c.def.Name, op, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, respCap))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, cap))
 	if err != nil {
 		return fmt.Errorf("tracker %s: %s: read response: %w", c.def.Name, op, err)
 	}
@@ -238,4 +251,209 @@ func transitionNames(ts []jiraTransition) string {
 		names = append(names, t.Name)
 	}
 	return strings.Join(names, ", ")
+}
+
+// --- milestone pull (Phase B, read-only) ---------------------------------------
+
+// RemoteMilestone is one tracker-side milestone (GitHub milestone / Jira
+// project version) as seen by the one-way pull (add-analytics-foundations
+// section 5). Status already speaks our vocabulary (open|released|
+// archived — Jira released→released, archived→archived, GitHub
+// closed→released); the ms fields are 0 when the tracker has none. Ref is
+// the tracker-side identity (GitHub html_url, Jira version id) stored on
+// milestones.tracker_ref.
+type RemoteMilestone struct {
+	Name        string
+	Status      string
+	StartsAt    int64 // ms
+	EndsAt      int64 // ms
+	ReleasedAt  int64 // ms
+	Description string
+	Ref         string
+}
+
+// Milestone list paging bounds: a def cannot fan the pull into an
+// unbounded walk (per-page size + page cap + the total cap the sync
+// engine also enforces defensively).
+const (
+	milestonePageSize  = 50  // jira maxResults; github per_page rounds up
+	milestonePagesCap  = 10  // 10 × 50 = 500 tracker-side milestones max
+	milestonesTotalCap = 500 // hard ceiling regardless of page shape
+)
+
+// ListMilestones pulls the tracker's milestone list (read-only — the
+// pull is one-way by construction: the only verbs here are GETs). Same
+// lane discipline as every other call: per-tracker pacing, the def's
+// timeout, and CallError on non-2xx.
+func (c *Client) ListMilestones(ctx context.Context) ([]RemoteMilestone, error) {
+	if c.def.Type == TypeGitHub {
+		return c.listGitHubMilestones(ctx)
+	}
+	return c.listJiraVersions(ctx)
+}
+
+// ghMilestone is one GitHub milestone entry.
+type ghMilestone struct {
+	Title       string `json:"title"`
+	State       string `json:"state"` // open | closed
+	Description string `json:"description"`
+	HTMLURL     string `json:"html_url"`
+	DueOn       string `json:"due_on"`
+	ClosedAt    string `json:"closed_at"`
+}
+
+func (c *Client) listGitHubMilestones(ctx context.Context) ([]RemoteMilestone, error) {
+	if c.def.Repo == "" {
+		return nil, fmt.Errorf("tracker %s: list milestones: github def has no repo", c.def.Name)
+	}
+	out := make([]RemoteMilestone, 0, milestonePageSize)
+	for page := 1; page <= milestonePagesCap; page++ {
+		var ms []ghMilestone
+		path := fmt.Sprintf("/repos/%s/milestones?state=all&per_page=%d&page=%d",
+			c.def.Repo, milestonePageSize, page)
+		if err := c.doCapped(ctx, respCapList, "list milestones", http.MethodGet, path, nil, &ms); err != nil {
+			return nil, err
+		}
+		for _, m := range ms {
+			rm := RemoteMilestone{
+				Name:        strings.TrimSpace(m.Title),
+				Status:      model.MilestoneOpen,
+				EndsAt:      parseTrackerDate(m.DueOn),
+				ReleasedAt:  parseTrackerDate(m.ClosedAt),
+				Description: m.Description,
+				Ref:         m.HTMLURL,
+			}
+			if strings.EqualFold(m.State, "closed") {
+				rm.Status = model.MilestoneReleased
+			}
+			out = append(out, rm)
+		}
+		if len(ms) < milestonePageSize || len(out) >= milestonesTotalCap {
+			break
+		}
+	}
+	return out, nil
+}
+
+// jiraVersion is one Jira project version entry.
+type jiraVersion struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Released    bool   `json:"released"`
+	Archived    bool   `json:"archived"`
+	StartDate   string `json:"startDate"`
+	ReleaseDate string `json:"releaseDate"`
+}
+
+// jiraVersionsPage is the paged wrapper (`values` on current servers,
+// `items` on older Jira; a legacy bare array is handled by the caller).
+type jiraVersionsPage struct {
+	Values     []jiraVersion `json:"values"`
+	Items      []jiraVersion `json:"items"`
+	StartAt    int           `json:"startAt"`
+	MaxResults int           `json:"maxResults"`
+	Total      int           `json:"total"`
+	IsLast     *bool         `json:"isLast"`
+}
+
+func (c *Client) listJiraVersions(ctx context.Context) ([]RemoteMilestone, error) {
+	if c.def.Project == "" {
+		return nil, fmt.Errorf("tracker %s: list milestones: jira def has no project key", c.def.Name)
+	}
+	out := make([]RemoteMilestone, 0, milestonePageSize)
+	startAt := 0
+	for fetched := 0; fetched < milestonePagesCap; fetched++ {
+		path := fmt.Sprintf("/rest/api/2/project/%s/versions?startAt=%d&maxResults=%d",
+			url.PathEscape(c.def.Project), startAt, milestonePageSize)
+		var raw json.RawMessage
+		if err := c.doCapped(ctx, respCapList, "list milestones", http.MethodGet, path, nil, &raw); err != nil {
+			return nil, err
+		}
+		page, err := decodeJiraVersions(raw)
+		if err != nil {
+			return nil, fmt.Errorf("tracker %s: list milestones: decode response: %w", c.def.Name, err)
+		}
+		if len(page.versions) == 0 {
+			break
+		}
+		for _, v := range page.versions {
+			rm := RemoteMilestone{
+				Name:        strings.TrimSpace(v.Name),
+				Status:      model.MilestoneOpen,
+				StartsAt:    parseTrackerDate(v.StartDate),
+				EndsAt:      parseTrackerDate(v.ReleaseDate),
+				Description: v.Description,
+				Ref:         v.ID,
+			}
+			switch {
+			case v.Released:
+				rm.Status = model.MilestoneReleased
+				rm.ReleasedAt = rm.EndsAt
+			case v.Archived:
+				rm.Status = model.MilestoneArchived
+			}
+			out = append(out, rm)
+		}
+		startAt += len(page.versions)
+		if page.last || len(page.versions) < milestonePageSize || len(out) >= milestonesTotalCap {
+			break
+		}
+	}
+	return out, nil
+}
+
+// decodedJiraVersions is one decoded response page, normalized across
+// the three shapes Jira has shipped (values page, items page, bare array).
+type decodedJiraVersions struct {
+	versions []jiraVersion
+	last     bool
+}
+
+func decodeJiraVersions(raw []byte) (decodedJiraVersions, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return decodedJiraVersions{last: true}, nil
+	}
+	if trimmed[0] == '[' { // legacy bare array
+		var vs []jiraVersion
+		if err := json.Unmarshal(trimmed, &vs); err != nil {
+			return decodedJiraVersions{}, err
+		}
+		return decodedJiraVersions{versions: vs, last: true}, nil
+	}
+	var p jiraVersionsPage
+	if err := json.Unmarshal(trimmed, &p); err != nil {
+		return decodedJiraVersions{}, err
+	}
+	vs := p.Values
+	if len(vs) == 0 {
+		vs = p.Items
+	}
+	last := p.IsLast != nil && *p.IsLast
+	if p.Total > 0 && startAtOf(p)+len(vs) >= p.Total {
+		last = true
+	}
+	return decodedJiraVersions{versions: vs, last: last}, nil
+}
+
+// startAtOf answers the page's reported offset (0 when absent).
+func startAtOf(p jiraVersionsPage) int { return p.StartAt }
+
+// parseTrackerDate parses the tracker-side date shapes into unix ms:
+// RFC3339 datetimes (GitHub, timestamped Jira fields), bare calendar
+// dates (Jira startDate/releaseDate), and Jira's uncolonized offset
+// form. Unparseable or empty input answers 0 — a bad date never fails
+// the pull.
+func parseTrackerDate(s string) int64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02", "2006-01-02T15:04:05.999-0700"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UnixMilli()
+		}
+	}
+	return 0
 }
