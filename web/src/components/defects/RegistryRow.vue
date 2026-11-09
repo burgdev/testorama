@@ -1,33 +1,39 @@
 <script setup lang="ts">
 /**
- * RegistryRow (openspec add-defect-view-refactoring §2.3 + R2/D1): one
- * registry defect in EITHER anatomy —
+ * RegistryRow (OWNER RULING 2 / U1): ONE row of the unified registry —
+ * defects, triage suggestions AND mutes render here, in EITHER anatomy
+ * (design A2 list / A1 table). The kind is never color alone: the
+ * status glyph (DefectStatusGlyph: icon + color + label) leads line 1
+ * and a line-2 token names the kind ("fingerprint suggestion", "policy
+ * mute", …). U2: queue rows carry their primary verb (Confirm / Merge /
+ * Verify — a T0 row fires straight from the row; a tiered row opens
+ * its detail with the strip armed), mute rows carry Demute; open
+ * defects' state actions stay in the detail's action bar (the tabbed
+ * detail is unchanged per the ruling).
  *
- *   list  the split pane's two-line row (design A2): state chip +
- *         title (2-line clamp; the SELECTED row never clamps), the
- *         meta line in text-secondary (AA), the 60×14 occurrence
- *         sparkline at the right edge. Nothing can exceed the pane, so
- *         the old horizontal scroll is structurally gone.
- *   table the full-width sortable table's row (design A1): every
- *         column, Category and Age included.
- *
- * The monolith's free state NSelect stays GONE: it could request
- * disallowed transitions (the machine's 409); transitions live in the
- * detail's stepper (only allowed moves render, §1.1) and the bulk bar.
+ * The monolith's free state NSelect stays GONE: transitions live in the
+ * detail (only allowed moves render, §1.1) and the bulk bar.
  */
 import { computed, ref } from 'vue'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
-import { CLOSED_DEFECT_STATES, sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
+import { sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
+import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import { relTime } from '@/lib/format'
-import type { SignatureDefect } from '@/components/defects/signature'
+import {
+  queueVerb,
+  rowSelectable,
+  rowStatus,
+  rowTitle,
+  type UnifiedRow,
+} from '@/components/defects/registryRows'
 
 const props = defineProps<{
-  d: SignatureDefect
+  row: UnifiedRow
   /** 'list' = the split pane's two-line row; 'table' = the full table row */
   mode: 'list' | 'table'
-  /** the bulk-selection checkbox state */
+  /** the bulk-selection checkbox state (selectable rows only) */
   selected: boolean
-  /** this defect's detail pane is open */
+  /** this row's detail pane is open */
   current: boolean
   /** the registry keyboard cursor (j/k) sits on this row */
   cursor: boolean
@@ -38,21 +44,58 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  toggle: [d: SignatureDefect, on: boolean]
-  open: [id: string]
+  toggle: [row: UnifiedRow, on: boolean]
+  open: [row: UnifiedRow]
   'set-cursor': [id: string]
+  /** U2: the row's primary verb (queue confirm path / mute demute) */
+  primary: [row: UnifiedRow]
 }>()
 
-const closed = computed(() => CLOSED_DEFECT_STATES.includes(props.d.state))
-const bars = computed(() => sparkBars(props.timelines[props.d.id]))
-const sparkAria = computed(
-  () => `${props.d.title}: occurrences across the last ${bars.value.length} runs`,
-)
-const lastSeen = computed(() =>
-  props.d.lastOccurrenceAt
-    ? `last seen ${relTime(props.d.lastOccurrenceAt)}`
-    : `updated ${relTime(props.d.updatedAt)}`,
-)
+const title = computed(() => rowTitle(props.row))
+const status = computed(() => rowStatus(props.row))
+const selectable = computed(() => rowSelectable(props.row))
+
+const bars = computed(() => {
+  const d = props.row.defect
+  return d ? sparkBars(props.timelines[d.id]) : []
+})
+const sparkAria = computed(() => `${title.value}: occurrences across the last ${bars.value.length} runs`)
+
+/** line 2, per kind — the honest token the ruling asked for ("the kind
+ *  shows in the glyph + a line-2 token") */
+const line2 = computed(() => {
+  const d = props.row.defect
+  const s = props.row.suggestion
+  const m = props.row.mute
+  if (d) {
+    const seen = d.lastOccurrenceAt
+      ? `last seen ${relTime(d.lastOccurrenceAt)}`
+      : `updated ${relTime(d.updatedAt)}`
+    const cases = d.caseCount != null ? ` · ${d.caseCount} case${d.caseCount === 1 ? '' : 's'}` : ''
+    return `${d.occurrences}×${cases} · ${seen}`
+  }
+  if (s) {
+    const tier =
+      s.kind === 'verify'
+        ? 'verify suggestion'
+        : s.confidence === 'medium' && s.defectId
+          ? 'merge candidate'
+          : `${s.kind} suggestion`
+    return `${s.occurrences}× · ${tier} · seen ${relTime(s.lastSeenAt)}`
+  }
+  // mute
+  const driven = m!.defectId ? 'defect-driven' : 'manual'
+  const until = m!.until ? ` · until ${relTime(m!.until)}` : ''
+  return `muted ${driven} · ${m!.reason}${until}`
+})
+
+/** U2: the row-level primary verb, by kind. Defects: none (the state
+ *  actions live in the detail's action bar). */
+const primaryVerb = computed(() => {
+  if (props.row.suggestion) return queueVerb(props.row.suggestion)
+  if (props.row.mute) return 'Demute' as const
+  return null
+})
 
 const openBtn = ref<HTMLButtonElement | null>(null)
 
@@ -67,16 +110,19 @@ defineExpose({
   <tr
     v-if="mode === 'table'"
     :class="{ on: current, cursor }"
-    :data-defect="d.id"
+    :data-defect="row.defect ? row.id : undefined"
+    :data-suggestion="row.suggestion ? row.id : undefined"
+    :data-mute="row.mute ? row.id : undefined"
   >
     <td>
       <input
+        v-if="selectable"
         type="checkbox"
         class="checkbox"
         :checked="selected"
-        :aria-label="`Select ${d.title}`"
+        :aria-label="`Select ${title}`"
         aria-keyshortcuts="x Shift+X"
-        @change.stop="emit('toggle', d, ($event.target as HTMLInputElement).checked)"
+        @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
       >
     </td>
     <td class="dtitle">
@@ -85,36 +131,56 @@ defineExpose({
         class="dopen"
         type="button"
         aria-keyshortcuts="Enter"
-        @click.stop="emit('open', d.id)"
-        @focus="emit('set-cursor', d.id)"
+        @click.stop="emit('open', row)"
+        @focus="emit('set-cursor', row.id)"
       >
-        <span class="dname">{{ d.title }}</span>
+        <span class="dname">{{ title }}</span>
       </button>
     </td>
     <td class="cat">
-      {{ d.category }}
+      {{ row.defect?.category ?? row.suggestion?.category ?? '-' }}
     </td>
     <td class="tor-nums">
-      {{ relTime(d.createdAt).replace(' ago', '') }}
+      {{
+        row.defect
+          ? relTime(row.defect.createdAt).replace(' ago', '')
+          : row.suggestion
+            ? relTime(row.suggestion.firstSeenAt).replace(' ago', '')
+            : relTime(row.mute!.createdAt).replace(' ago', '')
+      }}
     </td>
     <td class="tor-nums num">
-      {{ d.occurrences }}×
+      {{ row.defect ? `${row.defect.occurrences}×` : row.suggestion ? `${row.suggestion.occurrences}×` : '-' }}
     </td>
     <td class="tor-nums num">
-      {{ d.caseCount ?? '—' }}
+      {{ row.defect?.caseCount ?? '-' }}
     </td>
     <td class="tor-nums">
-      {{ d.lastOccurrenceAt ? relTime(d.lastOccurrenceAt) : '—' }}
+      {{ row.defect ? (row.defect.lastOccurrenceAt ? relTime(row.defect.lastOccurrenceAt) : '-') : row.suggestion ? relTime(row.suggestion.lastSeenAt) : '-' }}
     </td>
     <td class="tor-nums">
-      {{ relTime(d.updatedAt) }}
+      {{
+        row.defect
+          ? relTime(row.defect.updatedAt)
+          : row.suggestion
+            ? relTime(row.suggestion.lastSeenAt)
+            : relTime(row.mute!.createdAt)
+      }}
     </td>
     <td class="dstate">
-      <span
-        class="state-chip"
-        :class="{ closed }"
-        :data-state="d.state"
-      >{{ d.state }}</span>
+      <DefectStatusGlyph :status="status" />
+    </td>
+    <td class="dact">
+      <button
+        v-if="primaryVerb"
+        class="verb"
+        type="button"
+        :disabled="acting === row.id"
+        :data-testid="row.suggestion ? 'queue-row-confirm' : 'mute-row-demute'"
+        @click.stop="emit('primary', row)"
+      >
+        {{ primaryVerb }}
+      </button>
     </td>
   </tr>
 
@@ -123,47 +189,53 @@ defineExpose({
     v-else
     class="row"
     :class="{ on: current, cursor }"
-    :data-defect="d.id"
+    :data-defect="row.defect ? row.id : undefined"
+    :data-suggestion="row.suggestion ? row.id : undefined"
+    :data-mute="row.mute ? row.id : undefined"
   >
     <input
+      v-if="selectable"
       type="checkbox"
       class="checkbox"
       :checked="selected"
-      :aria-label="`Select ${d.title}`"
+      :aria-label="`Select ${title}`"
       aria-keyshortcuts="x Shift+X"
-      @change.stop="emit('toggle', d, ($event.target as HTMLInputElement).checked)"
+      @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
     >
     <button
       ref="openBtn"
       class="dopen"
       type="button"
-      :title="d.title"
+      :title="title"
       aria-keyshortcuts="Enter"
-      @click.stop="emit('open', d.id)"
-      @focus="emit('set-cursor', d.id)"
+      @click.stop="emit('open', row)"
+      @focus="emit('set-cursor', row.id)"
     >
       <span class="l1">
-        <span
-          class="state-chip"
-          :class="{ closed }"
-          :data-state="d.state"
-        >{{ d.state }}</span>
+        <DefectStatusGlyph :status="status" />
         <span
           class="dname"
           :class="{ clamp: !current }"
-        >{{ d.title }}</span>
+        >{{ title }}</span>
         <span
-          v-if="d.matchSource === 'override'"
+          v-if="row.defect?.matchSource === 'override'"
           class="ovr"
           title="Human pattern override: overrides match first, computed fingerprints after"
         >override</span>
       </span>
-      <span class="l2 tor-nums">
-        {{ d.occurrences }}×<template v-if="d.caseCount != null">
-          · {{ d.caseCount }} case{{ d.caseCount === 1 ? '' : 's' }}
-        </template>
-        · {{ lastSeen }}
-      </span>
+      <span class="l2 tor-nums">{{ line2 }}</span>
+    </button>
+    <!-- U2: the row's primary verb, right of the title block -->
+    <button
+      v-if="primaryVerb"
+      class="verb"
+      type="button"
+      :disabled="acting === row.id"
+      :data-testid="row.suggestion ? 'queue-row-confirm' : 'mute-row-demute'"
+      :title="row.suggestion ? 'Confirm this suggestion (opens the consequence first when a tier applies)' : 'Lift this mute now'"
+      @click.stop="emit('primary', row)"
+    >
+      {{ primaryVerb }}
     </button>
     <span
       v-if="bars.length"
@@ -231,20 +303,33 @@ defineExpose({
   align-items: center;
   gap: var(--tor-space-2);
 }
+.reg .dact {
+  width: 1%;
+}
 
-/* the shared state chip (both anatomies use the same vocabulary) */
-.state-chip {
+/* the U2 primary verb: a compact quiet button — the ACCENT never fires
+ * from a row (the tiered confirm must state its consequence first) */
+.verb {
   flex: none;
-  padding: 1px 8px;
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
+  height: 24px;
+  padding: 0 10px;
   border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
   color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
   white-space: nowrap;
 }
-.state-chip.closed {
-  color: var(--color-text-muted);
-  border-color: var(--color-border-subtle);
+.verb:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+  border-color: var(--color-accent-border);
+}
+.verb:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ── the LIST row (A2): ~52px, two lines, no dividers, full-width band

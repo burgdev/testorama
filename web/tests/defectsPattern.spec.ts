@@ -257,7 +257,9 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
 
   it('suggestion variant: client-side generated regexes from the stored lines + the merge hint', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
+    // U1: select the suggestion row in the merged registry — the
+    // detail pane is its detail
+    await wrapper.find('[data-suggestion="sug-m"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="triage-detail"] [data-testid="signature-popover-trigger"]').trigger('click')
     await flushPromises()
@@ -618,7 +620,7 @@ describe('the pattern editor (always-on, A8: highlighter, helper, two preview la
 describe('merge affordances', () => {
   it('queue: the message-tier suggestion merges via the confirm endpoint (attach + link, no rewrite)', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
+    await wrapper.find('[data-suggestion="sug-m"] .dopen').trigger('click')
     await flushPromises()
     // sug-m (medium, linked to d1) is the selected row: Confirm is a Merge,
     // and §1.3 #2 makes the old callout the T2 strip

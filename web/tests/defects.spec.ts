@@ -1,14 +1,15 @@
 /**
- * Component tests for DefectsView (openspec add-ui-nav, task 1.4):
- * - tab badges carry page.total (the honest registry size), not the
- *   capped fetched-page length;
- * - the Closed set fetches state=closed with its OWN page (server-side
- *   filter): the badge reads the server's closed total, so >60-closed
- *   projects stay honest (client-side all-minus-open broke past the cap);
- * - the detail pane renders provenance + a per-run health bar fed by the
- *   occurrences and the run's counters;
+ * Component tests for DefectsView (openspec add-ui-nav, task 1.4 +
+ * OWNER RULING 2 / U1: the unified registry):
+ * - the status chip badges carry page.total (the honest registry size),
+ *   not the capped fetched-page length; Total sums the envelopes;
+ * - the Closed chip reads the server's closed total (state=closed
+ *   fetch with its OWN page), so >60-closed projects stay honest;
+ * - the merged list renders defects AND suggestions under Total;
+ * - the detail pane renders the tabbed defect detail (unchanged, U2);
  * - bulk transitions ride POST /defects/bulk with the selected ids;
- * - dismiss stays optimistic with rollback (the ported TriageView tests).
+ * - dismiss stays optimistic with rollback (the ported TriageView
+ *   tests, now through the merged registry's queue detail).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -153,18 +154,24 @@ async function mountDefects() {
 }
 
 describe('DefectsView badges + registry', () => {
-  it('tab badges show page.total; Closed badge is the server closed total (state=closed)', async () => {
+  it('chip badges show page.total (one source each); Total sums the envelopes', async () => {
     const wrapper = await mountDefects()
-    expect(wrapper.find('[data-testid="triage-tab-defects"] .tab-count').text()).toBe('2')
-    expect(wrapper.find('[data-testid="triage-tab-queue"] .tab-count').text()).toBe('37')
-    expect(wrapper.find('[data-testid="triage-tab-mutes"] .tab-count').text()).toBe('11')
-    // closed count on the segmented switch: the closed envelope's own
-    // page.total — server truth, not all-minus-open arithmetic
-    expect(wrapper.find('[data-testid="lifecycle-closed"] .seg-n').text()).toBe('3')
+    // U1: the status chips replaced the lane tabs — the same server
+    // truth (page.total) the tab badges carried
+    expect(wrapper.find('[data-testid="status-open"] .chipbadge').text()).toBe('2')
+    expect(wrapper.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
+    expect(wrapper.find('[data-testid="status-queue"] .chipbadge').text()).toBe('37')
+    expect(wrapper.find('[data-testid="status-muted"] .chipbadge').text()).toBe('11')
+    // Total = the sum of the four envelopes (2 + 3 + 37 + 11)
+    expect(wrapper.find('[data-testid="status-total"] .chipbadge').text()).toBe('53')
+    // the merged list shows EVERY kind under Total: open AND closed
+    // defects, plus the loaded suggestions
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(5)
+    expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(2)
     wrapper.unmount()
   })
 
-  it('>60 closed defects: badge shows the SERVER total past the fetch cap, table shows the capped page', async () => {
+  it('>60 closed defects: chip badge shows the SERVER total past the fetch cap, list shows the capped page', async () => {
     // 75 closed server-side, page capped at 60 — the old client-side
     // derivation (state=all minus open, both capped) could never see
     // past its own fetch
@@ -183,8 +190,8 @@ describe('DefectsView badges + registry', () => {
       return Promise.reject(new Error(`unmocked ${method} ${path}`))
     })
     const wrapper = await mountDefects()
-    expect(wrapper.find('[data-testid="lifecycle-closed"] .seg-n').text()).toBe('75')
-    await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
+    expect(wrapper.find('[data-testid="status-closed"] .chipbadge').text()).toBe('75')
+    await wrapper.find('[data-testid="status-closed"]').trigger('click')
     await flushPromises()
     // the capped page's 60 rows render — badge (75) and list (60) agree
     // on what each is: total vs page
@@ -192,14 +199,28 @@ describe('DefectsView badges + registry', () => {
     wrapper.unmount()
   })
 
-  it('Closed switch shows the closed set (fixed/verified/invalid)', async () => {
+  it('the Closed chip selects the closed set; Open restores the open set', async () => {
     const wrapper = await mountDefects()
+    // the default is TOTAL: open and closed defects, suggestions, all
     expect(wrapper.text()).toContain('login 500s')
-    expect(wrapper.text()).not.toContain('old ssl issue')
-    await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
-    await flushPromises()
     expect(wrapper.text()).toContain('old ssl issue')
-    expect(wrapper.text()).not.toContain('login 500s')
+    await wrapper.find('[data-testid="status-closed"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(3)
+    expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(0)
+    expect(wrapper.text()).toContain('old ssl issue')
+    expect(wrapper.find('[data-testid="registry-list"]').text()).not.toContain('login 500s')
+    // adding Open composes the pure state view: EVERY defect (the union)
+    await wrapper.find('[data-testid="status-open"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(5)
+    expect(wrapper.text()).toContain('login 500s')
+    expect(wrapper.text()).toContain('old ssl issue')
+    // Total resets to the empty set (everything again)
+    await wrapper.find('[data-testid="status-total"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(5)
+    expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(2)
     wrapper.unmount()
   })
 
@@ -256,7 +277,9 @@ describe('DefectsView badges + registry', () => {
 describe('DefectsView queue rollback (ported from TriageView)', () => {
   it('failed dismiss rolls the suggestion back into the list and errors loudly', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
+    // U1: the suggestion row lives in the merged registry; selecting it
+    // opens its detail (U2: primary verb Confirm)
+    await wrapper.find('[data-suggestion="sug-1"] .dopen').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
 
@@ -275,10 +298,11 @@ describe('DefectsView queue rollback (ported from TriageView)', () => {
     rejectDismiss!(new Error('server exploded'))
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
-    expect(wrapper.find('[data-testid="triage-queue"]').text()).toContain('expected 200, got 500')
+    expect(wrapper.find('[data-testid="triage-detail"]').text()).toContain('expected 200, got 500')
     const toasts = useToastStore().toasts
     expect(toasts.some((t) => t.kind === 'error' && t.text.includes('Dismiss failed'))).toBe(true)
-    expect(wrapper.find('[data-testid="triage-tab-queue"] .tab-count').text()).toBe('37')
+    // the chip badge rolls back too (the envelope's 37, never 36)
+    expect(wrapper.find('[data-testid="status-queue"] .chipbadge').text()).toBe('37')
     wrapper.unmount()
   })
 })

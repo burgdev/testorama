@@ -1,23 +1,22 @@
 <script setup lang="ts">
 /**
- * RegistryLane (openspec add-defect-view-refactoring §2.3 + §1.3
- * "Bulk", slices S2 + R2/D1): the Defects tab's list pane — the toolbar
- * (lifecycle switch, title search, the split-mode sort menu, the
- * List|Table view toggle), the designed bulk bar (Acknowledge, Mark
- * fixed, Verify, Invalidate, Category…, Merge… with exactly two, Mute
- * cases…), and the registry in EITHER anatomy:
+ * RegistryLane (OWNER RULING 2 / U1): the ONE list pane — the former
+ * Defects / Queue / Mutes lanes collapsed into a single registry. The
+ * toolbar's two rows follow the report anatomy:
  *
- *   list  the split pane's two-line rows (A2) — the columns are gone,
- *         so sorting lives in the toolbar's sort menu; the sparkline
- *         rides each row from the batched timeline feed
- *   table the full-width sortable table (A1, behind the "Table view"
- *         toggle): every column, Category and Age included
+ *   1. the STATUS CHIP row (the run view's rp-statusrow grammar,
+ *      verbatim): Total + Open / Closed / Queue / Muted, label + filled
+ *      count badge, the ON state = the accent band, multi-select with
+ *      Total AS the empty set, a chip that would select nothing
+ *      DISABLES (Muted+Closed is empty by the mute-lift law). This
+ *      replaced the Defects·Queue·Mutes tabs AND the Open|Closed pill.
+ *   2. the controls row: select-all (list mode), title search, the
+ *      split-mode sort menu, the List|Table view toggle.
  *
- * The pane carries container-type: inline-size — rows hide their
- * sparklines under a 300px pane (A2), and NOTHING scrolls sideways
- * (the old overflow-x rescue is deleted; the row cannot exceed the
- * pane by construction). The shell owns data + actions; the lane
- * renders, arms and emits.
+ * The bulk bar adapts to the SELECTED rows' kinds (U1): defect rows
+ * keep the §1.3 defect verbs, queue rows keep Confirm/Dismiss, a mixed
+ * selection honestly refuses. The lane renders, arms and emits; the
+ * shell owns data + actions.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -33,19 +32,41 @@ import {
 } from '@/components/defects/workflow'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import type { DefectTimelines } from '@/components/defects/overview/defectOverview'
-import type { SignatureDefect } from '@/components/defects/signature'
+import {
+  CHIP_LABELS,
+  REGISTRY_CHIPS,
+  describeChips,
+  rowSelectable,
+  type RegistryChip,
+  type UnifiedRow,
+} from '@/components/defects/registryRows'
 
 const props = defineProps<{
   project: string
-  rows: SignatureDefect[]
-  lifecycle: 'open' | 'closed'
-  openTotal: number
-  closedTotal: number
+  rows: UnifiedRow[]
+  /** the active chip set (empty = Total) */
+  chips: ReadonlySet<RegistryChip>
+  /** per-chip badge counts (U3: one source, fed by the shell) */
+  chipCounts: Record<RegistryChip, number>
+  /** the Total badge's number */
+  totalCount: number
+  /** the server's honest totals, for the page note */
+  pageTotals: {
+    open: number
+    closed: number
+    queue: number
+    muted: number
+    shownOpen: number
+    shownClosed: number
+    shownQueue: number
+    shownMuted: number
+  }
   search: string
   sortKey: RegistrySortKey
   sortDir: 'asc' | 'desc'
   selectedIds: Set<string>
-  selectedDefectId: string
+  /** the row whose detail pane is open (any kind) */
+  selectedRowId: string
   /** the j/k cursor row id */
   cursorId: string
   /** id of the in-flight action (disables its controls) */
@@ -61,22 +82,29 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  life: [v: 'open' | 'closed']
+  /** a chip toggled (the shell owns the set law) */
+  chip: [c: RegistryChip]
+  /** Total clicked: clear the set back to the empty selection */
+  'chip-clear': []
   'update:search': [v: string]
   sort: [k: RegistrySortKey]
-  'toggle-row': [d: SignatureDefect, on: boolean]
+  'toggle-row': [row: UnifiedRow, on: boolean]
   'toggle-all': [on: boolean]
   /** sub-threshold bulk: rides the T1 engine (hold + Undo) */
   'bulk-transition': [to: string]
   /** threshold bulk: the T2 strip confirmed it — send NOW, no undo */
   'bulk-transition-now': [to: string]
   'bulk-category': [category: string]
-  'bulk-merge': [source: SignatureDefect, target: SignatureDefect]
+  'bulk-merge': [source: UnifiedRow, target: UnifiedRow]
   'bulk-mute-open': []
   'bulk-mute-done': []
+  /** queue bulk (§1.3): T1 under the threshold, the strip at 10+ */
+  'queue-bulk': [action: 'confirm' | 'dismiss', ids: string[]]
   clear: []
-  open: [id: string]
+  open: [row: UnifiedRow]
   'set-cursor': [id: string]
+  /** U2: a row's primary verb fired */
+  primary: [row: UnifiedRow]
   view: [v: 'list' | 'table']
 }>()
 
@@ -169,9 +197,19 @@ function onSortFocusOut(e: FocusEvent) {
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
-// --- the bulk bar: T1 below the threshold, the T2 strip at/above it -------
+// --- the bulk bar (§1.3): kind-aware since U1 ----------------------------
 
-const selectedRows = computed(() => props.rows.filter((d) => props.selectedIds.has(d.id)))
+const selectedRows = computed(() => props.rows.filter((r) => props.selectedIds.has(r.id)))
+const selectedDefects = computed(() =>
+  selectedRows.value.filter((r) => r.kind === 'defect' && r.defect),
+)
+const selectedSuggestions = computed(() =>
+  selectedRows.value.filter((r) => r.kind === 'queue' && r.suggestion),
+)
+/** a mixed selection has no honest bulk verb — refuse, never guess */
+const mixedSelection = computed(
+  () => selectedDefects.value.length > 0 && selectedSuggestions.value.length > 0,
+)
 const isT2 = computed(() => selectedRows.value.length >= BULK_T2_THRESHOLD)
 /** the armed T2 strip's verb target ('' = none) */
 const stripTo = ref<'' | WireState>('')
@@ -181,8 +219,42 @@ const mergeSurvivor = ref<string | null>(null)
 
 const busy = computed(() => props.acting === 'bulk')
 
+// --- queue bulk (the retired QueueLane's bar, same tiers) ----------------
+
+const queueSelectedCount = computed(() => selectedSuggestions.value.length)
+const queueBulkStrip = ref<'' | 'confirm' | 'dismiss'>('')
+const queueIsT2 = computed(() => queueSelectedCount.value >= BULK_T2_THRESHOLD)
+
+function onQueueBulk(action: 'confirm' | 'dismiss') {
+  if (!queueSelectedCount.value) return
+  if (queueIsT2.value) {
+    queueBulkStrip.value = action
+    return
+  }
+  emit('queue-bulk', action, selectedSuggestions.value.map((r) => r.id))
+}
+
+function confirmQueueBulkStrip() {
+  const action = queueBulkStrip.value
+  queueBulkStrip.value = ''
+  if (!action || !queueSelectedCount.value) return
+  emit('queue-bulk', action, selectedSuggestions.value.map((r) => r.id))
+}
+
+const queueBulkCopy = computed(() => {
+  const n = queueSelectedCount.value
+  const verb = queueBulkStrip.value === 'confirm' ? 'Confirm' : 'Dismiss'
+  const tail =
+    queueBulkStrip.value === 'confirm'
+      ? 'Each creates or attaches a defect and mutes its case.'
+      : 'The failures stay unassigned; a later failure of the same shape opens a new suggestion.'
+  return `${verb} ${n} suggestion${n === 1 ? '' : 's'}. ${tail}`
+})
+
+// --- the defect bulk verbs (unchanged §1.3) -------------------------------
+
 const mergePair = computed(() =>
-  selectedRows.value.filter((d) => ['new', 'known', 'fixed'].includes(d.state)),
+  selectedDefects.value.filter((d) => ['new', 'known', 'fixed'].includes(d.defect!.state)),
 )
 const mergeSource = computed(() => mergePair.value.find((d) => d.id !== mergeSurvivor.value) ?? null)
 const mergeTarget = computed(() => mergePair.value.find((d) => d.id === mergeSurvivor.value) ?? null)
@@ -210,7 +282,7 @@ function confirmBulkMerge() {
 
 /** the §1.3 bulk T2 copy: "<Verb> <n> defects. <aggregate side effects>." */
 const stripCopy = computed(() => {
-  const n = selectedRows.value.length
+  const n = selectedDefects.value.length
   const to = stripTo.value
   if (!to) return ''
   const verb = bulkVerb(to)
@@ -223,17 +295,74 @@ function confirmBulkStrip() {
   emit('bulk-transition-now', to)
 }
 
-/** the fetched page vs the server's total (both anatomies say it):
- *  the FIRST PAGE by name — never "all" (the overview no longer
- *  claims the table lists everything; this note is the honest one) */
+// --- honesty: what the loaded page is, per source --------------------------
+
+/** every chip but Total caps its source page (queue 25, mutes 10,
+ *  defects 30/60): the note names the first page of the set the chips
+ *  select, never "all" */
 const pageNote = computed(() => {
-  const total = props.lifecycle === 'open' ? props.openTotal : props.closedTotal
-  return total > props.rows.length ? `showing the first page: ${props.rows.length} of ${total}` : ''
+  const t = props.pageTotals
+  const parts: string[] = []
+  const chipOn = (c: RegistryChip) => props.chips.has(c)
+  const statesOnly = !chipOn('queue') && !chipOn('muted')
+  if (statesOnly || chipOn('open')) {
+    if (t.open > t.shownOpen) parts.push(`open: first ${t.shownOpen} of ${t.open}`)
+  }
+  if (statesOnly || chipOn('closed')) {
+    if (t.closed > t.shownClosed) parts.push(`closed: first ${t.shownClosed} of ${t.closed}`)
+  }
+  if (chipOn('queue') && t.queue > t.shownQueue) parts.push(`queue: first ${t.shownQueue} of ${t.queue}`)
+  if (chipOn('muted') && t.muted > t.shownMuted) parts.push(`mutes: first ${t.shownMuted} of ${t.muted}`)
+  return parts.join(' · ')
+})
+
+/** the empty state names the composition honestly (U1) */
+const emptyText = computed(() => {
+  const set = describeChips(props.chips)
+  if (!props.chips.size)
+    return 'Nothing here yet: defects appear when a suggestion is confirmed, mutes when cases are muted.'
+  if (props.chips.has('muted') && props.chips.has('closed') && !props.chips.has('queue') && !props.chips.has('open'))
+    return 'No rows: a defect-driven mute lifts the moment its defect closes, so a mute can never be closed.'
+  return `No ${set} rows match${props.search ? ' the search' : ''}.`
 })
 </script>
 
 <template>
   <div class="lane">
+    <!-- the STATUS CHIP row (U1): the run view's grammar — label + filled
+         count badge, the accent band ON, Total IS the empty set -->
+    <div
+      class="chiprow"
+      role="group"
+      aria-label="Filter by status"
+      data-testid="registry-chips"
+    >
+      <button
+        type="button"
+        class="chipbtn"
+        :class="{ on: !chips.size }"
+        :aria-pressed="!chips.size"
+        data-testid="status-total"
+        title="Every row: defects, suggestions and mutes in one list"
+        @click="emit('chip-clear')"
+      >
+        Total <b class="chipbadge tor-nums total">{{ totalCount }}</b>
+      </button>
+      <button
+        v-for="c in REGISTRY_CHIPS"
+        :key="c"
+        type="button"
+        class="chipbtn"
+        :class="[c, { on: chips.has(c) }]"
+        :aria-pressed="chips.has(c)"
+        :disabled="!chipCounts[c] && !chips.has(c)"
+        :data-testid="`status-${c}`"
+        @click="emit('chip', c)"
+      >
+        {{ CHIP_LABELS[c] }} <b class="chipbadge tor-nums">{{ chipCounts[c] }}</b>
+      </button>
+    </div>
+
     <div class="reg-toolbar">
       <!-- list mode has no header row: select-all lives here (the
            table mode thead keeps its own) -->
@@ -242,37 +371,18 @@ const pageNote = computed(() => {
         type="checkbox"
         class="checkbox"
         :checked="allShownSelected"
-        aria-label="Select all shown defects"
+        aria-label="Select all shown rows"
         data-testid="bulk-all"
         @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
       >
-      <div
-        class="segmented"
-        role="tablist"
-        aria-label="Defect lifecycle"
-      >
-        <button
-          v-for="lk in ['open', 'closed'] as const"
-          :key="lk"
-          class="seg"
-          type="button"
-          role="tab"
-          :aria-selected="lifecycle === lk"
-          :data-testid="`lifecycle-${lk}`"
-          @click="emit('life', lk)"
-        >
-          {{ lk === 'open' ? 'Open' : 'Closed' }}
-          <span class="seg-n tor-nums">{{ lk === 'open' ? openTotal : closedTotal }}</span>
-        </button>
-      </div>
       <input
         ref="searchEl"
         v-model="searchModel"
         class="find"
         type="search"
-        placeholder="Find defect…"
+        placeholder="Find defect, suggestion or mute…"
         aria-keyshortcuts="/"
-        aria-label="Find defect by title"
+        aria-label="Find by title, message or case"
         data-testid="defect-search"
       >
       <span class="tb-spacer" />
@@ -361,82 +471,109 @@ const pageNote = computed(() => {
       </div>
     </div>
 
+    <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs /
+         a mixed selection refuses honestly -->
     <div
       v-if="selectedIds.size"
       class="bulkbar"
       data-testid="bulk-bar"
     >
       <span class="tor-nums">{{ selectedIds.size }} selected</span>
-      <button
-        class="btn"
-        type="button"
-        aria-keyshortcuts="a"
-        :disabled="acting === 'bulk'"
-        data-testid="bulk-known"
-        @click="onBulk('known')"
-      >
-        Acknowledge
-      </button>
-      <button
-        class="btn"
-        type="button"
-        aria-keyshortcuts="f"
-        :disabled="acting === 'bulk'"
-        data-testid="bulk-fixed"
-        @click="onBulk('fixed')"
-      >
-        Mark fixed
-      </button>
-      <button
-        class="btn"
-        type="button"
-        aria-keyshortcuts="v"
-        :disabled="acting === 'bulk'"
-        data-testid="bulk-verified"
-        @click="onBulk('verified')"
-      >
-        Verify
-      </button>
-      <button
-        class="btn"
-        type="button"
-        aria-keyshortcuts="i"
-        :disabled="acting === 'bulk'"
-        data-testid="bulk-invalid"
-        @click="onBulk('invalid')"
-      >
-        Invalidate
-      </button>
-      <button
-        class="btn"
-        type="button"
-        data-testid="bulk-category"
-        :disabled="acting === 'bulk'"
-        @click="catOpen = !catOpen"
-      >
-        Category…
-      </button>
-      <button
-        v-if="selectedIds.size === 2"
-        class="btn"
-        type="button"
-        aria-keyshortcuts="m"
-        :disabled="acting === 'bulk' || mergePair.length !== 2"
-        :title="mergePair.length === 2 ? 'Merge the two selected defects' : 'Both selected defects must be in an open or fixed state'"
-        data-testid="bulk-merge"
-        @click="mergeOpen = true"
-      >
-        Merge…
-      </button>
-      <button
-        class="btn"
-        type="button"
-        :disabled="acting === 'bulk' || bulkMuteLoading"
-        data-testid="bulk-mute"
-        @click="emit('bulk-mute-open')"
-      >
-        Mute cases…
-      </button>
+      <template v-if="mixedSelection">
+        <span class="mixnote">defects and suggestions mix: bulk verbs need one kind</span>
+      </template>
+      <template v-else-if="selectedDefects.length">
+        <button
+          class="btn"
+          type="button"
+          aria-keyshortcuts="a"
+          :disabled="acting === 'bulk'"
+          data-testid="bulk-known"
+          @click="onBulk('known')"
+        >
+          Acknowledge
+        </button>
+        <button
+          class="btn"
+          type="button"
+          aria-keyshortcuts="f"
+          :disabled="acting === 'bulk'"
+          data-testid="bulk-fixed"
+          @click="onBulk('fixed')"
+        >
+          Mark fixed
+        </button>
+        <button
+          class="btn"
+          type="button"
+          aria-keyshortcuts="v"
+          :disabled="acting === 'bulk'"
+          data-testid="bulk-verified"
+          @click="onBulk('verified')"
+        >
+          Verify
+        </button>
+        <button
+          class="btn"
+          type="button"
+          aria-keyshortcuts="i"
+          :disabled="acting === 'bulk'"
+          data-testid="bulk-invalid"
+          @click="onBulk('invalid')"
+        >
+          Invalidate
+        </button>
+        <button
+          class="btn"
+          type="button"
+          data-testid="bulk-category"
+          :disabled="acting === 'bulk'"
+          @click="catOpen = !catOpen"
+        >
+          Category…
+        </button>
+        <button
+          v-if="selectedIds.size === 2"
+          class="btn"
+          type="button"
+          aria-keyshortcuts="m"
+          :disabled="acting === 'bulk' || mergePair.length !== 2"
+          :title="mergePair.length === 2 ? 'Merge the two selected defects' : 'Both selected defects must be in an open or fixed state'"
+          data-testid="bulk-merge"
+          @click="mergeOpen = true"
+        >
+          Merge…
+        </button>
+        <button
+          class="btn"
+          type="button"
+          :disabled="acting === 'bulk' || bulkMuteLoading"
+          data-testid="bulk-mute"
+          @click="emit('bulk-mute-open')"
+        >
+          Mute cases…
+        </button>
+      </template>
+      <template v-else-if="selectedSuggestions.length">
+        <button
+          class="btn"
+          type="button"
+          :disabled="acting === 'bulk'"
+          data-testid="queue-bulk-confirm"
+          @click="onQueueBulk('confirm')"
+        >
+          Confirm
+        </button>
+        <button
+          class="btn"
+          type="button"
+          :disabled="acting === 'bulk'"
+          data-testid="queue-bulk-dismiss"
+          @click="onQueueBulk('dismiss')"
+        >
+          Dismiss
+        </button>
+      </template>
       <button
         class="btn ghost"
         type="button"
@@ -448,7 +585,7 @@ const pageNote = computed(() => {
 
     <!-- Category… (T0): immediate bulk reassignment, a row of four -->
     <div
-      v-if="catOpen && selectedIds.size"
+      v-if="catOpen && selectedIds.size && !mixedSelection && selectedDefects.length"
       class="catrow"
       data-testid="bulk-category-row"
     >
@@ -478,12 +615,25 @@ const pageNote = computed(() => {
       :label="`Confirm the bulk ${bulkVerb(stripTo).toLowerCase()}`"
       testid="bulk-t2-strip"
       :copy="stripCopy"
-      :verb="`${bulkVerb(stripTo)} ${selectedRows.length} defects`"
+      :verb="`${bulkVerb(stripTo)} ${selectedDefects.length} defects`"
       verb-testid="bulk-t2-confirm"
       primary
       :busy="busy"
       @confirm="confirmBulkStrip"
       @cancel="stripTo = ''"
+    />
+
+    <!-- the queue bulk T2 strip (the retired lane's, verbatim) -->
+    <ConsequenceStrip
+      v-if="queueBulkStrip"
+      :label="`Confirm the bulk ${queueBulkStrip}`"
+      testid="queue-bulk-strip"
+      :copy="queueBulkCopy"
+      :verb="`${queueBulkStrip === 'confirm' ? 'Confirm' : 'Dismiss'} ${queueSelectedCount} suggestions`"
+      verb-testid="queue-bulk-confirm-verb"
+      primary
+      @confirm="confirmQueueBulkStrip"
+      @cancel="queueBulkStrip = ''"
     />
 
     <!-- Merge… (exactly two): which one survives, then the shared
@@ -517,7 +667,7 @@ const pageNote = computed(() => {
               :value="d.id"
               :data-testid="`bulk-survivor-${d.id}`"
             >
-            {{ d.title }} survives
+            {{ d.defect!.title }} survives
           </label>
         </div>
       </template>
@@ -539,8 +689,8 @@ const pageNote = computed(() => {
       @close="emit('bulk-mute-done')"
     />
 
-    <!-- the self-scrolling rows area: the toolbar and strips stay put,
-         the rows scroll under them (the report's per-pane law) -->
+    <!-- the self-scrolling rows area: the chip row, toolbar and strips
+         stay put, the rows scroll under them (the report's per-pane law) -->
     <div class="lane-scroll">
       <!-- quiet lane empty (ux-overhaul P2): NO second watermark —
            the right pane's overview/empty state is the one illustration -->
@@ -549,7 +699,7 @@ const pageNote = computed(() => {
         class="lane-empty"
         data-testid="defect-lane-empty"
       >
-        {{ lifecycle === 'open' ? 'No open defects: confirmed suggestions create defects here.' : 'No closed defects: fixed, verified, or invalid defects collect here.' }}
+        {{ emptyText }}
       </p>
       <ul
         v-else-if="view === 'list'"
@@ -557,19 +707,20 @@ const pageNote = computed(() => {
         data-testid="registry-list"
       >
         <RegistryRow
-          v-for="d in rows"
-          :key="d.id"
+          v-for="r in rows"
+          :key="r.id"
           ref="rowRefs"
           mode="list"
-          :d="d"
-          :selected="selectedIds.has(d.id)"
-          :current="d.id === selectedDefectId"
-          :cursor="d.id === cursorId"
+          :row="r"
+          :selected="selectedIds.has(r.id) && rowSelectable(r)"
+          :current="r.id === selectedRowId"
+          :cursor="r.id === cursorId"
           :acting="acting"
           :timelines="timelines"
-          @toggle="(dd, on) => emit('toggle-row', dd, on)"
-          @open="(id) => emit('open', id)"
+          @toggle="(row, on) => emit('toggle-row', row, on)"
+          @open="(row) => emit('open', row)"
           @set-cursor="(id) => emit('set-cursor', id)"
+          @primary="(row) => emit('primary', row)"
         />
       </ul>
       <table
@@ -584,7 +735,7 @@ const pageNote = computed(() => {
                 type="checkbox"
                 class="checkbox"
                 :checked="allShownSelected"
-                aria-label="Select all shown defects"
+                aria-label="Select all shown rows"
                 data-testid="bulk-all"
                 @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
               >
@@ -598,7 +749,7 @@ const pageNote = computed(() => {
                 type="button"
                 @click="emit('sort', 'title')"
               >
-                Defect <TorIcon
+                Title <TorIcon
                   :name="sortKey === 'title' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
                   :size="11"
                 />
@@ -695,25 +846,29 @@ const pageNote = computed(() => {
               </button>
             </th>
             <th scope="col">
-              State
+              Status
+            </th>
+            <th scope="col">
+              <span class="visually-hidden">Row action</span>
             </th>
           </tr>
         </thead>
         <tbody>
           <RegistryRow
-            v-for="d in rows"
-            :key="d.id"
+            v-for="r in rows"
+            :key="r.id"
             ref="rowRefs"
             mode="table"
-            :d="d"
-            :selected="selectedIds.has(d.id)"
-            :current="d.id === selectedDefectId"
-            :cursor="d.id === cursorId"
+            :row="r"
+            :selected="selectedIds.has(r.id) && rowSelectable(r)"
+            :current="r.id === selectedRowId"
+            :cursor="r.id === cursorId"
             :acting="acting"
             :timelines="timelines"
-            @toggle="(dd, on) => emit('toggle-row', dd, on)"
-            @open="(id) => emit('open', id)"
+            @toggle="(row, on) => emit('toggle-row', row, on)"
+            @open="(row) => emit('open', row)"
             @set-cursor="(id) => emit('set-cursor', id)"
+            @primary="(row) => emit('primary', row)"
           />
         </tbody>
       </table>
@@ -722,17 +877,17 @@ const pageNote = computed(() => {
         class="lane-note tor-nums"
         data-testid="registry-page-note"
       >
-        {{ pageNote }}; refine the search to narrow within them
+        showing the first page ({{ pageNote }}); refine the search to narrow within them
       </p>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* the LIST PANE (R2/D1): a self-contained surface — header rows stay
- * put, the rows scroll under them; container-type lets the rows hide
- * their sparklines under 300px (A2). No horizontal scroll exists:
- * nothing may exceed the pane, by construction. */
+/* the LIST PANE (R2/D1): a self-contained surface — the chip row,
+ * toolbar and strips stay put, the rows scroll under them;
+ * container-type lets the rows hide their sparklines under 300px (A2).
+ * No horizontal scroll exists: nothing may exceed the pane. */
 .lane {
   flex: 1;
   min-height: 0;
@@ -747,6 +902,89 @@ const pageNote = computed(() => {
   container-type: inline-size;
   overflow: hidden;
 }
+
+/* the STATUS CHIP row (U1): the report's rp-statusrow grammar — label +
+ * FILLED count badge, the badge carries the status tone (no dot beside
+ * the label), multi-select with the accent band ON per chip */
+.chiprow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  margin-bottom: var(--tor-space-2);
+  flex-wrap: wrap;
+}
+.chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.chipbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.chipbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.chipbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* the ON state: the accent band lives ON the chip (the quick-filter
+ * vocabulary — "this filter is active") */
+.chipbtn.on {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+/* the filled count badge: the tree-row pill vocabulary (stadium, filled
+ * status pair, bold numeral — the badge IS the color) */
+.chipbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  line-height: 1;
+}
+.chipbadge.total {
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+}
+.chipbadge.open,
+.chipbtn.open .chipbadge {
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
+}
+.chipbadge.closed,
+.chipbtn.closed .chipbadge {
+  background: var(--color-status-skipped-bg);
+  color: var(--color-status-skipped-on-bg);
+}
+.chipbadge.queue,
+.chipbtn.queue .chipbadge {
+  background: var(--color-status-unknown-bg);
+  color: var(--color-status-unknown-on-bg);
+}
+.chipbadge.muted,
+.chipbtn.muted .chipbadge {
+  background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
+}
+
 .reg-toolbar {
   display: flex;
   align-items: center;
@@ -785,15 +1023,10 @@ const pageNote = computed(() => {
 .seg + .seg {
   border-left: 1px solid var(--color-border-default);
 }
-.seg[aria-selected='true'],
 .seg[aria-pressed='true'] {
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
   font-weight: 500;
-}
-.seg-n {
-  font-size: var(--tor-text-xs);
-  opacity: 0.85;
 }
 .find {
   flex: 1 1 160px;
@@ -899,6 +1132,10 @@ const pageNote = computed(() => {
   background: var(--color-bg-overlay);
   color: var(--color-text-primary);
 }
+.mixnote {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
 .catrow {
   display: flex;
   align-items: center;
@@ -1000,6 +1237,18 @@ const pageNote = computed(() => {
 }
 .reg tbody tr:last-child td {
   border-bottom: 0;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px
+  ;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 .btn {
   height: 28px;

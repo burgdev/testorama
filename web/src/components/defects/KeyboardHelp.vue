@@ -11,14 +11,14 @@ const emit = defineEmits<{ close: [] }>()
 /** the §2.5 map this surface can HONESTLY list today: the occurrence
  *  keys ([ ] o c b) and rename (r) stay off the sheet until S3/S0
  *  mount their surfaces (the feature-check law: never list a key that
- *  does nothing) */
+ *  does nothing). The g-prefix lane keys retired with the lanes (U1). */
 const SECTIONS: { title: string; rows: [string, string][] }[] = [
   {
     title: 'Registry',
     rows: [
-      ['j / k', 'move to the next / previous defect'],
-      ['Enter', 'open the defect under the cursor'],
-      ['x', 'select the defect under the cursor'],
+      ['j / k', 'move to the next / previous row'],
+      ['Enter', 'open the row under the cursor'],
+      ['x', 'select the row under the cursor'],
       ['Shift+X', 'select the range to the cursor'],
       ['/', 'focus the search box'],
     ],
@@ -33,14 +33,6 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['m', 'merge'],
       ['e', 'edit pattern'],
       ['Esc', 'close the detail'],
-    ],
-  },
-  {
-    title: 'Lanes',
-    rows: [
-      ['g d', 'Defects lane'],
-      ['g q', 'Queue lane'],
-      ['g m', 'Mutes lane'],
     ],
   },
   {

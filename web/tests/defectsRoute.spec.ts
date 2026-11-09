@@ -50,6 +50,23 @@ const suggestions: TriageSuggestion[] = [
     firstSeenAt: now - 3600_000,
     lastSeenAt: now - 60_000,
   },
+  // a scope suggestion: its candidate is OPEN by the matcher's own
+  // state filter, so Open+Queue composes non-empty (the chip law)
+  {
+    id: 'sug-scope',
+    projectId: 'p1',
+    kind: 'scope',
+    defectId: 'd1',
+    caseId: 'case-7',
+    resultId: 'res-7',
+    category: 'infra',
+    state: 'open',
+    sampleStatus: 'broken',
+    sampleMessage: 'conn refused',
+    occurrences: 2,
+    firstSeenAt: now - 3600_000,
+    lastSeenAt: now - 50_000,
+  },
 ]
 
 function defect(id: string, title: string, state: string): Defect {
@@ -185,27 +202,42 @@ describe('the defects routes (§2.2, S1)', () => {
     w.unmount()
   })
 
-  it('tab and lifecycle changes REPLACE (Back skips them, never history spam)', async () => {
+  it('chip and filter changes REPLACE (Back skips them, never history spam)', async () => {
     const { router, w } = await boot('/projects/p1/defects/d1')
     // an explicit push creates the entry Back must land on
     await router.push('/projects/p1/defects')
     await flushPromises()
-    // lifecycle switch: a filter change — replace, so the entry above
-    // stays the return target
-    await w.find('[data-testid="lifecycle-closed"]').trigger('click')
+    // chip switch: a filter change — replace, so the entry above stays
+    // the return target (open: 2 rows in this mock, so the chip is live)
+    await w.find('[data-testid="status-open"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query.life).toBe('closed')
+    expect(router.currentRoute.value.query.status).toBe('open')
     expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
-    // tab switch: same replace law, on the same route
-    await w.find('[data-testid="triage-tab-queue"]').trigger('click')
+    // a second chip composes on the same route, same replace law
+    await w.find('[data-testid="status-queue"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query.tab).toBe('queue')
-    expect(router.currentRoute.value.query.life).toBe('closed') // other keys kept
+    expect(router.currentRoute.value.query.status).toBe('open,queue') // canonical order
     // Back lands on the deep link, skipping BOTH replace changes
     await router.back()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defect-detail')
     expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d1')
+    w.unmount()
+  })
+
+  it('a queue row opens a detail pane (U1): ?s= PUSHES from nothing, Back closes it', async () => {
+    const { router, w } = await boot('/projects/p1/defects')
+    await w.find('[data-suggestion="sug-1"] .dopen').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defects')
+    expect(router.currentRoute.value.query.s).toBe('sug-1')
+    // the detail pane shows the suggestion's context (U2)
+    expect(w.find('[data-testid="triage-detail"]').exists()).toBe(true)
+    // Back closes it — the URL is the truth
+    await router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.query.s).toBeUndefined()
+    expect(w.find('[data-testid="defects-overview"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -252,7 +284,7 @@ async function bootHarness(at: string) {
   return { router, w, r, replaceSpy, pushSpy }
 }
 
-describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1)', () => {
+describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', () => {
   it('a deep link initializes it; setDetailTab REPLACE-writes; the default drops the key', async () => {
     const { router, w, r, replaceSpy, pushSpy } = await bootHarness('/projects/p1/defects/d1?tab=runs')
     expect(r.detailTab.value).toBe('runs')
@@ -284,19 +316,111 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1)', () => {
     w.unmount()
   })
 
-  it('the lane tab and the detail tab share the key without colliding (disjoint value sets)', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?tab=queue')
-    // 'queue' is a LANE value: the detail tab falls back to its default
-    expect(r.detailTab.value).toBe('overview')
-    // and a detail value on the bare registry route is not a lane tab:
-    // switching back to defects resets the detail tab with the query
-    r.setDetailTab('activity')
-    await flushPromises()
-    expect(router.currentRoute.value.query.tab).toBe('activity')
-    r.setTab('defects')
+  it('U1: ?tab= holds ONLY the detail tab now — legacy lane values migrate into ?status=', async () => {
+    // a detail value on the bare registry route is not a filter: it
+    // stays a detail-tab value the next detail open carries
+    const { router, w, r } = await bootHarness('/projects/p1/defects?tab=activity')
+    expect(r.detailTab.value).toBe('activity')
+    expect(r.chips.value.size).toBe(0) // Total: no filter
+    await r.setDetailTab('overview')
     await flushPromises()
     expect(router.currentRoute.value.query.tab).toBeUndefined()
-    expect(r.detailTab.value).toBe('overview')
+    w.unmount()
+  })
+})
+
+describe('useDefectsRoute: the ?status= chip law (U1)', () => {
+  it('a deep link initializes the set; toggles REPLACE-write canonical order; Total drops the key', async () => {
+    const { router, w, r, replaceSpy } = await bootHarness('/projects/p1/defects?status=closed')
+    expect([...r.chips.value]).toEqual(['closed'])
+    replaceSpy.mockClear()
+    // toggling queue composes: canonical order open,closed,queue,muted
+    r.toggleChip('queue')
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBe('closed,queue')
+    // a duplicate toggle is idempotent, Total clears to the empty set
+    r.setChips(new Set())
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBeUndefined()
+    // and the retired keys never come back
+    expect(router.currentRoute.value.query.life).toBeUndefined()
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    w.unmount()
+  })
+
+  it('legacy deep links land honestly: life=closed and tab=queue|mutes read as chips', async () => {
+    const a = await bootHarness('/projects/p1/defects?life=closed')
+    expect([...a.r.chips.value]).toEqual(['closed'])
+    a.w.unmount()
+    const b = await bootHarness('/projects/p1/defects?tab=queue')
+    expect([...b.r.chips.value]).toEqual(['queue'])
+    // the lane value never selects a DETAIL tab
+    expect(b.r.detailTab.value).toBe('overview')
+    b.w.unmount()
+    const c = await bootHarness('/projects/p1/defects?tab=mutes')
+    expect([...c.r.chips.value]).toEqual(['muted'])
+    c.w.unmount()
+  })
+
+  it('side rows share the defect law: openSideRow pushes from nothing, replaces inside; closeDetail drops s/m', async () => {
+    const { router, w, r, pushSpy } = await bootHarness('/projects/p1/defects')
+    pushSpy.mockClear() // the boot's own push is not the law under test
+    r.openSideRow('s', 'sug-1')
+    await flushPromises()
+    expect(router.currentRoute.value.query.s).toBe('sug-1')
+    expect(pushSpy).toHaveBeenCalledTimes(1) // PUSH: a new place
+    pushSpy.mockClear()
+    // switching to another queue row REPLACES (a selection change)
+    r.openSideRow('s', 'sug-2')
+    await flushPromises()
+    expect(router.currentRoute.value.query.s).toBe('sug-2')
+    // switching to a MUTE row replaces and keeps the channels exclusive
+    r.openSideRow('m', 'mu-1')
+    await flushPromises()
+    expect(router.currentRoute.value.query.m).toBe('mu-1')
+    expect(router.currentRoute.value.query.s).toBeUndefined()
+    r.closeDetail()
+    await flushPromises()
+    expect(router.currentRoute.value.query.m).toBeUndefined()
+    w.unmount()
+  })
+
+  it('review: the selection channels stay exclusive across a defect detour (queue -> defect -> mute)', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects?s=sug-1')
+    // a defect opened from a queue detail must not drag ?s= along
+    r.openDefect('d1')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defect-detail')
+    expect(router.currentRoute.value.query.s).toBeUndefined()
+    // and the mute opened from that defect detail owns the pane alone
+    r.openSideRow('m', 'mu-1')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defects')
+    expect(router.currentRoute.value.query.m).toBe('mu-1')
+    expect(router.currentRoute.value.query.s).toBeUndefined()
+    expect(r.s.value).toBe('')
+    expect(r.selectionId.value).toBe('mu-1')
+    w.unmount()
+  })
+
+  it('review: a chip toggle inside a defect detail keeps the detail ?tab= (state and URL agree)', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?tab=activity')
+    expect(r.detailTab.value).toBe('activity')
+    r.toggleChip('open')
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBe('open')
+    expect(router.currentRoute.value.query.tab).toBe('activity')
+    w.unmount()
+  })
+
+  it('review: a legacy ?life= / lane ?tab= link is rewritten to ?status= by the first chip write', async () => {
+    const { router, w, r } = await bootHarness('/projects/p1/defects?life=closed&tab=queue')
+    expect([...r.chips.value]).toEqual(['closed'])
+    r.toggleChip('open')
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBe('open,closed')
+    expect(router.currentRoute.value.query.life).toBeUndefined()
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
     w.unmount()
   })
 })

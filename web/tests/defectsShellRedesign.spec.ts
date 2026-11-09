@@ -178,8 +178,10 @@ async function mountDefects() {
 describe('the two-line list rows (A2)', () => {
   it('renders li rows with the meta line; the full title rides title=; nothing is a table', async () => {
     const w = await mountDefects()
+    // U1: the default is TOTAL — the merged list shows every loaded row
+    // (3 defects + the closed page's d9 in this mock's universe)
     const rows = w.findAll('[data-testid="registry-list"] li[data-defect]')
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(4)
     expect(w.find('[data-testid="registry-list"] table').exists()).toBe(false)
     const first = w.find('[data-defect="d1"]')
     expect(first.find('.dopen').attributes('title')).toBe('login 500s')
@@ -298,38 +300,43 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     w.unmount()
   })
 
-  it('stat targets: Open and Closed open the full table; Queue opens the queue tab', async () => {
+  it('stat targets: every number selects its chip and opens the full table (U3)', async () => {
     const w = await mountDefects()
     await w.find('[data-testid="ov-closed"]').trigger('click')
     await flushPromises()
-    // lifecycle switched AND the full-width table shows
+    // chip selected AND the full-width table shows
     expect(routerReplace).toHaveBeenCalled()
+    expect(w.find('[data-testid="status-closed"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(true)
     expect(w.text()).toContain('old ssl issue')
     await w.find('[data-testid="view-list"]').trigger('click')
     await nextTick()
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(false)
-    // the Queue stat goes to the queue lane (a tab, not the table)
+    // the Queue stat selects the queue chip — this mock's queue is
+    // empty, so the honest empty state names the composition (the
+    // suggestions live in defectsUnifiedRegistry.spec's fixtures)
     await w.find('[data-testid="ov-queue"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="triage-queue"]').exists()).toBe(true)
-    // and the Mutes stat goes to the mutes lane
-    await w.find('[data-testid="triage-tab-mutes"]').trigger('click')
-    await flushPromises()
-    expect(w.find('[data-testid="ov-mutes"]').exists()).toBe(false) // left the defects lane
+    expect(w.find('[data-testid="status-queue"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="defect-lane-empty"]').text()).toContain('No queue rows match')
     w.unmount()
   })
 
-  it('the Mutes stat opens the mutes lane from the overview', async () => {
+  it('the Mutes stat selects the muted chip; mute rows carry the Demute verb (U2)', async () => {
     mockApi({
-      mutes: [{ id: 'mu1', projectId: 'p1', caseId: 'case-1', caseName: 'Login flow', reason: 'policy', createdBy: 'tester', createdAt: now }],
+      mutes: [{ id: 'mu1', projectId: 'p1', caseId: 'case-1', caseName: 'Login flow', reason: 'policy', createdBy: 'tester', createdAt: now, defectId: 'd1' }],
     })
     const w = await mountDefects()
     await w.find('[data-testid="ov-mutes"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="mute-list"]').exists()).toBe(true)
-    expect(w.find('[data-testid="mute-list"]').text()).toContain('Login flow')
-    expect(w.find('[data-testid="defects-overview"]').exists()).toBe(false)
+    expect(w.find('[data-testid="status-muted"]').attributes('aria-pressed')).toBe('true')
+    // the merged registry lists the mute row with its primary verb
+    expect(w.find('[data-mute="mu1"]').exists()).toBe(true)
+    expect(w.find('[data-testid="mute-row-demute"]').text()).toBe('Demute')
+    // selecting it opens the mute's detail (U2)
+    await w.find('[data-mute="mu1"] .dopen').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="mute-detail"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -349,11 +356,11 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     expect(ovNote.text()).toBe('showing the 8 most recent of 57 open defects.')
     expect(w.find('[data-testid="defects-overview"]').text()).not.toContain('lists them all')
     // the table's own note names the FIRST PAGE (it never lists all)
-    expect(w.find('[data-testid="registry-page-note"]').text()).toContain('first page: 9 of 57')
+    expect(w.find('[data-testid="registry-page-note"]').text()).toContain('open: first 9 of 57')
     w.unmount()
   })
 
-  it('the closed lifecycle gets its own honest caption', async () => {
+  it('the closed chip gets its own honest caption', async () => {
     mockApi({
       closed: [
         defect('c1', 'dead ssl', 'fixed'),
@@ -362,10 +369,12 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
       closedTotal: 12,
     })
     const w = await mountDefects()
-    await w.find('[data-testid="lifecycle-closed"]').trigger('click')
+    await w.find('[data-testid="status-closed"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="defects-overview"]').text()).toContain('Recently closed defects')
-    expect(w.find('[data-testid="ov-page-note"]').text()).toBe('showing the 2 most recent of 12 closed defects.')
+    // 3 render: c1, c2, and d3 — the open page carries a fixed-state
+    // defect and the state buckets apply client-side now (honest)
+    expect(w.find('[data-testid="ov-page-note"]').text()).toBe('showing the 3 most recent of 12 closed defects.')
     w.unmount()
   })
 
@@ -426,19 +435,20 @@ describe('the right pane pager (A1: prev/next + n / total over the filtered list
     const w = await mountDefects()
     await w.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('1 / 3')
+    // the merged list: 4 rows in this mock (d1..d3 + the closed d9)
+    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('1 / 4')
     expect(w.find('[data-testid="defect-prev"]').attributes('disabled')).toBeDefined()
     await w.find('[data-testid="defect-next"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('2 / 3')
+    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('2 / 4')
     // ←/→ inside the right pane walk the filtered list
     await w.find('[data-testid="defect-right"]').trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
-    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('3 / 3')
-    expect(w.find('[data-testid="defect-next"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('3 / 4')
+    expect(w.find('[data-testid="defect-next"]').attributes('disabled')).toBeUndefined()
     await w.find('[data-testid="defect-right"]').trigger('keydown', { key: 'ArrowLeft' })
     await flushPromises()
-    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('2 / 3')
+    expect(w.find('[data-testid="defect-pager-pos"]').text()).toBe('2 / 4')
     // close = Back semantics (the stubbed router keeps route.params
     // static; the real-router spec pins the pane closing on Back)
     await w.find('[data-testid="defect-close"]').trigger('click')
@@ -536,18 +546,19 @@ describe('the bulk bar from select-all (§1.3: T1 below the threshold)', () => {
     const w = await mountDefects()
     await w.find('[data-testid="bulk-all"]').setValue(true)
     await nextTick()
-    expect(w.find('[data-testid="bulk-bar"]').text()).toContain('3 selected')
+    expect(w.find('[data-testid="bulk-bar"]').text()).toContain('4 selected')
     // fake timers BEFORE the click: the T1 hold is a setTimeout created
     // at defer() time — it must be armed on the fake clock
     vi.useFakeTimers()
     await w.find('[data-testid="bulk-known"]').trigger('click')
     await flushPromises()
     // T1: optimistic state move on every row, nothing on the wire yet
-    const chips = w.findAll('[data-testid="registry-list"] .state-chip')
-    expect(chips).toHaveLength(3)
-    expect(chips.every((c) => c.attributes('data-state') === 'known')).toBe(true)
+    // (the status glyph carries the state: icon + color + label, U1)
+    const glyphs = w.findAll('[data-testid="registry-list"] [data-glyph]')
+    expect(glyphs).toHaveLength(4)
+    expect(glyphs.every((c) => c.attributes('data-glyph') === 'known')).toBe(true)
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/bulk'))).toBe(false)
-    // the 6 s hold elapses: exactly one send, all three ids
+    // the 6 s hold elapses: exactly one send, every id
     vi.advanceTimersByTime(T1_HOLD_MS)
     await flushPromises()
     vi.useRealTimers()
@@ -555,7 +566,7 @@ describe('the bulk bar from select-all (§1.3: T1 below the threshold)', () => {
     expect(bulk).toHaveLength(1)
     expect(bulk[0]![1]).toMatchObject({
       method: 'POST',
-      body: { ids: ['d1', 'd2', 'd3'], action: 'transition', to: 'known' },
+      body: { ids: ['d1', 'd2', 'd3', 'd9'], action: 'transition', to: 'known' },
     })
     w.unmount()
   })

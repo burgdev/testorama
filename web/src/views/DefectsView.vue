@@ -1,27 +1,34 @@
 <script setup lang="ts">
 /**
  * DefectsView — the SHELL (openspec add-defect-view-refactoring §2.3,
- * S1 + S2; R2/D1 for the anatomy): the RUN-REPORT anatomy the owner
- * ratified — a left list pane that owns the page header (title, the
- * Defects · Queue · Mutes tabs) with rows that scroll themselves, a
+ * S1 + S2; R2/D1 for the anatomy; OWNER RULING 2 / U1-U3 for the
+ * unification): the RUN-REPORT anatomy the owner ratified — a left list
+ * pane that owns the page header with rows that scroll themselves, a
  * right pane that carries the prev/next pager and scrolls itself, and
- * the URL<->state sync (useDefectsRoute). What crosses lanes:
+ * the URL<->state sync (useDefectsRoute).
+ *
+ * U1 ONE REGISTRY: the Defects/Queue/Mutes lanes and the open/closed
+ * pill are gone — the status chip row (run-view grammar) filters ONE
+ * merged list (defects + suggestions + mutes), rows carry a status
+ * glyph (icon+color+label) and a line-2 kind token. What crosses kinds:
  *
  *   - ONE deferred-action engine (T1: optimistic + 6 s hold + true
  *     Undo) provided to every child, so a second T1 action anywhere
  *     flushes the first; flush is wired to route leave and pagehide;
  *   - the §2.5 keyboard map (the detail-context keys live in
- *     DefectDetail; this shell owns registry, lanes, z, g, ?, Esc);
- *   - the bulk actions (registry transitions/category/merge-two/mute,
- *     queue confirm/dismiss) with the 10-row T1/T2 threshold;
+ *     DefectDetail; this shell owns registry j/k/Enter/x/X//, z, ?, Esc
+ *     — the g-prefix lane keys retired with the lanes);
+ *   - the bulk actions, kind-aware (defect transitions/category/
+ *     merge-two/mute; queue confirm/dismiss) with the 10-row T1/T2
+ *     threshold;
  *   - the batched timeline feed (S0 GET /defects/timeline) — ONE fetch
- *     feeding every registry-row sparkline AND the overview's plot.
+ *     feeding every defect row's sparkline AND the overview's plot.
  *
- * The right pane carries D2's DefectDetail, which FILLS it
- * (height:100%/overflow:hidden, its header + tab bar fixed, the tab
- * body scrolling itself — not a sticky child of .def-scroll) and,
- * when nothing is selected, the OVERVIEW (the owner's ruling — not
- * the full table; the full-width sortable table stays one toggle
+ * U2: the right pane follows the selected row's kind — DefectDetail
+ * (the tabbed detail, unchanged per the ruling), QueueDetail (its
+ * primary verb Confirm, tier logic verbatim), MuteDetail (Demute) —
+ * and, when nothing is selected, the OVERVIEW (the owner's ruling —
+ * not the full table; the full-width sortable table stays one toggle
  * away, because the ruling replaced only the default).
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
@@ -35,12 +42,22 @@ import TorIcon from '@/components/TorIcon.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
 import DefectDetail from '@/components/defects/DefectDetail.vue'
+import QueueDetail from '@/components/defects/QueueDetail.vue'
+import MuteDetail from '@/components/defects/MuteDetail.vue'
 import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
-import QueueLane from '@/components/defects/QueueLane.vue'
-import MutesLane from '@/components/defects/MutesLane.vue'
 import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
 import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import { runClientMerge } from '@/components/defects/workflow'
+import {
+  countForChip,
+  matchesChips,
+  queueConfirmNeedsStrip,
+  rowSearchText,
+  sortValueOf,
+  buildUnifiedRows,
+  type RegistryChip,
+  type UnifiedRow,
+} from '@/components/defects/registryRows'
 import {
   SPARK_RUNS,
   TIMELINE_IDS_CAP,
@@ -55,7 +72,6 @@ import {
   type SignatureSuggestion,
 } from '@/components/defects/signature'
 import { useDefectsRoute } from '@/composables/useDefectsRoute'
-import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
 
 const toast = useToastStore()
@@ -63,20 +79,20 @@ const router = useRouter()
 
 const {
   project,
-  tab,
-  tabFromUrl,
-  life: lifecycle,
+  chips,
   q: search,
   sortKey,
   sortDir,
-  s: selected,
+  s: selectedSuggestionId,
+  m: selectedMuteId,
   defectId: selectedDefectId,
-  setTab,
-  setLife,
+  selectionId,
+  setChips,
+  toggleChip,
   setQ,
   toggleSort,
-  setS,
   openDefect,
+  openSideRow,
   closeDetail,
 } = useDefectsRoute()
 
@@ -95,45 +111,32 @@ const loadedOnce = ref(false)
 const error = ref<Error | null>(null)
 const acting = ref('') // id of the in-flight action (disables its controls)
 
-// badge counts: list envelopes' page.total (the truth), never the capped
-// fetched-page length — 'Queue 25 forever' was the fetch cap leaking in.
-const queueTotal = ref(0)
-const openTotal = ref(0)
-const closedTotal = ref(0)
-const mutesTotal = ref(0)
-
-const tabs = computed(() => [
-  { key: 'defects' as const, label: 'Defects', count: openTotal.value, testid: 'triage-tab-defects', keys: 'g d' },
-  { key: 'queue' as const, label: 'Queue', count: queueTotal.value, testid: 'triage-tab-queue', keys: 'g q' },
-  { key: 'mutes' as const, label: 'Mutes', count: mutesTotal.value, testid: 'triage-tab-mutes', keys: 'g m' },
-])
-
 // --- the registry's anatomy (R2/D1): overview default, table behind a
 //     toggle; a selection always forces the list|detail split ----------
 
-/** 'list' | 'table' for the UNSELECTED defects lane; the default is the
+/** 'list' | 'table' for the UNSELECTED registry; the default is the
  *  split with the OVERVIEW (owner ruling) — the full-width sortable
  *  table is the explicit alternative, never the landing */
 const view = ref<'list' | 'table'>('list')
 
-/** split = list|detail (a defect is open) or list|overview (nothing is
- *  selected, table not toggled). The table view spans full width, but a
- *  selection from it drops back into the split with the list anatomy */
-const splitLayout = computed(() =>
-  tab.value === 'defects' && (!!selectedDefectId.value || view.value === 'list'),
-)
-/** the lane's anatomy: a selected defect forces the two-line rows (the
- *  table cannot live in a 240px pane) */
+/** split = list|detail (any row kind is open) or list|overview (nothing
+ *  is selected, table not toggled). The table view spans full width,
+ *  but a selection from it drops back into the split with the list
+ *  anatomy */
+const splitLayout = computed(() => view.value === 'list' || !!selectionId.value)
+/** the lane's anatomy: a selection forces the two-line rows (the table
+ *  cannot live in a 240px pane) */
 const laneView = computed<'list' | 'table'>(() =>
-  selectedDefectId.value ? 'list' : view.value,
+  selectionId.value ? 'list' : view.value,
 )
 
-// --- defects registry (master) ----------------------------------------------------
+// --- the unified registry's data (U1) ----------------------------------------------
 
-/** Open shows the open set; Closed fetches the server's closed set
- *  (state=closed — fixed|verified|invalid) with its own page: the badge
- *  reads page.total (server truth), so >60-closed projects show the
- *  honest count over an honestly-paged table. */
+/** Open fetches state=open; Closed fetches the server's closed set
+ *  (state=closed — fixed|verified|invalid), each with its own page:
+ *  badges read page.total (server truth), so >60-closed projects show
+ *  the honest count over an honestly-paged table. Queue and mutes ride
+ *  their own envelopes (the retired lanes' sources, unchanged). */
 const openRows = ref<SignatureDefect[]>([])
 const closedRows = ref<SignatureDefect[]>([])
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -141,68 +144,141 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 const selectedIds = ref<Set<string>>(new Set())
 
 /** the queue's open fingerprint suggestions: the PatternEditor's absorb
- *  (broaden) preview feed */
+ *  (broaden) preview feed AND the registry's queue rows */
 const queue = ref<SignatureSuggestion[]>([])
 const mutes = ref<Mute[]>([])
+
+/** the badge numbers (U3: one source — the envelopes' page.total, the
+ *  same refs the overview's stat strip reads) */
+const openTotal = ref(0)
+const closedTotal = ref(0)
+const queueTotal = ref(0)
+const mutesTotal = ref(0)
 
 /** the pre-merged pattern handed to the target's PatternEditor by a
  *  Broaden-pattern toast (§1.3 #2); consumed on open */
 const patternPrefill = ref<SignaturePattern | null>(null)
 
-const sortValue = (d: SignatureDefect, k: RegistrySortKey): string | number => {
-  switch (k) {
-    case 'title':
-      return d.title.toLowerCase()
-    case 'category':
-      return d.category
-    case 'occurrences':
-      return d.occurrences
-    case 'cases':
-      return d.caseCount ?? 0
-    case 'age':
-      return d.createdAt
-    case 'lastFound':
-      return d.lastOccurrenceAt ?? d.updatedAt
-    case 'updated':
-      return d.updatedAt
-  }
-}
+/** U2: a row-level tiered verb arms the strip in the detail it opens */
+const armStrip = ref<'confirm' | null>(null)
 
+/** every loaded row, one array (the merged registry's universe) */
+const allRows = computed(() =>
+  buildUnifiedRows([...openRows.value, ...closedRows.value], queue.value, mutes.value),
+)
+
+/** the search's client-side pass: defects already filter server-side
+ *  (?q=); the queue/mutes endpoints take no q, so their loaded pages
+ *  filter here — the search never hides a defect the server matched */
+const qRows = computed(() => {
+  if (!search.value) return allRows.value
+  const needle = search.value.toLowerCase()
+  return allRows.value.filter((r) => rowSearchText(r).toLowerCase().includes(needle))
+})
+
+/** the merged list, chip-filtered and sorted by the menu (U1: the three
+ *  lanes' content in ONE list ordered by the sort menu) */
 const rows = computed(() => {
-  const base = lifecycle.value === 'open' ? openRows.value : closedRows.value
+  const filtered = qRows.value.filter((r) => matchesChips(r, chips.value))
   const dir = sortDir.value === 'asc' ? 1 : -1
-  return [...base].sort((a, b) => {
-    const va = sortValue(a, sortKey.value)
-    const vb = sortValue(b, sortKey.value)
+  return [...filtered].sort((a, b) => {
+    const va = sortValueOf(a, sortKey.value)
+    const vb = sortValueOf(b, sortKey.value)
     if (va < vb) return -1 * dir
     if (va > vb) return 1 * dir
     return a.id < b.id ? -1 : 1
   })
 })
 
-function toggleRow(d: SignatureDefect, on: boolean) {
+// --- the chip counts (U3): per-chip, one source with the envelopes -----
+//
+// Single-chip sets (the un-searched base case) read the SERVER totals
+// (honest past the fetch caps); composed sets (kind × state, or any
+// search) count the loaded rows they would select — the badge and the
+// list then agree on exactly what is shown. Total always sums the
+// envelopes (or counts the loaded rows under a search).
+
+const chipCounts = computed<Record<RegistryChip, number>>(() => {
+  const base = !search.value
+  return {
+    open: base && !composed('open') ? openTotal.value : countForChip(qRows.value, chips.value, 'open'),
+    closed: base && !composed('closed') ? closedTotal.value : countForChip(qRows.value, chips.value, 'closed'),
+    queue: base && !composed('queue') ? queueTotal.value : countForChip(qRows.value, chips.value, 'queue'),
+    muted: base && !composed('muted') ? mutesTotal.value : countForChip(qRows.value, chips.value, 'muted'),
+  }
+  /** would this chip compose with anything else? (a lone chip reads its
+   *  envelope; anything composed counts the loaded rows) */
+  function composed(chip: RegistryChip): boolean {
+    return chips.value.size > (chips.value.has(chip) ? 1 : 0)
+  }
+})
+
+const totalCount = computed(() =>
+  search.value ? qRows.value.length : openTotal.value + closedTotal.value + queueTotal.value + mutesTotal.value,
+)
+
+/** the page-note truth (first N of total, per source) */
+const pageTotals = computed(() => ({
+  open: openTotal.value,
+  closed: closedTotal.value,
+  queue: queueTotal.value,
+  muted: mutesTotal.value,
+  shownOpen: openRows.value.length,
+  shownClosed: closedRows.value.length,
+  shownQueue: queue.value.length,
+  shownMuted: mutes.value.length,
+}))
+
+function onChipToggle(c: RegistryChip) {
+  toggleChip(c)
+}
+function onChipClear() {
+  setChips(new Set())
+}
+
+/** the overview's stat strip (U3): a number opens the list it counts —
+ *  the chip selects the rows, the table shows them full-width (every
+ *  number's click target stays literal) */
+function onOverviewFilter(c: RegistryChip) {
+  setChips(new Set([c]))
+  view.value = 'table'
+}
+
+function toggleRow(row: UnifiedRow, on: boolean) {
   const next = new Set(selectedIds.value)
-  if (on) next.add(d.id)
-  else next.delete(d.id)
+  if (on) next.add(row.id)
+  else next.delete(row.id)
   selectedIds.value = next
 }
 
 const allShownSelected = computed(
-  () => rows.value.length > 0 && rows.value.every((d) => selectedIds.value.has(d.id)),
+  () => rows.value.length > 0 && rows.value.every((r) => selectedIds.value.has(r.id)),
 )
 
+/** a row the chips/search hide leaves the selection: the bulk bar and
+ *  every bulk call act on exactly the rows the triager can see */
+watch(rows, (shown) => {
+  if (!selectedIds.value.size) return
+  const visible = new Set(shown.map((r) => r.id))
+  const kept = [...selectedIds.value].filter((id) => visible.has(id))
+  if (kept.length !== selectedIds.value.size) selectedIds.value = new Set(kept)
+})
+
 function toggleAll(on: boolean) {
-  selectedIds.value = on ? new Set(rows.value.map((d) => d.id)) : new Set()
+  selectedIds.value = on ? new Set(rows.value.map((r) => r.id)) : new Set()
 }
 
-// --- the batched timeline feed (S0): rows' sparklines + the overview ------
+// --- the batched timeline feed (S0): defect rows' sparklines + the overview --
 
 const timelines = ref<DefectTimelines>({})
 let timelineSeq = 0
 
 async function loadTimelines() {
-  const ids = rows.value.map((d) => d.id).slice(0, TIMELINE_IDS_CAP)
-    const seq = ++timelineSeq
+  const ids = rows.value
+    .filter((r) => r.kind === 'defect')
+    .map((r) => r.id)
+    .slice(0, TIMELINE_IDS_CAP)
+  const seq = ++timelineSeq
   if (!ids.length) {
     timelines.value = {}
     return
@@ -220,16 +296,15 @@ async function loadTimelines() {
 
 /** the fed id set, canonically keyed (sorted): a re-sort reorders ids
  *  but rarely changes WHO is fed — the fetch memoizes by SET, so only
- *  a real membership change (lifecycle switch, search, a >cap
- *  reorder) refires the endpoint, never a bare re-sort. The overview's
- *  plot caption counts THIS set, never rows.length (60 closed rows
- *  would claim 60 while the feed carries 50). */
+ *  a real membership change (chip switch, search, a >cap reorder)
+ *  refires the endpoint, never a bare re-sort. The overview's plot
+ *  caption counts THIS set, never rows.length. */
 const timelineIdKey = computed(() =>
-  [...rows.value.map((d) => d.id).slice(0, TIMELINE_IDS_CAP)].sort().join(','),
+  [...rows.value.filter((r) => r.kind === 'defect').map((r) => r.id).slice(0, TIMELINE_IDS_CAP)].sort().join(','),
 )
 watch(timelineIdKey, () => void loadTimelines())
 
-// --- the lanes' shared data --------------------------------------------------------
+// --- the fetch (the four sources, one load) -----------------------------------------
 
 async function load() {
   if (!loadedOnce.value) loading.value = true
@@ -257,19 +332,17 @@ async function load() {
     closedTotal.value = closed.page?.total ?? closed.data.length
     mutes.value = m.data
     mutesTotal.value = m.page?.total ?? m.data.length
-    // DEFAULT TO THE WORK (ux-overhaul P2): a bare landing with zero open
-    // defects but a non-empty triage queue opens on Queue — the tab with
-    // the decision waiting, never an empty registry plus a buried badge
-    if (!tabFromUrl && tab.value === 'defects' && openTotal.value === 0 && queueTotal.value > 0) {
-      setTab('queue')
-    }
-    if (selected.value && !queue.value.some((s) => s.id === selected.value)) {
-      selected.value = queue.value[0]?.id ?? ''
-    }
-    // selection survives reloads only for rows still shown
-    const shown = new Set([...openRows.value, ...closedRows.value].map((d) => d.id))
+    // selection survives reloads only for rows still loaded (any kind)
+    const shown = new Set(allRows.value.map((r) => r.id))
     selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
-    if (selectedDefectId.value && !shown.has(selectedDefectId.value)) selectedDefectId.value = ''
+    if (selectedSuggestionId.value && !queue.value.some((sg) => sg.id === selectedSuggestionId.value))
+      selectedSuggestionId.value = ''
+    if (selectedMuteId.value && !mutes.value.some((mu) => mu.id === selectedMuteId.value))
+      selectedMuteId.value = ''
+    if (selectedDefectId.value) {
+      const known = [...openRows.value, ...closedRows.value].some((d) => d.id === selectedDefectId.value)
+      if (!known) selectedDefectId.value = ''
+    }
   } catch (err) {
     error.value = err as Error
   } finally {
@@ -282,31 +355,59 @@ watch(search, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => void load(), 300)
 })
-watch(queue, (q) => {
-  if (!q.some((s) => s.id === selected.value)) selected.value = q[0]?.id ?? ''
-})
+
+// --- the row open + primary-verb law (U2) ------------------------------------------
+
+/** open a row's detail: the channel follows the kind (defect push/
+ *  replace law; queue/mute the same via openSideRow) */
+function onOpenRow(row: UnifiedRow) {
+  armStrip.value = null
+  if (row.kind === 'defect') openDefect(row.id)
+  else if (row.kind === 'queue') openSideRow('s', row.id)
+  else openSideRow('m', row.id)
+}
+
+/** the row's primary verb: a T0 queue row (one occurrence, no merge)
+ *  fires straight from the row; a tiered one opens its detail WITH the
+ *  strip armed (the consequence is stated before the verb fires); a
+ *  mute demutes immediately (optimistic, the old lane's law) */
+function onPrimaryRow(row: UnifiedRow) {
+  if (row.kind === 'mute' && row.mute) {
+    void liftMute(row.mute)
+    return
+  }
+  if (row.kind === 'queue' && row.suggestion) {
+    if (!queueConfirmNeedsStrip(row.suggestion)) {
+      void confirmSuggestion(row.suggestion)
+      return
+    }
+    armStrip.value = 'confirm'
+    openSideRow('s', row.id)
+  }
+}
 
 // --- the right pane's pager (A1): prev/next + n / total over the FILTERED
-//     list, exactly like the report; ←/→ drive it from the pane, [ and ]
-//     stay registered for S3's occurrences -------------------------------
+//     list (the merged list — every kind), exactly like the report; ←/→
+//     drive it from the pane, [ and ] stay registered for S3's
+//     occurrences ------------------------------------------------------
 
-const pagerIndex = computed(() => rows.value.findIndex((d) => d.id === selectedDefectId.value))
+const pagerIndex = computed(() => rows.value.findIndex((r) => r.id === selectionId.value))
 const pagerText = computed(() =>
   pagerIndex.value >= 0
     ? `${pagerIndex.value + 1} / ${rows.value.length}`
-    : `${rows.value.length} defect${rows.value.length === 1 ? '' : 's'}`,
+    : `${rows.value.length} row${rows.value.length === 1 ? '' : 's'}`,
 )
 
 function goNeighbor(delta: 1 | -1) {
-  if (!selectedDefectId.value) return
+  if (!selectionId.value) return
   const next = rows.value[pagerIndex.value + delta]
-  if (next) openDefect(next.id)
+  if (next) onOpenRow(next)
 }
 
 /** ←/→ inside the right pane walk the filtered list; fields and tab
  *  strips own their arrows (the report's exact posture) */
 function onRightKeydown(e: KeyboardEvent) {
-  if (!selectedDefectId.value) return
+  if (!selectionId.value) return
   const t = e.target as HTMLElement | null
   if (t?.closest('input, textarea, select, [contenteditable], [role="tab"], [role="tablist"]')) return
   if (e.key === 'ArrowLeft') {
@@ -332,11 +433,11 @@ const PAST_TENSE: Record<string, string> = {
  *  hold, Undo restores every row. The T2-confirmed path sends at once
  *  (a strip confirmation IS the commit: no undo after it). */
 function bulkTransition(to: string, immediate = false) {
-  const targets = rows.value.filter((d) => selectedIds.value.has(d.id))
+  const targets = rows.value.filter((r) => selectedIds.value.has(r.id) && r.kind === 'defect')
   if (!targets.length) return
-  const ids = targets.map((d) => d.id)
+  const ids = targets.map((r) => r.id)
   const n = ids.length
-  const before = new Map(targets.map((d) => [d.id, d.state] as const))
+  const before = new Map(targets.map((r) => [r.id, r.defect!.state] as const))
   const selection = new Set(selectedIds.value)
   const run = async () => {
     try {
@@ -349,7 +450,7 @@ function bulkTransition(to: string, immediate = false) {
         toast.push(
           'error',
           `${applied} ${PAST_TENSE[to] ?? to}. ${failed} could not move: open the list`,
-          { label: 'Open the list', run: () => setTab('defects') },
+          { label: 'Open the list', run: () => setChips(new Set(['open'])) },
         )
     } catch (err) {
       toast.error(`Bulk action failed: ${(err as Error).message}`)
@@ -357,7 +458,7 @@ function bulkTransition(to: string, immediate = false) {
     void load()
   }
   if (immediate) {
-    for (const d of targets) d.state = to
+    for (const r of targets) r.defect!.state = to
     selectedIds.value = new Set()
     void run()
     return
@@ -370,11 +471,11 @@ function bulkTransition(to: string, immediate = false) {
       body: { ids, action: 'transition', to },
     },
     apply: () => {
-      for (const d of targets) d.state = to
+      for (const r of targets) r.defect!.state = to
       selectedIds.value = new Set()
     },
     revert: () => {
-      for (const d of targets) d.state = before.get(d.id) ?? d.state
+      for (const r of targets) r.defect!.state = before.get(r.id) ?? r.defect!.state
       selectedIds.value = selection
     },
     toast: `${n} defect${n === 1 ? '' : 's'} ${PAST_TENSE[to] ?? to}.`,
@@ -409,17 +510,17 @@ async function bulkCategory(category: string) {
 
 /** merge-two from the bulk bar: the same ordered client composition the
  *  detail's MergeDefects runs (S0's atomic endpoint replaces both) */
-async function bulkMerge(source: SignatureDefect, target: SignatureDefect) {
+async function bulkMerge(source: UnifiedRow, target: UnifiedRow) {
   acting.value = 'bulk'
   try {
-    const res = await runClientMerge(project.value, source, target, true)
+    const res = await runClientMerge(project.value, source.defect!, target.defect!, true)
     if (res.reason === 'opposite-wildcards') {
       toast.info(
-        `Not merged into one pattern: "${target.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). Its occurrences re-entered triage.`,
+        `Not merged into one pattern: "${target.defect!.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). Its occurrences re-entered triage.`,
       )
     } else {
       toast.success(
-        `Merged into "${target.title}": its occurrences re-matched. "${source.title}" no longer matches.`,
+        `Merged into "${target.defect!.title}": its occurrences re-matched. "${source.defect!.title}" no longer matches.`,
       )
     }
     selectedIds.value = new Set()
@@ -428,7 +529,7 @@ async function bulkMerge(source: SignatureDefect, target: SignatureDefect) {
     const e = err as Error & { stage?: string }
     if (e.stage === 'void')
       toast.error(
-        `"${target.title}" was broadened but "${source.title}" still matches. Retry merge or clear "${target.title}"'s override.`,
+        `"${target.defect!.title}" was broadened but "${source.defect!.title}" still matches. Retry merge or clear "${target.defect!.title}"'s override.`,
       )
     else toast.error(`Merge failed: ${e.message}`)
     void load()
@@ -472,7 +573,7 @@ function onBulkMuteDone() {
   void load()
 }
 
-// --- queue actions ----------------------------------------------------------------
+// --- queue actions (the retired lane's, verbatim) ------------------------------------
 
 async function confirmSuggestion(s: SignatureSuggestion) {
   acting.value = s.id
@@ -570,18 +671,20 @@ function queueBulk(action: 'confirm' | 'dismiss', ids: string[]) {
   })
 }
 
-// --- mutes --------------------------------------------------------------------------
+// --- mutes (the retired lane's lift, promoted to the ruling's Demute) ---------------
 
 async function liftMute(m: Mute) {
   acting.value = m.id
   const prev = mutes.value
   mutes.value = prev.filter((x) => x.id !== m.id) // optimistic
+  mutesTotal.value = Math.max(0, mutesTotal.value - 1) // badge follows
   try {
     await api(`/api/v1/projects/${project.value}/mutes/${m.id}`, { method: 'DELETE' })
-    toast.success(`Mute lifted${m.caseName ? `: ${m.caseName}` : ''}`)
+    toast.success(`Demuted${m.caseName ? `: ${m.caseName}` : ''}. Failures fail verdicts again.`)
   } catch (err) {
     mutes.value = prev // rollback
-    toast.error(`Unmute failed: ${(err as Error).message}`)
+    mutesTotal.value += 1 // badge rollback
+    toast.error(`Demute failed: ${(err as Error).message}`)
   } finally {
     acting.value = ''
   }
@@ -591,20 +694,18 @@ async function liftMute(m: Mute) {
 //
 // The detail-context keys (a/f/v/i/m/e/r) live in DefectDetail, mounted
 // only when a defect is open. This shell owns: the registry keys (j/k,
-// Enter, x, Shift+X, /), the lane keys (g d/q/m), z (undo the pending
-// T1), ? (the cheat sheet), Esc (close the detail), and the occurrence
-// keys' S3 hint. Keys are inert while focus is in an input.
+// Enter, x, Shift+X, /), z (undo the pending T1), ? (the cheat sheet),
+// Esc (close whatever detail is open). The g-prefix lane keys retired
+// with the lanes (U1). Keys are inert while focus is in an input.
 
 const helpOpen = ref(false)
 const cursorId = ref('')
-let gPending = false
-let gTimer: ReturnType<typeof setTimeout> | null = null
 const registryLane = ref<InstanceType<typeof RegistryLane> | null>(null)
 /** the last row x selected (the Shift+X range anchor) */
 let selectAnchor = ''
 
 const cursorIndex = computed(() => {
-  const i = rows.value.findIndex((d) => d.id === cursorId.value)
+  const i = rows.value.findIndex((r) => r.id === cursorId.value)
   return i < 0 ? 0 : i
 })
 
@@ -625,14 +726,17 @@ function toggleCursorSelect(range: boolean) {
   const row = rows.value[cursorIndex.value]
   if (!row) return
   if (range && selectAnchor) {
-    const a = rows.value.findIndex((d) => d.id === selectAnchor)
+    const a = rows.value.findIndex((r) => r.id === selectAnchor)
     const b = cursorIndex.value
     const [lo, hi] = a < 0 ? [b, b] : a < b ? [a, b] : [b, a]
     const next = new Set(selectedIds.value)
-    for (let i = lo; i <= hi; i++) next.add(rows.value[i]!.id)
+    for (let i = lo; i <= hi; i++) {
+      const r = rows.value[i]!
+      if (r.kind !== 'mute') next.add(r.id)
+    }
     selectedIds.value = next
   } else {
-    toggleRow(row, !selectedIds.value.has(row.id))
+    if (row.kind !== 'mute') toggleRow(row, !selectedIds.value.has(row.id))
     selectAnchor = row.id
   }
 }
@@ -673,27 +777,10 @@ function onKeydown(e: KeyboardEvent) {
       e.preventDefault()
       return
     }
-    if (selectedDefectId.value) {
+    if (selectionId.value) {
       closeDetail()
       e.preventDefault()
     }
-    return
-  }
-  // the g-prefix lane keys (g d / g q / g m)
-  if (gPending) {
-    gPending = false
-    if (gTimer) clearTimeout(gTimer)
-    if (k === 'd') setTab('defects')
-    else if (k === 'q') setTab('queue')
-    else if (k === 'm') setTab('mutes')
-    e.preventDefault()
-    return
-  }
-  if (k === 'g') {
-    gPending = true
-    if (gTimer) clearTimeout(gTimer)
-    gTimer = setTimeout(() => (gPending = false), 900)
-    e.preventDefault()
     return
   }
   if (k === 'z') {
@@ -705,28 +792,26 @@ function onKeydown(e: KeyboardEvent) {
   // mounts their surfaces — the feature-check law forbids placeholder
   // noise (no toast, no preventDefault, nothing)
   if (k === '[' || k === ']' || k === 'o' || k === 'c' || k === 'b') return
-  if (tab.value === 'defects') {
-    if (k === 'j') {
-      moveCursor(1)
-      e.preventDefault()
-    } else if (k === 'k') {
-      moveCursor(-1)
-      e.preventDefault()
-    } else if (k === 'Enter') {
-      if (onInteractiveTarget(e.target)) return // the control's own activation wins
-      const row = rows.value[cursorIndex.value]
-      if (row) openDefect(row.id)
-      e.preventDefault()
-    } else if (k === 'x') {
-      toggleCursorSelect(false)
-      e.preventDefault()
-    } else if (k === 'X') {
-      toggleCursorSelect(true)
-      e.preventDefault()
-    } else if (k === '/') {
-      registryLane.value?.focusSearch()
-      e.preventDefault()
-    }
+  if (k === 'j') {
+    moveCursor(1)
+    e.preventDefault()
+  } else if (k === 'k') {
+    moveCursor(-1)
+    e.preventDefault()
+  } else if (k === 'Enter') {
+    if (onInteractiveTarget(e.target)) return // the control's own activation wins
+    const row = rows.value[cursorIndex.value]
+    if (row) onOpenRow(row)
+    e.preventDefault()
+  } else if (k === 'x') {
+    toggleCursorSelect(false)
+    e.preventDefault()
+  } else if (k === 'X') {
+    toggleCursorSelect(true)
+    e.preventDefault()
+  } else if (k === '/') {
+    registryLane.value?.focusSearch()
+    e.preventDefault()
   }
 }
 
@@ -813,6 +898,33 @@ function onBodyResize() {
   split.value = clampSplit(split.value)
 }
 
+// --- the right pane's three-way detail (U2) ------------------------------------------
+
+const selectedSuggestion = computed(
+  () => queue.value.find((sg) => sg.id === selectedSuggestionId.value) ?? null,
+)
+const selectedMute = computed(() => mutes.value.find((mu) => mu.id === selectedMuteId.value) ?? null)
+
+/** a suggestion switch consumes the arm (QueueDetail watches the id) */
+watch(selectedSuggestionId, () => {
+  if (!selectedSuggestionId.value) armStrip.value = null
+})
+
+/** the overview's defect feed (U1): the merged list's defect rows —
+ *  the chips filter it, so the pane follows the active filter */
+const overviewDefectRows = computed(() => {
+  // a KIND chip (Queue/Muted) scopes the list to suggestions/mutes, but
+  // the overview's "latest defects" is defect truth: it follows the
+  // STATE chips only (else Queue on says "No open defects" over a
+  // non-empty Open total)
+  const stateOnly = new Set<RegistryChip>(
+    [...chips.value].filter((c) => c === 'open' || c === 'closed'),
+  )
+  return qRows.value
+    .filter((r) => r.kind === 'defect' && matchesChips(r, stateOnly))
+    .map((r) => r.defect!)
+})
+
 onMounted(() => {
   void load()
   splitWidth.value = splitEl.value?.clientWidth ?? 0
@@ -825,7 +937,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
-  if (gTimer) clearTimeout(gTimer)
   window.removeEventListener('resize', onBodyResize)
   window.removeEventListener('keydown', onKeydown)
 })
@@ -833,48 +944,27 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- the RUN-REPORT ANATOMY (R2/D1): the left column owns the page
-       header and never lets the page scroll — the lanes and the right
-       pane each scroll themselves; the divider and the right pane span
-       the full height -->
+       header and never lets the page scroll — the registry and the
+       right pane each scroll themselves; the divider and the right
+       pane span the full height -->
   <section
     ref="splitEl"
     class="defects"
     :class="{ 'is-split': splitLayout }"
     data-testid="defect-list"
   >
-    <!-- the ONE page header (A1): title + the count-badged lane tabs -->
+    <!-- the ONE page header (A1): the lane tabs retired (U1) — the
+         chips in the lane's toolbar are the fast filter now -->
     <header class="def-head">
       <div class="def-titles">
         <h1 class="title">
           Defects
         </h1>
         <p class="subtitle">
-          Confirm failure-signature suggestions, move defects through their states, lift mutes:
+          One registry: defects, triage suggestions and mutes, filtered by status.
+          Confirm suggestions, move defects through their states, demute cases:
           every action states its consequence first.
         </p>
-      </div>
-      <div
-        class="tabs"
-        role="tablist"
-        aria-label="Defects sections"
-      >
-        <button
-          v-for="t in tabs"
-          :key="t.key"
-          class="tab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === t.key"
-          :aria-keyshortcuts="t.keys"
-          :data-testid="t.testid"
-          @click="setTab(t.key)"
-        >
-          {{ t.label }}
-          <span
-            class="tab-count tor-nums"
-            :class="{ zero: !t.count }"
-          >{{ t.count }}</span>
-        </button>
       </div>
     </header>
 
@@ -886,22 +976,22 @@ onBeforeUnmount(() => {
         :message="error.message"
         @retry="load"
       />
-      <!-- DEFECTS: the registry (list rows beside the detail/overview,
-           or the full-width table behind the toggle) -->
+      <!-- the ONE registry (U1): every kind, chip-filtered, one sort -->
       <RegistryLane
-        v-else-if="tab === 'defects'"
+        v-else
         ref="registryLane"
         class="def-lane"
         :project="project"
         :rows="rows"
-        :lifecycle="lifecycle"
-        :open-total="openTotal"
-        :closed-total="closedTotal"
+        :chips="chips"
+        :chip-counts="chipCounts"
+        :total-count="totalCount"
+        :page-totals="pageTotals"
         :search="search"
         :sort-key="sortKey"
         :sort-dir="sortDir"
         :selected-ids="selectedIds"
-        :selected-defect-id="selectedDefectId"
+        :selected-row-id="selectionId"
         :cursor-id="cursorId"
         :acting="acting"
         :all-shown-selected="allShownSelected"
@@ -909,7 +999,8 @@ onBeforeUnmount(() => {
         :bulk-mute-loading="bulkMuteLoading"
         :view="laneView"
         :timelines="timelines"
-        @life="setLife"
+        @chip="onChipToggle"
+        @chip-clear="onChipClear"
         @update:search="setQ"
         @sort="toggleSort"
         @view="(v: 'list' | 'table') => (view = v)"
@@ -921,38 +1012,12 @@ onBeforeUnmount(() => {
         @bulk-merge="bulkMerge"
         @bulk-mute-open="openBulkMute"
         @bulk-mute-done="onBulkMuteDone"
+        @queue-bulk="queueBulk"
         @clear="selectedIds = new Set()"
-        @open="openDefect"
+        @open="onOpenRow"
+        @primary="onPrimaryRow"
         @set-cursor="(id: string) => (cursorId = id)"
       />
-      <!-- QUEUE + MUTES: their own lanes (§2.3 components), the same
-           self-scrolling column -->
-      <div
-        v-else-if="tab === 'queue'"
-        class="def-lane-fill"
-      >
-        <QueueLane
-          :project="project"
-          :queue="queue"
-          :selected="selected"
-          :acting="acting"
-          @select="setS"
-          @confirm="confirmSuggestion"
-          @dismiss="dismissSuggestion"
-          @open-defect="openDefect"
-          @bulk="queueBulk"
-        />
-      </div>
-      <div
-        v-else
-        class="def-lane-fill"
-      >
-        <MutesLane
-          :mutes="mutes"
-          :acting="acting"
-          @lift="liftMute"
-        />
-      </div>
     </div>
 
     <SplitDivider
@@ -971,10 +1036,9 @@ onBeforeUnmount(() => {
     />
 
     <!-- ══ RIGHT: the detail chrome — pager top right, body scrolls ══
-         (A1; D2's DefectDetail FILLS the pane — height:100%, its
-         header + tab bar fixed and the tab body scrolling itself;
-         .def-scroll is the scroll context for the OVERVIEW that
-         shows when nothing is selected) -->
+         (A1; U2: the pane follows the selected row's kind — DefectDetail
+         FILLS it when a defect is open; QueueDetail/MuteDetail scroll
+         .def-scroll; the OVERVIEW shows when nothing is selected) -->
     <section
       v-if="splitLayout"
       class="def-right"
@@ -984,7 +1048,7 @@ onBeforeUnmount(() => {
     >
       <div class="def-rightbar">
         <span class="def-right-spacer" />
-        <template v-if="selectedDefectId">
+        <template v-if="selectionId">
           <span
             class="pager-pos tor-nums"
             data-testid="defect-pager-pos"
@@ -993,8 +1057,8 @@ onBeforeUnmount(() => {
             type="button"
             class="def-iconbtn"
             :disabled="pagerIndex <= 0"
-            title="Previous defect (←)"
-            aria-label="Previous defect"
+            title="Previous row (←)"
+            aria-label="Previous row"
             data-testid="defect-prev"
             @click="goNeighbor(-1)"
           >
@@ -1007,8 +1071,8 @@ onBeforeUnmount(() => {
             type="button"
             class="def-iconbtn"
             :disabled="pagerIndex < 0 || pagerIndex >= rows.length - 1"
-            title="Next defect (→)"
-            aria-label="Next defect"
+            title="Next row (→)"
+            aria-label="Next row"
             data-testid="defect-next"
             @click="goNeighbor(1)"
           >
@@ -1037,32 +1101,50 @@ onBeforeUnmount(() => {
         class="def-scroll"
         data-testid="defect-detail-scroll"
       >
-        <!-- the DETAIL (D2's surface; only with a selection) -->
+        <!-- a DEFECT: D2's tabbed detail (unchanged per the ruling) -->
         <DefectDetail
           v-if="selectedDefectId"
           :project="project"
           :defect-id="selectedDefectId"
-          :rows="rows"
+          :rows="[...openRows, ...closedRows]"
           :pattern-prefill="patternPrefill"
           :open-suggestions="queue"
           @changed="() => void load()"
           @prefill-consumed="patternPrefill = null"
-          @review-queue="setTab('queue')"
+          @review-queue="setChips(new Set(['queue']))"
+        />
+        <!-- a SUGGESTION: its detail, primary verb Confirm (U2) -->
+        <QueueDetail
+          v-else-if="selectedSuggestion"
+          :project="project"
+          :suggestion="selectedSuggestion"
+          :acting="acting"
+          :arm="armStrip"
+          @confirm="confirmSuggestion"
+          @dismiss="dismissSuggestion"
+          @open-defect="openDefect"
+        />
+        <!-- a MUTE: its detail, primary verb Demute (U2) -->
+        <MuteDetail
+          v-else-if="selectedMute"
+          :mute="selectedMute"
+          :acting="acting"
+          @demute="liftMute"
+          @open-defect="openDefect"
         />
         <!-- NOTHING SELECTED → the OVERVIEW (the owner's ruling) -->
         <DefectsOverview
           v-else
-          :rows="rows"
+          :rows="overviewDefectRows"
           :open-rows="openRows"
-          :lifecycle="lifecycle"
+          :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
           :open-total="openTotal"
           :closed-total="closedTotal"
           :queue-total="queueTotal"
           :mutes-total="mutesTotal"
           :timelines="timelines"
           @open="openDefect"
-          @life="setLife"
-          @tab="setTab"
+          @filter="onOverviewFilter"
           @table="view = 'table'"
           @run="(id: string) => router.push({ name: 'testrun-report', params: { project: project, testrunId: id } })"
         />
@@ -1113,49 +1195,8 @@ onBeforeUnmount(() => {
   font-size: var(--tor-text-sm);
   max-width: 70ch;
 }
-/* tabs: count-badged, the head's second row */
-.tabs {
-  display: flex;
-  gap: var(--tor-space-1);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--tor-control-h);
-  padding: 0 var(--tor-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.tab:hover {
-  color: var(--color-text-primary);
-  background: var(--color-control-bg-hover);
-}
-.tab[aria-selected='true'] {
-  color: var(--color-nav-item-text-active);
-  border-bottom-color: var(--color-nav-item-text-active);
-  font-weight: 500;
-}
-.tab-count {
-  padding: 0 7px;
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-xs);
-  background: var(--color-nav-item-bg-active);
-  color: var(--color-nav-item-text-active);
-}
-.tab-count.zero {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-muted);
-}
 
-/* the lane column: RegistryLane owns its card + inner scroll; the
- * queue/mutes lanes fill the same box and scroll the box */
+/* the lane column: RegistryLane owns its card + inner scroll */
 .def-body {
   grid-column: 1;
   grid-row: 2;
@@ -1167,12 +1208,6 @@ onBeforeUnmount(() => {
 .def-lane {
   flex: 1;
   min-height: 0;
-}
-.def-lane-fill {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
 }
 
 /* the divider and the right pane span the full height */
@@ -1238,9 +1273,9 @@ onBeforeUnmount(() => {
   margin: 0 var(--tor-space-1);
   background: var(--color-border-default);
 }
-/* the overview's scroll context (the page never scrolls; D2's detail
- * fills the pane — height:100%, overflow:hidden, self-scrolling tab
- * body — so it never scrolls THIS box) */
+/* the overview + side details' scroll context (the page never scrolls;
+ * D2's DefectDetail fills the pane — height:100%, overflow:hidden,
+ * self-scrolling tab body — so it never scrolls THIS box) */
 .def-scroll {
   flex: 1;
   min-height: 0;

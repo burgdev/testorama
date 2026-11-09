@@ -244,14 +244,61 @@ and the query plane's scan/digest helpers are unexported anyway).
   use different color or icon or status badge to make it obvious. But
   the detail content is for all almost the same. Queue needs confirm
   and mute a 'demute' button."
-- [ ] U1. ONE registry: Defects/Queue/Mutes tabs + Open/Closed pill
+- [x] U1. ONE registry: Defects/Queue/Mutes tabs + Open/Closed pill
       collapse into status filter chips with counts (run-view grammar:
       Total N / Open N / Closed N / Queue N / Muted N); rows carry a
       status glyph (icon+color+label never color alone)
-- [ ] U2. ONE detail shape: the row's status selects the primary verb
+      Delivered 2026-11-09: the chip row is the report's rp-statusrow
+      grammar verbatim (Total = the empty set, multi-select, accent band
+      ON, filled count badges, zero-count DISABLES) in RegistryLane;
+      the honest composition law lives in registryRows.ts (jsdom-pure,
+      exhaustively matrix-tested): Queue/Muted are KIND chips that
+      scope the list; Open/Closed then narrow kind rows through their
+      CANDIDATE's state where the wire pins it (verify→closed by
+      construction, scope→open by scopedDefectsTx's state filter,
+      medium-fingerprint candidates carry NO state on the wire → match
+      no state filter, never guessed; driven mutes are open by the
+      lift-on-close law, manual mutes carry none) — Muted+Closed is
+      provably empty and disables. Defect rows live in the pure state
+      views (Open+Closed = every defect). Rows: DefectStatusGlyph
+      (alert-red new / dot-salmon known / check-amber fixed / shield-
+      green verified / x-slate invalid / clock-violet queue /
+      bell-off-gray muted, icon+label always) + a line-2 kind token
+      (fingerprint suggestion / merge candidate / verify suggestion /
+      driven|manual mute). ?status= replaces ?life= + the lane ?tab=,
+      canonical order, legacy deep links migrate on read. The merged
+      list sorts by the one sort menu across kinds; search filters
+      defects server-side (?q=) and queue/mute rows client-side.
+- [x] U2. ONE detail shape: the row's status selects the primary verb
       (queue -> Confirm, muted -> Demute/Lift, open -> state actions);
       the tabbed detail unchanged otherwise
-- [ ] U3. Dispatch AFTER D3/D4 land (they own the defects web files)
+      Delivered 2026-11-09: the right pane follows the selected row's
+      kind — DefectDetail untouched (zone law), QueueDetail extracted
+      from QueueLane's detail half (tier logic verbatim: T2 strips,
+      affected results, signature popover), MuteDetail new (reason/
+      until/policy facts + the defect link). Row-level verbs: queue
+      rows carry Confirm/Merge/Verify (T0 rows fire straight from the
+      row; tiered rows open their detail WITH the strip armed — the
+      consequence always stated first), mute rows carry Demute
+      (optimistic + rollback, the owner's word). Defects keep the
+      detail's action bar (primaryIntent/verbFor, T1/T2 tiers kept).
+      ?s=/?m= selection channels share the defect URL law (push from
+      nothing, replace inside, Back closes, Esc closes any).
+- [x] U3. Dispatch AFTER D3/D4 land (they own the defects web files)
+      Delivered 2026-11-09: per-chip badges = the envelopes' page.total
+      for single chips (server truth past the caps), composed counts =
+      the loaded rows the chip would select (badge = list, honest);
+      the overview stat strip reuses the SAME refs (asserted equal in
+      tests) and every stat now selects its chip + opens the full
+      table. Tests: defectsUnifiedRegistry.spec.ts NEW (15 — the
+      composition matrix over a mixed universe, countForChip incl. the
+      Muted+Closed disable, glyph per kind, primary-verb adaptation
+      incl. the armed-strip path, merged ordering across kinds, U3
+      same-numbers) + the family ADAPTED (defects, defectsRoute ?status=
+      law + legacy migration + side-row URL law, defectsShellRedesign,
+      defectsWorkflows incl. the retired g-prefix lanes test → chips,
+      defectsPattern). QueueLane.vue + MutesLane.vue RETIRED
+      (QueueDetail/MuteDetail carry their halves).
 
 ## DATA BUG (owner report 2026-11-08, root-caused): the ingest matcher stamp is unwired
 - Evidence (demo DB): a case with 1494 broken results across 1453 runs;

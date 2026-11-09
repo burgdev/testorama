@@ -9,12 +9,13 @@
  * is defect truth:
  *
  *   - a clickable stat strip (Open / Closed / Queue / Mutes / oldest
- *     open) — every number opens the list or tab it counts, no vanity
- *     metrics, no dead figures
+ *     open) — since U1 every number selects the STATUS CHIP that counts
+ *     it and opens the full-width table (one source: the same totals
+ *     the chips' badges read), no vanity metrics, no dead figures
  *   - "Occurrences per run": the aggregate how-often-they-fire strip
  *     (one batched timeline feed), bars link to their runs
- *   - "Latest open defects" (or recently closed, following the
- *     lifecycle switch): two-line rows, sparkline at the right edge
+ *   - "Latest open defects" (or recently closed, following the chip
+ *     set): two-line rows, sparkline at the right edge
  *
  * A leaf by design: routing goes through emits, data arrives as props,
  * derivation lives in defectOverview.ts (jsdom-testable).
@@ -49,8 +50,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [id: string]
-  life: [v: 'open' | 'closed']
-  tab: [t: 'queue' | 'mutes']
+  /** U1: a stat's click selects its status chip (the shell also shows
+   *  the full-width table — the number opens the list it counts) */
+  filter: [chip: 'open' | 'closed' | 'queue' | 'muted']
   table: []
   run: [testrunId: string]
 }>()
@@ -99,7 +101,7 @@ const plotCaption = computed(() => {
     props.rows.length > TIMELINE_IDS_CAP
       ? `the first ${TIMELINE_IDS_CAP} defects in the current sort (${props.rows.length} loaded, the feed caps at ${TIMELINE_IDS_CAP})`
       : `${props.rows.length} ${props.lifecycle} defect${props.rows.length === 1 ? '' : 's'}`
-  return `across ${set}, the ${freq.value.length} most recent runs that fired — runs where nothing fired never appear. Open a bar to see its run.`
+  return `across ${set}, the ${freq.value.length} most recent runs that fired (runs where nothing fired never appear). Open a bar to see its run.`
 })
 
 /** no defects anywhere: the teaching empty state (the one watermark) */
@@ -129,7 +131,7 @@ const virgin = computed(
         type="button"
         class="ov-stat"
         data-testid="ov-open"
-        @click="emit('life', 'open'); emit('table')"
+        @click="emit('filter', 'open'); emit('table')"
       >
         <span class="ov-k">Open</span>
         <span class="ov-v tor-nums">{{ openTotal }}</span>
@@ -138,7 +140,7 @@ const virgin = computed(
         type="button"
         class="ov-stat"
         data-testid="ov-closed"
-        @click="emit('life', 'closed'); emit('table')"
+        @click="emit('filter', 'closed'); emit('table')"
       >
         <span class="ov-k">Closed</span>
         <span class="ov-v tor-nums">{{ closedTotal }}</span>
@@ -147,7 +149,7 @@ const virgin = computed(
         type="button"
         class="ov-stat"
         data-testid="ov-queue"
-        @click="emit('tab', 'queue')"
+        @click="emit('filter', 'queue'); emit('table')"
       >
         <span class="ov-k">Queue</span>
         <span class="ov-v tor-nums">{{ queueTotal }}</span>
@@ -156,7 +158,7 @@ const virgin = computed(
         type="button"
         class="ov-stat"
         data-testid="ov-mutes"
-        @click="emit('tab', 'mutes')"
+        @click="emit('filter', 'muted'); emit('table')"
       >
         <span class="ov-k">Mutes</span>
         <span class="ov-v tor-nums">{{ mutesTotal }}</span>
@@ -170,7 +172,7 @@ const virgin = computed(
         @click="oldest && emit('open', oldest.id)"
       >
         <span class="ov-k">Oldest open</span>
-        <span class="ov-v tor-nums">{{ oldest ? relTime(oldest.createdAt).replace(' ago', '') : '—' }}</span>
+        <span class="ov-v tor-nums">{{ oldest ? relTime(oldest.createdAt).replace(' ago', '') : '-' }}</span>
       </button>
     </div>
 

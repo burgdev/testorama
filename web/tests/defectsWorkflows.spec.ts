@@ -444,7 +444,7 @@ describe('the StateStepper (redesign A4: a read-only progress indicator)', () =>
     await openDetail(wrapper, 'd2') // known
     let stepper = wrapper.find('[data-testid="state-stepper"]')
     expect(stepper.find('[data-testid="stepper-known"]').classes()).toContain('current')
-    await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
+    await wrapper.find('[data-testid="status-closed"]').trigger('click')
     await flushPromises()
     await openDetail(wrapper, 'd3') // fixed
     stepper = wrapper.find('[data-testid="state-stepper"]')
@@ -501,7 +501,7 @@ describe('the T2 strips (exact §1.3 copy)', () => {
 
   it('#7 reopen states the exemption pin', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="lifecycle-closed"]').trigger('click')
+    await wrapper.find('[data-testid="status-closed"]').trigger('click')
     await flushPromises()
     await openDetail(wrapper, 'd3') // fixed
     await wrapper.find('[data-testid="action-known"]').trigger('click')
@@ -535,11 +535,12 @@ describe('the T2 strips (exact §1.3 copy)', () => {
 
   it('#1 confirm-as-new: T2 over one occurrence, T0 at one', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
+    // U1: the queue rows live in the merged registry — selecting one
+    // opens its detail (the primary verb is Confirm, U2)
+    await wrapper.find('[data-suggestion="sug-1"] .dopen').trigger('click')
     await flushPromises()
+    expect(wrapper.find('[data-testid="triage-detail"]').exists()).toBe(true)
     // sug-1 has 3 occurrences: the strip carries the §1.3 #1 copy
-    await wrapper.find('[data-suggestion="sug-1"]').trigger('click')
-    await flushPromises()
     await wrapper.find('[data-testid="triage-confirm"]').trigger('click')
     await flushPromises()
     const strip = wrapper.find('[data-testid="queue-confirm-strip"]')
@@ -552,10 +553,9 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/sug-1/confirm'))).toBe(true)
     const t = toastWith((x) => x.text === 'Defect "expected 200, got 500" created.')
     expect(t?.action?.label).toBe('Open')
-    // sug-2 has ONE occurrence: T0, immediate, no strip
-    await wrapper.find('[data-suggestion="sug-2"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-testid="triage-confirm"]').trigger('click')
+    // sug-2 has ONE occurrence: T0, immediate, no strip — and U2 lets
+    // the ROW's Confirm button fire it straight (no detail stop)
+    await wrapper.find('[data-suggestion="sug-2"] [data-testid="queue-row-confirm"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="queue-confirm-strip"]').exists()).toBe(false)
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/sug-2/confirm'))).toBe(true)
@@ -564,9 +564,7 @@ describe('the T2 strips (exact §1.3 copy)', () => {
 
   it('#2 merge: the old callout became the strip; the toast offers Broaden pattern', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-suggestion="sug-m"]').trigger('click')
+    await wrapper.find('[data-suggestion="sug-m"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="triage-confirm"]').trigger('click')
     await flushPromises()
@@ -586,9 +584,7 @@ describe('the T2 strips (exact §1.3 copy)', () => {
 
   it('#3 dismiss: the verified reminting copy + the note rides the POST', async () => {
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-suggestion="sug-1"]').trigger('click')
+    await wrapper.find('[data-suggestion="sug-1"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="triage-dismiss"]').trigger('click')
     await flushPromises()
@@ -657,10 +653,12 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     await flushPromises()
     const t = toastWith((x) => x.text.startsWith('1 occurrence went to the Queue.'))
     expect(t?.action?.label).toBe('Review')
-    // Review jumps to the queue lane (the detached rows' destination)
+    // Review selects the Queue chip (U1): the merged list shows the
+    // detached rows' destination
     t!.action!.run()
     await nextTick()
-    expect(wrapper.find('[data-testid="triage-queue"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="status-queue"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('[data-suggestion]').length).toBeGreaterThan(0)
     wrapper.unmount()
   })
 })
@@ -763,13 +761,11 @@ describe('bulk (§1.3): the T1/T2 threshold', () => {
   it('queue bulk: optimistic T1 removal, then one POST /triage/queue/bulk', async () => {
     vi.useFakeTimers()
     const wrapper = await mountDefects()
-    await wrapper.find('[data-testid="triage-tab-queue"]').trigger('click')
-    await flushPromises()
-    const boxes = wrapper.findAll('[data-testid="triage-queue"] .qitem-li input[type="checkbox"]')
+    const boxes = wrapper.findAll('li[data-suggestion] input[type="checkbox"]')
     await boxes[0].setValue(true)
     await boxes[1].setValue(true)
     await wrapper.find('[data-testid="queue-bulk-confirm"]').trigger('click')
-    expect(wrapper.findAll('[data-suggestion]')).toHaveLength(1) // optimistic
+    expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(1) // optimistic
     const t = toastWith((x) => x.text === '2 suggestions confirmed.')
     expect(t).toBeTruthy()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/bulk'))).toBe(false)
@@ -777,7 +773,7 @@ describe('bulk (§1.3): the T1/T2 threshold', () => {
     await flushPromises()
     const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/triage/queue/bulk'))
     expect(call).toBeTruthy()
-    expect(call![1]).toMatchObject({ method: 'POST', body: { ids: ['sug-1', 'sug-2'], action: 'confirm' } })
+    expect(call![1]).toMatchObject({ method: 'POST', body: { ids: ['sug-2', 'sug-1'], action: 'confirm' } })
     wrapper.unmount()
   })
 })
@@ -812,18 +808,21 @@ describe('the keyboard map (§2.5)', () => {
     wrapper.unmount()
   })
 
-  it('g d / g q / g m switch lanes', async () => {
+  it('U1: the status chips filter the ONE registry (the lanes retired)', async () => {
     const wrapper = await mountDefects()
-    await key('g')
-    await key('q')
-    expect(wrapper.find('[data-testid="triage-queue"]').exists()).toBe(true)
-    await key('g')
-    await key('m')
-    expect(wrapper.find('[data-testid="mute-list"]').exists()).toBe(false) // empty mutes
-    expect(wrapper.find('[data-testid="triage-tab-mutes"]').attributes('aria-selected')).toBe('true')
-    await key('g')
-    await key('d')
-    expect(wrapper.find('[data-testid="defect-list"]').exists()).toBe(true)
+    // Total: everything in one list — both defect pages AND suggestions
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(6)
+    expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(3)
+    // Queue chip: only the suggestion rows
+    await wrapper.find('[data-testid="status-queue"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(0)
+    expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(3)
+    expect(wrapper.find('[data-testid="status-queue"]').attributes('aria-pressed')).toBe('true')
+    // Total resets to the empty set
+    await wrapper.find('[data-testid="status-total"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(6)
     wrapper.unmount()
   })
 
@@ -844,7 +843,10 @@ describe('the keyboard map (§2.5)', () => {
     const wrapper = await mountDefects()
     await key('?')
     expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="keyboard-help"]').text()).toContain('g q')
+    // the lane keys retired with the lanes (U1): the sheet never lists
+    // a key that does nothing
+    expect(wrapper.find('[data-testid="keyboard-help"]').text()).not.toContain('g q')
+    expect(wrapper.find('[data-testid="keyboard-help"]').text()).toContain('j / k')
     await key('Escape')
     expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(false)
     // Esc with the detail open closes it (Back semantics)

@@ -1,30 +1,34 @@
 /**
- * useDefectsRoute (openspec add-defect-view-refactoring §2.2, slice S1):
- * the typed URL <-> state sync for every defects-surface query key —
- * tab / life / q / sort / cat / s / m on the defects route, plus
- * occ / sec on defect-detail — and the replace-vs-push URL law:
+ * useDefectsRoute (openspec add-defect-view-refactoring §2.2, slices
+ * S1 + U1): the typed URL <-> state sync for every defects-surface
+ * query key — status / q / sort / cat / s / m on the defects route,
+ * plus occ / sec on defect-detail — and the replace-vs-push URL law:
  *
  *   selection + filter changes  router.replace (never history spam)
- *   opening a defect (list -> detail)  router.push (Back closes it)
- *   switching defects inside the detail  router.replace (a selection
+ *   opening a row from the registry (list -> detail)  router.push
+ *   (Back closes it; any row kind — defect, suggestion, mute)
+ *   switching rows INSIDE a detail  router.replace (a selection
  *   change, not a new place)
- *   the detail pane's tab (?tab=, D2)  router.replace; on the
- *   defect-detail route the key holds the DETAIL tab (its value set
- *   is disjoint from the lane tabs), everywhere else the lane tab
- *   opening compare  router.push
+ *   the detail pane's tab (?tab=, D2)  router.replace; since U1 the
+ *   key holds ONLY the detail tab — the lane-tab values retired with
+ *   the lanes (one registry now)
+ *
+ * OWNER RULING 2 retired the Defects/Queue/Mutes tabs and the
+ * open/closed pill: their URL meaning moved into ?status= — a comma
+ * set over open|closed|queue|muted in canonical order, Total = the
+ * empty set (never written). Legacy deep links still land honestly:
+ * ?life=closed reads as status=closed, ?tab=queue|mutes as the
+ * matching chip, and are replaced by ?status= on the next write.
  *
  * State is the source the view reads (refs, initialized from a deep
  * link once at setup); every write mirrors into the query, keeping the
- * other non-empty keys and dropping empties — the tab semantics the
- * monolithic DefectsView already had, generalized to every key. The
- * route's :defectId param is watched back into the selection so deep
- * links and Back/Forward drive the pane. S3 builds the scroll/restore
- * half of the law on top of this.
+ * other non-empty keys and dropping empties. The route's :defectId
+ * param is watched back into the selection so deep links and
+ * Back/Forward drive the pane.
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
-export type DefectsTab = 'defects' | 'queue' | 'mutes'
 export type DefectsLifecycle = 'open' | 'closed'
 export type RegistrySortKey =
   | 'title'
@@ -36,11 +40,10 @@ export type RegistrySortKey =
   | 'updated'
 export type RegistrySortDir = 'asc' | 'desc'
 /** the detail pane's tab set (D2's tab bar rides ?tab= on the
- *  defect-detail route — the values are DISJOINT from the lane tabs,
- *  so one key carries both meanings unambiguously) */
+ *  defect-detail route — since U1 the key belongs to the detail ALONE:
+ *  the lane-tab values retired with the lanes) */
 export type DefectsDetailTab = 'overview' | 'runs' | 'cases' | 'pattern' | 'activity'
 
-const TABS: readonly DefectsTab[] = ['defects', 'queue', 'mutes']
 const DETAIL_TABS: readonly DefectsDetailTab[] = ['overview', 'runs', 'cases', 'pattern', 'activity']
 const SORT_KEYS: readonly RegistrySortKey[] = [
   'title',
@@ -51,6 +54,10 @@ const SORT_KEYS: readonly RegistrySortKey[] = [
   'lastFound',
   'updated',
 ]
+/** the filter chips (U1); imported as a type-only shape here so the
+ *  composable never depends on the component layer's runtime */
+export type StatusChip = 'open' | 'closed' | 'queue' | 'muted'
+const STATUS_CHIPS: readonly StatusChip[] = ['open', 'closed', 'queue', 'muted']
 
 /** `sort=<key>:<dir>` — anything malformed falls back to the default */
 function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir } | null {
@@ -59,6 +66,16 @@ function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir }
   if (!SORT_KEYS.includes(key as RegistrySortKey)) return null
   if (dir !== 'asc' && dir !== 'desc') return null
   return { key: key as RegistrySortKey, dir }
+}
+
+/** `?status=open,queue` — canonical order, unknown values dropped */
+function parseStatus(raw: unknown): Set<StatusChip> {
+  const out = new Set<StatusChip>()
+  if (typeof raw !== 'string') return out
+  for (const v of raw.split(',')) {
+    if ((STATUS_CHIPS as readonly string[]).includes(v)) out.add(v as StatusChip)
+  }
+  return out
 }
 
 export function useDefectsRoute() {
@@ -71,17 +88,23 @@ export function useDefectsRoute() {
 
   const project = computed(() => (route.params.project as string) ?? '')
 
-  // --- initial state: a deep link wins (read once, like the old view) --
-  const tabFromUrl = TABS.includes(route.query.tab as DefectsTab) && route.query.tab !== 'defects'
-  const tab = ref<DefectsTab>(tabFromUrl ? (route.query.tab as DefectsTab) : 'defects')
-  const life = ref<DefectsLifecycle>(route.query.life === 'closed' ? 'closed' : 'open')
+  // --- initial state: a deep link wins (read once, like the old view);
+  //     the LEGACY lane/lifecycle keys migrate into the chip set ------
+  const chips = ref<Set<StatusChip>>(parseStatus(route.query.status))
+  if (!chips.value.size) {
+    // legacy ?life=closed (the retired open/closed pill)
+    if (route.query.life === 'closed') chips.value = new Set(['closed'])
+    // legacy ?tab=queue|mutes (the retired lanes)
+    else if (route.query.tab === 'queue') chips.value = new Set(['queue'])
+    else if (route.query.tab === 'mutes') chips.value = new Set(['muted'])
+  }
   const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
   const initialSort = parseSort(route.query.sort)
   const sortKey = ref<RegistrySortKey>(initialSort?.key ?? 'updated')
   const sortDir = ref<RegistrySortDir>(initialSort?.dir ?? 'desc')
-  /** the detail pane's tab (D2 consumes; ?tab= replace-writes). Parsed
-   *  from the same key as the lane tab — the value sets are disjoint,
-   *  so 'runs' can only mean a detail tab and 'queue' only a lane */
+  /** the detail pane's tab (D2 consumes; ?tab= replace-writes). Since
+   *  U1 the key means ONLY this: a legacy lane value never selects a
+   *  detail tab (it migrated into the chips above) */
   const detailTab = ref<DefectsDetailTab>(
     DETAIL_TABS.includes(route.query.tab as DefectsDetailTab)
       ? (route.query.tab as DefectsDetailTab)
@@ -89,9 +112,9 @@ export function useDefectsRoute() {
   )
   /** registry category filter (no producer yet — S2/S3 lanes write it) */
   const cat = ref(typeof route.query.cat === 'string' ? route.query.cat : '')
-  /** the queue lane's selected suggestion */
+  /** the selected queue row (the unified registry's suggestion channel) */
   const s = ref(typeof route.query.s === 'string' ? route.query.s : '')
-  /** the mutes lane's selected mute (no producer yet) */
+  /** the selected mute row */
   const m = ref(typeof route.query.m === 'string' ? route.query.m : '')
   /** the detail's selected occurrence (S3's OccurrenceTable writes it) */
   const occ = ref(typeof route.query.occ === 'string' ? route.query.occ : '')
@@ -126,12 +149,24 @@ export function useDefectsRoute() {
   /** the shared keys every defects route carries (§2.2: defect-detail
    *  reads "query as above plus occ/sec"). On the defect-detail route
    *  ?tab= holds the DETAIL tab (A3: switching defects keeps it), so it
-   *  travels; everywhere else it is the lane tab and drops */
+   *  travels; on the registry route the detail tab is not a place and
+   *  drops. */
   function carriedQuery(): Record<string, string> {
     const query: Record<string, string> = {}
     const keepTab = route.name === 'defect-detail'
     for (const [k, v] of Object.entries(route.query)) {
-      if (v !== undefined && v !== '' && k !== 'occ' && k !== 'sec' && (keepTab || k !== 'tab')) {
+      // s/m are the registry's side-row selection channels: a defect
+      // (or compare) route never carries them, or a later side-row open
+      // would resurrect the stale channel and show the wrong pane
+      if (
+        v !== undefined &&
+        v !== '' &&
+        k !== 'occ' &&
+        k !== 'sec' &&
+        k !== 's' &&
+        k !== 'm' &&
+        (keepTab || k !== 'tab')
+      ) {
         query[k] = String(v)
       }
     }
@@ -140,13 +175,26 @@ export function useDefectsRoute() {
 
   // --- setters: one state change, one URL write, no history spam -------
 
-  function setTab(t: DefectsTab) {
-    if (tab.value === t) return
-    tab.value = t
-    // returning to the defects lane drops ?tab= from the query — the
-    // detail tab follows the URL (the truth), back to its default
-    if (t === 'defects') detailTab.value = 'overview'
-    writeQuery({ tab: t !== 'defects' ? t : undefined })
+  /** the filter chip set (U1): a whole-set write so ?status= stays in
+   *  canonical order with one source of truth; the empty set (Total)
+   *  drops the key. The retired keys (life, lane tabs) drop with it. */
+  function setChips(next: ReadonlySet<StatusChip>) {
+    const canon = STATUS_CHIPS.filter((c) => next.has(c))
+    const key = canon.join(',')
+    chips.value = new Set(canon)
+    // only a LEGACY lane value of ?tab= retires here; a real detail tab
+    // (defect-detail, or carried on the registry route) must keep
+    // agreeing with detailTab
+    const t = route.query.tab
+    const keepTab = typeof t === 'string' && (DETAIL_TABS as readonly string[]).includes(t)
+    writeQuery({ status: key || undefined, life: undefined, tab: keepTab ? (t as string) : undefined })
+  }
+
+  function toggleChip(chip: StatusChip) {
+    const next = new Set(chips.value)
+    if (next.has(chip)) next.delete(chip)
+    else next.add(chip)
+    setChips(next)
   }
 
   /** the detail pane's tab: a selection change, REPLACE-written into
@@ -155,12 +203,6 @@ export function useDefectsRoute() {
     if (detailTab.value === t) return
     detailTab.value = t
     writeQuery({ tab: t !== 'overview' ? t : undefined })
-  }
-
-  function setLife(l: DefectsLifecycle) {
-    if (life.value === l) return
-    life.value = l
-    writeQuery({ life: l !== 'open' ? l : undefined })
   }
 
   function setQ(v: string) {
@@ -187,10 +229,19 @@ export function useDefectsRoute() {
     })
   }
 
+  /** what the right pane shows a detail for, if anything ('' = none) */
+  const selectionId = computed(() => defectId.value || s.value || m.value)
+
   function setS(id: string) {
     if (s.value === id) return
     s.value = id
     writeQuery({ s: id || undefined })
+  }
+
+  function setM(id: string) {
+    if (m.value === id) return
+    m.value = id
+    writeQuery({ m: id || undefined })
   }
 
   function setOcc(id: string) {
@@ -211,8 +262,9 @@ export function useDefectsRoute() {
    *  switching defects inside the detail REPLACES (a selection change) */
   function openDefect(id: string) {
     if (!id) return
-    tab.value = 'defects'
     defectId.value = id
+    s.value = ''
+    m.value = ''
     if (route.name === 'defect-detail' && route.params.defectId === id) return
     go(
       {
@@ -224,10 +276,52 @@ export function useDefectsRoute() {
     )
   }
 
+  /** open a queue/mute row's detail (U1: every row kind opens the right
+   *  pane). Same law as openDefect: PUSH when nothing was selected (a
+   *  new place — Back closes it), REPLACE when switching inside a
+   *  detail. The keys are exclusive: selecting one channel clears the
+   *  others, so ?s=?m= never fight over the pane. */
+  function openSideRow(key: 's' | 'm', id: string) {
+    if (!id) return
+    const wasSelected = !!selectionId.value
+    if (key === 's') {
+      s.value = id
+      m.value = ''
+    } else {
+      m.value = id
+      s.value = ''
+    }
+    if (route.name === 'defect-detail') {
+      // a defect detail is open: switching to a side row is a selection
+      // change back onto the registry route — replace, like any switch
+      const query = carriedQuery()
+      delete query.tab
+      query[key] = id
+      go({ name: 'defects', params: { project: project.value }, query }, 'replace')
+      return
+    }
+    const patch: Record<string, string | undefined> = {
+      s: key === 's' ? id : undefined,
+      m: key === 'm' ? id : undefined,
+    }
+    if (wasSelected) writeQuery(patch)
+    else
+      go(
+        {
+          name: 'defects',
+          params: { project: project.value },
+          query: { ...carriedQuery(), ...patch },
+        },
+        'push',
+      )
+  }
+
   /** open the defect compare (S4's surface): always a push */
   function openCompare(id: string) {
     if (!id) return
     defectId.value = id
+    s.value = ''
+    m.value = ''
     go(
       {
         name: 'defect-compare',
@@ -238,19 +332,23 @@ export function useDefectsRoute() {
     )
   }
 
-  /** close the detail (§2.5 Esc): behaves like Back — the bare registry
-   *  route with the carried query; the param watcher clears the
-   *  selection, and Forward can still return. The DETAIL tab dies with
-   *  the detail: on the bare registry ?tab= is lane-tab space again */
+  /** close whatever detail is open (§2.5 Esc): behaves like Back — the
+   *  bare registry with the carried query (the selection keys drop);
+   *  Forward can still return. The DETAIL tab dies with the detail */
   function closeDetail() {
-    if (!defectId.value) return
-    const q = carriedQuery()
-    delete q.tab
+    if (!selectionId.value) return
+    const query = carriedQuery()
+    delete query.tab
+    delete query.s
+    delete query.m
+    defectId.value = ''
+    s.value = ''
+    m.value = ''
     go(
       {
         name: 'defects',
         params: { project: project.value },
-        query: q,
+        query,
       },
       'push',
     )
@@ -260,8 +358,8 @@ export function useDefectsRoute() {
   // selection is KEPT when the param goes away (leaving the detail is
   // not a close — the list pane keeps its context, like today)
   watch(
-    () => route.params.defectId,
-    (id) => {
+    () => [route.params.defectId, route.query.s, route.query.m] as const,
+    ([id, sQ, mQ]) => {
       const v = typeof id === 'string' ? id : ''
       if (v) defectId.value = v
       // Back/Forward closing the detail (the bare registry route, empty
@@ -269,14 +367,18 @@ export function useDefectsRoute() {
       // must follow it (review fix: the old ignore-empty behavior left
       // the pane open after Back, a URL/pane mismatch)
       else if (route.name === 'defects') defectId.value = ''
+      // the side channels mirror the query the same way: Back from a
+      // queue/mute detail clears it, Forward restores it (the local
+      // writes above already agree with the query, so this is a no-op
+      // for them — only Back/Forward and foreign writes land here)
+      s.value = typeof sQ === 'string' ? sQ : ''
+      m.value = typeof mQ === 'string' ? mQ : ''
     },
   )
 
   return {
     project,
-    tab,
-    tabFromUrl,
-    life,
+    chips,
     q,
     sortKey,
     sortDir,
@@ -286,16 +388,19 @@ export function useDefectsRoute() {
     occ,
     sec,
     defectId,
+    selectionId,
     detailTab,
-    setTab,
+    setChips,
+    toggleChip,
     setDetailTab,
-    setLife,
     setQ,
     toggleSort,
     setS,
+    setM,
     setOcc,
     setSec,
     openDefect,
+    openSideRow,
     openCompare,
     closeDetail,
   }
