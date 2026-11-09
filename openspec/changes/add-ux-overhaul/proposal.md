@@ -56,3 +56,20 @@ Six lanes over disjoint zones (the audit's own split, section 6):
 No new features; the just-below-top-10 tail (pill chips, spacing
 rhythm sweep, naming cleanup, compare header unification, skeleton
 variant) is follow-up material, not this wave.
+
+## Owner round 2026-11-09 (post-demo, verbatim): the nav rail + project overview
+
+- 'Mini menu is nto good, the logo needs to be centered, move
+  everything to the right.'
+- 'increase icons (and text size in normal mode) as well.'
+- 'The server info "tooltip" is vertical (2nd image). Do not use
+  question mark icon, but (i) info. It also moves (the three icons on
+  the bottom), I am not sure what exactly. But measure both
+  positions, it is not allowed to move up or down.'
+- 'Did you change the Project icon?' (answer: YES - lane E reoriented
+  the TorIcon registry to the Allure package's own icons, 39
+  concepts; the project icon changed appearance with that migration)
+- 'In the project overview I just wanna see the project cards, not
+  recent run cards. The project name is the most important, mabe add
+  a small tren graph or dots (I prefer graph with pas courve ..) And
+  the circle with the latest number'
