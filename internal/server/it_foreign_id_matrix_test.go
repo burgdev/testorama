@@ -37,6 +37,7 @@ type fmSeeds struct {
 	user, attHash, scopeID       string
 	runArtifact                  string // a run-level global (add-run-artifacts)
 	suggestion, trackerName      string
+	issueLink                    string // a defect_issues manual link (add-defect-issues)
 	remoteImport, tusUpload      string
 	milestone                    string // a milestones-plane entity (add-analytics-foundations)
 	markers                      []string
@@ -166,6 +167,9 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"/config/vars/{name}":   s.configVar,
 		"/metrics/{name}/chart": s.metricName,
 		"/trackers/{name}/jobs": s.trackerName,
+		// the manual issue link id (add-defect-issues; same-suffix shape
+		// as the config vars/metrics names — keyed by full suffix)
+		"/defects/{id}/issues/{name}": s.issueLink,
 	}
 	// Bodies the handler needs to get PAST validation and reach the
 	// ownership check (keyed method+" "+suffix).
@@ -175,9 +179,10 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"POST /testruns/{testRun}/finish":                 `{"finish_reason":"explicit"}`,
 		"POST /testruns/{testRun}/uploads":                `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
 		"POST /defects/{id}/transition":                   `{"to":"known"}`,
-		"POST /defects/{id}/merge":                        `{"into":"fm-merge-target"}`, // S0 atomic merge
-		"PATCH /defects/{id}":                             `{"title":"fm-patch"}`,       // S0 inline edit
-		"POST /defects/{id}/issues":                       `{"tracker":"` + s.trackerName + `"}`,
+		"POST /defects/{id}/merge":                        `{"into":"fm-merge-target"}`,                  // S0 atomic merge
+		"PATCH /defects/{id}":                             `{"title":"fm-patch"}`,                        // S0 inline edit
+		"POST /defects/{id}/issues":                       `{"url":"https://github.com/fm/fm/issues/1"}`, // manual paste-a-URL (add-defect-issues)
+		"POST /defects/{id}/issues/create":                `{"tracker":"` + s.trackerName + `"}`,
 		"POST /defects/{id}/links":                        `{"caseIds":["` + s.caseID + `"]}`,
 		"DELETE /defects/{id}/links/{case}":               "",
 		"POST /defects/{id}/scopes":                       `{"type":"label","value":"fm=1"}`,
@@ -492,6 +497,16 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 		strings.NewReader(`{"trackers":[{"name":"fm-tracker","type":"github","base_url":"http://127.0.0.1:1","repo":"fm/fm"}]}`), nil)
 	if status != http.StatusOK {
 		t.Fatalf("seed tracker: %d %v", status, tb)
+	}
+
+	// Manual defect issue link (add-defect-issues): the {name} seed for
+	// the DELETE route; the chip title doubles as a leak marker.
+	s.issueLink = "dfi-fm-link-1"
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO defect_issues (id, project_id, defect_id, url, tracker, issue_ref, title, added_by, added_at)
+		VALUES (?, ?, ?, 'https://github.com/fm/fm/issues/1', 'github', 'fm/fm#1', ?, 'fm', 1)`),
+		s.issueLink, fmOwner, s.defect, mark("fm-issue-chip")); err != nil {
+		t.Fatalf("seed defect issue link: %v", err)
 	}
 
 	// Remote-import job id + tus upload id: full protocol weight is

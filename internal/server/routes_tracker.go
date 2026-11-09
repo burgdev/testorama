@@ -4,10 +4,11 @@
 //	                  definition surface (trackers.yaml locked layer wins,
 //	                  409 on PUT/DELETE of locked names, secrets refused);
 //	                  POST …/preview renders candidate templates.
-//	project (triager): GET /projects/{p}/trackers, GET/POST
-//	                  /projects/{p}/defects/{id}/issues (link-back +
-//	                  manual create → async queue, 202), GET
-//	                  /projects/{p}/trackers/{name}/jobs (visible status).
+//	project (triager): GET /projects/{p}/trackers, the defect issue
+//	                  surface (routes_defect_issues.go: manual
+//	                  links, composer draft, sync create), GET
+//	                  /projects/{p}/trackers/{name}/jobs (visible
+//	                  status).
 //	webhook (public): POST /trackers/{name}/webhook - no API key (the
 //	                  tracker cannot carry one); the HMAC signature IS the
 //	                  auth, replay-deduped.
@@ -24,7 +25,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
@@ -43,8 +43,16 @@ func (s *Server) routesTracker(m *http.ServeMux) {
 	m.HandleFunc("POST /api/v1/config/trackers/preview", s.handleTrackerPreview)
 
 	m.HandleFunc("GET /api/v1/projects/{project}/trackers", s.handleProjectTrackers)
+	// Defect issues (openspec add-defect-issues): the manual link store,
+	// the composer draft, and the sync create — handlers live in
+	// routes_defect_issues.go; scopes ride defects:read/write (auth
+	// table), NOT tracker:* — viewing/linking issues is defect-plane
+	// work (the chips live on the defect view).
 	m.HandleFunc("GET /api/v1/projects/{project}/defects/{id}/issues", s.handleDefectIssues)
-	m.HandleFunc("POST /api/v1/projects/{project}/defects/{id}/issues", s.handleDefectIssueCreate)
+	m.HandleFunc("POST /api/v1/projects/{project}/defects/{id}/issues", s.handleDefectIssueLinkAdd)
+	m.HandleFunc("DELETE /api/v1/projects/{project}/defects/{id}/issues/{name}", s.handleDefectIssueLinkDelete)
+	m.HandleFunc("GET /api/v1/projects/{project}/defects/{id}/issue-draft", s.handleDefectIssueDraft)
+	m.HandleFunc("POST /api/v1/projects/{project}/defects/{id}/issues/create", s.handleDefectIssueCreate)
 	m.HandleFunc("GET /api/v1/projects/{project}/trackers/{name}/jobs", s.handleTrackerJobs)
 
 	m.HandleFunc("POST /api/v1/trackers/{name}/webhook", s.handleTrackerWebhook)
@@ -257,72 +265,6 @@ func (s *Server) handleProjectTrackers(w http.ResponseWriter, r *http.Request) {
 		out = append(out, defs[i].View())
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{"trackers": out}})
-}
-
-// handleDefectIssues is the link-back: every tracker issue mapped to the
-// defect, with its URL.
-func (s *Server) handleDefectIssues(w http.ResponseWriter, r *http.Request) {
-	project, id := r.PathValue("project"), r.PathValue("id")
-	if _, _, _, _, _, derr := s.tri.GetDefect(r.Context(), project, id); derr != nil {
-		s.writeErr(w, asAPIErr(derr))
-		return
-	}
-	links, err := s.trkStore.LinksForDefect(r.Context(), project, id)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	if links == nil {
-		links = []*tracker.IssueLink{}
-	}
-	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{"issues": links}})
-}
-
-// handleDefectIssueCreate enqueues issue creation for one defect (202: the
-// queue owns the call - a tracker outage is job status, never a failed
-// triage action). The tailer also reaches this lane automatically on the
-// create-on transition; the manual call is the triager's override.
-func (s *Server) handleDefectIssueCreate(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Tracker string `json:"tracker"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
-		return
-	}
-	project, id := r.PathValue("project"), r.PathValue("id")
-	if strings.TrimSpace(body.Tracker) == "" {
-		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-body",
-			Message: "'tracker' names the tracker definition to file on"})
-		return
-	}
-	def, ok := s.trkStore.Def(r.Context(), body.Tracker)
-	if !ok {
-		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "tracker-not-found",
-			Message: "no such tracker: " + body.Tracker})
-		return
-	}
-	if !def.Enabled || !def.AppliesTo(project) {
-		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "tracker-not-applicable",
-			Message: fmt.Sprintf("tracker %q is disabled or does not serve project %s", def.Name, project)})
-		return
-	}
-	if _, _, _, _, _, derr := s.tri.GetDefect(r.Context(), project, id); derr != nil {
-		s.writeErr(w, asAPIErr(derr))
-		return
-	}
-	jobID, err := s.trk.EnqueueCreate(r.Context(), project, def.Name, id)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	p := auth.PrincipalFromContext(r.Context())
-	s.audit.Record(r.Context(), auth.AuditEntry{
-		Actor: p.Actor(), Action: "tracker.issue.create", Target: "defect:" + id,
-		After: map[string]any{"tracker": def.Name, "job": jobID}, SourceIP: s.clientIP(r),
-	})
-	writeJSONRaw(w, http.StatusAccepted, map[string]any{"data": map[string]any{
-		"job": jobID, "tracker": def.Name, "defect": id, "status": "pending"}})
 }
 
 func (s *Server) handleTrackerJobs(w http.ResponseWriter, r *http.Request) {

@@ -20,6 +20,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -76,8 +77,12 @@ type defectDetail struct {
 }
 
 type issueLink struct {
-	Tracker  string `json:"tracker"`
-	IssueKey string `json:"issueKey"`
+	Tracker string `json:"tracker"`
+	// issueRef is the merged chip view's field (add-defect-issues):
+	// github/gitlab "owner/repo#N", custom "", tracker-filed rows the
+	// issue key (github number | jira QA-123) — same content the old
+	// issueKey carried on the auto-mapping rows.
+	IssueKey string `json:"issueRef"`
 	State    string `json:"state"`
 }
 
@@ -112,7 +117,8 @@ func terminalErr(err error) bool {
 // tiny; the plugin is stdlib-only).
 func errorsAs(err error, target **apiError) bool {
 	for err != nil {
-		if e, ok := err.(*apiError); ok {
+		e := &apiError{}
+		if errors.As(err, &e) {
 			*target = e
 			return true
 		}

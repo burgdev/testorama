@@ -443,9 +443,11 @@ func TestDefectTrackerRoundTripE2E(t *testing.T) {
 			return false
 		}
 		m := issues[0].(map[string]any)
-		issueKey = mstr(t, m, "issueKey")
-		issueURL = mstr(t, m, "issueUrl")
-		return m["tracker"] == "locked-gh" && strings.Contains(issueURL, "stub.example")
+		// The merged chip view (add-defect-issues): tracker-filed rows carry
+		// source=tracker and the issue key rides issueRef.
+		issueKey = mstr(t, m, "issueRef")
+		issueURL = mstr(t, m, "url")
+		return m["tracker"] == "locked-gh" && m["source"] == "tracker" && strings.Contains(issueURL, "stub.example")
 	})
 	stub.mu.Lock()
 	if len(stub.creates) != 1 {
@@ -547,24 +549,25 @@ func TestDefectTrackerRoundTripE2E(t *testing.T) {
 			strings.Contains(stub.comments[issueKey][0], "known")
 	})
 
-	// Manual create endpoint on a second (API-managed) tracker: 202 + job.
+	// Manual create endpoint on a second (API-managed) tracker: sync —
+	// the composer's file-now lane (add-defect-issues; the old 202
+	// queue lane lives on only for the tailer's create-on transition).
 	putAPITracker(t, e, stubTS.URL)
-	code, body = e.post(t, "/api/v1/projects/proj/defects/"+defectID+"/issues",
+	code, body = e.post(t, "/api/v1/projects/proj/defects/"+defectID+"/issues/create",
 		map[string]any{"tracker": "gh-api"})
-	if code != 202 {
+	if code != 201 {
 		t.Fatalf("manual create: %d %v", code, body)
 	}
 	acc := dataMap(t, body)
-	if mstr(t, acc, "status") != "pending" {
-		t.Fatalf("accepted body: %v", acc)
+	if mstr(t, acc, "tracker") != "gh-api" || mstr(t, acc, "key") == "" {
+		t.Fatalf("created body: %v", acc)
 	}
-	eventually(t, "second tracker files too", func() bool {
-		code, ib := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/issues")
-		if code != 200 {
-			return false
-		}
-		return len(dataMap(t, ib)["issues"].([]any)) == 2
-	})
+	// The created issue is linked immediately (sync, not job status) —
+	// chip row + the locked-gh auto link = 2, URL-deduped.
+	code, ib := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/issues")
+	if code != 200 || len(dataMap(t, ib)["issues"].([]any)) != 2 {
+		t.Fatalf("issues after sync create: %d %v", code, ib)
+	}
 }
 
 // TestTrackerOutageNeverBreaksTriageE2E: a 502-ing tracker fails jobs
@@ -668,9 +671,10 @@ func TestTrackerWebhookFloodGuardE2E(t *testing.T) {
 
 // --- scopes --------------------------------------------------------------------------
 
-// TestTrackerScopeEnforcementE2E: tracker:read rides read:* (viewer); the
-// write surface needs tracker:write; the config surface needs config
-// scopes; the webhook mount needs no key at all.
+// TestTrackerScopeEnforcementE2E: tracker:read rides read:* (viewer);
+// the defs/jobs write surface needs tracker:write; the defect-issue
+// plane rides defects:read/write (add-defect-issues); the config
+// surface needs config scopes; the webhook mount needs no key at all.
 func TestTrackerScopeEnforcementE2E(t *testing.T) {
 	dir := t.TempDir()
 	e := newTrackerEnv(t, func(c *config.Config) {
@@ -729,16 +733,22 @@ func TestTrackerScopeEnforcementE2E(t *testing.T) {
 	if code := call(http.MethodGet, "/api/v1/projects/proj/trackers", writer, nil); code != 403 {
 		t.Fatalf("write-only key must not read: %d", code)
 	}
-	// Viewer cannot enqueue an issue; writer can (404 tracker? no — the
-	// stub-less locked def exists; defect missing → 404 after the scope
-	// pass proves the scope check happened first).
+	// Viewer cannot link/create issues (read:* has no defects:write);
+	// a defects:write key passes the scope gate and hits the honest 404
+	// (defect missing). tracker:write alone no longer reaches the issue
+	// plane (add-defect-issues moved it to defects:write).
 	if code := call(http.MethodPost, "/api/v1/projects/proj/defects/zzz/issues", viewer,
-		map[string]any{"tracker": "locked-gh"}); code != 403 {
-		t.Fatalf("viewer create: %d", code)
+		map[string]any{"url": "https://github.com/acme/app/issues/9"}); code != 403 {
+		t.Fatalf("viewer link: %d", code)
 	}
 	if code := call(http.MethodPost, "/api/v1/projects/proj/defects/zzz/issues", writer,
-		map[string]any{"tracker": "locked-gh"}); code != 404 {
-		t.Fatalf("writer create (defect missing): %d", code)
+		map[string]any{"url": "https://github.com/acme/app/issues/9"}); code != 403 {
+		t.Fatalf("tracker:write must not reach the issue plane: %d", code)
+	}
+	defectWriter := mint("defect-writer", "defects:write")
+	if code := call(http.MethodPost, "/api/v1/projects/proj/defects/zzz/issues", defectWriter,
+		map[string]any{"url": "https://github.com/acme/app/issues/9"}); code != 404 {
+		t.Fatalf("defects:write link (defect missing): %d", code)
 	}
 	// The config plane needs config scopes (tracker:* is not admin).
 	if code := call(http.MethodGet, "/api/v1/config/trackers", configless, nil); code != 403 {

@@ -51,13 +51,38 @@ Assertion, Traceback (collapsed), History (collapsed) .. what else?"
 
 ## Tasks
 
-- [ ] 1. defect_issues table + API (scope planes, cross-org 404, audit)
-- [ ] 2. Create-issue via the tracker plane (template render, 409 no-
+- [x] 1. defect_issues table + API (scope planes, cross-org 404, audit)
+- [x] 2. Create-issue via the tracker plane (template render, 409 no-
       tracker guidance, adversarial: wrong-project tracker, dead
-      tracker URL)
+      tracker URL) — backend half (sync create + guards); the button
+      UI rides task 3
 - [ ] 3. The composer dialog (checkboxes, format toggle, live preview,
       copy) + the Issues section on the Overview tab + the action-bar
-      entry
-- [ ] 4. Tests: API battery, composer render snapshots per format,
-      tracker create happy/409
+      entry — queues behind the web lanes; the server contract it
+      needs is live: GET /defects/{id}/issue-draft?sections=&format=
+      (same render fn the create endpoint files)
+- [x] 4. Tests: API battery, composer render snapshots per format,
+      tracker create happy/409 (server side: it_defect_issues_test.go,
+      it_defect_issues_orgs_test.go, triage/defect_issues_test.go,
+      foreign-id matrix seeds; UI-side render checks land with task 3)
 - [ ] 5. Review (sonnet-5-5), fix round, commit
+
+## Deferred (review round 2, BLOCKED - not silently dropped)
+
+- Idempotent re-add can blank a stored title: AddDefectIssue's upsert
+  overwrites title with excluded.title; re-pasting a URL without a
+  title blanks it. Fix: keep the old title when the new one is empty.
+- Dedupe is on the raw URL string: a trailing slash or query string
+  creates a second row (normalize before the UNIQUE key).
+- format=text on the create endpoint files plain text to markdown-
+  native trackers (two-space-indented lines still render as headings
+  there). Fix: always render markdown for create.
+- No way to re-file after removing a created issue's chip: DELETE only
+  removes the manual row; the tracker_issues mapping keeps answering
+  issue-exists. Needs a mapping-clearing path.
+- internal/tracker/render.go:141 still uses Contains for the marker
+  check (the same adoption-hijack hole as the fixed one, PRE-EXISTING
+  in the queue's create path). Fix: reuse tracker.EnsureMarker.
+- A client cancel while the tracker call itself is in flight can
+  strand a filed issue without its mapping (WithoutCancel covers the
+  post-call writes only).

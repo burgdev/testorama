@@ -1741,7 +1741,7 @@ func buildSchemas() map[string]any {
 		"DefectIssueRow": obj("", map[string]any{"data": obj("", map[string]any{"issue": ref("DefectIssueView")})}),
 		"DefectIssueCreate": obj("Sync create body (tracker omitted → the only one serving the project)", map[string]any{
 			"tracker": str("tracker definition name"), "title": str("issue title (default: composer render)"),
-			"body": str("issue body (default: composer render, defect marker appended)"),
+			"body":     str("issue body (default: composer render, defect marker appended)"),
 			"sections": arr(str("composer sections (default set)")), "format": str("markdown | text"),
 		}),
 		"DefectIssueCreated": obj("", map[string]any{"data": obj("", map[string]any{
