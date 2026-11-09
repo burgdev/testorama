@@ -22,7 +22,21 @@ project — when they need independent history, permissions, or
 lifecycle: separate ingest keys, separate standing-filter boundaries,
 separate retention.
 
+## Space bound (the owner's ruling)
+
+Virtual projects are **space bound**: the member projects of one
+virtual project all belong to ONE space. In the UI you pick the space
+first and then choose members from that space only, so a cross-space
+virtual project cannot be assembled. The projects overview shows each
+virtual project with its `(view)` marker and its space (a view whose
+members span several spaces reads as Mixed: that is the grandfathered
+pre-ruling shape, and saving it through the UI rebinds it to one
+space).
+
 ## Create one (admin)
+
+The UI path: **Settings, Global scope, Virtual projects**. Pick the
+space, pick the members, optionally add a filter, save. The API path:
 
 ```sh
 curl -X POST http://localhost:8080/api/v1/admin/virtual-projects \

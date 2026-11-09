@@ -22,8 +22,9 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
-import type { ListEnvelope, ProjectItem, TestRunItem } from '@/api/types'
+import type { ListEnvelope, ProjectItem, TestRunItem, VirtualProject } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
+import { deriveVpSpace, vpSpaceLabel } from '@/lib/vpSpace'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -145,9 +146,32 @@ const latest = computed<Record<string, TestRunItem>>(() => {
   return out
 })
 
+// ── virtual projects and their space (add-space-scope: the owner
+// ruling 2026-11-09 "virtual projects are space bound") ──────────────
+//
+// The listing row for a virtual project carries kind + the member
+// COUNT only; the space field on the wire is the server lane's. Until
+// it lands the space is DERIVED from the members, which needs the
+// member ids: the admin virtual-project list. Only fetched when a
+// virtual project is on the page; a refusal (no admin reach) degrades
+// to no space shown, never to a guess. All one space = that space;
+// several = Mixed (the grandfathered shape).
+const vpSpaces = ref<Record<string, string>>({})
+
 onMounted(async () => {
   await projects.load(true)
   loading.value = false
+  if (projects.items.some((p) => p.kind === 'virtual')) {
+    try {
+      const res = await api<{ data: VirtualProject[] }>('/api/v1/admin/virtual-projects')
+      const index = new Map(projects.items.map((p) => [p.id, { spaceId: p.spaceId, spaceName: p.spaceName }]))
+      const out: Record<string, string> = {}
+      for (const vp of res.data ?? []) out[vp.id] = vpSpaceLabel(deriveVpSpace(vp.members, index))
+      vpSpaces.value = out
+    } catch {
+      /* no admin reach: the server field carries this when it lands */
+    }
+  }
   // recent runs per project: newest first, capped at the trend length
   // (a few projects = a few cheap parallel calls; the dashboard shows
   // the first page only)
@@ -192,6 +216,23 @@ function passRate(p: { id: string }): string {
 function passPctOf(id: string): number | null {
   const l = latest.value[id]
   return l ? passRatePct(l.counters) : null
+}
+
+/** one virtual project's derived space label ('' when not derivable:
+ *  no admin reach, or the members prove no single space; never a
+ *  guess) */
+function vpSpace(id: string): string {
+  return vpSpaces.value[id] ?? ''
+}
+
+/** the virtual LIST row's sub line: the binding when derivable, the
+ *  honest member count always (the listing row carries it) */
+function vpSubline(p: ProjectItem): string {
+  const n = p.members ?? 0
+  const members = `${n} member${n === 1 ? '' : 's'}`
+  const s = vpSpace(p.id)
+  if (s === 'Mixed' || s === 'No space') return `${s} · ${members}`
+  return s ? `Space: ${s} · ${members}` : members
 }
 
 // ── the card's trend curve + verdict ring (owner round 2026-11-09) ──
@@ -374,6 +415,26 @@ function retry() {
         >
           <div class="pc-top">
             <span class="pc-name">{{ c.p.name || c.p.id }}</span>
+            <!-- virtual projects (space bound, add-space-scope): the
+                 (view) marker (the switcher's vocabulary) + the derived
+                 space. No space shown when not derivable: honest
+                 degradation until the server field lands -->
+            <span
+              v-if="c.p.kind === 'virtual'"
+              class="pc-kind"
+              data-testid="project-card-kind"
+            >
+              <span
+                class="pc-viewmark"
+                data-testid="project-card-viewmark"
+              >(view)</span>
+              <span
+                v-if="vpSpace(c.p.id)"
+                class="pc-space"
+                :class="{ dim: vpSpace(c.p.id) === 'Mixed' || vpSpace(c.p.id) === 'No space' }"
+                data-testid="project-card-space"
+              >{{ vpSpace(c.p.id) }}</span>
+            </span>
             <!-- the circle with the latest number (owner): the arc is the
                  latest pass rate, the hue is the latest run's verdict —
                  color never the only signal (the aria-label names both) -->
@@ -512,9 +573,17 @@ function retry() {
               @keydown.enter.prevent="open(p.id)"
             >
               <td class="pname">
-                <span class="pname-main">{{ p.name || p.id }}</span>
+                <span class="pname-main">{{ p.name || p.id }}<template v-if="p.kind === 'virtual'"> <span
+                  class="pname-view"
+                  data-testid="project-list-viewmark"
+                >(view)</span></template></span>
                 <span
-                  v-if="p.description"
+                  v-if="p.kind === 'virtual'"
+                  class="pname-sub"
+                  data-testid="project-list-space"
+                >{{ vpSubline(p) }}</span>
+                <span
+                  v-else-if="p.description"
                   class="pname-sub"
                 >{{ p.description }}</span>
               </td>
@@ -966,6 +1035,37 @@ function retry() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* virtual projects on the card: the (view) marker (the switcher's
+ * vocabulary) + the derived space chip beside the name */
+.pc-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+}
+.pc-viewmark {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.pc-space {
+  font-size: var(--tor-text-xs);
+  color: var(--color-nav-item-text-active);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  border-radius: var(--tor-radius-control);
+  padding: 0 var(--tor-space-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12rem;
+}
+.pc-space.dim {
+  color: var(--color-text-muted);
+  border-color: var(--color-border-default);
+  background: none;
+}
 /* the circle with the latest number (owner): a 44px ring — track in
  * border-subtle, arc length = pass %, arc hue = the latest run's
  * verdict (status hues; the aria-label names the verdict so color is
@@ -1119,6 +1219,10 @@ function retry() {
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.pname-view {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
 }
 .none {
   color: var(--color-text-muted);

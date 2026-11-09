@@ -48,6 +48,7 @@ import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
 import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
+import VirtualProjectsSection from '@/components/settings/VirtualProjectsSection.vue'
 import type { SpaceRecord } from '@/api/types'
 
 // widen the generated literals (string, not '' / 'dev'): the committed
@@ -82,6 +83,7 @@ const TOPICS: SectionDef[] = [
   { key: 'milestones', label: 'Milestones' },
   { key: 'variables', label: 'Variables' },
   { key: 'spaces', label: 'Spaces' },
+  { key: 'virtual-projects', label: 'Virtual projects' },
 ]
 
 /** My account: personal surfaces, never scope-dependent (P4: the
@@ -570,6 +572,18 @@ function onEmptyNavigate(query: Record<string, string>) {
             title="Spaces are managed at the global scope"
             body="Creating, renaming, and assigning projects to spaces is an admin task on the global plane."
             :action="{ label: 'Manage spaces at the global scope', query: { scope: 'global', section: 'spaces' } }"
+            @navigate="onEmptyNavigate"
+          />
+        </template>
+
+        <!-- ── Virtual projects (add-space-scope: space-bound views) ── -->
+        <template v-else-if="section === 'virtual-projects'">
+          <VirtualProjectsSection v-if="scopeKind === 'global'" />
+          <ScopeEmptyState
+            v-else
+            title="Virtual projects are managed at the global scope"
+            body="A virtual project is an instance-level combined view; its members are picked from one space on the global plane."
+            :action="{ label: 'Manage virtual projects at the global scope', query: { scope: 'global', section: 'virtual-projects' } }"
             @navigate="onEmptyNavigate"
           />
         </template>
