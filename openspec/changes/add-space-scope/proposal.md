@@ -54,3 +54,21 @@ existing seam and the existing scope vocabulary.
 internal/query (the scope seam + widget/export surfaces),
 internal/server (route mounts if design 2), internal/auth (scope table
 rows), docs/.
+
+## Owner ruling 2026-11-09 (verbatim — supersedes the addressing question)
+
+- 'We dont need space wide runs and dashboards, but virtual projects
+  are space bound'
+
+DECISION: NO space read surface (shapes 1/2/3 above are all rejected
+- spaces stay org structure + navigation only). Instead: VIRTUAL
+PROJECTS gain a space binding - a virtual project's member projects
+must all belong to ONE space (the picker constrains to a space; the
+server validates members-share-a-space on create/edit). Cross-space
+virtual projects are no longer creatable; existing ones grandfathered
+(validated on next write).
+
+Rescope: this change becomes 'virtual projects are space bound' -
+the member-picker constraint (web) + the write-path validation
+(server) + the space column on virtual projects. The dashboards/
+metrics/exports scope work is DROPPED (not deferred - rejected).
