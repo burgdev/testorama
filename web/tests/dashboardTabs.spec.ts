@@ -410,6 +410,19 @@ describe('the right cluster: Edit / Edit a copy (§2.5)', () => {
     expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
     w.unmount()
   })
+
+  it('ux-overhaul major 8: the right cluster is REPLACED while editing (design §3.4) — no Edit, refresh, or fullscreen on board-edit', async () => {
+    routeState.name = 'board-edit'
+    const w = await mountTabs({ projectDefault: 'p1' })
+    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+    expect(w.find('[data-testid="board-refresh"]').exists()).toBe(false)
+    expect(w.find('[data-testid="board-fullscreen"]').exists()).toBe(false)
+    // the strip itself (tabs + More) stays: quick access never leaves
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dashboard-more-trigger"]').exists()).toBe(true)
+    w.unmount()
+    routeState.name = 'board'
+  })
 })
 
 describe('the right cluster: ⟳ refresh + ⛶ fullscreen (§5.1, slice D)', () => {

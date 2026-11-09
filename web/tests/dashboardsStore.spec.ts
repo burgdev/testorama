@@ -167,21 +167,19 @@ describe('resolution: tabs / defaultId / landing (design 2.4)', () => {
     expect(store.landingId('demo')).toBe('p2')
   })
 
-  it('landing (UX batch 5c): the CROSS-SESSION lastDashboard mirror wins over defaultId', async () => {
+  it('landing (user ruling 1, add-ux-overhaul): NO cross-session restore — a fresh session lands on defaultId even when the legacy localStorage mirror names another board', async () => {
     world({ projectDefault: 'p2' })
     const store = useDashboardsStore()
     await store.load('demo')
-    // reopening the app (no session mirror) lands on the board the
-    // caller was last VIEWING, not always the default
+    // the legacy key an older build wrote is never read again: "Go to
+    // default view" — a fresh session is the DEFAULT board, always
     localStorage.setItem('testorama.lastDashboard.demo', 'me1')
-    expect(store.landingId('demo')).toBe('me1')
-    // the SESSION restore still outranks the cross-session mirror
-    sessionStorage.setItem('testorama.dash.demo.last', 'p2')
     expect(store.landingId('demo')).toBe('p2')
-    // a stale cross-session id (deleted / no longer visible) falls
-    // through to defaultId
-    sessionStorage.removeItem('testorama.dash.demo.last')
-    localStorage.setItem('testorama.lastDashboard.demo', 'ghost')
+    // the SESSION restore still outranks defaultId (same-tab return)
+    sessionStorage.setItem('testorama.dash.demo.last', 'me1')
+    expect(store.landingId('demo')).toBe('me1')
+    // and a stale session mirror id never restores
+    sessionStorage.setItem('testorama.dash.demo.last', 'ghost')
     expect(store.landingId('demo')).toBe('p2')
   })
 })

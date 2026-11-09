@@ -19,7 +19,7 @@
  * 30s, overriding the doc default) and the SSE run-finish trigger ride
  * useBoardAutoRefresh.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
@@ -33,6 +33,7 @@ import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
 import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
 import BoardBareHeader from '@/components/dashboards/BoardBareHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import type { Dashboard } from '@/api/types'
 
 const route = useRoute()
@@ -131,6 +132,7 @@ async function saveDoc(doc: Dashboard['doc'], target?: RouteLocationNormalized |
 
 const builder = ref<InstanceType<typeof DashboardBuilder> | null>(null)
 const confirmLeave = ref(false)
+const keepBtn = ref<HTMLButtonElement | null>(null)
 let leaveBypass = false
 let pendingTo: RouteLocationNormalized | null = null
 
@@ -148,6 +150,14 @@ function keepEditing() {
   pendingTo = null
 }
 
+/** the bar takes focus when it appears (ux-overhaul, major 8): a confirm
+ *  that never reads as focused is an a11y hole — focus lands on Keep
+ *  editing, the SAFE action (Esc is its twin: cancel = stay here) */
+watch(confirmLeave, (up) => {
+  if (!up) return
+  void nextTick(() => keepBtn.value?.focus())
+})
+
 async function discardAndLeave() {
   const to = pendingTo
   pendingTo = null
@@ -162,8 +172,11 @@ async function discardAndLeave() {
 }
 
 async function saveAndLeave() {
-  // the guard's Save runs the SAME normalized save the toolbar Save runs
-  const doc = builder.value?.save()
+  // ONE save (ux-overhaul, blocker 3): the guard's Save runs the same
+  // normalized doc the toolbar Save emits, but THROUGH saveDoc directly —
+  // builder.save() would emit 'save' first and double-PUT the doc (two
+  // toasts, two navigations racing)
+  const doc = builder.value?.normalized()
   if (!doc) {
     void discardAndLeave()
     return
@@ -300,15 +313,17 @@ async function copyEmbed(wid: string) {
   }
 }
 
-/** Esc returns from focus-in-place (§5.2). defaultPrevented guards the
- *  Esc a popover/dropdown already consumed; the builder's own Esc
- *  (deselect) lives on the board-edit route where focus never applies */
+/** Esc returns from focus-in-place (§5.2) and exits the bare/TV board
+ *  (ux-overhaul, major 8): focus wins (the narrower escape), then bare.
+ *  defaultPrevented guards the Esc a popover/dropdown already consumed;
+ *  the builder's own Esc (deselect) lives on the board-edit route where
+ *  focus/bare never apply */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !focusId.value || e.defaultPrevented) return
+  if (e.key !== 'Escape' || e.defaultPrevented) return
   // the text-entry guard (review fix-first 3, the consequence-strip bug
   // class): FilterBuilder's suggestion dismissal consumes Esc WITHOUT
   // preventDefault — an Esc aimed at an input/textarea/select/
-  // contenteditable never steals focus mode from under the cursor
+  // contenteditable never steals focus/bare mode from under the cursor
   const t = e.target
   if (
     t instanceof HTMLElement &&
@@ -316,10 +331,25 @@ function onKeydown(e: KeyboardEvent) {
   ) {
     return
   }
-  exitFocus()
+  if (focusId.value) {
+    exitFocus()
+    return
+  }
+  if (bare.value) exitBare()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+/** a dirty draft also guards the tab/window close itself (ux-overhaul,
+ *  major 8): the leave bar only covers in-app routes — beforeunload is
+ *  the browser's own unsaved-changes prompt, armed only while dirty */
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!editing.value || !builder.value?.dirty) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 </script>
 
 <template>
@@ -328,17 +358,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     :class="{ bare, tv }"
     :style="rootStyle"
   >
-    <!-- the inline unsaved-changes confirm bar (replaces window.confirm) -->
+    <!-- the inline unsaved-changes confirm bar (replaces window.confirm).
+         Esc = Keep editing (the safe action); focus lands on that button
+         when the bar appears (ux-overhaul, major 8) -->
     <div
       v-if="confirmLeave"
       class="leave-bar"
       data-testid="unsaved-confirm"
       role="alertdialog"
       aria-label="Unsaved changes"
+      @keydown.esc.stop.prevent="keepEditing"
     >
       <span class="leave-text">Unsaved changes on "{{ dashboard?.doc?.name ?? dashboard?.name }}"</span>
       <span class="leave-actions">
         <button
+          ref="keepBtn"
           class="ghost"
           type="button"
           data-testid="unsaved-keep"
@@ -365,6 +399,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </button>
       </span>
     </div>
+
+    <!-- the filter bar (§4.1): one row DIRECTLY under the tabs (the
+         design's strip composition: tabs, filter bar, board); collapses
+         to a single + Filter when the board declares nothing. Edit mode
+         mounts its own draft-bound bar inside the builder. The BARE
+         board hides it — its read-only chips ride the slim header. -->
+    <DashboardFilterBar
+      v-if="dashboard?.doc && !editing && !bare"
+      :project="project"
+      :doc="dashboard.doc"
+      data-testid="board-filter-bar"
+    />
 
     <!-- the BARE board header (§5.1): the slim 40px chrome — board name,
          read-only filter chips, the updated stamp + live dot, Exit and
@@ -422,16 +468,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           />
         </button>
       </NDropdown>
-      <button
-        v-if="!editing"
-        class="primary"
-        type="button"
-        data-testid="dashboard-edit"
-        :title="editIsCopy ? 'Creates your personal copy and opens it in edit mode' : undefined"
-        @click="startEdit"
-      >
-        {{ editIsCopy ? 'Edit a copy' : 'Edit' }}
-      </button>
     </header>
 
     <p
@@ -451,19 +487,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     </p>
 
     <template v-else-if="dashboard.doc">
-      <DashboardRuntime
-        v-if="!editing"
-        :key="`rt-${dashboard.id}-${dashboard.updatedAt}`"
-        :project="project"
-        :doc="dashboard.doc"
-        :selection="filterSelection"
-        :dashboard-id="dashboard.id"
-        :focus="focusId || undefined"
-        :tv="tv"
-        @view-larger="viewLarger"
-        @copy-embed="copyEmbed"
-        @exit-focus="exitFocus"
-      />
+      <template v-if="!editing">
+        <!-- the EMPTY board (ux-overhaul, major 8): a teaching empty
+             state, never a blank grid — the Edit verb is the one teal
+             action (DESIGN.md empty-state law) -->
+        <EmptyState
+          v-if="!dashboard.doc.widgets.length"
+          data-testid="board-empty"
+          title="This board is empty"
+          hint="Widgets you add in edit mode appear here."
+        >
+          <button
+            v-if="!bare && !tv"
+            class="verb"
+            type="button"
+            data-testid="board-empty-edit"
+            @click="startEdit"
+          >
+            {{ editIsCopy ? 'Edit a copy' : 'Add widgets' }}
+          </button>
+        </EmptyState>
+        <DashboardRuntime
+          v-else
+          :key="`rt-${dashboard.id}-${dashboard.updatedAt}`"
+          :project="project"
+          :doc="dashboard.doc"
+          :selection="filterSelection"
+          :dashboard-id="dashboard.id"
+          :focus="focusId || undefined"
+          :tv="tv"
+          @view-larger="viewLarger"
+          @copy-embed="copyEmbed"
+          @exit-focus="exitFocus"
+        />
+      </template>
       <DashboardBuilder
         v-else-if="!editIsCopy"
         ref="builder"
@@ -475,21 +532,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       />
     </template>
 
-    <!-- the filter bar (§4.1): one row directly under the tabs; collapses
-         to a single + Filter when the board declares nothing. Edit mode
-         mounts its own draft-bound bar inside the builder. The BARE board
-         hides it — its read-only chips ride the slim header (§5.1). -->
-    <DashboardFilterBar
-      v-if="dashboard?.doc && !editing && !bare"
-      :project="project"
-      :doc="dashboard.doc"
-      data-testid="board-filter-bar"
-    />
     <p
       v-if="dashboard && !editing && !bare"
       class="foot-meta"
     >
-      {{ dashboard.doc?.widgets.length ?? 0 }} widgets · updated {{ relTime(dashboard.updatedAt) }}
+      {{ dashboard.doc?.widgets.length ?? 0 }} widget{{ (dashboard.doc?.widgets.length ?? 0) === 1 ? '' : 's' }} · updated {{ relTime(dashboard.updatedAt) }}
     </p>
   </section>
 </template>
@@ -637,24 +684,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .state.bad {
   color: var(--color-status-failed-text);
 }
-.primary {
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--color-intent-primary-bg);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
+/* the empty-board verb (DESIGN.md empty-state law): ONE teal action,
+   link-styled like every EmptyState verb */
+.verb {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link-text);
   font: inherit;
   font-size: var(--tor-text-sm);
-  font-weight: 500;
   cursor: pointer;
 }
-.primary:hover {
-  background: var(--color-intent-primary-bg-hover);
+.verb:hover,
+.verb:focus-visible {
+  text-decoration: underline;
 }
-.primary:focus-visible {
+.verb:focus-visible {
   outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 .foot-meta {
   margin: 0;

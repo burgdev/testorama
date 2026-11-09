@@ -69,9 +69,10 @@ const MAX_PREF_BYTES = 3800
 
 const localMirrorKey = (project: string) => `testorama.dash.${project}.prefs`
 const lastViewedKey = (project: string) => `testorama.dash.${project}.last`
-/** the CROSS-SESSION last-viewed board (UX batch 5b): written by the
- *  shell whenever a board route is active, read by the landing AFTER
- *  the session restore and BEFORE defaultId */
+/** LEGACY (user ruling 1, add-ux-overhaul): the cross-session
+ *  last-dashboard key an older build wrote. It is never READ again — a
+ *  fresh session lands on defaultId — and the shell removes it while
+ *  mirroring the session key, so stale copies die with the feature */
 const lastDashboardKey = (project: string) => `testorama.lastDashboard.${project}`
 /** localStorage keys that are dashboards prefs mirrors (capture the project id) */
 const mirrorKeyRe = /^testorama\.dash\.(.+)\.prefs$/
@@ -237,17 +238,15 @@ export const useDashboardsStore = defineStore('dashboards', {
     },
 
     /** the '' shell child target: the session's last-viewed board when
-     *  still visible (same-session return), else the CROSS-SESSION
-     *  lastDashboard mirror (UX batch 5c — reopening the app lands on
-     *  the board the caller was last viewing, not always the default;
-     *  stale/invisible ids fall through), else defaultId (fresh land) */
+     *  still visible (same-session return), else defaultId. NO
+     *  cross-session restore (user ruling 1, add-ux-overhaul): the
+     *  localStorage lastDashboard mirror is never read — a fresh
+     *  session always lands on the default board */
     landingId(): (project: string) => string | null {
       return (project: string) => {
         try {
           const last = sessionStorage.getItem(lastViewedKey(project))
           if (last && this.visible(project, last)) return last
-          const cross = localStorage.getItem(lastDashboardKey(project))
-          if (cross && this.visible(project, cross)) return cross
         } catch {
           /* storage blocked: a fresh landing it is */
         }

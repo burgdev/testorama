@@ -59,6 +59,10 @@ const tabIds = computed(() => store.tabs(props.project))
 const defaultId = computed(() => store.defaultId(props.project))
 const activeId = computed(() => (route.params.dashboardId as string) ?? '')
 const onBoard = computed(() => route.name === 'board' || route.name === 'board-edit')
+/** VIEW mode only (design §3.4: the sticky edit bar replaces the strip's
+ *  right cluster while in board-edit — no second Edit/refresh/fullscreen
+ *  while already editing, ux-overhaul major 8's one-Edit law) */
+const viewing = computed(() => route.name === 'board')
 /** the roving tabindex follows the ACTIVE board; when no tab matches
  *  (a stale board URL, the not-found state) the FIRST tab is the tab
  *  stop so the strip is never unreachable by keyboard */
@@ -581,7 +585,7 @@ defineExpose({
              a cadence is a shareable link; the doc default is the
              fallback (the label shows the EFFECTIVE mode) -->
         <NDropdown
-          v-if="onBoard && activeBoard"
+          v-if="viewing && activeBoard"
           trigger="click"
           placement="bottom-end"
           :options="REFRESH_CHOICES.map((c) => ({ key: c.value, label: c.label }))"
@@ -606,7 +610,7 @@ defineExpose({
         <!-- ⛶ fullscreen (§5.1): the standalone board (?nav=0), the
              current filters riding along -->
         <button
-          v-if="onBoard && activeBoard"
+          v-if="viewing && activeBoard"
           class="ctl icon"
           type="button"
           aria-label="Open board fullscreen"
@@ -718,7 +722,7 @@ defineExpose({
         </NPopover>
 
         <button
-          v-if="onBoard && activeBoard"
+          v-if="viewing && activeBoard"
           class="primary"
           type="button"
           data-testid="dashboard-edit"

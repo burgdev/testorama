@@ -269,15 +269,17 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  it('the session last-viewed mirror is written while browsing boards (and the CROSS-SESSION lastDashboard mirror rides along, UX batch 5b)', async () => {
+  it('the session last-viewed mirror is written while browsing boards; the cross-session localStorage mirror is REMOVED (user ruling 1, add-ux-overhaul)', async () => {
     world({})
+    // an older build left the legacy cross-session key behind
+    localStorage.setItem('testorama.lastDashboard.demo', 'legacy')
     const { router, w } = await boot('/projects/demo/dashboards/p1')
     await router.push('/projects/demo/dashboards/me1')
     await flushPromises()
     expect(sessionStorage.getItem('testorama.dash.demo.last')).toBe('me1')
-    // the cross-session mirror: reopening the app lands back on the
-    // last-viewed board (read by the store's landingId, 5c)
-    expect(localStorage.getItem('testorama.lastDashboard.demo')).toBe('me1')
+    // "Go to default view": the localStorage mirror is never written
+    // again — and the stale legacy copy is cleaned up on the spot
+    expect(localStorage.getItem('testorama.lastDashboard.demo')).toBeNull()
     w.unmount()
   })
 })

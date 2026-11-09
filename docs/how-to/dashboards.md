@@ -156,8 +156,9 @@ fresh copies, and "save as" is a normal create with the template's doc.
 
 ## The builder: edit mode, keyboard, undo
 
-Open any board's **Edit** action (or create one from the New dashboard
-popover) and the board flips into the grid editor:
+Open any board's **Edit** action (the tab strip's Edit button — the one
+primary edit door; an empty board offers **Add widgets** in its place)
+and the board flips into the grid editor:
 
 - The grid is visible: lanes behind the widgets, per-widget edit bars
   (the drag handle), and resize grips on the right/bottom edges and the
@@ -170,7 +171,8 @@ popover) and the board flips into the grid editor:
 - **Undo**: Ctrl+Z / Shift+Z walks a 50-operation history of layout
   and config edits; Ctrl+S saves. Esc never discards your draft, and
   leaving with unsaved changes raises an inline confirm (Keep editing /
-  Discard / Save).
+  Discard / Save) that takes keyboard focus on Keep editing; closing
+  the tab with unsaved changes gets the browser's own guard.
 - **Add widget** places the new widget at the first free slot that fits
   its default size, selects it, opens its configuration, and pulses
   once so you can see where it landed.
@@ -250,6 +252,8 @@ context menu) opens the board at `?nav=0`: no sidenav, no topbar, no
 tabs — a slim 40px header carries the board name, the active filters as
 read-only chips, a "last updated" stamp with a live dot while
 auto-refresh runs, and Exit / browser-fullscreen buttons on the right.
+**Esc leaves the fullscreen board** (the same key first returns from a
+focused widget), keeping every filter in the URL.
 
 **TV / kiosk** adds `&tv=1` (for example `?nav=0&tv=1&refresh=60`): the
 board scales up 1.25× (`--tor-dash-scale` — text, KPI values, chart

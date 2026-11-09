@@ -12,22 +12,25 @@
 - [ ] A5. Review (sonnet-5-5), fix round, commit
 
 ## B. Report states (blocker #2)
-- [ ] B1. Failed fetchRun/live/background refresh KEEPS the loaded report;
+- [x] B1. Failed fetchRun/live/background refresh KEEPS the loaded report;
       full-page error only when !run; inline "refresh failed, retrying"
-- [ ] B2. Failed results refresh never empties the tree
+- [x] B2. Failed results refresh never empties the tree
       (loading && !rows.length guard)
-- [ ] B3. Live-settle never blanks defects/attachments tabs to Loading
-- [ ] B4. Same pattern swept: TestRunsView (poll fallback preserves
+- [x] B3. Live-settle never blanks defects/attachments tabs to Loading
+- [x] B4. Same pattern swept: TestRunsView (poll fallback preserves
       groupRows; error keeps the table), CasesView, DashboardRuntime
+      (DashboardRuntime is lane C's dashboards zone — left to that lane,
+      flagged in the lane B report)
 - [ ] B5. Review (sonnet-5-5), fix round, commit
 
 ## C. Dashboards (blocker #3 + major #8)
-- [ ] C1. saveAndLeave uses builder.normalized() — ONE PUT, one toast,
+- [x] C1. saveAndLeave uses builder.normalized() — ONE PUT, one toast,
       one navigation
-- [ ] C2. One primary Edit button (tab strip wins); dedupe data-testid
-- [ ] C3. Filter bar directly under the tabs (DESIGN.md §4.1)
-- [ ] C4. Empty board EmptyState with the Edit verb; "1 widgets" fixed
-- [ ] C5. Esc exits bare/TV mode; beforeunload while draft dirty;
+- [x] C2. One primary Edit button (tab strip wins); dedupe data-testid;
+      the strip's right cluster is replaced while editing (design §3.4)
+- [x] C3. Filter bar directly under the tabs (DESIGN.md §4.1)
+- [x] C4. Empty board EmptyState with the Edit verb; "1 widgets" fixed
+- [x] C5. Esc exits bare/TV mode; beforeunload while draft dirty;
       leave-bar takes focus (Keep editing)
 - [ ] C6. Review (sonnet-5-5), fix round, commit
 
@@ -111,7 +114,13 @@ User wording, verbatim requirements:
   toggle button)" — an Opus review of the nav rail AFTER lane G's fix
   round lands.
 
-## User decisions (BLOCKED — wave does not start until ruled)
-- [ ] Ruling 1: last-board restore vs DESIGN.md "never across sessions"
-- [ ] Ruling 2: .tor-type-v1 11px → raise to 12 or parity exception
-- [ ] Ruling 3: grid-template-rows collapse animation — exception or replace
+## User decisions (ALL RULED 2026-11-09 — recorded verbatim in proposal.md)
+- [x] Ruling 1: last-board restore vs DESIGN.md "never across sessions"
+      — RULED "Go to default view": localStorage restore REMOVED
+      (DELIVERED by lane C: DashboardsShell no longer writes it, the
+      store never reads it, stale keys are cleaned up; specs updated)
+- [x] Ruling 2: .tor-type-v1 11px → raise to 12 or parity exception —
+      RULED (auxiliary metadata may stay 11px; content text min 12);
+      delivery owned by lane E
+- [x] Ruling 3: grid-template-rows collapse animation — RULED "Keep"
+      (sanctioned exception); lane E

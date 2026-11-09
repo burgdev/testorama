@@ -207,7 +207,7 @@ function onGlobalKeydown(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 
-defineExpose({ dirty, save, selectWidgetFromError })
+defineExpose({ dirty, save, normalized, selectWidgetFromError })
 </script>
 
 <template>

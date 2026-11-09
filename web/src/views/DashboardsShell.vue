@@ -11,6 +11,9 @@
  * the active board route writes sessionStorage
  * 'testorama.dash.<project>.last' so returning to the section within
  * the same session restores the tab (the '' landing child reads it).
+ * There is NO cross-session mirror (user ruling 1, add-ux-overhaul):
+ * a fresh session lands on the DEFAULT board; the watcher only cleans
+ * up the localStorage key an older build left behind.
  *
  * SLICE D (§5.1): a board at ?nav=0 is the FULLSCREEN board — App.vue
  * serves the embed shell (no sidenav/topbar) and the shell strips its
@@ -42,16 +45,17 @@ watch(
 )
 
 // the session restore mirror: whichever board the route shows is the
-// last-viewed one (view or edit mode both count). The CROSS-SESSION
-// mirror (UX batch 5b) rides the same watcher: localStorage keeps the
-// last board per project, so reopening the app lands back on it.
+// last-viewed one (view or edit mode both count). The cross-session
+// localStorage mirror is REMOVED (user ruling 1, add-ux-overhaul: "Go
+// to default view") — a fresh session lands on the default board; the
+// watcher only REMOVES the legacy key an older build may have left.
 watch(
   () => [route.name, route.params.dashboardId, project.value] as const,
   ([name, id, p]) => {
     if ((name === 'board' || name === 'board-edit') && p && typeof id === 'string' && id) {
       try {
         sessionStorage.setItem(lastViewedKey(p), id)
-        localStorage.setItem(lastDashboardKey(p), id)
+        localStorage.removeItem(lastDashboardKey(p))
       } catch {
         /* storage blocked: fresh landings only */
       }

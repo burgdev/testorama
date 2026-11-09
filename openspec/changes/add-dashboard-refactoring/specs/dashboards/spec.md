@@ -93,6 +93,11 @@ Discard / Save.
   route; a project with no visible boards renders the template-picker
   empty state instead of redirecting
 
+#### Scenario: SUPERSEDED 2026-11-09 by the owner's ruling ("Go to
+default view" — ux-overhaul lane C): the cross-session localStorage
+mirror is REMOVED; a fresh session lands on the DEFAULT board view.
+The historical scenario text below is kept for the record only.
+
 #### Scenario: The landing remembers the last-viewed board (owner UX
 law, batch 5): the sessionStorage session restore stays FIRST; after
 it, the CROSS-SESSION `localStorage testorama.lastDashboard.<project>`
