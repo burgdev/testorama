@@ -1,0 +1,327 @@
+<script setup lang="ts">
+/**
+ * LastRunsStrip (openspec add-analytics-foundations §4 item 7): the
+ * last-10 history strip, "the most-copied per-test surface across the
+ * rivals" — one cell per RUN (retries collapse to the latest attempt),
+ * oldest to newest, each cell a link straight into that run's report at
+ * the exact result.
+ *
+ * Two data modes:
+ *   - FETCH (default): give it a caseId; it reads the testcase history
+ *     endpoint (routed today; the same one the case view reads) and
+ *     keeps itself honest with a seq + AbortController guard.
+ *   - DATA-IN: give it `history` (the case view already loads the full
+ *     set; zero extra fetches there).
+ *
+ * Honest degradation when data is thin (the chart-label model from
+ * add-run-identity-labels): the count line says what exists ("3 runs so
+ * far"), labels fall back identity → date, a one-day window keeps only
+ * the time, and a first-run history says so plainly. Never color alone:
+ * every cell's status rides the package's status ICON (the report's own
+ * TreeItemIcon glyph set: X, exclamation, check, dash, question), the
+ * accessible name and the hover title. A purged history says so
+ * (the endpoint's explicit state), never "No history yet".
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { TreeItemIcon } from '@allurereport/web-components/core'
+import { api } from '@/api/client'
+import type { HistoryItem, ListEnvelope } from '@/api/types'
+import { absTime, humanDuration } from '@/lib/format'
+import { PreactIsland } from '@/lib/preactIsland'
+import { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, type LastRunCell } from '@/lib/lastRuns'
+
+const props = withDefaults(
+  defineProps<{
+    project: string
+    /** fetch mode: the testcase whose history the strip reads */
+    caseId?: string
+    /** data-in mode: an already-loaded history (newest first, like the wire) */
+    history?: HistoryItem[]
+    /** the run being viewed: its cell carries the "this run" mark */
+    currentRunId?: string
+    /** how many runs the strip shows (default 10) */
+    limit?: number
+  }>(),
+  { caseId: '', history: undefined, currentRunId: '', limit: 10 },
+)
+
+const FETCH_WINDOW = 100 // attempts: covers 10 runs with retries, the case view's own bound
+
+const fetched = ref<HistoryItem[]>([])
+const loading = ref(false)
+const error = ref('')
+/** the endpoint's explicit purged state (routes_query pins
+ * page.state = 'purged' when a case HAD attempts whose runs are gone):
+ * surfaced as its own state, never as "never ran" */
+const purged = ref(false)
+let seq = 0
+let ctrl: AbortController | null = null
+
+async function fetchHistory() {
+  if (!props.project || !props.caseId) return
+  const mySeq = ++seq
+  ctrl?.abort()
+  ctrl = new AbortController()
+  loading.value = true
+  error.value = ''
+  try {
+    const env = await api<ListEnvelope<HistoryItem> & { page?: { state?: string } }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/testcases/${encodeURIComponent(props.caseId)}/results`,
+      { params: { limit: FETCH_WINDOW, order: 'created:desc' }, signal: ctrl.signal },
+    )
+    if (mySeq !== seq) return
+    fetched.value = env.data ?? []
+    purged.value = env.page?.state === 'purged'
+  } catch (err) {
+    if (mySeq !== seq) return
+    error.value = (err as Error).message
+    fetched.value = []
+  } finally {
+    if (mySeq === seq) loading.value = false
+  }
+}
+
+watch(
+  () => [props.project, props.caseId],
+  () => {
+    // the previous case's cells never linger: fetch mode clears its
+    // state before (re)fetching, so a slow resolve cannot paint stale
+    // runs and an emptied caseId never shows the old case's history
+    fetched.value = []
+    purged.value = false
+    error.value = ''
+    if (props.caseId) void fetchHistory()
+    else {
+      seq++
+      ctrl?.abort()
+      loading.value = false
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  seq++
+  ctrl?.abort()
+})
+
+const source = computed<HistoryItem[]>(() => props.history ?? fetched.value)
+
+const cells = computed<LastRunCell[]>(() =>
+  lastRunCells(source.value, { currentRunId: props.currentRunId || undefined, max: props.limit }),
+)
+const labels = computed(() => lastRunLabels(cells.value))
+const countLine = computed(() => (cells.value.length ? lastRunCountLine(cells.value, props.limit) : ''))
+const lastIndex = computed(() => cells.value.length - 1)
+
+/** the latest cell (the strip's right edge) is "now"; a single-cell
+ *  history is the first run, said plainly */
+const thinNote = computed(() => {
+  if (cells.value.length === 1) return cells.value[0]?.isCurrent ? 'first run: this one' : 'first run'
+  return ''
+})
+
+function titleOf(cell: LastRunCell): string {
+  return lastRunTitle(cell, absTime, humanDuration)
+}
+</script>
+
+<template>
+  <section
+    class="strip"
+    :aria-label="`Last ${limit} runs`"
+    data-testid="lrs-strip"
+  >
+    <div class="head">
+      <h3 class="title">
+        Last {{ limit }} runs
+      </h3>
+      <p
+        v-if="countLine"
+        class="count tor-nums"
+        data-testid="lrs-count"
+      >
+        {{ countLine }}<template v-if="thinNote">
+          · {{ thinNote }}
+        </template>
+      </p>
+    </div>
+
+    <p
+      v-if="loading && !cells.length"
+      class="state"
+      data-testid="lrs-loading"
+    >
+      Loading recent runs…
+    </p>
+    <p
+      v-else-if="error"
+      class="state bad"
+      role="alert"
+      data-testid="lrs-error"
+    >
+      {{ error }}
+    </p>
+    <p
+      v-else-if="purged && !cells.length"
+      class="state"
+      data-testid="lrs-purged"
+    >
+      History purged: this case ran before, but its runs were purged;
+      nothing is left to show.
+    </p>
+    <p
+      v-else-if="!cells.length"
+      class="state"
+      data-testid="lrs-empty"
+    >
+      No history yet.
+    </p>
+
+    <ol
+      v-else
+      class="cells"
+      data-testid="lrs-cells"
+    >
+      <li
+        v-for="(c, i) in cells"
+        :key="c.entry.id"
+        class="cell"
+        :class="{ current: c.isCurrent }"
+        :data-current="c.isCurrent || undefined"
+      >
+        <router-link
+          class="cell-link"
+          :to="{ name: 'testrun-report', params: { project, testrunId: c.entry.testrun?.id ?? '' }, hash: `#${c.entry.id}` }"
+          :title="titleOf(c)"
+          :aria-label="titleOf(c)"
+          :data-testid="`lrs-cell-${i}`"
+          :data-status="c.entry.status"
+        >
+          <span
+            class="mark"
+            aria-hidden="true"
+          >
+            <PreactIsland
+              :comp="TreeItemIcon"
+              :island-props="{ status: c.entry.status || 'unknown', className: 'lrs-status' }"
+            />
+          </span>
+          <span class="label tor-nums">{{ labels[i] }}</span>
+          <span
+            v-if="c.isCurrent"
+            class="now"
+          >this run</span>
+          <span class="tor-sr">{{ c.entry.status }}<template v-if="c.retries">
+            , {{ c.retries }} retr{{ c.retries === 1 ? 'y' : 'ies' }}
+          </template></span>
+        </router-link>
+      </li>
+    </ol>
+    <p
+      v-if="cells.length && lastIndex >= 0"
+      class="tor-sr"
+    >
+      The strip runs oldest to newest; the rightmost cell is the latest run.
+    </p>
+  </section>
+</template>
+
+<script lang="ts">
+export default { name: 'LastRunsStrip' }
+</script>
+
+<style scoped>
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--tor-space-3);
+}
+.title {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+.count {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.state {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.state.bad {
+  color: var(--color-status-failed-text);
+}
+
+.cells {
+  list-style: none;
+  margin: 0;
+  padding: var(--tor-space-1) 0 0;
+  display: flex;
+  gap: var(--tor-space-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.cell {
+  flex: 0 0 auto;
+}
+.cell-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  padding: var(--tor-space-1) 2px;
+  border-radius: var(--tor-radius-control);
+  text-decoration: none;
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.cell-link:hover {
+  background: var(--color-control-bg-hover);
+}
+.cell-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -1px;
+}
+.mark {
+  display: inline-flex;
+  line-height: 0;
+}
+.mark :deep(.lrs-status) {
+  /* the package default pads for tree rows; the strip cell is denser */
+  padding: 0;
+}
+.cell.current .mark {
+  border-radius: 999px; /* the pill radius is reserved for status marks */
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+}
+.cell.current .label {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.now {
+  font-size: var(--tor-text-xs);
+  color: var(--color-nav-item-text-active);
+  line-height: 1;
+}
+</style>

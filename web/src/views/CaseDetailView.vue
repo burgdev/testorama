@@ -26,6 +26,7 @@ import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
 import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
+import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
@@ -450,6 +451,17 @@ async function onMembersChanged() {
       </div>
 
       <template v-if="tab === 'overview'">
+        <!-- the last-10 history strip (add-analytics-foundations §4):
+             data-in mode — the view already loaded the full history, so
+             the strip adds ZERO extra fetches; one cell per run, linked -->
+        <div class="chart-card">
+          <LastRunsStrip
+            :project="project"
+            :history="history"
+            data-testid="case-lastruns"
+          />
+        </div>
+
         <div class="chart-card">
           <div class="card-title-row">
             <h2 class="card-title">

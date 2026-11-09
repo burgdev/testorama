@@ -90,6 +90,7 @@ import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
+import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -2745,6 +2746,17 @@ const durationText = computed(() => {
           :key="selected.id"
           class="rp-detail-body"
         >
+          <!-- the last-10 history strip (add-analytics-foundations §4):
+               the per-test recent surface above the detail, fetch mode
+               (the routed case-history endpoint; seq-guarded in the
+               component), the viewed run's cell marked -->
+          <LastRunsStrip
+            class="rp-lastruns"
+            :project="project"
+            :case-id="selected.caseId"
+            :current-run-id="testrunId"
+            data-testid="report-lastruns"
+          />
           <ComposedResultDetail
             :project="project"
             :testrun-id="testrunId"
@@ -3982,6 +3994,13 @@ const durationText = computed(() => {
    * readable-length law yields to the user's explicit fill order. */
   animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
+}
+/* the last-10 history strip rides the detail body's top and separates
+ * from the composed detail with a soft rule (never a side stripe) */
+.rp-lastruns {
+  padding-bottom: var(--tor-space-2);
+  margin-bottom: var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .rp-detail-state {
   padding: var(--tor-space-6);

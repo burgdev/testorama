@@ -72,7 +72,7 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(groups).toEqual(['Project · demo', 'My account'])
     const topicLabels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(topicLabels).toEqual([
-      'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Variables', 'Spaces',
+      'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
       'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
     // placeholders are GONE (P5): no soon chips, no dead sections
@@ -92,7 +92,7 @@ describe('SettingsView — the scope + topic IA', () => {
     const w = await mountView()
     const labels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(labels).toEqual([
-      'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Variables', 'Spaces',
+      'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
       'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
     // General at global scope is the runtime settings surface
@@ -215,6 +215,24 @@ describe('SettingsView — the scope + topic IA', () => {
     const w3 = await mountView()
     expect(w3.find('[data-testid="global-req-sources"]').exists()).toBe(true)
     expect(w3.text()).toContain('The base list every project inherits')
+  })
+
+  it('Milestones routes per scope: the project source-rules editor + auto-create, the global base list (add-analytics-foundations §4)', async () => {
+    routeQuery.section = 'milestones'
+    routeQuery.scope = 'project'
+    routeQuery.project = 'demo'
+    const w2 = await mountView()
+    expect(w2.find('[data-testid="ms-card"]').exists()).toBe(true)
+    expect(w2.text()).toContain('Where milestone names come from')
+    expect(w2.text()).toContain('Auto-create')
+    w2.unmount()
+
+    for (const k of Object.keys(routeQuery)) delete routeQuery[k]
+    routeQuery.scope = 'global'
+    routeQuery.section = 'milestones'
+    const w3 = await mountView()
+    expect(w3.text()).toContain('Global milestone sources')
+    expect(w3.text()).not.toContain('Auto-create')
   })
 
   it('BACK/FORWARD HONESTY: scope and section switches PUSH history; Back restores the prior scope', async () => {

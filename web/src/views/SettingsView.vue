@@ -39,6 +39,7 @@ import PropertyTypeRegistry from '@/components/settings/PropertyTypeRegistry.vue
 import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
 import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
 import GlobalRequirementsSources from '@/components/settings/GlobalRequirementsSources.vue'
+import MilestoneSourcesCard from '@/components/analytics/MilestoneSourcesCard.vue'
 import UserPlane from '@/components/settings/UserPlane.vue'
 import MyTokens from '@/components/settings/MyTokens.vue'
 import MySessions from '@/components/settings/MySessions.vue'
@@ -78,6 +79,7 @@ const TOPICS: SectionDef[] = [
   { key: 'labels', label: 'Labels and properties' },
   { key: 'filters', label: 'Filters' },
   { key: 'requirements', label: 'Requirements' },
+  { key: 'milestones', label: 'Milestones' },
   { key: 'variables', label: 'Variables' },
   { key: 'spaces', label: 'Spaces' },
 ]
@@ -512,6 +514,39 @@ function onEmptyNavigate(query: Record<string, string>) {
             v-else
             title="No space-level sources yet"
             body="Space-plane source lists land with the space-inheritance API; today the base list is global and projects add their own."
+          />
+        </template>
+
+        <!-- ── Milestones (add-analytics-foundations §4): the source-rules
+             editor (the requirement-sources pattern) + the auto-create
+             setting at the project scope; the global base list at the
+             global scope ─────────────────────────────────────── -->
+        <template v-else-if="section === 'milestones'">
+          <MilestoneSourcesCard
+            v-if="scopeKind === 'project' && projectId"
+            :key="`ms-${projectId}`"
+            :project="projectId"
+            scope="project"
+          />
+          <MilestoneSourcesCard
+            v-else-if="scopeKind === 'global'"
+            key="ms-global"
+            project=""
+            scope="global"
+          />
+          <ScopeEmptyState
+            v-else-if="scopeKind === 'project'"
+            title="No projects yet"
+            body="Milestone source rules live at the project scope; ingest a first testrun to create a project, or manage the global base list meanwhile."
+            :action="{ label: 'Open global milestone sources', query: { scope: 'global', section: 'milestones' } }"
+            @navigate="onEmptyNavigate"
+          />
+          <ScopeEmptyState
+            v-else
+            title="No space-level milestone sources yet"
+            body="Milestone source rules stack global to project only; the space plane carries no milestone settings."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'milestones' } }"
+            @navigate="onEmptyNavigate"
           />
         </template>
 

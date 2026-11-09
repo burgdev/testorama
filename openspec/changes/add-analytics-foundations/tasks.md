@@ -79,13 +79,13 @@ this file is the master; the lane's change dir references it).
 
 ## 4. UI (ships WITH the foundations — user law)
 
-- [ ] The milestones page: list + readiness summary + the Unassigned
-      bucket + Re-derive (with dry-run preview)
-- [ ] Settings: property/label type management (inferred + confidence +
+- [x] The milestones page: list + readiness summary + the Unassigned
+      bucket + Re-derive (with dry-run preview) (landed 1f4a93d)
+- [x] Settings: property/label type management (inferred + confidence +
       override), the source-rules editor (the requirement-sources UI
       pattern), the auto-create setting
-- [ ] Run detail: the Milestone combobox (pick/create/clear + the
-      source chip); bulk-assign in the runs list
+- [x] Run detail: the Milestone combobox (pick/create/clear + the
+      source chip); bulk-assign in the runs list (landed 1f4a93d)
 - [x] The dashboard milestone filter (@current/@previous) + the
       readiness dashboard template (Ready/At-Risk gates +
       contributing widgets)
@@ -93,7 +93,7 @@ this file is the master; the lane's change dir references it).
       count, since, drill-down)
 - [x] Stability badges + smart tags in the run grid (flaky/slow/new-
       failure; the duration-deviation chip)
-- [ ] The last-10 history strip on the result/case view
+- [x] The last-10 history strip on the result/case view
 
 ### 4b review round notes (wave 2, fix-first)
 
@@ -115,9 +115,10 @@ this file is the master; the lane's change dir references it).
 
 ## 5. Tracker Phase B
 
-- [ ] ListMilestones for Jira (project versions) + GitHub (milestones)
-- [ ] The periodic pull loop: upsert origin=tracker milestones by
-      name/alias; never delete; one-way (never write back)
+- [x] ListMilestones for Jira (project versions) + GitHub (milestones) (landed 13ac468)
+- [x] The periodic pull loop: upsert origin=tracker milestones by
+      name/alias; never delete; one-way (never write back) (landed 13ac468; the
+      alias-collision claim book + the loud 500-ceiling from the review folded)
 
 ## 6. Review + archive
 
