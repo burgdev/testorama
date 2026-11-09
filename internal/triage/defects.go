@@ -416,44 +416,95 @@ func testRunOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
 	return testRun
 }
 
+// resultCreatedAtTx resolves a result's created_at (0 on miss — the
+// attach path falls back to now, like the pruned-result absorb path).
+func resultCreatedAtTx(ctx context.Context, tx *sql.Tx, resultID string) int64 {
+	var at int64
+	_ = tx.QueryRowContext(ctx, `SELECT created_at FROM test_results WHERE id = ?`, resultID).Scan(&at)
+	return at
+}
+
 // attachTx records one result occurrence on a defect (idempotent by
 // (defect_id, result_id)) and reports whether it WROTE a row — the
-// absorb-attach path counts real additions, not attempts. Bumps the
-// counter once, reopens fixed/verified defects on recurrence, and
-// (policy) mutes newly-hit cases of known defects. Reopen is the
-// spec-12 recurrence rule: a failure signature that returns after
-// fixed/verified re-enters triage as known.
+// absorb-attach path counts real additions, not attempts. The
+// occurrence carries the RESULT's created_at (occurredAt; 0 falls back
+// to now): first/last-seen and timelines must never bend to whenever a
+// replay happened to run — a backfilled row keeps its result's time.
+// Bumps the counter once. Recurrence effects — reopening a
+// fixed/verified defect (the spec-12 recurrence rule) and the
+// known-defect policy mute — fire ONLY on a FRESHLY WRITTEN occurrence
+// (wrote): a no-op replay (the consumer re-running a result the ingest
+// stamp already recorded, a backfill re-scan) is history, not a
+// recurrence — the reopen-on-no-op regression pinned by the lifecycle
+// e2e, where a stale regression result kept re-opening a fixed defect
+// and blocked auto-verify forever. The one exception to the reopen is
+// history mode (the backfill replay): an occurrence that PREDATES the
+// defect's fixed/verified transition never regresses the state
+// machine — it materializes as history. Live paths never set history:
+// a fresh live occurrence always postdates the fix, and the human
+// confirm paths keep their explicit judgment (confirm-on-fixed-
+// candidate reopens regardless of the seed result's age).
 func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
-	d *Defect, resultID, caseID, projectID, testRunID, actor string) (bool, error) {
+	d *Defect, resultID, caseID, projectID, testRunID string, occurredAt int64, history bool, actor string) (bool, error) {
 	now := nowMillis()
+	if occurredAt <= 0 {
+		occurredAt = now
+	}
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (defect_id, result_id) DO NOTHING`,
-		d.ID, resultID, projectID, caseID, testRunID, now)
+		d.ID, resultID, projectID, caseID, testRunID, occurredAt)
 	if err != nil {
 		return false, fmt.Errorf("attach occurrence: %w", err)
 	}
 	wrote := false
 	if added, _ := res.RowsAffected(); added > 0 {
 		wrote = true
+		// last_occurrence_at only ever moves FORWARD — a backfilled
+		// occurrence predating the current last-seen must not drag it
+		// back (portable CASE; no dialect MAX/GREATEST scalar).
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET occurrences = occurrences + 1, last_occurrence_at = ?, updated_at = ?
-			 WHERE id = ?`, now, now, d.ID); err != nil {
+			`UPDATE defects SET occurrences = occurrences + 1,
+			   last_occurrence_at = CASE WHEN last_occurrence_at IS NULL OR last_occurrence_at < ? THEN ? ELSE last_occurrence_at END,
+			   updated_at = ?
+			 WHERE id = ?`, occurredAt, occurredAt, now, d.ID); err != nil {
 			return false, fmt.Errorf("bump occurrences: %w", err)
 		}
 		d.Occurrences++
-		d.LastOccurrenceAt = &now
-	}
-	if d.State == StateFixed || d.State == StateVerified {
-		if err := s.transitionTx(ctx, tx, seq, d, StateKnown, ActorSystem,
-			"reopened by a recurring occurrence after "+d.State, true); err != nil {
-			return false, err
+		if d.LastOccurrenceAt == nil || *d.LastOccurrenceAt < occurredAt {
+			v := occurredAt
+			d.LastOccurrenceAt = &v
 		}
 	}
-	if d.State == StateKnown && s.cfg.AutoMuteKnown {
-		if err := s.muteCaseForDefectTx(ctx, tx, projectID, d.ID, caseID, ActorSystem); err != nil {
-			return false, err
+	// Known-defect stamp (add-defect-view-refactoring DATA BUG B1): the
+	// result row carries its match-time defect snapshot. Stamp-once
+	// semantics (the migration's frozen-snapshot law): an empty column is
+	// filled, an existing stamp is never overwritten — merge keeps
+	// first-match stamps, and a re-run of any attach path is a no-op.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE test_results SET defect_id = ? WHERE id = ? AND defect_id = ''`,
+		d.ID, resultID); err != nil {
+		return false, fmt.Errorf("stamp result defect: %w", err)
+	}
+	// Recurrence effects, gated: only a FRESHLY WRITTEN occurrence counts
+	// (wrote — a replay of an already-recorded row is history, never a
+	// recurrence), and in history mode (the backfill replay) an
+	// occurrence predating the fixed/verified transition reopens
+	// nothing — the state never regresses from backfill.
+	if wrote {
+		if d.State == StateFixed || d.State == StateVerified {
+			if !(history && occurredAt < d.recurrenceAnchor()) {
+				if err := s.transitionTx(ctx, tx, seq, d, StateKnown, ActorSystem,
+					"reopened by a recurring occurrence after "+d.State, true); err != nil {
+					return false, err
+				}
+			}
+		}
+		if d.State == StateKnown && s.cfg.AutoMuteKnown {
+			if err := s.muteCaseForDefectTx(ctx, tx, projectID, d.ID, caseID, ActorSystem); err != nil {
+				return false, err
+			}
 		}
 	}
 	// Suppress re-triage: resolve any open suggestion this occurrence
@@ -714,6 +765,23 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 // isReopen names the machine's reopen edge: fixed/verified → known.
 func isReopen(from string) bool {
 	return from == StateFixed || from == StateVerified
+}
+
+// recurrenceAnchor answers the transition time the backfill's history
+// mode compares against: verified_at for verified (the later anchor —
+// manual verify can skip fixed), fixed_at for fixed. Zero when the
+// machine recorded none (legacy rows): the comparison then never
+// suppresses a reopen — the write is the signal, and silencing it
+// would resurrect the old silent-defect bug.
+func (d *Defect) recurrenceAnchor() int64 {
+	anchor := d.FixedAt
+	if d.State == StateVerified {
+		anchor = d.VerifiedAt
+	}
+	if anchor == nil {
+		return 0
+	}
+	return *anchor
 }
 
 // lastOccurrenceRunTx answers the run of the defect's most recent

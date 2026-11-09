@@ -688,7 +688,7 @@ func TestHumanReopenExemption(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq := ids.NewEventSequencer()
-	if _, err := e.svc.attachTx(ctx, tx, seq, d2, "sys1r", "c2", "p1", "sys1", ActorSystem); err != nil {
+	if _, err := e.svc.attachTx(ctx, tx, seq, d2, "sys1r", "c2", "p1", "sys1", base, false, ActorSystem); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {

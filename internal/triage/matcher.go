@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
 )
 
 // The shared match-on-ingest pipeline (openspec add-triage-signature-ux,
@@ -54,36 +55,21 @@ type matchInput struct {
 // caller's transaction: override attach → fingerprint attach →
 // (message-tier | plain) suggestion upsert → scope suggestions.
 func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, in matchInput) error {
-	fp := Fingerprint(s.cfg.Fingerprint, in.stableKey, in.status, in.message, in.trace)
-	sig := SignatureParts(s.cfg.Fingerprint, in.status, in.message, in.trace)
-
-	// 1. Overrides first (the ownership rule): full-confidence attach on
-	// the human pattern alone. Hot-path discipline: the halfway forms are
-	// rendered ONCE per result and every candidate's regexes are already
-	// compiled at load — the ingest transaction never recompiles or
-	// re-normalizes per defect (O(overrides) MatchStrings, nothing more).
-	ovs, err := s.overriddenDefectsTx(ctx, tx, in.project)
+	// Tiers 1-2 (pattern overrides, computed fingerprint): a
+	// full-confidence match attaches. resolveAttachTx is the ONE
+	// resolution engine — the ingest stamp (MatchFailureTx) shares it,
+	// so live ingest and this consumer can never disagree.
+	d, err := s.resolveAttachTx(ctx, tx, in)
 	if err != nil {
 		return err
 	}
-	if len(ovs) > 0 {
-		msgHalf, traceHalf := preNormalize(in.message), preNormalize(in.trace)
-		for _, od := range ovs {
-			if !od.matcher.matches(msgHalf, traceHalf) {
-				continue
-			}
-			_, err := s.attachTx(ctx, tx, seq, od.defect, in.resultID, in.caseID, in.project, in.testRunID, ActorSystem)
-			return err
-		}
+	if d != nil {
+		_, err := s.attachTx(ctx, tx, seq, d, in.resultID, in.caseID, in.project, in.testRunID, in.resultCreatedAt, false, ActorSystem)
+		return err
 	}
 
-	// 2. Full tier: computed fingerprint attach.
-	if d, err := s.activeDefectByFingerprintTx(ctx, tx, in.project, fp); err != nil {
-		return err
-	} else if d != nil {
-		_, err := s.attachTx(ctx, tx, seq, d, in.resultID, in.caseID, in.project, in.testRunID, ActorSystem)
-		return err
-	}
+	fp := Fingerprint(s.cfg.Fingerprint, in.stableKey, in.status, in.message, in.trace)
+	sig := SignatureParts(s.cfg.Fingerprint, in.status, in.message, in.trace)
 
 	// 3. Message-only tier: same normalized message, different surviving
 	// trace — suggest the merge, never attach.
@@ -151,6 +137,78 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 			in.resultID, in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// resolveAttachTx runs the ATTACH tiers of the matching order (1
+// pattern overrides — the ownership rule; 2 computed fingerprint) and
+// answers the defect a failure stamps to, or nil when no full-confidence
+// match exists (the suggestion tiers 3/4 are the consumer's job). The
+// ONE resolution engine: matchResultTx and the ingest-time stamp
+// (MatchFailureTx) share it, so live ingest and the async consumer can
+// never disagree about what attaches.
+//
+// Hot-path discipline: the halfway forms are rendered ONCE per result
+// and every candidate's regexes are already compiled at load — the
+// ingest transaction never recompiles or re-normalizes per defect
+// (O(overrides) MatchStrings, nothing more).
+func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput) (*Defect, error) {
+	ovs, err := s.overriddenDefectsTx(ctx, tx, in.project)
+	if err != nil {
+		return nil, err
+	}
+	if len(ovs) > 0 {
+		msgHalf, traceHalf := preNormalize(in.message), preNormalize(in.trace)
+		for _, od := range ovs {
+			if !od.matcher.matches(msgHalf, traceHalf) {
+				continue
+			}
+			return od.defect, nil
+		}
+	}
+	fp := Fingerprint(s.cfg.Fingerprint, in.stableKey, in.status, in.message, in.trace)
+	return s.activeDefectByFingerprintTx(ctx, tx, in.project, fp)
+}
+
+// MatchFailureTx implements ingest.DefectMatcher — the ingest-time
+// defect stamp (add-defect-view-refactoring DATA BUG B1). It runs the
+// attach tiers inside the CALLER'S transaction (the same tx that
+// inserted the result) and stamps test_results.defect_id + records the
+// defect_occurrences row via attachTx — atomically with the insert, so
+// a matching failure is NEVER invisible to the defect (the async
+// consumer still re-runs the full order later; every write there is
+// idempotent — occurrences keyed (defect_id, result_id), stamps guarded
+// on the empty column). No match → nil error, nothing written: the
+// consumer mints suggestions for those tiers.
+//
+// Mute law (pinned): occurrences record regardless of case mutes —
+// mutes gate CI verdicts and queue noise, never the defect's history
+// (there is no mute check anywhere on the attach path, live or async).
+// Closed-defect law (pinned): fixed/verified defects match and a
+// FRESH occurrence REOPENS them (attachTx recurrence semantics — a
+// live occurrence always postdates the fix; the same law
+// confirm-on-fixed-candidate pins); an already-recorded occurrence
+// replayed here is a NO-OP (the ingest stamp wrote it atomically —
+// attachTx's wrote-gate keeps the replay from re-firing the
+// reopen/mute). invalid/dismissed defects never match (not in
+// activeDefectStates) — their failures fall to suggestions for a human.
+func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.DefectMatchInput) error {
+	seq := ids.NewEventSequencer()
+	mi := matchInput{
+		project: in.ProjectID, testRunID: in.TestRunID, resultID: in.ResultID, caseID: in.CaseID,
+		status: in.Status, message: in.Message, trace: in.Trace, stableKey: in.StableKey,
+		resultCreatedAt: in.CreatedAt,
+	}
+	d, err := s.resolveAttachTx(ctx, tx, mi)
+	if err != nil {
+		return fmt.Errorf("resolve defect match: %w", err)
+	}
+	if d == nil {
+		return nil
+	}
+	if _, err := s.attachTx(ctx, tx, seq, d, in.ResultID, in.CaseID, in.ProjectID, in.TestRunID, in.CreatedAt, false, ActorSystem); err != nil {
+		return fmt.Errorf("attach occurrence: %w", err)
 	}
 	return nil
 }

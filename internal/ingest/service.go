@@ -77,8 +77,14 @@ type Service struct {
 	// Guarded by its own RWMutex so attach stays safe under traffic.
 	transformMu  sync.RWMutex
 	transformSrc PluginHooks
-	cases        *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
-	metricx      *mh.Extractor        // post-store metric extraction (add-metric-history)
+	// Defect match-on-insert stamp (add-defect-view-refactoring DATA BUG
+	// B1): nil = off. Guarded like transformSrc — the server attaches the
+	// triage domain's matcher in initTriage, after both services exist
+	// (triage imports this package; the cycle only resolves this way).
+	defectMu    sync.RWMutex
+	defectStamp DefectMatcher
+	cases       *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
+	metricx     *mh.Extractor        // post-store metric extraction (add-metric-history)
 	// Audit bridges hide/unhide + resurrection into the audit writer
 	// (openspec add-deletion-hiding); nil = unaudited (bare-constructor
 	// tests). Wired post-construction like triage's Audit field.
@@ -1280,6 +1286,23 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			}
 		}
 		prevLatest[caseID] = resultID
+		// Defect match-on-insert stamp (add-defect-view-refactoring DATA
+		// BUG B1): a failed/broken result whose pattern/fingerprint matches
+		// an EXISTING defect is stamped + recorded as an occurrence IN THIS
+		// TRANSACTION — same seam family as the message_key write above
+		// (the stamp is part of the insert, not a consumer's later pass).
+		// Attach tiers only; suggestion tiers stay the async consumer's.
+		// The mute law: occurrences record regardless of case mutes (mutes
+		// gate verdict + queue surfaces, never the defect's history).
+		if m := s.defectMatcher(); m != nil && (r.Status == model.StatusFailed || r.Status == model.StatusBroken) {
+			if err := m.MatchFailureTx(ctx, tx, DefectMatchInput{
+				ProjectID: p.projectID, TestRunID: p.testRun.ID, ResultID: resultID, CaseID: caseID,
+				Status: string(r.Status), Message: r.Message, Trace: r.Trace, StableKey: key,
+				CreatedAt: p.now,
+			}); err != nil {
+				return out, fmt.Errorf("defect stamp %s: %w", resultID, err)
+			}
+		}
 		for _, lb := range r.Labels {
 			labelNames[lb.Name] = true
 			if _, err := tx.ExecContext(ctx, q(`

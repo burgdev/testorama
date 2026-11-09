@@ -275,6 +275,15 @@ S0 fix-round notes (review ledger, one line each):
 - The void "no resurrection" holds against ingest and re-merge only; an explicit human pattern-clear restores matching (wording above softened to match).
 - Defect compare loads ALL occurrence rows per page (fixed-size digests, no payload retention) — a row cap or streamed pass is the ledgered follow-up if defects grow past ~10k occurrences.
 
+DATA BUG lane notes (B1-B3, decided + pinned 2026-11-08):
+- The ingest stamp runs ATTACH TIERS ONLY synchronously in the batch tx (a nil-matcher batch path is byte-identical to before); suggestion tiers stay the async consumer's — so live ingest never pays for queue bookkeeping, and the consumer remains the safety net (its attach is idempotent against the stamp).
+- `resolveAttachTx` is the single resolution engine (matcher.go): `matchResultTx` and `MatchFailureTx` share it — live ingest and the consumer can never disagree about what attaches.
+- Mute law: occurrences record for muted cases. Mutes gate CI verdicts (verdict.go reads occurrences/links EXISTS) and queue noise, never the defect's history — no mute check exists anywhere on the attach path, so this pins existing behavior rather than inventing one.
+- Closed-defect law (round 2, time-aware): fixed/verified match → occurrence + REOPEN for a FRESHLY WRITTEN occurrence — identical to confirm-on-fixed-candidate; invalid/dismissed never match (outside `activeDefectStates`) — their failures re-enter triage as suggestions. A no-op replay (the consumer re-running a result the ingest stamp already recorded) never reopens and never re-mutes: it is history, not a recurrence (the reopen-on-no-op regression, pinned by the lifecycle e2e — a stale regression result used to re-open a fixed defect and block auto-verify forever). The backfill attaches in HISTORY mode: an occurrence predating the fixed/verified transition materializes without regressing the state — round 2 REVERSED the earlier "the backfill inherits this law unchanged" claim here (pre-fix history reopening was a defect, not intent); only a failure that postdates the fix reopens (what live ingest would have done had the stamp been wired when that result arrived).
+- Occurrence timestamps (round 2): `defect_occurrences.created_at` carries the RESULT's created_at on every attach path (live stamp, consumer, confirm, absorb, backfill — 0 falls back to now), and `defects.last_occurrence_at` only ever moves FORWARD (a backfilled pre-fix row never drags last-seen back). First/last-seen and timelines stay truthful for pre-defect history.
+- `test_results.defect_id` stays the frozen MATCH-TIME snapshot (migration 00001's law): stamped once, never rewritten — merge keeps first-match stamps, and the backfill guards on the empty column for idempotency.
+- The backfill is keyset-chunked ((created_at, rid) pages, one tx per chunk) and skips hidden results/runs like every other re-match path; `admin defect-backfill` follows the reconcile CLI pattern (one-shot ops command, --json for schedulers).
+
 ## 2. The view architecture
 
 ### 2.1 Decision: defects first, queue as the inbox

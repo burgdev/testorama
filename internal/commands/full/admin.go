@@ -29,6 +29,8 @@ func AdminGroup(args []string) error {
 		return doctorCmd(rest)
 	case "reconcile":
 		return reconcileCmd(rest)
+	case "defect-backfill":
+		return defectBackfillCmd(rest)
 	case "openapi":
 		return openapiCmd(rest)
 	case "job":
@@ -93,6 +95,7 @@ var adminGroupSpec = &groupSpec{
 		"testorama admin migrate [flags]",
 		"testorama admin doctor [--json] [flags]",
 		"testorama admin reconcile [--repair] [--watch] [flags]",
+		"testorama admin defect-backfill [--project <id>] [flags]",
 		"testorama admin openapi [flags]",
 		"testorama admin job run <name> [--dry-run] [flags]",
 		"testorama admin job list [flags]",
@@ -119,6 +122,15 @@ var adminGroupSpec = &groupSpec{
 			flagsFn: func(fs *pflag.FlagSet) { reconcileFlags(fs) },
 			examples: []string{
 				"testorama admin reconcile --repair",
+			},
+		},
+		{
+			usage:   "admin defect-backfill",
+			short:   "re-match historical failures against existing defects (materializes occurrences + result stamps; idempotent)",
+			flagsFn: func(fs *pflag.FlagSet) { backfillFlags(fs) },
+			examples: []string{
+				"testorama admin defect-backfill",
+				"testorama admin defect-backfill --project demo",
 			},
 		},
 		{

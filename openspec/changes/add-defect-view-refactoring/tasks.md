@@ -279,6 +279,9 @@ and the query plane's scan/digest helpers are unexported anyway).
       CLOSED LAW pinned: fixed/verified match → occurrence + REOPEN
       (attachTx recurrence, same law as confirm-on-fixed;
       invalid/dismissed never match → suggestion (TestStampClosedDefects).
+      Round 2: reopen + auto-mute are gated on a FRESH write — a no-op
+      replay of an ingest-stamped result never reopens/re-mutes
+      (TestStampNoOpReplayNeverReopens; the lifecycle e2e pinned it).
 - [x] B2. Bounded backfill: re-match scan for existing results so
       historical occurrences materialize without re-upload
       Delivered 2026-11-08: triage.BackfillOccurrences (backfill.go) —
@@ -286,6 +289,14 @@ and the query plane's scan/digest helpers are unexported anyway).
       results/runs skipped, idempotent by construction; CLI
       `testorama admin defect-backfill [--project] [--chunk] [--json]`
       (the reconcile pattern).
+      Round 2 (2026-11-09): backfill attaches in attachTx HISTORY mode —
+      an occurrence predating the fixed/verified transition materializes
+      WITHOUT reopening (the state never regresses from backfill; the old
+      "reopens because the record caught up" claim was wrong), a
+      post-fix failure still reopens; occurrences carry the RESULT's
+      created_at (never the backfill clock), last_occurrence_at never
+      moves backward — both pinned in the extended
+      TestBackfillMaterializesHistoryAndIsIdempotent.
 - [x] B3. Adversarial battery: persistent failure across N runs -> N
       occurrences + N stamped results; pattern broadened mid-stream;
       mute interplay; concurrent ingest + confirm races
@@ -298,3 +309,15 @@ and the query plane's scan/digest helpers are unexported anyway).
       failed/broken only, full input shape, nil-matcher inert, hook
       error aborts the batch).
 - [ ] B4. Review, fix round, commit — PRIORITY (core product promise)
+      Fix round 2 delivered 2026-11-09 (all three findings):
+      1. reopen-on-no-op regression — attachTx gates reopen + auto-mute
+         on wrote (defects.go); pinned by TestStampNoOpReplayNeverReopens
+         + lifecycle e2e green 3x consecutive.
+      2. backfill law — history mode: pre-fix occurrences materialize
+         without regressing fixed/verified (the WRONG doc claim in
+         backfill.go and design.md corrected); fixed-defect case added
+         to TestBackfillMaterializesHistoryAndIsIdempotent.
+      3. backfill timestamps — the result's created_at threaded through
+         every attachTx caller (occurredAt param; ingest unchanged);
+         occurrence time == result time pinned; last_occurrence_at is
+         forward-only.

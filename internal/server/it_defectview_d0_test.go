@@ -143,6 +143,15 @@ func TestDefectD0AbsorbAttach(t *testing.T) {
 		t.Fatalf("queue must drain after absorb: %d open", e.d0QueueState(t, "open"))
 	}
 	e.s0WaitOcc(t, defectID, 2)
+	// The ingest stamp (B1) lands occurrences SYNCHRONOUSLY, so the wait
+	// above can return before the async triage consumer drains run 3's
+	// broken event — a suggestion minting between our snapshots would
+	// look like a write. Settle the consumer first (queue steady), then
+	// re-confirm the count.
+	eventually(t, "consumer settles after the synchronous stamp", func() bool {
+		return e.d0QueueState(t, "open") == 0
+	})
+	e.s0WaitOcc(t, defectID, 2)
 	// The occurrence is the current run's result, visible on the paged
 	// occurrences surface (and the run total rides along — deliverable 4).
 	code, ob := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences?order=desc&limit=10", nil)

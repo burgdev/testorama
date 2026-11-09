@@ -234,7 +234,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		// case. testRunOfResult resolving "" means retention pruned the
 		// result — resolve without the attachment rather than fail the save.
 		if runID := testRunOfResult(ctx, tx, ab.resultID); runID != "" {
-			added, aerr := s.attachTx(ctx, tx, seq, d, ab.resultID, ab.caseID, d.ProjectID, runID, actor)
+			added, aerr := s.attachTx(ctx, tx, seq, d, ab.resultID, ab.caseID, d.ProjectID, runID, resultCreatedAtTx(ctx, tx, ab.resultID), false, actor)
 			if aerr != nil {
 				return 0, 0, 0, fmt.Errorf("absorb-attach occurrence: %w", aerr)
 			}
