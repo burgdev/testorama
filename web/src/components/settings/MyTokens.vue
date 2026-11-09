@@ -16,13 +16,15 @@
  * anonymous admin principal before any token work). That renders as the
  * quiet guidance state; a real-auth server shows the full flow.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import { apiBase } from '@/lib/runtimeEnv'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { PatToken } from '@/api/types'
 
 const toast = useToastStore()
@@ -40,6 +42,20 @@ const mintProjects = ref('')
 /** the one-time secret — shown exactly once, never refetched */
 const revealed = ref<{ token: string; name: string } | null>(null)
 const copied = ref(false)
+/** fix-round minor #4: Done takes focus when the reveal enters — the
+ *  one way out is reachable without hunting (NModal auto-focus is
+ *  off; Esc and the mask are inert by design, F4 audit #10). Two
+ *  idempotent paths: @after-enter (the settled modal in real
+ *  browsers) and a watch on the reveal (jsdom never resolves the
+ *  modal's transition, so the enter hook alone is unverifiable
+ *  there — the watch lands the same focus a tick after mount) */
+const revealDoneBtn = ref<HTMLButtonElement | null>(null)
+function focusRevealDone() {
+  void nextTick(() => revealDoneBtn.value?.focus())
+}
+watch(revealed, (v) => {
+  if (v) focusRevealDone()
+})
 
 async function load() {
   loading.value = true
@@ -55,7 +71,8 @@ async function load() {
       unavailable.value = msg
       tokens.value = []
     } else {
-      loadError.value = msg
+      // ux-overhaul F1: message + guidance through the shared helper
+      loadError.value = failText('Tokens did not load', err)
     }
   } finally {
     loading.value = false
@@ -106,7 +123,7 @@ async function mint() {
     mintProjects.value = ''
   } catch (err) {
     // the server names the excess scope / foreign project — show it verbatim
-    toast.error(`Token not minted: ${(err as Error).message}`)
+    toast.error(failText('Token not minted', err))
   } finally {
     minting.value = false
   }
@@ -124,14 +141,43 @@ async function copySecret() {
 }
 
 async function revoke(t: PatToken) {
-  if (!window.confirm(`Revoke "${t.name}"? Clients using it stop working immediately.`)) return
+  acting.value = t.id
   try {
     await api(`/api/v1/me/tokens/${encodeURIComponent(t.id)}`, { method: 'DELETE' })
     tokens.value = tokens.value.filter((x) => x.id !== t.id)
     toast.success(`"${t.name}" revoked`)
   } catch (err) {
-    toast.error(`Not revoked: ${(err as Error).message}`)
+    toast.error(failText('Token not revoked', err))
+  } finally {
+    acting.value = ''
+    confirmingId.value = ''
   }
+}
+
+// --- revoke: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingId = ref('')
+const acting = ref('')
+
+// fix-round MUST 3: the trash trigger is v-if'd away while the strip
+// is open (the strip's open focuses only the verb), so a cancel used
+// to leave focus on <body> — capture the row triggers by ref and hand
+// focus back after the strip unmounts
+const revokeTriggers = new Map<string, HTMLButtonElement>()
+function setRevokeTrigger(id: string) {
+  return (el: unknown) => {
+    if (el) revokeTriggers.set(id, el as HTMLButtonElement)
+    else revokeTriggers.delete(id)
+  }
+}
+function cancelRevoke(id: string) {
+  confirmingId.value = ''
+  void nextTick(() => revokeTriggers.get(id)?.focus())
+}
+
+/** the strip's consequence sentence (what the revoke does) */
+function revokeCopy(t: PatToken): string {
+  return `Clients using "${t.name}" stop working immediately. The full token is never shown again.`
 }
 </script>
 
@@ -198,7 +244,7 @@ async function revoke(t: PatToken) {
       class="mcp-hint"
     >
       Point MCP clients (Claude, Cursor, pi…) at this URL with a token from
-      below — or with your single sign-on session when the server has one
+      below, or with your single sign-on session when the server has one
       configured. See the <a href="/docs/how-to/mcp">agent how-to</a>.
     </p>
 
@@ -251,56 +297,78 @@ async function revoke(t: PatToken) {
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="t in tokens"
           :key="t.id"
         >
-          <td class="tname">
-            {{ t.name }}
-          </td>
-          <td class="tor-mono pfx">
-            {{ t.prefix }}…
-          </td>
-          <td class="scopes">
-            <code
-              v-for="s in t.scopes"
-              :key="s"
-              class="scope tor-mono"
-            >{{ s }}</code>
-            <span
-              v-if="!t.scopes?.length"
-              class="sub"
-            >all mine</span>
-          </td>
-          <td class="scopes">
-            <span v-if="!t.projects?.length">all my projects</span>
-            <code
-              v-for="p in t.projects"
-              :key="p"
-              class="scope tor-mono"
-            >{{ p }}</code>
-          </td>
-          <td class="act">
-            <span :title="absTime(t.created_at)">created {{ relTime(t.created_at) }}</span>
-            <span v-if="t.last_used_at">· used {{ relTime(t.last_used_at) }}</span>
-            <span v-if="t.expires_at">· expires {{ absTime(t.expires_at) }}</span>
-          </td>
-          <td class="rm">
-            <button
-              class="iconbtn"
-              type="button"
-              title="Revoke"
-              :aria-label="`Revoke ${t.name}`"
-              :data-testid="`pat-revoke-${t.id}`"
-              @click="revoke(t)"
-            >
-              <TorIcon
-                name="trash"
-                :size="13"
+          <tr>
+            <td class="tname">
+              {{ t.name }}
+            </td>
+            <td class="tor-mono pfx">
+              {{ t.prefix }}…
+            </td>
+            <td class="scopes">
+              <code
+                v-for="s in t.scopes"
+                :key="s"
+                class="scope tor-mono"
+              >{{ s }}</code>
+              <span
+                v-if="!t.scopes?.length"
+                class="sub"
+              >all mine</span>
+            </td>
+            <td class="scopes">
+              <span v-if="!t.projects?.length">all my projects</span>
+              <code
+                v-for="p in t.projects"
+                :key="p"
+                class="scope tor-mono"
+              >{{ p }}</code>
+            </td>
+            <td class="act">
+              <span :title="absTime(t.created_at)">created {{ relTime(t.created_at) }}</span>
+              <span v-if="t.last_used_at">· used {{ relTime(t.last_used_at) }}</span>
+              <span v-if="t.expires_at">· expires {{ absTime(t.expires_at) }}</span>
+            </td>
+            <td class="rm">
+              <button
+                v-if="confirmingId !== t.id"
+                :ref="setRevokeTrigger(t.id)"
+                class="iconbtn"
+                type="button"
+                title="Revoke"
+                :aria-label="`Revoke ${t.name}`"
+                :data-testid="`pat-revoke-${t.id}`"
+                :disabled="acting === t.id"
+                @click="confirmingId = t.id"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingId === t.id"
+            class="confirm-row"
+          >
+            <td :colspan="6">
+              <ConsequenceStrip
+                :label="`Revoke ${t.name}`"
+                :copy="revokeCopy(t)"
+                verb="Revoke"
+                :busy="acting === t.id"
+                :testid="`pat-confirm-${t.id}`"
+                :verb-testid="`pat-confirm-verb-${t.id}`"
+                @confirm="revoke(t)"
+                @cancel="cancelRevoke(t.id)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
 
@@ -381,10 +449,16 @@ async function revoke(t: PatToken) {
       </div>
     </NModal>
 
-    <!-- the one-time reveal -->
+    <!-- the one-time reveal: NON-DISMISSABLE (ux-overhaul F4, audit
+         #10: Esc or a mask click used to close it and lose the secret —
+         the token is shown exactly once, so Done is the only way out).
+         Done takes focus on entry (fix-round minor #4) -->
     <NModal
       :show="!!revealed"
-      @update:show="(v: boolean) => !v && (revealed = null)"
+      :mask-closable="false"
+      :close-on-esc="false"
+      :auto-focus="false"
+      @after-enter="focusRevealDone"
     >
       <div
         class="dialog"
@@ -412,6 +486,7 @@ async function revoke(t: PatToken) {
         </div>
         <footer class="dialog-foot">
           <button
+            ref="revealDoneBtn"
             class="primary"
             type="button"
             data-testid="pat-reveal-done"

@@ -4,10 +4,12 @@
  * Groups organize a project's saved filters; deletion keeps the filters
  * (they become ungrouped) — the hint says so, the API does so.
  */
-import { onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { NSelect } from 'naive-ui'
 import type { FilterGroup, SavedFilter } from '@/api/types'
 
@@ -17,6 +19,7 @@ const toast = useToastStore()
 const groups = ref<FilterGroup[]>([])
 const filters = ref<SavedFilter[]>([])
 const loading = ref(false)
+const loadError = ref('')
 const newName = ref('')
 const creating = ref(false)
 const editingId = ref<string | null>(null)
@@ -27,6 +30,7 @@ const sorted = () => [...groups.value].sort((a, b) => a.position - b.position ||
 async function load() {
   if (!props.project) return
   loading.value = true
+  loadError.value = ''
   try {
     const [gr, fl] = await Promise.all([
       api<{ data: FilterGroup[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/filter-groups`),
@@ -34,7 +38,10 @@ async function load() {
     ])
     groups.value = gr.data ?? []
     filters.value = fl.data ?? []
-  } catch {
+  } catch (err) {
+    // ux-overhaul F2: an outage never reads as "no groups" — the error
+    // is surfaced, the rows stay empty
+    loadError.value = failText('Filter groups did not load', err)
     groups.value = []
     filters.value = []
   } finally {
@@ -63,7 +70,7 @@ async function assignToGroup(filterId: string, groupId: string) {
     if (i >= 0) (filters.value[i] as SavedFilter & { groupId?: string }).groupId = groupId
     toast.success(`"${f.name}" assigned`)
   } catch (err) {
-    toast.error(`Not assigned: ${(err as Error).message}`)
+    toast.error(failText('Filter not assigned', err))
   }
 }
 
@@ -80,7 +87,7 @@ async function unassign(filterId: string) {
     if (i >= 0) delete (filters.value[i] as SavedFilter & { groupId?: string }).groupId
     toast.success(`"${f.name}" unassigned`)
   } catch (err) {
-    toast.error(`Not unassigned: ${(err as Error).message}`)
+    toast.error(failText('Filter not unassigned', err))
   }
 }
 
@@ -99,7 +106,7 @@ async function create() {
     newName.value = ''
     await load()
   } catch (err) {
-    toast.error(`Group not created: ${(err as Error).message}`)
+    toast.error(failText('Group not created', err))
   } finally {
     creating.value = false
   }
@@ -113,19 +120,48 @@ async function patch(id: string, body: { name?: string; position?: number }) {
     })
     await load()
   } catch (err) {
-    toast.error(`Group not saved: ${(err as Error).message}`)
+    toast.error(failText('Group not saved', err))
     await load()
   }
 }
 
 async function remove(g: FilterGroup) {
-  if (!window.confirm(`Delete group "${g.name}"? Its filters keep existing: they become ungrouped.`)) return
+  actingId.value = g.id
   try {
     await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/filter-groups/${encodeURIComponent(g.id)}`, { method: 'DELETE' })
     await load()
   } catch (err) {
-    toast.error(`Group not deleted: ${(err as Error).message}`)
+    toast.error(failText('Group not deleted', err))
+  } finally {
+    actingId.value = ''
+    confirmingId.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingId = ref('')
+const actingId = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingId.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(g: FilterGroup): string {
+  return `The group "${g.name}" goes away; its filters keep existing and become ungrouped.`
 }
 
 async function move(index: number, dir: -1 | 1) {
@@ -201,6 +237,14 @@ async function commitRename(g: FilterGroup) {
       class="state"
     >
       Loading filter groups…
+    </p>
+    <p
+      v-else-if="loadError"
+      class="state bad"
+      role="alert"
+      data-testid="fg-error"
+    >
+      {{ loadError }}
     </p>
     <p
       v-else-if="!groups.length"
@@ -297,17 +341,32 @@ async function commitRename(g: FilterGroup) {
           />
         </button>
         <button
+          v-if="confirmingId !== g.id"
+          :ref="setRowTrigger(g.id)"
           class="iconbtn"
           type="button"
           title="Delete group (filters survive)"
           aria-label="Delete group"
-          @click="remove(g)"
+          :disabled="actingId === g.id"
+          @click="confirmingId = g.id"
         >
           <TorIcon
             name="trash"
             :size="13"
           />
         </button>
+        <ConsequenceStrip
+          v-if="confirmingId === g.id"
+          class="grow-confirm"
+          :label="`Delete group ${g.name}`"
+          :copy="removeCopy(g)"
+          verb="Delete"
+          :busy="actingId === g.id"
+          :testid="`fg-confirm-${g.id}`"
+          :verb-testid="`fg-confirm-verb-${g.id}`"
+          @confirm="remove(g)"
+          @cancel="cancelConfirm(g.id)"
+        />
       </li>
     </ul>
 
@@ -386,6 +445,9 @@ async function commitRename(g: FilterGroup) {
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
 }
+.state.bad {
+  color: var(--color-intent-danger-text);
+}
 .glist {
   list-style: none;
   margin: 0;
@@ -399,6 +461,12 @@ async function commitRename(g: FilterGroup) {
   gap: var(--tor-space-2);
   padding: 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
+}
+/* the inline confirm strip (ux-overhaul F4): full-width second line of
+ * the row it confirms — in place, never an overlay */
+.grow-confirm {
+  flex-basis: 100%;
 }
 /* native DnD ordering affordances (add-settings-ux P2) */
 tr.dragging,

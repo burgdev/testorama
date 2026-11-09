@@ -12,11 +12,13 @@
  * confirms a draft via status=confirmed. Drafts come from ingest
  * discovery (firstSeenAt) — confirming one promotes it to the registry.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { LabelKind } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
@@ -40,7 +42,8 @@ async function load() {
     const res = await api<{ data: LabelKind[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds`)
     kinds.value = res.data ?? []
   } catch (err) {
-    loadError.value = (err as Error).message
+    // ux-overhaul F1: message + guidance through the shared helper
+    loadError.value = failText('Label kinds did not load', err)
   } finally {
     loading.value = false
   }
@@ -85,7 +88,7 @@ async function patch(kind: string, delta: Record<string, unknown>) {
     if (i >= 0 && row) kinds.value[i] = { ...kinds.value[i], ...row }
     else await load()
   } catch (err) {
-    toast.error(`Label kind "${kind}" not saved: ${(err as Error).message}`)
+    toast.error(failText(`Label kind "${kind}" not saved`, err))
     await load()
   } finally {
     busy.value.delete(kind)
@@ -106,17 +109,42 @@ async function confirmDraft(k: LabelKind) {
 }
 
 async function reset(kind: string) {
-  if (!window.confirm(`Reset "${kind}" to its built-in default? Custom name, order and usage toggles are dropped.`)) return
   busy.value.add(kind)
   try {
     await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds/${encodeURIComponent(kind)}`, { method: 'DELETE' })
     toast.success(`"${kind}" reset to default`)
     await load()
   } catch (err) {
-    toast.error(`Reset failed: ${(err as Error).message}`)
+    toast.error(failText('Reset failed', err))
   } finally {
     busy.value.delete(kind)
+    confirmingKind.value = ''
   }
+}
+
+// --- reset: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingKind = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingKind.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the reset does) */
+function resetCopy(k: LabelKind): string {
+  return `"${k.kind}" returns to its built-in default: the custom name, order and usage toggles are dropped.`
 }
 
 function editName(k: LabelKind) {
@@ -148,7 +176,7 @@ async function move(index: number, dir: -1 | 1) {
     })
     await load()
   } catch (err) {
-    toast.error(`Reorder failed: ${(err as Error).message}`)
+    toast.error(failText('Reorder failed', err))
     await load()
   } finally {
     busy.value.delete(a.kind)
@@ -257,153 +285,175 @@ async function onDrop(i: number) {
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="(k, i) in sorted"
           :key="k.kind"
-          :class="{ busy: busy.has(k.kind), dim: k.hidden, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
-          draggable="true"
-          data-testid="lk-row"
-          @dragstart="onDragStart(i, $event)"
-          @dragover="onDragOver(i, $event)"
-          @drop.prevent="onDrop(i)"
-          @dragend="dragIndex = -1; dragOverIndex = -1"
         >
-          <td class="ord">
-            <TorIcon
-              class="grip"
-              name="grip"
-              :size="13"
-            />
-            <button
-              class="iconbtn"
-              type="button"
-              :disabled="i === 0"
-              aria-label="Move up"
-              @click="move(i, -1)"
-            >
+          <tr
+            :class="{ busy: busy.has(k.kind), dim: k.hidden, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
+            draggable="true"
+            data-testid="lk-row"
+            @dragstart="onDragStart(i, $event)"
+            @dragover="onDragOver(i, $event)"
+            @drop.prevent="onDrop(i)"
+            @dragend="dragIndex = -1; dragOverIndex = -1"
+          >
+            <td class="ord">
               <TorIcon
-                name="sort-up"
+                class="grip"
+                name="grip"
                 :size="13"
               />
-            </button>
-            <button
-              class="iconbtn"
-              type="button"
-              :disabled="i === sorted.length - 1"
-              aria-label="Move down"
-              @click="move(i, 1)"
-            >
-              <TorIcon
-                name="sort-down"
-                :size="13"
-              />
-            </button>
-          </td>
-          <td class="kindcell">
-            <template v-if="editingName === k.kind">
-              <input
-                v-model="nameDraft"
-                class="name-input"
-                type="text"
-                maxlength="64"
-                aria-label="Display name"
-                @keydown.enter.prevent="saveName(k)"
-                @keydown.esc.prevent="editingName = null"
-                @blur="saveName(k)"
-              >
-            </template>
-            <template v-else>
-              <span class="kind tor-mono">{{ k.kind }}</span>
               <button
-                v-if="k.displayName"
-                class="displayname"
+                class="iconbtn"
                 type="button"
-                title="Rename"
-                @click="editName(k)"
-              >
-                {{ k.displayName }}
-              </button>
-              <button
-                v-else
-                class="iconbtn rename"
-                type="button"
-                title="Add a display name"
-                aria-label="Rename"
-                @click="editName(k)"
+                :disabled="i === 0"
+                aria-label="Move up"
+                @click="move(i, -1)"
               >
                 <TorIcon
-                  name="pencil"
+                  name="sort-up"
+                  :size="13"
+                />
+              </button>
+              <button
+                class="iconbtn"
+                type="button"
+                :disabled="i === sorted.length - 1"
+                aria-label="Move down"
+                @click="move(i, 1)"
+              >
+                <TorIcon
+                  name="sort-down"
+                  :size="13"
+                />
+              </button>
+            </td>
+            <td class="kindcell">
+              <template v-if="editingName === k.kind">
+                <input
+                  v-model="nameDraft"
+                  class="name-input"
+                  type="text"
+                  maxlength="64"
+                  aria-label="Display name"
+                  @keydown.enter.prevent="saveName(k)"
+                  @keydown.esc.prevent="editingName = null"
+                  @blur="saveName(k)"
+                >
+              </template>
+              <template v-else>
+                <span class="kind tor-mono">{{ k.kind }}</span>
+                <button
+                  v-if="k.displayName"
+                  class="displayname"
+                  type="button"
+                  title="Rename"
+                  @click="editName(k)"
+                >
+                  {{ k.displayName }}
+                </button>
+                <button
+                  v-else
+                  class="iconbtn rename"
+                  type="button"
+                  title="Add a display name"
+                  aria-label="Rename"
+                  @click="editName(k)"
+                >
+                  <TorIcon
+                    name="pencil"
+                    :size="12"
+                  />
+                </button>
+              </template>
+            </td>
+            <td>
+              <span
+                class="status"
+                :class="k.status"
+                :data-testid="`lk-status-${k.kind}`"
+              >
+                <template v-if="k.status === 'draft' && k.firstSeenAt">
+                  draft · found {{ relTime(k.firstSeenAt) }}
+                </template>
+                <template v-else>{{ k.status }}</template>
+              </span>
+            </td>
+            <td class="offers">
+              <button
+                v-for="f in (['useMetadata', 'useTree', 'useFacet'] as const)"
+                :key="f"
+                class="offer"
+                type="button"
+                :aria-pressed="k[f]"
+                :class="{ on: k[f] }"
+                :data-testid="`lk-${k.kind}-${f}`"
+                @click="toggleUsage(k, f)"
+              >
+                {{ f === 'useMetadata' ? 'metadata' : f === 'useTree' ? 'tree' : 'filter facet' }}
+              </button>
+            </td>
+            <td>
+              <button
+                class="offer"
+                type="button"
+                role="switch"
+                :aria-checked="k.hidden"
+                :class="{ on: k.hidden, danger: k.hidden }"
+                :data-testid="`lk-${k.kind}-hidden`"
+                :title="k.hidden ? 'Hidden everywhere: click to show' : 'Click to hide from every surface'"
+                @click="toggle(k, 'hidden')"
+              >
+                {{ k.hidden ? 'hidden' : 'visible' }}
+              </button>
+            </td>
+            <td class="acts">
+              <button
+                v-if="k.status === 'draft' && confirmingKind !== k.kind"
+                class="ghost small"
+                type="button"
+                :data-testid="`lk-confirm-${k.kind}`"
+                @click="confirmDraft(k)"
+              >
+                Confirm
+              </button>
+              <button
+                v-if="k.status !== 'default' && confirmingKind !== k.kind"
+                :ref="setRowTrigger(k.kind)"
+                class="iconbtn"
+                type="button"
+                title="Reset to default"
+                aria-label="Reset to default"
+                :data-testid="`lk-reset-${k.kind}`"
+                :disabled="busy.has(k.kind)"
+                @click="confirmingKind = k.kind"
+              >
+                <TorIcon
+                  name="trash"
                   :size="12"
                 />
               </button>
-            </template>
-          </td>
-          <td>
-            <span
-              class="status"
-              :class="k.status"
-              :data-testid="`lk-status-${k.kind}`"
-            >
-              <template v-if="k.status === 'draft' && k.firstSeenAt">
-                draft · found {{ relTime(k.firstSeenAt) }}
-              </template>
-              <template v-else>{{ k.status }}</template>
-            </span>
-          </td>
-          <td class="offers">
-            <button
-              v-for="f in (['useMetadata', 'useTree', 'useFacet'] as const)"
-              :key="f"
-              class="offer"
-              type="button"
-              :aria-pressed="k[f]"
-              :class="{ on: k[f] }"
-              :data-testid="`lk-${k.kind}-${f}`"
-              @click="toggleUsage(k, f)"
-            >
-              {{ f === 'useMetadata' ? 'metadata' : f === 'useTree' ? 'tree' : 'filter facet' }}
-            </button>
-          </td>
-          <td>
-            <button
-              class="offer"
-              type="button"
-              role="switch"
-              :aria-checked="k.hidden"
-              :class="{ on: k.hidden, danger: k.hidden }"
-              :data-testid="`lk-${k.kind}-hidden`"
-              :title="k.hidden ? 'Hidden everywhere: click to show' : 'Click to hide from every surface'"
-              @click="toggle(k, 'hidden')"
-            >
-              {{ k.hidden ? 'hidden' : 'visible' }}
-            </button>
-          </td>
-          <td class="acts">
-            <button
-              v-if="k.status === 'draft'"
-              class="ghost small"
-              type="button"
-              :data-testid="`lk-confirm-${k.kind}`"
-              @click="confirmDraft(k)"
-            >
-              Confirm
-            </button>
-            <button
-              v-if="k.status !== 'default'"
-              class="iconbtn"
-              type="button"
-              title="Reset to default"
-              aria-label="Reset to default"
-              :data-testid="`lk-reset-${k.kind}`"
-              @click="reset(k.kind)"
-            >
-              <TorIcon
-                name="trash"
-                :size="12"
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingKind === k.kind"
+            class="confirm-row"
+          >
+            <td :colspan="6">
+              <ConsequenceStrip
+                :label="`Reset ${k.kind} to default`"
+                :copy="resetCopy(k)"
+                verb="Reset"
+                :busy="busy.has(k.kind)"
+                :testid="`lk-confirm-strip-${k.kind}`"
+                :verb-testid="`lk-confirm-strip-verb-${k.kind}`"
+                @confirm="reset(k.kind)"
+                @cancel="cancelConfirm(k.kind)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
   </section>
@@ -605,6 +655,10 @@ tr.dim .displayname {
 .acts {
   text-align: right;
   white-space: nowrap;
+}
+.confirm-row > td {
+  padding: var(--tor-space-1) 0 var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .ghost.small {
   height: 24px;

@@ -4,11 +4,13 @@
  * rename + delete. CRUD through /api/v1/projects/{p}/filters (spec 04);
  * validated RSQL on save — server errors surface as toasts.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { SavedFilter } from '@/api/types'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import TorIcon from './TorIcon.vue'
 
 const props = defineProps<{ filter: string }>()
@@ -21,6 +23,36 @@ const emit = defineEmits<{
 const route = useRoute()
 const toast = useToastStore()
 const open = ref(false)
+const rootEl = ref<HTMLElement | null>(null)
+const panelEl = ref<HTMLElement | null>(null)
+
+// ux-overhaul F3 (the overlay half of major #10): the panel runs the
+// focus-trap contract — focus lands inside on open, Tab wraps, Esc and
+// a click outside close, focus returns to the trigger
+const { rememberTrigger, focusPanel, restoreTrigger, trapTab } = useFocusTrap({
+  panel: panelEl,
+  active: () => open.value,
+  onEscape: () => close(),
+})
+
+function openPanel() {
+  rememberTrigger()
+  open.value = true
+  void focusPanel()
+}
+
+function close() {
+  open.value = false
+  restoreTrigger()
+}
+
+/** click-outside closes (the panel is a popover, not a modal) */
+function onDocPointerdown(e: PointerEvent) {
+  if (!open.value) return
+  if (!rootEl.value?.contains(e.target as Node)) close()
+}
+onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))
 const filters = ref<SavedFilter[]>([])
 const loading = ref(false)
 const saving = ref(false)
@@ -36,7 +68,7 @@ async function load() {
     const env = await api<{ data: SavedFilter[] }>(`/api/v1/projects/${project.value}/filters`)
     filters.value = env.data
   } catch (err) {
-    toast.error(`Saved filters unavailable: ${(err as Error).message}`)
+    toast.error(failText('Saved filters are unavailable', err))
   } finally {
     loading.value = false
   }
@@ -45,7 +77,7 @@ onMounted(load)
 
 function apply(f: SavedFilter) {
   emit('apply', f)
-  open.value = false
+  close()
 }
 
 async function save() {
@@ -61,7 +93,7 @@ async function save() {
     toast.success(`Saved filter "${name}"`)
     await load()
   } catch (err) {
-    toast.error(`Save failed: ${(err as Error).message}`)
+    toast.error(failText('Filter not saved', err))
   } finally {
     saving.value = false
   }
@@ -75,7 +107,7 @@ async function toggleFav(f: SavedFilter) {
     })
     f.favorite = !f.favorite
   } catch (err) {
-    toast.error(`Update failed: ${(err as Error).message}`)
+    toast.error(failText('Filter not updated', err))
   }
 }
 
@@ -84,7 +116,7 @@ async function remove(f: SavedFilter) {
     await api(`/api/v1/projects/${project.value}/filters/${f.id}`, { method: 'DELETE' })
     filters.value = filters.value.filter((x) => x.id !== f.id)
   } catch (err) {
-    toast.error(`Delete failed: ${(err as Error).message}`)
+    toast.error(failText('Filter not deleted', err))
   }
 }
 
@@ -106,7 +138,7 @@ async function commitRename() {
     })
     f.name = name
   } catch (err) {
-    toast.error(`Rename failed: ${(err as Error).message}`)
+    toast.error(failText('Filter not renamed', err))
   }
 }
 
@@ -118,13 +150,17 @@ const ordered = computed(() => {
 </script>
 
 <template>
-  <div class="savedfilters">
+  <div
+    ref="rootEl"
+    class="savedfilters"
+  >
     <button
       class="trigger"
       type="button"
       :aria-expanded="open"
       aria-haspopup="true"
-      @click="open = !open"
+      data-testid="saved-filters-trigger"
+      @click="open ? close() : openPanel()"
     >
       <TorIcon
         name="star"
@@ -138,9 +174,13 @@ const ordered = computed(() => {
     </button>
     <div
       v-if="open"
+      ref="panelEl"
       class="panel"
       role="dialog"
       aria-label="Saved filters"
+      tabindex="-1"
+      data-testid="saved-filters-panel"
+      @keydown.tab="trapTab"
     >
       <div class="save-row">
         <input
@@ -148,6 +188,7 @@ const ordered = computed(() => {
           class="name-input"
           type="text"
           placeholder="Name this filter"
+          aria-label="Name this filter"
           maxlength="80"
           :disabled="!filter.trim()"
           @keydown.enter.prevent="save"
@@ -155,6 +196,9 @@ const ordered = computed(() => {
         <button
           class="save-btn"
           type="button"
+          aria-label="Save this filter"
+          title="Save this filter"
+          data-testid="saved-filters-save"
           :disabled="!newName.trim() || !filter.trim() || saving"
           @click="save"
         >
@@ -245,7 +289,7 @@ const ordered = computed(() => {
       <button
         class="close"
         type="button"
-        @click="open = false"
+        @click="close"
       >
         Close
       </button>
@@ -274,6 +318,9 @@ const ordered = computed(() => {
 .trigger:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+.panel:focus {
+  outline: none;
 }
 .panel {
   position: absolute;

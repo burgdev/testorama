@@ -14,6 +14,7 @@
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import type { DefectIssueView } from '@/components/defects/issues'
+import { errorText } from '@/lib/errorText'
 import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
@@ -64,7 +65,9 @@ async function addUrl() {
     urlDraft.value = ''
     emit('changed')
   } catch (err) {
-    addError.value = (err as Error).message
+    // guidance rides along (errorText): the add bar's one honest line
+    const { message, guidance } = errorText(err)
+    addError.value = guidance ? `${message} ${guidance}` : message
   } finally {
     adding.value = false
   }
@@ -122,7 +125,10 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
           Create issue <span
             class="caret"
             aria-hidden="true"
-          >▾</span>
+          ><TorIcon
+            name="chevron-down"
+            :size="11"
+          /></span>
         </summary>
         <div class="iss-menu-list">
           <button
@@ -158,7 +164,10 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
         aria-label="Dismiss the error"
         @click="addError = ''"
       >
-        ×
+        <TorIcon
+          name="x"
+          :size="12"
+        />
       </button>
     </p>
 

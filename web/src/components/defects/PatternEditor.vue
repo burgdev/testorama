@@ -19,6 +19,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import StatusChip from '@/components/StatusChip.vue'
+import TorIcon from '@/components/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import {
   compileClient,
@@ -576,7 +577,16 @@ async function clearOverride() {
               class="pat-mark"
               :class="r.loaded ? (r.match ? 'ok' : 'no') : 'na'"
               :title="r.loaded ? (r.match ? 'matches the draft' : 'does not match the draft') : 'failure text unavailable (retention-pruned)'"
-            >{{ r.loaded ? (r.match ? '✓' : '✗') : '·' }}</span>
+            >
+              <!-- the preview's tri-state mark: check / x from the ONE
+                   registry; the unloaded middle is the · placeholder -->
+              <TorIcon
+                v-if="r.loaded"
+                :name="r.match ? 'check' : 'x'"
+                :size="11"
+              />
+              <template v-else>·</template>
+            </span>
             <div class="pat-row-main">
               <span class="pat-row-msg tor-mono">
                 <template v-if="r.span && r.side">{{ r.line.slice(0, r.span[0]) }}<mark class="pat-span">{{ r.line.slice(r.span[0], r.span[1]) }}</mark>{{ r.line.slice(r.span[1]) }}</template>

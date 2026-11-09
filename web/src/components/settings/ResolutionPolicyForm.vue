@@ -15,6 +15,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import InheritableSetting from './InheritableSetting.vue'
 import { radioKeyNav } from './rovingRadio'
@@ -141,7 +142,7 @@ async function save() {
     }
     await load()
   } catch (err) {
-    toast.error(`Policy not saved: ${(err as Error).message}`)
+    toast.error(failText('Policy not saved', err))
   } finally {
     saving.value = false
   }
@@ -161,7 +162,7 @@ async function resetToInherit() {
     toast.success('This project inherits the global policy again')
     await load()
   } catch (err) {
-    toast.error(`Not reset: ${(err as Error).message}`)
+    toast.error(failText('Policy not reset', err))
   } finally {
     saving.value = false
   }

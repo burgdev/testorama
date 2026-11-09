@@ -62,6 +62,12 @@ const props = defineProps<{
    *  tree-leaf-retries anatomy: lineArrowsRefreshCcw1 + the count,
    *  muted) says how many attempts came before it. */
   retries?: number
+  /** ROVING TABINDEX (ux-overhaul F4, audit #10): the key of the tree's
+   *  ONE tab stop — the row whose key matches renders tabindex=0, every
+   *  other row -1 (a large run was hundreds of Tab presses before).
+   *  ABSENT (the report's flat list) keeps every row a tab stop: that
+   *  surface migrates on its own lane's cadence. */
+  rovingKey?: string
 }>()
 
 const emit = defineEmits<{
@@ -69,6 +75,16 @@ const emit = defineEmits<{
   select: [node: TreeNode]
   'load-more': [parent: string]
 }>()
+
+/** the row's identity in the roving scheme: the result id on leaves
+ *  (their path is shared with the group), the group path otherwise */
+const rowKey = computed(() =>
+  props.node.type === 'result' && props.node.result ? `r:${props.node.result.id}` : props.node.path,
+)
+/** the tab stop: the roving target when the scheme is on, else 0 */
+const rowTabindex = computed(() =>
+  props.rovingKey === undefined || props.rovingKey === rowKey.value ? 0 : -1,
+)
 
 const isLeaf = computed(() => props.node.type === 'result')
 const isBranch = computed(() => props.node.expandable)
@@ -167,6 +183,9 @@ function leafOrder(child: TreeNode): number | undefined {
 </script>
 
 <template>
+  <!-- aria-level only on TREE rows (fix-round minor #8): the flat list
+       passes no rovingKey and is not a role=tree — a constant level=1
+       on every flat row is hierarchy noise, so it strips there -->
   <div
     class="trow"
     :class="{ selected: isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
@@ -174,8 +193,10 @@ function leafOrder(child: TreeNode): number | undefined {
     role="treeitem"
     :aria-expanded="isBranch ? isExpanded : undefined"
     :aria-selected="isSelected"
+    :aria-level="rovingKey === undefined ? undefined : props.depth + 1"
     :data-testid="`tree-node-${node.name}`"
-    tabindex="0"
+    :data-tree-key="rowKey"
+    :tabindex="rowTabindex"
     @keydown.enter.prevent="onSelect(); if (isBranch) onToggle()"
     @keydown.space.prevent="onSelect(); if (isBranch) onToggle()"
     @click="onSelect(); if (isBranch) onToggle()"
@@ -313,6 +334,7 @@ function leafOrder(child: TreeNode): number | undefined {
       :order="leafOrder(child)"
       :has-selected-paths="props.hasSelectedPaths"
       :run-total="props.runTotal"
+      :roving-key="props.rovingKey"
       @toggle="(n: TreeNode) => emit('toggle', n)"
       @select="(n: TreeNode) => emit('select', n)"
       @load-more="(p: string) => emit('load-more', p)"

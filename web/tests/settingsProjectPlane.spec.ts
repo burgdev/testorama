@@ -272,8 +272,11 @@ describe('FilterGroupsEditor', () => {
     expect(patches).toHaveLength(2)
     expect(patches[0][1]).toEqual(expect.objectContaining({ body: { position: 0 } }))
 
-    // delete rides DELETE
+    // delete rides DELETE (ux-overhaul F4: the trash button arms the
+    // T2 inline strip; its verb fires the DELETE)
     await w.findAll('[aria-label="Delete group"]')[0].trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="fg-confirm-verb-g1"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings/filter-groups/g1',

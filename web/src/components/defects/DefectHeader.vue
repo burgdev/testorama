@@ -21,9 +21,11 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import type { Mute } from '@/api/types'
+import TorIcon from '@/components/TorIcon.vue'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import StateStepper from '@/components/defects/StateStepper.vue'
@@ -253,7 +255,7 @@ async function saveRename() {
     editing.value = false
     emit('renamed')
   } catch (err) {
-    toast.error(`Title not saved: ${(err as Error).message}`)
+    toast.error(failText('Title not saved', err))
   } finally {
     saving.value = false
   }
@@ -418,7 +420,10 @@ function closeMenus() {
             Change state <span
               class="caret"
               aria-hidden="true"
-            >▾</span>
+            ><TorIcon
+              name="chevron-down"
+              :size="11"
+            /></span>
           </summary>
           <div
             class="dmenu-list"
@@ -465,7 +470,10 @@ function closeMenus() {
             Create issue <span
               class="caret"
               aria-hidden="true"
-            >▾</span>
+            ><TorIcon
+              name="chevron-down"
+              :size="11"
+            /></span>
           </summary>
           <div
             class="dmenu-list"
@@ -497,7 +505,10 @@ function closeMenus() {
             class="btn ghost more-btn"
             aria-label="More defect actions"
           >
-            ⋯
+            <TorIcon
+              name="more"
+              :size="14"
+            />
           </summary>
           <div
             class="dmenu-list"

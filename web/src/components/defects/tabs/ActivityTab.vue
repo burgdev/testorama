@@ -10,6 +10,7 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { DefectActivityEntry } from '@/api/types'
+import { errorText } from '@/lib/errorText'
 import { absTime, relTime } from '@/lib/format'
 
 const props = defineProps<{
@@ -53,7 +54,11 @@ async function load(reset: boolean) {
     total.value = res.page?.total ?? rows.value.length
     emit('total', total.value)
   } catch (err) {
-    if (mySeq === seq) error.value = (err as Error).message
+    // guidance rides along (errorText): the tab's inline error line
+    if (mySeq === seq) {
+      const { message, guidance } = errorText(err)
+      error.value = guidance ? `${message} ${guidance}` : message
+    }
   } finally {
     if (mySeq === seq) loading.value = false
   }

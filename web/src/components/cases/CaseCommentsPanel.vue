@@ -17,6 +17,7 @@ import { api, apiBlob, storedKey } from '@/api/client'
 import type { CommentAttachment, CommentItem, ListEnvelope } from '@/api/types'
 import { ATTACHMENT_IMAGE_MIMES } from '@/lib/attachmentTypes'
 import { humanBytes, relTime } from '@/lib/format'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -128,7 +129,7 @@ async function post() {
     files.value = []
     await load()
   } catch (err) {
-    toast.error((err as Error).message)
+    toast.error(failText('Comment not posted', err))
   } finally {
     posting.value = false
   }
@@ -164,7 +165,7 @@ async function saveEdit(c: CommentItem) {
     editing.value = null
     await load()
   } catch (err) {
-    toast.error((err as Error).message)
+    toast.error(failText('Comment not saved', err))
   } finally {
     rowBusy.value = null
   }
@@ -180,7 +181,7 @@ async function remove(c: CommentItem) {
     toast.success('Comment deleted')
     await load()
   } catch (err) {
-    toast.error((err as Error).message)
+    toast.error(failText('Comment not deleted', err))
   } finally {
     rowBusy.value = null
   }
@@ -242,7 +243,7 @@ async function openAttachment(c: CommentItem, a: CommentAttachment) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     }
   } catch (err) {
-    if (my === urlSeq) toast.error((err as Error).message)
+    if (my === urlSeq) toast.error(failText('Attachment did not open', err))
   } finally {
     if (my === urlSeq) opening.value = ''
   }
@@ -700,7 +701,10 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 .catt-miss {
-  color: var(--color-status-failed-text);
+  /* ux-overhaul intent law: 'missing' is an error mark (the attachment
+   * is absent), not a test-result status — intent danger, never a status
+   * hue (E fix round, review minor #2) */
+  color: var(--color-intent-danger-text);
   font-weight: 500;
 }
 /* inline preview (the AttachmentChip law): images only, <img> context */
@@ -832,7 +836,8 @@ onBeforeUnmount(() => {
   padding: 1px;
 }
 .cfile-x:hover {
-  color: var(--color-status-failed-text);
+  /* destructive-action hover: intent danger (E fix round, review minor #2) */
+  color: var(--color-intent-danger-text);
 }
 .chint {
   color: var(--color-text-muted);

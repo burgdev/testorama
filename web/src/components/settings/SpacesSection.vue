@@ -7,12 +7,14 @@
  * safe by construction server-side: the space's projects become
  * ungrouped, nothing else changes.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { SpaceRecord } from '@/api/types'
 
 const toast = useToastStore()
@@ -20,6 +22,7 @@ const projects = useProjectsStore()
 
 const spaces = ref<SpaceRecord[]>([])
 const loading = ref(false)
+const loadError = ref('')
 const newName = ref('')
 const creating = ref(false)
 const renamingId = ref<string | null>(null)
@@ -27,12 +30,14 @@ const renameDraft = ref('')
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     const res = await api<{ data: SpaceRecord[] }>('/api/v1/admin/spaces')
     spaces.value = res.data ?? []
   } catch (err) {
+    // ux-overhaul F2: an outage never reads as "no spaces"
     spaces.value = []
-    toast.error(`Spaces not loaded: ${(err as Error).message}`)
+    loadError.value = failText('Spaces did not load', err)
   } finally {
     loading.value = false
   }
@@ -55,7 +60,7 @@ async function create() {
     await load()
     toast.success(`Space "${name}" created`)
   } catch (err) {
-    toast.error(`Space not created: ${(err as Error).message}`)
+    toast.error(failText('Space not created', err))
   } finally {
     creating.value = false
   }
@@ -75,24 +80,51 @@ async function rename(s: SpaceRecord) {
     await load()
     toast.success('Space renamed')
   } catch (err) {
-    toast.error(`Space not renamed: ${(err as Error).message}`)
+    toast.error(failText('Space not renamed', err))
     await load()
   }
 }
 
 async function remove(s: SpaceRecord) {
-  // destructive and immediate — confirm first (ux-overhaul P2, the
-  // rename-vs-delete asymmetry: rename was a two-step inline edit while
-  // delete fired on first click)
-  if (!window.confirm(`Delete space "${s.name}"? Its projects are only ungrouped, nothing else changes.`)) return
+  actingId.value = s.id
   try {
     await api(`/api/v1/admin/spaces/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     await load()
     await projects.load(true)
     toast.success(`Space "${s.name}" deleted: its projects are now ungrouped`)
   } catch (err) {
-    toast.error(`Space not deleted: ${(err as Error).message}`)
+    toast.error(failText('Space not deleted', err))
+  } finally {
+    actingId.value = ''
+    confirmingId.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere; the rename-vs-delete asymmetry survives:
+//     delete now confirms through the strip instead of a browser dialog)
+const confirmingId = ref('')
+const actingId = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingId.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(s: SpaceRecord): string {
+  return `"${s.name}" is deleted. Its ${s.project_count ?? 0} project${(s.project_count ?? 0) === 1 ? ' is' : 's are'} only ungrouped; nothing else changes.`
 }
 
 async function assign(spaceId: string, projectId: string) {
@@ -103,7 +135,7 @@ async function assign(spaceId: string, projectId: string) {
     await Promise.all([load(), projects.load(true)])
     toast.success('Project assigned')
   } catch (err) {
-    toast.error(`Not assigned: ${(err as Error).message}`)
+    toast.error(failText('Project not assigned', err))
   }
 }
 
@@ -115,7 +147,7 @@ async function unassign(spaceId: string, projectId: string) {
     await Promise.all([load(), projects.load(true)])
     toast.success('Project ungrouped')
   } catch (err) {
-    toast.error(`Not ungrouped: ${(err as Error).message}`)
+    toast.error(failText('Project not ungrouped', err))
   }
 }
 
@@ -183,6 +215,14 @@ onMounted(() => {
       Loading spaces…
     </p>
     <p
+      v-else-if="loadError"
+      class="bad"
+      role="alert"
+      data-testid="spaces-error"
+    >
+      {{ loadError }}
+    </p>
+    <p
       v-else-if="!spaces.length"
       class="muted"
       data-testid="spaces-empty"
@@ -237,15 +277,30 @@ onMounted(() => {
             Rename
           </button>
           <button
+            v-if="confirmingId !== s.id"
+            :ref="setRowTrigger(s.id)"
             class="btn danger"
             type="button"
             :data-testid="`space-delete-${s.id}`"
-            @click="remove(s)"
+            :disabled="actingId === s.id"
+            @click="confirmingId = s.id"
           >
             Delete
           </button>
         </template>
       </div>
+      <ConsequenceStrip
+        v-if="confirmingId === s.id"
+        class="space-confirm"
+        :label="`Delete space ${s.name}`"
+        :copy="removeCopy(s)"
+        verb="Delete"
+        :busy="actingId === s.id"
+        :testid="`space-confirm-${s.id}`"
+        :verb-testid="`space-confirm-verb-${s.id}`"
+        @confirm="remove(s)"
+        @cancel="cancelConfirm(s.id)"
+      />
 
       <div
         v-if="memberIds.get(s.id)?.length"
@@ -416,6 +471,16 @@ export default { name: 'SpacesSection' }
   margin: 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
+}
+.bad {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-intent-danger-text);
+}
+/* the inline confirm strip (ux-overhaul F4): in place under the card
+ * head it confirms */
+.space-confirm {
+  margin-bottom: var(--tor-space-2);
 }
 .pick {
   padding: 6px 10px;

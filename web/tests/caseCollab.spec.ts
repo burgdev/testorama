@@ -205,7 +205,9 @@ describe('CaseMembersPanel', () => {
     await flushPromises()
     const toast = useToastStore().toasts.at(-1)
     expect(toast?.text).toContain('the case already has an owner')
-    expect(toast?.text).toContain("change the existing owner's role first")
+    // ux-overhaul F1: failText composes the sentence (guidance
+    // capitalized as its own sentence)
+    expect(toast?.text).toContain("Change the existing owner's role first")
   })
 })
 

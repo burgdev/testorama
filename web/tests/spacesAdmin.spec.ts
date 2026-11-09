@@ -107,6 +107,8 @@ describe('SpacesSection — the space-plane admin surface', () => {
     expect(apiMock.mock.calls.some((c) => c[1]?.method === 'PUT' && String(c[0]).includes('/admin/spaces/sp1'))).toBe(true)
     await w.find('[data-testid="space-delete-sp2"]').trigger('click')
     await flushPromises()
+    await w.find('[data-testid="space-confirm-verb-sp2"]').trigger('click')
+    await flushPromises()
     expect(apiMock.mock.calls.some((c) => c[1]?.method === 'DELETE' && String(c[0]).includes('/admin/spaces/sp2'))).toBe(true)
     w.unmount()
   })

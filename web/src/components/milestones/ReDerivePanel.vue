@@ -13,6 +13,7 @@
 import { computed, ref } from 'vue'
 import type { ReDeriveReport } from '@/api/types'
 import { reDeriveApply, reDerivePreview } from './api'
+import { errorLine } from '@/lib/errorText'
 import { reDeriveAppliedLine, reDeriveLine } from './milestones'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -22,8 +23,9 @@ const emit = defineEmits<{ (e: 'applied'): void }>()
 const open = ref(false)
 const preview = ref<ReDeriveReport | null>(null)
 const applied = ref<ReDeriveReport | null>(null)
+/** message + guidance through the ONE join (fix-round MUST 1: the
+ *  old two-ref hand join is gone) */
 const error = ref('')
-const guidance = ref('')
 
 /** what is in flight: previewing | applying | idle — one knob so the
  *  two buttons never race and the copy names the CURRENT action */
@@ -36,14 +38,12 @@ function toggle() {
     preview.value = null
     applied.value = null
     error.value = ''
-    guidance.value = ''
     phase.value = 'idle'
   }
 }
 
 function clearError() {
   error.value = ''
-  guidance.value = ''
 }
 
 function notMountedCopy(): string {
@@ -57,13 +57,8 @@ async function runPreview() {
   try {
     preview.value = await reDerivePreview(props.project)
   } catch (err) {
-    const e = err as { message?: string; guidance?: string; status?: number }
-    if (e?.status === 404) {
-      error.value = notMountedCopy()
-    } else {
-      error.value = e?.message ?? 'Preview failed'
-      guidance.value = e?.guidance ?? ''
-    }
+    const e = err as { status?: number }
+    error.value = e?.status === 404 ? notMountedCopy() : errorLine(err, 'Preview failed')
   } finally {
     phase.value = 'idle'
   }
@@ -78,13 +73,8 @@ async function runApply() {
     preview.value = null
     emit('applied')
   } catch (err) {
-    const e = err as { message?: string; guidance?: string; status?: number }
-    if (e?.status === 404) {
-      error.value = notMountedCopy()
-    } else {
-      error.value = e?.message ?? 'Apply failed'
-      guidance.value = e?.guidance ?? ''
-    }
+    const e = err as { status?: number }
+    error.value = e?.status === 404 ? notMountedCopy() : errorLine(err, 'Apply failed')
   } finally {
     phase.value = 'idle'
   }
@@ -206,7 +196,7 @@ async function runApply() {
         class="note"
         data-testid="rederive-applying"
       >
-        Applying: moving the walked runs now — the audit trail records
+        Applying: moving the walked runs now; the audit trail records
         the pass.
       </p>
 
@@ -216,9 +206,7 @@ async function runApply() {
         role="alert"
         data-testid="rederive-error"
       >
-        {{ error }}<template v-if="guidance">
-          {{ guidance }}
-        </template>
+        {{ error }}
       </p>
     </div>
   </div>

@@ -8,6 +8,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
 import type { MetricsSettings } from '@/api/types'
@@ -75,7 +76,7 @@ async function save() {
     loadedRows.value = JSON.stringify({ mode: mode.value, dims: rows.value })
     toast.success('Metrics extraction saved')
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Metrics settings not saved', err))
   } finally {
     saving.value = false
   }

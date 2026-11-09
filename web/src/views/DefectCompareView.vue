@@ -50,6 +50,7 @@ import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import PairHeader from '@/components/report/compare/PairHeader.vue'
 import type { ComparePairW } from '@/components/report/compare/comparePage'
 import CompareFilterBar, { type FilterChip } from '@/components/defects/compare/CompareFilterBar.vue'
+import TorIcon from '@/components/TorIcon.vue'
 import CaseRunGroups from '@/components/defects/compare/CaseRunGroups.vue'
 import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
 import { pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
@@ -787,7 +788,10 @@ const backHref = computed(() => ({
               v-if="runNameTail(baseRow?.runTitle ?? '')"
               class="tor-nums"
             >{{ runNameTail(baseRow?.runTitle ?? '') }}</span>
-            <span class="dcv-caret">▾</span>
+            <span class="dcv-caret"><TorIcon
+              name="chevron-down"
+              :size="11"
+            /></span>
           </summary>
           <div class="dcv-baselist">
             <button

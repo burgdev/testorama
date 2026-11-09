@@ -3,8 +3,39 @@
  * Filter syntax help (RSQL/FIQL) — ported from the PoC's FilterHelpDialog
  * (the dialog the user praised), adapted to Testorama's field vocabulary:
  * built-in testrun fields + project properties + verdict/lifecycle/status.
+ *
+ * ux-overhaul F3 (the overlay half of major #10): the overlay runs the
+ * focus-trap contract through useFocusTrap — focus lands on the close
+ * control when it opens, Tab wraps the dialog, Esc closes, and focus
+ * returns to the help trigger (the dialog mounts on open, so the
+ * capture happens in onMounted).
  */
-defineEmits<{ close: [] }>()
+import { onMounted, ref } from 'vue'
+import { useFocusTrap } from '@/composables/useFocusTrap'
+
+const emit = defineEmits<{ close: [] }>()
+
+const panelEl = ref<HTMLElement | null>(null)
+const { rememberTrigger, focusPanel, restoreTrigger, trapTab } = useFocusTrap({
+  panel: panelEl,
+  active: () => true,
+  // fix-round MUST 2: Esc goes through close() — the bare emit
+  // skipped restoreTrigger, so Esc was the one exit that dropped focus
+  // on the body instead of returning it to the help trigger
+  onEscape: () => close(),
+})
+
+onMounted(() => {
+  rememberTrigger()
+  void focusPanel()
+})
+
+function close() {
+  emit('close')
+  // focus returns after the parent unmounts this dialog: restoreTrigger
+  // must run while the trigger is still reachable, so order matters
+  restoreTrigger()
+}
 
 const ROWS: { op: string; what: string; example: string }[] = [
   { op: ';', what: 'AND: every condition must match', example: 'branch==main;verdict==failed' },
@@ -21,13 +52,16 @@ const ROWS: { op: string; what: string; example: string }[] = [
 <template>
   <div
     class="backdrop"
-    @click.self="$emit('close')"
+    @click.self="close"
   >
     <div
+      ref="panelEl"
       class="dialog"
       role="dialog"
       aria-modal="true"
       aria-label="Filter syntax help"
+      tabindex="-1"
+      @keydown.tab="trapTab"
     >
       <div class="dialog-head">
         <h3>Filter syntax (RSQL)</h3>
@@ -35,7 +69,8 @@ const ROWS: { op: string; what: string; example: string }[] = [
           class="dlg-x"
           type="button"
           aria-label="Close help"
-          @click="$emit('close')"
+          data-testid="filter-help-close"
+          @click="close"
         >
           ×
         </button>
@@ -107,6 +142,9 @@ const ROWS: { op: string; what: string; example: string }[] = [
   box-shadow: var(--tor-shadow-overlay);
   padding: var(--tor-space-4);
 }
+.dialog:focus {
+  outline: none;
+}
 .dialog-head {
   display: flex;
   align-items: center;
@@ -129,6 +167,10 @@ const ROWS: { op: string; what: string; example: string }[] = [
 .dlg-x:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
+}
+.dlg-x:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .dialog-body {
   display: flex;

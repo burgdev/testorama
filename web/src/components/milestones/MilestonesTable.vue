@@ -15,7 +15,9 @@ import { shortRunId } from '@/lib/runIdentity'
 import TorIcon from '@/components/TorIcon.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { deleteMilestone, fetchMilestone, fetchMilestoneCases, mergeMilestones, patchMilestone } from './api'
-import { errorText, readinessOf, readinessSummary, transitionsOf, verdictBadge, verdictFrozen } from './milestones'
+import { readinessOf, readinessSummary, transitionsOf, verdictBadge, verdictFrozen } from './milestones'
+import { failText } from '@/lib/errorText'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 const props = defineProps<{ project: string; milestones: MilestoneItem[] }>()
 const emit = defineEmits<{ (e: 'changed'): void }>()
@@ -49,7 +51,7 @@ async function toggleExpand(m: MilestoneItem) {
     cases.value = env.data ?? []
     aliases.value = detail?.aliases ?? []
   } catch (err) {
-    if (expandedId.value === m.id) toast.error(`Census did not load: ${errorText(err).message}`)
+    if (expandedId.value === m.id) toast.error(failText('Census did not load', err))
   } finally {
     casesLoading.value = false
   }
@@ -62,7 +64,7 @@ async function filterCases(m: MilestoneItem, status: string) {
     const env = await fetchMilestoneCases(props.project, m.id, { status: status || undefined, limit: 50 })
     cases.value = env.data ?? []
   } catch (err) {
-    toast.error(`Census did not load: ${errorText(err).message}`)
+    toast.error(failText('Census did not load', err))
   } finally {
     casesLoading.value = false
   }
@@ -111,8 +113,7 @@ async function commitRename(m: MilestoneItem) {
     toast.success(`Renamed to "${name}": the old name keeps resolving as its alias`)
     emit('changed')
   } catch (err) {
-    const e = errorText(err)
-    toast.error(e.guidance ? `Not renamed: ${e.message} ${e.guidance}` : `Not renamed: ${e.message}`)
+    toast.error(failText('Not renamed', err))
   }
 }
 
@@ -120,9 +121,58 @@ async function commitRename(m: MilestoneItem) {
 
 const actingId = ref('')
 
-async function transition(m: MilestoneItem, to: string, hint: string) {
-  if (!window.confirm(`${hint}\n\nSet ${m.name} to ${to}?`)) return
+// ux-overhaul F4: the house T2 inline confirm — the menu item arms the
+// strip under the row (consequence-first), the strip's verb fires it
+const confirming = ref<
+  | { kind: 'transition'; m: MilestoneItem; to: string; label: string; hint: string }
+  | { kind: 'delete'; m: MilestoneItem }
+  | { kind: 'merge'; m: MilestoneItem }
+  | null
+>(null)
+
+function armTransition(m: MilestoneItem, to: string, label: string, hint: string) {
+  confirming.value = { kind: 'transition', m, to, label, hint }
+  menuFor.value = ''
+}
+
+function armDelete(m: MilestoneItem) {
+  confirming.value = { kind: 'delete', m }
+  menuFor.value = ''
+}
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the armed
+// strips unmount their triggers — the row menu closes when a strip
+// arms (transition/delete), and the picker's Merge/Cancel buttons
+// v-if away for the merge strip — so a cancel dropped focus on <body>.
+// Capture the triggers by ref and hand focus back after the strip
+// unmounts (the row's ⋮ menu for transitions/delete, the picker's
+// Merge for the merge strip)
+const rowMenuBtns = new Map<string, HTMLButtonElement>()
+function setMenuBtn(id: string) {
+  return (el: unknown) => {
+    if (el) rowMenuBtns.set(id, el as HTMLButtonElement)
+    else rowMenuBtns.delete(id)
+  }
+}
+const mergeBtns = new Map<string, HTMLButtonElement>()
+function setMergeBtn(id: string) {
+  return (el: unknown) => {
+    if (el) mergeBtns.set(id, el as HTMLButtonElement)
+    else mergeBtns.delete(id)
+  }
+}
+function cancelRowConfirm(id: string) {
+  confirming.value = null
+  void nextTick(() => rowMenuBtns.get(id)?.focus())
+}
+function cancelMerge(id: string) {
+  confirming.value = null
+  void nextTick(() => mergeBtns.get(id)?.focus())
+}
+
+async function transition(m: MilestoneItem, to: string) {
   actingId.value = m.id
+  confirming.value = null
   menuFor.value = ''
   try {
     await patchMilestone(props.project, m.id, { status: to as MilestoneItem['status'] })
@@ -133,8 +183,7 @@ async function transition(m: MilestoneItem, to: string, hint: string) {
     )
     emit('changed')
   } catch (err) {
-    const e = errorText(err)
-    toast.error(e.guidance ? `${m.name} not ${to === 'open' ? 'reopened' : to}: ${e.message} ${e.guidance}` : `${m.name} not updated: ${e.message}`)
+    toast.error(failText(`${m.name} not ${to === 'open' ? 'reopened' : to}`, err))
   } finally {
     actingId.value = ''
   }
@@ -169,13 +218,27 @@ function startMerge(m: MilestoneItem) {
   menuFor.value = ''
 }
 
+/** the merge strip's consequence sentence (names the chosen target) */
+function mergeCopy(m: MilestoneItem): string {
+  const target = props.milestones.find((x) => x.id === mergeTarget.value)
+  return `Every run, alias and defect stamp moves into ${target?.name ?? mergeTarget.value}; ${m.name} keeps resolving as its alias.`
+}
+
 async function commitMerge(m: MilestoneItem) {
   const into = mergeTarget.value
   if (!into || actingId.value) return
+  // confirm BEFORE closing the picker (ux-overhaul F4: the inline strip,
+  // never window.confirm): a cancel keeps the picker and the chosen
+  // target on screen (nothing is lost to a closed dialog)
+  confirming.value = { kind: 'merge', m }
+}
+
+/** the strip's verb: fires the merge (the armed strip above proved intent) */
+async function fireMerge(m: MilestoneItem) {
+  const into = mergeTarget.value
+  if (!into || actingId.value) return
   const target = props.milestones.find((x) => x.id === into)
-  // confirm BEFORE closing the picker: a cancel keeps the picker and
-  // the chosen target on screen (nothing is lost to a closed dialog)
-  if (!window.confirm(`Merge ${m.name} into ${target?.name ?? into}? Every run, alias and defect stamp moves; ${m.name} keeps resolving as its alias.`)) return
+  confirming.value = null
   mergingId.value = ''
   actingId.value = m.id
   try {
@@ -183,8 +246,7 @@ async function commitMerge(m: MilestoneItem) {
     toast.success(`Merged ${m.name} into ${target?.name ?? into}`)
     emit('changed')
   } catch (err) {
-    const e = errorText(err)
-    toast.error(e.guidance ? `Not merged: ${e.message} ${e.guidance}` : `Not merged: ${e.message}`)
+    toast.error(failText('Not merged', err))
   } finally {
     actingId.value = ''
     mergeTarget.value = ''
@@ -194,16 +256,15 @@ async function commitMerge(m: MilestoneItem) {
 // ── delete (refuses while runs are assigned — 409) ────────────────────────
 
 async function remove(m: MilestoneItem) {
-  if (!window.confirm(`Delete ${m.name}? This only works when no runs are assigned; merge it instead to keep history.`)) return
   actingId.value = m.id
+  confirming.value = null
   menuFor.value = ''
   try {
     await deleteMilestone(props.project, m.id)
     toast.success(`${m.name} deleted`)
     emit('changed')
   } catch (err) {
-    const e = errorText(err)
-    toast.error(e.guidance ? `Not deleted: ${e.message} ${e.guidance}` : `Not deleted: ${e.message}`)
+    toast.error(failText('Not deleted', err))
   } finally {
     actingId.value = ''
   }
@@ -383,6 +444,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
             <td class="acts">
               <span class="rowmenu">
                 <button
+                  :ref="setMenuBtn(m.id)"
                   type="button"
                   class="iconbtn"
                   :aria-expanded="menuFor === m.id"
@@ -426,7 +488,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                     class="menu-item"
                     role="menuitem"
                     :title="t.hint"
-                    @click="transition(m, t.to, t.hint)"
+                    @click="armTransition(m, t.to, t.label, t.hint)"
                   >
                     {{ t.label }}…
                   </button>
@@ -436,12 +498,43 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                     role="menuitem"
                     :disabled="m.runCount > 0"
                     :title="m.runCount > 0 ? `${m.runCount} runs are assigned: merge it instead` : 'delete the milestone'"
-                    @click="remove(m)"
+                    @click="armDelete(m)"
                   >
                     Delete…
                   </button>
                 </div>
               </span>
+            </td>
+          </tr>
+          <!-- ux-overhaul F4: the armed T2 confirm (transition/delete)
+               sits HERE, in place under the row it acts on -->
+          <tr
+            v-if="confirming && confirming.m.id === m.id && (confirming.kind === 'transition' || confirming.kind === 'delete')"
+            class="census-row confirm-row"
+          >
+            <td :colspan="9">
+              <ConsequenceStrip
+                v-if="confirming.kind === 'transition'"
+                :label="`Set ${m.name} to ${confirming.to}`"
+                :copy="confirming.hint"
+                :verb="confirming.label"
+                :busy="actingId === m.id"
+                :testid="`milestone-confirm-${m.id}`"
+                :verb-testid="`milestone-confirm-verb-${m.id}`"
+                @confirm="transition(confirming.m, confirming.to)"
+                @cancel="cancelRowConfirm(m.id)"
+              />
+              <ConsequenceStrip
+                v-else
+                :label="`Delete ${m.name}`"
+                :copy="`${m.name} is removed. This only works while no runs are assigned; merge it instead to keep history.`"
+                verb="Delete"
+                :busy="actingId === m.id"
+                :testid="`milestone-confirm-${m.id}`"
+                :verb-testid="`milestone-confirm-verb-${m.id}`"
+                @confirm="remove(confirming.m)"
+                @cancel="cancelRowConfirm(m.id)"
+              />
             </td>
           </tr>
           <!-- the census expand -->
@@ -561,21 +654,38 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                   data-testid="milestone-merge-target"
                 />
                 <button
+                  v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
+                  :ref="setMergeBtn(m.id)"
                   type="button"
                   class="primary small"
-                  :disabled="!mergeTarget"
+                  :disabled="!mergeTarget || actingId === m.id"
                   data-testid="milestone-merge-commit"
                   @click="commitMerge(m)"
                 >
                   Merge
                 </button>
                 <button
+                  v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
                   type="button"
                   class="ghost small"
-                  @click="mergingId = ''"
+                  @click="mergingId = ''; confirming = null"
                 >
                   Cancel
                 </button>
+                <!-- ux-overhaul F4: the T2 confirm lives HERE, in place under
+                     the picker (never window.confirm) -->
+                <ConsequenceStrip
+                  v-if="confirming && confirming.kind === 'merge' && confirming.m.id === m.id"
+                  class="merge-confirm"
+                  :label="`Merge ${m.name}`"
+                  :copy="mergeCopy(m)"
+                  verb="Merge"
+                  :busy="actingId === m.id"
+                  testid="milestone-merge-confirm"
+                  verb-testid="milestone-merge-confirm-verb"
+                  @confirm="fireMerge(m)"
+                  @cancel="cancelMerge(m.id)"
+                />
                 <p class="merge-hint">
                   Every run, alias and defect stamp moves; {{ m.name }} keeps
                   resolving as the target's alias.
@@ -598,6 +708,12 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
 .tbl-wrap {
   min-width: 0;
   overflow-x: auto;
+}
+.confirm-row > td {
+  padding: var(--tor-space-1) 0 var(--tor-space-2);
+}
+.merge-confirm {
+  flex-basis: 100%;
 }
 .tbl {
   width: 100%;

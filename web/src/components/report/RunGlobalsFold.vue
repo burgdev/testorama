@@ -27,11 +27,12 @@
  * clean runs; a pending attachment row honestly says its bytes never
  * landed, mirroring the TUI).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { apiBlob } from '@/api/client'
 import type { RunArtifactView, RunGlobalsSection, ViewerAttachmentLink } from '@/api/types'
 import { stripAnsi } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { IconButton, SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
 import AttachmentChip from './AttachmentChip.vue'
 import CollapsibleSection from './CollapsibleSection.vue'
@@ -86,17 +87,25 @@ const dialogRef = ref<HTMLElement | null>(null)
  *  real element reads better in AT than a duplicated aria-label) */
 const nameId = useId()
 let fullSeq = 0
-let openBtn: HTMLButtonElement | null = null
+
+// the FOCUS TRAP (ux-overhaul F3): the discipline this dialog shipped
+// (the audit's model to copy) lives in the useFocusTrap composable now
+// — focus lands inside on open, Tab wraps the panel, Esc closes, focus
+// returns to the trigger.
+const { rememberTrigger, focusPanel, restoreTrigger, trapTab } = useFocusTrap({
+  panel: dialogRef,
+  active: () => !!openErr.value,
+  onEscape: () => closeFull(),
+})
 
 async function openFull(e: RunArtifactView) {
-  openBtn = (document.activeElement as HTMLButtonElement | null) ?? null
+  rememberTrigger()
   openErr.value = e
   // focus lands INSIDE the dialog the moment the modal exists, BEFORE
   // the fetch: through the whole loading window the focusable page
   // behind the backdrop is never the active element (WAI-ARIA: the
   // modal takes focus on open); close returns it to the trigger
-  await nextTick()
-  dialogRef.value?.focus()
+  await focusPanel()
   const my = ++fullSeq
   fullLoading.value = true
   fullError.value = ''
@@ -116,42 +125,7 @@ async function openFull(e: RunArtifactView) {
 function closeFull() {
   fullSeq++
   openErr.value = null
-  openBtn?.focus()
-  openBtn = null
-}
-
-function onDialogKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && openErr.value) closeFull()
-}
-onMounted(() => window.addEventListener('keydown', onDialogKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onDialogKey))
-
-/** the FOCUS TRAP (aria-modal is a promise, inert is the payment): the
- *  backdrop does not silence the page behind it, so Tab/Shift+Tab wrap
- *  over the dialog's own focusables. The panel itself carries
- *  tabindex=-1 (the focus landing pad, not a tab stop): the cycle is
- *  the header's controls, first <-> last. */
-function onDialogTab(e: KeyboardEvent) {
-  const panel = dialogRef.value
-  if (!panel) return
-  const focusables = Array.from(
-    panel.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
-    ),
-  )
-  if (!focusables.length) return
-  e.preventDefault()
-  const first = focusables[0]!
-  const last = focusables[focusables.length - 1]!
-  const active = document.activeElement as HTMLElement | null
-  const idx = active && panel.contains(active) ? focusables.indexOf(active) : -1
-  if (e.shiftKey) {
-    const next = idx <= 0 ? last : (focusables[idx - 1] ?? last)
-    next.focus()
-  } else {
-    const next = idx < 0 || idx === focusables.length - 1 ? first : (focusables[idx + 1] ?? first)
-    next.focus()
-  }
+  restoreTrigger()
 }
 
 /** copy the loaded body (clipboard unavailable stays silent: the
@@ -326,7 +300,7 @@ function downloadFull() {
           ref="dialogRef"
           class="rgf-modal-panel"
           tabindex="-1"
-          @keydown.tab="onDialogTab"
+          @keydown.tab="trapTab"
         >
           <header class="rgf-modal-head">
             <PreactIsland

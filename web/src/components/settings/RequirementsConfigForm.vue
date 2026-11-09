@@ -12,6 +12,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import type { RequirementsConfig } from '@/api/types'
 
@@ -81,7 +82,7 @@ async function save() {
     loaded.value = { ...(res.data ?? form()) }
     toast.success('Requirements extraction saved')
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Requirements settings not saved', err))
   } finally {
     saving.value = false
   }

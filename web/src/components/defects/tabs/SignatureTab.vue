@@ -795,7 +795,10 @@ const splitPhrase = computed(
               title="Remove from the split set"
               @click="removeSplitPin(o.resultId)"
             >
-              ✕
+              <TorIcon
+                name="x"
+                :size="12"
+              />
             </button>
           </li>
         </ul>

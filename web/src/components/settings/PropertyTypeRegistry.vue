@@ -16,6 +16,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { LabelKind, PropertyKeyItem, PropertyValueType } from '@/api/types'
 import { api } from '@/api/client'
+import { errorLine, failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
 import {
@@ -54,11 +55,13 @@ async function loadKeys() {
   try {
     keys.value = await fetchPropertyKeys(props.project)
   } catch (err) {
-    const e = err as { status?: number; message?: string }
+    const e = err as { status?: number }
     if (e?.status === 404) {
       keysUnavailable.value = true
     } else {
-      keysError.value = e?.message ?? 'The property registry did not load'
+      // ux-overhaul F1 + fix-round MUST 1: message + guidance through
+      // the shared join (never a hand-rolled mash)
+      keysError.value = errorLine(err, 'The property registry did not load')
     }
   } finally {
     loadingKeys.value = false
@@ -73,8 +76,7 @@ async function rescan() {
     await loadKeys()
     toast.success('Type scan complete: inferred rows refreshed')
   } catch (err) {
-    const e = err as { message?: string }
-    toast.error(`Scan failed: ${e?.message ?? 'unknown error'}`)
+    toast.error(failText('Scan failed', err))
   } finally {
     scanning.value = false
   }
@@ -118,8 +120,7 @@ async function commitEdit() {
     toast.success(`"${key}" confirmed as ${editType.value}${regex ? ` (${groupsOf(regex).length} derived groups)` : ''}`)
     editingKey.value = null
   } catch (err) {
-    const e = err as { message?: string; guidance?: string }
-    editError.value = e?.guidance ? `${e.message} ${e.guidance}` : (e?.message ?? 'Not saved')
+    editError.value = errorLine(err)
   } finally {
     editBusy.value = false
   }
@@ -145,8 +146,7 @@ async function loadKinds() {
     // label kinds are a LIVE surface (routed today): a failed load is an
     // ERROR, never a silent "No label kinds yet" empty state
     kinds.value = []
-    const e = err as { message?: string }
-    kindsError.value = e?.message ?? 'The label kinds did not load'
+    kindsError.value = errorLine(err, 'The label kinds did not load')
   } finally {
     loadingKinds.value = false
   }
@@ -180,8 +180,7 @@ async function setKindType(kind: LabelKind, type: PropertyValueType) {
       toast.success(`"${kind.kind}" value type confirmed: ${type}`)
     }
   } catch (err) {
-    const e = err as { message?: string }
-    toast.error(`"${kind.kind}" not saved: ${e?.message ?? 'unknown error'}`)
+    toast.error(failText(`"${kind.kind}" not saved`, err))
     await loadKinds()
   } finally {
     kindBusy.value.delete(kind.kind)
@@ -253,7 +252,7 @@ watch(
       class="state"
       data-testid="pt-unavailable"
     >
-      The property-keys API is not mounted on this server yet — the
+      The property-keys API is not mounted on this server yet: the
       registry reads stay empty until the routes land (flagged for the
       server lane). Label value types below work today.
     </p>
@@ -473,7 +472,7 @@ watch(
       role="alert"
       data-testid="pt-labels-error"
     >
-      {{ kindsError }} — label kinds are served by this server today, so
+      {{ kindsError }}. Label kinds are served by this server today, so
       this is a real failure, not a missing route.
       <button
         class="ghost small inline-retry"

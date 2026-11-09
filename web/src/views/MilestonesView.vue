@@ -21,7 +21,8 @@ import MilestonesTable from '@/components/milestones/MilestonesTable.vue'
 import ReDerivePanel from '@/components/milestones/ReDerivePanel.vue'
 import UnassignedRunsLane from '@/components/milestones/UnassignedRunsLane.vue'
 import { createMilestone, fetchMilestones, fetchUnassignedRuns } from '@/components/milestones/api'
-import { errorText, MILESTONE_KINDS } from '@/components/milestones/milestones'
+import { MILESTONE_KINDS } from '@/components/milestones/milestones'
+import { errorLine, failText } from '@/lib/errorText'
 
 const route = useRoute()
 const toast = useToastStore()
@@ -57,11 +58,11 @@ async function load() {
   try {
     milestones.value = await fetchMilestones(project.value, { includeArchived: true })
   } catch (err) {
-    const e = err as { status?: number; message?: string }
+    const e = err as { status?: number }
     error.value =
       e?.status === 404
         ? 'The milestones API is not mounted on this server yet'
-        : (e?.message ?? 'Milestones did not load')
+        : errorLine(err, 'Milestones did not load')
   } finally {
     loading.value = false
   }
@@ -132,8 +133,7 @@ async function commitCreate() {
     creating.value = false
     await load()
   } catch (err) {
-    const e = errorText(err)
-    toast.error(e.guidance ? `Not created: ${e.message} ${e.guidance}` : `Not created: ${e.message}`)
+    toast.error(failText('Milestone not created', err))
   } finally {
     creatingBusy.value = false
   }

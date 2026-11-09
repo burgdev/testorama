@@ -167,12 +167,12 @@ export function transitionsOf(status: MilestoneStatus): StatusTransition[] {
 
 /** milestone API errors carry guidance (the ingest.APIError law); a 409
  *  is a REFUSAL with a way out (merge/unassign/alias), not a bug — the
- *  copy says what happened + what to do next. */
-export function errorText(err: unknown): { message: string; guidance?: string } {
-  const e = err as { status?: number; message?: string; guidance?: string }
-  if (!e) return { message: 'Something went wrong' }
-  return { message: e.message ?? String(err), guidance: e.guidance }
-}
+ *  copy says what happened + what to do next. ux-overhaul lane F
+ *  (major #6): the implementation moved to the ONE shared helper
+ *  (lib/errorText) so every surface composes message + guidance the
+ *  same way; re-exported here so the milestone modules' existing
+ *  imports keep working. */
+export { errorText } from '@/lib/errorText'
 
 // ── re-derive copy ───────────────────────────────────────────────────────────
 
@@ -182,7 +182,7 @@ export function reDeriveLine(r: ReDeriveReport): string {
   const parts = [`${r.wouldMove} run${r.wouldMove === 1 ? '' : 's'} would move`, `${r.wouldUnassign} would be unassigned`]
   let line = parts.join(', ')
   if (r.capped) line += `; ${r.capped} stayed unassigned (auto-create cap)`
-  if (r.truncated) line += ' — walk truncated, run again to continue'
+  if (r.truncated) line += '; walk truncated, run again to continue'
   return line
 }
 
@@ -193,7 +193,7 @@ export function reDeriveAppliedLine(r: ReDeriveReport): string {
   const filled = r.milestonesFilled ?? 0
   let line = `${r.wouldMove} run${r.wouldMove === 1 ? '' : 's'} moved, ${r.wouldUnassign} unassigned; ${filled} milestone${filled === 1 ? '' : 's'} filled`
   if (r.capped) line += `; ${r.capped} stayed unassigned (auto-create cap)`
-  if (r.truncated) line += ' — walk truncated, run again to continue'
+  if (r.truncated) line += '; walk truncated, run again to continue'
   return line
 }
 

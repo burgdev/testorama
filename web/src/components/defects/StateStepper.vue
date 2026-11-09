@@ -17,6 +17,7 @@
  * reopen pins verifyExempt; the system's does not).
  */
 import { computed } from 'vue'
+import TorIcon from '@/components/TorIcon.vue'
 import { BANDS, type WireState } from '@/components/defects/workflow'
 
 defineProps<{
@@ -85,20 +86,7 @@ const STATE_ORDER: readonly WireState[] = ['new', 'known', 'fixed', 'verified', 
               role="img"
               aria-label="Reopened by a new failure"
             >
-              <svg
-                :width="11"
-                :height="11"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 14 4 9l5-5" />
-                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-              </svg>
+              <TorIcon name="regressed" />
             </span>
           </span>
         </div>

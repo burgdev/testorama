@@ -13,11 +13,13 @@
  *   PATCH  /config/requirements-sources/{id}   (full replace + enabled)
  *   DELETE /config/requirements-sources/{id}
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 const toast = useToastStore()
 
@@ -45,7 +47,8 @@ async function load() {
     const res = await api<{ data?: ReqSourceRow[] }>('/api/v1/config/requirements-sources')
     sources.value = (res.data ?? []).slice().sort((a, b) => a.position - b.position)
   } catch (err) {
-    loadError.value = (err as Error).message
+    // ux-overhaul F1: message + guidance through the shared helper
+    loadError.value = failText('Global sources did not load', err)
     sources.value = []
   } finally {
     loading.value = false
@@ -92,7 +95,7 @@ async function create() {
     await load()
     toast.success(`"${name}" added to the global list`)
   } catch (err) {
-    toast.error(`Not added: ${(err as Error).message}`)
+    toast.error(failText('Source not added', err))
   } finally {
     creating.value = false
   }
@@ -113,19 +116,48 @@ async function toggleEnabled(s: ReqSourceRow) {
     })
     await load()
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Source not saved', err))
   }
 }
 
 async function remove(s: ReqSourceRow) {
-  if (!window.confirm(`Delete the global source "${s.name}"? Projects that inherit it lose it.`)) return
+  actingId.value = s.id
   try {
     await api(`/api/v1/config/requirements-sources/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     await load()
     toast.success(`"${s.name}" deleted`)
   } catch (err) {
-    toast.error(`Not deleted: ${(err as Error).message}`)
+    toast.error(failText('Source not deleted', err))
+  } finally {
+    actingId.value = ''
+    confirmingId.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingId = ref('')
+const actingId = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingId.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(s: ReqSourceRow): string {
+  return `Every project that inherits "${s.name}" loses it: their results stop extracting its requirement keys. Projects that added their own copy keep it.`
 }
 </script>
 
@@ -264,50 +296,73 @@ async function remove(s: ReqSourceRow) {
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="s in sources"
           :key="s.id"
-          :class="{ off: !s.enabled }"
         >
-          <td class="name">
-            {{ s.name }}
-          </td>
-          <td class="tor-mono meta">
-            {{ s.labelName || '—' }}
-          </td>
-          <td class="tor-mono meta">
-            {{ s.linkType || '—' }}
-          </td>
-          <td class="tor-mono meta">
-            {{ s.keyPattern || '—' }}
-          </td>
-          <td>
-            <button
-              class="ghost small"
-              type="button"
-              :data-testid="`greq-source-toggle-${s.id}`"
-              @click="toggleEnabled(s)"
-            >
-              {{ s.enabled ? 'On' : 'Off' }}
-            </button>
-          </td>
-          <td class="upd">
-            {{ relTime(s.updatedAt) }} by {{ s.updatedBy || 'unknown' }}
-          </td>
-          <td class="rm">
-            <button
-              class="iconbtn"
-              type="button"
-              :aria-label="`Delete ${s.name}`"
-              @click="remove(s)"
-            >
-              <TorIcon
-                name="trash"
-                :size="13"
+          <tr
+            :class="{ off: !s.enabled }"
+          >
+            <td class="name">
+              {{ s.name }}
+            </td>
+            <td class="tor-mono meta">
+              {{ s.labelName || '·' }}
+            </td>
+            <td class="tor-mono meta">
+              {{ s.linkType || '·' }}
+            </td>
+            <td class="tor-mono meta">
+              {{ s.keyPattern || '·' }}
+            </td>
+            <td>
+              <button
+                class="ghost small"
+                type="button"
+                :data-testid="`greq-source-toggle-${s.id}`"
+                @click="toggleEnabled(s)"
+              >
+                {{ s.enabled ? 'On' : 'Off' }}
+              </button>
+            </td>
+            <td class="upd">
+              {{ relTime(s.updatedAt) }} by {{ s.updatedBy || 'unknown' }}
+            </td>
+            <td class="rm">
+              <button
+                v-if="confirmingId !== s.id"
+                :ref="setRowTrigger(s.id)"
+                class="iconbtn"
+                type="button"
+                :aria-label="`Delete ${s.name}`"
+                :disabled="actingId === s.id"
+                @click="confirmingId = s.id"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingId === s.id"
+            class="confirm-row"
+          >
+            <td :colspan="7">
+              <ConsequenceStrip
+                :label="`Delete ${s.name}`"
+                :copy="removeCopy(s)"
+                verb="Delete"
+                :busy="actingId === s.id"
+                :testid="`greq-source-confirm-${s.id}`"
+                :verb-testid="`greq-source-confirm-verb-${s.id}`"
+                @confirm="remove(s)"
+                @cancel="cancelConfirm(s.id)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
     <p
@@ -362,6 +417,7 @@ tr.off { opacity: 0.55; }
 .meta { font-size: var(--tor-text-xs); color: var(--color-text-secondary); }
 .upd { white-space: nowrap; color: var(--color-text-muted); font-size: var(--tor-text-xs); }
 .rm { width: 36px; text-align: right; }
+.confirm-row > td { padding: var(--tor-space-1) 0 var(--tor-space-2); border-bottom: 1px solid var(--color-border-subtle); }
 
 .primary, .ghost {
   height: 28px; padding: 0 12px; border-radius: var(--tor-radius-control);

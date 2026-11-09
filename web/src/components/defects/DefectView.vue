@@ -21,7 +21,7 @@
  * enabled (ruling Q8: an honest empty state for kinds whose feed has
  * not landed, never a disabled tab).
  */
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
@@ -35,6 +35,7 @@ import type {
   Mute,
 } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
+import { errorText, failText } from '@/lib/errorText'
 import {
   DEFERRED_ACTION_KEY,
   useDeferredAction,
@@ -42,6 +43,7 @@ import {
 } from '@/composables/useDeferredAction'
 import { migrateDetailTab } from '@/composables/useDefectsRoute'
 import EmptyState from '@/components/EmptyState.vue'
+import ErrorState from '@/components/ErrorState.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -146,6 +148,11 @@ const detail = ref<{
   rootCauseGroup?: RootCauseGroupView | null
 } | null>(null)
 const detailLoading = ref(false)
+/** the detail's load error, message + guidance (errorText): a failed
+ *  fetch is an ERROR SURFACE with a retry, never the "Nothing
+ *  selected" empty state (ux-overhaul #6 — the outage used to read as
+ *  "pick a defect on the left") */
+const detailError = ref<ReturnType<typeof errorText> | null>(null)
 let dseq = 0
 
 /** the Activity feed's server total once its tab has loaded (per-defect
@@ -167,27 +174,35 @@ watch(
     activityTotal.value = null
     issues.value = []
     timeline.value = []
+    detailError.value = null
     if (!id) {
       detail.value = null
       return
     }
-    const mySeq = ++dseq
-    detailLoading.value = true
-    detail.value = null
-    try {
-      const res = await fetchDetail(id)
-      if (mySeq !== dseq) return
-      detail.value = res
-    } catch {
-      if (mySeq === dseq) detail.value = null
-    } finally {
-      if (mySeq === dseq) detailLoading.value = false
-    }
-    void loadIssues(id, mySeq)
-    void loadTimeline(id, mySeq)
+    await loadDetail(id)
+    if (!detail.value) return // the error surface owns the pane
+    void loadIssues(id, dseq)
+    void loadTimeline(id, dseq)
   },
   { immediate: true },
 )
+
+/** the ONE detail fetch + its retry (the error surface's Retry verb) */
+async function loadDetail(id: string) {
+  const mySeq = ++dseq
+  detailError.value = null
+  detailLoading.value = true
+  detail.value = null
+  try {
+    const res = await fetchDetail(id)
+    if (mySeq !== dseq) return
+    detail.value = res
+  } catch (err) {
+    if (mySeq === dseq) detailError.value = errorText(err)
+  } finally {
+    if (mySeq === dseq) detailLoading.value = false
+  }
+}
 
 async function fetchDetail(id: string) {
   const res = await api<{
@@ -228,9 +243,11 @@ async function fastMergeIntoCurrent(memberIds: string[]) {
       merged++
       if (!res.data.broadened) notBroadened++
     } catch (err) {
-      // honest per twin: NAME the one that failed and why
+      // honest per twin: NAME the one that failed and why (guidance
+      // rides along — errorText, never a bare message)
       const t = detail.value?.rootCauseGroup?.defects.find((d) => d.id === id)?.title ?? id.slice(0, 10)
-      failedTitles.push(`"${t}" (${(err as Error).message})`)
+      const { message, guidance } = errorText(err)
+      failedTitles.push(`"${t}" (${guidance ? `${message} ${guidance}` : message})`)
     }
   }
   fastMerging.value = false
@@ -698,7 +715,7 @@ async function confirmStrip(to: string) {
     strip.value = ''
     await reloadDetail()
   } catch (err) {
-    toast.error(transitionToast(to, d.title, 0).replace(/\.$/, '') + ` failed: ${(err as Error).message}`)
+    toast.error(failText(transitionToast(to, d.title, muteCount.value).replace(/\.$/, ''), err))
   } finally {
     busy.value = false
   }
@@ -826,68 +843,57 @@ async function createIssue(tracker: string) {
     await loadIssues(id, dseq)
     emit('changed')
   } catch (err) {
-    const e = err as Error & { guidance?: string }
-    issueNotice.value = e.guidance || e.message || `Creating in ${tracker} failed.`
+    issueNotice.value = (() => {
+      const { message, guidance } = errorText(err)
+      return guidance ? `${message} ${guidance}` : message || `Creating in ${tracker} failed.`
+    })()
   } finally {
     creatingIssue.value = false
   }
 }
 
-// --- the §2.5 detail-context keys (a/f/v/i/m/e/r/s) ------------------------------
-// Inert while focus is in an input; only the machine's allowed moves
-// answer. `s` opens Signature; `e` opens Signature with the editor
-// focused; `r` the inline rename.
+// --- the §2.5 detail-context keys (a/f/v/i/m/e/r/s), answered THROUGH
+//     the shell's ONE keymap (keymap.ts): the view exposes detailKey
+//     and owns NO window listener of its own. Only the machine's
+//     allowed moves answer (the 409 law). `s` opens Signature; `e`
+//     opens Signature with the editor focused; `r` the inline rename.
 
-function inEditable(t: EventTarget | null): boolean {
-  return (
-    t instanceof HTMLElement &&
-    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-  )
+const KEY_INTENTS: Record<string, string> = {
+  a: 'known',
+  f: 'fixed',
+  v: 'verified',
+  i: 'invalid',
 }
 
-function onDetailKeydown(e: KeyboardEvent) {
-  if (inEditable(e.target)) return
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (kind.value !== 'defect' || !defect.value) return
+/** the shell's dispatcher calls this for the detail-context letters;
+ *  true = the key was the map's to consume (even when the machine
+ *  guard blocks the move, the press never leaks to the browser) */
+function detailKey(e: KeyboardEvent): boolean {
+  if (kind.value !== 'defect' || !defect.value) return false
   const d = defect.value
+  const to = KEY_INTENTS[e.key]
+  if (to) {
+    // verified/invalid are manual overrides allowed from every state;
+    // every other letter answers only transitionAllowed moves
+    if (to !== d.state && transitionAllowed(d.state, to)) onIntent(to)
+    return true
+  }
   switch (e.key) {
-    case 'a':
-      if (transitionAllowed(d.state, 'known')) onIntent('known')
-      e.preventDefault()
-      break
-    case 'f':
-      if (transitionAllowed(d.state, 'fixed')) onIntent('fixed')
-      e.preventDefault()
-      break
-    case 'v':
-      onIntent('verified')
-      e.preventDefault()
-      break
-    case 'i':
-      onIntent('invalid')
-      e.preventDefault()
-      break
     case 'm':
       openPatternSurface('merge')
-      e.preventDefault()
-      break
+      return true
     case 'e':
       openPatternSurface('editor')
-      e.preventDefault()
-      break
+      return true
     case 's':
       setTab('signature')
-      e.preventDefault()
-      break
+      return true
     case 'r':
       renameHint.value++
-      e.preventDefault()
-      break
+      return true
   }
+  return false
 }
-
-onMounted(() => window.addEventListener('keydown', onDetailKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onDetailKeydown))
 
 // --- the Esc ladder's first rung (F2): the view closes its own open
 //     things before the shell acts; true = consumed ---------------------
@@ -916,7 +922,16 @@ function escClose(): boolean {
     issueNotice.value = ''
     return true
   }
-  // an open disclosure menu (Change state / Create issue / ⋯)
+  // a ConsequenceStrip mounted by a TAB (the signature surface's
+  // merge, the pattern editor's save/clear confirms): cancel it — its
+  // open state lives in the child, the cancel verb is the one honest
+  // handle (the strip's own Esc still wins when focus sits inside it)
+  const cancel = rootEl.value?.querySelector<HTMLButtonElement>('[data-strip-cancel]')
+  if (cancel) {
+    cancel.click()
+    return true
+  }
+  // an open disclosure menu (Change state / Create issue / more)
   const open = rootEl.value?.querySelectorAll<HTMLDetailsElement>('details[open]')
   if (open?.length) {
     open.forEach((d) => (d.open = false))
@@ -925,9 +940,19 @@ function escClose(): boolean {
   return false
 }
 
+/** the overlay guard's view half (the escClose contract's twin): any
+ *  armed strip, the composer, a notice, an open disclosure menu, or a
+ *  ConsequenceStrip a tab mounted — while one is open the shell's
+ *  keymap yields (only '?' and Esc stay live) */
+function overlayOpen(): boolean {
+  if (composerOpen.value || muteOpen.value || !!issueNotice.value) return true
+  if (strip.value || qStrip.value) return true
+  return !!rootEl.value?.querySelector('.cstrip, details[open]')
+}
+
 const rootEl = ref<HTMLElement | null>(null)
 
-defineExpose({ escClose })
+defineExpose({ escClose, detailKey, overlayOpen })
 
 /** the standalone URL (?nav=0&full=1): defect subjects only — the
  *  registry route is the only home for ?s=/?m= */
@@ -955,6 +980,15 @@ function openStandalone() {
     >
       loading defect…
     </p>
+    <!-- the honest load error (ux-overhaul #6): a failed fetch is an
+         error surface with a retry, never the "Nothing selected" empty
+         state an outage used to disguise itself as -->
+    <ErrorState
+      v-else-if="kind === 'defect' && detailError"
+      :message="`This defect did not load: ${detailError.message}`"
+      :guidance="detailError.guidance"
+      @retry="() => void loadDetail(defectId)"
+    />
     <EmptyState
       v-else-if="kind === 'defect' && !detail"
       title="Nothing selected"
@@ -1155,7 +1189,10 @@ function openStandalone() {
             aria-label="Dismiss the notice"
             @click="issueNotice = ''"
           >
-            ×
+            <TorIcon
+              name="x"
+              :size="13"
+            />
           </button>
         </p>
         <!-- §1.3 #17: Mute affected cases -->

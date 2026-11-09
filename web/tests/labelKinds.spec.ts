@@ -40,11 +40,9 @@ const SEED: LabelKind[] = [
   kind({ kind: 'owner', position: 4, status: 'confirmed', hidden: false }),
 ]
 
-let confirmSpy: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
   apiMock.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
     if (path.endsWith('/settings/label-kinds') && (!opts || opts.method === undefined)) {
       // clone like the wire: a JSON round-trip never shares identity —
@@ -62,7 +60,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  confirmSpy.mockRestore()
   document.body.innerHTML = ''
 })
 
@@ -174,10 +171,14 @@ describe('LabelKindRegistry', () => {
     w.unmount()
   })
 
-  it('reset issues DELETE for a non-default row after confirm', async () => {
+  it('reset issues DELETE for a non-default row after the inline confirm', async () => {
     const w = await mountRegistry()
     await w.find('[data-testid="lk-reset-band"]').trigger('click')
-    expect(confirmSpy).toHaveBeenCalled()
+    await flushPromises()
+    // ux-overhaul F4: the reset arms the T2 inline strip; its verb fires
+    expect(w.find('[data-testid="lk-confirm-strip-band"]').exists()).toBe(true)
+    await w.find('[data-testid="lk-confirm-strip-verb-band"]').trigger('click')
+    await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings/label-kinds/band',
       expect.objectContaining({ method: 'DELETE' }),

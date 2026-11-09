@@ -12,6 +12,7 @@ import { NSelect } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
 import type { CaseMemberItem, CaseMemberRole } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import TorIcon from '@/components/TorIcon.vue'
@@ -85,8 +86,7 @@ async function putMember(userId: string, role: CaseMemberRole, okMsg: string) {
     await load()
     emit('changed')
   } catch (err) {
-    const e = err as Error & { guidance?: string }
-    toast.error(e.guidance ? `${e.message}. ${e.guidance}` : e.message)
+    toast.error(failText('Membership not saved', err))
   } finally {
     busy.value = false
   }
@@ -110,7 +110,7 @@ async function removeMember(m: CaseMemberItem) {
     await load()
     emit('changed')
   } catch (err) {
-    toast.error((err as Error).message)
+    toast.error(failText('Member not removed', err))
   } finally {
     busy.value = false
   }
@@ -409,7 +409,8 @@ onBeforeUnmount(() => {
 }
 .mremove:hover:not(:disabled),
 .mremove:focus-visible {
-  color: var(--color-status-failed-text);
+  /* destructive-action hover: intent danger (E fix round, review minor #2) */
+  color: var(--color-intent-danger-text);
   background: var(--color-control-bg-hover);
 }
 .mnote,

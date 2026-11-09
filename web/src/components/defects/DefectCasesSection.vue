@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { CaseItem, DefectLink, Mute } from '@/api/types'
 import { relTime } from '@/lib/format'
+import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
   project: string
@@ -127,7 +128,10 @@ function pick(c: CaseItem) {
           title="Unlink this case (its defect mute lifts)"
           @click="emit('unlink', l)"
         >
-          ×
+          <TorIcon
+            name="x"
+            :size="12"
+          />
         </button>
       </li>
     </ul>

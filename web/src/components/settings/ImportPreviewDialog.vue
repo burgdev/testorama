@@ -51,8 +51,10 @@ const sectionRows = computed<SectionRow[]>(() => {
 const changes = computed(() => props.diff?.changes ?? [])
 const warnings = computed(() => props.diff?.warnings ?? [])
 
+/** the muted empty-value marker: the middot the counts cells already
+ *  use — never an em dash (banned in UI copy) */
 function fmt(v: unknown): string {
-  if (v === undefined || v === null) return '—'
+  if (v === undefined || v === null) return '·'
   if (typeof v === 'string') return v
   return JSON.stringify(v)
 }
@@ -306,15 +308,20 @@ td.keep {
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
 }
+/* the add/update op marks are DATA marks of the diff (like git's +/~),
+ * not test-result statuses: per the intent law they read the intent
+ * success/warning set, never the status ramps (E fix round, review
+ * minor #2 — no dedicated diff-mark token exists; styles are landed,
+ * so the intent set is reused by dispatch ruling) */
 .op.add {
-  border-color: var(--color-status-passed-border, var(--color-border-default));
-  background: var(--color-status-passed-bg-subtle, var(--color-control-bg));
-  color: var(--color-status-passed-text);
+  border-color: var(--color-intent-success-border);
+  background: var(--color-intent-success-bg-subtle);
+  color: var(--color-intent-success-text);
 }
 .op.update {
-  border-color: var(--color-status-broken-border, var(--color-border-default));
-  background: var(--color-status-broken-bg-subtle, var(--color-control-bg));
-  color: var(--color-status-broken-text);
+  border-color: var(--color-intent-warning-border);
+  background: var(--color-intent-warning-bg-subtle);
+  color: var(--color-intent-warning-text);
 }
 .vals {
   display: flex;

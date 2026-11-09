@@ -45,7 +45,6 @@ import type { MilestoneItem, PropertyKeyItem, TestRunItem } from '@/api/types'
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   Element.prototype.scrollTo = () => {}
 })
 afterEach(() => {
@@ -127,7 +126,7 @@ describe('milestones view models', () => {
     )
     expect(
       reDeriveLine({ examined: 9, wouldMove: 3, wouldUnassign: 2, capped: 4, skipped: 0, truncated: true }),
-    ).toBe('3 runs would move, 2 would be unassigned; 4 stayed unassigned (auto-create cap) — walk truncated, run again to continue')
+    ).toBe('3 runs would move, 2 would be unassigned; 4 stayed unassigned (auto-create cap); walk truncated, run again to continue')
   })
 
   it('states the APPLIED line in past tense with the milestones filled (never "would")', () => {
@@ -139,7 +138,7 @@ describe('milestones view models', () => {
     )
     expect(
       reDeriveAppliedLine({ examined: 9, wouldMove: 3, wouldUnassign: 2, capped: 4, skipped: 0, truncated: true, milestonesFilled: 5 }),
-    ).toBe('3 runs moved, 2 unassigned; 5 milestones filled; 4 stayed unassigned (auto-create cap) — walk truncated, run again to continue')
+    ).toBe('3 runs moved, 2 unassigned; 5 milestones filled; 4 stayed unassigned (auto-create cap); walk truncated, run again to continue')
     // the two lines never leak each other's tense
     expect(reDeriveAppliedLine({ examined: 9, wouldMove: 3, wouldUnassign: 2, capped: 0, skipped: 4, truncated: false, milestonesFilled: 5 })).not.toContain('would')
     expect(reDeriveLine({ examined: 9, wouldMove: 3, wouldUnassign: 2, capped: 0, skipped: 0, truncated: false })).not.toContain(' moved')
@@ -339,6 +338,11 @@ describe('MilestonesTable', () => {
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
     await w.findAll('.menu-item').find((b) => b.text().includes('Release'))!.trigger('click')
     await flushPromises()
+    // the T2 inline strip (ux-overhaul F4): the menu item ARMS it, the
+    // verb fires the PATCH
+    expect(w.find('[data-testid="milestone-confirm-mst_1"]').exists()).toBe(true)
+    await w.find('[data-testid="milestone-confirm-verb-mst_1"]').trigger('click')
+    await flushPromises()
     expect(patches).toHaveLength(1)
     expect(patches[0]!.body.status).toBe('released')
     expect(w.emitted('changed')).toBeTruthy()
@@ -436,15 +440,21 @@ describe('MilestonesTable', () => {
     const select = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'milestone-merge-target')
     select!.vm.$emit('update:value', 'mst_2')
     await flushPromises()
-    const confirmMock = vi.mocked(window.confirm)
-    confirmMock.mockReturnValueOnce(false)
+    // the commit button ARMS the T2 strip (ux-overhaul F4: inline
+    // confirm, never window.confirm)
     await w.find('[data-testid="milestone-merge-commit"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="milestone-merge-confirm"]').exists()).toBe(true)
+    // cancelling the strip keeps the picker and the chosen target
+    await w.find('[data-testid="milestone-merge-confirm"]').find('button.ghost').trigger('click')
     await flushPromises()
     expect(merges).toHaveLength(0)
     expect(w.find('[data-testid="milestone-merge"]').exists()).toBe(true)
     expect(w.find('[data-testid="milestone-merge-commit"]').attributes('disabled')).toBeUndefined()
-    // confirming fires the merge and closes the picker
+    // the strip's verb fires the merge and closes the picker
     await w.find('[data-testid="milestone-merge-commit"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="milestone-merge-confirm-verb"]').trigger('click')
     await flushPromises()
     expect(merges).toHaveLength(1)
     expect(merges[0]!.body).toEqual({ into: 'mst_2' })
@@ -513,6 +523,8 @@ describe('MilestonesTable', () => {
     // the archive transition PATCHes the freeze
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
     await w.findAll('.menu-item').find((b) => b.text().includes('Archive…'))!.trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="milestone-confirm-verb-mst_1"]').trigger('click')
     await flushPromises()
     expect(patches.at(-1)?.body.status).toBe('archived')
     expect(w.emitted('changed')).toBeTruthy()

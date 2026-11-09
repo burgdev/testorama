@@ -25,6 +25,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MilestoneItem, TestRunMilestone } from '@/api/types'
 import { assignRunMilestone, createMilestone, fetchMilestones } from './api'
+import { errorLine } from '@/lib/errorText'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
@@ -87,11 +88,11 @@ async function ensureLoaded() {
   try {
     rows.value = await fetchMilestones(props.project, { includeArchived: true })
   } catch (err) {
-    const e = err as { status?: number; message?: string }
+    const e = err as { status?: number }
     loadError.value =
       e?.status === 404
         ? 'The milestones API is not mounted on this server yet (route gap flagged for the server lane).'
-        : (e?.message ?? 'Could not load milestones')
+        : errorLine(err, 'Could not load milestones')
   } finally {
     loading.value = false
   }
@@ -164,9 +165,9 @@ async function commit(opt: Option) {
     }
   } catch (err) {
     // 409s carry the way out (archived target, cross-project, iteration
-    // kind) — show guidance inline, keep the dropdown open
-    const e = err as { message?: string; guidance?: string }
-    actionError.value = e.guidance ? `${e.message} ${e.guidance}` : (e.message ?? 'Assignment failed')
+    // kind) — the shared join shows message + guidance inline, keeps the
+    // dropdown open
+    actionError.value = errorLine(err)
   } finally {
     acting.value = false
   }

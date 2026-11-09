@@ -6,11 +6,13 @@
  * stored write-only — shown as configured, never echoed back.
  * Extracted from the retired AdminPlane tab container.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { GlobalSettingEntry } from '@/api/types'
 
 const toast = useToastStore()
@@ -33,7 +35,8 @@ async function load() {
     const res = await api<{ data: GlobalSettingEntry[] }>('/api/v1/settings')
     entries.value = res.data ?? []
   } catch (err) {
-    loadError.value = (err as Error).message
+    // ux-overhaul F1: message + guidance through the shared helper
+    loadError.value = failText('Runtime settings did not load', err)
   } finally {
     loading.value = false
   }
@@ -60,21 +63,50 @@ async function upsert() {
     await load()
     toast.success(`Setting "${name}" saved`)
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Setting not saved', err))
   } finally {
     saving.value = false
   }
 }
 
 async function remove(s: GlobalSettingEntry) {
-  if (!window.confirm(`Delete setting "${s.name}"?`)) return
+  actingName.value = s.name
   try {
     await api(`/api/v1/settings/${encodeURIComponent(s.name)}`, { method: 'DELETE' })
     await load()
     toast.success(`Setting "${s.name}" deleted`)
   } catch (err) {
-    toast.error(`Not deleted: ${(err as Error).message}`)
+    toast.error(failText('Setting not deleted', err))
+  } finally {
+    actingName.value = ''
+    confirmingName.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingName = ref('')
+const actingName = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingName.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(s: GlobalSettingEntry): string {
+  return `The setting "${s.name}" returns to its built-in value, or to its environment variable when one is set.`
 }
 </script>
 
@@ -130,46 +162,68 @@ async function remove(s: GlobalSettingEntry) {
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="s in entries"
           :key="s.name"
         >
-          <td class="namecell">
-            <span class="name tor-mono">{{ s.name }}</span>
-            <span
-              v-if="s.secret"
-              class="chip"
-            >write-only</span>
-          </td>
-          <td>
-            <code
-              v-if="s.secret || !s.has_value"
-              class="val secret tor-mono"
-            >{{ s.secret ? 'configured · never echoed' : 'not set' }}</code>
-            <code
-              v-else
-              class="val tor-mono"
-            >{{ s.value }}</code>
-          </td>
-          <td class="upd">
-            {{ relTime(s.updated_at) }} by {{ s.updated_by || 'unknown' }}
-          </td>
-          <td class="rm">
-            <button
-              class="iconbtn"
-              type="button"
-              :title="`Delete ${s.name}`"
-              :aria-label="`Delete ${s.name}`"
-              :data-testid="`global-del-${s.name}`"
-              @click="remove(s)"
-            >
-              <TorIcon
-                name="trash"
-                :size="13"
+          <tr>
+            <td class="namecell">
+              <span class="name tor-mono">{{ s.name }}</span>
+              <span
+                v-if="s.secret"
+                class="chip"
+              >write-only</span>
+            </td>
+            <td>
+              <code
+                v-if="s.secret || !s.has_value"
+                class="val secret tor-mono"
+              >{{ s.secret ? 'configured · never echoed' : 'not set' }}</code>
+              <code
+                v-else
+                class="val tor-mono"
+              >{{ s.value }}</code>
+            </td>
+            <td class="upd">
+              {{ relTime(s.updated_at) }} by {{ s.updated_by || 'unknown' }}
+            </td>
+            <td class="rm">
+              <button
+                v-if="confirmingName !== s.name"
+                :ref="setRowTrigger(s.name)"
+                class="iconbtn"
+                type="button"
+                :title="`Delete ${s.name}`"
+                :aria-label="`Delete ${s.name}`"
+                :data-testid="`global-del-${s.name}`"
+                :disabled="actingName === s.name"
+                @click="confirmingName = s.name"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingName === s.name"
+            class="confirm-row"
+          >
+            <td :colspan="4">
+              <ConsequenceStrip
+                :label="`Delete ${s.name}`"
+                :copy="removeCopy(s)"
+                verb="Delete"
+                :busy="actingName === s.name"
+                :testid="`global-confirm-${s.name}`"
+                :verb-testid="`global-confirm-verb-${s.name}`"
+                @confirm="remove(s)"
+                @cancel="cancelConfirm(s.name)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
 
@@ -295,6 +349,10 @@ td {
 .rm {
   width: 36px;
   text-align: right;
+}
+.confirm-row > td {
+  padding: var(--tor-space-1) 0 var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .iconbtn {
   display: inline-flex;

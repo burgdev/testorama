@@ -87,6 +87,8 @@ const emit = defineEmits<{
   /** Total clicked: clear the set back to the empty selection */
   'chip-clear': []
   'update:search': [v: string]
+  /** the visible `?` trigger: the shell owns the sheet's state */
+  'toggle-help': []
   sort: [k: RegistrySortKey]
   'toggle-row': [row: UnifiedRow, on: boolean]
   'toggle-all': [on: boolean]
@@ -122,10 +124,14 @@ const searchModel = computed({
 const searchEl = ref<HTMLInputElement | null>(null)
 /** the v-for row component refs (j/k focus targets) */
 const rowRefs = useTemplateRef<InstanceType<typeof RegistryRow>[]>('rowRefs')
-/** `/` focuses the search box; j/k focus a row's open button (§2.5) */
+/** `/` focuses the search box; j/k focus a row's open button (§2.5);
+ *  the keymap hooks (overlayOpen/escClose) answer the shell's ONE
+ *  dispatcher */
 defineExpose({
   focusSearch: () => searchEl.value?.focus(),
   focusRow: (i: number) => rowRefs.value?.[i]?.focusOpen(),
+  overlayOpen,
+  escClose,
 })
 
 function sortAria(k: RegistrySortKey): 'ascending' | 'descending' | undefined {
@@ -202,6 +208,61 @@ function onSortFocusOut(e: FocusEvent) {
 }
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+
+// --- the ONE keymap's lane hooks (keymap.ts): the shell's dispatcher
+//     asks the lane what it has open before any key acts or Esc walks
+//     its ladder past it -------------------------------------------------
+
+/** the overlay guard's lane half: the sort menu, an armed T2 strip,
+ *  the category row or the bulk mute surface — while one is open the
+ *  shell's keymap yields (only '?' and Esc stay live) */
+function overlayOpen(): boolean {
+  return (
+    sortMenuOpen.value ||
+    !!stripTo.value ||
+    !!queueBulkStrip.value ||
+    !!queueMergeStrip.value ||
+    mergeOpen.value ||
+    catOpen.value ||
+    !!props.bulkMuteCases
+  )
+}
+
+/** the Esc ladder's lane rung: close this pane's own open things
+ *  (every strip and menu at once — they are mutually exclusive by
+ *  construction), never the detail under them */
+function escClose(): boolean {
+  let closed = false
+  if (sortMenuOpen.value) {
+    sortMenuOpen.value = false
+    closed = true
+  }
+  if (stripTo.value) {
+    stripTo.value = ''
+    closed = true
+  }
+  if (queueBulkStrip.value) {
+    queueBulkStrip.value = ''
+    closed = true
+  }
+  if (queueMergeStrip.value) {
+    queueMergeStrip.value = ''
+    closed = true
+  }
+  if (mergeOpen.value) {
+    mergeOpen.value = false
+    closed = true
+  }
+  if (catOpen.value) {
+    catOpen.value = false
+    closed = true
+  }
+  if (props.bulkMuteCases) {
+    emit('bulk-mute-done')
+    closed = true
+  }
+  return closed
+}
 
 // --- the bulk bar (§1.3): kind-aware since U1 ----------------------------
 
@@ -454,10 +515,11 @@ const emptyText = computed(() => {
             :size="11"
           />
           <span class="sort-text"><span class="sort-dim">Sort</span> {{ SORT_LABELS[sortKey] }}</span>
-          <span
+          <TorIcon
             class="caret"
-            aria-hidden="true"
-          >▾</span>
+            name="chevron-down"
+            :size="11"
+          />
         </button>
         <div
           v-if="sortMenuOpen"
@@ -477,11 +539,12 @@ const emptyText = computed(() => {
             @click="emit('sort', k); sortMenuOpen = false; focusSortBtn()"
           >
             <span>{{ SORT_LABELS[k] }}</span>
-            <span
+            <TorIcon
               v-if="sortKey === k"
               class="sortcheck"
-              aria-hidden="true"
-            >✓</span>
+              name="check"
+              :size="11"
+            />
           </button>
         </div>
       </span>
@@ -513,6 +576,22 @@ const emptyText = computed(() => {
           Table
         </button>
       </div>
+      <!-- the cheat sheet's visible trigger (the audit: the sheet had
+           none); `?` stays the keyboard path -->
+      <button
+        class="helpbtn"
+        type="button"
+        title="Keyboard shortcuts (?)"
+        aria-label="Keyboard shortcuts"
+        aria-keyshortcuts="?"
+        data-testid="registry-help"
+        @click="emit('toggle-help')"
+      >
+        <TorIcon
+          name="help"
+          :size="13"
+        />
+      </button>
     </div>
 
     <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs /
@@ -1145,7 +1224,26 @@ const emptyText = computed(() => {
 }
 .caret {
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+}
+.helpbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.helpbtn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.helpbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .sortpop {
   position: absolute;

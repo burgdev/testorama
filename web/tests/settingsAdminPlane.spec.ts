@@ -97,6 +97,8 @@ describe('GlobalSettingsSection — runtime settings', () => {
     await flushPromises()
     await w.find('[data-testid="global-del-ui.theme"]').trigger('click')
     await flushPromises()
+    await w.find('[data-testid="global-confirm-verb-ui.theme"]').trigger('click')
+    await flushPromises()
     expect(apiMock).toHaveBeenCalledWith('/api/v1/settings/ui.theme', expect.objectContaining({ method: 'DELETE' }))
   })
 })

@@ -104,6 +104,7 @@ function onKeydown(e: KeyboardEvent) {
       <button
         class="btn ghost"
         type="button"
+        data-strip-cancel
         :disabled="busy"
         @click="emit('cancel')"
       >

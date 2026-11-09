@@ -549,12 +549,14 @@ const attachmentPairs = computed(() => {
   font-size: var(--tor-text-sm);
   line-height: 1.5;
 }
+/* a CAUTION note ("two different tests"), not a result status: intent
+ * warning per the intent law (E fix round, review minor #2) */
 .cmp-banner {
   padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-status-broken-border, var(--color-border-default));
+  border: 1px solid var(--color-intent-warning-border);
   border-radius: var(--tor-radius-card);
-  background: var(--color-status-broken-bg-subtle);
-  color: var(--color-status-broken-text);
+  background: var(--color-intent-warning-bg-subtle);
+  color: var(--color-intent-warning-text);
   font-size: var(--tor-text-sm);
 }
 /* the per-side run/env metadata under each header name */

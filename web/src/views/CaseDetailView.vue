@@ -7,12 +7,13 @@
  * scatter; the domain is clamped to the data — no future padding, no
  * legend; hover/touch a dot for the run's detail).
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { errorText, failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
@@ -28,6 +29,7 @@ import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,7 +42,12 @@ const detail = ref<CaseItem | null>(null)
 const history = ref<HistoryItem[]>([])
 const mutes = ref<Mute[]>([])
 const loading = ref(false)
-const error = ref<Error | null>(null)
+/** ux-overhaul F1: message + guidance through the shared helper */
+const error = ref<ReturnType<typeof errorText> | null>(null)
+/** fix-round minor #6: the mutes fetch degrades ALONE — a mutes outage
+ *  no longer blanks the case page (the timeline renders; the muted
+ *  badge falls back to the case row's own flag, which may be stale) */
+const mutesError = ref('')
 const muting = ref(false)
 const muteOpen = ref(false)
 const muteReason = ref('')
@@ -51,18 +58,33 @@ async function loadAll() {
   const mySeq = ++seq
   loading.value = true
   error.value = null
+  mutesError.value = ''
   try {
-    const [h, m] = await Promise.all([
+    // mutes ride allSettled-separate from the history (fix-round minor
+    // #6): the timeline is the page; triage state is an enhancement —
+    // a mutes outage must never blank the case view
+    const [h, m] = await Promise.allSettled([
       api<ListEnvelope<HistoryItem>>(`/api/v1/projects/${project.value}/testcases/${caseId.value}/results`, {
         params: { limit: 100, order: 'created:desc' },
       }),
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { case: caseId.value, all: '1', limit: 10 },
-      }).catch(() => ({ data: [] as Mute[] })),
+      }),
     ])
     if (mySeq !== seq) return
-    history.value = h.data
-    mutes.value = m.data
+    if (h.status === 'fulfilled') {
+      history.value = h.value.data
+    } else {
+      error.value = errorText(h.reason)
+      loading.value = false
+      return
+    }
+    if (m.status === 'fulfilled') {
+      mutes.value = m.value.data
+    } else {
+      mutes.value = []
+      mutesError.value = failText('Mute state did not load', m.reason)
+    }
     // the case summary rides on the newest history row's context; fetch it
     // from the cases list ADDRESSED by id — one row regardless of how old
     // the case is (was a last_seen-ordered 200-row scan, which a deep link
@@ -80,7 +102,7 @@ async function loadAll() {
     }
   } catch (err) {
     if (mySeq !== seq) return
-    error.value = err as Error
+    error.value = errorText(err)
   } finally {
     if (mySeq === seq) loading.value = false
   }
@@ -96,10 +118,20 @@ onBeforeUnmount(() => seq++)
 // --- hide / unhide / delete (add-deletion-hiding; editor+ server-side) ---
 const hideBusy = ref(false)
 
+/** the strip's consequence sentence (what the delete does) */
+const deleteCopy = 'The case is hidden immediately. Once its results have expired through retention, the GC removes the case row; unhide before then to cancel.'
+const confirmDelete = ref(false)
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the Delete
+// trigger v-ifs away while the strip is open, so a cancel dropped focus
+// on <body> — capture the trigger and hand focus back after unmount
+const deleteTrigger = ref<HTMLButtonElement | null>(null)
+function cancelDelete() {
+  confirmDelete.value = false
+  void nextTick(() => deleteTrigger.value?.focus())
+}
+
 async function hideCase(hidden: boolean, purge = false) {
-  if (purge && !window.confirm(
-    'Delete this test case? It is hidden immediately; once its results have expired through retention, the GC removes the case row. Unhide before then to cancel.',
-  )) return
   hideBusy.value = true
   try {
     await api(`/api/v1/projects/${project.value}/testcases/${caseId.value}/${hidden ? 'hide' : 'unhide'}`, {
@@ -107,9 +139,10 @@ async function hideCase(hidden: boolean, purge = false) {
       body: { reason: purge ? 'deleted from the case view' : 'hidden from the case view', purge },
     })
     toast.success(hidden ? (purge ? 'Case deleted (hidden; purge pending)' : 'Case hidden: a new ingest resurrects it') : 'Case unhidden')
+    confirmDelete.value = false
     await loadAll()
   } catch (err) {
-    toast.error(((err as Error).message) || 'the action failed')
+    toast.error(failText('The case action failed', err))
   } finally {
     hideBusy.value = false
   }
@@ -146,7 +179,7 @@ async function applyMute() {
     if (detail.value) detail.value.muted = true // optimistic
     void loadAll()
   } catch (err) {
-    toast.error(`Mute failed: ${(err as Error).message}`)
+    toast.error(failText('Mute failed', err))
   } finally {
     muting.value = false
   }
@@ -163,7 +196,7 @@ async function liftMute() {
     void loadAll()
   } catch (err) {
     if (detail.value) detail.value.muted = true // rollback
-    toast.error(`Unmute failed: ${(err as Error).message}`)
+    toast.error(failText('Unmute failed', err))
   } finally {
     muting.value = false
   }
@@ -238,6 +271,7 @@ async function onMembersChanged() {
     <ErrorState
       v-else-if="error"
       :message="error.message"
+      :guidance="error.guidance"
       @retry="loadAll()"
     />
     <template v-else>
@@ -283,6 +317,7 @@ async function onMembersChanged() {
             class="meta"
           >
             <button
+              v-if="!confirmDelete"
               type="button"
               class="case-hide-btn"
               :disabled="hideBusy"
@@ -292,15 +327,32 @@ async function onMembersChanged() {
               Hide
             </button>
             <button
+              v-if="!confirmDelete"
+              ref="deleteTrigger"
               type="button"
               class="case-hide-btn danger"
               :disabled="hideBusy"
               title="Hide with purge intent: the GC removes the case row once its results have expired"
-              @click="hideCase(true, true)"
+              data-testid="case-delete-open"
+              @click="confirmDelete = true"
             >
               Delete
             </button>
           </p>
+          <!-- ux-overhaul F4: the house T2 inline confirm (no
+               window.confirm anywhere) -->
+          <ConsequenceStrip
+            v-if="confirmDelete"
+            class="case-confirm"
+            label="Delete this test case"
+            :copy="deleteCopy"
+            verb="Delete"
+            :busy="hideBusy"
+            testid="case-delete-confirm"
+            verb-testid="case-delete-confirm-verb"
+            @confirm="hideCase(true, true)"
+            @cancel="cancelDelete()"
+          />
           <p class="meta tor-mono">
             {{ detail?.fullName || detail?.stableKey || caseId }}
           </p>
@@ -343,6 +395,17 @@ async function onMembersChanged() {
           </template>
         </div>
       </header>
+
+      <!-- fix-round minor #6: a mutes outage degrades alone — the page
+           renders, the note says the badge may be stale -->
+      <p
+        v-if="mutesError"
+        class="meta mutes-note"
+        role="status"
+        data-testid="mutes-error"
+      >
+        {{ mutesError }} The muted badge falls back to the case row and may be stale.
+      </p>
 
       <!-- mute form (reason required, optional expiry: spec 12) -->
       <form
@@ -623,6 +686,12 @@ async function onMembersChanged() {
   font-size: var(--tor-text-sm);
   overflow-wrap: anywhere;
 }
+/* the inline delete confirm (ux-overhaul F4): in place under the
+ * header's meta line, never an overlay */
+.case-confirm {
+  max-width: 72ch;
+  margin-bottom: var(--tor-space-2);
+}
 .head-actions {
   display: flex;
   gap: var(--tor-space-2);
@@ -741,6 +810,11 @@ async function onMembersChanged() {
     position: static;
     order: -1; /* who owns the case reads first on narrow screens */
   }
+}
+/* the mutes-outage note (fix-round minor #6): quiet status, never an
+ * error state — the case page is alive */
+.mutes-note {
+  color: var(--color-status-skipped-text);
 }
 .badge.owner {
   color: var(--color-nav-item-text-active);

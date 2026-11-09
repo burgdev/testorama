@@ -141,7 +141,11 @@ describe('NotificationsSection (M6)', () => {
     expect(w.text()).toContain('testrun.finished')
     const delBtn = w.find('[data-testid="notif-delete-n1"]')
     expect(delBtn.exists()).toBe(true)
+    // ux-overhaul F4: the button arms the T2 inline strip, its verb fires
     await delBtn.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="notif-confirm-n1"]').exists()).toBe(true)
+    await w.find('[data-testid="notif-confirm-verb-n1"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       expect.stringContaining('/me/notifications/n1'),

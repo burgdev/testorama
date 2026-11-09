@@ -14,10 +14,12 @@
  *   POST   /projects/{p}/requirements/sources/{id}/unhide — unhide
  *   + 4 global-plane CRUD routes at /config/requirements-sources
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 const props = defineProps<{ project: string }>()
 
@@ -49,7 +51,8 @@ async function load() {
     const res = await api<{ data?: ReqSourceRow[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources`)
     sources.value = (res.data ?? []).sort((a, b) => a.position - b.position)
   } catch (err) {
-    loadError.value = (err as Error).message
+    // ux-overhaul F1: message + guidance through the shared helper
+    loadError.value = failText('Traceability sources did not load', err)
   } finally {
     loading.value = false
   }
@@ -97,7 +100,7 @@ async function create() {
     await load()
     toast.success(`"${name}" added`)
   } catch (err) {
-    toast.error(`Not added: ${(err as Error).message}`)
+    toast.error(failText('Source not added', err))
   } finally {
     creating.value = false
   }
@@ -111,7 +114,7 @@ async function toggleEnabled(s: ReqSourceRow) {
     })
     await load()
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Source not saved', err))
   }
 }
 
@@ -122,19 +125,48 @@ async function toggleHidden(s: ReqSourceRow) {
     await load()
     toast.success(s.hidden ? `"${s.name}" unhidden` : `"${s.name}" hidden`)
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Source not saved', err))
   }
 }
 
 async function remove(s: ReqSourceRow) {
-  if (!window.confirm(`Delete "${s.name}"?`)) return
+  actingId.value = s.id
   try {
     await api(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     await load()
     toast.success(`"${s.name}" deleted`)
   } catch (err) {
-    toast.error(`Not deleted: ${(err as Error).message}`)
+    toast.error(failText('Source not deleted', err))
+  } finally {
+    actingId.value = ''
+    confirmingId.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingId = ref('')
+const actingId = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingId.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(s: ReqSourceRow): string {
+  return `The project source "${s.name}" is removed: new results stop extracting its requirement keys. The global base list is untouched.`
 }
 
 /** project sources can be edited; globals can only be hidden/unhidden */
@@ -275,62 +307,84 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
           </tr>
         </thead>
         <tbody>
-          <tr
+          <template
             v-for="s in visible"
             :key="s.id"
-            :class="{ disabled: !s.enabled }"
           >
-            <td class="name">
-              {{ s.name }}
-            </td>
-            <td class="tor-mono meta">
-              {{ s.labelName || '—' }}
-            </td>
-            <td class="tor-mono meta">
-              {{ s.linkType || '—' }}
-            </td>
-            <td class="tor-mono meta">
-              {{ s.keyPattern || '—' }}
-            </td>
-            <td>
-              <span
-                class="origin-chip"
-                :class="s.origin"
-              >{{ s.origin }}</span>
-            </td>
-            <td>
-              <button
-                class="ghost small"
-                type="button"
-                :data-testid="`req-source-toggle-${s.id}`"
-                @click="toggleEnabled(s)"
-              >
-                {{ s.enabled ? 'On' : 'Off' }}
-              </button>
-            </td>
-            <td class="acts">
-              <button
-                class="ghost small"
-                type="button"
-                :title="s.origin === 'global' ? 'Hide this global source for this project' : ''"
-                @click="toggleHidden(s)"
-              >
-                Hide
-              </button>
-              <button
-                v-if="canEdit(s)"
-                class="iconbtn"
-                type="button"
-                :aria-label="`Delete ${s.name}`"
-                @click="remove(s)"
-              >
-                <TorIcon
-                  name="trash"
-                  :size="13"
+            <tr
+              :class="{ disabled: !s.enabled }"
+            >
+              <td class="name">
+                {{ s.name }}
+              </td>
+              <td class="tor-mono meta">
+                {{ s.labelName || '·' }}
+              </td>
+              <td class="tor-mono meta">
+                {{ s.linkType || '·' }}
+              </td>
+              <td class="tor-mono meta">
+                {{ s.keyPattern || '·' }}
+              </td>
+              <td>
+                <span
+                  class="origin-chip"
+                  :class="s.origin"
+                >{{ s.origin }}</span>
+              </td>
+              <td>
+                <button
+                  class="ghost small"
+                  type="button"
+                  :data-testid="`req-source-toggle-${s.id}`"
+                  @click="toggleEnabled(s)"
+                >
+                  {{ s.enabled ? 'On' : 'Off' }}
+                </button>
+              </td>
+              <td class="acts">
+                <button
+                  class="ghost small"
+                  type="button"
+                  :title="s.origin === 'global' ? 'Hide this global source for this project' : ''"
+                  @click="toggleHidden(s)"
+                >
+                  Hide
+                </button>
+                <button
+                  v-if="canEdit(s) && confirmingId !== s.id"
+                  :ref="setRowTrigger(s.id)"
+                  class="iconbtn"
+                  type="button"
+                  :aria-label="`Delete ${s.name}`"
+                  :disabled="actingId === s.id"
+                  @click="confirmingId = s.id"
+                >
+                  <TorIcon
+                    name="trash"
+                    :size="13"
+                  />
+                </button>
+              </td>
+            </tr>
+            <tr
+              v-if="canEdit(s) && confirmingId === s.id"
+              class="confirm-row"
+            >
+              <td :colspan="7">
+                <ConsequenceStrip
+                  :label="`Delete ${s.name}`"
+                  :copy="removeCopy(s)"
+                  verb="Delete"
+                  :busy="actingId === s.id"
+                  :testid="`req-source-confirm-${s.id}`"
+                  :verb-testid="`req-source-confirm-verb-${s.id}`"
+                  @confirm="remove(s)"
+                  @cancel="cancelConfirm(s.id)"
                 />
-              </button>
-            </td>
-          </tr>
+              </td>
+            </tr>
+          </template>
         </tbody>
       </table>
 
@@ -407,6 +461,7 @@ tr.disabled { opacity: 0.5; }
 .origin-chip.project { border-color: var(--color-accent-border); background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }
 
 .acts { text-align: right; white-space: nowrap; }
+.confirm-row > td { padding: var(--tor-space-1) 0 var(--tor-space-2); border-bottom: 1px solid var(--color-border-subtle); }
 .primary, .ghost {
   height: 28px; padding: 0 12px; border-radius: var(--tor-radius-control);
   font: inherit; font-size: var(--tor-text-sm); cursor: pointer;

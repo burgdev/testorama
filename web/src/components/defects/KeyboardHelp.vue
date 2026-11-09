@@ -1,61 +1,60 @@
 <script setup lang="ts">
 /**
- * KeyboardHelp (openspec add-defect-view-refactoring §2.5, slice S2):
- * the `?` cheat-sheet popover — the whole keyboard map in one quiet
- * panel. An inline popover, never a modal: no backdrop, Esc or `?`
- * closes it.
+ * KeyboardHelp (openspec add-defect-view-refactoring §2.5, slice S2 →
+ * ux-overhaul #10's keymap half): the `?` cheat-sheet popover — the
+ * whole keyboard map in one quiet panel. An inline popover, never a
+ * modal: no backdrop, Esc or `?` closes it.
+ *
+ * ONE truth (the keymap consolidation): the sections render
+ * DEFECTS_KEYMAP verbatim — keymap.ts is the same structure the
+ * shell's dispatcher implements, so the sheet can never document a key
+ * that does nothing (the feature-check law). This component owns NO
+ * key handling of its own: the shell's Esc ladder's first rung closes
+ * the sheet, wherever focus sits.
+ *
+ * Focus discipline (lane F's contract, consumed via useFocusTrap's
+ * remember/focus/restore primitives): the sheet takes focus when it
+ * opens (the audit: it never did) and hands it back to the opener on
+ * close. Tab wrap and a window Esc listener are deliberately NOT used
+ * here — a non-modal popover keeps the page's Tab order, and Esc has
+ * exactly one owner (the ladder).
  */
-defineProps<{ open: boolean }>()
+import { ref, watch } from 'vue'
+import { useFocusTrap } from '@/composables/useFocusTrap'
+import TorIcon from '@/components/TorIcon.vue'
+import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
+
+const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
-/** the §2.5 map this surface can HONESTLY list today: the occurrence
- *  keys ([ ] o c b) stay off the sheet until S3/S0 mount their
- *  surfaces (the feature-check law: never list a key that does
- *  nothing). The g-prefix lane keys retired with the lanes (U1). */
-const SECTIONS: { title: string; rows: [string, string][] }[] = [
-  {
-    title: 'Registry',
-    rows: [
-      ['j / k', 'move to the next / previous row'],
-      ['Enter', 'open the row under the cursor'],
-      ['x', 'select the row under the cursor'],
-      ['Shift+X', 'select the range to the cursor'],
-      ['/', 'focus the search box'],
-    ],
+const panelEl = ref<HTMLElement | null>(null)
+const { rememberTrigger, focusPanel, restoreTrigger } = useFocusTrap({
+  panel: panelEl,
+  active: () => props.open,
+})
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      rememberTrigger()
+      void focusPanel()
+    } else {
+      restoreTrigger()
+    }
   },
-  {
-    title: 'Detail',
-    rows: [
-      ['a', 'acknowledge'],
-      ['f', 'mark fixed'],
-      ['v', 'verify'],
-      ['i', 'invalidate (opens the strip)'],
-      ['m', 'merge'],
-      ['s', 'open the Signature tab'],
-      ['e', 'open Signature with the editor focused'],
-      ['r', 'rename'],
-      ['Shift+F', 'toggle full width'],
-      ['Esc', 'close the open strip, then full width, then the detail'],
-    ],
-  },
-  {
-    title: 'Everywhere',
-    rows: [
-      ['z', 'undo the pending action'],
-      ['?', 'this cheat sheet'],
-    ],
-  },
-]
+)
 </script>
 
 <template>
   <div
     v-if="open"
+    ref="panelEl"
     class="khelp"
     role="dialog"
     aria-label="Keyboard shortcuts"
+    tabindex="-1"
     data-testid="keyboard-help"
-    @keydown.escape="emit('close')"
   >
     <div class="khelp-head">
       <h3>Keyboard</h3>
@@ -65,11 +64,14 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
         aria-label="Close the keyboard shortcuts"
         @click="emit('close')"
       >
-        ×
+        <TorIcon
+          name="x"
+          :size="13"
+        />
       </button>
     </div>
     <div
-      v-for="s in SECTIONS"
+      v-for="s in DEFECTS_KEYMAP"
       :key="s.title"
       class="khelp-sec"
     >
@@ -103,6 +105,10 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
   box-shadow: var(--tor-shadow-overlay);
   font-size: var(--tor-text-xs);
 }
+.khelp:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
 .khelp-head {
   display: flex;
   align-items: center;
@@ -115,17 +121,22 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
   font-weight: 600;
 }
 .khelp-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   background: none;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-base);
-  line-height: 1;
   cursor: pointer;
   border-radius: var(--tor-radius-control);
 }
 .khelp-x:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+.khelp-x:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .khelp-sec h4 {
   margin: var(--tor-space-2) 0 4px;

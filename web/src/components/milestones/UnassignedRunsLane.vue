@@ -15,7 +15,7 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import MilestoneCombobox from './MilestoneCombobox.vue'
 import { fetchUnassignedRuns } from './api'
-import { errorText } from './milestones'
+import { errorLine } from '@/lib/errorText'
 
 const props = defineProps<{ project: string }>()
 const emit = defineEmits<{ (e: 'assigned', run: TestRunItem): void }>()
@@ -36,7 +36,9 @@ async function load(append = false) {
     total.value = env.page?.total ?? env.data.length
     runs.value = append ? [...runs.value, ...env.data] : env.data
   } catch (err) {
-    error.value = errorText(err).message
+    // ux-overhaul F1 + fix-round MUST 1: guidance rides the error line
+    // through the shared join (the view template prefixes the "what")
+    error.value = errorLine(err)
   } finally {
     loading.value = false
   }

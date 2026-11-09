@@ -37,15 +37,19 @@ Six lanes over disjoint zones (the audit's own split, section 6):
   of #10 (focus-trap composable from RunGlobalsFold, named icon
   buttons, tree roving tabindex, no window.confirm)
 
-## Decisions needed from the user (BLOCKED until ruled)
+## User rulings (recorded verbatim, 2026-11-09)
 
-1. **Last-board restore across sessions**: code restores (localStorage,
-   `DashboardsShell.vue:54`), DESIGN.md says "never across sessions".
-   Which is right?
-2. **Report `.tor-type-v1` 11px**: raise to the 12px floor or document
-   a parity exception (57 uses in report roots)?
-3. **`grid-template-rows` collapse animations**: approve as an
-   exception or replace with non-layout motion?
+1. **Last-board restore across sessions**: "Go to default view" - the
+   localStorage restore in `DashboardsShell.vue:54` is REMOVED; a
+   fresh session lands on the default board view. DESIGN.md's
+   "never across sessions" stands.
+2. **Report `.tor-type-v1` 11px**: "For some text 11px might be okay,
+   e.g. small subtitle with id or so. All relevant text should be
+   min 12" - auxiliary metadata (small subtitles, id chips, tertiary
+   labels) MAY stay 11px; all content-relevant text rises to the
+   12px floor. Lane E classifies the 57 uses into these two buckets.
+3. **`grid-template-rows` collapse animations**: "Keep" - approved as
+   a sanctioned exception to the no-layout-motion rule.
 
 ## Non-goals
 

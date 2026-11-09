@@ -136,9 +136,13 @@ describe('MyTokens — PAT surface', () => {
     // the one-time reveal shows the plaintext exactly once
     expect(document.querySelector('[data-testid="pat-reveal"]')?.textContent).toContain('tor_full_secret')
 
-    // revoke
+    // revoke (ux-overhaul F4: the button arms the T2 inline strip, the
+    // strip's verb fires the DELETE)
     apiMock.mockResolvedValueOnce({ data: { id: 'k1', revoked: true } })
     await w.find('[data-testid="pat-revoke-k1"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="pat-confirm-k1"]').exists()).toBe(true)
+    await w.find('[data-testid="pat-confirm-verb-k1"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith('/api/v1/me/tokens/k1', expect.objectContaining({ method: 'DELETE' }))
   })

@@ -37,6 +37,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
+import { errorText, failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -71,6 +72,7 @@ import {
 } from '@/components/defects/signature'
 import { useDefectsRoute } from '@/composables/useDefectsRoute'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
+import { runDefectsKeymap } from '@/components/defects/keymap'
 
 const toast = useToastStore()
 const router = useRouter()
@@ -109,7 +111,11 @@ const loading = ref(true)
  *  that hand work back to mounted components, e.g. the split flow's
  *  Review jump) */
 const loadedOnce = ref(false)
-const error = ref<Error | null>(null)
+/** the load error, message + guidance (errorText): an outage never
+ *  reads as an empty registry (ux-overhaul #6 — the four feeds used
+ *  to .catch to empty envelopes, so a dead server showed "Nothing
+ *  here yet") */
+const error = ref<ReturnType<typeof errorText> | null>(null)
 const acting = ref('') // id of the in-flight action (disables its controls)
 
 // --- the registry's anatomy (R2/D1): overview default, table behind a
@@ -317,19 +323,21 @@ async function load() {
   if (!loadedOnce.value) loading.value = true
   error.value = null
   try {
+    // NO per-feed swallow: any of the four failing surfaces as the
+    // load error (ErrorState + Retry), never as an empty list
     const [q, open, closed, m] = await Promise.all([
       api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25 },
-      }).catch((): ListEnvelope<SignatureSuggestion> => ({ data: [] })),
+      }),
       api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}) },
-      }).catch((): ListEnvelope<SignatureDefect> => ({ data: [] })),
+      }),
       api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}) },
-      }).catch((): ListEnvelope<SignatureDefect> => ({ data: [] })),
+      }),
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
-      }).catch((): ListEnvelope<Mute> => ({ data: [] })),
+      }),
     ])
     queue.value = q.data
     queueTotal.value = q.page?.total ?? q.data.length
@@ -351,7 +359,7 @@ async function load() {
       if (!known) selectedDefectId.value = ''
     }
   } catch (err) {
-    error.value = err as Error
+    error.value = errorText(err)
   } finally {
     loadedOnce.value = true
     loading.value = false
@@ -460,7 +468,7 @@ function bulkTransition(to: string, immediate = false) {
           { label: 'Open the list', run: () => setChips(new Set(['open'])) },
         )
     } catch (err) {
-      toast.error(`Bulk action failed: ${(err as Error).message}`)
+      toast.error(failText('Bulk action failed', err))
     }
     void load()
   }
@@ -509,7 +517,7 @@ async function bulkCategory(category: string) {
     selectedIds.value = new Set()
     void load()
   } catch (err) {
-    toast.error(`Category change failed: ${(err as Error).message}`)
+    toast.error(failText('Category change failed', err))
   } finally {
     acting.value = ''
   }
@@ -679,7 +687,7 @@ async function confirmSuggestion(s: SignatureSuggestion) {
     void load() // defects registry grew
   } catch (err) {
     queue.value = prev // rollback
-    toast.error(`${merging ? 'Merge' : 'Confirm'} failed: ${(err as Error).message}`)
+    toast.error(failText(merging ? 'Merge failed' : 'Confirm failed', err))
   } finally {
     confirming.value = null
     acting.value = ''
@@ -700,7 +708,7 @@ async function dismissSuggestion(s: SignatureSuggestion, note = '') {
   } catch (err) {
     queue.value = prev // rollback
     queueTotal.value += 1 // badge rollback
-    toast.error(`Dismiss failed: ${(err as Error).message}`)
+    toast.error(failText('Dismiss failed', err))
   } finally {
     acting.value = ''
   }
@@ -746,21 +754,22 @@ async function liftMute(m: Mute) {
   } catch (err) {
     mutes.value = prev // rollback
     mutesTotal.value += 1 // badge rollback
-    toast.error(`Demute failed: ${(err as Error).message}`)
+    toast.error(failText('Demute failed', err))
   } finally {
     acting.value = ''
   }
 }
 
-// --- the §2.5 keyboard map (view half) ----------------------------------------------
+// --- the §2.5 keyboard map (ONE owner: keymap.ts) -------------------------------
 //
-// The detail-context keys (a/f/v/i/m/e/r/s) live in DefectView, mounted
-// only when a subject is open. This shell owns: the registry keys (j/k,
-// Enter, x, Shift+X, /), z (undo the pending T1), ? (the cheat sheet),
-// Shift+F (full width), Esc (the LADDER: the view's open strip or
-// popover first, then full width, then the detail). The g-prefix lane
-// keys retired with the lanes (U1). Keys are inert while focus is in
-// an input.
+// keymap.ts owns the declarative map AND the dispatcher (the sheet
+// renders it, so the two can never drift); this shell installs the
+// ONE window listener and wires it. The detail-context keys
+// (a/f/v/i/m/e/r/s) are answered by the open DefectView THROUGH this
+// handler (its detailKey), never by a listener of its own. The
+// g-prefix lane keys retired with the lanes (U1). While any overlay
+// is open (help sheet, strips, composer, menus, the load error) the
+// map yields: only '?' and Esc stay live, and they close overlays.
 
 const helpOpen = ref(false)
 const cursorId = ref('')
@@ -805,95 +814,56 @@ function toggleCursorSelect(range: boolean) {
   }
 }
 
-function inEditable(t: EventTarget | null): boolean {
-  return (
-    t instanceof HTMLElement &&
-    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-  )
+/** the overlay guard's shell half: the help sheet, the load error
+ *  (the list the registry keys would act on is hidden behind it), the
+ *  lane's strips and menus, and the open view's own overlays */
+function overlayOpen(): boolean {
+  if (helpOpen.value || error.value) return true
+  if (registryLane.value?.overlayOpen()) return true
+  return detailRef.value?.overlayOpen() ?? false
 }
 
-/** Enter's grid meaning yields to the control the focus sits on: a
- *  focused button/link/tab/summary activates itself (the browser's
- *  native Enter), never the cursor row. Letter keys keep their grid
- *  meaning from buttons — j/k must keep moving after focusing a row. */
-function onInteractiveTarget(t: EventTarget | null): boolean {
-  return (
-    t instanceof HTMLElement &&
-    t.closest('button, a[href], [role="button"], [role="tab"], select, summary') !== null
-  )
+/** the DETAIL V2 Esc ladder (F2), one rung per press: the help sheet,
+ *  then the lane's open things (its strips and menus), then the open
+ *  view's own things (the escClose contract), then full width, then
+ *  the detail */
+function escLadder(): boolean {
+  if (helpOpen.value) {
+    helpOpen.value = false
+    return true
+  }
+  if (registryLane.value?.escClose()) return true
+  if (selectionId.value) {
+    if (detailRef.value?.escClose()) return true
+    if (full.value) {
+      setFull(false)
+      return true
+    }
+    closeDetail()
+    return true
+  }
+  return false
 }
 
+/** the ONE window handler: every key routes through the dispatcher */
 function onKeydown(e: KeyboardEvent) {
-  if (inEditable(e.target)) return
-  // browser/OS combos pass through untouched: Ctrl+F finds, Ctrl+Z is
-  // the browser's undo, Ctrl+C/V copy/paste (Shift stays live — '?' and
-  // Shift+X ride it)
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  const k = e.key
-  if (k === '?') {
-    helpOpen.value = !helpOpen.value
-    e.preventDefault()
-    return
-  }
-  if (k === 'Escape') {
-    if (helpOpen.value) {
-      helpOpen.value = false
-      e.preventDefault()
-      return
-    }
-    if (selectionId.value) {
-      // the DETAIL V2 Esc ladder: an open strip or popover (the view's
-      // own things) → full width → the detail
-      if (detailRef.value?.escClose()) {
-        e.preventDefault()
-        return
-      }
-      if (full.value) {
-        setFull(false)
-        e.preventDefault()
-        return
-      }
-      closeDetail()
-      e.preventDefault()
-    }
-    return
-  }
-  // Shift+F toggles the in-place full width (DETAIL V2 F2)
-  if (k === 'F') {
-    if (selectionId.value) setFull(!full.value)
-    e.preventDefault()
-    return
-  }
-  if (k === 'z') {
-    deferred.undo()
-    e.preventDefault()
-    return
-  }
-  // the occurrences keys ([ ] o c b): REGISTERED but inert until S3
-  // mounts their surfaces — the feature-check law forbids placeholder
-  // noise (no toast, no preventDefault, nothing)
-  if (k === '[' || k === ']' || k === 'o' || k === 'c' || k === 'b') return
-  if (k === 'j') {
-    moveCursor(1)
-    e.preventDefault()
-  } else if (k === 'k') {
-    moveCursor(-1)
-    e.preventDefault()
-  } else if (k === 'Enter') {
-    if (onInteractiveTarget(e.target)) return // the control's own activation wins
-    const row = rows.value[cursorIndex.value]
-    if (row) onOpenRow(row)
-    e.preventDefault()
-  } else if (k === 'x') {
-    toggleCursorSelect(false)
-    e.preventDefault()
-  } else if (k === 'X') {
-    toggleCursorSelect(true)
-    e.preventDefault()
-  } else if (k === '/') {
-    registryLane.value?.focusSearch()
-    e.preventDefault()
-  }
+  runDefectsKeymap(e, {
+    moveCursor,
+    openCursorRow: () => {
+      const row = rows.value[cursorIndex.value]
+      if (row) onOpenRow(row)
+    },
+    toggleCursorSelect,
+    focusSearch: () => registryLane.value?.focusSearch(),
+    undo: () => deferred.undo(),
+    toggleHelp: () => (helpOpen.value = !helpOpen.value),
+    toggleFull: () => {
+      if (selectionId.value) setFull(!full.value)
+    },
+    escape: escLadder,
+    detailKey: (ev) => detailRef.value?.detailKey(ev) ?? false,
+    overlayOpen,
+  })
 }
 
 // --- the registry|detail resizable split (the split-separator law) -------------------
@@ -1079,6 +1049,7 @@ onBeforeUnmount(() => {
       <ErrorState
         v-else-if="error"
         :message="error.message"
+        :guidance="error.guidance"
         @retry="load"
       />
       <!-- the ONE registry (U1): every kind, chip-filtered, one sort -->
@@ -1120,6 +1091,7 @@ onBeforeUnmount(() => {
         @bulk-mute-done="onBulkMuteDone"
         @queue-bulk="queueBulk"
         @clear="selectedIds = new Set()"
+        @toggle-help="helpOpen = !helpOpen"
         @open="onOpenRow"
         @primary="onPrimaryRow"
         @set-cursor="(id: string) => (cursorId = id)"

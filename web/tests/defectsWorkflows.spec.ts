@@ -23,6 +23,7 @@ import DefectsView from '@/views/DefectsView.vue'
 import { useToastStore, type Toast } from '@/stores/toast'
 import type { CaseItem, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -859,6 +860,61 @@ describe('the keyboard map (§2.5)', () => {
     wrapper.unmount()
   })
 
+  it('the overlay guard: while the help sheet is open the map yields; ? and Esc stay live (ux-overhaul #10)', async () => {
+    const wrapper = await mountDefects()
+    await openDetail(wrapper)
+    await key('?')
+    expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(true)
+    // j must NOT move the cursor while the sheet is up
+    await key('j')
+    expect(wrapper.find('li[data-defect="d2"]').classes()).not.toContain('cursor')
+    // a must NOT fire the acknowledge either
+    await key('a')
+    expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeFalsy()
+    expect(transitionCalls).toBe(0)
+    // ? still answers: it CLOSES the sheet
+    await key('?')
+    expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(false)
+    // the sheet closed, the map is live again: j moves the cursor
+    await key('j')
+    expect(wrapper.find('li[data-defect="d2"]').classes()).toContain('cursor')
+    wrapper.unmount()
+  })
+
+  it('ONE truth: the sheet renders DEFECTS_KEYMAP verbatim (the sheet can never drift from the dispatcher)', async () => {
+    const wrapper = await mountDefects()
+    await key('?')
+    const sheet = wrapper.find('[data-testid="keyboard-help"]').text()
+    for (const section of DEFECTS_KEYMAP) {
+      expect(sheet).toContain(section.title)
+      for (const [keys, what] of section.rows) {
+        expect(sheet).toContain(keys)
+        expect(sheet).toContain(what)
+      }
+    }
+    wrapper.unmount()
+  })
+
+  it('an outage never reads as an empty registry: the four feeds failing surfaces the load error, not the empty state (ux-overhaul #6)', async () => {
+    // no per-feed swallow: ONE dead feed fails the load honestly
+    apiMock.mockImplementation((path: string) =>
+      path.endsWith('/mutes')
+        ? Promise.reject(Object.assign(new Error('server unreachable'), { guidance: 'Check the server is running and reload.' }))
+        : Promise.resolve({ data: [], page: { limit: 0, offset: 0, total: 0 } }),
+    )
+    const wrapper = await mountDefects()
+    await flushPromises()
+    const alert = wrapper.find('[role="alert"]')
+    expect(alert.exists()).toBe(true)
+    expect(alert.text()).toContain('server unreachable')
+    expect(alert.text()).toContain('Check the server is running and reload.')
+    expect(wrapper.find('.retry').exists()).toBe(true)
+    // and the keys are inert behind it (the error surface is an overlay)
+    await key('j')
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('detail keys: i arms the invalidate strip; Esc on the strip cancels ONLY the strip (fix 5)', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper)
@@ -883,6 +939,15 @@ describe('the keyboard map (§2.5)', () => {
     expect(wrapper.find('[data-testid="pattern-msg-input"]').exists()).toBe(true)
     await key('m')
     expect(wrapper.find('[data-testid="merge-defects"]').find('[data-testid="merge-target"]').exists()).toBe(true)
+    // the overlay guard (ux-overhaul #10, the keymap half): while the
+    // merge strip is open the ONE map yields — r does nothing
+    await key('r')
+    expect(wrapper.find('[data-testid="defect-title-input"]').exists()).toBe(false)
+    // Esc walks the ladder's view rung: the strip cancels, NEVER the
+    // detail under it
+    await key('Escape')
+    expect(wrapper.find('[data-testid="merge-defects"]').find('[data-testid="merge-target"]').exists()).toBe(false)
+    expect(routerPush).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'defects' }))
     // `r` opens the inline rename (S0's PATCH landed; A3)
     await key('r')
     expect(wrapper.find('[data-testid="defect-title-input"]').exists()).toBe(true)

@@ -46,12 +46,15 @@
 
 ## E. Tokens + icons (major #9 — parity pairs REQUIRED)
 - [x] E1. TorIcon registry re-pointed to allureIcons (Lucide fallback)
-      — 39 concepts now render the package's own icons via PreactIsland+
-      SvgIcon (sizes via inline style for our density scale); 27 stay
-      Lucide with the absence verified against 3.22.1 (no plain download,
-      no chevron-left, no kebab, no trash/pencil/star/tag/filter/users/
-      pin/lock/activity/text-wrap; paired concepts keep one language).
-      Pinned by web/tests/torIconRegistry.spec.ts.
+      — 36 concepts now render the package's own icons via PreactIsland+
+      SvgIcon (sizes via inline style for our density scale); 33 stay
+      Lucide (counts corrected by the E-review fix round — the lane
+      report and the original tick here said 39/27) with the absence
+      verified against 3.22.1 (no plain download, no chevron-left, no
+      kebab, no trash/pencil/star/tag/filter/users/pin/lock/activity/
+      text-wrap; paired concepts keep one language; the full Lucide
+      roster is pinned exactly by the spec). Pinned by
+      web/tests/torIconRegistry.spec.ts.
 - [x] E2. One icon per concept — the registry is the single source;
       unicode glyphs REPLACED in editable files: SpacesSection ×,
       ReportDefaultsForm ↑↓/✕×3, FilterGroupsEditor ×, DashboardView ×,
@@ -115,19 +118,86 @@
       glyphs/carets (rp-caret, step/stage/tree carets, tree-menu-check,
       step-none, tlp-check, ord index numerals).
       Gate: web/tests/reportTypeFloor.spec.ts (exact per-file ledger).
-      Parity pairs captured ours-vs-awesome (see lane report).
-- [ ] E6. Review (sonnet-5-5), fix round, commit
+      Parity pairs captured ours-vs-awesome for the FIVE covered views
+      only — tree, detail, flat, history, pane-tabs (40 PNGs, both
+      themes, 3 viewports; NO pairs for overview, compare, nav or
+      settings icons — scoping corrected by the E-review fix round;
+      "all canonical views" in the lane report was overbroad). The
+      critic verdict + the six P2 anatomy notes are the durable record:
+      PARITY-E.md in this change (allure-parity skill law 3 — pairs are
+      transient/gitignored, the verdict is filed with the change).
+- [x] E6. Review (fresh-context), fix round, commit — review verdict:
+      FIX-FIRST, one MUST (the package SvgIcon's display:block broke
+      every text-flow parent — fixed + Chromium-verified in cb2872c,
+      pinned by the registry spec) + nine ruling-2 content-miss floors
+      (also cb2872c); the five remaining minors ledgered below.
+- [x] E7. REVIEW FIX ROUND (the five ledgered minors, dispatched
+      2026-11-09; the review's wording carried verbatim):
+      1. "The intent spec's selector-wordlist gate is weak
+         (mutation-proven)" → REDESIGNED: no INTENT_SELECTOR heuristic;
+         ANY --color-status-* reader must be explicitly ledgered
+         (STATUS_TRUE per selector / PENDING_MIGRATION per selector /
+         ZONE_CONFLICT per file with pinned hit counts); the five
+         stragglers are deliberately absent — reverting any fails.
+      2. The 5 intent-as-status stragglers CONVERTED per the intent
+         law: CaseCommentsPanel .catt-miss + .cfile-x:hover and
+         CaseMembersPanel .mremove:hover/:focus-visible →
+         intent-danger; ImportPreviewDialog .op.add/.op.update →
+         intent-success/intent-warning data marks (no dedicated
+         diff-mark token exists — styles are landed, so the intent set
+         is reused per the dispatch ruling); CompareResultsView
+         .cmp-banner (a caution note, not a result status) →
+         intent-warning. The review's verified status-TRUE list
+         untouched (.stag.new-fails, td.num.ok, .mst-verdict, .run-dot,
+         .ov-verdict, .rp-badge/.rp-btn.danger).
+      3. Registry guard: every `<TorIcon name=…>` static attr, every
+         ternary-result literal in :name=… expressions, and every
+         icon: '…' literal in src/ must resolve in the registry
+         (ECharts legend shapes in lib/dashboardCharts.ts exempt);
+         registry counts pinned exactly (36+33).
+      4. Ledger counts corrected: 36 allure / 33 Lucide (was 39/27).
+      5. Parity record filed durably: PARITY-E.md (critic verdict +
+         the six P2 anatomy notes); the E5 parity claim scoped to the
+         five actually-captured views.
 
 ## F. Error copy + a11y overlays (majors #6 + overlay half of #10)
-- [ ] F1. One errorText(err) helper (message + guidance) used in
-      toast.error and ErrorState (~35 files, mechanical)
-- [ ] F2. Outages never read as empty: remove .catch(() => []); DefectDetail
-      gets an error state (not "Nothing selected")
-- [ ] F3. Focus-trap composable extracted from RunGlobalsFold; applied to
-      AttachmentChip fullscreen, FilterHelpDialog, SavedFiltersMenu
-- [ ] F4. Named icon buttons (island props); tree roving tabindex +
-      role=tree; token reveal non-dismissable; window.confirm ×11 →
-      inline confirm strips
+- [x] F1. One errorText(err) helper (message + guidance) used in
+      toast.error and ErrorState — lib/errorText.ts (errorText +
+      failText; guidance capitalized into its own sentence, never a
+      doubled period). Migrated in the editable zone: every settings
+      section (17 files), cases (CasesView/CaseDetailView + comments/
+      members panels), milestones (milestones.ts re-exports; table,
+      view, combobox, unassigned lane), storage, login (guidance line
+      under the error), SavedFiltersMenu. ErrorState gains its guidance
+      prop at CasesView/CaseDetailView; load errors stop dropping it.
+      Pinned by tests/errorText.spec.ts. NOT migrated (owner lanes,
+      ledger): report components, TestRunsView (B), dashboards,
+      defects.
+- [x] F2. Outages never read as empty — in this lane's zone: CaseDetailView
+      drops the mutes .catch(()=>[]) (a mutes outage now surfaces as the
+      load error, not "no mutes"); FilterGroupsEditor + SpacesSection
+      render real error states instead of catch-to-empty; PropertyTypeRegistry
+      keeps guidance on its error lines. DefectDetail/DefectsView/QueueLane:
+      defects zone, left to that lane (ledgered).
+- [x] F3. Focus-trap composable: composables/useFocusTrap.ts (the
+      RunGlobalsFold contract: focus-inside-on-open, Tab wrap, guarded
+      window Esc, focus return). RunGlobalsFold refactored onto it
+      (behavior identical). Applied to FilterHelpDialog (Esc + trap +
+      focus return) and SavedFiltersMenu (Esc + click-outside + trap +
+      focus return + named save button + labeled name input). NModal
+      surfaces (MyTokens/ImportPreviewDialog) already trap via
+      naive-ui. AttachmentChip fullscreen: report zone, left to lane B
+      (ledgered). Pinned by tests/useFocusTrap.spec.ts.
+- [x] F4. Named icon buttons (SavedFiltersMenu save button); tree roving
+      tabindex + role=tree + aria-level (ResultsTreeSidebar/TreeNodeRow,
+      one tab stop: focus-tracked, selection fallback, collapse/reload
+      reset; the flat list keeps its own cadence) — pinned by
+      tests/treeRoving.spec.ts; token reveal non-dismissable (MyTokens:
+      mask + Esc cannot lose the one-time secret); window.confirm ×14
+      in this zone → ConsequenceStrip inline confirms (10 settings
+      sections, CaseDetailView purge delete, MilestonesTable transition/
+      merge/delete). DashboardView/DashboardsManage confirms +
+      MilestoneSourcesCard + analytics: owner lanes (ledgered).
 - [ ] F5. Review (sonnet-5-5), fix round, commit
 
 ## G. Nav rail polish + badges (USER PRIORITY — starts NOW, not gated on the rulings; user 2026-11-08 with screenshots)

@@ -13,6 +13,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
+import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
   project: string
@@ -186,7 +187,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
           data-testid="issue-composer-close"
           @click="emit('close')"
         >
-          ×
+          <TorIcon
+            name="x"
+            :size="13"
+          />
         </button>
       </div>
       <p class="c-sub">

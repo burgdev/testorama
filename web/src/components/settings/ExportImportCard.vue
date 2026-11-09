@@ -13,6 +13,7 @@
  */
 import { ref } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
 import ImportPreviewDialog from './ImportPreviewDialog.vue'
@@ -66,7 +67,7 @@ async function doExport() {
     URL.revokeObjectURL(url)
     toast.success(`${props.planeLabel} settings exported`)
   } catch (err) {
-    toast.error(`Export failed: ${(err as Error).message}`)
+    toast.error(failText('Export failed', err))
   } finally {
     exporting.value = false
   }
@@ -112,7 +113,7 @@ async function preview() {
     diff.value = res.data
     previewing.value = true
   } catch (err) {
-    toast.error(`Import refused: ${(err as Error).message}`)
+    toast.error(failText('Import refused', err))
   }
 }
 
@@ -125,7 +126,7 @@ async function apply() {
     toast.success(`${props.planeLabel} settings imported`)
     emit('imported')
   } catch (err) {
-    toast.error(`Apply failed: ${(err as Error).message}`)
+    toast.error(failText('Apply failed', err))
   } finally {
     applying.value = false
   }

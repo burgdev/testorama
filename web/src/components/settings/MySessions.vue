@@ -8,11 +8,13 @@
  * auth=none honesty: 503 login-unavailable renders the quiet guidance
  * state (the surface belongs to login accounts).
  */
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { SessionInfo } from '@/api/types'
 
 const toast = useToastStore()
@@ -34,7 +36,8 @@ async function load() {
       unavailable.value = e.message
       sessions.value = []
     } else {
-      loadError.value = e.message
+      // ux-overhaul F1: message + guidance through the shared helper
+      loadError.value = failText('Sessions did not load', err)
     }
   } finally {
     loading.value = false
@@ -43,14 +46,43 @@ async function load() {
 
 onMounted(load)
 
+// --- revoke: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingId = ref('')
+const acting = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingId.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the revoke does) */
+function revokeCopy(s: SessionInfo): string {
+  return `Devices using "${s.name || 'unnamed device'}" sign out immediately. The current session is revoked from the header menu, not here.`
+}
+
 async function revoke(s: SessionInfo) {
-  if (!window.confirm(`Revoke the session "${s.name || s.id.slice(0, 8)}"? Devices using it sign out immediately.`)) return
+  acting.value = s.id
   try {
     await api(`/api/v1/auth/sessions/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     sessions.value = sessions.value.filter((x) => x.id !== s.id)
     toast.success('Session revoked')
   } catch (err) {
-    toast.error(`Not revoked: ${(err as Error).message}`)
+    toast.error(failText('Session not revoked', err))
+  } finally {
+    acting.value = ''
+    confirmingId.value = ''
   }
 }
 </script>
@@ -117,41 +149,63 @@ async function revoke(s: SessionInfo) {
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="s in sessions"
           :key="s.id"
         >
-          <td class="namecell">
-            {{ s.name || 'unnamed device' }}
-          </td>
-          <td class="act">
-            <span :title="absTime(s.created_at)">{{ relTime(s.created_at) }}</span>
-          </td>
-          <td class="act">
-            <span v-if="s.last_used_at"><span :title="absTime(s.last_used_at)">{{ relTime(s.last_used_at) }}</span></span>
-            <span
-              v-else
-              class="sub"
-            >never</span>
-          </td>
-          <td class="act">
-            <span :title="absTime(s.expires_at)">{{ relTime(s.expires_at) }}</span>
-          </td>
-          <td class="rm">
-            <button
-              class="iconbtn"
-              type="button"
-              :aria-label="`Revoke session ${s.name || s.id.slice(0, 8)}`"
-              :data-testid="`session-revoke-${s.id}`"
-              @click="revoke(s)"
-            >
-              <TorIcon
-                name="trash"
-                :size="13"
+          <tr>
+            <td class="namecell">
+              {{ s.name || 'unnamed device' }}
+            </td>
+            <td class="act">
+              <span :title="absTime(s.created_at)">{{ relTime(s.created_at) }}</span>
+            </td>
+            <td class="act">
+              <span v-if="s.last_used_at"><span :title="absTime(s.last_used_at)">{{ relTime(s.last_used_at) }}</span></span>
+              <span
+                v-else
+                class="sub"
+              >never</span>
+            </td>
+            <td class="act">
+              <span :title="absTime(s.expires_at)">{{ relTime(s.expires_at) }}</span>
+            </td>
+            <td class="rm">
+              <button
+                v-if="confirmingId !== s.id"
+                :ref="setRowTrigger(s.id)"
+                class="iconbtn"
+                type="button"
+                :aria-label="`Revoke session ${s.name || s.id.slice(0, 8)}`"
+                :data-testid="`session-revoke-${s.id}`"
+                :disabled="acting === s.id"
+                @click="confirmingId = s.id"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingId === s.id"
+            class="confirm-row"
+          >
+            <td :colspan="5">
+              <ConsequenceStrip
+                :label="`Revoke session ${s.name || s.id.slice(0, 8)}`"
+                :copy="revokeCopy(s)"
+                verb="Revoke"
+                :busy="acting === s.id"
+                :testid="`session-confirm-${s.id}`"
+                verb-testid="`session-confirm-verb-${s.id}`"
+                @confirm="revoke(s)"
+                @cancel="cancelConfirm(s.id)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
   </section>
@@ -231,6 +285,10 @@ td {
 .rm {
   width: 36px;
   text-align: right;
+}
+.confirm-row > td {
+  padding: var(--tor-space-1) 0 var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .iconbtn {
   display: inline-flex;

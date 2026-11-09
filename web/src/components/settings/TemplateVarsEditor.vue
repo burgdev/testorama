@@ -7,10 +7,12 @@
  * read-only), the readable {env.*} allowlist, and the vars_file_error
  * notice when present (visible, not fatal).
  */
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { TemplateVar, TemplateVarsDoc } from '@/api/types'
 
 const toast = useToastStore()
@@ -38,7 +40,8 @@ async function load() {
     fileError.value = doc.vars_file_error ?? ''
     drafts.value.clear()
   } catch (err) {
-    loadError.value = (err as Error).message
+    // ux-overhaul F1: message + guidance through the shared helper
+    loadError.value = failText('Template variables did not load', err)
   } finally {
     loading.value = false
   }
@@ -70,7 +73,7 @@ async function saveRow(i: number) {
     await load()
     toast.success(`{var.${v.name}} saved`)
   } catch (err) {
-    toast.error(`{var.${v.name}} not saved: ${(err as Error).message}`)
+    toast.error(failText(`{var.${v.name}} not saved`, err))
   }
 }
 
@@ -90,19 +93,48 @@ async function addVar() {
     await load()
     toast.success(`{var.${name}} added`)
   } catch (err) {
-    toast.error(`Not added: ${(err as Error).message}`)
+    toast.error(failText('Variable not added', err))
   }
 }
 
 async function removeVar(v: TemplateVar) {
-  if (!window.confirm(`Delete {var.${v.name}}? Templates using it stop interpolating it.`)) return
+  actingName.value = v.name
   try {
     await api(`/api/v1/config/vars/${encodeURIComponent(v.name)}`, { method: 'DELETE' })
     await load()
     toast.success(`{var.${v.name}} deleted`)
   } catch (err) {
-    toast.error(`Not deleted: ${(err as Error).message}`)
+    toast.error(failText('Variable not deleted', err))
+  } finally {
+    actingName.value = ''
+    confirmingName.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingName = ref('')
+const actingName = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingName.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(v: TemplateVar): string {
+  return `Templates using {var.${v.name}} stop interpolating it. Locked names stay pinned by the environment.`
 }
 </script>
 
@@ -169,76 +201,98 @@ async function removeVar(v: TemplateVar) {
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="(v, i) in vars"
           :key="v.name"
-          :class="{ locked: v.locked }"
         >
-          <td class="namecell">
-            <span class="name tor-mono">{{ v.name }}</span>
-            <span
-              v-if="v.locked"
-              class="lockchip"
-              :data-testid="`var-locked-${v.name}`"
-            >locked</span>
-          </td>
-          <td>
-            <input
-              v-if="!v.locked"
-              v-model="draftOf(i).value"
-              class="in"
-              type="text"
-              maxlength="512"
-              :aria-label="`Value of ${v.name}`"
-              @keydown.enter.prevent="saveRow(i)"
-            >
-            <code
-              v-else
-              class="ro tor-mono"
-            >{{ v.value }}</code>
-          </td>
-          <td>
-            <input
-              v-if="!v.locked"
-              v-model="draftOf(i).description"
-              class="in desc"
-              type="text"
-              maxlength="256"
-              placeholder="optional note"
-              :aria-label="`Note for ${v.name}`"
-              @keydown.enter.prevent="saveRow(i)"
-            >
-            <span
-              v-else
-              class="ro-note"
-            >{{ v.description }}</span>
-          </td>
-          <td class="acts">
-            <button
-              v-if="!v.locked"
-              class="ghost small"
-              type="button"
-              :disabled="!dirty(i)"
-              :data-testid="`var-save-${v.name}`"
-              @click="saveRow(i)"
-            >
-              Save
-            </button>
-            <button
-              v-if="!v.locked"
-              class="iconbtn"
-              type="button"
-              title="Delete"
-              :aria-label="`Delete ${v.name}`"
-              @click="removeVar(v)"
-            >
-              <TorIcon
-                name="trash"
-                :size="13"
+          <tr
+            :class="{ locked: v.locked }"
+          >
+            <td class="namecell">
+              <span class="name tor-mono">{{ v.name }}</span>
+              <span
+                v-if="v.locked"
+                class="lockchip"
+                :data-testid="`var-locked-${v.name}`"
+              >locked</span>
+            </td>
+            <td>
+              <input
+                v-if="!v.locked"
+                v-model="draftOf(i).value"
+                class="in"
+                type="text"
+                maxlength="512"
+                :aria-label="`Value of ${v.name}`"
+                @keydown.enter.prevent="saveRow(i)"
+              >
+              <code
+                v-else
+                class="ro tor-mono"
+              >{{ v.value }}</code>
+            </td>
+            <td>
+              <input
+                v-if="!v.locked"
+                v-model="draftOf(i).description"
+                class="in desc"
+                type="text"
+                maxlength="256"
+                placeholder="optional note"
+                :aria-label="`Note for ${v.name}`"
+                @keydown.enter.prevent="saveRow(i)"
+              >
+              <span
+                v-else
+                class="ro-note"
+              >{{ v.description }}</span>
+            </td>
+            <td class="acts">
+              <button
+                v-if="!v.locked && confirmingName !== v.name"
+                class="ghost small"
+                type="button"
+                :disabled="!dirty(i)"
+                :data-testid="`var-save-${v.name}`"
+                @click="saveRow(i)"
+              >
+                Save
+              </button>
+              <button
+                v-if="!v.locked && confirmingName !== v.name"
+                :ref="setRowTrigger(v.name)"
+                class="iconbtn"
+                type="button"
+                title="Delete"
+                :aria-label="`Delete ${v.name}`"
+                :disabled="actingName === v.name"
+                @click="confirmingName = v.name"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingName === v.name"
+            class="confirm-row"
+          >
+            <td :colspan="4">
+              <ConsequenceStrip
+                :label="`Delete ${v.name}`"
+                :copy="removeCopy(v)"
+                verb="Delete"
+                :busy="actingName === v.name"
+                :testid="`var-confirm-${v.name}`"
+                :verb-testid="`var-confirm-verb-${v.name}`"
+                @confirm="removeVar(v)"
+                @cancel="cancelConfirm(v.name)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
 
@@ -412,6 +466,10 @@ tr.locked .name {
 .acts {
   text-align: right;
   white-space: nowrap;
+}
+.confirm-row > td {
+  padding: var(--tor-space-1) 0 var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .ghost.small {
   height: 24px;

@@ -6,11 +6,13 @@
  * predicate over the event payload, digest-batched, quiet-hours-gated.
  * The admin plane (/notifications) is the M3-members surface — not here.
  */
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { NSelect } from 'naive-ui'
 import type { DigestMode, NotificationChannel, NotificationEventType, NotificationSubscription } from '@/api/types'
 
@@ -32,7 +34,8 @@ async function load() {
     subs.value = list.data ?? []
     channels.value = ch.data ?? []
   } catch (err) {
-    loadError.value = (err as Error).message
+    // ux-overhaul F1: message + guidance through the shared helper
+    loadError.value = failText('Notifications did not load', err)
   } finally {
     loading.value = false
   }
@@ -76,7 +79,7 @@ async function create() {
     showForm.value = false
     toast.success('Subscription created')
   } catch (err) {
-    toast.error(`Not created: ${(err as Error).message}`)
+    toast.error(failText('Subscription not created', err))
   } finally {
     creating.value = false
   }
@@ -91,19 +94,48 @@ async function toggleMute(s: NotificationSubscription) {
     const i = subs.value.findIndex((x) => x.id === s.id)
     if (i >= 0 && res.data) subs.value[i] = res.data
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Subscription not saved', err))
   }
 }
 
 async function remove(s: NotificationSubscription) {
-  if (!window.confirm(`Delete the ${s.eventType} → ${s.channel} subscription?`)) return
+  actingId.value = s.id
   try {
     await api(`/api/v1/me/notifications/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     subs.value = subs.value.filter((x) => x.id !== s.id)
     toast.success('Subscription deleted')
   } catch (err) {
-    toast.error(`Not deleted: ${(err as Error).message}`)
+    toast.error(failText('Subscription not deleted', err))
+  } finally {
+    actingId.value = ''
+    confirmingId.value = ''
   }
+}
+
+// --- delete: the house T2 inline confirm (ux-overhaul F4 — no
+//     window.confirm anywhere); the strip sits in place under the row
+const confirmingId = ref('')
+const actingId = ref('')
+
+// fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
+// is v-if'd away while the strip is open, so a cancel dropped focus on
+// <body> — capture the triggers by ref and hand focus back after the
+// strip unmounts
+const rowTriggers = new Map<string, HTMLButtonElement>()
+function setRowTrigger(key: string) {
+  return (el: unknown) => {
+    if (el) rowTriggers.set(key, el as HTMLButtonElement)
+    else rowTriggers.delete(key)
+  }
+}
+function cancelConfirm(key: string) {
+  confirmingId.value = ''
+  void nextTick(() => rowTriggers.get(key)?.focus())
+}
+
+/** the strip's consequence sentence (what the delete does) */
+function removeCopy(s: NotificationSubscription): string {
+  return `The ${s.eventType} subscription to ${channelName(s.channel)} stops delivering: events it covered are no longer routed to that channel.`
 }
 
 const channelName = (id: string) => channels.value.find((c) => c.id === id)?.name ?? id
@@ -271,48 +303,71 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
         </tr>
       </thead>
       <tbody>
-        <tr
+        <template
           v-for="s in subs"
           :key="s.id"
-          :class="{ muted: s.muted }"
         >
-          <td class="tor-mono ev">
-            {{ s.eventType }}
-          </td>
-          <td>{{ channelName(s.channel) }}</td>
-          <td class="tor-mono scope">
-            {{ s.projectId || 'all' }}
-          </td>
-          <td class="tor-mono pred">
-            {{ s.predicate || '—' }}
-          </td>
-          <td>{{ s.digest }}</td>
-          <td class="upd">
-            {{ relTime(s.updatedAt) }}
-          </td>
-          <td class="acts">
-            <button
-              class="ghost small"
-              type="button"
-              :data-testid="`notif-mute-${s.id}`"
-              @click="toggleMute(s)"
-            >
-              {{ s.muted ? 'Unmute' : 'Mute' }}
-            </button>
-            <button
-              class="iconbtn"
-              type="button"
-              :aria-label="`Delete ${s.eventType}`"
-              :data-testid="`notif-delete-${s.id}`"
-              @click="remove(s)"
-            >
-              <TorIcon
-                name="trash"
-                :size="13"
+          <tr
+            :class="{ muted: s.muted }"
+          >
+            <td class="tor-mono ev">
+              {{ s.eventType }}
+            </td>
+            <td>{{ channelName(s.channel) }}</td>
+            <td class="tor-mono scope">
+              {{ s.projectId || 'all' }}
+            </td>
+            <td class="tor-mono pred">
+              {{ s.predicate || '·' }}
+            </td>
+            <td>{{ s.digest }}</td>
+            <td class="upd">
+              {{ relTime(s.updatedAt) }}
+            </td>
+            <td class="acts">
+              <button
+                class="ghost small"
+                type="button"
+                :data-testid="`notif-mute-${s.id}`"
+                @click="toggleMute(s)"
+              >
+                {{ s.muted ? 'Unmute' : 'Mute' }}
+              </button>
+              <button
+                v-if="confirmingId !== s.id"
+                :ref="setRowTrigger(s.id)"
+                class="iconbtn"
+                type="button"
+                :aria-label="`Delete ${s.eventType}`"
+                :data-testid="`notif-delete-${s.id}`"
+                :disabled="actingId === s.id"
+                @click="confirmingId = s.id"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-if="confirmingId === s.id"
+            class="confirm-row"
+          >
+            <td :colspan="7">
+              <ConsequenceStrip
+                :label="`Delete ${s.eventType} subscription`"
+                :copy="removeCopy(s)"
+                verb="Delete"
+                :busy="actingId === s.id"
+                :testid="`notif-confirm-${s.id}`"
+                :verb-testid="`notif-confirm-verb-${s.id}`"
+                @confirm="remove(s)"
+                @cancel="cancelConfirm(s.id)"
               />
-            </button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
   </section>
@@ -444,6 +499,10 @@ tr.muted {
 .acts {
   text-align: right;
   white-space: nowrap;
+}
+.confirm-row > td {
+  padding: var(--tor-space-1) 0 var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .primary,
 .ghost {

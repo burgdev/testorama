@@ -16,6 +16,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { NAutoComplete, NSelect } from 'naive-ui'
 import { api } from '@/api/client'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
 import InheritableSetting from './InheritableSetting.vue'
@@ -108,7 +109,7 @@ async function resetTabs() {
     await load()
     toast.success('Grouping tabs now inherit: reports render the built-in default')
   } catch (err) {
-    toast.error(`Grouping tabs not reset: ${(err as Error).message}`)
+    toast.error(failText('Grouping tabs not reset', err))
   } finally {
     savingTabs.value = false
   }
@@ -241,7 +242,7 @@ async function saveCustoms() {
     loadedTabs.value = [...tabs.value]
     toast.success('Custom hierarchies saved')
   } catch (err) {
-    toast.error(`Custom hierarchies not saved: ${(err as Error).message}`)
+    toast.error(failText('Custom hierarchies not saved', err))
   } finally {
     savingCustoms.value = false
   }
@@ -312,7 +313,7 @@ async function load() {
       .map((c) => ({ id: c.id, name: c.name ?? '', icon: c.icon, levels: [...c.levels] }))
     loadedCustoms.value = JSON.parse(JSON.stringify(customs.value))
   } catch (err) {
-    toast.error(`Report defaults not loaded: ${(err as Error).message}`)
+    toast.error(failText('Report defaults did not load', err))
   } finally {
     loading.value = false
   }
@@ -353,7 +354,7 @@ async function save(v: string | null) {
     loadedGroupBy.value = current.value
     toast.success('Report defaults saved')
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(failText('Report defaults not saved', err))
     current.value = loadedGroupBy.value
   } finally {
     saving.value = false
@@ -388,7 +389,7 @@ async function saveTabs() {
     manualDraft.value = false
     toast.success('Grouping tabs saved')
   } catch (err) {
-    toast.error(`Grouping tabs not saved: ${(err as Error).message}`)
+    toast.error(failText('Grouping tabs not saved', err))
     tabs.value = [...loadedTabs.value]
   } finally {
     savingTabs.value = false

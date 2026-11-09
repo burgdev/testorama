@@ -15,6 +15,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { api, storedKey, storeKey } from '@/api/client'
+import { errorLine, failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import type { ThemeMode } from '@/composables/useTheme'
@@ -52,7 +53,9 @@ async function loadPrefs() {
     const res = await api<{ data: SettingsEntry[] }>('/api/v1/me/prefs')
     prefs.value = res.data ?? []
   } catch (err) {
-    prefsError.value = (err as Error).message
+    // fix-round MUST 1: the bare (err as Error).message dropped the
+    // server's guidance — the shared join keeps it
+    prefsError.value = errorLine(err, 'Preferences did not load')
   } finally {
     prefsLoading.value = false
   }
@@ -68,7 +71,7 @@ async function clearPref(key: string) {
     await loadPrefs()
     toast.success(`Preference "${key}" cleared`)
   } catch (err) {
-    toast.error(`"${key}" not cleared: ${(err as Error).message}`)
+    toast.error(failText(`"${key}" not cleared`, err))
   }
 }
 
@@ -94,7 +97,7 @@ async function testKey() {
     await api('/api/v1/projects', { params: { limit: 1 } })
     testResult.value = { ok: true, text: hadKey || keyInput.value ? 'Key accepted (200).' : 'Anonymous access works (auth disabled).' }
   } catch (err) {
-    testResult.value = { ok: false, text: `${(err as Error).message}` }
+    testResult.value = { ok: false, text: errorLine(err, 'The key test failed') }
   } finally {
     storeKey(hadKey)
     testing.value = false

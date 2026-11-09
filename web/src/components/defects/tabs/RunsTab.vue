@@ -21,9 +21,11 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
 import type { DefectOccurrenceView } from '@/api/types'
+import { errorText } from '@/lib/errorText'
 import { humanDuration, relTime } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
   project: string
@@ -104,7 +106,11 @@ async function load(reset: boolean) {
     if (reset) reseedExpanded(merged)
     cursor.value = res.links?.next ?? ''
   } catch (err) {
-    if (mySeq === seq) error.value = (err as Error).message
+    // guidance rides along (errorText): the tab's inline error line
+    if (mySeq === seq) {
+      const { message, guidance } = errorText(err)
+      error.value = guidance ? `${message} ${guidance}` : message
+    }
   } finally {
     if (mySeq === seq) loading.value = false
   }
@@ -189,7 +195,10 @@ const loadedAll = computed(() => !cursor.value)
             class="r-caret"
             :class="{ open: isExpanded(g) }"
             aria-hidden="true"
-          >▾</span>
+          ><TorIcon
+            name="chevron-down"
+            :size="12"
+          /></span>
           <router-link
             class="r-run tor-mono"
             :to="{ name: 'testrun-report', params: { project: project, testrunId: g.testrunId } }"

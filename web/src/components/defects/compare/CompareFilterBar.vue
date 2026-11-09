@@ -24,6 +24,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
+import TorIcon from '@/components/TorIcon.vue'
 
 export interface FilterChip {
   key: string
@@ -110,7 +111,10 @@ function chipTitle(c: FilterChip): string {
         aria-label="Clear the filter"
         data-testid="compare-filter-clear"
         @click="emit('update:filter', ''); inputEl?.focus()"
-      >×</button>
+      ><TorIcon
+        name="x"
+        :size="12"
+      /></button>
     </label>
     <div
       class="cfb-chips"

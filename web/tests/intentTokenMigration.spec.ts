@@ -8,18 +8,38 @@
  * reserved for test-result statuses, verdicts and status-conditioned
  * data.
  *
- * This spec is the structural gate: an intent-shaped selector (error/
- * danger/bad/confirm/toast/invalid/stale...) referencing a STATUS hue
- * fails the build unless the file is on the ZONE-CONFLICT allowlist —
- * surfaces owned by other active lanes when lane E ran (the defects
- * v2 lane, the landed dashboards/analytics lanes, and the read-only
- * report/testruns/cases views). Files leave the allowlist as their
- * owning lanes migrate them; an empty allowlist is the goal state.
+ * THE GATE (redesigned in the E fix round): the first cut keyed on an
+ * INTENT_SELECTOR wordlist and the E review proved it weak by
+ * mutation — reverting ErrorState .state-icon and CaseChangelogPanel
+ * .merror to status-failed-text passed 4/4 (no keyword, no word
+ * boundary; one-line rules mis-attributed entirely). The review's
+ * design, implemented here: NO heuristic — ANY selector that reads a
+ * --color-status-(failed|broken|passed)-* hue fails the build unless
+ * it is EXPLICITLY named in one of three ledgers:
  *
- * Legitimate status uses (status chips, verdict pills, run dots,
- * error PANELS colored by the result's failure status like
- * .err-failed/.err-broken, pass-rate cells) never match the
- * intent-selector heuristic and are not this spec's business.
+ *   STATUS_TRUE       verified status surfaces — the hue carries a
+ *                     test-result status, a verdict, or status-
+ *                     conditioned data. Named per (file, selector).
+ *   PENDING_MIGRATION intent-as-status debt inside never-touch zones
+ *                     this round, each with its owner and the intent
+ *                     token it should become. Empty is the goal.
+ *   ZONE_CONFLICT     whole files owned by other active lanes (their
+ *                     status-as-intent sites are ledgered in the
+ *                     ux-overhaul E3/E7 ticks). File-level, with the
+ *                     per-file hit COUNT pinned: a lane migrating
+ *                     sites (count drops) or new debt (count rises)
+ *                     must touch this ledger — silence is impossible.
+ *
+ * The five E-review stragglers (CaseCommentsPanel .catt-miss +
+ * .cfile-x:hover, CaseMembersPanel .mremove:hover/:focus-visible,
+ * ImportPreviewDialog .op.add/.op.update, CompareResultsView
+ * .cmp-banner) were migrated to intent tokens in the same round and
+ * are deliberately ABSENT from every ledger: reverting any of them
+ * fails this spec.
+ *
+ * Scope: <style> blocks of .vue files under src/ (the status token
+ * DEFINITIONS live in styles/*.css + the package; TS consumers such
+ * as statusPalette.ts feed ECharts, not CSS).
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -27,95 +47,249 @@ import { join } from 'node:path'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 
-/** files whose status-as-intent sites belong to OTHER lanes (see the
- * header): every remaining site is ledgered in the ux-overhaul lane E
- * report. As a lane migrates its files, remove them here. */
-const ZONE_CONFLICT_ALLOWLIST = [
-  'src/components/analytics/LastRunsStrip.vue',
-  'src/components/analytics/MilestoneSourcesCard.vue',
-  'src/components/dashboards/BoardWidgetView.vue',
-  'src/components/dashboards/DashboardFilterBar.vue',
-  'src/components/dashboards/DashboardGridEditor.vue',
-  'src/components/dashboards/DashboardRuntime.vue',
-  'src/components/dashboards/DashboardSettingsPanel.vue',
-  'src/components/dashboards/WidgetRenderer.vue',
-  'src/views/CasesView.vue',
-  'src/views/DashboardsLanding.vue',
-  'src/views/DashboardsManage.vue',
-  'src/views/DashboardBoardView.vue',
-  'src/views/DefectCompareView.vue',
-  'src/views/TestRunReportView.vue',
-  'src/components/defects/tabs/IssuesTab.vue',
-  'src/components/defects/compare/CaseRunGroups.vue',
-]
+/** one status-hue reader: [file (src/-relative), selector, line] */
+type Reader = { file: string; selector: string; line: number }
 
-/** selectors that express UI intent, not test-result status */
-const INTENT_SELECTOR = /\b(error|danger|invalid|success|warn|confirm|destructive|toast|stale|bad|ok)\b/i
-/** and selectors that ARE status surfaces (never flagged) */
-const STATUS_SURFACE = /(\bstatus\b|--status|failed|broken|passed|skipped|unknown|verdict|flaky|unstable|severity|chart|seg-|crg-status)/i
-/** status-TRUE selectors by name (documented exceptions): the run
- * table's pass-rate cell colors green when the run fully passed — the
- * hue carries the run's PASS VERDICT, i.e. status, not intent */
-const STATUS_TRUE = ['td.num.ok']
+/** the declaration hue gate: failed/broken/passed are the three ramps
+ * that double as intent colors; skipped/unknown have no decorative
+ * double life and stay out of the gate */
+const STATUS_HUE = /--color-status-(failed|passed|broken)-/
 
-function walk(dir: string): string[] {
+/** extract every status-hue reader from one file's text. Handles
+ * multi-line AND one-line rules (`sel { decl; }`) — the old parser
+ * attributed one-line rules to the previous selector, one of the
+ * holes the review's mutation round walked through. */
+export function statusHueReaders(rel: string, text: string): Reader[] {
+  const out: Reader[] = []
+  let selector = ''
+  let inStyle = false
+  text.split('\n').forEach((line, i) => {
+    if (line.includes('<style')) inStyle = true
+    if (line.includes('</style>')) inStyle = false
+    if (!inStyle) return
+    const t = line.trim()
+    if (t.startsWith('*') || t.startsWith('/*') || t.startsWith('//')) return
+    if (line.includes('{')) selector = line.slice(0, line.indexOf('{')).trim()
+    else if (line.includes('}')) selector = ''
+    if (STATUS_HUE.test(line)) out.push({ file: rel, selector, line: i + 1 })
+  })
+  return out
+}
+
+function walkVue(dir: string): string[] {
   const out: string[] = []
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
-    if (statSync(p).isDirectory()) out.push(...walk(p))
+    if (statSync(p).isDirectory()) out.push(...walkVue(p))
     else if (name.endsWith('.vue')) out.push(p)
   }
   return out
 }
 
-describe('status hues never carry UI intent', () => {
-  it('no intent-shaped selector reads a --color-status-* hue (outside the zone-conflict allowlist)', () => {
-    const offenders: string[] = []
-    for (const file of walk(SRC)) {
-      const rel = file.slice(file.indexOf('src/'))
-      const lines = readFileSync(file, 'utf8').split('\n')
-      let selector = ''
-      let inStyle = false
-      lines.forEach((line, i) => {
-        if (line.includes('<style')) inStyle = true
-        if (line.includes('</style>')) inStyle = false
-        if (!inStyle) return
-        const t = line.trim()
-        if (t.endsWith('{')) {
-          selector = t.slice(0, -1)
-          return
-        }
-        if (
-          /--color-status-(failed|passed|broken)-/.test(t) &&
-          INTENT_SELECTOR.test(selector) &&
-          !STATUS_SURFACE.test(selector) &&
-          !STATUS_TRUE.includes(selector.trim())
-        ) {
-          offenders.push(`${rel}:${i + 1}: [${selector}] ${t}`)
-        }
-      })
-    }
-    const actionable = offenders.filter((o) => {
-      const rel = o.slice(0, o.indexOf(':'))
-      return !ZONE_CONFLICT_ALLOWLIST.includes(rel)
-    })
+/** the full scan: every status-hue reader in src/ */
+function scan(): Reader[] {
+  const readers: Reader[] = []
+  for (const file of walkVue(SRC)) {
+    const rel = 'src/' + file.slice(SRC.length + 1)
+    readers.push(...statusHueReaders(rel, readFileSync(file, 'utf8')))
+  }
+  return readers
+}
+
+/** verified status surfaces: the hue carries a test-result status, a
+ * verdict, or status-conditioned data. The E review verified the
+ * named-by-name entries; every entry carries its reason. A selector
+ * leaving the code (rename/removal) must leave this ledger too — the
+ * dead-entry test below enforces it. */
+const STATUS_TRUE: Record<string, Record<string, string>> = {
+  'src/components/CounterBar.vue': {
+    '.lbl.failed': 'pass/fail/broken count labels — the hue names the count',
+    '.lbl.broken': 'pass/fail/broken count labels — the hue names the count',
+    '.lbl.passed': 'pass/fail/broken count labels — the hue names the count',
+  },
+  'src/components/TestRunTable.vue': {
+    '.lifecycle-flag':
+      'abnormal-end flags (ended?, finishReason) on a run row — run-state condition',
+    '.stag.new-fails': 'review-verified: new-failure staging counts',
+    'td.num.ok': 'review-verified: pass-rate cell — green carries the run PASS verdict',
+  },
+  'src/components/defects/DefectStatusGlyph.vue': {
+    '.glyph.failed': "the defect's worst-status glyph",
+    '.glyph.broken': "the defect's worst-status glyph",
+    '.glyph.passed': "the defect's worst-status glyph",
+  },
+  'src/components/defects/RegistryLane.vue': {
+    '.chipbtn.open .chipbadge':
+      'registry state badges — "the badge IS the color" (open=failed; closed/queue ride skipped/unknown, outside this gate)',
+    '.chipbtn.muted .chipbadge': 'registry state badges — muted=broken',
+  },
+  'src/components/defects/overview/DefectBars.vue': {
+    'rect.link:focus-visible':
+      'hover/focus emphasis of the defect bars — the bars ARE failure data (failed chart ramp)',
+  },
+  // UX-F edits this file concurrently; its selectors are all verified
+  // status surfaces — any NEW status-hue selector there fails this
+  // spec until it is classified here (that is the law working).
+  'src/components/milestones/MilestonesTable.vue': {
+    '.mst-verdict.failed': 'review-verified .mst-verdict: milestone verdict pill',
+    '.mst-verdict.failed .dot': 'review-verified .mst-verdict: milestone verdict pill',
+    '.mst-verdict.broken': 'review-verified .mst-verdict: milestone verdict pill',
+    '.mst-verdict.broken .dot': 'review-verified .mst-verdict: milestone verdict pill',
+    '.mst-verdict.passed': 'review-verified .mst-verdict: milestone verdict pill',
+    '.mst-verdict.passed .dot': 'review-verified .mst-verdict: milestone verdict pill',
+    '.seg.failed': 'status segments of the verdict bar',
+    '.seg.broken': 'status segments of the verdict bar',
+    '.seg.passed': 'status segments of the verdict bar',
+  },
+  'src/components/report/CompareSection.vue': {
+    '.code-label.identical': '"Message (identical)" — the error-diff PASS verdict',
+  },
+  'src/components/report/ComposedResultDetail.vue': {
+    '.hist-status-passed': 'retry-history statuses',
+    '.hist-status-failed': 'retry-history statuses',
+    '.hist-status-broken': 'retry-history statuses',
+    '.err-failed': 'error PANEL colored by the result failure status (documented legit)',
+    '.err-broken': 'error PANEL colored by the result failure status (documented legit)',
+    '.err-title-failed': 'error-panel title by failure status',
+    '.err-title-broken': 'error-panel title by failure status',
+    '.body-error.err-failed': 'error-panel body by failure status',
+    '.body-error.err-broken': 'error-panel body by failure status',
+  },
+  'src/components/report/RunOverviewView.vue': {
+    '.ov-verdict.passed': 'review-verified .ov-verdict: run verdict pill',
+    '.ov-verdict.failed': 'review-verified .ov-verdict: run verdict pill',
+    '.ov-verdict.broken': 'review-verified .ov-verdict: run verdict pill',
+    '.count.failed dd': 'per-status verdict count values',
+    '.count.broken dd': 'per-status verdict count values',
+  },
+  'src/components/report/compare/AttachmentPairView.vue': {
+    '.pair-teaser-line.add .pair-teaser-glyph':
+      'diff add/del data marks (lane-E decision, E-review passed; report read-only zone)',
+    '.pair-teaser-line.del .pair-teaser-glyph':
+      'diff add/del data marks (lane-E decision, E-review passed; report read-only zone)',
+  },
+  'src/components/report/compare/ImageCompare.vue': {
+    '.ic-clean': '"pixels identical" — the image-diff PASS verdict',
+  },
+  'src/components/report/compare/TextCompare.vue': {
+    '.tc-chunk.tc-added': 'diff chunk data marks (same family as the pair teasers)',
+    '.tc-chunk.tc-removed': 'diff chunk data marks (same family as the pair teasers)',
+  },
+  'src/views/CaseDetailView.vue': {
+    '.run-dot.passed': 'review-verified .run-dot: verdict dot',
+    '.run-dot.failed': 'review-verified .run-dot: verdict dot',
+    '.run-dot.broken': 'review-verified .run-dot: verdict dot',
+  },
+  'src/views/CompareResultsView.vue': {
+    '.cmp-marker.flaky': 'the ⟳ flaky-status marker beside each side status',
+  },
+  'src/views/TestRunsView.vue': {
+    '.stag.new-fails': 'review-verified: new-failure staging counts',
+  },
+}
+
+/** intent-as-status debt in never-touch zones this round: named per
+ * selector with owner + the intent token it should become. Each entry
+ * is a filed follow-up, not an approval. */
+const PENDING_MIGRATION: Record<string, Record<string, string>> = {
+  'src/components/report/MetadataSection.vue': {
+    '.meta-kv-copy.copied':
+      'copy-success tint riding the passed CHART ramp — action feedback is intent (owner: report lane; should be --color-intent-success-text)',
+  },
+}
+
+/** files owned by other active lanes, with their status-hue hit counts
+ * pinned (see the E3/E7 ledger ticks in the ux-overhaul tasks.md).
+ * Files leave this list as their owning lanes migrate them; the pinned
+ * counts make any drift — fix OR new debt — a deliberate ledger edit. */
+const ZONE_CONFLICT: Record<string, number> = {
+  'src/components/analytics/LastRunsStrip.vue': 1,
+  'src/components/analytics/MilestoneSourcesCard.vue': 2,
+  'src/components/dashboards/BoardWidgetView.vue': 1,
+  'src/components/dashboards/DashboardFilterBar.vue': 1,
+  'src/components/dashboards/DashboardGridEditor.vue': 2,
+  'src/components/dashboards/DashboardRuntime.vue': 3,
+  'src/components/dashboards/DashboardSettingsPanel.vue': 10,
+  'src/components/dashboards/WidgetRenderer.vue': 1,
+  // read-only report view: its status-TRUE surfaces (.rp-badge.failed/
+  // .broken/.passed, .rp-btn.danger — review-verified) ride the same
+  // file-level exemption as its ledgered intent sites
+  'src/views/TestRunReportView.vue': 20,
+  'src/views/CasesView.vue': 3, // .badge.stale ledger + .flakebar-fill.zero
+  'src/views/DashboardsLanding.vue': 1,
+  'src/views/DashboardsManage.vue': 6,
+  'src/views/DashboardBoardView.vue': 1,
+  'src/views/DefectCompareView.vue': 1,
+  'src/components/defects/tabs/IssuesTab.vue': 1,
+  'src/components/defects/compare/CaseRunGroups.vue': 7,
+}
+
+describe('status hues never carry UI intent (explicit-allowlist gate)', () => {
+  it('every --color-status-* reader is explicitly ledgered (status-TRUE, pending, or zone-conflict)', () => {
+    const offenders = scan().filter(
+      (r) =>
+        !(STATUS_TRUE[r.file]?.[r.selector] ?? false) &&
+        !(PENDING_MIGRATION[r.file]?.[r.selector] ?? false) &&
+        !(r.file in ZONE_CONFLICT),
+    )
     expect(
-      actionable,
+      offenders.map((o) => `${o.file}:${o.line} [${o.selector}]`),
       [
-        'status hues used for UI intent (migrate to --color-intent-*):',
-        ...actionable,
-        '',
-        '(allowlisted zone-conflict files keep their counts in the lane ledger:',
-        ...offenders.filter((o) => !actionable.includes(o)),
-        ')',
+        'a selector reads a status hue without a ledger entry.',
+        'If it carries a test-result status/verdict/status-conditioned',
+        'data: add it to STATUS_TRUE with a reason. If it is UI intent',
+        '(error/danger/success/warning/destructive/decorative): migrate',
+        'it to --color-intent-* — do NOT allowlist it.',
+        ...offenders.map((o) => `${o.file}:${o.line} [${o.selector}]`),
       ].join('\n'),
     ).toEqual([])
   })
 
-  it('the allowlist only names files that exist (dead entries are removed with their lane)', () => {
-    for (const rel of ZONE_CONFLICT_ALLOWLIST) {
-      expect(() => readFileSync(join(SRC, rel.slice('src/'.length)))).not.toThrow()
+  it('no dead ledger entries: every allowlisted selector still exists, every conflict count is exact', () => {
+    const found = scan()
+    const foundSelectors = new Set(found.map((r) => `${r.file}||${r.selector}`))
+    const stale: string[] = []
+    for (const [file, sels] of Object.entries(STATUS_TRUE))
+      for (const sel of Object.keys(sels))
+        if (!foundSelectors.has(`${file}||${sel}`))
+          stale.push(`STATUS_TRUE ${file} [${sel}] no longer reads a status hue — remove the entry`)
+    for (const [file, sels] of Object.entries(PENDING_MIGRATION))
+      for (const sel of Object.keys(sels))
+        if (!foundSelectors.has(`${file}||${sel}`))
+          stale.push(`PENDING_MIGRATION ${file} [${sel}] no longer reads a status hue — migrated? remove the entry`)
+    for (const [file, want] of Object.entries(ZONE_CONFLICT)) {
+      const got = found.filter((r) => r.file === file).length
+      if (got === 0) stale.push(`ZONE_CONFLICT ${file} has no status-hue readers — remove the entry`)
+      else if (got !== want)
+        stale.push(`ZONE_CONFLICT ${file}: ledger pins ${want} hits, found ${got} — update the pin with the migration`)
     }
+    expect(stale.join('\n')).toBe('')
+  })
+
+  it('the reader catches the review\u2019s proving mutations (incl. one-line rules)', () => {
+    const fixture = [
+      '<template><i class="state-icon" /></template>',
+      '<style scoped>',
+      '.err-wrap .state-icon {',
+      '  color: var(--color-status-failed-text);',
+      '}',
+      '.merror { color: var(--color-status-failed-text); }',
+      '.verdict-cell.failed {',
+      '  color: var(--color-status-failed-text);',
+      '}',
+      '/* .comment-status-failed { color: var(--color-status-failed-text); } */',
+      '</style>',
+    ].join('\n')
+    const readers = statusHueReaders('src/fixture/Fixture.vue', fixture)
+    // every mutation the review ran, captured — including the one-line
+    // rule the old parser mis-attributed to the previous selector
+    expect(readers.map((r) => r.selector)).toEqual([
+      '.err-wrap .state-icon',
+      '.merror',
+      '.verdict-cell.failed',
+    ])
+    // template lines and comments are never readers
+    expect(readers.every((r) => r.line > 2 && r.line < 10)).toBe(true)
   })
 })
 
@@ -130,7 +304,7 @@ describe('the four once-undefined CSS vars are defined at the brand seam', () =>
 
   it('no use site still carries a raw fallback literal for them', () => {
     const offenders: string[] = []
-    for (const file of walk(SRC)) {
+    for (const file of walkVue(SRC)) {
       const text = readFileSync(file, 'utf8')
       if (/var\(--color-(danger|border|border-focus),\s*#/.test(text)) {
         offenders.push(file.slice(file.indexOf('src/')))
