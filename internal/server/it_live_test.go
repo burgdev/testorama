@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -108,7 +109,9 @@ func openSSE(t *testing.T, e *env, topics, lastEventID string) *sseConn {
 }
 
 // wait reads frames until one matches event (dataSub must be contained in
-// data, if set). Returns the match; fails the test on timeout.
+// data, if set). Returns the match; fails the test on timeout. Frames read
+// while waiting that do NOT match are discarded — for multi-frame pins use
+// waitBoth, which never drops a wanted frame on the way to another.
 func (c *sseConn) wait(t *testing.T, d time.Duration, event, dataSub string) sseFrame {
 	t.Helper()
 	deadline := time.After(d)
@@ -125,6 +128,49 @@ func (c *sseConn) wait(t *testing.T, d time.Duration, event, dataSub string) sse
 			t.Fatalf("timed out waiting for SSE event %q (data~%q)", event, dataSub)
 		}
 	}
+}
+
+// waitBoth waits for two named frames (each must contain its dataSub) in
+// EITHER delivery order and returns them keyed by event name. Unlike two
+// chained wait calls it never discards one wanted frame while looking for
+// the other — necessary whenever two events leave one transaction in the
+// same millisecond: their outbox ids (48-bit ms prefix + random suffix,
+// ids.NewEvent) order by coin flip unless the emit path uses an
+// EventSequencer (ids.go), so SSE delivery order between them is not a
+// product guarantee. Pins CONTENT of both frames, not their order.
+func (c *sseConn) waitBoth(t *testing.T, d time.Duration, aEvent, aSub, bEvent, bSub string) map[string]sseFrame {
+	t.Helper()
+	deadline := time.After(d)
+	got := map[string]sseFrame{}
+	for len(got) < 2 {
+		select {
+		case f, ok := <-c.frames:
+			if !ok {
+				t.Fatalf("sse stream closed while waiting for %q/%q (got %v)", aEvent, bEvent, keysOf(got))
+			}
+			if f.event == aEvent {
+				if _, have := got[aEvent]; !have && (aSub == "" || strings.Contains(f.data, aSub)) {
+					got[aEvent] = f
+				}
+			} else if f.event == bEvent {
+				if _, have := got[bEvent]; !have && (bSub == "" || strings.Contains(f.data, bSub)) {
+					got[bEvent] = f
+				}
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for SSE events %q/%q (got %v)", aEvent, bEvent, keysOf(got))
+		}
+	}
+	return got
+}
+
+func keysOf(m map[string]sseFrame) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (c *sseConn) drain(d time.Duration) []sseFrame {

@@ -167,21 +167,27 @@ func TestGatesFinishReportOnlyOverWire(t *testing.T) {
 		t.Fatalf("violation = %v, want a reason and NO actual (the metric is absent)", violated[0])
 	}
 
-	// SSE: gate.outcome is emitted BEFORE testrun.finished (both inside
-	// the finish transaction, in that order) — wait in emission order so
-	// neither frame is skipped. The gate.outcome event carries flat,
+	// SSE: the explicit-finish transaction emits gate.outcome before
+	// testrun.finished, but their outbox ids are minted per-event
+	// (ids.NewEvent: ms prefix + random suffix — no EventSequencer on this
+	// path), so when both land in the same millisecond the delivery order
+	// is a coin flip. waitBoth pins the CONTENT of both frames without
+	// assuming order — a chained wait would discard whichever frame
+	// arrived first while hunting the other (this exact flake reded the
+	// battery ~50% of runs). The gate.outcome event carries flat,
 	// predicate-friendly scalars. (Waits are 30s, not 5s: delivery rides
 	// the SSE poller, and under -race full-suite load 5s windows flaked
-	// intermittently — add-straggler-fixes item 4; the test pins ORDER
-	// and CONTENT, not latency.)
-	gateFrame := conn.wait(t, 30*time.Second, "gate.outcome", runID)
+	// intermittently — add-straggler-fixes item 4; the test pins CONTENT,
+	// not latency.)
+	frames := conn.waitBoth(t, 30*time.Second, "gate.outcome", runID, "testrun.finished", runID)
+	gateFrame := frames["gate.outcome"]
 	for _, want := range []string{`"outcome":"violated"`, `"violatedCount":1`, `"verdict":"passed"`, `"downgraded":false`} {
 		if !strings.Contains(gateFrame.data, want) {
 			t.Errorf("gate.outcome payload lacks %s: %s", want, gateFrame.data)
 		}
 	}
 	// The finished payload embeds the gate block.
-	finFrame := conn.wait(t, 30*time.Second, "testrun.finished", runID)
+	finFrame := frames["testrun.finished"]
 	for _, want := range []string{`"gate"`, `"outcome":"violated"`} {
 		if !strings.Contains(finFrame.data, want) {
 			t.Errorf("testrun.finished payload lacks %s: %s", want, finFrame.data)

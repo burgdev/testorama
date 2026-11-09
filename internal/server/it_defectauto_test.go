@@ -257,6 +257,21 @@ func (e *defectAutoEnv) auditActors(t *testing.T, action, target string) []strin
 	return out
 }
 
+// tickPastRunFinish guarantees the wall clock has advanced at least
+// ms ticks past any timestamp taken before the call. The
+// defect-automation evidence gate compares run-finish vs defect-creation
+// at MILLISECOND precision with a STRICT less-than (a run finishing in
+// the same ms a defect is created counts as evidence — see engine.go's
+// gate), so a defect created in the same millisecond as da-run-1's
+// finish flips this law test on a coin flip. The journey is pinned to
+// the DISTINCT-millisecond world it means to test.
+func tickPastRunFinish() {
+	target := time.Now().UnixMilli() + 2
+	for time.Now().UnixMilli() < target {
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // --- the law, end to end -------------------------------------------------------------
 
 func TestDefectAutomationConsecutiveGreensResolve(t *testing.T) {
@@ -266,6 +281,11 @@ func TestDefectAutomationConsecutiveGreensResolve(t *testing.T) {
 	// empty open set — no evidence, no error).
 	e.uploadCase(t, "demo", "da-run-1", "hist-da-login", "passed")
 	caseID := e.caseIDFor(t, "demo", "hist-da-login")
+	// Same-millisecond boundary: without this tick the defect can be
+	// created in the very ms da-run-1 finished, and the strict-< evidence
+	// gate then counts run 1 — resolving on [run1, run2] instead of
+	// [run2, run3] (seen turning the battery red under the full suite).
+	tickPastRunFinish()
 	defectID := e.createKnownDefect(t, "demo", caseID)
 
 	// Two more green runs: N=2 reached on the second.

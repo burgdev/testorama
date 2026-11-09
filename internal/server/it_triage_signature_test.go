@@ -280,7 +280,14 @@ func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
 		t.Fatalf("upload A3: %d %v", code, ub)
 	}
 	eventually(t, "computed fingerprint claims again", func() bool {
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 4
+		// 5 = A + A2 (override tier) + the absorbed suggestion's
+		// current-run attach (design A9) + B3 + A3's computed-fingerprint
+		// claim. The old expectation (4) predates the A9 absorb-attach
+		// (+1 to the whole chain) and passed VACUOUSLY until the
+		// ingest-time defect stamp (add-defect-view-refactoring B3) made
+		// A3's occurrence land at upload — before that, the async claim
+		// never moved a count the poll could see in its window.
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 5
 	})
 	// Clear is rejecting when nothing is overridden.
 	if code, eb := e.del(t, "/api/v1/projects/proj/defects/"+defectID+"/pattern"); code != 409 {
