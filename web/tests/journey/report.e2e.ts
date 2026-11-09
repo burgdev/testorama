@@ -235,17 +235,22 @@ test('split + fill (items 3+4): the divider resizes the LEFT pane, width persist
     // nav=on shell owns 384px before it), clamped bounds hold
     const rpBox = await page.locator('.rp').boundingBox()
     const box = await split.boundingBox()
-    const target = Math.round(vp.width / 2)
+    // cd8dc42 replaced the viewport-relative max (viewportW*0.6) with the
+    // hard SPLIT_MAX=560 — a 1920px drag to the old midpoint (960px) is
+    // mathematically impossible now. Mirror the app constant here.
+    const SPLIT_MAX = 560
+    const target = Math.min(Math.round(vp.width / 2), SPLIT_MAX)
     await page.mouse.move(box!.x + box!.width / 2, box!.y + 200)
     await page.mouse.down()
     await page.mouse.move(rpBox!.x + target, box!.y + 200, { steps: 8 })
     await page.mouse.up()
     await expect(split).toHaveAttribute('aria-valuenow', String(target))
 
-    // keyboard ±32 + the localStorage persistence law
+    // keyboard ±32 + the localStorage persistence law (ArrowRight at the
+    // cap stays at the cap — the clamp is the truth, not the +32)
     await split.focus()
     await page.keyboard.press('ArrowRight')
-    const stored = String(Math.round(vp.width / 2) + 32)
+    const stored = String(Math.min(target + 32, SPLIT_MAX))
     await expect(split).toHaveAttribute('aria-valuenow', stored)
     expect(await page.evaluate(() => localStorage.getItem('tor.report.treeWidth'))).toBe(stored)
     await page.reload()
