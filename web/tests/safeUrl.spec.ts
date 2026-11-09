@@ -1,9 +1,11 @@
-// Unit tests for safeHref (openspec add-security-gates §web-hardening
-// "Safe URLs in links", task 8.1: schemes, `//`, `/\`, encoded variants
-// — shipped by the SG-2 lane). The allowlist is the spec's: http(s),
-// mailto:, the SPA's own relative paths, blob:.
+// Unit tests for safeHref + safeNext (openspec add-security-gates
+// §web-hardening "Safe URLs in links" and "No open redirects", task
+// 8.1: schemes, `//`, `/\`, encoded variants — safeHref shipped by the
+// SG-2 lane, safeNext by its follow-up sitting). The safeHref allowlist
+// is the spec's: http(s), mailto:, the SPA's own relative paths,
+// blob:. The safeNext allowlist is paths ONLY.
 import { describe, expect, it } from 'vitest'
-import { safeHref } from '../src/lib/safeUrl'
+import { safeHref, safeNext } from '../src/lib/safeUrl'
 
 describe('safeHref', () => {
   describe('admits the allowed classes (returned verbatim, normalized)', () => {
@@ -75,6 +77,63 @@ describe('safeHref', () => {
       [42, 'number'],
     ])('%s (%s)', (u: unknown, _label: string) => {
       expect(safeHref(u)).toBeUndefined()
+    })
+  })
+})
+
+describe('safeNext', () => {
+  describe('admits same-origin root-relative paths (returned normalized)', () => {
+    it.each([
+      ['/projects', 'the landing page'],
+      ['/projects/demo/testruns?filter=f#res-2', 'path + query + fragment'],
+      ['/login', 'the login route itself'],
+      ['/', 'the root'],
+      ['  /projects/demo  ', 'surrounding whitespace trimmed'],
+      [' /pro\tjects', 'tab inside — stripped, browser parity'],
+    ])('%s (%s)', (u) => {
+      expect(safeNext(u)).toBeTruthy()
+    })
+    it('returns the normalized string, not the raw input', () => {
+      expect(safeNext('  /pro\tjects  ')).toBe('/projects')
+    })
+  })
+
+  describe('rejects open-redirect targets (undefined → the caller falls back to the landing page)', () => {
+    it.each([
+      // the spec's own scenario: ?next=//evil.example/ → the default page
+      ['//evil.example/', 'protocol-relative — foreign host (the spec scenario)'],
+      ['/\\evil.example/', 'the /\\ trick — browsers fold \\ to /'],
+      ['\\\\evil.example', 'backslash slashes'],
+      ['/projects/\\evil.com', 'backslash inside a would-be path'],
+      // whitespace folding into // — a strip/judge reordering would
+      // regress these silently (same gap class the safeHref review closed)
+      ['/\t/evil.com', 'tab folds into // after browser-style stripping'],
+      ['/\n/evil.com', 'newline folds into //'],
+      ['\n//evil.example/', 'newline + protocol-relative'],
+      // full URLs are NEVER redirect targets — even same-origin-looking
+      ['https://app.example/projects', 'absolute same-origin-looking URL'],
+      ['HTTPS://APP.EXAMPLE/', 'scheme case-insensitive absolute'],
+      // every scheme, including ones safeHref admits for hrefs
+      ['javascript:alert(document.cookie)', 'executable scheme'],
+      ['JaVaScRiPt:alert(1)', 'mixed case'],
+      ['jAvAsCrIpT&colon;alert(1)', 'entity-encoded variant'],
+      ['java%73cript:alert(1)', 'percent-encoded scheme'],
+      ['%09javascript:alert(1)', 'percent-encoded leading tab'],
+      ['jav\tascript:alert(1)', 'real tab inside scheme'],
+      ['data:text/html,<script>alert(1)</script>', 'data scheme'],
+      ['vbscript:msgbox(1)', 'vbscript'],
+      ['mailto:triage@example.com', 'allowed for hrefs, NEVER a redirect'],
+      ['blob:https://app.example/uuid', 'allowed for hrefs, NEVER a redirect'],
+      // not-a-path shapes
+      ['?filter=f', 'query-only relative'],
+      ['#anchor', 'bare fragment'],
+      ['', 'empty string'],
+      ['   ', 'whitespace only'],
+      [undefined, 'undefined'],
+      [null, 'null'],
+      [42, 'number'],
+    ])('%s (%s)', (u: unknown, _label: string) => {
+      expect(safeNext(u)).toBeUndefined()
     })
   })
 })

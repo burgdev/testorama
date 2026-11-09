@@ -43,3 +43,33 @@ rules:
       # (generic-mode metavariables can't see through quoted args)
       - pattern: $EL.insertAdjacentHTML(...)
       - pattern: document.write(...)
+
+  # Companion to the eslint tier's tor/safe-url-binding (SG-2, task 2.4
+  # per the sg2 ledger): that rule walks Vue template ASTs for DYNAMIC
+  # :href/:src bindings, so a STATIC attribute carrying an
+  # executable-scheme literal - href="javascript:…" / src="data:…" -
+  # bypasses it entirely (never a directive, so the template walk never
+  # sees it). Literals are developer-authored: ANY executable scheme is
+  # wrong at review time (the runtime tier, safeHref, is for ingested
+  # data; the safeNext tier is for redirect targets). Entity/tab-
+  # obfuscated literals (jav&#x61;script:, jav\tascript:) are past what
+  # a source regex can prove - review owns those.
+  - id: web-no-unsafe-href-src-literal
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      href=/src= with an executable-scheme literal
+      (javascript:/data:/vbscript:) - remove it; runtime URLs go
+      through safeHref and redirect targets through safeNext
+      (web/src/lib/safeUrl.ts; openspec add-security-gates).
+    paths:
+      include:
+        - "web/src/**"
+        - "web.vue"
+    # generic-mode: match the raw attribute shape (case-folded, optional
+    # whitespace, xlink:href included via the \b). Values inside a
+    # directive expression (:href="'javascript:…'") are the eslint
+    # tier's shape job, not this rule's.
+    # single-quoted YAML: '' inside the scalar is one literal quote, so
+    # the regex character class is ["'] (either quote style)
+    pattern-regex: '(?i)\b(?:href|src)\s*=\s*["'']\s*(?:javascript|vbscript|data)\s*:'

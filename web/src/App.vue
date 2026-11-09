@@ -32,6 +32,7 @@ import { useAuthStore } from '@/stores/auth'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
+import { safeNext } from '@/lib/safeUrl'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 
@@ -420,7 +421,11 @@ function onUnauthorized() {
   // the credential died (revoked session/key): the identity door is the
   // honest destination — it re-probes and offers sign-in; ?next= returns
   if (route.name !== 'login') {
-    const next = route.fullPath && route.fullPath !== '/' ? route.fullPath : undefined
+    // safeNext (add-security-gates §web-hardening "No open redirects",
+    // task 8.3): only a same-origin path rides in ?next= — a hostile
+    // fullPath (`//host`, `/\host`) carries NO next and the consumer
+    // falls back to its landing default instead of an off-origin ride
+    const next = route.fullPath !== '/' ? safeNext(route.fullPath) : undefined
     router.push({ name: 'login', query: next ? { next } : {} })
   }
 }

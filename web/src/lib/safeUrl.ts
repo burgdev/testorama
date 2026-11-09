@@ -1,7 +1,9 @@
 /**
  * Safe-URL helper for href/src sinks (openspec add-security-gates
  * §web-hardening "Safe URLs in links", task 8.1 — shipped by the SG-2
- * lane).
+ * lane) and redirect targets (§web-hardening "No open redirects", the
+ * 8.1 second half + the 8.3 App.vue surface — landed in this lane's
+ * follow-up sitting).
  *
  * Every URL Testorama renders is INGESTED test data (link templates,
  * tracker links, executor-published report URLs, result links) and
@@ -32,6 +34,24 @@
  * returns undefined and renders as plain text.
  */
 
+/** browser-parity normalization (WHATWG URL parsing): tab/CR/LF are
+ *  stripped ANYWHERE and the ends are trimmed. Judge only AFTER this,
+ *  so `jav\tascript:` cannot hide its scheme from safeHref's allowlist
+ *  and `/\t/evil` cannot hide its `//` from safeNext's path gate
+ *  (encoded forms like `java%73cript:` still never match an allowlist
+ *  branch: we do not decode). */
+function normalizeUrl(u: string): string {
+  return u.replace(/[\t\n\r]+/g, '').trim()
+}
+
+/** the path class both helpers admit: root-relative with a SINGLE
+ *  leading `/` — never `//` (scheme-relative to a foreign host) and
+ *  never `\` anywhere (browsers fold backslashes into slashes, so
+ *  `/\host` IS `//host`). */
+function sameOriginPath(p: string): boolean {
+  return p.startsWith('/') && !p.startsWith('//') && !p.includes('\\')
+}
+
 /**
  * Returns the URL safe to bind to an href/src sink, or undefined when
  * it must render as text. Non-strings (undefined/null/numbers) return
@@ -45,23 +65,34 @@
  */
 export function safeHref(u: unknown): string | undefined {
   if (typeof u !== 'string') return undefined
-  // URL parsing (WHATWG) strips tab/CR/LF ANYWHERE in the input and
-  // leading/trailing whitespace — normalize the same way BEFORE
-  // judging, so `jav\tascript:` cannot hide its scheme from the
-  // allowlist below (and `ht\ttps://…` passes like the browser reads
-  // it). Encoded forms (`java%73cript:`, `%09https:`) never match an
-  // allowlist branch: the raw string does not start with an allowed
-  // scheme, and we do not decode.
-  const norm = u.replace(/[\t\n\r]+/g, '').trim()
+  // normalize the way the browser does BEFORE judging — see
+  // normalizeUrl
+  const norm = normalizeUrl(u)
   if (!norm) return undefined
   // absolute http(s): the external-report / tracker / result-link class
   if (/^https?:\/\//i.test(norm)) return norm
   // mailto: composes a mail; blob: is same-origin by construction
   if (/^(?:mailto|blob):/i.test(norm)) return norm
-  // same-origin root-relative path: single `/`, never `//` (foreign
-  // host via scheme-relative) and never `\` anywhere (folded to `/`)
-  if (norm.startsWith('/') && !norm.startsWith('//') && !norm.includes('\\')) {
-    return norm
-  }
+  // same-origin root-relative path
+  if (sameOriginPath(norm)) return norm
   return undefined
+}
+
+/**
+ * Returns the path safe to REDIRECT to (the post-login `next` and
+ * every other redirect target), or undefined when the caller must
+ * fall back to the landing page.
+ *
+ * Accepted: the SPA's own root-relative paths ONLY (single leading
+ * `/`). Rejected: everything else — `//host` (scheme-relative = a
+ * foreign origin), `/\host` (folded to `//host` by the browser),
+ * absolute `http(s)://…` URLs (even same-origin-looking ones: a
+ * redirect target is a path, never a full URL) and every scheme
+ * (`javascript:`, `data:`, and `mailto:` too — allowed for hrefs,
+ * never a redirect target). */
+export function safeNext(u: unknown): string | undefined {
+  if (typeof u !== 'string') return undefined
+  const norm = normalizeUrl(u)
+  if (!norm) return undefined
+  return sameOriginPath(norm) ? norm : undefined
 }
