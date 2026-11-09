@@ -2383,6 +2383,61 @@
         },
         "type": "object"
       },
+      "FailureGroup": {
+        "description": "One failure-reason census row (analytics §4b)",
+        "properties": {
+          "count": {
+            "description": "failing results in THIS run sharing the key",
+            "format": "int64",
+            "type": "integer"
+          },
+          "defectId": {
+            "description": "the match-time defect snapshot when known",
+            "type": "string"
+          },
+          "message": {
+            "description": "representative first line, raw, this run's newest occurrence",
+            "type": "string"
+          },
+          "messageKey": {
+            "description": "the projection identity: sha256(status + first normalized message line)",
+            "type": "string"
+          },
+          "resultIds": {
+            "items": {
+              "description": "this run's results in the group (≤20, newest first)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "since": {
+            "description": "epoch ms: first occurrence PROJECT-WIDE",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sinceRun": {
+            "description": "the run of that first occurrence",
+            "type": "string"
+          },
+          "status": {
+            "description": "failed | broken (carried by the identity)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FailureGroupList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FailureGroup"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "FileOutcome": {
         "description": "One file's ingest outcome",
         "properties": {
@@ -4155,6 +4210,118 @@
           "status": {
             "description": "open | released | archived; entering the frozen set force-stamps the final verdict",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneSource": {
+        "description": "One milestone source rule (analytics S4c)",
+        "properties": {
+          "enabled": {
+            "description": "",
+            "type": "boolean"
+          },
+          "hidden": {
+            "description": "project plane only: this project hid the global rule",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "keyPattern": {
+            "description": "the value pattern; {g1..} feed the name template",
+            "type": "string"
+          },
+          "kind": {
+            "description": "milestone | iteration",
+            "type": "string"
+          },
+          "name": {
+            "description": "unique per plane",
+            "type": "string"
+          },
+          "nameTemplate": {
+            "description": "the derived milestone name (default {g0} = the whole match)",
+            "type": "string"
+          },
+          "origin": {
+            "description": "global | project",
+            "type": "string"
+          },
+          "position": {
+            "description": "walk order within the plane",
+            "format": "int64",
+            "type": "integer"
+          },
+          "propertyKey": {
+            "description": "the run property the pattern matches (default milestone)",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "last writer principal",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneSourceBody": {
+        "description": "",
+        "properties": {
+          "enabled": {
+            "description": "default true",
+            "type": "boolean"
+          },
+          "keyPattern": {
+            "description": "required on create",
+            "type": "string"
+          },
+          "kind": {
+            "description": "default milestone",
+            "type": "string"
+          },
+          "name": {
+            "description": "1..128 chars, unique per plane",
+            "type": "string"
+          },
+          "nameTemplate": {
+            "description": "default {g0}",
+            "type": "string"
+          },
+          "position": {
+            "description": "\u003e= 0",
+            "format": "int64",
+            "type": "integer"
+          },
+          "propertyKey": {
+            "description": "default milestone",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneSourceList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MilestoneSource"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MilestoneSourceView": {
+        "description": "",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MilestoneSource"
           }
         },
         "type": "object"
@@ -12769,6 +12936,175 @@
         ]
       }
     },
+    "/api/v1/config/milestone-sources": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneSourceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Global-plane milestone sources — the base list every project inherits unless hidden (admin config surface)",
+        "tags": [
+          "config"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a global source rule (the base list projects inherit unless hidden)",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/v1/config/milestone-sources/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a global source — every inheriting project loses it from its effective list (derivation changes immediately); per-project hides cascade away with it",
+        "tags": [
+          "config"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Patch a global source rule (nil fields keep; a project-plane id is refused)",
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/api/v1/config/requirements-sources": {
       "get": {
         "responses": {
@@ -14808,6 +15144,46 @@
         "summary": "Create a project explicitly (name derives the id slug; 409 when the name/id is taken)",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "One project row (listing shape; virtual projects ride the listing only — a virtual id answers the honest 404)",
+        "tags": [
+          "query"
         ]
       }
     },
@@ -18168,6 +18544,313 @@
           }
         },
         "summary": "Re-derive DRY RUN: what the current source rules would assign/unassign over SOURCE-derived runs (manual rows never walked; zero writes; hard examine cap — truncated=true says the walk stopped)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/sources": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneSourceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Effective milestone sources: the project's own adds plus every global with provenance (origin global) and hidden flags — the order the derivation engine walks (globals first, then project adds by position)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Add a project-plane source rule (appends at the tail; position orders the walk)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/sources/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a PROJECT source rule (a global id is refused with hide guidance)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Patch a PROJECT source rule — nil fields keep; a global id is refused (a project hides or adds, never modifies a global)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/sources/{id}/hide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Hide a GLOBAL source for this project (idempotent; only global ids — project rules disable/delete instead)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/milestones/sources/{id}/unhide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unhide a global source (a missing hide is the honest 404)",
         "tags": [
           "settings"
         ]
@@ -23404,6 +24087,80 @@
           }
         },
         "summary": "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing; a base purged by retention answers 404 code run-purged (the pinned state: purged — never reads as never-existed)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/failure-groups": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "group count (default 50, max 1000)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "hidden — the maintainer view walks hidden runs' occurrences too",
+            "in": "query",
+            "name": "show",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailureGroupList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The run's failure-reason census: latest-attempt failed/broken results grouped by the ingest-stamped message_key (status + first normalized message line), count-desc; message is the group's representative first line (raw, this run's newest occurrence); since/sinceRun are the first occurrence PROJECT-WIDE (hidden runs never contribute); defectId is the representative row's match-time snapshot; resultIds (≤20, newest first) are the drill-down set while count stays the honest total",
         "tags": [
           "query"
         ]

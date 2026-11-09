@@ -41,8 +41,8 @@ func (e *matchEnv) seedResultFull(t *testing.T, resultID, caseID, status, messag
 		{`INSERT OR IGNORE INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at)
 		  VALUES (?, 'p1', ?, 'history-id', ?, ?, ?)`, []any{caseID, "sk-" + caseID, "Case." + caseID, caseID, now}},
 		{`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status,
-		  message, trace, created_at) VALUES (abs(random()), ?, 'l1', 'p1', ?, 'r.json', 1, ?, ?, ?, ?)`,
-			[]any{resultID, caseID, status, message, trace, now}},
+		  stable_key, message, trace, created_at) VALUES (abs(random()), ?, 'l1', 'p1', ?, 'r.json', 1, ?, ?, ?, ?, ?)`,
+			[]any{resultID, caseID, status, "sk-" + caseID, message, trace, now}},
 	}
 	for _, s := range stmts {
 		if _, err := e.d.Write.ExecContext(ctx, s.q, s.as...); err != nil {

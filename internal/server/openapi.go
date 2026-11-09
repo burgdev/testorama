@@ -131,6 +131,10 @@ func apiRoutes() []apiRoute {
 
 		{Method: "GET", Path: "/api/v1/projects", Summary: "List projects", Tags: query, RespRef: "ProjectList",
 			Query: []apiParam{{"q", "name substring filter"}}},
+		// Single-project read (analytics S4c — the milestones settings
+		// card's project header): the listing's one-row sibling.
+		{Method: "GET", Path: "/api/v1/projects/{project}", Summary: "One project row (listing shape; virtual projects ride the listing only — a virtual id answers the honest 404)",
+			Tags: query, RespRef: "ProjectView"},
 		// Explicit create (openspec add-project-create): the admin-scoped
 		// door when auto-create is off (projects:write — admin-bundled).
 		{Method: "POST", Path: "/api/v1/projects", Summary: "Create a project explicitly (name derives the id slug; 409 when the name/id is taken)",
@@ -192,6 +196,12 @@ func apiRoutes() []apiRoute {
 				{"cursor", "keyset cursor from links.next"},
 				{"limit", "page size (default 50, max 1000)"},
 				{"show", "hidden — the maintainer view pairs hidden runs/results too"}}},
+		// Failure-reason census (analytics §2/§4b — the Failures tab): the
+		// message_key projection read. Groups never recompute keys — the
+		// stamp is frozen at match time (§2).
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/failure-groups", Summary: "The run's failure-reason census: latest-attempt failed/broken results grouped by the ingest-stamped message_key (status + first normalized message line), count-desc; message is the group's representative first line (raw, this run's newest occurrence); since/sinceRun are the first occurrence PROJECT-WIDE (hidden runs never contribute); defectId is the representative row's match-time snapshot; resultIds (≤20, newest first) are the drill-down set while count stays the honest total",
+			Tags: query, RespRef: "FailureGroupList",
+			Query: []apiParam{{"limit", "group count (default 50, max 1000)"}, {"show", "hidden — the maintainer view walks hidden runs' occurrences too"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases", Summary: "List case summaries (stable identity across testRuns)",
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
@@ -440,6 +450,28 @@ func apiRoutes() []apiRoute {
 			Tags: settags, BodyRef: "PropertyKeyTypeBody", RespRef: "PropertyKeyList"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/settings/label-kinds/{kind}/type", Summary: "Confirm one label kind's value type (the label-side override of the shared type system; materializes the registry row when absent)",
 			Tags: settags, BodyRef: "LabelKindTypeBody", NoBody: true, Status: 204},
+		// Milestone source rules (analytics S4c — the Settings→Milestones
+		// topic): the two-plane rule list the derivation walks (globals
+		// first, then project adds), same shape as the requirements-
+		// sources family. Reads viewer-accessible; writes maintainer/
+		// admin per plane.
+		{Method: "GET", Path: "/api/v1/projects/{project}/milestones/sources", Summary: "Effective milestone sources: the project's own adds plus every global with provenance (origin global) and hidden flags — the order the derivation engine walks (globals first, then project adds by position)",
+			Tags: settags, RespRef: "MilestoneSourceList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones/sources", Summary: "Add a project-plane source rule (appends at the tail; position orders the walk)",
+			Tags: settags, BodyRef: "MilestoneSourceBody", RespRef: "MilestoneSourceView", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/milestones/sources/{id}", Summary: "Patch a PROJECT source rule — nil fields keep; a global id is refused (a project hides or adds, never modifies a global)",
+			Tags: settags, BodyRef: "MilestoneSourceBody", RespRef: "MilestoneSourceView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/milestones/sources/{id}", Summary: "Delete a PROJECT source rule (a global id is refused with hide guidance)", Tags: settags, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones/sources/{id}/hide", Summary: "Hide a GLOBAL source for this project (idempotent; only global ids — project rules disable/delete instead)",
+			Tags: settags, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/milestones/sources/{id}/unhide", Summary: "Unhide a global source (a missing hide is the honest 404)", Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/config/milestone-sources", Summary: "Global-plane milestone sources — the base list every project inherits unless hidden (admin config surface)",
+			Tags: []string{"config"}, RespRef: "MilestoneSourceList"},
+		{Method: "POST", Path: "/api/v1/config/milestone-sources", Summary: "Create a global source rule (the base list projects inherit unless hidden)",
+			Tags: []string{"config"}, BodyRef: "MilestoneSourceBody", RespRef: "MilestoneSourceView", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/config/milestone-sources/{id}", Summary: "Patch a global source rule (nil fields keep; a project-plane id is refused)",
+			Tags: []string{"config"}, BodyRef: "MilestoneSourceBody", RespRef: "MilestoneSourceView"},
+		{Method: "DELETE", Path: "/api/v1/config/milestone-sources/{id}", Summary: "Delete a global source — every inheriting project loses it from its effective list (derivation changes immediately); per-project hides cascade away with it", Tags: []string{"config"}, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/group-by", Summary: "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)", Tags: query, RespRef: "GroupByOptions"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/groupings", Summary: "The report/tree grouping tabs, settings-derived (grouping_options project setting, ordered subset; default Suites only — the web's single source for the tab list)", Tags: query, RespRef: "GroupingTabs"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/config/vars", Summary: "Project template variables: project rows, global fallback rows, and the merged effective set", Tags: settags, RespRef: "ProjectVars"},
@@ -1527,7 +1559,29 @@ func buildSchemas() map[string]any {
 			"truncated":        boo("the walk stopped at a bound with rows remaining — re-run; every run makes progress"),
 			"milestonesFilled": num("apply only: affected milestones re-filled"),
 		}),
-		"ReDeriveBody": obj("", map[string]any{"limit": num("change budget (default 2000, max 10000)")}),
+		"ReDeriveBody":        obj("", map[string]any{"limit": num("change budget (default 2000, max 10000)")}),
+		"MilestoneSourceList": obj("", map[string]any{"data": arr(ref("MilestoneSource"))}),
+		"MilestoneSourceView": obj("", map[string]any{"data": ref("MilestoneSource")}),
+		"MilestoneSource": obj("One milestone source rule (analytics S4c)", map[string]any{
+			"id": str(""), "name": str("unique per plane"), "propertyKey": str("the run property the pattern matches (default milestone)"),
+			"keyPattern": str("the value pattern; {g1..} feed the name template"), "nameTemplate": str("the derived milestone name (default {g0} = the whole match)"),
+			"kind": str("milestone | iteration"), "enabled": boo(""), "position": num("walk order within the plane"),
+			"origin": str("global | project"), "hidden": boo("project plane only: this project hid the global rule"),
+			"updatedAt": num("epoch ms"), "updatedBy": str("last writer principal"),
+		}),
+		"MilestoneSourceBody": obj("", map[string]any{
+			"name": str("1..128 chars, unique per plane"), "propertyKey": str("default milestone"), "keyPattern": str("required on create"),
+			"nameTemplate": str("default {g0}"), "kind": str("default milestone"), "enabled": boo("default true"), "position": num(">= 0"),
+		}),
+		"FailureGroupList": obj("", map[string]any{"data": arr(ref("FailureGroup"))}),
+		"FailureGroup": obj("One failure-reason census row (analytics §4b)", map[string]any{
+			"messageKey": str("the projection identity: sha256(status + first normalized message line)"),
+			"status":     str("failed | broken (carried by the identity)"), "message": str("representative first line, raw, this run's newest occurrence"),
+			"count": num("failing results in THIS run sharing the key"),
+			"since": num("epoch ms: first occurrence PROJECT-WIDE"), "sinceRun": str("the run of that first occurrence"),
+			"defectId":  str("the match-time defect snapshot when known"),
+			"resultIds": arr(str("this run's results in the group (≤20, newest first)")),
+		}),
 		"RunMilestoneBody": obj("", map[string]any{
 			"milestoneId": str("'' = clear AND re-derive from the current source rules"),
 		}, "milestoneId"),

@@ -524,6 +524,7 @@
           "hidden": false,
           "id": "<scrubbed:id>",
           "lifecycle": "finished",
+          "milestone": null,
           "projectId": "gateproj",
           "properties": {
             "branch": "main",

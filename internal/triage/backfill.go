@@ -126,9 +126,21 @@ func (s *Service) BackfillOccurrences(ctx context.Context, project string, chunk
 			return nil, err
 		}
 		seq := ids.NewEventSequencer()
+		// The knob planes resolve once per project per chunk (fix round
+		// M-g) — the batch may span projects; each row threads its own
+		// project's cached answer into the resolution engine.
+		cfgCache := map[string]FingerprintConfig{}
+		cfgOf := func(p string) FingerprintConfig {
+			if c, ok := cfgCache[p]; ok {
+				return c
+			}
+			c := s.fpCfgFor(ctx, tx, p)
+			cfgCache[p] = c
+			return c
+		}
 		for _, sc := range batch {
 			rep.Scanned++
-			d, rerr := s.resolveAttachTx(ctx, tx, sc.in)
+			d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfgOf(sc.in.project))
 			if rerr != nil {
 				_ = tx.Rollback()
 				return nil, fmt.Errorf("backfill resolve %s: %w", sc.in.resultID, rerr)

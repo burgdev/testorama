@@ -13,13 +13,18 @@ import (
 // (overrides.go): the human edit replaces the computed fingerprint.
 
 // SignatureInfo is the stored, transparent signature shape: the status,
-// the first M normalized message lines, and the first N distinct
+// the first M normalized message lines, the ANCHORED window of N distinct
 // surviving normalized trace frames (M = FingerprintConfig.MessageLines,
-// N = TraceLines). It is persisted as JSON on defects and suggestions.
+// N = TraceLines; the anchor per FingerprintConfig.SignatureAnchor), and
+// the always-computed BOTTOM window as RootCause (the root-cause
+// signature: the raise chain, informational — never the matching key
+// unless the anchor knob selects bottom). It is persisted as JSON on
+// defects and suggestions.
 type SignatureInfo struct {
-	Status  string   `json:"status"`
-	Message []string `json:"message"`
-	Trace   []string `json:"trace"`
+	Status    string   `json:"status"`
+	Message   []string `json:"message"`
+	Trace     []string `json:"trace"`
+	RootCause []string `json:"rootCause,omitempty"`
 }
 
 // SignaturePattern is one concrete regex pair generated from a

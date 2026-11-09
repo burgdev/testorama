@@ -1843,6 +1843,35 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 	return out, nil
 }
 
+// GetProject answers ONE project row (the single-project read behind
+// GET /api/v1/projects/{project} — the milestones settings card's
+// project header). Same shape as the listing (real projects only:
+// virtual rows never ride the base reads — the listing appends their
+// per-principal effective views), org-scoped, honest 404 on miss. The
+// display filter (project-scoped keys see only their own projects)
+// stays the handler's job exactly like the listing.
+func (s *Service) GetProject(ctx context.Context, org, project string) (*ProjectItem, *ingest.APIError) {
+	var it ProjectItem
+	var last int64
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0),
+			COALESCE(p.space_id, ''), COALESCE(sp.name, '')
+		FROM projects p
+		LEFT JOIN testruns l ON l.project_id = p.id
+		LEFT JOIN spaces sp ON sp.id = p.space_id
+		WHERE p.kind = 'real' AND p.org_id = ? AND p.id = ?
+		GROUP BY p.id`), org, project).
+		Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last, &it.SpaceID, &it.SpaceName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("project", project)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	it.LastTestRun = last
+	return &it, nil
+}
+
 // Suggest ---------------------------------------------------------------------
 
 // Suggestion is one autocomplete hint.

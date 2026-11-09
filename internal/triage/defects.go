@@ -356,8 +356,7 @@ func (s *Service) listDefectMutes(ctx context.Context, project, defectID string)
 func (s *Service) defectTx(ctx context.Context, tx *sql.Tx, project, id string) (*Defect, error) {
 	// compile-time constant column list; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
-	row := tx.QueryRowContext(ctx,
-		`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`, project, id)
+	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`), project, id)
 	d, err := scanDefect(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("defect", id)
@@ -393,12 +392,11 @@ func (s *Service) defectTxVis(ctx context.Context, tx *sql.Tx, project, id strin
 func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
-	row := tx.QueryRowContext(ctx,
-		`SELECT `+defectCols+` FROM defects
+	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND fingerprint = ? AND state IN `+activeDefectStates+`
 		   AND match_source = 'computed'
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
-		 LIMIT 1`, project, fingerprint)
+		 LIMIT 1`), project, fingerprint)
 	d, err := scanDefect(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -410,17 +408,17 @@ func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, p
 }
 
 // testRunOfResult resolves the testRun of a result (best effort, "" on miss).
-func testRunOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
+func testRunOfResult(ctx context.Context, tx *sql.Tx, rebind func(string) string, resultID string) string {
 	var testRun string
-	_ = tx.QueryRowContext(ctx, `SELECT testrun_id FROM test_results WHERE id = ?`, resultID).Scan(&testRun)
+	_ = tx.QueryRowContext(ctx, rebind(`SELECT testrun_id FROM test_results WHERE id = ?`), resultID).Scan(&testRun)
 	return testRun
 }
 
 // resultCreatedAtTx resolves a result's created_at (0 on miss — the
 // attach path falls back to now, like the pruned-result absorb path).
-func resultCreatedAtTx(ctx context.Context, tx *sql.Tx, resultID string) int64 {
+func resultCreatedAtTx(ctx context.Context, tx *sql.Tx, rebind func(string) string, resultID string) int64 {
 	var at int64
-	_ = tx.QueryRowContext(ctx, `SELECT created_at FROM test_results WHERE id = ?`, resultID).Scan(&at)
+	_ = tx.QueryRowContext(ctx, rebind(`SELECT created_at FROM test_results WHERE id = ?`), resultID).Scan(&at)
 	return at
 }
 
@@ -450,10 +448,9 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	if occurredAt <= 0 {
 		occurredAt = now
 	}
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
+	res, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (defect_id, result_id) DO NOTHING`,
+		 ON CONFLICT (defect_id, result_id) DO NOTHING`),
 		d.ID, resultID, projectID, caseID, testRunID, occurredAt)
 	if err != nil {
 		return false, fmt.Errorf("attach occurrence: %w", err)
@@ -464,11 +461,10 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 		// last_occurrence_at only ever moves FORWARD — a backfilled
 		// occurrence predating the current last-seen must not drag it
 		// back (portable CASE; no dialect MAX/GREATEST scalar).
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET occurrences = occurrences + 1,
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET occurrences = occurrences + 1,
 			   last_occurrence_at = CASE WHEN last_occurrence_at IS NULL OR last_occurrence_at < ? THEN ? ELSE last_occurrence_at END,
 			   updated_at = ?
-			 WHERE id = ?`, occurredAt, occurredAt, now, d.ID); err != nil {
+			 WHERE id = ?`), occurredAt, occurredAt, now, d.ID); err != nil {
 			return false, fmt.Errorf("bump occurrences: %w", err)
 		}
 		d.Occurrences++
@@ -482,8 +478,7 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	// semantics (the migration's frozen-snapshot law): an empty column is
 	// filled, an existing stamp is never overwritten — merge keeps
 	// first-match stamps, and a re-run of any attach path is a no-op.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE test_results SET defect_id = ? WHERE id = ? AND defect_id = ''`,
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE test_results SET defect_id = ? WHERE id = ? AND defect_id = ''`),
 		d.ID, resultID); err != nil {
 		return false, fmt.Errorf("stamp result defect: %w", err)
 	}
@@ -509,9 +504,8 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	}
 	// Suppress re-triage: resolve any open suggestion this occurrence
 	// would re-create (the defect exists now).
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
-		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open' AND fingerprint = ?`,
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
+		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open' AND fingerprint = ?`),
 		d.ID, now, now, projectID, d.Fingerprint); err != nil {
 		return false, fmt.Errorf("suppress open suggestions: %w", err)
 	}
@@ -520,9 +514,8 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 
 // linkCaseTx adds one N:M case link (idempotent).
 func (s *Service) linkCaseTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, project, defectID, caseID, actor string) error {
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO defect_links (defect_id, case_id, created_at) VALUES (?, ?, ?)
-		 ON CONFLICT (defect_id, case_id) DO NOTHING`, defectID, caseID, nowMillis())
+	res, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defect_links (defect_id, case_id, created_at) VALUES (?, ?, ?)
+		 ON CONFLICT (defect_id, case_id) DO NOTHING`), defectID, caseID, nowMillis())
 	if err != nil {
 		// FK violation surfaces as a driver error; give it a shape.
 		if isForeignKeyErr(err) {
@@ -531,7 +524,7 @@ func (s *Service) linkCaseTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequ
 		return fmt.Errorf("link case: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 			"defectId": defectID, "change": "link", "caseId": caseID,
 		}); err != nil {
 			return err
@@ -568,8 +561,7 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 		return nil, aerr
 	}
 	var projExists bool
-	if err := s.db.Read.QueryRowContext(ctx,
-		`SELECT 1 FROM projects WHERE id = ?`, project).Scan(&projExists); err != nil {
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`SELECT 1 FROM projects WHERE id = ?`), project).Scan(&projExists); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, notFound("project", project)
 		}
@@ -588,13 +580,12 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 	// the stamp is the FIRST OCCURRENCE's run context and ConfirmSuggestion
 	// is its only minter — a manual create carries no occurrence to date
 	// (pinned by TestManualCreateDefectHasNoIntroducedStamp).
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO defects (id, project_id, title, state, category, fingerprint, created_by, created_at, updated_at, occurrences)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, created_by, created_at, updated_at, occurrences)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`),
 		d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("create defect: %w", err)
 	}
-	if err := emit(tx, seq, EventDefectCreated, project, "", actor, map[string]any{
+	if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 		"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
 	}); err != nil {
 		return nil, err
@@ -605,11 +596,11 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 		}
 	}
 	for _, sc := range scopes {
-		if err := addScopeTx(ctx, tx, d.ID, sc); err != nil {
+		if err := addScopeTx(ctx, tx, s.db.Rebind, d.ID, sc); err != nil {
 			return nil, err
 		}
 	}
-	if err := triageRow(tx, project, d.ID, "", actor, firstNonEmpty(note, "created")); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, firstNonEmpty(note, "created")); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -671,8 +662,7 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 	now := nowMillis()
 	switch to {
 	case StateFixed:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET state = ?, fixed_at = ?, updated_at = ? WHERE id = ?`, to, now, now, d.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET state = ?, fixed_at = ?, updated_at = ? WHERE id = ?`), to, now, now, d.ID); err != nil {
 			return fmt.Errorf("transition: %w", err)
 		}
 		v := now
@@ -685,20 +675,18 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		// stamp instead of keeping the previous fix's (the LAST fix's
 		// context is current truth, assigned or not). A stamp-write failure
 		// logs and never fails the transition — the optional-column law.
-		fixedMst := nullableMilestone(s.milestoneOfRun(ctx, lastOccurrenceRunTx(ctx, tx, d.ID)))
-		if _, serr := tx.ExecContext(ctx,
-			`UPDATE defects SET fixed_milestone_id = ? WHERE id = ?`, fixedMst, d.ID); serr != nil {
+		fixedMst := nullableMilestone(s.milestoneOfRun(ctx, lastOccurrenceRunTx(ctx, tx, s.db.Rebind, d.ID)))
+		if _, serr := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET fixed_milestone_id = ? WHERE id = ?`), fixedMst, d.ID); serr != nil {
 			s.log.Warn("defect fixed milestone stamp degraded to skip",
 				"defect", d.ID, "err", serr.Error())
 		}
 		// Defect-driven mutes lift on fixed (spec: mutes it drove are
 		// lifted and affected cases re-evaluate on the next run).
-		if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-fixed"); err != nil {
+		if err := liftDefectMutesTx(ctx, tx, s.db.Rebind, d.ID, "defect-fixed"); err != nil {
 			return err
 		}
 	case StateVerified:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET state = ?, verified_at = ?, verify_exempt = 0, updated_at = ? WHERE id = ?`, to, now, now, d.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET state = ?, verified_at = ?, verify_exempt = 0, updated_at = ? WHERE id = ?`), to, now, now, d.ID); err != nil {
 			return fmt.Errorf("transition: %w", err)
 		}
 		v := now
@@ -707,47 +695,43 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		// Manual verify is allowed from ANY state - it can skip fixed, so
 		// the fixed-time lift may never have run. Verified defects drive no
 		// mutes either way; lift here like fixed/invalid do.
-		if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-verified"); err != nil {
+		if err := liftDefectMutesTx(ctx, tx, s.db.Rebind, d.ID, "defect-verified"); err != nil {
 			return err
 		}
 	case StateKnown:
 		if isReopen(from) && humanReopenActor(actor) {
 			// THE LAW: automation never fights the human. The pin survives
 			// the next fix - THAT verify belongs to a human, not the streak.
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE defects SET state = ?, verify_exempt = 1, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET state = ?, verify_exempt = 1, updated_at = ? WHERE id = ?`), to, now, d.ID); err != nil {
 				return fmt.Errorf("transition: %w", err)
 			}
 			d.VerifyExempt = true
 			note = firstNonEmpty(note, from+" → "+to) + " - pinned exempt from auto-verify (human reopen)"
 		} else {
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`), to, now, d.ID); err != nil {
 				return fmt.Errorf("transition: %w", err)
 			}
 		}
 	default:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`), to, now, d.ID); err != nil {
 			return fmt.Errorf("transition: %w", err)
 		}
 		if to == StateInvalid {
 			// a void ends any exemption (invalid → new starts a fresh,
 			// non-exempt lifetime - the human said the defect is a defect
 			// again, not that automation must stay hands-off)
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE defects SET verify_exempt = 0 WHERE id = ?`, d.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET verify_exempt = 0 WHERE id = ?`), d.ID); err != nil {
 				return fmt.Errorf("transition: %w", err)
 			}
 			d.VerifyExempt = false
-			if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-invalid"); err != nil {
+			if err := liftDefectMutesTx(ctx, tx, s.db.Rebind, d.ID, "defect-invalid"); err != nil {
 				return err
 			}
 		}
 	}
 	d.State = to
 	d.UpdatedAt = now
-	if err := emit(tx, seq, EventDefectStateChanged, d.ProjectID, "", actor, map[string]any{
+	if err := emit(tx, s.db.Rebind, seq, EventDefectStateChanged, d.ProjectID, "", actor, map[string]any{
 		"defectId": d.ID, "from": from, "to": to,
 	}); err != nil {
 		return err
@@ -755,7 +739,7 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 	if note == "" {
 		note = from + " → " + to
 	}
-	if err := triageRow(tx, d.ProjectID, d.ID, "", actor, note); err != nil {
+	if err := triageRow(tx, s.db.Rebind, d.ProjectID, d.ID, "", actor, note); err != nil {
 		return err
 	}
 	_ = systemActor // reopen path logs through the triage row only
@@ -788,11 +772,10 @@ func (d *Defect) recurrenceAnchor() int64 {
 // occurrence ("" when none) — the fixed-stamp context (read inside the
 // transition transaction; a read failure degrades to no stamp, never a
 // failed transition).
-func lastOccurrenceRunTx(ctx context.Context, tx *sql.Tx, defectID string) string {
+func lastOccurrenceRunTx(ctx context.Context, tx *sql.Tx, rebind func(string) string, defectID string) string {
 	var runID string
-	err := tx.QueryRowContext(ctx,
-		`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ?
-		 ORDER BY created_at DESC, result_id DESC LIMIT 1`, defectID).Scan(&runID)
+	err := tx.QueryRowContext(ctx, rebind(`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ?
+		 ORDER BY created_at DESC, result_id DESC LIMIT 1`), defectID).Scan(&runID)
 	if err != nil {
 		return ""
 	}
@@ -838,15 +821,14 @@ func (s *Service) BulkDefects(ctx context.Context, actor, project, action, to, c
 		}
 		defer func() { _ = tx.Rollback() }()
 		for _, id := range ids {
-			res, xerr := tx.ExecContext(ctx,
-				`UPDATE defects SET category = ?, updated_at = ? WHERE id = ? AND project_id = ?`,
+			res, xerr := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET category = ?, updated_at = ? WHERE id = ? AND project_id = ?`),
 				category, nowMillis(), id, project)
 			if xerr != nil {
 				return 0, 0, xerr
 			}
 			if n, _ := res.RowsAffected(); n > 0 {
 				applied++
-				if err := triageRow(tx, project, id, "", actor, firstNonEmpty(note, "category → "+category)); err != nil {
+				if err := triageRow(tx, s.db.Rebind, project, id, "", actor, firstNonEmpty(note, "category → "+category)); err != nil {
 					return 0, 0, err
 				}
 			}
@@ -877,7 +859,7 @@ func (s *Service) AddLink(ctx context.Context, actor, project, defectID, caseID 
 	if err := s.linkCaseTx(ctx, tx, seq, project, defectID, caseID, actor); err != nil {
 		return err
 	}
-	if err := triageRow(tx, project, defectID, "", actor, "link case "+caseID); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "link case "+caseID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -897,8 +879,7 @@ func (s *Service) RemoveLink(ctx context.Context, actor, project, defectID, case
 	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx,
-		`DELETE FROM defect_links WHERE defect_id = ? AND case_id = ?`, defectID, caseID)
+	res, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM defect_links WHERE defect_id = ? AND case_id = ?`), defectID, caseID)
 	if err != nil {
 		return err
 	}
@@ -906,12 +887,12 @@ func (s *Service) RemoveLink(ctx context.Context, actor, project, defectID, case
 		return notFound("link", caseID)
 	}
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": defectID, "change": "unlink", "caseId": caseID,
 	}); err != nil {
 		return err
 	}
-	if err := triageRow(tx, project, defectID, "", actor, "unlink case "+caseID); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "unlink case "+caseID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -952,9 +933,8 @@ func parseScopes(specs []string) ([]DefectScope, *ingest.APIError) {
 	return out, nil
 }
 
-func addScopeTx(ctx context.Context, tx *sql.Tx, defectID string, sc DefectScope) error {
-	_, err := tx.ExecContext(ctx,
-		`INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES (?, ?, ?, ?)`,
+func addScopeTx(ctx context.Context, tx *sql.Tx, rebind func(string) string, defectID string, sc DefectScope) error {
+	_, err := tx.ExecContext(ctx, rebind(`INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES (?, ?, ?, ?)`),
 		ids.New(), defectID, sc.ScopeType, sc.ScopeValue)
 	return err
 }
@@ -973,18 +953,17 @@ func (s *Service) AddScope(ctx context.Context, actor, project, defectID, typ, v
 	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES (?, ?, ?, ?)`,
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES (?, ?, ?, ?)`),
 		ids.New(), defectID, scopes[0].ScopeType, scopes[0].ScopeValue); err != nil {
 		return fmt.Errorf("add scope: %w", err)
 	}
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": defectID, "change": "scope", "scope": typ + ":" + value,
 	}); err != nil {
 		return err
 	}
-	if err := triageRow(tx, project, defectID, "", actor, "add scope "+typ+":"+value); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "add scope "+typ+":"+value); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1004,15 +983,14 @@ func (s *Service) RemoveScope(ctx context.Context, actor, project, defectID, sco
 	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx,
-		`DELETE FROM defect_scopes WHERE id = ? AND defect_id = ?`, scopeID, defectID)
+	res, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM defect_scopes WHERE id = ? AND defect_id = ?`), scopeID, defectID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return notFound("scope", scopeID)
 	}
-	if err := triageRow(tx, project, defectID, "", actor, "remove scope "+scopeID); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "remove scope "+scopeID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

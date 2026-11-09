@@ -10,17 +10,31 @@ import (
 
 // Fingerprint normalization (spec 12 "Matching order", authoritative):
 //
-//	fingerprint = hash(case stable key + failure signature)
-//	signature   = status + first M message lines + the first N DISTINCT
-//	              normalized trace lines (N configurable, default 3;
-//	              M configurable, default 1 — add-triage-signature-ux)
+//	fingerprint = hash(failure signature)
+//	signature   = status + first M message lines + the ANCHORED window of
+//	              the first N DISTINCT normalized trace lines (top: the
+//	              first N, the failing line; bottom: the last N, the raise
+//	              chain — add-triage-fingerprint-scope)
+//
+// The case stable key is NOT in the hash by default (the owner's
+// ruling: "Do not use test cases in the fingerprint, other better make
+// it optional as global and project setting. In my case I dont want
+// it."); the `case_scoped` knob restores the historical case-keyed hash
+// (v1) for deployments that want one defect per case+signature. The
+// anchor is top by default for both statuses ("TOP matching is what we
+// usually want"); `bottom` keys on the raise chain and `auto` picks by
+// fail type (broken -> bottom, failed -> top). Both knobs resolve per
+// project through the settings planes (fpolicy.go).
 //
 // Normalization is language-agnostic by design: lowercase, collapse
 // whitespace, strip hex/uuids/numbers/quotes/timestamps. Frames belonging
 // to vendored/stdlib code are dropped via configurable exclusion regexes
 // (defaults shipped; tuned per project via config dir / env). Conservative
 // by default: over-split beats over-merge — two defects can be merged by
-// hand, a false merge cannot be auto-split.
+// hand, a false merge cannot be auto-split. No merge-by-message-
+// normalization default either: two failures with the same raise chain
+// but different first message lines and different entry frames stay two
+// defects under every anchor (the conquest-vs-orthanc ruling).
 
 // FingerprintConfig tunes the normalizer (spec 12: the knob that decides
 // auto-match quality; it owns a config surface and its own fixtures).
@@ -36,7 +50,26 @@ type FingerprintConfig struct {
 	// heuristics: node_modules, site-packages, vendor dirs, JDK internals).
 	// Nil = DefaultExclude.
 	Exclude []*regexp.Regexp
+	// CaseScoped restores the historical v1 hash (case stable key +
+	// signature) instead of the unscoped v2 default (signature alone).
+	// Default false — the owner's posture: the same failure shape across
+	// cases is one defect; case-scoped deployments opt back in per plane
+	// (fpolicy.go resolves project > global).
+	CaseScoped bool
+	// SignatureAnchor moves the trace window: AnchorTop (default, both
+	// statuses — the failing line is the story), AnchorBottom (the raise
+	// chain), or AnchorAuto (broken -> bottom, failed -> top). "" = top.
+	// The message lines are NEVER re-anchored — the first line of a
+	// failure message is its name.
+	SignatureAnchor string
 }
+
+// Anchor vocabulary (the `signature_anchor` knob values).
+const (
+	AnchorTop    = "top"
+	AnchorBottom = "bottom"
+	AnchorAuto   = "auto"
+)
 
 const (
 	defaultTraceLines   = 3
@@ -192,6 +225,26 @@ func (c FingerprintConfig) exclude() []*regexp.Regexp {
 	return c.Exclude
 }
 
+// anchor answers the effective trace-window anchor for one failure
+// status: the configured anchor, with `auto` split by fail type (broken
+// -> bottom: infra errors, the raise chain is the story; failed -> top:
+// test logic, the failing line is the story — the owner's ruling).
+// Unknown values read as top (writes are validated; this is the
+// defensive default for hand-edited rows).
+func (c FingerprintConfig) anchor(status string) string {
+	switch c.SignatureAnchor {
+	case AnchorBottom:
+		return AnchorBottom
+	case AnchorAuto:
+		if strings.EqualFold(strings.TrimSpace(status), "broken") {
+			return AnchorBottom
+		}
+		return AnchorTop
+	default:
+		return AnchorTop
+	}
+}
+
 // normalizer replacements — each maps noisy text to a stable token so two
 // traces of the same failure with different ids/addresses/durations
 // normalize identically. Case-tolerant where the shape has case markers
@@ -243,18 +296,15 @@ func messageLinesOf(cfg FingerprintConfig, message string) []string {
 	return out
 }
 
-// SignatureParts builds the transparent signature of a result: status,
-// the first M normalized message lines, then the first N DISTINCT
-// normalized trace lines that survive the exclusion regexes. Stored on
-// defects and suggestions (add-triage-signature-ux: no mystic — the
-// hash has a visible shape) and the input of GeneratePatterns.
-func SignatureParts(cfg FingerprintConfig, status, message, trace string) SignatureInfo {
-	sig := SignatureInfo{Status: strings.ToLower(strings.TrimSpace(status)), Message: messageLinesOf(cfg, message)}
+// survivingFrames returns the ordered DISTINCT surviving normalized
+// trace frames (vendor/stdlib frames dropped, duplicates collapsed —
+// repetition never burns the window budget). The anchor windows are
+// head/tail slices of this one sequence, so top and bottom views of the
+// same failure can never disagree about which frames survived.
+func survivingFrames(cfg FingerprintConfig, trace string) []string {
 	seen := map[string]bool{}
+	out := make([]string, 0, cfg.lines())
 	for _, raw := range strings.Split(trace, "\n") {
-		if len(sig.Trace) >= cfg.lines() {
-			break
-		}
 		norm := NormalizeLine(raw)
 		if norm == "" || seen[norm] {
 			continue
@@ -263,16 +313,50 @@ func SignatureParts(cfg FingerprintConfig, status, message, trace string) Signat
 			continue
 		}
 		seen[norm] = true
-		sig.Trace = append(sig.Trace, norm)
+		out = append(out, norm)
+	}
+	return out
+}
+
+// SignatureParts builds the transparent signature of a result: status,
+// the first M normalized message lines, then the ANCHORED window of N
+// distinct surviving normalized trace frames (top: first N — the
+// historical shape; bottom: last N — the raise chain; auto: by status).
+// The bottom window is ALSO always computed and rides RootCause (the
+// root-cause signature: informational, never the matching key unless
+// the anchor knob selects bottom — it feeds the shared-by-root-cause
+// group and the planned why-didnt-these-merge diff view). Stored on
+// defects and suggestions (add-triage-signature-ux: no mystic — the
+// hash has a visible shape) and the input of GeneratePatterns.
+func SignatureParts(cfg FingerprintConfig, status, message, trace string) SignatureInfo {
+	sig := SignatureInfo{Status: strings.ToLower(strings.TrimSpace(status)), Message: messageLinesOf(cfg, message)}
+	frames := survivingFrames(cfg, trace)
+	n := cfg.lines()
+	// The root-cause window: the LAST n surviving frames, always.
+	lo := 0
+	if len(frames) > n {
+		lo = len(frames) - n
+	}
+	sig.RootCause = append([]string(nil), frames[lo:]...)
+	// The matching window: the anchor's slice of the same sequence.
+	if cfg.anchor(sig.Status) == AnchorBottom {
+		sig.Trace = sig.RootCause
+	} else {
+		hi := len(frames)
+		if hi > n {
+			hi = n
+		}
+		sig.Trace = append([]string(nil), frames[:hi]...)
 	}
 	return sig
 }
 
 // Signature builds the normalized failure signature lines of a result:
-// status, the first M normalized message lines, then the first N
-// DISTINCT normalized trace lines that survive the exclusion regexes.
-// M, N and the exclusions come from the config (defaults: 1, 3,
-// DefaultExclude — identical to the historical shape at those values).
+// status, the first M normalized message lines, then the ANCHORED window
+// of N distinct normalized trace frames that survive the exclusion
+// regexes. M, N, the exclusions and the anchor come from the config
+// (defaults: 1, 3, DefaultExclude, top — identical to the historical
+// shape at those values).
 func Signature(cfg FingerprintConfig, status, message, trace string) []string {
 	p := SignatureParts(cfg, status, message, trace)
 	lines := make([]string, 0, 1+len(p.Message)+len(p.Trace))
@@ -299,17 +383,54 @@ func MessageKey(cfg FingerprintConfig, status, message string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// Fingerprint hashes the case stable key together with the signature
-// lines (spec 12: "case stable key + normalized failure signature").
-// Including the stable key keeps one defect per case+signature — the same
-// signature in a different case is a different defect (over-split beats
-// over-merge; humans merge).
+// Fingerprint hashes the failure signature lines — the case stable key
+// joins ONLY under CaseScoped (v1, the historical byte-compatible hash;
+// the unscoped v2 default is the owner's ruling: the same signature in
+// any case is one defect). The domain tags keep the two formulas'
+// hashes disjoint, so a flip can never collide a v1 row with a v2 row.
 func Fingerprint(cfg FingerprintConfig, stableKey, status, message, trace string) string {
 	h := sha256.New()
-	h.Write([]byte("v1\n"))
-	h.Write([]byte(stableKey))
-	h.Write([]byte("\n"))
+	if cfg.CaseScoped {
+		h.Write([]byte("v1\n"))
+		h.Write([]byte(stableKey))
+		h.Write([]byte("\n"))
+	} else {
+		h.Write([]byte("v2\n"))
+	}
 	for _, l := range Signature(cfg, status, message, trace) {
+		h.Write([]byte(l))
+		h.Write([]byte("\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// RootCauseKey hashes the bottom-anchored signature lines (the
+// root-cause identity): same domain-separation discipline as the
+// fingerprint ("rc" tag), stored as defects/suggestions.root_cause_key
+// so the shared-by-root-cause group is one indexed equality, never a
+// JSON probe (portable across SQLite and Postgres).
+func RootCauseKey(cfg FingerprintConfig, status, message, trace string) string {
+	sig := SignatureParts(cfg, status, message, trace)
+	return RootCauseKeyOf(sig)
+}
+
+// RootCauseKeyOf hashes a stored signature's root-cause lines (the
+// write-side twin every signature writer uses). A signature with NO
+// root-cause frames (a trace-less failure, an all-vendor trace, or a
+// pre-recompute signature that predates the rootCause field) has no
+// raise chain to share: it answers "" — never a hash of the status
+// alone, which would lump every unrelated trace-less defect of that
+// status into one fast-merge group (review finding: the group surface
+// would offer merging unrelated defects).
+func RootCauseKeyOf(sig SignatureInfo) string {
+	if len(sig.RootCause) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	h.Write([]byte("rc\n"))
+	h.Write([]byte(sig.Status))
+	h.Write([]byte("\n"))
+	for _, l := range sig.RootCause {
 		h.Write([]byte(l))
 		h.Write([]byte("\n"))
 	}

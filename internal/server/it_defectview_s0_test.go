@@ -858,7 +858,12 @@ func TestDefectS0Compare(t *testing.T) {
 	msgA := "expected 'OK' got 'CARD_DECLINED'"
 	msgB := "expected 'OK' got 'INSUFFICIENT_FUNDS'"
 	trA := traceDeclined(42)
-	trB := "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:99)\n    at runTest (runner.js:100)"
+	// trB must NORMALIZE differently from trA (a different frame, not
+	// just a different line number — numbers collapse to <n>): under the
+	// unscoped default the case key no longer splits same-shape failures,
+	// so a normalize-identical trace would FULL-tier attach instead of
+	// opening the message-tier row this step exists to create.
+	trB := "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.regression (other.spec.ts:9)\n    at runTest (runner.js:100)"
 	chrome := map[string]string{"browser": "chrome"}
 
 	// A (oldest), B, C: one case; params vary. Serialised attaches keep

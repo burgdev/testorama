@@ -5,9 +5,11 @@
 // deprecation signaling, and the request-upgrader/response-shaper hook
 // points that dated versions will register against.
 //
-// The registry is code, not runtime data: M0 ships only the "latest"
-// sentinel — upgraders, shapers and per-version fixtures carry no load
-// until the first dated version is cut (architecture §4.1).
+// The registry is code, not runtime data. The first dated version
+// (2026-11-09) pins the testRun-detail milestone block — the addition
+// landed that day (32629a6) and the fixture gate demanded the cut;
+// older behavior predates every dated version, so the cut carries no
+// shaper/upgrader: the dated view IS the canonical view.
 package apiversion
 
 import (
@@ -123,9 +125,20 @@ func New(supported, removed []Version) *Registry {
 	return r
 }
 
-// Default is the production registry: just the latest sentinel until the
-// first dated version is cut.
-func Default() *Registry { return New(nil, nil) }
+// Default is the production registry: the first dated version
+// (2026-11-09 — the testRun-detail milestone block; additive on the wire,
+// cut because the fixture gate pins exact shapes per version) plus the
+// rolling latest edge.
+func Default() *Registry {
+	return New([]Version{{
+		Code:     "2026-11-09",
+		Released: "2026-11-09",
+		Changelog: []Change{{
+			Kind:        ChangeAdded,
+			Description: "GET /api/v1/projects/{project}/testruns/{testRun} carries the milestone block: the assigned milestone's view (id, name, kind, status, …) or milestone: null when unassigned — the milestone routes' run-detail leg (32629a6)",
+		}},
+	}}, nil)
+}
 
 func validCode(code string) error {
 	if code == "" {

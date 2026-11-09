@@ -172,8 +172,8 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 		// Prune self-heal: if our cursor fell off the retention window,
 		// restart from the oldest retained event (idempotent replay).
 		var one int
-		err := c.db.Read.QueryRowContext(ctx,
-			`SELECT 1 FROM event_outbox WHERE id = ?`, cursor).Scan(&one)
+		err := c.db.Read.QueryRowContext(ctx, c.db.Rebind(
+			`SELECT 1 FROM event_outbox WHERE id = ?`), cursor).Scan(&one)
 		if err == sql.ErrNoRows {
 			c.log.Info("triage consumer cursor pruned; re-tailing from the oldest retained event",
 				"cursor", cursor)
@@ -243,8 +243,8 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 
 // persistCursor advances the stored high-water mark (monotonic).
 func (c *Consumer) persistCursor(ctx context.Context, last string) error {
-	if _, err := c.db.Write.ExecContext(ctx,
-		`UPDATE triage_consumer SET last_event_id = ?, updated_at = ? WHERE id = 1`,
+	if _, err := c.db.Write.ExecContext(ctx, c.db.Rebind(
+		`UPDATE triage_consumer SET last_event_id = ?, updated_at = ? WHERE id = 1`),
 		last, nowMillis()); err != nil {
 		return err
 	}
@@ -301,11 +301,15 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
+	// The knob planes resolve ONCE per event (fix round M-g) and thread
+	// through every tier of the matching order — the old shape re-read
+	// the planes per tier (four uncached point reads per failure).
+	cfg := c.svc.fpCfgFor(ctx, tx, e.project)
 	if err := c.svc.matchResultTx(ctx, tx, seq, matchInput{
 		project: e.project, testRunID: e.testRun, resultID: p.ResultID, caseID: p.CaseID,
 		status: p.Status, message: message, trace: trace, stableKey: stableKey,
 		resultCreatedAt: createdAt,
-	}); err != nil {
+	}, cfg); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -322,10 +326,9 @@ func (s *Service) scopedDefectsTx(ctx context.Context, tx *sql.Tx, project strin
 	// defectCols is a compile-time constant column list; every VALUE
 	// stays parameterized (?) — no injection surface (semgrep triage).
 	// nosemgrep: go-sql-string-concat
-	rows, err := tx.QueryContext(ctx,
-		`SELECT `+defectCols+` FROM defects
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND state IN ('new','known') AND fingerprint = ''
-		 AND EXISTS (SELECT 1 FROM defect_scopes ds WHERE ds.defect_id = defects.id)`, project)
+		 AND EXISTS (SELECT 1 FROM defect_scopes ds WHERE ds.defect_id = defects.id)`), project)
 	if err != nil {
 		return nil, err
 	}

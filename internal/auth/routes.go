@@ -108,9 +108,10 @@ func buildSpecs() []routeSpec {
 		// as the listing route; the handlers add the run-visibility boundary.
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "document")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments", "{hash}")),
-		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("compare")),  // run-pairing compare (add-report-v3 C3)
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")), // agent finishes its CI testRun
-		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")), // management: finished → closed
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("compare")),        // run-pairing compare (add-report-v3 C3)
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("failure-groups")), // failure-reason census (analytics §2/§4b — the Failures tab)
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")),       // agent finishes its CI testRun
+		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")),       // management: finished → closed
 		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("storage")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("heartbeat")), // agent liveness
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
@@ -368,6 +369,15 @@ func buildSpecs() []routeSpec {
 		// matches specs in order, and "re-derive" must not satisfy {id}.
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones")),
+		// Milestone source rules (analytics S4c): the project plane's own
+		// adds + inherited globals with hide state. Reads ride the content
+		// plane like every milestone read; writes (add/update/delete/
+		// hide/unhide — project-management config) carry the settings
+		// write scope like every milestone write. The literal "sources"
+		// shapes register BEFORE the {id} family — same ordering law as
+		// re-derive above (ResolveRoute matches specs in order).
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones", "sources")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", "sources")),
 		spSegs(http.MethodPost, Scope{"project-settings", "read"}, KindProject, proj("milestones", "re-derive", "preview")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", "re-derive")),
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones", pID)),
@@ -375,6 +385,10 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("milestones", pID)),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", pID, "merge")),
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("milestones", pID, "cases")),
+		spSegs(http.MethodPatch, Scope{"project-settings", "write"}, KindProject, proj("milestones", "sources", pID)),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("milestones", "sources", pID)),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", "sources", pID, "hide")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("milestones", "sources", pID, "unhide")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, testRun("milestone")),
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("property-keys")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("property-keys", "scan")),
@@ -534,6 +548,11 @@ func buildSpecs() []routeSpec {
 		// global-admin users, unrestricted keys or a deliberate
 		// projects:write grant reach it.
 		sp(http.MethodPost, Scope{"projects", "write"}, KindGlobal, "api", "v1", "projects"),
+		// Single-project read (analytics S4c — the milestones settings
+		// card's header): the listing's one-row sibling on the content
+		// plane — testruns:read unlocks it for viewers exactly like the
+		// milestone reads, with the project boundary enforced by Kind.
+		sp(http.MethodGet, Scope{"testruns", "read"}, KindProject, "api", "v1", "projects", pProject),
 		sp(http.MethodGet, Scope{"uploads", "read"}, KindUploadStatus, "api", "v1", "uploads", pID),
 		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID),
 		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID, "download"),
@@ -571,6 +590,13 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodPost, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "requirements-sources"),
 		sp(http.MethodPatch, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "requirements-sources", pID),
 		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "requirements-sources", pID),
+		// global-plane milestone source rules (analytics S4c): the base
+		// list every project inherits — the admin config surface, same
+		// scopes as the requirements-sources global family beside it.
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "milestone-sources"),
+		sp(http.MethodPost, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "milestone-sources"),
+		sp(http.MethodPatch, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "milestone-sources", pID),
+		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "milestone-sources", pID),
 
 		// tracker integrations (add-tracker-integrations) — the config
 		// plane mirrors the link-template surface (locked names refuse with

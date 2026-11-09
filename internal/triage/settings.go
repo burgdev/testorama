@@ -19,6 +19,16 @@ import (
 // config-dir loader, so this change stays zero-touch on internal/config.
 type Settings struct {
 	Fingerprint FingerprintConfig
+	// FingerprintCaseScopedExplicit / FingerprintAnchorExplicit mark that
+	// triage.yaml or the environment CONFIGURED the case_scoped /
+	// signature_anchor knobs (any value, default included). The boot seed
+	// (SeedGlobalFingerprintFromConfig) maps an explicitly configured
+	// value onto the global `triage.fingerprint` settings row ONCE so the
+	// deployment's posture survives restarts and stays admin-editable at
+	// runtime; an admin-set row always wins (the verify-window mapping
+	// precedent, SeedGlobalResolutionFromConfig).
+	FingerprintCaseScopedExplicit bool
+	FingerprintAnchorExplicit     bool
 	// VerifyWindow is how long a scope-only fixed defect must see no
 	// scope-matching failure before auto-verified (default 7 d, spec 12).
 	// With the layered resolution policies (add-resolution-policies) it
@@ -48,9 +58,11 @@ type Settings struct {
 // loud, same posture as the shared config loader).
 type triageYAML struct {
 	Fingerprint struct {
-		TraceLines   int      `yaml:"trace_lines"`
-		MessageLines int      `yaml:"message_lines"`
-		Exclude      []string `yaml:"exclude"`
+		TraceLines      int      `yaml:"trace_lines"`
+		MessageLines    int      `yaml:"message_lines"`
+		CaseScoped      *bool    `yaml:"case_scoped"`
+		SignatureAnchor string   `yaml:"signature_anchor"`
+		Exclude         []string `yaml:"exclude"`
 	} `yaml:"fingerprint"`
 	VerifyWindowDays *float64 `yaml:"verify_window_days"`
 	AutoMute         *bool    `yaml:"auto_mute_known"`
@@ -114,6 +126,17 @@ func (s *Settings) applyFile(f triageYAML) error {
 	if f.Fingerprint.MessageLines > 0 {
 		s.Fingerprint.MessageLines = f.Fingerprint.MessageLines
 	}
+	if f.Fingerprint.CaseScoped != nil {
+		s.Fingerprint.CaseScoped = *f.Fingerprint.CaseScoped
+		s.FingerprintCaseScopedExplicit = true
+	}
+	if f.Fingerprint.SignatureAnchor != "" {
+		if err := validAnchor(f.Fingerprint.SignatureAnchor); err != nil {
+			return err
+		}
+		s.Fingerprint.SignatureAnchor = f.Fingerprint.SignatureAnchor
+		s.FingerprintAnchorExplicit = true
+	}
 	if len(f.Fingerprint.Exclude) > 0 {
 		pats, err := compilePatterns(f.Fingerprint.Exclude)
 		if err != nil {
@@ -155,6 +178,21 @@ func (s *Settings) applyEnv() error {
 	if v > 0 {
 		s.Fingerprint.MessageLines = v
 	}
+	b, err := envBool("TESTORAMA_TRIAGE_FP_CASE_SCOPED")
+	if err != nil {
+		return err
+	}
+	if rawCs := os.Getenv("TESTORAMA_TRIAGE_FP_CASE_SCOPED"); strings.TrimSpace(rawCs) != "" {
+		s.Fingerprint.CaseScoped = b
+		s.FingerprintCaseScopedExplicit = true
+	}
+	if rawA := strings.TrimSpace(os.Getenv("TESTORAMA_TRIAGE_FP_SIGNATURE_ANCHOR")); rawA != "" {
+		if err := validAnchor(rawA); err != nil {
+			return err
+		}
+		s.Fingerprint.SignatureAnchor = rawA
+		s.FingerprintAnchorExplicit = true
+	}
 	if raw := os.Getenv("TESTORAMA_TRIAGE_FP_EXCLUDE"); raw != "" {
 		pats := strings.Split(raw, ";")
 		for i := range pats {
@@ -174,7 +212,7 @@ func (s *Settings) applyEnv() error {
 		s.VerifyWindow = time.Duration(v) * 24 * time.Hour
 		s.VerifyWindowExplicit = true
 	}
-	b, err := envBool("TESTORAMA_TRIAGE_AUTO_MUTE")
+	b, err = envBool("TESTORAMA_TRIAGE_AUTO_MUTE")
 	if err != nil {
 		return err
 	}
@@ -203,6 +241,9 @@ func (s *Settings) validate() error {
 	if s.Fingerprint.MessageLines > 32 {
 		return fmt.Errorf("triage: fingerprint.message_lines must be <= 32, got %d", s.Fingerprint.MessageLines)
 	}
+	if err := validAnchor(s.Fingerprint.SignatureAnchor); err != nil {
+		return err
+	}
 	for _, re := range s.Fingerprint.exclude() {
 		if re == nil {
 			return fmt.Errorf("triage: fingerprint exclude produced a nil pattern")
@@ -212,6 +253,16 @@ func (s *Settings) validate() error {
 		return fmt.Errorf("triage: intervals and verify window must be positive")
 	}
 	return nil
+}
+
+// validAnchor checks the signature_anchor vocabulary (the honest error
+// names it; a typo'd knob must never silently run as top).
+func validAnchor(v string) error {
+	switch v {
+	case "", AnchorTop, AnchorBottom, AnchorAuto:
+		return nil
+	}
+	return fmt.Errorf("triage: fingerprint.signature_anchor must be top|bottom|auto, got %q", v)
 }
 
 // compilePatterns compiles exclusion patterns; an invalid pattern is an

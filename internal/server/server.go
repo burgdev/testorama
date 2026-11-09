@@ -353,6 +353,22 @@ func (s *Server) initTriage(opts Options) {
 	if err := s.tri.SeedGlobalResolutionFromConfig(context.Background()); err != nil {
 		s.log.Warn("triage: resolution policy seed failed", "err", err.Error())
 	}
+	// add-triage-fingerprint-scope: CONFIGURED triage.yaml fingerprint
+	// knobs (case_scoped / signature_anchor) map onto the global
+	// triage.fingerprint row once, the same law — restarts never flip
+	// the formula back and forth, and admins edit the row at runtime.
+	if err := s.tri.SeedGlobalFingerprintFromConfig(context.Background()); err != nil {
+		s.log.Warn("triage: fingerprint policy seed failed", "err", err.Error())
+	}
+	// add-triage-fingerprint-scope (fix round MUST-3): the formula stamp
+	// — a FRESH database (no defects yet) is marked v2-aligned at first
+	// boot; an UPGRADED database (defects exist, no stamp) warns on EVERY
+	// boot, naming the completion command, until `testorama admin
+	// fingerprint-recompute` runs (the pass stamps the row) — the silent
+	// v1→v2 over-split the flip law forbids stays loud in the boot log.
+	if err := s.tri.StampFingerprintFormula(context.Background()); err != nil {
+		s.log.Warn("triage: fingerprint formula stamp failed", "err", err.Error())
+	}
 	audit := s.audit
 	s.tri.Audit = func(ctx context.Context, actor, action, target string, before, after any) {
 		audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target, Before: before, After: after})

@@ -208,15 +208,23 @@ func (s *Server) handleDefectGet(w http.ResponseWriter, r *http.Request) {
 		mutes = []*triage.Mute{}
 	}
 	// The defect's effective resolution policy + provenance (the defect
-	// view's badge; add-resolution-policies) rides the detail.
+	// view's badge; add-resolution-policies) rides the detail, and so does
+	// the root-cause group (add-triage-fingerprint-scope addendum 2): the
+	// open defects sharing this defect's bottom-anchored root-cause
+	// signature — the signature card's fast-merge feed.
 	eff, err := s.tri.EffectiveResolutionPolicy(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	rcg, err := s.tri.RootCauseGroup(r.Context(), r.PathValue("project"), r.PathValue("id"))
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes,
-		"resolutionPolicy": eff}})
+		"resolutionPolicy": eff, "rootCauseGroup": rcg}})
 }
 
 func (s *Server) handleDefectCreate(w http.ResponseWriter, r *http.Request) {

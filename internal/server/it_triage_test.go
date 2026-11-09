@@ -813,13 +813,17 @@ func TestTriageManualVerifyLiftsDefectMutes(t *testing.T) {
 func TestTriageMutesListPagination(t *testing.T) {
 	e := newTriageEnv(t, nil, nil)
 
-	// Three failing cases → three mutes (via suggestion caseIds).
-	for i := 1; i <= 3; i++ {
+	// Three failing cases → three mutes (via suggestion caseIds). The
+	// messages must NORMALIZE differently (distinct words, not numbers —
+	// numbers collapse to <n>): under the unscoped default the case key
+	// no longer splits same-shape failures, so three normalize-identical
+	// failures would aggregate into ONE suggestion instead of three.
+	for i, shape := range []string{"checkout", "search", "pay"} {
 		if code, ub := e.upload(t, failedResult(
-			fmt.Sprintf("g1000000-0000-0000-0000-00000000000%d", i),
-			fmt.Sprintf("hist-page-%d", i), fmt.Sprintf("Page.case %d", i),
-			fmt.Sprintf("boom %d", i), fmt.Sprintf("BoomError: %d\n    at X (x.ts:1)", i))); code != 200 {
-			t.Fatalf("upload %d: %d %v", i, code, ub)
+			fmt.Sprintf("g1000000-0000-0000-0000-00000000000%d", i+1),
+			fmt.Sprintf("hist-page-%d", i+1), fmt.Sprintf("Page.case %d", i+1),
+			fmt.Sprintf("boom %s", shape), fmt.Sprintf("BoomError: %s\n    at X (x.ts:1)", shape))); code != 200 {
+			t.Fatalf("upload %d: %d %v", i+1, code, ub)
 		}
 	}
 	eventually(t, "three suggestions", func() bool { return len(e.queueSuggestions(t, "open")) == 3 })

@@ -69,6 +69,85 @@ Both cap at 32. Changing them reshuffles fingerprints: existing defects
 keep their stored shape; new failures match under the new shape
 (over-split is the safe direction — merge by hand).
 
+## Case scoping and the signature anchor
+
+Two more knobs decide what the fingerprint identifies — and both ship
+as a **global config key plus a per-project override** (the
+[resolution-policy](/how-to/resolution-policies) plane pattern):
+
+| Knob | Default | Meaning |
+| --- | --- | --- |
+| `case_scoped` | `false` | `false`: the fingerprint is the failure signature alone — the same failure shape across cases is **one defect** (the owner's ruling: "Do not use test cases in the fingerprint"). `true`: the historical shape, one defect per case + signature. |
+| `signature_anchor` | `top` | Which trace window signs: `top` = the first surviving frames (the failing line), `bottom` = the last (the raise chain — infra errors), `auto` = broken keys bottom, failed keys top. The message lines are never re-anchored. |
+
+Planes: global = the `triage.fingerprint` settings row (admin-editable
+JSON, e.g. `{"case_scoped": false, "signature_anchor": "bottom"}`);
+project = the `fingerprint_policy` project-settings key (partial object —
+absent fields inherit). triage.yaml / env
+(`fingerprint.case_scoped`, `fingerprint.signature_anchor` /
+`TESTORAMA_TRIAGE_FP_CASE_SCOPED`, `TESTORAMA_TRIAGE_FP_SIGNATURE_ANCHOR`)
+seed the global row **once** at boot when configured; an admin-set row
+always wins.
+
+### The flip runbook (recompute, never version-cut)
+
+Fingerprints are computed at ingest and stored, so flipping a knob
+changes the formula for **new results only** — a stored defect would
+never match new-formula results and the deployment would silently
+over-split. The flip is completed by the admin recompute pass (the
+`defect-backfill` precedent: chunked, idempotent, report-only):
+
+```sh
+# 1. flip the knob (settings row or project_settings)
+# 2. recompute every stored fingerprint under the new posture
+testorama admin fingerprint-recompute            # every project
+testorama admin fingerprint-recompute --project demo --json
+# 3. re-run to confirm: 0 moved, 0 folded
+```
+
+The pass re-derives every stored fingerprint, signature, message key
+and root-cause key from each defect's seed result (its earliest
+occurrence). Two defects that collapse onto one fingerprint are
+**never auto-merged**: matching prefers the ordered first and the twin
+stays for a human merge — the registry's bulk **Merge** verb or the
+root-cause fast merge below. Open suggestions that collide fold into
+one queue row (occurrences summed). Seedless defects (no occurrence to
+re-derive from) are skipped and named in the report. The identical
+portable SQL runs on SQLite and Postgres.
+
+### The boot notice (the upgrade marker)
+
+An upgrade carries a v1-era database into a v2-default world, so the
+server checks a marker row at boot: `triage.fingerprint.formula`. A
+**fresh** database is stamped `v2` on first boot (new installs never
+notice). A database that **has defects but no marker** warns on every
+boot until you complete the flip:
+
+```text
+WARN fingerprint formula: defects exist but no v2 recompute has completed …
+      complete the flip with `testorama admin fingerprint-recompute`
+```
+
+Running the recompute stamps the marker and the warning goes quiet.
+Overridden defects keep their dormant stored identity through the pass
+(the override pattern stays their matching key); the report counts
+them as `defectsSkippedOverridden`.
+
+## The root-cause signature (informational)
+
+Every signature also stores its **bottom-anchored window** — the raise
+chain the trace bottoms out on — as `rootCause`. It is informational
+(and feeds the why-didnt-these-merge diff view); it only becomes the
+matching key when `signature_anchor` is `bottom`. The signature card
+(the `signature` chip on the Pattern tab) shows it, lists the **other
+open defects sharing that root cause**, and carries **fast merge**: one
+verb merges every listed twin into the defect you are looking at (the
+survivor is the defect on screen — the context is the pick), through
+the same atomic merge flow (occurrences carried, the broadened pattern
+keeps them attached). Open suggestions riding the same chain are
+absorbed when the merged pattern covers them; the rest stay queued,
+honestly.
+
 The same file's `verify_window_days` knob (env
 `TESTORAMA_TRIAGE_VERIFY_DAYS`) is the legacy verify window: a
 deployment that **configured** it maps to the global `quietWindow`
@@ -138,4 +217,7 @@ Vendor driver frames are excluded from signatures, so the caller chain
 usually stabilizes for infrastructure errors (db connection lost, DNS).
 Genuinely differing stacks over-split by design — that is one
 message-tier suggestion and one human merge, not a wrong automatic
-grouping.
+grouping. The same law keeps two different failure paths (different
+first message line and different entry frames over a shared raise
+chain) as **two defects** under every anchor — no merge-by-message-
+normalization default.

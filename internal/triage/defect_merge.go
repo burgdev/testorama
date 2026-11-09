@@ -51,22 +51,19 @@ func (s *Service) UpdateDefect(ctx context.Context, actor, project, id string, t
 	now := nowMillis()
 	switch {
 	case title != nil && category != nil:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET title = ?, category = ?, updated_at = ? WHERE id = ?`,
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET title = ?, category = ?, updated_at = ? WHERE id = ?`),
 			boundText(*title, 300), *category, now, d.ID); err != nil {
 			return nil, fmt.Errorf("update defect: %w", err)
 		}
 		d.Title, d.Category = boundText(*title, 300), *category
 	case title != nil:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET title = ?, updated_at = ? WHERE id = ?`,
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET title = ?, updated_at = ? WHERE id = ?`),
 			boundText(*title, 300), now, d.ID); err != nil {
 			return nil, fmt.Errorf("update defect: %w", err)
 		}
 		d.Title = boundText(*title, 300)
 	default:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET category = ?, updated_at = ? WHERE id = ?`,
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET category = ?, updated_at = ? WHERE id = ?`),
 			*category, now, d.ID); err != nil {
 			return nil, fmt.Errorf("update defect: %w", err)
 		}
@@ -74,7 +71,7 @@ func (s *Service) UpdateDefect(ctx context.Context, actor, project, id string, t
 	}
 	d.UpdatedAt = now
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": d.ID, "change": "edit",
 	}); err != nil {
 		return nil, err
@@ -89,7 +86,7 @@ func (s *Service) UpdateDefect(ctx context.Context, actor, project, id string, t
 		}
 		note = strings.TrimSpace(strings.TrimPrefix(note, "edited "))
 	}
-	if err := triageRow(tx, project, d.ID, "", actor, note); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -242,7 +239,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// target — the merge the queue entry promised.
 	absorbed := 0
 	if reason == "" {
-		_, abs, _, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor)
+		_, abs, _, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +252,19 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// same-shape ones; the rest tier-2 suggest or re-queue. The source's
 	// fingerprint stays unclaimed for good (no resurrection). The void's
 	// own absorb pass can claim nothing (neverMatch matches nothing).
-	detached, _, _, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor)
+	//
+	// MUST-2 (fix round): when the target's pair already covers the
+	// source's shape (already-covered), the detached occurrences PIN to
+	// the target instead of re-entering matching — the recompute collapse
+	// can leave twins sharing one fingerprint, and matching would hand
+	// the occurrences to the ordered-first twin, not the human-picked
+	// survivor. The target's pattern covers them by definition of
+	// already-covered, so the pin is exact, not an approximation.
+	var pin *Defect
+	if reason == "already-covered" {
+		pin = tgt
+	}
+	detached, _, _, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor, pin)
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +282,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	if note == "" {
 		note = fmt.Sprintf("merged into %s (%d occurrence(s) detached, %d suggestion(s) absorbed)", tgt.ID, detached, absorbed)
 	}
-	if err := triageRow(tx, project, tgt.ID, "", actor, note); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, tgt.ID, "", actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

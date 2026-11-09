@@ -32,12 +32,22 @@ func (s *Server) routesQuery(m *http.ServeMux) {
 		s.q.Standing = s.standingResolver()
 	}
 	m.HandleFunc("GET /api/v1/projects", s.handleProjectsList)
+	// Single-project read (analytics S4c): the project header the
+	// milestones settings card fetches — one row, listing shape,
+	// content-plane read like the milestone family (auth table row
+	// beside the milestones rows; the display filter mirrors the
+	// listing so a project-scoped key gets the same honest 404).
+	m.HandleFunc("GET /api/v1/projects/{project}", s.handleProjectGet)
 	// Explicit create (openspec add-project-create): the admin-scoped
 	// door next to the listing - projects:write in the auth route table.
 	m.HandleFunc("POST /api/v1/projects", s.handleProjectCreate)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns", s.handleTestRunsList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results", s.handleTestRunResults)
+	// The run's failure-reason census (analytics §2/§4b — the Failures
+	// tab): the message_key projection read. Mounted beside the results
+	// reads it groups; the run gate is the shared compare gate.
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/failure-groups", s.handleTestRunFailureGroups)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results/tree", s.handleResultsTree)
 	// The tree's grouped-by tabs, settings-derived (add-grouping-settings):
 	// the web's single source for the hierarchy tab list.
@@ -363,6 +373,64 @@ func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 		items = append(items, vitems...)
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+// handleProjectGet serves ONE project row (analytics S4c — the
+// milestones settings card's project header). The display-only filter
+// is the listing's law verbatim: a project-scoped key without org
+// membership sees only its own projects, and everything else answers
+// the same honest 404 a missing row does (the middleware owns
+// enforcement; this is the listing's reach filter, one row at a time).
+func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && p.OrgRole == "" && !p.AllProjects() {
+		allowed := false
+		for _, pr := range p.Projects {
+			if pr == project {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "project-not-found",
+				Message: "no such project: " + project})
+			return
+		}
+	}
+	it, aerr := s.q.GetProject(r.Context(), s.org(r), project)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": it})
+}
+
+// handleTestRunFailureGroups serves the run's failure-reason census
+// (analytics §2/§4b — the Failures tab). ?limit= bounds the GROUP count
+// (default 50, capped like every list); ?show=hidden rides the shared
+// maintainer gate (viewers never see hidden runs' groups — the compare
+// gate answers the honest 404).
+func (s *Server) handleTestRunFailureGroups(w http.ResponseWriter, r *http.Request) {
+	project, run := r.PathValue("project"), r.PathValue("testRun")
+	limit := query.DefaultLimit
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-limit",
+				Message: "invalid limit " + strconv.Quote(v) + " (want a positive integer)"})
+			return
+		}
+		if n > query.MaxLimit {
+			n = query.MaxLimit
+		}
+		limit = n
+	}
+	groups, aerr := s.q.FailureGroups(r.Context(), s.org(r), project, run, limit, s.showHidden(r, project))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": groups})
 }
 
 // --- testRuns ---------------------------------------------------------------------

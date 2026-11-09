@@ -206,6 +206,37 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 				return badReq("bad-settings-value", "%s accepts only mode | n | withinDays (unknown field %q)", ResolutionPolicyKey, k)
 			}
 		}
+	case FingerprintPolicyKey:
+		// The project's fingerprint policy (add-triage-fingerprint-scope):
+		// a PARTIAL {case_scoped?, signature_anchor?} object — absent fields
+		// inherit the global plane (the triage.fingerprint settings row),
+		// then the defaults (case_scoped off, anchor top). Shape only here
+		// (mirrors internal/triage's ParseFingerprintPolicy vocabulary; the
+		// semantics live in the triage package — the two packages cannot
+		// import each other, so the shape is stated twice, each side
+		// referencing the other in comments).
+		obj, ok := v.(map[string]any)
+		if !ok {
+			return badReq("bad-settings-value", "%s must be an object with case_scoped | signature_anchor (partial fields inherit global, then default)", FingerprintPolicyKey)
+		}
+		if len(obj) > 2 {
+			return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor", FingerprintPolicyKey)
+		}
+		for k, fv := range obj {
+			switch k {
+			case "case_scoped":
+				if _, ok := fv.(bool); !ok {
+					return badReq("bad-settings-value", "%s.case_scoped must be a boolean (true = one defect per case+signature, the historical shape)", FingerprintPolicyKey)
+				}
+			case "signature_anchor":
+				a, _ := fv.(string)
+				if a != "top" && a != "bottom" && a != "auto" {
+					return badReq("bad-settings-value", "%s.signature_anchor must be top | bottom | auto, got %q", FingerprintPolicyKey, a)
+				}
+			default:
+				return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor (unknown field %q)", FingerprintPolicyKey, k)
+			}
+		}
 	}
 	return nil
 }
@@ -769,6 +800,13 @@ const CustomGroupingKey = "custom_groupings"
 // value shape mirrors internal/triage.ParseResolutionPolicy (partial
 // {mode?, n?, withinDays?}; absent fields inherit global, then default).
 const ResolutionPolicyKey = "resolution_policy"
+
+// FingerprintPolicyKey is the project-settings KV key carrying the
+// project-plane fingerprint policy (add-triage-fingerprint-scope); the
+// value shape mirrors internal/triage.ParseFingerprintPolicy (partial
+// {case_scoped?, signature_anchor?}; absent fields inherit the global
+// triage.fingerprint row, then the defaults: case_scoped off, top).
+const FingerprintPolicyKey = "fingerprint_policy"
 
 // customGroupingIDRe: the id shape embedded in grouping_options tokens
 // (and matched by the tree's group_by resolver).

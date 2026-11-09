@@ -39,16 +39,26 @@ func TestRegistryBasics(t *testing.T) {
 	}
 }
 
-func TestDefaultRegistryIsLatestOnly(t *testing.T) {
+func TestDefaultRegistryCarriesFirstDatedVersion(t *testing.T) {
 	r := Default()
-	if got := r.Codes(); !reflect.DeepEqual(got, []string{LatestCode}) {
-		t.Fatalf("default registry = %v, want [latest]", got)
+	// The first dated version (2026-11-09, the milestone block) sits
+	// before the rolling latest edge.
+	if got := r.Codes(); !reflect.DeepEqual(got, []string{"2026-11-09", LatestCode}) {
+		t.Fatalf("default registry = %v, want [2026-11-09 latest]", got)
 	}
 	if err := r.ValidateDefault(""); err != nil {
 		t.Fatalf("empty default: %v", err)
 	}
+	if err := r.ValidateDefault("2026-11-09"); err != nil {
+		t.Fatalf("dated default must validate: %v", err)
+	}
 	if err := r.ValidateDefault("2024-03-01"); err == nil {
 		t.Fatal("unknown default should fail startup validation")
+	}
+	// The changelog names the change the version was cut for.
+	v, ok := r.Get("2026-11-09")
+	if !ok || len(v.Changelog) != 1 || v.Changelog[0].Kind != ChangeAdded {
+		t.Fatalf("dated entry changelog = %+v", v)
 	}
 }
 

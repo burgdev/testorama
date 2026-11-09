@@ -277,20 +277,6 @@
       }
     },
     {
-      "comment": "same signature text, different case (stable key) must split — spec 12: case stable key + signature",
-      "stable_key": "tc-checkout-1",
-      "stable_key_b": "tc-checkout-2",
-      "status": "failed",
-      "a": {
-        "message": "expected 'OK' got 'CARD_DECLINED'",
-        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
-      },
-      "b": {
-        "message": "expected 'OK' got 'CARD_DECLINED'",
-        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at OtherTests.checkout (other.spec.ts:9)"
-      }
-    },
-    {
       "comment": "same case+message, different status must split (status is part of the signature)",
       "stable_key": "tc-checkout-1",
       "status": "failed",
@@ -339,7 +325,9 @@
     {
       "comment": "custom exclude regex can widen the net: excluding the frame that differs makes two traces match",
       "trace_lines": 0,
-      "exclude": ["own\\.B"],
+      "exclude": [
+        "own\\.B"
+      ],
       "stable_key": "tc-excl",
       "status": "failed",
       "a": {
@@ -368,7 +356,7 @@
       "match": false
     },
     {
-      "comment": "M=1 (default): the same pair matches — only the first message line is signed",
+      "comment": "M=1 (default): the same pair matches \u2014 only the first message line is signed",
       "message_lines": 0,
       "stable_key": "tc-m1",
       "status": "failed",
@@ -383,7 +371,7 @@
       "match": true
     },
     {
-      "comment": "M=2: noisy values on either message line normalize away — multi-line assertion styles match",
+      "comment": "M=2: noisy values on either message line normalize away \u2014 multi-line assertion styles match",
       "message_lines": 2,
       "stable_key": "tc-m2n",
       "status": "failed",
@@ -396,6 +384,22 @@
         "trace": "at own.A (a.ts:1)"
       },
       "match": true
+    }
+  ],
+  "case_pairs": [
+    {
+      "comment": "same signature text, different case (stable key): splits only under case_scoped (ruling 1: the key leaves the hash by default)",
+      "stable_key": "tc-checkout-1",
+      "stable_key_b": "tc-checkout-2",
+      "status": "failed",
+      "a": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+      },
+      "b": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:99)"
+      }
     }
   ]
 }

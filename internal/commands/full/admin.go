@@ -31,6 +31,8 @@ func AdminGroup(args []string) error {
 		return reconcileCmd(rest)
 	case "defect-backfill":
 		return defectBackfillCmd(rest)
+	case "fingerprint-recompute":
+		return fingerprintRecomputeCmd(rest)
 	case "openapi":
 		return openapiCmd(rest)
 	case "job":
@@ -96,6 +98,7 @@ var adminGroupSpec = &groupSpec{
 		"testorama admin doctor [--json] [flags]",
 		"testorama admin reconcile [--repair] [--watch] [flags]",
 		"testorama admin defect-backfill [--project <id>] [flags]",
+		"testorama admin fingerprint-recompute [--project <id>] [flags]",
 		"testorama admin openapi [flags]",
 		"testorama admin job run <name> [--dry-run] [flags]",
 		"testorama admin job list [flags]",
@@ -131,6 +134,15 @@ var adminGroupSpec = &groupSpec{
 			examples: []string{
 				"testorama admin defect-backfill",
 				"testorama admin defect-backfill --project demo",
+			},
+		},
+		{
+			usage:   "admin fingerprint-recompute",
+			short:   "recompute stored fingerprints under the current case_scoped/signature_anchor knobs (the flip-law pass: run it after flipping; never auto-merges; idempotent)",
+			flagsFn: func(fs *pflag.FlagSet) { fpBackfillFlags(fs) },
+			examples: []string{
+				"testorama admin fingerprint-recompute",
+				"testorama admin fingerprint-recompute --project demo",
 			},
 		},
 		{

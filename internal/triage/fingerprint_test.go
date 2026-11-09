@@ -54,6 +54,7 @@ type fpConfigCase struct {
 type fpFixtures struct {
 	Groups        []fpGroup      `json:"groups"`
 	DistinctPairs []fpDistinct   `json:"distinct_pairs"`
+	CasePairs     []fpDistinct   `json:"case_pairs"`
 	ConfigCases   []fpConfigCase `json:"config_cases"`
 }
 
@@ -106,6 +107,42 @@ func TestFingerprintDistinctPairsDiffer(t *testing.T) {
 		b := Fingerprint(cfg, keyB, statusB, d.B.Message, d.B.Trace)
 		if a == b {
 			t.Errorf("%s: fingerprints identical (%s) but the pair must split", d.Comment, a)
+		}
+	}
+}
+
+// TestFingerprintCaseScoping pins ruling 1 (add-triage-fingerprint-
+// scope): the case stable key LEAVES the hash by default (the owner:
+// "Do not use test cases in the fingerprint") — the same failure
+// shape across cases is ONE defect — and the case_scoped knob restores
+// the historical per-case split for deployments that want it. The two
+// formulas' hashes are disjoint (v1/v2 domain tags), so a flip can
+// never collide rows across formulas.
+func TestFingerprintCaseScoping(t *testing.T) {
+	f := loadFixtures(t)
+	if len(f.CasePairs) == 0 {
+		t.Fatal("fixture suite lost its case_pairs (the case-scoping law needs them)")
+	}
+	def := DefaultSettings().Fingerprint
+	scoped := def
+	scoped.CaseScoped = true
+	for _, d := range f.CasePairs {
+		keyB := d.StableKeyB
+		if keyB == "" {
+			keyB = d.StableKey + "-other"
+		}
+		a, b := Fingerprint(def, d.StableKey, d.Status, d.A.Message, d.A.Trace),
+			Fingerprint(def, keyB, d.Status, d.B.Message, d.B.Trace)
+		if a != b {
+			t.Errorf("%s: unscoped default split the pair (%s vs %s) but the stable key must not enter the hash", d.Comment, a, b)
+		}
+		sa, sb := Fingerprint(scoped, d.StableKey, d.Status, d.A.Message, d.A.Trace),
+			Fingerprint(scoped, keyB, d.Status, d.B.Message, d.B.Trace)
+		if sa == sb {
+			t.Errorf("%s: case_scoped=true merged the pair (%s) but the historical law is one defect per case+signature", d.Comment, sa)
+		}
+		if sa == a || sb == b {
+			t.Errorf("%s: scoped and unscoped hashes overlap — the domain tags must keep the formulas disjoint", d.Comment)
 		}
 	}
 }
@@ -332,20 +369,32 @@ func TestSettingsValidateRejectsHugeN(t *testing.T) {
 // Frozen v1 golden hashes — LITERAL sha256 constants computed once and
 // pinned (2026-01, generator: the same code at review-time HEAD). Every
 // other fingerprint test is self-referential (want computed by the code
-// under change); these four are the tripwire: any normalizer edit —
+// under change); these are the tripwire: any normalizer edit —
 // token shape or order, line selection, join framing, hashing domain
 // string — must fail here loudly instead of silently reshuffling every
 // stored fingerprint. Changing one on purpose is a migration event:
 // recompute, replace the constant, and ship a defect re-signing path.
+//
+// add-triage-fingerprint-scope: the v1 set is now the CASE-SCOPED
+// formula (the historical bytes, stable key in the hash); the v2 set
+// pins the unscoped default (signature alone). Both tripwires stand.
 const (
 	goldenDefaultShape    = "ccdf73e2750c1985caf9200c20ff49fa710d14e19f03a6346e3c55f353c9f87d" // default 1/3 shape, message + trace
 	goldenEmptyMessage    = "762b9d10213d0057d1b818bce0ef212bdc19dd94af2e80d20b66e9fc22b03ab1" // empty message keeps its place in the hash input
 	goldenMessageOnly     = "8d2a58340671291156c81715758d0df2703a9af9761ff8485188715d4e6f2ef4" // message-only, no surviving trace
 	goldenTwoMessageLines = "6a18ede7fcc64a322193cd1a11746df0df6613104c3c7ee2083b2afd87d8b6e8" // MessageLines=2 config
+
+	goldenV2Default       = "af786d2a8571ba5ff92249331402aa4e92e1df6fa6d5550b21f989543e28953d" // unscoped 1/3 shape (ruling 1 default)
+	goldenV2EmptyMessage  = "13ce3d67b26adfd434324520204188425d5ce6de7c5d37fecb4c6026c7ce8494"
+	goldenV2MessageOnly   = "f35b4f264807bb0c6af131ef4517632eafb8fb50cd0746a68fbf886582c99467"
+	goldenV2TwoMessageLin = "2e334428ae5768e1d653aa173416312fd1c13f1911d9944132f74e448b7169d5"
 )
 
+// TestFingerprintGoldenV1 pins the CASE-SCOPED formula's frozen bytes
+// (the historical law restored by the case_scoped knob).
 func TestFingerprintGoldenV1(t *testing.T) {
 	def := DefaultSettings().Fingerprint
+	def.CaseScoped = true // v1 = stable key + signature
 	cases := []struct {
 		name      string
 		cfg       FingerprintConfig
@@ -365,7 +414,7 @@ func TestFingerprintGoldenV1(t *testing.T) {
 		{"message only, no trace", def, "tc-golden-3", "failed",
 			"expected 'OK' got 'CARD_DECLINED'", "",
 			goldenMessageOnly},
-		{"message-lines 2 config", FingerprintConfig{MessageLines: 2}, "tc-golden-4", "failed",
+		{"message-lines 2 config", func() FingerprintConfig { c := def; c.MessageLines = 2; return c }(), "tc-golden-4", "failed",
 			"expected 'OK' got 'CARD_DECLINED'\nretry 3 of 5", "at ShopTests.checkout (shop.spec.ts:42)",
 			goldenTwoMessageLines},
 	}
@@ -377,10 +426,244 @@ func TestFingerprintGoldenV1(t *testing.T) {
 	}
 }
 
+// TestFingerprintGoldenV2 pins the UNSCOPED default's frozen bytes (the
+// ruling-1 law: the signature alone; same inputs as the v1 set, so a
+// normalizer drift trips BOTH tripwires for different reasons).
+func TestFingerprintGoldenV2(t *testing.T) {
+	def := DefaultSettings().Fingerprint // unscoped, top-anchored
+	cases := []struct {
+		name    string
+		cfg     FingerprintConfig
+		status  string
+		message string
+		trace   string
+		want    string
+	}{
+		{"default 1/3 shape, message + trace", def, "failed",
+			"expected 'OK' got 'CARD_DECLINED'",
+			"AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at ShopTests.cart (cart.spec.ts:7)\n    at Runner.run (runner.js:9)",
+			goldenV2Default},
+		{"empty message", def, "failed",
+			"", "at ShopTests.checkout (shop.spec.ts:42)",
+			goldenV2EmptyMessage},
+		{"message only, no trace", def, "failed",
+			"expected 'OK' got 'CARD_DECLINED'", "",
+			goldenV2MessageOnly},
+		{"message-lines 2 config", FingerprintConfig{MessageLines: 2}, "failed",
+			"expected 'OK' got 'CARD_DECLINED'\nretry 3 of 5", "at ShopTests.checkout (shop.spec.ts:42)",
+			goldenV2TwoMessageLin},
+	}
+	for _, tc := range cases {
+		got := Fingerprint(tc.cfg, "tc-golden-1", tc.status, tc.message, tc.trace)
+		if got != tc.want {
+			t.Errorf("%s: fingerprint = %s, want frozen %s — the v2 (unscoped) normalizer changed; recompute deliberately and ship the re-signing migration, never silently", tc.name, got, tc.want)
+		}
+	}
+}
+
 func ExampleFingerprint() {
 	cfg := DefaultSettings().Fingerprint
 	a := Fingerprint(cfg, "tc-1", "failed", "expected 'OK' got 'NO'", "at Shop.checkout (shop.spec.ts:42)")
 	b := Fingerprint(cfg, "tc-1", "failed", "expected 'OK' got 'NO'", "at Shop.checkout (shop.spec.ts:99)")
 	fmt.Println(a == b)
 	// Output: true
+}
+
+// --- signature_anchor + the root-cause window (add-triage-fingerprint-scope) ----
+
+// TestSignatureAnchorWindows pins ruling 3: top (default, both
+// statuses) keys on the first surviving frames (the failing line);
+// bottom keys on the last (the raise chain); auto splits by fail type
+// (broken -> bottom, failed -> top). The message lines are NEVER
+// re-anchored.
+func TestSignatureAnchorWindows(t *testing.T) {
+	trace := "at Fixture.setUp (conquest_spec.ts:11)\n" +
+		"at ShopTests.checkout (shop.spec.ts:42)\n" +
+		"at Runner.run (runner.js:9)\n" +
+		"at raise chain.gateway (gw.go:3)\n" +
+		"at raise chain.payments.decline (pay.go:88)\n" +
+		"at raise chain.retry (retry.go:12)"
+	msg := "expected 'OK' got 'CARD_DECLINED'"
+	for _, tc := range []struct {
+		anchor    string
+		status    string
+		wantFirst string
+	}{
+		{"", "failed", "at fixture.setup (conquest_spec.ts:<n>)"},
+		{"top", "failed", "at fixture.setup (conquest_spec.ts:<n>)"},
+		{"top", "broken", "at fixture.setup (conquest_spec.ts:<n>)"},
+		{"bottom", "failed", "at raise chain.gateway (gw.go:<n>)"},
+		{"bottom", "broken", "at raise chain.gateway (gw.go:<n>)"},
+		{"auto", "failed", "at fixture.setup (conquest_spec.ts:<n>)"},
+		{"auto", "broken", "at raise chain.gateway (gw.go:<n>)"},
+	} {
+		cfg := DefaultSettings().Fingerprint
+		cfg.SignatureAnchor = tc.anchor
+		sig := SignatureParts(cfg, tc.status, msg, trace)
+		if len(sig.Trace) == 0 {
+			t.Fatalf("anchor %q status %q: empty trace window", tc.anchor, tc.status)
+		}
+		if sig.Trace[0] != tc.wantFirst {
+			t.Errorf("anchor %q status %q: window starts %q, want %q", tc.anchor, tc.status, sig.Trace[0], tc.wantFirst)
+		}
+		// the message is top-anchored under every knob
+		if len(sig.Message) != 1 || sig.Message[0] == "" {
+			t.Errorf("anchor %q: message window = %v, want the first message line untouched", tc.anchor, sig.Message)
+		}
+	}
+}
+
+// TestRootCauseAlwaysComputed pins the info law: the bottom-anchored
+// window rides EVERY signature (top-anchored matches included) — it is
+// the informational root-cause view that feeds the shared-by-group
+// surface, never the matching key unless the knob selects bottom.
+func TestRootCauseAlwaysComputed(t *testing.T) {
+	trace := "at A (a.ts:1)\nat B (b.ts:2)\nat C (c.ts:3)\nat D (d.ts:4)\nat E (e.ts:5)"
+	for _, anchor := range []string{"", "top", "bottom", "auto"} {
+		cfg := DefaultSettings().Fingerprint
+		cfg.SignatureAnchor = anchor
+		sig := SignatureParts(cfg, "failed", "boom", trace)
+		if len(sig.RootCause) != 3 {
+			t.Fatalf("anchor %q: root-cause window = %v, want the last 3 frames", anchor, sig.RootCause)
+		}
+		if sig.RootCause[0] != "at c (c.ts:<n>)" || sig.RootCause[2] != "at e (e.ts:<n>)" {
+			t.Errorf("anchor %q: root-cause window = %v, want [c d e] (the raise end)", anchor, sig.RootCause)
+		}
+	}
+}
+
+// TestConquestOrthancStaysTwo pins ruling 2 verbatim ("I agree with the
+// two different paths it should be two defects"): the conquest-vs-
+// orthanc shape — same raise chain, DIFFERENT first message line +
+// different fixture entry frames — is TWO defects under EVERY anchor.
+// Top: the entry frames differ; bottom/auto: the message line differs
+// (the message is never normalized away). No merge-by-message-
+// normalization default.
+func TestConquestOrthancStaysTwo(t *testing.T) {
+	conquestMsg := "GET https://api.conquest.example/v2/payments/declined returned 402"
+	orthancMsg := "GET https://api.orthanc.example/v1/charges/failed returned 402"
+	conquestTrace := "at Fixture.conquest (conquest_spec.ts:11)\n" +
+		"at ShopTests.pay (shop.spec.ts:42)\n" +
+		"at raise chain.payments (pay.go:88)\n" +
+		"at raise chain.retry (retry.go:12)"
+	orthancTrace := "at Fixture.orthanc (orthanc_spec.ts:7)\n" +
+		"at ShopTests.charge (shop.spec.ts:88)\n" +
+		"at raise chain.payments (pay.go:88)\n" +
+		"at raise chain.retry (retry.go:12)"
+	for _, anchor := range []string{"", "top", "bottom", "auto"} {
+		for _, status := range []string{"failed", "broken"} {
+			cfg := DefaultSettings().Fingerprint
+			cfg.SignatureAnchor = anchor
+			a := Fingerprint(cfg, "tc-1", status, conquestMsg, conquestTrace)
+			b := Fingerprint(cfg, "tc-1", status, orthancMsg, orthancTrace)
+			if a == b {
+				t.Errorf("anchor %q status %q: conquest and orthanc merged (%s) — the two paths are two defects under every anchor", anchor, status, a)
+			}
+		}
+	}
+}
+
+// nsFailure is one namespace-shape failure variant (ruling 3's fixture
+// pin): a per-test entry frame, a namespace message line, and the SAME
+// raise chain every variant shares.
+type nsFailure struct{ test, ns string }
+
+func nsMessage(f nsFailure) string {
+	return "GET https://api." + f.ns + ".example/v2/payments/declined returned 402"
+}
+
+func nsTrace(f nsFailure) string {
+	return "at Fixture." + f.test + " (" + f.ns + "_spec.ts:11)\n" +
+		"at ShopTests." + f.test + " (shop.spec.ts:42)\n" +
+		"at raise chain.payments (pay.go:88)\n" +
+		"at raise chain.retry (retry.go:12)\n" +
+		"at raise chain.gateway (gw.go:3)"
+}
+
+// nsVariants builds the owner's real-world 11-failure shape: 11 tests
+// split across the two namespaces (conquest 6, orthanc 5), same raise
+// chain, per-test entry frames.
+func nsVariants() []nsFailure {
+	out := []nsFailure{}
+	for i := 1; i <= 6; i++ {
+		out = append(out, nsFailure{fmt.Sprintf("conquestT%d", i), "conquest"})
+	}
+	for i := 1; i <= 5; i++ {
+		out = append(out, nsFailure{fmt.Sprintf("orthancT%d", i), "orthanc"})
+	}
+	return out
+}
+
+// TestNamespaceShapeAnchorOutcomes pins ruling 3's expected outcomes on
+// the 11-failure shape: top anchor = 11 fingerprints (per-test defects,
+// the current behavior preserved); bottom anchor = 2 (the namespace
+// split rides the message line); auto = the broken variants collapse to
+// the 2 namespace defects while the failed variants stay per-test.
+func TestNamespaceShapeAnchorOutcomes(t *testing.T) {
+	variants := nsVariants()
+	countDistinct := func(anchor, status string) int {
+		cfg := DefaultSettings().Fingerprint
+		cfg.SignatureAnchor = anchor
+		seen := map[string]bool{}
+		for _, v := range variants {
+			seen[Fingerprint(cfg, "sk-"+v.test, status, nsMessage(v), nsTrace(v))] = true
+		}
+		return len(seen)
+	}
+	if got := countDistinct("", "failed"); got != 11 {
+		t.Errorf("top anchor: %d distinct fingerprints, want 11 (per-test defects, current behavior)", got)
+	}
+	if got := countDistinct("bottom", "failed"); got != 2 {
+		t.Errorf("bottom anchor: %d distinct fingerprints, want 2 (the namespace split via the message line)", got)
+	}
+	if got := countDistinct("auto", "broken"); got != 2 {
+		t.Errorf("auto anchor, broken: %d distinct fingerprints, want 2 (broken keys on the raise chain)", got)
+	}
+	if got := countDistinct("auto", "failed"); got != 11 {
+		t.Errorf("auto anchor, failed: %d distinct fingerprints, want 11 (failed keys on the failing line)", got)
+	}
+}
+
+// TestNamespaceShapeSharesRootCause pins the fast-merge feed (addendum
+// 2): under the TOP anchor the 11 per-test defects (two namespaces) all
+// share ONE bottom-anchored root-cause identity — the raise chain IS
+// the root cause, namespaces included. The group is the INFO view
+// ("which tests sit on this raise chain"); the defect split stays
+// intact (the message line rides the fingerprint). A variant with a
+// DIFFERENT raise chain must not join the group.
+func TestNamespaceShapeSharesRootCause(t *testing.T) {
+	cfg := DefaultSettings().Fingerprint // top anchor
+	variants := nsVariants()
+	keys := map[string]bool{}
+	for _, v := range variants {
+		keys[RootCauseKey(cfg, "failed", nsMessage(v), nsTrace(v))] = true
+	}
+	if len(keys) != 1 {
+		t.Errorf("root-cause keys across the 11 variants = %d, want 1 (the raise chain is shared, namespaces included)", len(keys))
+	}
+	other := nsFailure{"conquestT1", "conquest"}
+	otherKey := RootCauseKey(cfg, "failed", nsMessage(other),
+		"at Fixture.conquestT1 (conquest_spec.ts:11)\n"+
+			"at ShopTests.conquestT1 (shop.spec.ts:42)\n"+
+			"at raise chain.other (other.go:88)\n"+
+			"at raise chain.retry2 (retry.go:12)\n"+
+			"at raise chain.gateway2 (gw.go:3)")
+	for k := range keys {
+		if k == otherKey {
+			t.Error("a different raise chain joined the root-cause group — the window is the raise chain, not the fixture entry")
+		}
+	}
+}
+
+// TestRootCauseKeyStableAcrossAnchors: the root-cause identity is the
+// bottom window — knob-independent by construction (an anchored
+// signature and a bottom-anchored one agree on it).
+func TestRootCauseKeyStableAcrossAnchors(t *testing.T) {
+	msg, trace := "boom at pay", "at A (a.ts:1)\nat B (b.ts:2)\nat C (c.ts:3)\nat D (d.ts:4)"
+	top := DefaultSettings().Fingerprint
+	bottom := top
+	bottom.SignatureAnchor = AnchorBottom
+	if RootCauseKey(top, "failed", msg, trace) != RootCauseKey(bottom, "failed", msg, trace) {
+		t.Error("root-cause key changed with the anchor — it must be the bottom window under every knob")
+	}
 }

@@ -24,16 +24,19 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/query"
 )
 
 func (s *Server) routesMilestones(m *http.ServeMux) {
 	p := "/api/v1/projects/{project}"
 
-	// The literal re-derive shapes register BEFORE the {id} family (the
-	// requirements-sources precedent: ResolveRoute matches specs in
-	// order, and "re-derive" must not satisfy {id}).
+	// The literal re-derive and sources shapes register BEFORE the {id}
+	// family (the requirements-sources precedent: ResolveRoute matches
+	// specs in order, and "re-derive"/"sources" must not satisfy {id}).
 	m.HandleFunc("GET "+p+"/milestones", s.handleMilestonesList)
 	m.HandleFunc("POST "+p+"/milestones", s.handleMilestoneCreate)
+	m.HandleFunc("GET "+p+"/milestones/sources", s.handleMstSourcesProjectList)
+	m.HandleFunc("POST "+p+"/milestones/sources", s.handleMstSourceProjectCreate)
 	m.HandleFunc("POST "+p+"/milestones/re-derive/preview", s.handleMilestonesReDerivePreview)
 	m.HandleFunc("POST "+p+"/milestones/re-derive", s.handleMilestonesReDeriveApply)
 	m.HandleFunc("GET "+p+"/milestones/{id}", s.handleMilestoneGet)
@@ -46,6 +49,21 @@ func (s *Server) routesMilestones(m *http.ServeMux) {
 	m.HandleFunc("POST "+p+"/property-keys/scan", s.handlePropertyKeysScan)
 	m.HandleFunc("PUT "+p+"/property-keys/{key}/type", s.handlePropertyKeyType)
 	m.HandleFunc("PUT "+p+"/settings/label-kinds/{kind}/type", s.handleLabelKindType)
+
+	// Milestone source rules (analytics S4c — the Settings→Milestones
+	// topic): the project plane's own adds (+ inherited globals with
+	// their hide state) and the row CRUD. The global base list mirrors
+	// the config/requirements-sources family. Literal "sources" shapes
+	// sit BEFORE the {id} family above; the {id} rows here are longer,
+	// so order never crosses.
+	m.HandleFunc("PATCH "+p+"/milestones/sources/{id}", s.handleMstSourceProjectUpdate)
+	m.HandleFunc("DELETE "+p+"/milestones/sources/{id}", s.handleMstSourceProjectDelete)
+	m.HandleFunc("POST "+p+"/milestones/sources/{id}/hide", s.handleMstSourceHide)
+	m.HandleFunc("POST "+p+"/milestones/sources/{id}/unhide", s.handleMstSourceUnhide)
+	m.HandleFunc("GET /api/v1/config/milestone-sources", s.handleMstSourcesGlobalList)
+	m.HandleFunc("POST /api/v1/config/milestone-sources", s.handleMstSourceGlobalCreate)
+	m.HandleFunc("PATCH /api/v1/config/milestone-sources/{id}", s.handleMstSourceGlobalUpdate)
+	m.HandleFunc("DELETE /api/v1/config/milestone-sources/{id}", s.handleMstSourceGlobalDelete)
 }
 
 // --- entity CRUD ---------------------------------------------------------------
@@ -331,6 +349,169 @@ func (s *Server) handleLabelKindType(w http.ResponseWriter, r *http.Request) {
 		Actor: settingsActor(r), Action: "label-kind.type",
 		Target: "label-kind:" + project + ":" + kind,
 		After:  map[string]any{"type": body.Type}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- milestone source rules (analytics S4c) --------------------------------------
+
+// decodeMstSourceBody reads a source create/update body (≤1 MiB).
+func (s *Server) decodeMstSourceBody(w http.ResponseWriter, r *http.Request) (query.MilestoneSourceInput, bool) {
+	var body query.MilestoneSourceInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeErr(w, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return body, false
+	}
+	return body, true
+}
+
+func (s *Server) handleMstSourcesGlobalList(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.ListGlobalMilestoneSources(r.Context())
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) handleMstSourceGlobalCreate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeMstSourceBody(w, r)
+	if !ok {
+		return
+	}
+	it, aerr := s.q.CreateGlobalMilestoneSource(r.Context(), settingsActor(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.create",
+		Target: "milestone-source:" + it.Name,
+		After:  map[string]any{"plane": "global", "propertyKey": it.PropertyKey, "kind": it.Kind}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": it})
+}
+
+func (s *Server) handleMstSourceGlobalUpdate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeMstSourceBody(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	it, aerr := s.q.UpdateGlobalMilestoneSource(r.Context(), id, settingsActor(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.update",
+		Target: "milestone-source:" + it.Name,
+		After:  map[string]any{"plane": "global", "enabled": it.Enabled}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": it})
+}
+
+func (s *Server) handleMstSourceGlobalDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if aerr := s.q.DeleteGlobalMilestoneSource(r.Context(), id); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.delete",
+		Target: "milestone-source:" + id,
+		After:  map[string]any{"plane": "global"}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleMstSourcesProjectList(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.ListProjectMilestoneSources(r.Context(), s.org(r), r.PathValue("project"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) handleMstSourceProjectCreate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeMstSourceBody(w, r)
+	if !ok {
+		return
+	}
+	project := r.PathValue("project")
+	it, aerr := s.q.CreateProjectMilestoneSource(r.Context(), s.org(r), project, settingsActor(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.create",
+		Target: "milestone-source:" + it.Name,
+		After:  map[string]any{"project": project, "propertyKey": it.PropertyKey, "kind": it.Kind}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": it})
+}
+
+func (s *Server) handleMstSourceProjectUpdate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeMstSourceBody(w, r)
+	if !ok {
+		return
+	}
+	project, id := r.PathValue("project"), r.PathValue("id")
+	it, aerr := s.q.UpdateProjectMilestoneSource(r.Context(), s.org(r), project, id, settingsActor(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.update",
+		Target: "milestone-source:" + it.Name,
+		After:  map[string]any{"project": project, "enabled": it.Enabled}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": it})
+}
+
+func (s *Server) handleMstSourceProjectDelete(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if aerr := s.q.DeleteProjectMilestoneSource(r.Context(), s.org(r), project, id); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.delete",
+		Target: "milestone-source:" + id,
+		After:  map[string]any{"project": project}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleMstSourceHide hides one GLOBAL rule for this project (the
+// project plane's only power over the inherited base list).
+func (s *Server) handleMstSourceHide(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if aerr := s.q.HideGlobalMilestoneSource(r.Context(), s.org(r), project, id, settingsActor(r)); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.hide",
+		Target: "milestone-source:" + id,
+		After:  map[string]any{"project": project}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleMstSourceUnhide(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if aerr := s.q.UnhideGlobalMilestoneSource(r.Context(), s.org(r), project, id); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "milestone-source.unhide",
+		Target: "milestone-source:" + id,
+		After:  map[string]any{"project": project}, SourceIP: s.clientIP(r),
 	})
 	w.WriteHeader(http.StatusNoContent)
 }

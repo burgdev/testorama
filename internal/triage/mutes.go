@@ -150,8 +150,7 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 			}
 		}
 		var exists bool
-		if err := tx.QueryRowContext(ctx,
-			`SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, caseID, project).Scan(&exists); err != nil {
+		if err := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`), caseID, project).Scan(&exists); err != nil {
 			if err == sql.ErrNoRows {
 				return nil, notFound("case", caseID)
 			}
@@ -159,10 +158,9 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 		}
 		m := &Mute{ID: ids.New(), ProjectID: project, CaseID: caseID, Scope: scope,
 			Reason: reason, Until: until, DefectID: defectID, CreatedBy: actor, CreatedAt: nowMillis()}
-		res, err := tx.ExecContext(ctx,
-			`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
+		res, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT DO NOTHING`,
+			 ON CONFLICT DO NOTHING`),
 			m.ID, m.ProjectID, m.CaseID, m.Scope, m.Reason, nullableInt(m.Until), m.DefectID, m.CreatedBy, m.CreatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("create mute: %w", err)
@@ -172,11 +170,10 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 			// defect-driven mute: answer the existing row (idempotent
 			// create - the checklist's re-POST is harmless), mirroring
 			// muteCaseForDefectTx's ON CONFLICT posture.
-			existing, gerr := scanMute(tx.QueryRowContext(ctx,
-				`SELECT m.id, m.project_id, m.case_id, COALESCE(c.full_name,''), COALESCE(m.scope,''), m.reason,
+			existing, gerr := scanMute(tx.QueryRowContext(ctx, s.db.Rebind(`SELECT m.id, m.project_id, m.case_id, COALESCE(c.full_name,''), COALESCE(m.scope,''), m.reason,
 				 m.until, COALESCE(m.defect_id,''), COALESCE(m.created_by,''), m.created_at
 				 FROM mutes m JOIN test_cases c ON c.id = m.case_id
-				 WHERE m.project_id = ? AND m.case_id = ? AND m.defect_id = ?`,
+				 WHERE m.project_id = ? AND m.case_id = ? AND m.defect_id = ?`),
 				project, caseID, defectID))
 			if gerr != nil {
 				return nil, fmt.Errorf("load existing defect mute: %w", gerr)
@@ -184,7 +181,7 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 			created = append(created, existing)
 			continue
 		}
-		if err := triageRow(tx, project, "", "", actor, "mute case "+caseID+": "+reason+
+		if err := triageRow(tx, s.db.Rebind, project, "", "", actor, "mute case "+caseID+": "+reason+
 			map[bool]string{true: " (defect " + defectID + ")", false: ""}[defectID != ""]); err != nil {
 			return nil, err
 		}
@@ -206,18 +203,17 @@ func (s *Service) LiftMute(ctx context.Context, actor, project, id string) error
 	}
 	defer func() { _ = tx.Rollback() }()
 	var caseID string
-	err = tx.QueryRowContext(ctx,
-		`SELECT case_id FROM mutes WHERE id = ? AND project_id = ?`, id, project).Scan(&caseID)
+	err = tx.QueryRowContext(ctx, s.db.Rebind(`SELECT case_id FROM mutes WHERE id = ? AND project_id = ?`), id, project).Scan(&caseID)
 	if err == sql.ErrNoRows {
 		return notFound("mute", id)
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM mutes WHERE id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM mutes WHERE id = ?`), id); err != nil {
 		return err
 	}
-	if err := triageRow(tx, project, "", "", actor, "lift mute "+id); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, "", "", actor, "lift mute "+id); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -237,10 +233,9 @@ func (s *Service) muteCaseForDefectTx(ctx context.Context, tx *sql.Tx, project, 
 		return nil
 	}
 	reason := "defect " + defectID + " known (auto-mute)"
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
 		 VALUES (?, ?, ?, '', ?, NULL, ?, ?, ?)
-		 ON CONFLICT DO NOTHING`,
+		 ON CONFLICT DO NOTHING`),
 		ids.New(), project, caseID, reason, defectID, actor, nowMillis()); err != nil {
 		return fmt.Errorf("defect mute: %w", err)
 	}
@@ -249,9 +244,8 @@ func (s *Service) muteCaseForDefectTx(ctx context.Context, tx *sql.Tx, project, 
 
 // liftDefectMutesTx deletes every mute a defect drove (fixed/invalid/
 // verified), writing one triage action row per lifted mute (lift history).
-func liftDefectMutesTx(ctx context.Context, tx *sql.Tx, defectID, reason string) error {
-	rows, err := tx.QueryContext(ctx,
-		`SELECT id, project_id, case_id FROM mutes WHERE defect_id = ?`, defectID)
+func liftDefectMutesTx(ctx context.Context, tx *sql.Tx, rebind func(string) string, defectID, reason string) error {
+	rows, err := tx.QueryContext(ctx, rebind(`SELECT id, project_id, case_id FROM mutes WHERE defect_id = ?`), defectID)
 	if err != nil {
 		return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
 	}
@@ -271,10 +265,10 @@ func liftDefectMutesTx(ctx context.Context, tx *sql.Tx, defectID, reason string)
 	}
 	rows.Close()
 	for _, l := range all {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM mutes WHERE id = ?`, l.id); err != nil {
+		if _, err := tx.ExecContext(ctx, rebind(`DELETE FROM mutes WHERE id = ?`), l.id); err != nil {
 			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
 		}
-		if err := triageRow(tx, l.project, defectID, "", ActorSystem,
+		if err := triageRow(tx, rebind, l.project, defectID, "", ActorSystem,
 			"mute lifted (case "+l.caseID+"): "+reason); err != nil {
 			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
 		}
@@ -313,10 +307,10 @@ func (s *Service) ExpireMutes(ctx context.Context) (int, error) {
 	}
 	rows.Close()
 	for _, e := range expired {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM mutes WHERE id = ?`, e.id); err != nil {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM mutes WHERE id = ?`), e.id); err != nil {
 			return 0, fmt.Errorf("expire mutes: %w", err)
 		}
-		if err := triageRow(tx, e.project, "", "", ActorSystem,
+		if err := triageRow(tx, s.db.Rebind, e.project, "", "", ActorSystem,
 			"mute expired (case "+e.caseID+"): "+boundText(e.reason, 200)); err != nil {
 			return 0, fmt.Errorf("expire mutes: %w", err)
 		}

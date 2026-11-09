@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -26,6 +27,12 @@ type Service struct {
 	db  *db.DB
 	cfg Settings
 	log *slog.Logger
+	// fpWarnMu + fpWarnAt throttle the fingerprint planes' corrupt-row
+	// warns (fpolicy.go): fpCfgFor runs on every failure's hot path, and
+	// a corrupt row must warn once per plane per window, not once per
+	// result (fix round M-g).
+	fpWarnMu sync.Mutex
+	fpWarnAt map[string]int64
 	// Audit is the optional audit-log hook (server wires the shared
 	// writer; nil in tests that do not assert audit rows).
 	Audit func(ctx context.Context, actor, action, target string, before, after any)
@@ -260,10 +267,10 @@ func (s *Service) auditf(ctx context.Context, actor, action, target string, befo
 // triageRow appends one action row to the shared triage log (the 00002
 // table, rebuilt NULLabel in 00006: actor, defect, result, note). Empty
 // refs are written as NULL (never ”).
-func triageRow(tx *sql.Tx, projectID, defectID, resultID, actor, note string) error {
-	_, err := tx.ExecContext(context.Background(),
+func triageRow(tx *sql.Tx, rebind func(string) string, projectID, defectID, resultID, actor, note string) error {
+	_, err := tx.ExecContext(context.Background(), rebind(
 		`INSERT INTO triage (id, project_id, defect_id, result_id, actor, note, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
 		ids.New(), projectID, nilIfEmpty(defectID), nilIfEmpty(resultID), actor, note, nowMillis())
 	return err
 }
@@ -539,7 +546,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 		if d.State == StateInvalid {
 			return nil, conflict("defect %s is invalid - the merge candidate is gone; dismiss this suggestion or re-open the defect", d.ID)
 		}
-		if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), resultCreatedAtTx(ctx, tx, sg.ResultID), false, actor); err != nil {
+		if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
 			return nil, err
 		}
 		if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
@@ -565,7 +572,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			return nil, err
 		}
 		if existing != nil {
-			if _, err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), resultCreatedAtTx(ctx, tx, sg.ResultID), false, actor); err != nil {
+			if _, err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, existing.ID, sg.CaseID, actor); err != nil {
@@ -574,38 +581,39 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			out.Attached, out.DefectID, out.Defect = true, existing.ID, existing
 		} else {
 			// Signature transparency: the defect stores the normalized
-			// signature (recomputed from the sample under the CURRENT config)
-			// and the message-tier key alongside the hash.
-			sig := SignatureParts(s.cfg.Fingerprint, sg.SampleStatus, sg.SampleMessage, sg.SampleTrace)
+			// signature (recomputed from the sample under the project's
+			// EFFECTIVE config — fpolicy.go resolves the planes) and the
+			// message-tier key + root-cause key alongside the hash.
+			cfg := s.fpCfgFor(ctx, tx, project)
+			sig := SignatureParts(cfg, sg.SampleStatus, sg.SampleMessage, sg.SampleTrace)
 			sigJSON, serr := jsonMarshal(sig)
 			if serr != nil {
 				return nil, fmt.Errorf("marshal signature: %w", serr)
 			}
-			mk := MessageKey(s.cfg.Fingerprint, sg.SampleStatus, sg.SampleMessage)
+			mk := MessageKey(cfg, sg.SampleStatus, sg.SampleMessage)
 			// Milestone stamp (add-analytics-foundations): the defect's
 			// INTRODUCED context — the first occurrence's run's assigned
 			// milestone, resolved through the same seam the fixed transition
 			// reads. NULL when the run is unassigned or the hook is unwired;
 			// never fails the confirm over the optional column.
-			runID := testRunOfResult(ctx, tx, sg.ResultID)
+			runID := testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID)
 			introduced := nullableMilestone(s.milestoneOfRun(ctx, runID))
 			d := &Defect{ID: ids.New(), ProjectID: project, Title: title, State: StateKnown,
 				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
 				Signature: &sig, MatchSource: MatchComputed}
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, match_source, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'computed', ?, ?, ?, ?, 0)`,
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, root_cause_key, match_source, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'computed', ?, ?, ?, ?, 0)`),
 				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000),
-				sigJSON, mk, introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
+				sigJSON, mk, RootCauseKeyOf(sig), introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("create defect: %w", err)
 			}
-			if err := emit(tx, seq, EventDefectCreated, project, "", actor, map[string]any{
+			if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 				"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
 			}); err != nil {
 				return nil, err
 			}
-			if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, resultCreatedAtTx(ctx, tx, sg.ResultID), false, actor); err != nil {
+			if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
@@ -619,15 +627,14 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 	}
 
 	// Resolve the suggestion.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
-		 WHERE id = ? AND state = 'open'`, SuggConfirmed, now, actor, now, id); err != nil {
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ? AND state = 'open'`), SuggConfirmed, now, actor, now, id); err != nil {
 		return nil, fmt.Errorf("resolve suggestion: %w", err)
 	}
 	if note == "" {
 		note = "confirmed"
 	}
-	if err := triageRow(tx, project, out.DefectID, sg.ResultID, actor, note); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, out.DefectID, sg.ResultID, actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -647,9 +654,8 @@ func (s *Service) DismissSuggestion(ctx context.Context, actor, project, id, not
 		return conflict("suggestion %s is %s, not open", id, sg.State)
 	}
 	now := nowMillis()
-	res, err := s.db.Write.ExecContext(ctx,
-		`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
-		 WHERE id = ? AND project_id = ? AND state = 'open'`, SuggDismissed, now, actor, now, id, project)
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ? AND project_id = ? AND state = 'open'`), SuggDismissed, now, actor, now, id, project)
 	if err != nil {
 		return fmt.Errorf("dismiss suggestion: %w", err)
 	}
@@ -664,7 +670,7 @@ func (s *Service) DismissSuggestion(ctx context.Context, actor, project, id, not
 	if note == "" {
 		note = "dismissed"
 	}
-	if err := triageRow(tx, project, sg.DefectID, sg.ResultID, actor, note); err != nil {
+	if err := triageRow(tx, s.db.Rebind, project, sg.DefectID, sg.ResultID, actor, note); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

@@ -54,12 +54,16 @@ type matchInput struct {
 // matchResultTx runs the matching order for one failure inside the
 // caller's transaction: override attach → fingerprint attach →
 // (message-tier | plain) suggestion upsert → scope suggestions.
-func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, in matchInput) error {
+// The fingerprint config is resolved PER PROJECT by the CALLER and
+// threaded in (fpolicy.go: project > global row > boot config —
+// case_scoped + signature_anchor; one resolution per failure/event,
+// never one per tier — fix round M-g).
+func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, in matchInput, cfg FingerprintConfig) error {
 	// Tiers 1-2 (pattern overrides, computed fingerprint): a
 	// full-confidence match attaches. resolveAttachTx is the ONE
 	// resolution engine — the ingest stamp (MatchFailureTx) shares it,
 	// so live ingest and this consumer can never disagree.
-	d, err := s.resolveAttachTx(ctx, tx, in)
+	d, err := s.resolveAttachTx(ctx, tx, in, cfg)
 	if err != nil {
 		return err
 	}
@@ -68,13 +72,13 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 		return err
 	}
 
-	fp := Fingerprint(s.cfg.Fingerprint, in.stableKey, in.status, in.message, in.trace)
-	sig := SignatureParts(s.cfg.Fingerprint, in.status, in.message, in.trace)
+	fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
+	sig := SignatureParts(cfg, in.status, in.message, in.trace)
 
 	// 3. Message-only tier: same normalized message, different surviving
 	// trace — suggest the merge, never attach.
 	candidate := ""
-	if d, err := s.activeDefectByMessageKeyTx(ctx, tx, in.project, MessageKey(s.cfg.Fingerprint, in.status, in.message), fp); err != nil {
+	if d, err := s.activeDefectByMessageKeyTx(ctx, tx, in.project, MessageKey(cfg, in.status, in.message), fp); err != nil {
 		return err
 	} else if d != nil {
 		candidate = d.ID
@@ -98,17 +102,19 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, defect_id, case_id, result_id,
 			 category, state, sample_status, sample_message, sample_trace, occurrences, last_result_id,
-			 confidence, signature, first_seen_at, last_seen_at, updated_at)
-		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+			 confidence, signature, root_cause_key, first_seen_at, last_seen_at, updated_at)
+		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (project_id, fingerprint) WHERE kind = 'fingerprint' AND state = 'open'
 		 DO UPDATE SET occurrences = occurrences + 1, last_seen_at = excluded.last_seen_at,
 			updated_at = excluded.updated_at, last_result_id = excluded.result_id,
 			defect_id = CASE WHEN excluded.defect_id IS NOT NULL THEN excluded.defect_id ELSE triage_suggestions.defect_id END,
-			confidence = CASE WHEN excluded.confidence <> '' THEN excluded.confidence ELSE triage_suggestions.confidence END
+			confidence = CASE WHEN excluded.confidence <> '' THEN excluded.confidence ELSE triage_suggestions.confidence END,
+			signature = CASE WHEN excluded.signature <> '' THEN excluded.signature ELSE triage_suggestions.signature END,
+			root_cause_key = CASE WHEN excluded.root_cause_key <> '' THEN excluded.root_cause_key ELSE triage_suggestions.root_cause_key END
 		 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
 		ids.New(), in.project, fp, defectID, in.caseID, in.resultID,
 		in.status, boundText(in.message, 2000), boundText(in.trace, s.cfg.SuggestionTraceBound),
-		in.resultID, confidence, string(sigJSON), in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
+		in.resultID, confidence, string(sigJSON), RootCauseKeyOf(sig), in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
 		return err
 	}
 
@@ -147,13 +153,15 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 // match exists (the suggestion tiers 3/4 are the consumer's job). The
 // ONE resolution engine: matchResultTx and the ingest-time stamp
 // (MatchFailureTx) share it, so live ingest and the async consumer can
-// never disagree about what attaches.
+// never disagree about what attaches. The fingerprint config is the
+// CALLER's resolved answer (one fpCfgFor per failure/event, threaded
+// through every tier — fix round M-g).
 //
 // Hot-path discipline: the halfway forms are rendered ONCE per result
 // and every candidate's regexes are already compiled at load — the
 // ingest transaction never recompiles or re-normalizes per defect
 // (O(overrides) MatchStrings, nothing more).
-func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput) (*Defect, error) {
+func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput, cfg FingerprintConfig) (*Defect, error) {
 	ovs, err := s.overriddenDefectsTx(ctx, tx, in.project)
 	if err != nil {
 		return nil, err
@@ -167,7 +175,7 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 			return od.defect, nil
 		}
 	}
-	fp := Fingerprint(s.cfg.Fingerprint, in.stableKey, in.status, in.message, in.trace)
+	fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
 	return s.activeDefectByFingerprintTx(ctx, tx, in.project, fp)
 }
 
@@ -200,7 +208,7 @@ func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.Defe
 		status: in.Status, message: in.Message, trace: in.Trace, stableKey: in.StableKey,
 		resultCreatedAt: in.CreatedAt,
 	}
-	d, err := s.resolveAttachTx(ctx, tx, mi)
+	d, err := s.resolveAttachTx(ctx, tx, mi, s.fpCfgFor(ctx, tx, in.ProjectID))
 	if err != nil {
 		return fmt.Errorf("resolve defect match: %w", err)
 	}
@@ -273,10 +281,9 @@ func (m overrideMatcher) matches(message, trace string) bool {
 func (s *Service) overriddenDefectsTx(ctx context.Context, tx *sql.Tx, project string) ([]overrideCandidate, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
-	rows, err := tx.QueryContext(ctx,
-		`SELECT `+defectCols+` FROM defects
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND match_source = 'override' AND state IN `+activeDefectStates+`
-		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at`,
+		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at`),
 		project)
 	if err != nil {
 		return nil, fmt.Errorf("load overridden defects: %w", err)
@@ -301,12 +308,11 @@ func (s *Service) overriddenDefectsTx(ctx context.Context, tx *sql.Tx, project s
 func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
-	row := tx.QueryRowContext(ctx,
-		`SELECT `+defectCols+` FROM defects
+	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND message_key = ? AND fingerprint <> ? AND match_source = 'computed'
 		   AND message_key <> '' AND state IN `+activeDefectStates+`
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
-		 LIMIT 1`, project, messageKey, fp)
+		 LIMIT 1`), project, messageKey, fp)
 	d, err := scanDefect(row)
 	if err != nil {
 		if err == sql.ErrNoRows {

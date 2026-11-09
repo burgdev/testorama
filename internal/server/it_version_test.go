@@ -252,8 +252,8 @@ func TestAPIVersionUnknownHeaderBody(t *testing.T) {
 	if resp.StatusCode != 400 {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if got := resp.Header.Get(apiversion.HeaderSupported); got != "latest" {
-		t.Fatalf("Supported-Versions = %q, want latest", got)
+	if got := resp.Header.Get(apiversion.HeaderSupported); got != "2026-11-09, latest" {
+		t.Fatalf("Supported-Versions = %q, want 2026-11-09, latest", got)
 	}
 	var body map[string]any
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
@@ -262,7 +262,7 @@ func TestAPIVersionUnknownHeaderBody(t *testing.T) {
 	if body["error"] != "unsupported-version" {
 		t.Fatalf("error code = %v", body["error"])
 	}
-	if g, _ := body["guidance"].(string); !strings.Contains(g, "latest") {
+	if g, _ := body["guidance"].(string); !strings.Contains(g, "latest") || !strings.Contains(g, "2026-11-09") {
 		t.Fatalf("guidance should list supported versions: %v", body)
 	}
 }
