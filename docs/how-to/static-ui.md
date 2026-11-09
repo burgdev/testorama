@@ -33,8 +33,8 @@ rewrites the runtime env template. Container variables:
 | `TESTORAMA_REPORT_URL` | = API URL | `static` mode: base of the report mounts when they live on their own origin |
 | `TESTORAMA_UI_UPSTREAM` | `http://testorama:8080` | `proxy` mode: the Testorama server address |
 
-Working setups for both variants are in `examples/deploy/ui-proxy/`
-and `examples/deploy/ui-split/`.
+Working setups for both variants are in `examples/config/ui-proxy/`
+and `examples/config/ui-split/`.
 
 ## Proxy variant: one origin, nothing to configure
 
@@ -87,7 +87,7 @@ Read this before choosing `static`:
   `Access-Control-Allow-Origin`, `-Methods` (`GET, POST, PUT, PATCH,
   DELETE, OPTIONS`), `-Headers` (`Authorization, Content-Type,
   Last-Event-ID`), and `Vary: Origin`. A ready snippet ships in
-  `examples/deploy/ui-split/api-edge.conf`.
+  `examples/config/ui-split/api-edge.conf`.
 - **Same-origin is the fix, not a workaround**, when any of this
   bites: the proxy variant (or fronting both containers with one
   proxy) makes the whole question disappear — that is why it is the
