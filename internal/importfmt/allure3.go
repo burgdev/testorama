@@ -671,7 +671,8 @@ func importA3Environment(ctx context.Context, loc *Location, em *Emitter, opts O
 }
 
 // a3IndexIDs enumerates result ids from the report's own test-results.json
-// index ({byId:{id:…}}) — the static-host fallback. Ids are
+// index (the shape set parseA3IndexBody accepts — byId map, results/testResults
+// wrappers, bare array) — the static-host fallback. Ids are
 // charset-validated before they can reach a path; the read is bounded
 // (4 MiB — larger trees classify via listings or forced format).
 func a3IndexIDs(ctx context.Context, loc *Location) ([]string, bool) {
@@ -684,19 +685,73 @@ func a3IndexIDs(ctx context.Context, loc *Location) ([]string, bool) {
 
 // parseA3IndexBody extracts charset-valid result ids from a
 // test-results.json body (also the allure3 static-host classification
-// marker in openLocation).
+// marker in openLocation). Tolerant to the index shapes different
+// allure3 CLI versions emit — the 3.16.0 byId map ({byId:{id:…}}) our
+// fixtures pin, the {results:[{id}…]} wrapper, a bare array of {id}
+// objects, and {testResults:…} variants carrying any of those payloads
+// (an entry array or a byId map, directly or wrapped once). Ids are
+// charset-validated before they can reach a path, whatever shape
+// delivered them; a body whose shapes yield NO valid id is not an
+// index (ok=false) — never a partial guess.
 func parseA3IndexBody(body []byte) ([]string, bool) {
-	var idx struct {
-		ByID map[string]json.RawMessage `json:"byId"`
-	}
-	if json.Unmarshal(body, &idx) != nil || len(idx.ByID) == 0 {
-		return nil, false
-	}
-	ids := make([]string, 0, len(idx.ByID))
-	for id := range idx.ByID {
-		if validUID(id) {
+	var ids []string
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] && validUID(id) {
+			seen[id] = true
 			ids = append(ids, id)
 		}
+	}
+	// addIndexMapKeys treats one JSON value as a byId map: the ids are
+	// the member names (values ignored). Only fires on an object.
+	addIndexMapKeys := func(raw json.RawMessage) {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(raw, &m) != nil || m == nil {
+			return
+		}
+		for id := range m {
+			add(id)
+		}
+	}
+	// addIndexEntries treats one JSON value as an array of {id}
+	// records. Only fires on an array of objects (scalars fail the
+	// element unmarshal and yield nothing).
+	addIndexEntries := func(raw json.RawMessage) {
+		var arr []struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &arr) != nil {
+			return
+		}
+		for _, e := range arr {
+			add(e.ID)
+		}
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(body, &obj) == nil && obj != nil {
+		if raw, ok := obj["byId"]; ok {
+			addIndexMapKeys(raw)
+		}
+		if raw, ok := obj["results"]; ok {
+			addIndexEntries(raw)
+		}
+		if raw, ok := obj["testResults"]; ok {
+			// The wrapper carries any of the payload shapes: an entry
+			// array, a byId map (member names are ids), or an object
+			// wrapping byId once (a byId member marks the wrapper shape —
+			// "byId" is never treated as an id itself).
+			addIndexEntries(raw)
+			var inner map[string]json.RawMessage
+			if json.Unmarshal(raw, &inner) == nil && inner != nil {
+				if wrapped, ok := inner["byId"]; ok {
+					addIndexMapKeys(wrapped)
+				} else {
+					addIndexMapKeys(raw)
+				}
+			}
+		}
+	} else {
+		addIndexEntries(body) // bare array of {id} objects
 	}
 	sort.Strings(ids)
 	return ids, len(ids) > 0

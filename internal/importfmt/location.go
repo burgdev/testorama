@@ -181,6 +181,25 @@ func openLocation(ctx context.Context, rawURL string, opts Options) (*Location, 
 		probe("GET", summaryURL, strconv.Itoa(status), "")
 	}
 
+	// --- 3a. root summary.json marker: the allure3 CLI writes the
+	// report's summary at the ROOT (both a3 fixtures pin it; some
+	// allure2 deploys expose one too). It COMPLEMENTS, never replaces,
+	// the widgets/summary.json probe above — that one stays the
+	// stronger, first-checked allure2 marker; this one classifies
+	// static reports whose widget layout differs (owner report: an
+	// allure3 CLI version whose test-results.json index shape
+	// parseA3IndexBody did not know and whose widgets/ dir carries no
+	// summary.json at all).
+	rootSummaryURL := joinURL(u, "summary.json")
+	if _, status, _ := loc.fetchPrefix(ctx, rootSummaryURL); status == 200 {
+		probe("GET", rootSummaryURL, "report-marker", "summary.json present at the report root")
+		loc.Kind = KindListing // static tree: paths are known, listing off
+		loc.f = &staticFetcher{loc: loc}
+		return loc, nil
+	} else if status > 0 {
+		probe("GET", rootSummaryURL, strconv.Itoa(status), "")
+	}
+
 	// --- 3b. static allure3-report marker: the Awesome shell answers the
 	// root and test-results.json (the report's own result index) enumerates
 	// the data files a static host cannot list.

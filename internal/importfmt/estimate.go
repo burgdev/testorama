@@ -414,6 +414,26 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 			return true
 		}
 	}
+	// Root summary.json marker (the openLocation 3a twin): the allure3
+	// CLI writes the report's summary at the root; its stats.total is
+	// an honest ~ projection of the result records.
+	if body, status, _ := loc.fetchPrefix(ctx, joinURL(loc.URL, "summary.json")); status == 200 {
+		est.Transport = "static-report"
+		var sum struct {
+			Stats struct {
+				Total int64 `json:"total"`
+			} `json:"stats"`
+		}
+		if json.Unmarshal(body, &sum) == nil && sum.Stats.Total > 0 {
+			est.Files, est.FilesExact = sum.Stats.Total, false
+			est.note("root summary.json: ~%d results (retries and attachments add more)", sum.Stats.Total)
+		} else {
+			est.Files = -1
+			est.note("static report (root summary.json) — count decided mid-stream")
+		}
+		est.Bytes = -1
+		return true
+	}
 	return false
 }
 

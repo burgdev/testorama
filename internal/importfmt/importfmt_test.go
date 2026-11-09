@@ -699,9 +699,23 @@ func TestImportManifestFallback(t *testing.T) {
 // --- failure envelopes ------------------------------------------------------
 
 func TestClassificationFailureNamesProbes(t *testing.T) {
-	// A plain text page: no archive magic, not a listing, no manifest, no
-	// report marker — the command must fail honestly, naming what ran.
-	srv := serveBytes(t, "text/plain", []byte("hello, i am a teapot, not a test report"))
+	// A plain text page whose host 404s everything else: no archive
+	// magic, not a listing, no manifest, no report marker — the command
+	// must fail honestly, naming every probe that ran (marker chain
+	// included). A catch-all 200 host would stop the chain at the first
+	// marker probe, so this stub answers the root page and 404s every
+	// child path a real static host would not have.
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("hello, i am a teapot, not a test report"))
+			return
+		}
+		http.NotFound(w, r)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
 	r := NewRegistry()
 	_, err := r.ImportURL(context.Background(), srv.URL, "", Options{})
 	var ce *ClassifyError
@@ -709,9 +723,126 @@ func TestClassificationFailureNamesProbes(t *testing.T) {
 		t.Fatalf("want ClassifyError, got %v", err)
 	}
 	msg := err.Error()
-	for _, want := range []string{srv.URL, "manifest.json", "widgets/summary.json"} {
+	for _, want := range []string{srv.URL, "manifest.json", "widgets/summary.json", "summary.json", "test-results.json"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("classification error must name the probe %q: %s", want, msg)
+		}
+	}
+}
+
+// TestStaticHostRootSummaryMarker pins the root summary.json marker
+// (owner bug 1b): a static-hosted report whose widget layout carries no
+// widgets/summary.json and whose test-results.json is absent or junk
+// still classifies as a static report through the ROOT summary — the
+// marker that COMPLEMENTS (never replaces) the widgets probe.
+func TestStaticHostRootSummaryMarker(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		indexOf string // the test-results.json body served at the root
+	}{
+		{"index absent (removed)", ""},
+		{"junk index", `{"unrelated":[1,2,3]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := copyTree("testdata/allure3-report", dir); err != nil {
+				t.Fatal(err)
+			}
+			idx := filepath.Join(dir, "test-results.json")
+			if tc.indexOf == "" {
+				if err := os.Remove(idx); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(idx, []byte(tc.indexOf), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			srv := staticServer(t, dir)
+			loc, err := OpenLocation(context.Background(), srv.URL+"/", Options{})
+			if err != nil {
+				t.Fatalf("root summary.json marker must classify: %v", err)
+			}
+			defer loc.Close()
+			if loc.KindName() != KindListing {
+				t.Fatalf("kind = %s, want static report tree (%s)", loc.KindName(), KindListing)
+			}
+			marker := false
+			for _, p := range loc.Probes {
+				if p.Outcome == "report-marker" && strings.HasSuffix(p.URL, "/summary.json") {
+					marker = true
+				}
+			}
+			if !marker {
+				t.Fatalf("classification must name the root summary.json marker: %+v", loc.Probes)
+			}
+		})
+	}
+}
+
+// TestStaticHostKnownPathSet pins the static fetcher's KNOWN PATH SET
+// (owner bug 2): the widget files and root-level report files enumerate
+// on a no-listing static host — existence-checked, so the listing only
+// ever names files the host actually serves — and a Walk from the root
+// covers exactly that set.
+func TestStaticHostKnownPathSet(t *testing.T) {
+	srv := staticServer(t, "testdata/report-static")
+	loc, err := OpenLocation(context.Background(), srv.URL+"/", Options{})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer loc.Close()
+
+	// The widgets dir enumerates the KNOWN widget names that exist
+	// (this fixture carries executors/environment/summary — the executor
+	// and environment facts ride these files into the import).
+	entries, err := loc.List(context.Background(), "widgets")
+	if err != nil {
+		t.Fatalf("widgets must be listable on a static host: %v", err)
+	}
+	got := map[string]bool{}
+	for _, e := range entries {
+		got[e.Path] = true
+	}
+	for _, want := range []string{
+		"widgets/executor.json",    // absent here — known but not served
+		"widgets/executors.json",   // the array form this host carries
+		"widgets/environment.json", // → environment.properties
+	} {
+		if has := got[want]; has != (want != "widgets/executor.json") {
+			t.Fatalf("widgets listing wrong for %s: %+v", want, entries)
+		}
+	}
+	if got["widgets/executor.json"] {
+		t.Fatal("existence check broken: this host serves no widgets/executor.json")
+	}
+
+	// The root enumerates the known root files + the widgets dir; a
+	// Walk from the root covers the whole set without an unlistable
+	// error.
+	rootEntries, err := loc.List(context.Background(), "")
+	if err != nil {
+		t.Fatalf("root must be listable on a static host: %v", err)
+	}
+	rootGot := map[string]bool{}
+	for _, e := range rootEntries {
+		rootGot[e.Path] = true
+	}
+	if !rootGot["index.html"] || !rootGot["widgets"] {
+		t.Fatalf("root listing wrong: %+v", rootEntries)
+	}
+	var walked []string
+	if err := loc.Walk(context.Background(), "", func(fi FileInfo) error {
+		walked = append(walked, fi.Path)
+		return nil
+	}); err != nil {
+		t.Fatalf("walk from the root over the known set: %v", err)
+	}
+	walkedGot := map[string]bool{}
+	for _, p := range walked {
+		walkedGot[p] = true
+	}
+	for _, want := range []string{"index.html", "widgets/executors.json", "widgets/environment.json", "widgets/summary.json"} {
+		if !walkedGot[want] {
+			t.Fatalf("walk must cover %s: %v", want, walked)
 		}
 	}
 }

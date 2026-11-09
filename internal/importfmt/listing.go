@@ -137,10 +137,48 @@ func httpText(status int) string { return fmt.Sprintf("HTTP %d %s", status, http
 // staticFetcher serves static-host locations (any index-serving host —
 // GH-Pages, apache/nginx with DirectoryIndex: the report's own index.html
 // answers at the root, so no directory listing is ever seen). Classified
-// via the widgets/summary.json marker (allure2) or the test-results.json
-// marker (allure3). Report data dirs are enumerated by trying a real
-// listing first, then the report's OWN index files.
+// via the widgets/summary.json marker (allure2), the root summary.json
+// marker (allure3), or the test-results.json marker (allure3). Report
+// data dirs are enumerated by trying a real listing first, then the
+// report's OWN index files; the KNOWN PATH SET below covers the
+// root-level and widget files the report formats read — the files a
+// static host cannot list but every published report carries at fixed
+// names (existence-checked per List: a static List must never name a
+// file the host does not have).
 type staticFetcher struct{ loc *Location }
+
+// staticWidgetPaths are the widget files the report formats read on a
+// static host: allure2's executor/environment/summary widgets (the
+// executors.json array variant included — report.go's widget reader
+// converts whichever exists) and allure3's allure_environment widget.
+var staticWidgetPaths = []string{
+	widgetsDir + "/executor.json",
+	widgetsDir + "/executors.json",
+	widgetsDir + "/environment.json",
+	widgetsDir + "/allure_environment.json",
+	widgetsDir + "/summary.json",
+}
+
+// staticRootPaths are the root-level files of a published report the
+// static path set can enumerate: the shell, the allure3 root summary
+// and the allure3 result index. data/ is deliberately NOT enumerable
+// from the root here — data/attachments is hash-named (unlistable by
+// construction); the case dirs keep their own index-driven enumeration
+// above, so a Walk from the root stays coherent over exactly what the
+// set knows.
+var staticRootPaths = []string{"index.html", "summary.json", "test-results.json"}
+
+// listKnownPaths existence-checks each known path (one bounded GET per
+// candidate) and returns the ones the host actually serves.
+func (s *staticFetcher) listKnownPaths(ctx context.Context, paths []string) ([]FileInfo, error) {
+	var out []FileInfo
+	for _, p := range paths {
+		if _, status, _ := s.loc.fetchPrefix(ctx, joinURL(s.loc.URL, p)); status == 200 {
+			out = append(out, FileInfo{Path: p, Size: -1})
+		}
+	}
+	return out, nil
+}
 
 func (s *staticFetcher) List(ctx context.Context, dir string) ([]FileInfo, error) {
 	switch cleanRel(dir) {
@@ -170,6 +208,22 @@ func (s *staticFetcher) List(ctx context.Context, dir string) ([]FileInfo, error
 			}
 			return out, nil
 		}
+	case widgetsDir:
+		// The known widget set, filtered to what this host serves —
+		// executor/environment facts ride these files into every report
+		// import (the static path set the widget reader reads through).
+		return s.listKnownPaths(ctx, staticWidgetPaths)
+	case "":
+		// The root: the known root files plus the widgets directory
+		// when it carries anything.
+		out, err := s.listKnownPaths(ctx, staticRootPaths)
+		if err != nil {
+			return nil, err
+		}
+		if widgets, werr := s.listKnownPaths(ctx, staticWidgetPaths); werr == nil && len(widgets) > 0 {
+			out = append(out, FileInfo{Path: widgetsDir, IsDir: true, Size: -1})
+		}
+		return out, nil
 	}
 	return nil, fmt.Errorf("static host: directory %q is not listable (no index, no manifest)", cleanRel(dir))
 }

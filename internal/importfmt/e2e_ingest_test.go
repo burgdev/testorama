@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -139,6 +140,79 @@ func TestReportImportVerdictAtModelLayer(t *testing.T) {
 	// testRun-resolution path, no new identity scheme.
 	if res.ExternalRef != "shape-job#7" {
 		t.Fatalf("externalRef = %q, want shape-job#7", res.ExternalRef)
+	}
+}
+
+// TestStaticReportEnvironmentExecutorLandInRun pins owner bug 2: a
+// static-hosted (no-listing) Allure 2 report import must carry the
+// report's environment properties and executor info into the INGESTED
+// run — widgets/executors.json → executor.json and
+// widgets/environment.json → environment.properties land in the batch,
+// and the run's property rows carry both sources (executor-source
+// executor facts + file-source environment keys).
+func TestStaticReportEnvironmentExecutorLandInRun(t *testing.T) {
+	srv := staticServer(t, "testdata/report-static")
+	ctx := context.Background()
+	dir := t.TempDir()
+	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st, err := storage.NewFS(filepath.Join(dir, "objects"))
+	if err != nil {
+		t.Fatalf("storage: %v", err)
+	}
+	svc := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true})
+
+	reg := NewRegistry()
+	out, err := reg.ImportURL(ctx, srv.URL+"/", "", Options{})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	// The batch carries both widget conversions (batch-contents
+	// assertion, the report-import harness currency).
+	fileByName(t, out, "executor.json")
+	tenv := fileByName(t, out, "environment.properties")
+	for _, want := range []string{"browser=chromium", "region=eu-1", "suite=shape-capture"} {
+		if !strings.Contains(string(tenv.Content), want) {
+			t.Fatalf("environment.properties missing %q: %q", want, tenv.Content)
+		}
+	}
+
+	res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{Project: "e2e", Files: out.Files})
+	if aerr != nil {
+		t.Fatalf("IngestBatch: %d %s", aerr.Status, aerr.Message)
+	}
+	// Executor info reached the run: the external ref resolves from the
+	// batch's executor.json (array widget, buildOrder 7 → shape-job#7).
+	if res.ExternalRef != "shape-job#7" {
+		t.Fatalf("externalRef = %q, want shape-job#7", res.ExternalRef)
+	}
+	props := map[string]string{}
+	rows, qerr := d.Read.QueryContext(ctx, d.Rebind(
+		`SELECT key, value, source FROM testrun_properties WHERE testrun_id = ?`), res.TestRunID)
+	if qerr != nil {
+		t.Fatalf("load props: %v", qerr)
+	}
+	for rows.Next() {
+		var k, v, src string
+		if err := rows.Scan(&k, &v, &src); err != nil {
+			t.Fatal(err)
+		}
+		props[k+"|"+src] = v
+	}
+	_ = rows.Close()
+	for _, want := range []string{
+		"build.name|executor", "build.order|executor", // executor.json widget
+		"browser|file", "region|file", "suite|file", // environment.properties
+	} {
+		if _, ok := props[want]; !ok {
+			t.Fatalf("run properties missing %q: %v", want, props)
+		}
 	}
 }
 

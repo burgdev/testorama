@@ -368,6 +368,117 @@ func TestAllure3HostileIndexIDsNeverFetched(t *testing.T) {
 	}
 }
 
+// TestParseA3IndexShapeTolerance pins every index shape parseA3IndexBody
+// accepts (owner bug: an allure3 CLI version whose test-results.json is
+// not the 3.16.0 byId map classified as "json (not a test-results
+// index)"). Ids are charset-validated WHATEVER shape delivered them, and
+// a body yielding no valid id is not an index.
+func TestParseA3IndexShapeTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		want []string
+		ok   bool
+	}{
+		{"byId map (3.16.0)",
+			`{"byId":{"b86532e0c81533ebf0244888c217d9a2":{"id":"b86532e0c81533ebf0244888c217d9a2"},"b28681ce00d2f9ab693509704c15156c":{}}}`,
+			[]string{"b28681ce00d2f9ab693509704c15156c", "b86532e0c81533ebf0244888c217d9a2"}, true},
+		{"results wrapper",
+			`{"results":[{"id":"b86532e0c81533ebf0244888c217d9a2","name":"x"},{"id":"b28681ce00d2f9ab693509704c15156c"}]}`,
+			[]string{"b28681ce00d2f9ab693509704c15156c", "b86532e0c81533ebf0244888c217d9a2"}, true},
+		{"bare array of entries",
+			`[{"id":"b86532e0c81533ebf0244888c217d9a2"},{"id":"b28681ce00d2f9ab693509704c15156c"}]`,
+			[]string{"b28681ce00d2f9ab693509704c15156c", "b86532e0c81533ebf0244888c217d9a2"}, true},
+		{"testResults entry array",
+			`{"testResults":[{"id":"b86532e0c81533ebf0244888c217d9a2"}]}`,
+			[]string{"b86532e0c81533ebf0244888c217d9a2"}, true},
+		{"testResults byId map",
+			`{"testResults":{"byId":{"b86532e0c81533ebf0244888c217d9a2":{}}}}`,
+			[]string{"b86532e0c81533ebf0244888c217d9a2"}, true},
+		{"testResults direct byId map",
+			`{"testResults":{"b86532e0c81533ebf0244888c217d9a2":{}}}`,
+			[]string{"b86532e0c81533ebf0244888c217d9a2"}, true},
+		{"hybrid byId+results dedupes",
+			`{"byId":{"b86532e0c81533ebf0244888c217d9a2":{}},"results":[{"id":"b86532e0c81533ebf0244888c217d9a2"},{"id":"1a3e83708075f1111e9015434c49bbf4"}]}`,
+			[]string{"1a3e83708075f1111e9015434c49bbf4", "b86532e0c81533ebf0244888c217d9a2"}, true},
+		// Refusals: junk shapes, empties, id-less bodies.
+		{"empty object", `{}`, nil, false},
+		{"empty array", `[]`, nil, false},
+		{"scalar array", `[1,2,3]`, nil, false},
+		{"unrelated object", `{"stats":{"total":2}}`, nil, false},
+		{"results wrong type", `{"results":"nope"}`, nil, false},
+		{"null", `null`, nil, false},
+		{"empty results", `{"results":[]}`, nil, false},
+		{"no valid ids", `{"byId":{"../../etc/passwd":{},"%2e%2e":{}}}`, nil, false},
+		{"hostile ids in every shape",
+			`{"results":[{"id":"../../etc/passwd"}],"testResults":{"byId":{"%2e%2e":{}}}}`, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ids, ok := parseA3IndexBody([]byte(tc.body))
+			if ok != tc.ok {
+				t.Fatalf("ok = %v, want %v (ids %v)", ok, tc.ok, ids)
+			}
+			if len(ids) != len(tc.want) {
+				t.Fatalf("ids = %v, want %v", ids, tc.want)
+			}
+			for i := range ids {
+				if ids[i] != tc.want[i] {
+					t.Fatalf("ids = %v, want %v", ids, tc.want)
+				}
+			}
+		})
+	}
+	// Hostile ids inside an accepted shape are dropped, the honest ones
+	// kept (never a whole-index rejection for one bad member).
+	ids, ok := parseA3IndexBody([]byte(
+		`{"results":[{"id":"../../etc/passwd"},{"id":"b86532e0c81533ebf0244888c217d9a2"}]}`))
+	if !ok || len(ids) != 1 || ids[0] != "b86532e0c81533ebf0244888c217d9a2" {
+		t.Fatalf("hostile entry ids must be dropped selectively: %v (ok=%v)", ids, ok)
+	}
+}
+
+// TestAllure3OwnerShapeStaticHostClassifies reproduces the owner bug
+// end-to-end: a static-hosted allure3 report from a CLI version whose
+// test-results.json is NOT the byId map — and which carries no root
+// summary.json — must classify and import like the fixture shape.
+func TestAllure3OwnerShapeStaticHostClassifies(t *testing.T) {
+	dir := t.TempDir()
+	if err := copyTree("testdata/allure3-report", dir); err != nil {
+		t.Fatal(err)
+	}
+	// Owner shape: results wrapper, no root summary.json.
+	if err := os.Remove(filepath.Join(dir, "summary.json")); err != nil {
+		t.Fatal(err)
+	}
+	ownerIndex := `{"results":[` +
+		`{"id":"b86532e0c81533ebf0244888c217d9a2","name":"guest can check out","duration":1200,"status":"passed"},` +
+		`{"id":"b28681ce00d2f9ab693509704c15156c","name":"user can log in","duration":1500,"status":"passed"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "test-results.json"), []byte(ownerIndex), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := staticServer(t, dir)
+	loc, err := OpenLocation(context.Background(), srv.URL+"/", Options{})
+	if err != nil {
+		t.Fatalf("owner-shaped report must classify: %v", err)
+	}
+	defer loc.Close()
+	marker := false
+	for _, p := range loc.Probes {
+		if p.Outcome == "report-marker" && strings.HasSuffix(p.URL, "/test-results.json") {
+			marker = true
+		}
+	}
+	if !marker {
+		t.Fatalf("classification must ride the test-results.json marker: %+v", loc.Probes)
+	}
+	r := NewRegistry()
+	out, err := r.ImportURL(context.Background(), srv.URL+"/", "", Options{})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	assertGenuineA3ReportImport(t, out)
+}
+
 // TestAllure3UnsafeRecordIDSkipped: a record carrying an unsafe id is
 // skipped with a warning — never a batch file name.
 func TestAllure3UnsafeRecordIDSkipped(t *testing.T) {

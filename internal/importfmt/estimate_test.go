@@ -247,6 +247,38 @@ func TestEstimateStaticReportApproximate(t *testing.T) {
 	}
 }
 
+// TestEstimateStaticReportRootSummary pins the root summary.json branch
+// (owner bug 1b's estimate twin): a static report whose widget layout and
+// index cannot be recognized still estimates as a static report, the
+// count projected ~ from the root summary's stats.total.
+func TestEstimateStaticReportRootSummary(t *testing.T) {
+	dir := t.TempDir()
+	if err := copyTree("testdata/allure3-report", dir); err != nil {
+		t.Fatal(err)
+	}
+	// No widgets/summary.json in an allure3 tree to begin with; make the
+	// result index junk so only the root summary answers.
+	if err := os.WriteFile(filepath.Join(dir, "test-results.json"),
+		[]byte(`{"unrelated":[1,2,3]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := staticServer(t, dir)
+	est, err := EstimateSource(context.Background(), srv.URL+"/", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if est.Transport != "static-report" {
+		t.Fatalf("transport = %s, want static-report", est.Transport)
+	}
+	// Fixture summary: stats.total = 2 → ~2 results (approximate).
+	if est.FilesExact || est.Files != 2 {
+		t.Fatalf("files = %d (exact=%v), want ~2", est.Files, est.FilesExact)
+	}
+	if est.Bytes != -1 {
+		t.Fatalf("bytes = %d, want unknown", est.Bytes)
+	}
+}
+
 func TestEstimateManifestExact(t *testing.T) {
 	srv := serveBytes(t, "application/json", []byte(`["a-result.json","b-result.json"]`))
 	est, err := EstimateSource(context.Background(), srv.URL, Options{})
