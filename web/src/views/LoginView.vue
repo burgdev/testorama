@@ -25,6 +25,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { errorText } from '@/lib/errorText'
 import { api, storeKey } from '@/api/client'
 import { apiBase } from '@/lib/runtimeEnv'
 import type { LoginResponse } from '@/api/types'
@@ -41,6 +42,8 @@ const busy = ref(false)
 /** the honest unavailable state (auth=none) */
 const unavailable = ref('')
 const error = ref('')
+/** ux-overhaul F1: the server's what-to-do sentence, when it sent one */
+const errorGuidance = ref('')
 
 /** probe on mount: sessions answers 401 (plane active) vs 503 (none) */
 const planeActive = ref(true)
@@ -49,6 +52,7 @@ const planeActive = ref(true)
 const oidcConfigured = ref(false)
 const oidcIssuer = ref('')
 const ssoError = ref('')
+const ssoErrorGuidance = ref('')
 const ssoBusy = ref(false)
 
 /** honest per-reason copy for the callback's outcome (the server maps
@@ -93,6 +97,7 @@ function startSso() {
 async function claimSso() {
   ssoBusy.value = true
   ssoError.value = ''
+  ssoErrorGuidance.value = ''
   try {
     const res = await api<LoginResponse>('/api/v1/auth/oidc/session', { method: 'POST' })
     storeKey(res.token)
@@ -100,7 +105,9 @@ async function claimSso() {
     await auth.load()
     finish()
   } catch (err) {
-    ssoError.value = (err as Error).message
+    const c = errorText(err)
+    ssoError.value = c.message
+    ssoErrorGuidance.value = c.guidance ?? ''
     ssoBusy.value = false
   }
 }
@@ -155,11 +162,14 @@ async function submit() {
   if (!canSubmit.value) return
   busy.value = true
   error.value = ''
+  errorGuidance.value = ''
   try {
     await auth.login(login.value.trim(), password.value, sessionName.value.trim())
     finish()
   } catch (err) {
-    error.value = (err as Error).message
+    const c = errorText(err)
+    error.value = c.message
+    errorGuidance.value = c.guidance ?? ''
   } finally {
     busy.value = false
   }
@@ -251,6 +261,13 @@ async function submit() {
           />
           {{ error }}
         </p>
+        <p
+          v-if="errorGuidance"
+          class="error hintline"
+          data-testid="login-error-guidance"
+        >
+          {{ errorGuidance }}
+        </p>
         <button
           class="primary"
           type="submit"
@@ -302,6 +319,13 @@ async function submit() {
             :size="13"
           />
           {{ ssoError }}
+        </p>
+        <p
+          v-if="ssoErrorGuidance"
+          class="error hintline"
+          data-testid="login-sso-error-guidance"
+        >
+          {{ ssoErrorGuidance }}
         </p>
       </template>
     </div>
@@ -400,6 +424,12 @@ h1 {
   gap: 7px;
   font-size: var(--tor-text-sm);
   color: var(--color-intent-danger-text);
+}
+/* the what-to-do sentence under an error: same family, quieter */
+.error.hintline {
+  margin-top: -4px;
+  padding-left: 20px;
+  color: var(--color-text-muted);
 }
 .unavailable {
   margin: 0;

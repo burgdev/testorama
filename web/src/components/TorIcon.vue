@@ -77,6 +77,7 @@ const ALLURE: Record<string, string> = {
   dot: allureIcons.lineShapesDotCircle,
   refresh: allureIcons.lineArrowsRefreshCcw1,
   alert: allureIcons.lineAlertsAlertCircle,
+  regressed: allureIcons.lineAlertsRegressed,
   help: allureIcons.lineGeneralHelpCircle,
   eye: allureIcons.lineGeneralEye,
   image: allureIcons.lineImagesImage,

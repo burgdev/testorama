@@ -223,8 +223,9 @@ describe('PropertyTypeRegistry', () => {
     await flushPromises()
     const err = w.find('[data-testid="pt-editor-error"]')
     expect(err.exists()).toBe(true)
-    expect(err.text()).toContain('type conflict')
-    expect(err.text()).toContain('drop the regex groups')
+    // fix-round MUST 1: the guidance joins through errorLine — it opens
+    // its own sentence, so its first letter capitalizes
+    expect(err.text()).toContain('type conflict: derived fields already registered. Drop the regex groups or confirm them as the same type first.')
     // the editor stays open — the operator fixes the input, not restarts
     expect(w.find('[data-testid="pt-editor"]').exists()).toBe(true)
   })

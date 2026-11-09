@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { errorText, failText } from '@/lib/errorText'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { canCollabWrite, myUserId } from '@/lib/collab'
 import { useAuthStore } from '@/stores/auth'
@@ -30,7 +31,8 @@ const order = computed(() => (route.query.order as string) ?? 'last_seen:desc')
 const cases = ref<CaseItem[]>([])
 const total = ref(0)
 const loading = ref(false)
-const error = ref<Error | null>(null)
+/** ux-overhaul F1: message + guidance through the shared helper */
+const error = ref<ReturnType<typeof errorText> | null>(null)
 const showMutedOnly = ref(false)
 /** ?show=hidden — the maintainer's hidden-cases view (server role-gated). */
 const showHidden = computed(() => (route.query.show as string) === 'hidden')
@@ -76,7 +78,7 @@ async function fetchCases() {
       cases.value = []
       total.value = 0
     }
-    error.value = err as Error
+    error.value = errorText(err)
   } finally {
     if (mySeq === seq) loading.value = false
   }
@@ -147,8 +149,7 @@ async function assignMe(c: CaseItem) {
     c.ownerName = meName.value
     toast.success(`You now own ${c.name || c.stableKey}`)
   } catch (err) {
-    const e = err as Error & { guidance?: string }
-    toast.error(e.guidance ? `${e.message}. ${e.guidance}` : e.message)
+    toast.error(failText('Ownership not taken', err))
   } finally {
     assigning.value = ''
   }
@@ -225,6 +226,7 @@ async function assignMe(c: CaseItem) {
     <ErrorState
       v-else-if="error && !cases.length"
       :message="error.message"
+      :guidance="error.guidance"
       @retry="fetchCases()"
     />
     <EmptyState

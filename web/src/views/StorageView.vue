@@ -16,6 +16,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { fetchUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
 import { ApiError } from '@/api/client'
+import { errorText } from '@/lib/errorText'
 import { humanBytes } from '@/lib/format'
 import MetricSparkline from '@/components/MetricSparkline.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -47,8 +48,14 @@ async function load(): Promise<void> {
         message: 'Storage analytics are on the admin plane',
         guidance: 'use an admin key, or ask for a key with the usage:read grant',
       }
-    } else if (e instanceof Error) {
-      loadErr.value = { message: e.message, guidance: 'the usage read touches the ledger and the snapshots table only; retry is safe' }
+    } else {
+      // ux-overhaul F1: the server's guidance rides when present; the
+      // local sentence stays as the fallback (what a retry touches)
+      const c = errorText(e)
+      loadErr.value = {
+        message: c.message,
+        guidance: c.guidance ?? 'the usage read touches the ledger and the snapshots table only; retry is safe',
+      }
     }
   } finally {
     loading.value = false
