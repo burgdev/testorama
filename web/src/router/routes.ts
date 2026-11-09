@@ -181,7 +181,8 @@ export const routes: RouteRecordRaw[] = [
   // surface. Selecting a testrun opens it DIRECTLY (the overview is a
   // nav destination, never an interstitial). URL law:
   // /projects/{p}/testruns/{id}/report/#<result-hash> — the hash is the
-  // view's own selection semantic (replaceState, never history spam).
+  // view's own selection semantic (open = push / step = replace, the
+  // measured awesome law — see TestRunReportView's back law).
   // CHROME (add-report-refinements item 2): the app shell (topbar +
   // sidenav) stays ON by default; ?nav=0 renders the report BARE (own
   // viewport, no spanning app chrome) — a DERIVED bare like ?embed=1

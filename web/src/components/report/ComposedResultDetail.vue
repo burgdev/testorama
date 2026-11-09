@@ -50,7 +50,7 @@
  * compare page renders it inline as the embeddable surface.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
   HistoryItem,
@@ -64,7 +64,7 @@ import type {
 } from '@/api/types'
 import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
-import { resultReportPath } from '@/lib/reportUrls'
+import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -92,6 +92,7 @@ import { expansionOf } from './stepExpansion'
 reapplyTheme()
 
 const router = useRouter()
+const route = useRoute()
 
 const props = withDefaults(
   defineProps<{
@@ -393,7 +394,17 @@ async function goToHistoryDot(dot: { id: string }) {
     )
     if (mySeq !== dotSeq) return
     const hit = env.data.find((h) => h.testrun?.id === dot.id)
-    if (hit) await router.push(resultReportPath(props.project, hit.testrun!.id, hit.id))
+    if (hit) {
+      // the push keeps route.query — the back law's query-preservation
+      // clause (?nav=0 bare embeds / ?show=hidden deep links survive
+      // every selection navigation; a path-string location makes
+      // vue-router re-derive the query and silently drop it)
+      await router.push({
+        path: reportRoutePath(props.project, hit.testrun!.id),
+        hash: `#${encodeURIComponent(hit.id)}`,
+        query: { ...route.query },
+      })
+    }
   } catch {
     /* the dot stays a trend indicator when the lookup fails */
   }
@@ -1638,7 +1649,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               <router-link
                 v-if="h.testrun?.id && h.id !== result.id"
                 class="row-link tor-mono"
-                :to="resultReportPath(project, h.testrun.id, h.id)"
+                :to="{ path: reportRoutePath(project, h.testrun.id), hash: '#' + encodeURIComponent(h.id), query: { ...route.query } }"
                 :title="`Open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
               >{{ h.testrun.title || h.testrun.externalRef || shortRunId(h.testrun.id) }}</router-link>
               <span

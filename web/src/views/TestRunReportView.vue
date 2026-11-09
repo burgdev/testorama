@@ -6,9 +6,15 @@
  * URL LAW (proposal, verbatim user requirements):
  *   /projects/{p}/testruns/{id}/report/            nothing selected
  *   /projects/{p}/testruns/{id}/report/#<hash>     that result selected
- * The hash is the view's own semantic (replaceState on select — no
- * history spam; hashchange on back/forward/deep links), exactly like
- * Awesome's own #<resultId>.
+ * The hash is the view's own semantic, measured on the parity oracle
+ * (the vendored awesome dist): opening a test PUSHES a history entry
+ * (their result-open navigation passes no replace) and Back from a
+ * detail deselects INSIDE the report; their in-detail tab switches
+ * replace. We mirror exactly that: open = push, step = replace, and
+ * every hash write carries route.query (vue-router re-derives the
+ * query from the given location alone — a hash-only location would
+ * drop ?nav=0/?show=hidden and the bare embed would grow the shell
+ * mid-session). Back/forward/deep links ride the route.hash watcher.
  *
  * LAYOUT (proposal "Two-panel layout with left-only header"):
  *   LEFT  — the ONLY header (nav collapsed into it, Allure style: a
@@ -535,22 +541,36 @@ function onHashChange() {
   void resolveRid(rid)
 }
 
-/** select + write the hash WITHOUT history spam (back keeps working).
- *  router.replace — never raw history.replaceState (review fix 2): the
- *  router keeps its back/current/forward/position state in
- *  history.state, and replaceState(null, …) wipes it. */
-function selectResult(r: ResultItem) {
+/** OPEN vs STEP — the back law (owner report 2026-11-09: "On a test
+ *  detail the < back button does not work"; oracle: the vendored
+ *  awesome dist): opening a test (tree row, search hit, failure-group
+ *  drill-down) PUSHES — browser Back from a detail deselects and
+ *  returns to the overview inside the report, never out of it. Rapid
+ *  stepping (prev/next + arrows) REPLACES the selection entry so a
+ *  walk never piles history entries — Back after ten arrows lands on
+ *  the overview, not on selection nine. Dismissal ((< back), Overview,
+ *  the close X) replaces too: it is a dismissal, not a navigation.
+ *  Both keep the QUERY: vue-router re-derives query from the given
+ *  location alone ({hash} drops ?nav=0/?show=hidden — the bare embed
+ *  would spontaneously grow the app shell on select; a hidden-run
+ *  deep link would lose its maintainer flag mid-session). */
+function writeSelectionHash(hash: string, mode: 'push' | 'replace') {
+  const to = { hash, query: { ...route.query } }
+  void (mode === 'push' ? router.push(to) : router.replace(to))
+}
+
+function selectResult(r: ResultItem, mode: 'push' | 'replace' = 'push') {
   selected.value = r
   selectedExtra.value = null
   selectMissing.value = false
-  void router.replace({ hash: `#${encodeURIComponent(r.id)}` })
+  writeSelectionHash(`#${encodeURIComponent(r.id)}`, mode)
 }
 
 function clearSelection() {
   selected.value = null
   selectedExtra.value = null
   selectMissing.value = false
-  void router.replace({ hash: '' })
+  writeSelectionHash('', 'replace')
 }
 
 // the ROUTE's hash drives selection (review fix 1): same-run pushes
@@ -855,7 +875,7 @@ const pagerContext = computed(() => {
 function goNeighbor(dir: -1 | 1) {
   const { list, index } = pagerContext.value
   const target = list[index + dir]
-  if (target) selectResult(target)
+  if (target) selectResult(target, 'replace') // stepping never piles entries
 }
 
 /** keyboard: ←/→ prev/next test (the report reader's hands stay home) */
@@ -1142,12 +1162,14 @@ watch(
 /** the drill-down: open the group's representative result in the
  *  detail pane (resolveRid reaches beyond the loaded page through the
  *  id== fetch; the hash write makes it a shareable deep link and the
- *  route.hash watcher's echo guard stops the double resolve) */
+ *  route.hash watcher's echo guard stops the double resolve). An OPEN,
+ *  so it pushes (back law: Back returns to the unselected report) and
+ *  keeps the query like every selection write. */
 function openFailureGroup(g: FailureReasonGroup) {
   const rid = g.resultIds[0]
   if (!rid) return
   void resolveRid(rid)
-  void router.replace({ hash: `#${encodeURIComponent(rid)}` })
+  writeSelectionHash(`#${encodeURIComponent(rid)}`, 'push')
 }
 
 // attachments across this run's failing results (the triage surfaces:

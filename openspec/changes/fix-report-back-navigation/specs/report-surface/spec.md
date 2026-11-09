@@ -1,0 +1,76 @@
+# report-surface Specification
+
+(fix-report-back-navigation delta: the report's `#<resultId>`
+selection/back law, corrected against the parity oracle — the vendored
+awesome dist. The archived add-report-redesign change carried the
+selection hash law as "selecting a test updates the hash without
+history spam"; measured on the oracle, awesome's result-open
+navigation PUSHES (no `replace`) and only in-detail tab switches
+replace. This delta establishes the live capability with the corrected
+law.)
+
+## ADDED Requirements
+
+### Requirement: The report's selection back law
+
+Opening a test result in the two-panel report (tree row, search hit,
+failure-group drill-down) SHALL push a browser history entry that
+carries the `#<resultId>` hash; browser Back from an open test detail
+SHALL deselect and return to the report's overview inside the report
+(never navigate away from it), and browser Forward SHALL re-open the
+detail. Rapid stepping between results (prev/next buttons and the
+arrow keys) SHALL replace the current selection entry instead of
+adding entries, so a walk of any length leaves Back landing on the
+unselected report. Dismissing the selection (the `(< back)` button,
+Overview, the close affordance) SHALL replace — a dismissal is not a
+navigation.
+
+#### Scenario: Back from a test detail returns to the overview
+
+- **WHEN** a test is opened from the tree and browser Back is pressed
+- **THEN** the report stays on screen with the selection cleared (the
+  overview pane) and the URL hash empty
+
+#### Scenario: Forward re-opens the detail
+
+- **WHEN** Back has returned to the overview from an opened detail and
+  browser Forward is pressed
+- **THEN** the same result is selected again (the hash watcher's
+  deep-link law)
+
+#### Scenario: Stepping never piles entries
+
+- **WHEN** a test is opened and the next/next stepping is used twice
+  before browser Back is pressed
+- **THEN** Back lands on the unselected report overview, not on an
+  intermediate stepped selection
+
+#### Scenario: The failure-group drill-down is its own entry
+
+- **WHEN** a failure group is opened from the Failures tab and browser
+  Back is pressed
+- **THEN** Back returns to the unselected report, not out of it
+
+### Requirement: Selection hash writes preserve the URL query
+
+Every navigation that writes or clears the report's selection hash
+(select, step, dismiss, the detail's history-dot deep link, and the
+history-tab run links) SHALL preserve the current URL query. A
+`?nav=0` bare embed SHALL stay bare across selecting and dismissing a
+test, and a `?show=hidden` deep link SHALL keep its flag for the
+session (subsequent list refetches and fetch-by-id resolutions keep
+querying with it).
+
+#### Scenario: Bare embed stays bare
+
+- **WHEN** the report is opened as `/report?nav=0` and a test is
+  selected, then dismissed with the `(< back)` button
+- **THEN** the URL keeps `?nav=0` throughout and the app shell never
+  renders
+
+#### Scenario: The maintainer deep link keeps its flag
+
+- **WHEN** the report is opened as `/report?show=hidden#<rid>` and the
+  selection changes
+- **THEN** `?show=hidden` remains in the URL and later result fetches
+  still carry it
