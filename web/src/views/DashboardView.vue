@@ -1,13 +1,19 @@
 <script setup lang="ts">
 /**
  * Projects landing (openspec add-ui-refactor; relabeled + view toggle
- * add-report-refinements item 1): the promoted projects overview — the
- * app landing and first nav item ("Projects", formerly "Dashboard").
- * Health at a glance (last-run verdict, pass rate, result counters) in
- * CARDS (default) or LIST (the table), the choice persisted per user in
- * localStorage. A recent-runs card rail built from the same per-project
- * latest-run fetches sits above (the testruns API is project-scoped; the
- * cards are the newest run per project, newest first).
+ * add-report-refinements item 1; owner round 2026-11-09 redesign): the
+ * promoted projects overview — the app landing. CARDS ONLY (owner: "In
+ * the project overview I just wanna see the project cards, not recent
+ * run cards" — the recent-runs rail is GONE): the project NAME is the
+ * hero ("The project name is the most important"), a small pass-rate
+ * TREND CURVE per card ("I prefer graph with pas courve") derived
+ * from the last runs (no /projects/{p}/trend endpoint exists; the
+ * dashboards verdict-trend widget surface lacks the run verdict — the
+ * runs list is the one fetch that carries both), and the CIRCLE with
+ * the latest number ("And the circle with the latest number") — an
+ * SVG ring whose arc is the latest pass rate and whose hue is the
+ * latest run's verdict. The LIST view (the table) keeps its columns;
+ * the choice persists per user in localStorage.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -18,7 +24,6 @@ import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -127,23 +132,33 @@ function setView(v: ProjectsView) {
 }
 
 const loading = ref(true)
-/** latest testrun per project id (parallel bounded fetches; a miss is an
- *  honest '—', never a blocker for the dashboard itself) */
-const latest = ref<Record<string, TestRunItem>>({})
+/** the project's recent runs, newest first (the trend source AND the
+ *  latest-run probe — one fetch per project carries both: the last 12
+ *  runs feed the pass curve, runs[0] is the latest verdict/counters) */
+const TREND_RUNS = 12
+const runsByProject = ref<Record<string, TestRunItem[]>>({})
+/** latest testrun per project id (runs[0]; a miss is an honest '—',
+ *  never a blocker for the dashboard itself) */
+const latest = computed<Record<string, TestRunItem>>(() => {
+  const out: Record<string, TestRunItem> = {}
+  for (const [id, runs] of Object.entries(runsByProject.value)) if (runs.length) out[id] = runs[0]
+  return out
+})
 
 onMounted(async () => {
   await projects.load(true)
   loading.value = false
-  // last run per project: limit 1, newest first (a few projects = a few
-  // cheap parallel calls; the dashboard shows the first page only)
+  // recent runs per project: newest first, capped at the trend length
+  // (a few projects = a few cheap parallel calls; the dashboard shows
+  // the first page only)
   await Promise.all(
     projects.items.slice(0, 20).map(async (p) => {
       try {
         const env = await api<ListEnvelope<TestRunItem>>(
           `/api/v1/projects/${p.id}/testruns`,
-          { params: { limit: 1, order: 'created:desc' } },
+          { params: { limit: TREND_RUNS, order: 'created:desc' } },
         )
-        if (env.data.length) latest.value[p.id] = env.data[0]
+        if (env.data.length) runsByProject.value[p.id] = env.data
       } catch {
         /* no verdict column for this project — still listed */
       }
@@ -163,30 +178,83 @@ const recentId = computed(() => {
   return best
 })
 
-/** recent-runs rail: newest run per project that has one, newest first */
-const recentRuns = computed(() =>
-  Object.entries(latest.value)
-    .map(([projectId, run]) => ({ projectId, run }))
-    .sort((a, b) => (b.run.createdAt ?? 0) - (a.run.createdAt ?? 0))
-    .slice(0, 6),
-)
+/** recent-runs rail: REMOVED (owner round 2026-11-09: "I just wanna
+ *  see the project cards, not recent run cards") — the runs live in the
+ *  testruns section; this view's health story is the card's curve +
+ *  ring */
 
 /** THE pass rate (shared passRatePct): passed/total — skipped never
  *  counts as passed; the report's summary and this column agree. */
 function passRate(p: { id: string }): string {
-  const l = latest.value[p.id]
-  const r = l ? passRatePct(l.counters) : null
+  const r = passPctOf(p.id)
   return r === null ? '—' : `${r}%`
 }
+function passPctOf(id: string): number | null {
+  const l = latest.value[id]
+  return l ? passRatePct(l.counters) : null
+}
+
+// ── the card's trend curve + verdict ring (owner round 2026-11-09) ──
+
+/** pass-rate points per project, OLDEST → NEWEST (the runs list comes
+ *  newest-first); runs with zero results never plot (passRatePct null) */
+function trendPts(id: string): number[] {
+  return (runsByProject.value[id] ?? [])
+    .slice()
+    .reverse()
+    .map((r) => passRatePct(r.counters))
+    .filter((v): v is number => v !== null)
+}
+
+/** the sparkline geometry — the MetricSparkline atom's shape (pure SVG
+ *  polyline, viewBox stretched full-width, non-scaling stroke), sized
+ *  for the card; a single point renders as a lone dot (owner: "graph
+ *  with pas courve .. or dots") */
+const TW = 160
+const TH = 32
+const TPAD = 3
+function trendGeom(pts: number[]): { polyline: string; dot: { x: number; y: number } | null } {
+  if (!pts.length) return { polyline: '', dot: null }
+  if (pts.length === 1) return { polyline: '', dot: { x: TW / 2, y: TH / 2 } }
+  const lo = Math.min(...pts)
+  const hi = Math.max(...pts)
+  const span = Math.max(hi - lo, 1)
+  const coords = pts.map((v, i) => ({
+    x: TPAD + (i / (pts.length - 1)) * (TW - TPAD * 2),
+    y: TH - TPAD - ((v - lo) / span) * (TH - TPAD * 2),
+  }))
+  return {
+    polyline: coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' '),
+    dot: null,
+  }
+}
+
+/** one card's model: project + ring (latest pass % / verdict) + curve */
+interface ProjectCard {
+  p: ProjectItem
+  /** the latest run (drives the ring's verdict hue + the meta line) */
+  run?: TestRunItem
+  /** latest pass rate (null = no runs) */
+  pct: number | null
+  trend: { polyline: string; dot: { x: number; y: number } | null }
+  /** plotted runs behind the curve (aria truth) */
+  n: number
+}
+const cards = computed<ProjectCard[]>(() =>
+  projects.items.slice(0, 20).map((p) => {
+    const run = latest.value[p.id]
+    const pts = trendPts(p.id)
+    return { p, run, pct: run ? passRatePct(run.counters) : null, trend: trendGeom(pts), n: pts.length }
+  }),
+)
+
+/** the ring's circumference (r=18): the arc length is pct% of it */
+const RING_C = 2 * Math.PI * 18
 
 function open(id: string) {
   // "Open with dashboards": entering a project lands on the opening
   // section (§1.2), never a hard-coded one
   void router.push({ name: FIRST_SECTION, params: { project: id } })
-}
-
-function openRun(projectId: string, runId: string) {
-  void router.push({ name: 'testrun-report', params: { project: projectId, testrunId: runId } })
 }
 
 function retry() {
@@ -282,90 +350,121 @@ function retry() {
       hint="Upload results for a project and it appears here: curl -F files=@results.zip <server>/api/v1/projects/<name>/uploads"
     />
     <template v-else>
-      <!-- recent runs: health at a glance (newest run per project).
-           SINGLE-PROJECT COLLAPSE (ux-overhaul P3): with one project the
-           rail duplicated the table row beneath it (same run, same
-           counters): it renders only when there is more than one project
-           to cross-compare. NOTE the class name: `.recent-runs`, NOT
-           `.recent`: the projects table's highlighted row used to share
-           the name and this flex-column block leaked into it (P1-1). -->
-      <section
-        v-if="recentRuns.length && projects.items.length > 1"
-        class="recent-runs"
-        aria-label="Recent runs"
-      >
-        <h2 class="recent-title">
-          Recent runs
-        </h2>
-        <ul class="recent-rail">
-          <li
-            v-for="r in recentRuns"
-            :key="r.run.id"
-            class="recent-card"
-            tabindex="0"
-            :title="`Open ${r.run.externalRef || r.run.title ? `${r.run.externalRef || r.run.title} (${r.run.id})` : r.run.id}`"
-            @click="openRun(r.projectId, r.run.id)"
-            @keydown.enter.prevent="openRun(r.projectId, r.run.id)"
-          >
-            <div class="rc-head">
-              <StatusLabel :status="r.run.verdict || 'unknown'" />
-              <span class="rc-when tor-nums">{{ relTime(r.run.createdAt) }}</span>
-            </div>
-            <span class="rc-ref tor-mono">{{ r.run.externalRef || r.run.title || shortRunId(r.run.id) }}</span>
-            <span class="rc-project">{{ projects.items.find((p) => p.id === r.projectId)?.name || r.projectId }}</span>
-            <CounterBar
-              class="rc-bar"
-              :counts="r.run.counters"
-              :numeric="false"
-              bar-width="140px"
-            />
-          </li>
-        </ul>
-      </section>
-
-      <!-- CARDS (item 1 default): one card per project — the recent-card
-           anatomy (verdict + counters + age), the project's own stats. The
-           most recently active project carries the same raised emphasis
-           the list's is-recent row has. -->
+      <!-- CARDS (owner round 2026-11-09): ONLY project cards on the
+           overview — the recent-runs rail is GONE ("I just wanna see
+           the project cards, not recent run cards"). The NAME is the
+           hero; the pass curve ("I prefer graph with pas courve") and
+           the verdict ring with the latest number carry the health
+           story. The most recently active project keeps the raised
+           emphasis the list's is-recent row has. -->
       <ul
         v-if="view === 'cards'"
         class="pcards"
         data-testid="projects-cards"
       >
         <li
-          v-for="p in projects.items.slice(0, 20)"
-          :key="p.id"
+          v-for="c in cards"
+          :key="c.p.id"
           class="pcard"
-          :class="{ 'is-recent': p.id === recentId }"
+          :class="{ 'is-recent': c.p.id === recentId }"
           tabindex="0"
-          :title="`Open ${p.name || p.id}`"
-          @click="open(p.id)"
-          @keydown.enter.prevent="open(p.id)"
+          :title="`Open ${c.p.name || c.p.id}`"
+          @click="open(c.p.id)"
+          @keydown.enter.prevent="open(c.p.id)"
         >
-          <div class="pc-head">
-            <StatusLabel
-              v-if="latest[p.id]"
-              :status="latest[p.id]!.verdict || 'unknown'"
-            />
+          <div class="pc-top">
+            <span class="pc-name">{{ c.p.name || c.p.id }}</span>
+            <!-- the circle with the latest number (owner): the arc is the
+                 latest pass rate, the hue is the latest run's verdict —
+                 color never the only signal (the aria-label names both) -->
+            <span
+              v-if="c.run"
+              class="pc-ring"
+              :class="`v-${c.run.verdict || 'unknown'}`"
+              role="img"
+              :aria-label="`latest run ${c.run.verdict || 'unknown'}: ${c.pct ?? 0}% pass`"
+              data-testid="project-card-ring"
+            >
+              <svg
+                viewBox="0 0 44 44"
+                aria-hidden="true"
+              >
+                <circle
+                  class="ring-track"
+                  cx="22"
+                  cy="22"
+                  r="18"
+                />
+                <circle
+                  class="ring-arc"
+                  cx="22"
+                  cy="22"
+                  r="18"
+                  :stroke-dasharray="`${((c.pct ?? 0) / 100) * RING_C} ${RING_C}`"
+                />
+              </svg>
+              <span class="ring-num tor-nums">{{ c.pct }}</span>
+            </span>
             <span
               v-else
-              class="pc-none"
-            >no runs</span>
-            <span class="pc-when tor-nums">{{ p.lastTestRunAt ? relTime(p.lastTestRunAt) : '' }}</span>
+              class="pc-ring empty"
+              role="img"
+              aria-label="no runs yet"
+              data-testid="project-card-ring"
+            >
+              <svg
+                viewBox="0 0 44 44"
+                aria-hidden="true"
+              >
+                <circle
+                  class="ring-track"
+                  cx="22"
+                  cy="22"
+                  r="18"
+                />
+              </svg>
+              <span class="ring-num tor-nums">—</span>
+            </span>
           </div>
-          <span class="pc-name">{{ p.name || p.id }}</span>
           <span
-            v-if="p.description"
+            v-if="c.p.description"
             class="pc-desc"
-          >{{ p.description }}</span>
-          <CounterBar
-            v-if="latest[p.id]"
-            class="pc-bar"
-            :counts="latest[p.id]!.counters"
-            :numeric="false"
-            bar-width="160px"
-          />
-          <span class="pc-meta tor-nums">{{ passRate(p) }} pass · {{ p.testruns }} run{{ p.testruns === 1 ? '' : 's' }}</span>
+          >{{ c.p.description }}</span>
+          <!-- the pass curve (owner: graph preferred, a lone dot when
+               only one run plots); pure SVG polyline, stretched to the
+               card's width, non-scaling stroke -->
+          <svg
+            v-if="c.trend.polyline || c.trend.dot"
+            class="pc-trend"
+            viewBox="0 0 160 32"
+            preserveAspectRatio="none"
+            role="img"
+            :aria-label="`pass rate over the last ${c.n} run${c.n === 1 ? '' : 's'}${c.pct !== null ? `, latest ${c.pct}%` : ''}`"
+            data-testid="project-card-trend"
+          >
+            <polyline
+              v-if="c.trend.polyline"
+              :points="c.trend.polyline"
+              fill="none"
+              stroke="var(--color-intent-primary-bg)"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              vector-effect="non-scaling-stroke"
+            />
+            <circle
+              v-if="c.trend.dot"
+              :cx="c.trend.dot.x"
+              :cy="c.trend.dot.y"
+              r="2.5"
+              fill="var(--color-intent-primary-bg)"
+            />
+          </svg>
+          <span
+            v-else
+            class="pc-notrend"
+          >no runs yet</span>
+          <span class="pc-meta tor-nums">{{ c.pct !== null ? `${c.pct}% pass` : 'no runs' }} · {{ c.p.testruns }} run{{ c.p.testruns === 1 ? '' : 's' }}{{ c.p.lastTestRunAt ? ` · ${relTime(c.p.lastTestRunAt)}` : '' }}</span>
         </li>
       </ul>
 
@@ -807,22 +906,23 @@ function retry() {
   outline-offset: -2px;
 }
 
-/* project cards (item 1 default view): the recent-card anatomy applied
- * to the project itself — verdict pill + age, name, optional
- * description, counters, pass/runs meta pinned to the card's foot */
+/* project cards (owner round 2026-11-09): the NAME is the hero —
+ * lg/600 with the verdict ring beside it, the pass curve under, the
+ * meta line pinned to the foot. No nested cards: the curve and the
+ * ring are bare SVG atoms on the card's own surface */
 .pcards {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--tor-space-3);
 }
 .pcard {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  padding: var(--tor-space-3) var(--tor-space-4);
+  padding: var(--tor-space-4);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
@@ -842,23 +942,18 @@ function retry() {
   background: var(--color-bg-raised);
   box-shadow: inset 0 0 0 1px var(--color-accent-border);
 }
-.pc-head {
+/* the hero row: name grows, the ring rides the right edge */
+.pc-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-2);
-}
-.pc-none {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-.pc-when {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
+  gap: var(--tor-space-3);
 }
 .pc-name {
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--tor-text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -871,85 +966,84 @@ function retry() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pc-bar {
+/* the circle with the latest number (owner): a 44px ring — track in
+ * border-subtle, arc length = pass %, arc hue = the latest run's
+ * verdict (status hues; the aria-label names the verdict so color is
+ * never the only signal) */
+.pc-ring {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.pc-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ring-track {
+  fill: none;
+  stroke: var(--color-border-default);
+  stroke-width: 4;
+}
+.ring-arc {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.pc-ring.v-failed .ring-arc {
+  stroke: var(--color-status-failed-text);
+}
+.pc-ring.v-broken .ring-arc {
+  stroke: var(--color-status-broken-text);
+}
+.pc-ring.v-passed .ring-arc {
+  stroke: var(--color-status-passed-text);
+}
+.pc-ring.v-skipped .ring-arc {
+  stroke: var(--color-status-skipped-text);
+}
+.pc-ring.v-unknown .ring-arc {
+  stroke: var(--color-status-unknown-text);
+}
+/* unstable (Testorama verdict): amber, the warning family — same
+ * binding the status dots use */
+.pc-ring.v-unstable .ring-arc {
+  stroke: var(--tor-status-unstable-text, #b45309);
+}
+.ring-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.pc-ring.empty .ring-num {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+/* the pass curve (owner: "I prefer graph with pas courve"): a bare
+ * polyline atom stretched to the card's width — the MetricSparkline
+ * geometry, unboxed (no nested card) */
+.pc-trend {
+  width: 100%;
+  height: 32px;
+  display: block;
   margin-top: auto;
+}
+.pc-notrend {
+  margin-top: auto;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
 }
 .pc-meta {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
-}
-
-/* recent-runs rail: one raised card per project's newest run.
- * Scoped-but-shared names are a trap: this block and the table's
- * highlighted row shared `.recent` once — flex-column met <tr> and the
- * row stacked (P1-1). Distinct names now. */
-.recent-runs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.recent-title {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-}
-.recent-rail {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--tor-space-3);
-}
-.recent-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-3) var(--tor-space-4);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  box-shadow: var(--tor-shadow-sm);
-  cursor: pointer;
-  min-width: 0;
-}
-.recent-card:hover {
-  background: var(--color-accent-bg-subtle);
-  border-color: var(--color-accent-border);
-}
-.recent-card:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-.rc-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-2);
-}
-.rc-when {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-.rc-ref {
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rc-project {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rc-bar {
-  margin-top: auto;
 }
 
 .tablewrap {

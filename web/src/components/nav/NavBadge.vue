@@ -79,14 +79,15 @@ const text = computed(() => {
   background: var(--color-intent-danger-bg);
 }
 
-/* the expanded chip: count at the ROW'S END, beside the label (fix
- * round: it used to render inside .nav-icon, so the row read [icon][3]
- * label) — the CHIP's own margin-left:auto pushes it flush right;
- * control radius (a count chip, never a pill), subtle intent bg +
+/* the expanded chip: count BESIDE THE LABEL (G6 ruling; fix round
+ * moved it out of .nav-icon). The chip carries NO auto margin — the
+ * row itself is right-anchored (owner round 2026-11-09) so label,
+ * chip and icon hug the right edge as one cluster; an auto margin
+ * here would strand the label at the rail's far left on badged rows.
+ * Control radius (a count chip, never a pill), subtle intent bg +
  * intent text */
 .nav-badge-chip {
   flex: none;
-  margin-left: auto;
   min-width: 20px;
   padding: 0 5px; /* no token: the chip's own 5px inset — the space scale is 4/8 steps */
   border-radius: var(--tor-radius-control);

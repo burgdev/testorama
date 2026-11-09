@@ -107,6 +107,13 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.lbl.broken': 'pass/fail/broken count labels — the hue names the count',
     '.lbl.passed': 'pass/fail/broken count labels — the hue names the count',
   },
+  // the projects-overview verdict ring (owner round 2026-11-09): the
+  // arc hue IS the latest run's verdict — status-TRUE by construction
+  'src/views/DashboardView.vue': {
+    '.pc-ring.v-failed .ring-arc': 'the overview ring: the arc hue names the latest run verdict',
+    '.pc-ring.v-broken .ring-arc': 'the overview ring: the arc hue names the latest run verdict',
+    '.pc-ring.v-passed .ring-arc': 'the overview ring: the arc hue names the latest run verdict',
+  },
   'src/components/TestRunTable.vue': {
     '.lifecycle-flag':
       'abnormal-end flags (ended?, finishReason) on a run row — run-state condition',

@@ -256,3 +256,50 @@ User wording, verbatim requirements:
       delivery owned by lane E
 - [x] Ruling 3: grid-template-rows collapse animation — RULED "Keep"
       (sanctioned exception); lane E
+
+## H. Owner round 2026-11-09 (post-demo): the nav rail + the project overview (THIS LANE)
+
+Owner wording verbatim in proposal.md §"Owner round 2026-11-09"; spec
+delta: specs/ui-refactor/spec.md (ADDED requirements).
+- [x] H1. "the logo needs to be centered, move everything to the
+      right" — DELIVERED (expanded rail): the brand row centers in the
+      220px rail (measured center delta 0.5px), nav rows right-anchored
+      [label][chip][icon] with a crisp 18px icon column at the divider
+      (web/src/App.vue; NavBadge drops its auto margin — the row owns
+      the anchor). Mini keeps lane G's ratified centered grammar.
+- [x] H2. "increase icons (and text size in normal mode) as well" —
+      DELIVERED: expanded icons 16→18px, labels 15→16 (--tor-text-md),
+      rows 7→8px block padding; mini stays 16px (ratified).
+- [x] H3. "The server info 'tooltip' is vertical" — ROOT CAUSE found
+      and fixed: `left: calc(100% + 10px)` puts the abspos tip beyond
+      its containing block → negative available width → shrink-to-fit
+      resolves to MIN-CONTENT, which `overflow-wrap: anywhere` makes
+      ONE CHARACTER (vertical text). Fix: `width: max-content` (capped
+      by the existing max-width); measured 279px single-line at 1440px
+      (web/src/components/nav/NavInfoItem.vue).
+- [x] H4. "Do not use question mark icon, but (i) info" — DELIVERED:
+      the build stamp's concept is `info` (allureIcons
+      lineGeneralInfoCircle) in BOTH forms; `help` no longer referenced.
+- [x] H5. "It also moves (the three icons on the bottom) … measure both
+      positions, it is not allowed to move up or down" — MEASURED with
+      Playwright against the seeded journey server (1440x900): tail
+      rows and the info button have IDENTICAL bounding boxes before /
+      after opening the popover (mini.tailMOVED=false,
+      mini.infoBtnMOVED=false); the popover overlays (abspos, pinned by
+      tests/navRailOwnerRound.spec.ts: the open state may only toggle
+      the tip's class, never insert/move a node).
+- [x] H6. "In the project overview I just wanna see the project cards,
+      not recent run cards. The project name is the most important,
+      mabe add a small tren graph or dots (I prefer graph with pas
+      courve ..) And the circle with the latest number" — DELIVERED
+      (web/src/views/DashboardView.vue): the recent-runs rail is GONE;
+      cards carry the NAME hero (19px/600), a teal pass-rate polyline
+      (the MetricSparkline geometry, unboxed — no nested card; lone dot
+      at one run; nothing before the first), and the CIRCLE: an SVG
+      ring whose arc = latest pass rate and hue = latest verdict
+      (status-TRUE, ledgered in tests/intentTokenMigration.spec.ts),
+      number centered; trend derives from the per-project runs probe
+      (limit 12, newest first — /projects/{p}/trend does not exist; the
+      dashboards verdict-trend surface lacks the run verdict); the list
+      view keeps its columns. Vision-critic rounds on light+dark
+      screenshots passed (rails + popover + overview).

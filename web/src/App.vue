@@ -537,6 +537,12 @@ function initials(name: string): string {
             v-for="item in mainNavItems"
             :key="item.label"
           >
+            <!-- RIGHT-ANCHORED ROWS (owner round 2026-11-09: "move
+                 everything to the right"): [label][chip][icon] — the
+                 glyphs form one crisp right column beside the divider,
+                 labels flow right-flush into them; the chip stays
+                 beside the label (G6). Mini keeps the ratified centered
+                 grammar (labels clip out of flow, chips unmount). -->
             <router-link
               class="nav-item"
               :to="navTarget(item)"
@@ -545,23 +551,26 @@ function initials(name: string): string {
               :aria-label="navAriaLabel(item)"
               :title="navAriaLabel(item)"
             >
+              <span class="nav-label">{{ item.label }}</span>
+              <!-- the chip at the LABEL'S side (G6: count beside the
+                   label; the DOT lives in the icon slot, mini only) -->
+              <NavBadge
+                v-if="!railMini && badges.badgeFor(item.name)"
+                :badge="badges.badgeFor(item.name)!"
+              />
               <span class="nav-icon">
-                <TorIcon :name="item.icon" />
-                <!-- the DOT lives in the icon slot (mini only — the user's
-                     dot-only ruling); the CHIP mounts after the label -->
+                <TorIcon
+                  :name="item.icon"
+                  :size="railMini ? 16 : 18"
+                />
+                <!-- the DOT lives in the icon slot (mini only — the
+                     user's dot-only ruling); the CHIP mounts before it -->
                 <NavBadge
                   v-if="railMini && badges.badgeFor(item.name)"
                   :badge="badges.badgeFor(item.name)!"
                   mini
                 />
               </span>
-              <span class="nav-label">{{ item.label }}</span>
-              <!-- the chip at the ROW'S END (fix round: it used to sit in
-                   .nav-icon, so the row read [icon][3] label) -->
-              <NavBadge
-                v-if="!railMini && badges.badgeFor(item.name)"
-                :badge="badges.badgeFor(item.name)!"
-              />
             </router-link>
           </li>
         </ul>
@@ -585,19 +594,22 @@ function initials(name: string): string {
               :aria-label="navAriaLabel(item)"
               :title="navAriaLabel(item)"
             >
+              <span class="nav-label">{{ item.label }}</span>
+              <NavBadge
+                v-if="!railMini && badges.badgeFor(item.name)"
+                :badge="badges.badgeFor(item.name)!"
+              />
               <span class="nav-icon">
-                <TorIcon :name="item.icon" />
+                <TorIcon
+                  :name="item.icon"
+                  :size="railMini ? 16 : 18"
+                />
                 <NavBadge
                   v-if="railMini && badges.badgeFor(item.name)"
                   :badge="badges.badgeFor(item.name)!"
                   mini
                 />
               </span>
-              <span class="nav-label">{{ item.label }}</span>
-              <NavBadge
-                v-if="!railMini && badges.badgeFor(item.name)"
-                :badge="badges.badgeFor(item.name)!"
-              />
             </router-link>
           </li>
           <NavInfoItem :mini="railMini" />
@@ -881,12 +893,13 @@ function initials(name: string): string {
 .brand {
   display: flex;
   align-items: center;
+  justify-content: center; /* the mark + name sit centered as one group */
   gap: 10px;
   padding: 6px 10px;
   text-decoration: none;
   color: var(--color-text-primary);
   font-weight: 600;
-  font-size: var(--tor-text-md);
+  font-size: var(--tor-text-lg);
 }
 .brand-name {
   letter-spacing: 0.01em;
@@ -897,6 +910,7 @@ function initials(name: string): string {
 .nav-head {
   display: flex;
   align-items: center;
+  justify-content: center; /* the logo CENTERED in the rail (owner round 2026-11-09) */
   gap: var(--tor-space-2);
   flex-shrink: 0;
 }
@@ -932,12 +946,13 @@ function initials(name: string): string {
 .nav-item {
   display: flex;
   align-items: center;
+  justify-content: flex-end; /* everything to the right (owner round 2026-11-09) */
   gap: 10px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
   text-decoration: none;
-  font-size: var(--tor-text-base);
+  font-size: var(--tor-text-md); /* 15 → 16 (owner: "increase … text size in normal mode") */
   transition: background var(--tor-motion-fast) var(--tor-ease-out), color var(--tor-motion-fast) var(--tor-ease-out);
 }
 /* the icon slot: the badge dot's anchor (mini) and a stable flex unit */
@@ -948,13 +963,14 @@ function initials(name: string): string {
   justify-content: center;
   flex: none;
 }
-/* the label: ellipsizes (never wraps, never widens the row — G5) so the
- * badge chip beside it always fits */
+/* the label: ellipsizes on its left-flowing tail (right-flush against
+ * the chip/icon column — never wraps, never widens the row — G5) */
 .nav-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
 }
 .nav-item:hover {
   background: var(--color-accent-bg-subtle);
@@ -1186,7 +1202,7 @@ function initials(name: string): string {
 .sidenav.mini .nav-item {
   justify-content: center;
   gap: 0;
-  padding: 7px 0;
+  padding: 8px 0;
 }
 .sidenav.mini .nav-info {
   display: flex;
@@ -1264,7 +1280,7 @@ function initials(name: string): string {
   .nav-item {
     justify-content: center;
     gap: 0;
-    padding: 7px 0;
+    padding: 8px 0;
   }
   .nav-info {
     display: flex;

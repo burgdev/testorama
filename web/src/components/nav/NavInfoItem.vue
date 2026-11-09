@@ -4,10 +4,12 @@
  * build stamp in the rail's tail group — the tail's last row, under
  * Storage and Settings.
  *
- * EXPANDED (G3, the user ruling): the stamp is INLINE TEXT — icon + the
- * short "sha · HH:MM UTC" in mono, muted, ellipsized to one line. NOT a
- * button: no tooltip round trip, nothing to toggle; the full string is
- * the Settings → About stamp.
+ * EXPANDED (G3, the user ruling): the stamp is INLINE TEXT — the (i)
+ * info glyph + the short "sha · HH:MM UTC" in mono, muted, ellipsized
+ * to one line. NOT a button: no tooltip round trip, nothing to
+ * toggle; the full string is the Settings → About stamp. (Owner round
+ * 2026-11-09: "Do not use question mark icon, but (i) info" — the
+ * concept is `info`, never `help`.)
  *
  * MINI (G4): an icon-only button whose popover opens to the RIGHT of
  * the icon — outside the 56px rail, over the content pane — so it can
@@ -130,18 +132,21 @@ onBeforeUnmount(() => {
     class="nav-info"
     :class="{ mini: props.mini }"
   >
-    <!-- expanded (G3): inline text, never a button -->
+    <!-- expanded (G3): inline text, never a button. RIGHT-ANCHORED like
+         every expanded rail row (owner round 2026-11-09 "move everything
+         to the right"): the glyph sits in the row's right icon column,
+         the stamp flows leftward into it -->
     <span
       v-if="!props.mini"
       class="nav-info-text tor-mono"
       data-testid="nav-info-text"
       :title="full"
     >
-      <TorIcon
-        name="help"
-        :size="14"
-      />
       <span class="nav-info-stamp">{{ short }}</span>
+      <TorIcon
+        name="info"
+        :size="18"
+      />
     </span>
     <!-- mini (G4): icon button + right-anchored popover -->
     <button
@@ -161,8 +166,9 @@ onBeforeUnmount(() => {
       @focus="onFocus"
       @blur="onBlur"
     >
+      <!-- (i) info, not the question mark (owner round 2026-11-09) -->
       <TorIcon
-        name="help"
+        name="info"
         :size="16"
       />
     </button>
@@ -187,13 +193,17 @@ onBeforeUnmount(() => {
 .nav-info {
   position: relative; /* the popover anchor */
 }
-/* the inline stamp (G3): mono, muted, ellipsized to the one line */
+/* the inline stamp (G3): mono, muted, ellipsized to the one line.
+ * RIGHT-ANCHORED (owner round 2026-11-09): the row hugs the rail's
+ * right side with the glyph in the same right column the nav rows'
+ * icons form; the stamp ellipsizes on its LEFT-flowing tail */
 .nav-info-text {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--tor-space-2);
   width: 100%;
-  padding: 7px 10px; /* no token: the row-rhythm 7px step is deliberate (the scale is 4/8/12) */
+  padding: 8px 10px; /* no token: the row-rhythm 8px step is deliberate (the scale is 4/8/12) */
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
@@ -233,11 +243,23 @@ onBeforeUnmount(() => {
    the rail box, so the rail's edge and the viewport's right side can
    never clip it; width capped to the viewport minus the rail. WRAPS
    (fix round): nowrap spilled past max-width at 320px — long stamps
-   now wrap, breaking anywhere the sha demands */
+   now wrap, breaking anywhere the sha demands.
+   WIDTH LAW (owner round 2026-11-09, "the server info tooltip is
+   vertical"): `left: calc(100% + 10px)` places the box BEYOND its
+   containing block, so the shrink-to-fit formula's "available width"
+   is NEGATIVE and resolves to the preferred MINIMUM — which
+   `overflow-wrap: anywhere` makes ONE CHARACTER. One character per
+   line is the vertical text the owner saw. `width: max-content`
+   overrides shrink-to-fit (capped by max-width) so the box always
+   sizes to its text and wraps only at the cap. And it NEVER pushes:
+   position absolute keeps it out of the tail's flow — the three
+   bottom rows cannot move when it opens (owner: "it is not allowed
+   to move up or down"). */
 .nav-info-tip {
   position: absolute;
   left: calc(100% + 10px);
   bottom: 0;
+  width: max-content;
   max-width: min(280px, calc(100vw - 80px));
   padding: 5px 9px; /* no token: the 5/9 popover inset matches the text-2xs cap, not the 4/8 scale */
   border: 1px solid var(--color-border-default);

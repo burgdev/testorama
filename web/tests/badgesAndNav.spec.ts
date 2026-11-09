@@ -287,9 +287,10 @@ describe('nav badges on the rail (lane G6)', () => {
 })
 
 // where the chip rides (fix round: AFTER the label at the row's end,
-// never inside .nav-icon — the row read [icon][3] label)
+// never inside .nav-icon — the row read [icon][3] label; the owner
+// round 2026-11-09 re-anchored the row RIGHT: [label][chip][icon])
 describe('badge chip placement', () => {
-  it('expanded rows read [icon] label [chip]: the chip follows .nav-label inside the link', async () => {
+  it('expanded rows read [label] [chip] [icon] (owner round: everything to the right, chip beside the label)', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
@@ -303,7 +304,7 @@ describe('badge chip placement', () => {
     const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
     const row = runs?.element as HTMLElement
     const slots = [...row.children].map((c) => c.className.split(' ')[0])
-    expect(slots).toEqual(['nav-icon', 'nav-label', 'nav-badge-chip'])
+    expect(slots).toEqual(['nav-label', 'nav-badge-chip', 'nav-icon'])
     // the icon slot holds NO chip in expanded form (the dot does not
     // render at all — badges.badgeFor is truthy, mini false)
     expect(runs?.find('.nav-icon [data-testid="nav-badge-chip"]').exists()).toBe(false)

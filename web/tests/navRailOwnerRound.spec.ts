@@ -1,0 +1,174 @@
+/**
+ * navRailOwnerRound spec (add-ux-overhaul, owner round 2026-11-09): the
+ * owner's nav-rail asks, verbatim —
+ *
+ *   'the logo needs to be centered, move everything to the right'
+ *   'increase icons (and text size in normal mode) as well.'
+ *   'The server info "tooltip" is vertical (2nd image). Do not use
+ *    question mark icon, but (i) info. It also moves (the three icons
+ *    on the bottom) … measure both positions, it is not allowed to move
+ *    up or down.'
+ *
+ * What this spec pins:
+ *   1. the rail's expanded rows read [label][chip][icon] with the icon
+ *      at 18px and the label at --tor-text-md (the size bump, normal
+ *      mode only — mini keeps the ratified 16px)
+ *   2. the (i) info concept on the build stamp (never the question mark)
+ *   3. the popover's WIDTH LAW (the vertical-text bug: `left` beyond the
+ *      containing block + overflow-wrap:anywhere collapsed shrink-to-fit
+ *      to ONE CHARACTER) and the PIN LAW (the popover overlays — opening
+ *      it may not insert or move anything in the tail's flow)
+ *   4. the source contracts the DOM cannot prove in jsdom (SFC styles
+ *      are not injected): brand centered, rows right-anchored, the
+ *      width/pin CSS — the torIconRegistry spec's source-parsing
+ *      precedent
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
+import { readFileSync } from 'node:fs'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+const routeState = reactive({
+  name: 'dashboard',
+  params: { project: 'demo' } as Record<string, string>,
+  query: {} as Record<string, unknown>,
+  fullPath: '/projects/demo',
+  meta: {} as Record<string, unknown>,
+})
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
+  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+}))
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+const App = (await import('@/App.vue')).default
+const NavInfoItem = (await import('@/components/nav/NavInfoItem.vue')).default
+const NavBadgeSource = readFileSync('src/components/nav/NavBadge.vue', 'utf8')
+const AppSource = readFileSync('src/App.vue', 'utf8')
+const InfoSource = readFileSync('src/components/nav/NavInfoItem.vue', 'utf8')
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  localStorage.clear()
+  routeState.name = 'dashboard'
+  apiMock.mockImplementation((path: string) => {
+    if (path.includes('label-kinds')) return Promise.resolve({ data: [] })
+    if (path === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+    if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
+    if (path === '/api/v1/me') return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
+    if (path === '/api/v1/me/nav-badges') return Promise.resolve({ data: { new_testruns: 0, new_testcases: 0, open_defects: 0, storage: null } })
+    return Promise.resolve({ data: [] })
+  })
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+async function mountApp() {
+  const w = mount(App, { attachTo: document.body })
+  await flushPromises()
+  await flushPromises()
+  return w
+}
+
+/** the CSS block for one selector in an SFC source (the first rule
+ *  whose text starts with the selector, up to its closing brace) */
+function cssBlock(source: string, selector: string): string {
+  const i = source.indexOf(selector)
+  if (i === -1) return ''
+  return source.slice(i, source.indexOf('}', i))
+}
+
+describe('owner round (a): the logo centered, everything to the right', () => {
+  it('source: the expanded rail centers the brand and right-anchors the rows; mini keeps the ratified centering', () => {
+    // the brand row centers (the logo is centered in the rail)
+    expect(cssBlock(AppSource, '.nav-head')).toContain('justify-content: center')
+    expect(cssBlock(AppSource, '.brand {')).toContain('justify-content: center')
+    // the expanded rows hug the right edge…
+    const navItem = cssBlock(AppSource, '.nav-item {')
+    expect(navItem).toContain('justify-content: flex-end')
+    // …with the size bump (owner: "increase icons (and text size in
+    // normal mode)"): label 15 → 16 via the token scale
+    expect(navItem).toContain('font-size: var(--tor-text-md)')
+    // mini stays centered (lane G's ratified grammar)
+    expect(cssBlock(AppSource, '.sidenav.mini .nav-item')).toContain('justify-content: center')
+    // the chip no longer self-anchors (its auto margin would strand the
+    // label at the far left of a right-anchored row)
+    expect(NavBadgeSource).not.toContain('margin-left: auto')
+  })
+
+  it('expanded icons render at 18px; mini keeps the ratified 16px', async () => {
+    const w = await mountApp()
+    const first = w.findAll('ul li .nav-item .nav-icon svg')[0]
+    expect(first?.attributes('style')).toContain('width: 18px')
+    // collapse to mini: the icon column keeps 16 (ratified)
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    const miniIcon = w.findAll('ul li .nav-item .nav-icon svg')[0]
+    expect(miniIcon?.attributes('style')).toContain('width: 16px')
+    w.unmount()
+  })
+})
+
+describe('owner round (d): the (i) info concept, never the question mark', () => {
+  it('the build stamp uses the info concept in both forms', () => {
+    expect(InfoSource).toContain('name="info"')
+    expect(InfoSource).not.toContain('name="help"')
+  })
+
+  it('the mini button names its meaning (Build info) and expands the popover state', async () => {
+    const w = mount(NavInfoItem, { props: { mini: true }, attachTo: document.body })
+    const btn = w.find('[data-testid="nav-info-btn"]')
+    expect(btn.attributes('aria-label')).toMatch(/^Build info: /)
+    expect(btn.attributes('aria-expanded')).toBe('false')
+    await btn.trigger('click')
+    expect(w.find('[data-testid="nav-info-btn"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-testid="nav-build-tip"]').classes()).toContain('shown')
+    w.unmount()
+  })
+})
+
+describe('owner round (c)+(e): the popover overlays — vertical text fixed, tail pinned', () => {
+  it('source: the width law (max-content beats the one-character shrink-to-fit collapse)', () => {
+    const tip = cssBlock(InfoSource, '.nav-info-tip')
+    expect(tip).toContain('position: absolute')
+    expect(tip).toContain('width: max-content')
+    // the cap that makes long stamps wrap (not spill) stays
+    expect(tip).toContain('max-width: min(280px, calc(100vw - 80px))')
+  })
+
+  it('opening the popover inserts NOTHING into the tail row (the three bottom icons cannot move)', async () => {
+    const w = mount(NavInfoItem, { props: { mini: true }, attachTo: document.body })
+    const li = w.find('li.nav-info')
+    /** the flow fingerprint: the li's children (tag names, in order) —
+     *  opening the popover may only toggle the tip's CLASS, never
+     *  insert, remove or reorder a node */
+    const fingerprint = () => [...li.element.children].map((c) => c.tagName)
+    const before = fingerprint()
+    await w.find('[data-testid="nav-info-btn"]').trigger('click')
+    expect(fingerprint()).toEqual(before)
+    // the tip is the li's LAST child and never sits between the tail
+    // rows (it overlays from the anchor, it does not push)
+    const tip = w.find('[data-testid="nav-build-tip"]')
+    expect(tip.element).toBe(li.element.lastElementChild)
+    // hover preview + pin round trips change nothing structural either
+    await w.find('[data-testid="nav-info-btn"]').trigger('pointerenter')
+    await w.find('[data-testid="nav-info-btn"]').trigger('pointerleave')
+    expect(fingerprint()).toEqual(before)
+    w.unmount()
+  })
+})

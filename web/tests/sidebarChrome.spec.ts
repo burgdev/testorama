@@ -220,7 +220,7 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
 })
 
 describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', () => {
-  it('mini DOM keeps icon-first rows while the labels clip; the head stays [brand, toggle]', async () => {
+  it('mini DOM keeps label-first rows (owner round: everything right-anchored) while the labels clip; the head stays [brand, toggle]', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
@@ -229,12 +229,13 @@ describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', (
     await flushPromises()
     expect(w.find('nav.sidenav').classes()).toContain('mini')
     const after = w.findAll('ul li .nav-item')
-    // every row keeps the icon slot first, label second (the badge dot
-    // anchors inside the icon slot, never before it)
+    // every row keeps the label FIRST and the icon slot LAST (the
+    // owner-round right anchor: [label][chip][icon] — the badge dot
+    // anchors inside the icon slot; the chip unmounts in mini)
     expect(before.length).toBe(after.length)
     for (const it of after) {
-      expect(it.element.firstElementChild?.classList.contains('nav-icon')).toBe(true)
-      expect(it.element.children[1]?.classList.contains('nav-label')).toBe(true)
+      expect(it.element.firstElementChild?.classList.contains('nav-label')).toBe(true)
+      expect(it.element.lastElementChild?.classList.contains('nav-icon')).toBe(true)
     }
     // the head row keeps [brand, toggle] — the toggle is the straddle
     const headOrder = [...w.find('.nav-head').element.children].map((c) => c.className.split(' ')[0])
