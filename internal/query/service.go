@@ -571,6 +571,19 @@ type RunLink struct {
 	URL   string `json:"url"`
 }
 
+// TestRunMilestone is the run detail's milestone block (add-analytics-
+// foundations §4): the assigned entity + the assignment source
+// ('manual' = operator, always wins over derivation; 'source' =
+// rule-derived, Re-derive may rewrite it). A nil block marshals as an
+// EXPLICIT null — the report header's combobox reads null as
+// "Unassigned" (an absent key would read as "this server does not
+// report assignments", the degraded state).
+type TestRunMilestone struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Source string `json:"source"`
+}
+
 // TestRunDetail is the full single-testRun view.
 type TestRunDetail struct {
 	TestRunItem
@@ -579,6 +592,11 @@ type TestRunDetail struct {
 	// Links are the rendered link templates (add-link-templates); empty
 	// when none are configured or applicable.
 	Links []RunLink `json:"links,omitempty"`
+	// Milestone is the assignment block (add-analytics-foundations §4):
+	// {id, name, source} when assigned, EXPLICIT null when not (never
+	// omitted — an absent key is the server-does-not-report degraded
+	// state the combobox must distinguish from unassigned).
+	Milestone *TestRunMilestone `json:"milestone"`
 }
 
 // TestRunETag returns the latest event_outbox id for the testRun (the ETag /
@@ -663,6 +681,21 @@ func (s *Service) GetTestRunDetailForView(ctx context.Context, org, project, tes
 		}
 	}
 	d := &TestRunDetail{TestRunItem: it, Properties: public}
+	// The milestone block (add-analytics-foundations §4): one bounded
+	// read of the assignment pair + the entity's current name — the
+	// combobox's current value + source badge. Absent assignment reads
+	// as the explicit null (the block marshals without omitempty).
+	var mstID, mstSrc sql.NullString
+	var mstName string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT t.milestone_id, t.milestone_source, COALESCE(m.name, '')
+		FROM testruns t LEFT JOIN milestones m ON m.id = t.milestone_id
+		WHERE t.id = ?`), testRun).Scan(&mstID, &mstSrc, &mstName); err != nil {
+		return nil, "", s.internalQ(err)
+	}
+	if mstID.Valid {
+		d.Milestone = &TestRunMilestone{ID: mstID.String, Name: mstName, Source: mstSrc.String}
+	}
 	// Live badge (add-run-verdict-known-fails): fails whose defects closed
 	// after the finish snapshot. Best-effort — the detail must serve even
 	// when the defect-plane read fails. The badge always computes in the

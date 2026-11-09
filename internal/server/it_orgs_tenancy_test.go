@@ -151,7 +151,7 @@ func battAllIds(s *sweepSeeds) []string {
 	return []string{s.run, s.result, s.caseID, s.filter, s.dash, s.defect,
 		s.mute, s.schedule, s.req, s.source, s.filterGroup, s.comment, s.scopeID,
 		s.user, s.attHash, s.runArtifact, s.trackerName, s.labelKind, s.settingsKey, s.configVar,
-		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob,
+		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob, s.milestone,
 		"run-sw-miss", "res-sw-miss", "case-sw-miss", "usr-sw-miss", "id-sw-miss", "name-sw-miss"}
 }
 

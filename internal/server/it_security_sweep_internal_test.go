@@ -212,6 +212,7 @@ type sweepSeeds struct {
 	remoteImport, tusUpload    string // fabricated (shape-only class)
 	exportJob                  string // a REAL async export under sweepB
 	uploadBatch                string // a REAL upload batch under sweepB
+	milestone                  string // a milestone entity (add-analytics-foundations)
 	markers                    []string
 }
 
@@ -338,6 +339,11 @@ func (e *sweepEnv) seedForeignBundle(t *testing.T, project, marker, idp string) 
 	s.labelKind = nm + "kind"
 	create("PUT", pbase+"/settings/label-kinds/"+nm+"kind",
 		map[string]any{"displayName": marker + " Kind"}, http.StatusOK)
+	// A milestone entity (add-analytics-foundations §1): the /milestones
+	// {id} family's seed, created through the route it probes.
+	mstname := e.mark(s, marker+"-mst")
+	s.milestone = idOf(create("POST", pbase+"/milestones",
+		map[string]any{"name": mstname}, http.StatusCreated))
 	s.settingsKey = nm + "settings_key"
 	create("PUT", pbase+"/settings",
 		map[string]any{"values": map[string]any{nm + "settings_key": marker + "-SET"}}, http.StatusOK)
@@ -482,6 +488,9 @@ func sweepIDOwnerTable(s *sweepSeeds) map[string]string {
 		"/mutes/{id}":                                 s.mute,
 		"/requirements/sources/{id}":                  s.source,
 		"/requirements/{id}":                          s.req,
+		"/milestones/{id}":                            s.milestone, // add-analytics-foundations
+		"/milestones/{id}/merge":                      s.milestone,
+		"/milestones/{id}/cases":                      s.milestone,
 		"/schedules/{id}":                             s.schedule,
 		"/settings/filter-groups/{id}":                s.filterGroup,
 		"/testcases/{case}/comments/{id}":             s.comment,
@@ -592,6 +601,15 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"PUT /schedules/{id}":                              `{"name":"sw-put","action":{"type":"import","url":"http://example.com/x"}}`,
 		"PUT /metrics/{name}/chart":                        `{"query":{},"option":{}}`,
 		"PUT /settings/label-kinds/{kind}":                 `{"displayName":"SW"}`,
+		"PUT /settings/label-kinds/{kind}/type":            `{"type":"text"}`,
+		"POST /milestones":                                 `{"name":"sw-probe-mst"}`,
+		"PATCH /milestones/{id}":                           `{"description":"sw-patch"}`,
+		"POST /milestones/{id}/merge":                      `{"into":"sw-merge-target"}`,
+		"POST /testruns/{testRun}/milestone":               `{"milestoneId":""}`,
+		"POST /milestones/re-derive/preview":               "",
+		"POST /milestones/re-derive":                       `{"limit":10}`,
+		"POST /property-keys/scan":                         "",
+		"PUT /property-keys/{key}/type":                    `{"type":"text"}`,
 		"PATCH /settings/filter-groups/{id}":               `{"name":"sw-patch"}`,
 		"PATCH /requirements/{id}":                         `{"title":"sw-patch"}`,
 		"PATCH /requirements/sources/{id}":                 `{"name":"sw-patch"}`,
@@ -756,7 +774,7 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 	allIds := []string{s.run, s.result, s.caseID, s.filter, s.dash, s.defect,
 		s.mute, s.schedule, s.req, s.source, s.filterGroup, s.comment, s.scopeID,
 		s.user, s.attHash, s.trackerName, s.labelKind, s.settingsKey, s.configVar,
-		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob, "run-sw-miss",
+		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob, s.milestone, "run-sw-miss",
 		"res-sw-miss", "case-sw-miss", "usr-sw-miss", "sw-miss-kind", "sw-miss-key",
 		"id-sw-miss", "name-sw-miss", "sc-sw-miss"}
 
