@@ -79,3 +79,36 @@ Owner on the DESIGN-DETAIL-V2 open questions:
 - 'The is still no compare mode and filter (like everywhere).'
 - 'On the test side I would also like to group tests by defects.'
 - 'On a test detail the < back button does not work.'
+
+## V3 advisor round (fable-5-1, 2026-11-09 — adopted corrections)
+
+The design is sound in direction; the following corrections are ADOPTED
+into the implementation briefs:
+1. V3-0 reduced: extract ResultErrorBlock ONLY as a component; the
+   right bar, chips, tabs grammar ship as shared chrome CSS (the report
+   bar/tabs are state-coupled; 8-props extraction re-does coupled work).
+   Gate: the existing report Playwright specs pass unchanged.
+2. The 36px row fit: sparkline hidden below 420px pane width (not 300),
+   no 40px count minimum, the per-row state icon DROPS when Group by
+   Status is on (the header carries it); a title-slot width assertion
+   joins the verification (scroll-pass with 8-char titles is not a pass).
+3. Reopen: merge-source invalids show 'Merged into <title>' + link
+   (never a reopen that can never match); ONE reopen target verified
+   against workflow.ts + the server machine.
+4. Q3 resolved: default FLAT with chips; chips drop when Status
+   grouping is on (one control per dimension).
+5. Q6 DEFERRED: the topbar RSQL is its own next change (field set +
+   facets + goldens; collides with V3-E on fields.go). Pane filters
+   ship this round; section 10 records what cutting leaves open.
+6. V3-E shrunk: defect groups ONLY (the indexed join); the suggestion
+   leg is BLOCKED on a stored result fingerprint (N+1 otherwise).
+   The merged-defect test becomes 'never appears under the voided
+   source' (a merge DETACHES occurrences; no merged_into exists).
+7. Zones: DefectView.vue -> V3-B ALONE (V3-A requests a flush class);
+   api/types.ts -> V3-E (V3-D consumes after). Keep ?status=, no ?chips.
+8. Q8: the DESIGN.md .tor-type-v1 delta must state the reason (parity
+   with the report frame by construction, not an awesome oracle);
+   KeyboardHelp.vue joins X11; the spec-churn + vision-critics are lanes.
+9. Timeline: as-written was a 12h plan; with these cuts, 7-8h with
+   four implementers. The 'ux designer and opus advisor' review
+   happened (this round + DESIGN-DETAIL-V3).
