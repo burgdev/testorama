@@ -64,3 +64,18 @@ Owner on the DESIGN-DETAIL-V2 open questions:
   "random" document.' - this delta + specs/defect-view/spec.md carry
   the law; DESIGN-DETAIL-V2.md is the referenced detailed design.
 - 'Start implementing ..'
+
+## Detail v2.1 owner round (2026-11-09, verbatim — after seeing the demo)
+
+- 'It stil does not look like a test dedail view, e.g.: [the test
+  run report URL] I want the same style: Left a list of defects
+  (filterable) and right the details with tabs.'
+- 'Also use exactly the same traceback component, no different style.'
+- 'Under signature I see big gaps and I have to scroll trough [image]'
+- 'Defect header is very confisuing, What does OPEN CLSOED, WATCHING
+  CLOSED mean? And below verified and invalid ?? [image]'
+- 'Improve this a lot, make it more accesible and better ux flow
+  (use ux designer and claude opus advisor).'
+- 'The is still no compare mode and filter (like everywhere).'
+- 'On the test side I would also like to group tests by defects.'
+- 'On a test detail the < back button does not work.'
