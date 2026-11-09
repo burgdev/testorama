@@ -574,7 +574,7 @@ h3.subhead {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .tbl {
   width: 100%;
@@ -715,7 +715,7 @@ tr.busy {
   flex-basis: 100%;
   margin: 0;
   font-size: var(--tor-text-xs);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .state .inline-retry {
   margin-left: var(--tor-space-2);

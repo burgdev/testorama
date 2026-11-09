@@ -499,7 +499,7 @@ function select(p: ComparePairW) {
   min-width: 0;
 }
 .clist-more-err {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
   overflow-wrap: anywhere;
 }
 .clist-more-btn {

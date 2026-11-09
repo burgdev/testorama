@@ -440,7 +440,7 @@ h2 {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .tbl {
   width: 100%;
@@ -598,9 +598,9 @@ tr.dim .displayname {
   color: var(--color-intent-primary-text);
 }
 .offer.on.danger {
-  border-color: var(--color-status-failed-border, var(--color-border-default));
-  background: var(--color-status-failed-bg-subtle, var(--color-control-bg));
-  color: var(--color-status-failed-text);
+  border-color: var(--color-intent-danger-border, var(--color-border-default));
+  background: var(--color-intent-danger-bg-subtle, var(--color-control-bg));
+  color: var(--color-intent-danger-text);
 }
 .acts {
   text-align: right;

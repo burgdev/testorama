@@ -1,156 +1,175 @@
 <script setup lang="ts">
 /**
- * TorIcon: one icon per concept (DESIGN.md iconography).
- * Primary source is allureIcons from @allurereport/web-components;
- * that package (3.22.x) does not yet ship its icon set as importable
- * SVGs, so the wrapper maps to Lucide (the documented fallback) today.
- * The registry indirection keeps every icon decision in one file: when
- * allureIcons become importable, entries move here without touching views.
+ * TorIcon: one icon per concept (DESIGN.md iconography — "Primary:
+ * allureIcons; Fallback: Lucide for concepts allureIcons lacks").
+ *
+ * The registry maps every concept name to EITHER an allureIcons id
+ * (rendered through the package's own SvgIcon via PreactIsland —
+ * allure-parity law: Allure's exact icons, never hand-rolled
+ * approximations) or a Lucide component for the concepts the ~85-icon
+ * allure set has no glyph for. Every entry below lists which side of
+ * that split it is on, so the next icon decision has a precedent next
+ * to it. One icon per concept: if a concept is here, views use THIS
+ * name — never a unicode glyph, never a direct Lucide import (the
+ * registry indirection keeps every icon decision in this one file).
+ *
+ * What differs from raw SvgIcon and why: TorIcon pins the pixel size
+ * through an inline style (our type/density scale uses 10–20px steps;
+ * SvgIcon's named sizes are 12/16/20/24/32) and hides the island
+ * wrapper from layout (display: contents) so the SVG is the flex item,
+ * exactly like the Lucide path before it.
  */
 import { computed, type Component } from 'vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import {
-  ListChecks,
   Radio,
   ShieldCheck,
-  Check,
-  FileText,
-  Settings,
-  Sun,
-  Moon,
-  Monitor,
-  Search,
-  X,
-  ChevronDown,
-  ChevronRight,
-  Download,
   Save,
   Star,
   StarOff,
   Trash2,
   Pencil,
-  ExternalLink,
   Pause,
   Play,
   Layers,
-  ArrowLeft,
-  CircleDot,
-  RefreshCw,
-  TriangleAlert,
-  CircleHelp,
-  Eye,
-  Image as ImageIcon,
-  BellOff,
-  FolderOpen,
-  User,
-  Gauge,
-  ChartColumn,
-  Terminal,
   Plus,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  Maximize,
-  Minimize,
-  GripVertical,
   EllipsisVertical,
   ChevronLeft,
-  ChevronUp,
   Tag,
-  Link2,
   Plug,
   LayoutGrid,
   Rows3,
   Database,
-  Copy,
   Users,
-  House,
+  User,
   Pin,
   PinOff,
   Lock,
-  Clock3,
   Funnel,
   ChartPie,
   Activity,
   ChevronsLeft,
   ChevronsRight,
+  Download,
+  Gauge,
+  Terminal,
+  TextWrap,
+  BellOff,
 } from 'lucide-vue-next'
 
-const REGISTRY: Record<string, Component> = {
-  list: ListChecks,
+/** allureIcons side: the concept exists in the package's icon set */
+const ALLURE: Record<string, string> = {
+  list: allureIcons.lineGeneralChecklist3,
+  check: allureIcons.lineGeneralCheck,
+  file: allureIcons.lineFilesFile2,
+  settings: allureIcons.lineGeneralSettings1,
+  sun: allureIcons.lineShapesSun,
+  moon: allureIcons.lineShapesMoon,
+  monitor: allureIcons.lineShapesThemeAuto,
+  search: allureIcons.lineGeneralSearchMd,
+  x: allureIcons.lineGeneralXClose,
+  'chevron-down': allureIcons.lineArrowsChevronDown,
+  'chevron-right': allureIcons.lineArrowsChevronRight,
+  'chevron-up': allureIcons.lineArrowsChevronUp,
+  external: allureIcons.lineGeneralLinkExternal,
+  back: allureIcons.lineArrowsArrowLeft,
+  dot: allureIcons.lineShapesDotCircle,
+  refresh: allureIcons.lineArrowsRefreshCcw1,
+  alert: allureIcons.lineAlertsAlertCircle,
+  help: allureIcons.lineGeneralHelpCircle,
+  eye: allureIcons.lineGeneralEye,
+  image: allureIcons.lineImagesImage,
+  projects: allureIcons.lineFilesFolder,
+  charts: allureIcons.lineChartsBarChartSquare,
+  sort: allureIcons.lineArrowsSwitchVertical1,
+  'sort-up': allureIcons.lineArrowsSortLineAsc,
+  'sort-down': allureIcons.lineArrowsSortLineDesc,
+  fullscreen: allureIcons.lineLayoutsMaximize2,
+  'exit-fullscreen': allureIcons.lineLayoutsMinimize2,
+  grip: allureIcons.draggable,
+  copy: allureIcons.lineGeneralCopy3,
+  home: allureIcons.lineGeneralHomeLine,
+  clock: allureIcons.lineTimeClockStopwatch,
+  key: allureIcons.lineSecurityKey,
+  info: allureIcons.lineGeneralInfoCircle,
+  link: allureIcons.lineGeneralLink1,
+  github: allureIcons.github,
+  gitlab: allureIcons.gitlab,
+}
+
+/**
+ * Lucide fallback side: concepts with NO allureIcons glyph. Verified
+ * against the 3.22.1 set: no plain download (only download-CLOUD), no
+ * chevron-LEFT (down/right/up only), no kebab/ellipsis, no trash, no
+ * pencil, no star, no tag, no filter, no users, no pin, no lock, no
+ * activity pulse, no double-chevron left/right, no text-wrap. Pairs
+ * that must stay one visual language within a surface (grid vs rows,
+ * star vs star-off, pin vs pin-off) stay Lucide as a unit.
+ */
+const LUCIDE: Record<string, Component> = {
   radio: Radio,
   shield: ShieldCheck,
-  check: Check,
-  file: FileText,
-  settings: Settings,
-  sun: Sun,
-  moon: Moon,
-  monitor: Monitor,
-  search: Search,
-  x: X,
-  'chevron-down': ChevronDown,
-  'chevron-right': ChevronRight,
   download: Download,
   save: Save,
   star: Star,
   'star-off': StarOff,
   trash: Trash2,
   pencil: Pencil,
-  external: ExternalLink,
   pause: Pause,
   play: Play,
   layers: Layers,
-  back: ArrowLeft,
-  dot: CircleDot,
-  refresh: RefreshCw,
-  alert: TriangleAlert,
-  help: CircleHelp,
-  eye: Eye,
-  image: ImageIcon,
-  'bell-off': BellOff,
-  projects: FolderOpen,
-  charts: ChartColumn,
-  user: User,
-  gauge: Gauge,
-  terminal: Terminal,
   plus: Plus,
-  sort: ArrowUpDown,
-  'sort-up': ArrowUp,
-  'sort-down': ArrowDown,
-  fullscreen: Maximize,
-  'exit-fullscreen': Minimize,
-  grip: GripVertical,
   more: EllipsisVertical,
   'chevron-left': ChevronLeft,
-  'chevron-up': ChevronUp,
   tag: Tag,
-  link: Link2,
   plug: Plug,
   grid: LayoutGrid,
   rows: Rows3,
   database: Database,
-  copy: Copy,
   users: Users,
-  home: House,
+  user: User,
   pin: Pin,
   'pin-off': PinOff,
   lock: Lock,
-  clock: Clock3,
   filter: Funnel,
   pie: ChartPie,
   activity: Activity,
   'chevrons-left': ChevronsLeft,
   'chevrons-right': ChevronsRight,
+  'bell-off': BellOff,
+  gauge: Gauge,
+  terminal: Terminal,
+  'text-wrap': TextWrap,
 }
+
+const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })
 
-const icon = computed(() => REGISTRY[props.name])
+const entry = computed(() => REGISTRY[props.name])
+const isAllure = computed(() => typeof entry.value === 'string')
+
+/** SvgIcon island props: the svg is sized by inline style (pixel-perfect
+ * for every step of our density scale; SvgIcon's own named sizes are
+ * 12/16/20/24/32 only) and flexes like the Lucide path always did. */
+const islandProps = computed(() => ({
+  id: entry.value as string,
+  style: { width: `${props.size}px`, height: `${props.size}px`, flex: 'none' },
+  'aria-hidden': 'true',
+}))
 </script>
 
 <template>
+  <PreactIsland
+    v-if="isAllure"
+    class="tor-icon-allure"
+    :comp="SvgIcon"
+    :island-props="islandProps"
+  />
   <component
-    :is="icon"
-    v-if="icon"
+    :is="entry"
+    v-else-if="entry"
     :size="size"
     :stroke-width="1.75"
     aria-hidden="true"
@@ -165,6 +184,11 @@ const icon = computed(() => REGISTRY[props.name])
 </template>
 
 <style scoped>
+/* the PreactIsland wrapper must not participate in layout — the SVG
+ * inside is the flex item, exactly like the Lucide path above */
+.tor-icon-allure {
+  display: contents;
+}
 .tor-icon-missing {
   display: inline-block;
   width: 1em;

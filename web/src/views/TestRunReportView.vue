@@ -3452,7 +3452,7 @@ const durationText = computed(() => {
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   padding: 1px 8px;
   cursor: pointer;
 }
@@ -3479,7 +3479,7 @@ const durationText = computed(() => {
   flex: none;
   padding: 0 6px;
   border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -3665,11 +3665,11 @@ const durationText = computed(() => {
 }
 .rp-pop-hint {
   margin: 2px 4px 4px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-text-muted);
 }
 .rp-pop-hint code {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .rp-pop-item {
   display: flex;
@@ -3880,7 +3880,7 @@ const durationText = computed(() => {
   height: 17px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   font-weight: 600;
   line-height: 1;
 }

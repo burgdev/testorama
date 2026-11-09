@@ -329,7 +329,7 @@ async function testKey() {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .themerow {
   display: flex;
@@ -375,10 +375,10 @@ async function testKey() {
   font-size: var(--tor-text-sm);
 }
 .test-result.ok {
-  color: var(--color-status-passed-text);
+  color: var(--color-intent-success-text);
 }
 .test-result.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .tbl {
   width: 100%;

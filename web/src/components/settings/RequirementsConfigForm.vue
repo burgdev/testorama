@@ -223,14 +223,14 @@ async function save() {
   outline: none;
 }
 .in[aria-invalid='true'] {
-  border-color: var(--color-status-failed-text);
+  border-color: var(--color-intent-danger-text);
 }
 small {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 small.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .actions {
   display: flex;

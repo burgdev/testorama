@@ -845,7 +845,7 @@ onBeforeUnmount(() => {
   font-size: var(--tor-text-sm);
 }
 .merror {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .ghost {
   appearance: none;

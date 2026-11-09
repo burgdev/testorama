@@ -1,0 +1,110 @@
+/**
+ * Report type-floor spec (ux-overhaul lane E): RECORDED USER RULING 2,
+ * verbatim (openspec add-ux-overhaul proposal.md, 2026-11-09):
+ *   "For some text 11px might be okay, e.g. small subtitle with id or
+ *    so. All relevant text should be min 12"
+ *
+ * Mechanics: the report roots carry .tor-type-v1, pinning their
+ * subtree to the awesome-parity scale where --tor-text-2xs is 11px.
+ * The ruling splits that step in two:
+ *   AUXILIARY (11px, --tor-text-2xs): small subtitles, id chips,
+ *     tertiary metadata, glyphs/carets, muted "identical" annotations,
+ *     column captions — the ruling's own examples.
+ *   CONTENT (>=12px, --tor-text-min): reading text, values, labels
+ *     that matter — action labels, instruction/hint text, state words,
+ *     diff counts, parameter rows, teaser diff lines.
+ *
+ * --tor-text-min is defined app-wide (= 2xs = 12px outside the report
+ * scale) and explicitly KEPT at 12px inside .tor-type-v1, so shared
+ * report components render identically on app-scale surfaces while
+ * content text never dips below 12 anywhere.
+ *
+ * This spec pins: the token definitions, and the per-file LEDGER of
+ * the classification. The ledger is exact on purpose: a NEW
+ * --tor-text-2xs use inside a report-subtree file fails until it is
+ * classified (moved to --tor-text-min, or added here with a reason).
+ */
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const SRC = join(import.meta.dirname, '..', 'src')
+const tokens = readFileSync(join(SRC, 'styles/tokens.css'), 'utf8')
+
+/** the report-root subtree files where --tor-text-2xs/--tor-text-min
+ * may appear, with the classified counts: [aux (2xs), content (min)].
+ * Baseline = lane E's classification of all 59 uses. */
+const LEDGER: Record<string, [number, number]> = {
+  'src/views/TestRunReportView.vue': [3, 5],
+  'src/views/TestRunCompareView.vue': [1, 0],
+  'src/views/CompareResultsView.vue': [1, 0],
+  'src/components/report/CompareSection.vue': [7, 6],
+  'src/components/report/ComposedResultDetail.vue': [3, 2],
+  'src/components/report/compare/AttachmentPairView.vue': [2, 3],
+  'src/components/report/RunGlobalsFold.vue': [2, 2],
+  'src/components/report/TreeNodeRow.vue': [2, 1],
+  'src/components/report/ResultsTreeSidebar.vue': [3, 0],
+  'src/components/report/compare/TextCompare.vue': [2, 1],
+  'src/components/report/StepRows.vue': [0, 2],
+  'src/components/report/RunOverviewView.vue': [2, 0],
+  'src/components/report/compare/AttachmentsSection.vue': [1, 1],
+  'src/components/report/TagLabelPopup.vue': [1, 0],
+  'src/components/report/compare/PairHeader.vue': [1, 0],
+  'src/components/report/compare/DualReport.vue': [1, 0],
+  'src/components/report/compare/ChangeList.vue': [1, 0],
+  'src/components/report/compare/AttachmentCompare.vue': [1, 0],
+  'src/components/report/CollapsibleSection.vue': [0, 1],
+  'src/components/report/AttachmentChip.vue': [0, 1],
+}
+
+function counts(file: string): [number, number] {
+  const text = readFileSync(join(SRC, file.slice('src/'.length)), 'utf8')
+  const aux = (text.match(/var\(--tor-text-2xs\)/g) ?? []).length
+  const content = (text.match(/var\(--tor-text-min\)/g) ?? []).length
+  return [aux, content]
+}
+
+describe('report type floor — RECORDED USER RULING 2', () => {
+  it('the ruling is recorded in tokens.css (the law travels with the token)', () => {
+    expect(tokens).toContain('--tor-text-min: 12px')
+    // the app scale: min equals the 2xs floor (both defined before the
+    // parity class — lastIndexOf lands on the CLASS, not the comments
+    // that mention it)
+    const v1Start = tokens.lastIndexOf('.tor-type-v1')
+    const rootBlock = tokens.slice(0, v1Start)
+    expect(rootBlock).toMatch(/--tor-text-min:\s*12px/)
+    expect(rootBlock).toMatch(/--tor-text-2xs:\s*12px/)
+    // the ruling verbatim, so the license can never silently drift
+    expect(tokens).toContain('All relevant text should be min 12')
+  })
+
+  it('.tor-type-v1 keeps 2xs at 11px (auxiliary only) AND pins the floor at 12px', () => {
+    const v1 = tokens.slice(tokens.lastIndexOf('.tor-type-v1'))
+    expect(v1).toMatch(/--tor-text-2xs:\s*11px/)
+    expect(v1).toMatch(/--tor-text-min:\s*12px/)
+    // the comment block above the class carries the license wording
+    expect(tokens).toContain('AUXILIARY metadata ONLY')
+  })
+
+  it('the classification ledger matches every report-subtree file exactly', () => {
+    const drift: string[] = []
+    for (const [file, [wantAux, wantContent]] of Object.entries(LEDGER)) {
+      const [aux, content] = counts(file)
+      if (aux !== wantAux || content !== wantContent) {
+        drift.push(
+          `${file}: ledger [aux=${wantAux}, content=${wantContent}], found [aux=${aux}, content=${content}]` +
+            ` — classify the new use (RULING 2: auxiliary -> 2xs + ledger, content -> --tor-text-min)`,
+        )
+      }
+    }
+    expect(drift.join('\n')).toBe('')
+  })
+
+  it('every use classified content actually reads the floor token (25 of 59 rose)', () => {
+    const total = Object.values(LEDGER).reduce(
+      (acc, [, content]) => acc + content,
+      0,
+    )
+    expect(total).toBe(25)
+  })
+})

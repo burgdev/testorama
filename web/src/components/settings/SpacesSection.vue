@@ -12,6 +12,7 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
+import TorIcon from '@/components/TorIcon.vue'
 import type { SpaceRecord } from '@/api/types'
 
 const toast = useToastStore()
@@ -263,7 +264,10 @@ onMounted(() => {
             :aria-label="`Ungroup ${pid}`"
             :data-testid="`space-ungroup-${pid}`"
             @click="unassign(s.id, pid)"
-          >×</button>
+          ><TorIcon
+            name="x"
+            :size="12"
+          /></button>
         </span>
       </div>
       <p
@@ -351,7 +355,7 @@ export default { name: 'SpacesSection' }
   color: var(--color-text-secondary);
 }
 .btn.danger {
-  color: var(--color-danger, #d5443f);
+  color: var(--color-intent-danger-text);
 }
 .card {
   display: flex;

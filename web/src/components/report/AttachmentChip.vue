@@ -25,6 +25,7 @@ import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
 import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
+import { useTheme } from '@/composables/useTheme'
 import { VChart, useChartTheme } from '@/lib/echartsCore'
 import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
@@ -56,6 +57,12 @@ const name = computed(() => props.link.name || props.link.originalFileName || 'a
 /** every VChart here reads the registered tor theme (§6.2): axis/legend
  *  text follows the scheme and re-pixels on flips */
 const { chartTheme } = useChartTheme()
+
+/** the theme SIGNAL (reactive — unlike a one-shot data-theme DOM read)
+ * and the chip's root element (srcdoc font sizes resolve from its
+ * cascaded custom properties at build time) */
+const { resolved: resolvedTheme } = useTheme()
+const attEl = ref<HTMLElement | null>(null)
 
 type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'markdown' | 'echarts' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
@@ -251,11 +258,14 @@ async function loadText() {
 const echartsOption = ref<Record<string, unknown> | null>(null)
 
 /** inject OUR design tokens where the option leaves them unset (the token
- *  bridge: textStyle/color defaults — user-specified values ALWAYS win) */
+ *  bridge: textStyle/color defaults — user-specified values ALWAYS win).
+ *  Theme source is the useTheme SIGNAL, not a one-shot DOM read — the old
+ *  data-theme snapshot went stale the moment the user toggled the scheme
+ *  with a chart open (ux-overhaul lane E, audit major #9). */
 const themedEchartsOption = computed(() => {
   const opt = echartsOption.value
   if (!opt) return null
-  const dark = document.documentElement.getAttribute('data-theme') === 'dark'
+  const dark = resolvedTheme.value === 'dark'
   const tokens: Record<string, unknown> = {
     textStyle: { color: dark ? '#e8eeed' : '#15201f' },
     color: dark
@@ -473,19 +483,30 @@ const sizeText = computed(() =>
 )
 
 /** themed srcdoc: unstyled HTML gets base typography in OUR theme — a
- * raw white default reads wrong in dark (user round 9). Colors are
- * literals: a sandboxed srcdoc iframe cannot see the parent's CSS vars,
- * so the palette is picked per the CURRENT theme at build time. */
+ * raw white default reads wrong in dark (user round 9). Colors AND font
+ * sizes are literals: a sandboxed srcdoc iframe can see neither the
+ * parent's CSS vars nor its custom-property cascade — `var(--tor-*)`
+ * silently fell back to the browser's 16px (ux-overhaul lane E, audit
+ * major #9). The palette follows the theme signal; the sizes are
+ * RESOLVED from the chip's element at build time, so the preview
+ * matches its surround (13px body inside the report's .tor-type-v1
+ * scale, 14px on app-scale surfaces), with the app values as
+ * pre-mount fallback. */
 const htmlSrcDoc = computed(() => {
-  const dark = document.documentElement.getAttribute('data-theme') === 'dark'
+  const dark = resolvedTheme.value === 'dark'
+  const cs = attEl.value ? getComputedStyle(attEl.value) : null
+  const bodyPx = cs?.getPropertyValue('--tor-text-sm').trim() || '14px'
+  const codePx = cs?.getPropertyValue('--tor-text-xs').trim() || '13px'
+  /* light body matches --color-bg-primary (#f6f8f8) so the iframe
+   * element's own background never seams against the document paint */
   const palette = dark
     ? 'body{background:#141b1b;color:#e8eeed}a{color:#27ca85}'
-    : 'body{background:#ffffff;color:#1f2a33}a{color:#046c73}'
+    : 'body{background:#f6f8f8;color:#1f2a33}a{color:#046c73}'
   const base =
-    "body{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size: var(--tor-text-sm);line-height:1.5;padding:10px 12px;margin:0}" +
+    `body{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:${bodyPx};line-height:1.5;padding:10px 12px;margin:0}` +
     'h1,h2,h3,h4{margin:.4em 0 .3em;line-height:1.25}' +
     'h1{font-size:1.5em}h2{font-size:1.3em}h3{font-size:1.15em}h4{font-size:1em}' +
-    "code,pre{font-family:'JetBrains Mono',monospace;font-size: var(--tor-text-xs)}" +
+    `code,pre{font-family:'JetBrains Mono',monospace;font-size:${codePx}}` +
     'table{border-collapse:collapse}td,th{border:1px solid currentColor;padding:2px 8px}'
   return `<!doctype html><html><head><meta charset="utf-8"><style>${palette}${base}</style></head><body>${text.value}</body></html>`
 })
@@ -523,6 +544,7 @@ function prettyHtml(src: string): string {
 
 <template>
   <div
+    ref="attEl"
     class="att"
     :class="kind"
     :data-att-kind="kind"
@@ -1158,7 +1180,7 @@ function prettyHtml(src: string): string {
 .att-flag {
   flex: none;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -1212,7 +1234,7 @@ function prettyHtml(src: string): string {
 }
 .att-text-err {
   margin: 0;
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
   font-size: var(--tor-text-xs);
 }
 
@@ -1370,7 +1392,10 @@ function prettyHtml(src: string): string {
   min-height: 240px;
   border: 1px solid var(--color-border-subtle);
   border-radius: 4px;
-  background: #fff;
+  /* matches the srcdoc body paint per theme (bg-primary light / the
+   * dark literal) — a raw #fff frame flashed white in dark mode
+   * (ux-overhaul lane E, audit major #9) */
+  background: var(--color-bg-primary);
   display: block;
 }
 

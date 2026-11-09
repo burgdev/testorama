@@ -106,7 +106,7 @@ const isVideo = computed(() => mime.value.startsWith('video/'))
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .frame {
   width: 100%;

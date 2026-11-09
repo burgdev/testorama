@@ -368,7 +368,7 @@ const ordered = computed(() => {
   color: var(--color-intent-primary-text);
 }
 .rowbtn.danger:hover {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .apply {
   flex: 1;

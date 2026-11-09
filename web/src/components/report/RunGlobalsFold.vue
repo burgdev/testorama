@@ -412,7 +412,7 @@ function downloadFull() {
   align-items: center;
   width: 18px;
   height: 18px;
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
   overflow: visible;
 }
 .rgf-err-ico :deep(.preact-island),
@@ -482,7 +482,7 @@ function downloadFull() {
 .rgf-trunc {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* the captures sub-label (only when blob attachments lead the fold) */
 .rgf-cap-label {
@@ -519,7 +519,7 @@ function downloadFull() {
 .rgf-pending-flag {
   flex: none;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -600,7 +600,7 @@ function downloadFull() {
 }
 .rgf-modal-err {
   margin: 0;
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
   font-size: var(--tor-text-xs);
 }
 .rgf-modal-loading {

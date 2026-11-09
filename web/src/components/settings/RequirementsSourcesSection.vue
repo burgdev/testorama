@@ -371,7 +371,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
 .head h2 { margin: 0; font-size: var(--tor-text-base); font-weight: 600; }
 .hint { margin: 4px 0 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); max-width: 68ch; }
 .state { margin: 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); }
-.state.bad { color: var(--color-status-failed-text); }
+.state.bad { color: var(--color-intent-danger-text); }
 
 .form {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

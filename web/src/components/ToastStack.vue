@@ -80,13 +80,13 @@ const { toasts } = storeToRefs(store)
   }
 }
 .toast.error {
-  border-color: var(--color-status-failed-border);
+  border-color: var(--color-intent-danger-border);
 }
 .toast.error > :first-child {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .toast.success > :first-child {
-  color: var(--color-status-passed-text);
+  color: var(--color-intent-success-text);
 }
 .toast-text {
   flex: 1;

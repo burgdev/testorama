@@ -453,7 +453,10 @@ async function saveTabs() {
                 :aria-label="`Move ${tabLabel(tok)} tab up`"
                 :data-testid="`report-tab-${tok}-up`"
                 @click="moveTab(i, -1)"
-              >↑</button>
+              ><TorIcon
+                name="chevron-up"
+                :size="12"
+              /></button>
               <button
                 type="button"
                 class="tbtn"
@@ -461,7 +464,10 @@ async function saveTabs() {
                 :aria-label="`Move ${tabLabel(tok)} tab down`"
                 :data-testid="`report-tab-${tok}-down`"
                 @click="moveTab(i, 1)"
-              >↓</button>
+              ><TorIcon
+                name="chevron-down"
+                :size="12"
+              /></button>
               <button
                 type="button"
                 class="tbtn rm"
@@ -469,7 +475,10 @@ async function saveTabs() {
                 :aria-label="`Remove the ${tabLabel(tok)} tab`"
                 :data-testid="`report-tab-${tok}-rm`"
                 @click="removeTab(tok)"
-              >✕</button>
+              ><TorIcon
+                name="x"
+                :size="12"
+              /></button>
             </span>
           </li>
         </ol>
@@ -572,7 +581,10 @@ async function saveTabs() {
               :data-testid="`custom-grouping-${g.id}-rm`"
               @click="removeCustom(g.id)"
             >
-              ✕
+              <TorIcon
+                name="x"
+                :size="13"
+              />
             </button>
           </div>
           <ol class="clevels">
@@ -607,7 +619,10 @@ async function saveTabs() {
                   :aria-label="`Remove level ${li + 1} from ${g.name || g.id}`"
                   :data-testid="`custom-grouping-${g.id}-level-${li + 1}-rm`"
                   @click="removeLevel(g, li)"
-                >✕</button>
+                ><TorIcon
+                  name="x"
+                  :size="12"
+                /></button>
               </span>
             </li>
           </ol>

@@ -238,7 +238,7 @@ onBeforeUnmount(() => {
   flex: 1;
 }
 .tlp-check {
-  color: var(--color-status-passed-text);
+  color: var(--color-intent-success-text);
   font-size: var(--tor-text-2xs);
 }
 </style>

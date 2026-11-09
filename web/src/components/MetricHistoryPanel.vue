@@ -550,7 +550,7 @@ export default { name: 'MetricHistoryPanel' }
 }
 .pref-note {
   margin: 0 0 var(--tor-space-2);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-warning-text);
   font-size: var(--tor-text-xs);
 }
 .status-strip {

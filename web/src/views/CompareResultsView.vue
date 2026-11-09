@@ -536,7 +536,7 @@ const attachmentPairs = computed(() => {
 
 .cmp-error {
   padding: var(--tor-space-4);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
   font-size: var(--tor-text-sm);
 }
 .cmp-guidance {

@@ -1122,7 +1122,7 @@ function select(node: TreeNode) {
   margin: 0;
   padding: var(--tor-space-2);
   font-size: var(--tor-text-xs);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .tree-note {
   margin: 0;

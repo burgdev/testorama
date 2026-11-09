@@ -328,7 +328,7 @@ async function removeVar(v: TemplateVar) {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .fileerr {
   display: flex;
@@ -336,10 +336,10 @@ async function removeVar(v: TemplateVar) {
   align-items: center;
   margin: 0;
   padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-status-broken-border, var(--color-border-default));
+  border: 1px solid var(--color-intent-danger-border, var(--color-border-default));
   border-radius: var(--tor-radius-card);
-  background: var(--color-status-broken-bg-subtle, var(--color-control-bg));
-  color: var(--color-status-broken-text);
+  background: var(--color-intent-danger-bg-subtle, var(--color-control-bg));
+  color: var(--color-intent-danger-text);
   font-size: var(--tor-text-sm);
 }
 .fileerr :deep(svg) {

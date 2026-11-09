@@ -677,7 +677,7 @@ tr.busy {
   color: var(--color-text-secondary);
 }
 .statusword.released {
-  color: var(--color-status-passed-text);
+  color: var(--color-intent-success-text);
 }
 .statusword.archived {
   color: var(--color-text-muted);
@@ -826,7 +826,7 @@ tr.busy {
   background: var(--color-control-bg-hover);
 }
 .menu-item.danger {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .menu-item:disabled {
   color: var(--color-text-muted);

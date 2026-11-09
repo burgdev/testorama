@@ -1228,7 +1228,7 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
   font-size: var(--tor-text-sm);
 }
 .cv-state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .cv-mini {
   border: 1px solid var(--color-border-default);

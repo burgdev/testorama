@@ -31,7 +31,6 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { h as ph } from 'preact'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { IconButton, allureIcons } from '@allurereport/web-components/core'
-import { TextWrap } from 'lucide-vue-next'
 import LangIcon from './LangIcon.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -266,7 +265,10 @@ defineExpose({ download, openFullscreen })
           :data-testid="`${testid}-wrap`"
           @click="wrap = !wrap"
         >
-          <TextWrap :size="12" />
+          <TorIcon
+            name="text-wrap"
+            :size="12"
+          />
           <span>Wrap</span>
         </button>
         <span

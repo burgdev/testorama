@@ -52,7 +52,7 @@ const emit = defineEmits<{ retry: [] }>()
   text-align: center;
 }
 .state-icon {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .state-title {
   margin: 0;

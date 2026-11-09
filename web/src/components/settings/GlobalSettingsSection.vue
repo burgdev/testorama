@@ -241,7 +241,7 @@ async function remove(s: GlobalSettingEntry) {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .tbl {
   width: 100%;

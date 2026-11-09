@@ -481,7 +481,10 @@ function retry() {
             :disabled="creating"
             @click="closeCreateDialog"
           >
-            ×
+            <TorIcon
+              name="x"
+              :size="14"
+            />
           </button>
         </div>
         <form
@@ -720,7 +723,7 @@ function retry() {
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
   font-size: var(--tor-text-xs);
 }
 .dialog-actions {

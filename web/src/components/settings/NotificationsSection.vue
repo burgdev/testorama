@@ -349,7 +349,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .channels {
   margin: 0;

@@ -244,7 +244,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
 }
 .tc-changed {
   margin-left: auto;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--tor-diff-text);

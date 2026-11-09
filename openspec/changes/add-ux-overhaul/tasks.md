@@ -45,15 +45,77 @@
 - [ ] D5. Review (sonnet-5-5), fix round, commit
 
 ## E. Tokens + icons (major #9 — parity pairs REQUIRED)
-- [ ] E1. TorIcon registry re-pointed to allureIcons (Lucide fallback)
-- [ ] E2. One icon per concept (close/chevron/check/fullscreen/search/
-      kebab/external/retry/download); unicode glyphs replaced; regressed
-      uses lineAlertsRegressed
-- [ ] E3. The 4 undefined CSS vars defined or replaced; status-hue-as-
-      intent migrated to --color-intent-* (the ~58 sites)
-- [ ] E4. AttachmentChip: #fff frame in dark mode; srcdoc var() font
-      fix (pixel values); ECharts palette theme-staleness
-- [ ] E5. Parity screenshot pairs (ours vs awesome) for every visual change
+- [x] E1. TorIcon registry re-pointed to allureIcons (Lucide fallback)
+      — 39 concepts now render the package's own icons via PreactIsland+
+      SvgIcon (sizes via inline style for our density scale); 27 stay
+      Lucide with the absence verified against 3.22.1 (no plain download,
+      no chevron-left, no kebab, no trash/pencil/star/tag/filter/users/
+      pin/lock/activity/text-wrap; paired concepts keep one language).
+      Pinned by web/tests/torIconRegistry.spec.ts.
+- [x] E2. One icon per concept — the registry is the single source;
+      unicode glyphs REPLACED in editable files: SpacesSection ×,
+      ReportDefaultsForm ↑↓/✕×3, FilterGroupsEditor ×, DashboardView ×,
+      CaseDetailView ↗, TracebackView's direct Lucide TextWrap import
+      routed through the registry ('text-wrap'). TestRunTable's × are
+      string math (not icons); TagLabelPopup's ↑↓ are comment docs.
+      ZONE CONFLICTS left to owning lanes: StateStepper hand-drawn
+      regressed SVG + DefectsView/DefectCompareView/RegistryRow glyphs
+      (defects v2 lane runs there NOW), TestRunReportView ×/✓/▾/↑↓
+      glyph bodies + DashboardsManage ⋯ (read-only landed lanes).
+- [x] E3. The 4 undefined CSS vars: --color-danger, --color-border,
+      --color-border-focus defined as dynamic aliases at the brand
+      seam (brand.css) so the read-only report view resolves correctly;
+      editable use-sites migrated to canonical names
+      (SpacesSection --color-intent-danger-text, TestRunTable
+      --color-border-default); the 4th (--color-intent-danger in
+      PatternEditor) was already fixed by the defects lane.
+      status-hue-as-intent → --color-intent-*: 57 declarations migrated
+      in 40 editable files (error/danger/bad states, confirm strips,
+      toast error+success, aria-invalid, warnings→intent-warning,
+      storage soft-quota→warning, milestones .statusword.released→
+      success). Gate: web/tests/intentTokenMigration.spec.ts. ZONE
+      CONFLICTS ledgered (left to owning lanes): components/dashboards
+      ×6 files, views/DashboardsManage+DashboardsLanding+
+      DashboardBoardView, TestRunReportView ×6, CasesView .badge.stale,
+      DefectCompareView, defects IssuesTab/CaseRunGroups, analytics
+      LastRunsStrip/MilestoneSourcesCard (~28 decls).
+- [x] E4. AttachmentChip: #fff frame → var(--color-bg-primary) with the
+      srcdoc light body matched to it; srcdoc font fix — var() literals
+      replaced by tokens RESOLVED from the chip element at build time
+      (13px body/12px code inside .tor-type-v1, 14/13 on app-scale
+      surfaces); ECharts palette now reads the reactive useTheme signal
+      (no staleness after a theme toggle).
+- [x] E5. THE RULING, restated verbatim: "For some text 11px might be
+      okay, e.g. small subtitle with id or so. All relevant text should
+      be min 12." Delivered via --tor-text-min (12px floor, kept at 12
+      inside .tor-type-v1; = --tor-text-2xs app-wide so shared report
+      components render unchanged on app-scale surfaces). All 59
+      report-root uses classified; 25 CONTENT uses rose to the floor,
+      34 AUXILIARY stayed at 11px. Per-use classification:
+      CONTENT (→ min): TestRunReportView rp-inline-retry (action),
+      rp-defect-state (state word), rp-pop-hint + its code (guidance),
+      rp-badge (count values); CompareSection sec-changed,
+      stage-changed, step-inside (diff counts), step-params-mark
+      (action), step-params-row (param values), stage-flag (one-sided
+      flag); ComposedResultDetail err-message-hint (guidance), dimchip
+      (dimension values); AttachmentPairView pair-flag (diff verdict),
+      pair-teaser-line (diff reading text), pair-openhint (action);
+      RunGlobalsFold rgf-trunc (guidance), rgf-pending-flag (state);
+      TreeNodeRow retry-count; TextCompare tc-changed; StepRows
+      step-param + params-inline (values); AttachmentsSection
+      attsec-changed; AttachmentChip att-flag (state); CollapsibleSection
+      csec-count (value).
+      AUXILIARY (kept 2xs/11px): side/column captions (cv-side-label,
+      prop-header, tc/dr-col-label, pair-thumb figcaption), attribution
+      + tertiary meta (rp-fail-since, rp-att-from, trow-sub, rgf-env,
+      clist-sub, ph-sub, tag-chip/hdr-chip, row-compare 'vs', tree-cap-
+      max), muted "identical/same" annotations (sec-same, stage-same,
+      step-samecount, tc-same, attsec-same, att-cmp-same-hint),
+      uppercase micro-captions (donut-label, count dt, cmp-meta dt),
+      glyphs/carets (rp-caret, step/stage/tree carets, tree-menu-check,
+      step-none, tlp-check, ord index numerals).
+      Gate: web/tests/reportTypeFloor.spec.ts (exact per-file ledger).
+      Parity pairs captured ours-vs-awesome (see lane report).
 - [ ] E6. Review (sonnet-5-5), fix round, commit
 
 ## F. Error copy + a11y overlays (majors #6 + overlay half of #10)

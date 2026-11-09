@@ -18,6 +18,16 @@
    * JetBrains Mono at sm. */
   --tor-font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
   --tor-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* --tor-text-min (ux-overhaul lane E, RECORDED USER RULING 2, verbatim:
+   * "For some text 11px might be okay, e.g. small subtitle with id or
+   * so. All relevant text should be min 12"): the CONTENT floor —
+   * reading text, values and labels that matter never render below
+   * 12px on ANY surface. Identical to --tor-text-2xs app-wide; the
+   * report parity scale (.tor-type-v1 below) dips 2xs to 11px for
+   * AUXILIARY metadata only (id chips, small subtitles, tertiary
+   * labels) — those stay on 2xs, everything else in the report
+   * subtree reads --tor-text-min. */
+  --tor-text-min: 12px;
   --tor-text-2xs: 12px;
   --tor-text-xs: 13px;
   --tor-text-sm: 14px;
@@ -145,11 +155,20 @@
  * oracle's type sizes — the app-wide bump must not move them. The
  * report roots (TestRunReportView, ReportExternalView,
  * TestRunCompareView, CompareResultsView) carry this class; it pins
- * THEIR subtree to the pre-bump scale. Whether the report should
- * follow the bump is a separate parity decision (ours-vs-awesome
- * screenshot pair), out of scope for this change. */
+ * THEIR subtree to the pre-bump scale.
+ *
+ * THE 11px EXCEPTION (ux-overhaul lane E, RECORDED USER RULING 2,
+ * 2026-11-09): inside this scale --tor-text-2xs is 11px and is
+ * licensed for AUXILIARY metadata ONLY — small subtitles, id chips,
+ * tertiary labels (the ruling's own examples). All content-relevant
+ * text (reading text, values, labels that matter) reads
+ * --tor-text-min, which this block deliberately KEEPS at 12px — the
+ * floor holds inside the parity scale too. The per-use
+ * classification of the report-root uses ships with lane E's task
+ * tick (openspec add-ux-overhaul tasks.md E5). */
 .tor-type-v1 {
   --tor-text-2xs: 11px;
+  --tor-text-min: 12px;
   --tor-text-xs: 12px;
   --tor-text-sm: 13px;
   --tor-text-base: 14px;

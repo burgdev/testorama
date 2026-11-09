@@ -127,6 +127,12 @@ before it is code).
   (`--tor-lh-body`), tables 1.35 (`--tor-lh-table`). Code/ids `ui-monospace`/JetBrainsMono
   14. Body line length 65–75ch. **Raw `font-size: Npx` is banned in components** (the
   `tor/no-raw-font-size` lint + the fontSizeLint spec) — new sizes land as tokens.
+  **`--tor-text-min` (ux-overhaul lane E, recorded user ruling 2026-11-09: "For some
+  text 11px might be okay, e.g. small subtitle with id or so. All relevant text should
+  be min 12")**: the content floor — reading text, values and labels that matter never
+  render below 12px on any surface. Identical to `--tor-text-2xs` app-wide; inside the
+  report parity scale below, where 2xs dips to 11px, it stays 12 and carries every
+  content-relevant use (the auxiliary/content classification ships with the change).
 * **Run short-id form law (add-run-identity-labels)**: run ids are ULIDs whose
   leading body chars are a timestamp — concurrent runs share it, so a prefix cut
   (`run_01M6VZ…`) is ambiguous. Wherever a run id is shortened for display it reads
@@ -139,8 +145,12 @@ before it is code).
 * **Allure parity pin**: the composed report surfaces match the AWESOME oracle's type
   sizes, so the report roots (`TestRunReportView`, `ReportExternalView`,
   `TestRunCompareView`, `CompareResultsView`) carry `.tor-type-v1`, pinning their subtree
-  to the pre-bump scale (11/12/13/14/15, row 32). Whether the report follows the bump is
-  a separate parity decision (ours-vs-awesome pair), never a drive-by.
+  to the pre-bump scale (11/12/13/14/15, row 32). **The 11px step is licensed for
+  AUXILIARY metadata only** (recorded user ruling 2026-11-09: small subtitles, id chips,
+  tertiary labels may stay 11px); all content-relevant report text reads
+  `--tor-text-min`, which stays 12px inside the parity scale — the floor holds
+  everywhere, and whether the report follows the full bump remains a separate parity
+  decision (ours-vs-awesome pair), never a drive-by.
 * Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 34 (`--tor-row-height`, up
   from 32 — 14px cells need the air); controls stay 32 (`--tor-control-h`).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report

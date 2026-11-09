@@ -818,7 +818,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   color: var(--color-text-secondary);
 }
 .rs-state.bad {
-  color: var(--color-status-failed-text, var(--color-text-primary));
+  color: var(--color-intent-danger-text, var(--color-text-primary));
 }
 .rs-mini {
   border: 1px solid var(--color-border-default);

@@ -180,7 +180,7 @@ async function revoke(s: SessionInfo) {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .quiet {
   display: flex;

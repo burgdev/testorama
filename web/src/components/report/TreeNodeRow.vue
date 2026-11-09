@@ -456,7 +456,7 @@ function leafOrder(child: TreeNode): number | undefined {
   flex: none;
   margin-left: 6px;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .retry-count :deep(svg) {
   display: inline-flex;

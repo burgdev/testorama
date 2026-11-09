@@ -452,6 +452,6 @@ const label = computed(() =>
   color: var(--color-text-muted);
 }
 .mst-note.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 </style>

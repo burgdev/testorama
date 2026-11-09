@@ -382,7 +382,7 @@ details.step > summary.step-head::-webkit-details-marker {
 }
 .step-param {
   font-family: var(--tor-font-mono);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -391,7 +391,7 @@ details.step > summary.step-head::-webkit-details-marker {
 }
 .step-params-inline {
   font-family: var(--tor-font-mono);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;

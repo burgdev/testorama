@@ -431,7 +431,10 @@ async function onMembersChanged() {
           class="ctab-open"
           :to="{ name: 'case-metrics', params: { project, caseId } }"
         >
-          open standalone ↗
+          open standalone <TorIcon
+            name="external"
+            :size="12"
+          />
         </router-link>
       </div>
 

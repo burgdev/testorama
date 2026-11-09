@@ -1906,7 +1906,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   font-size: var(--tor-text-sm);
 }
 .state.error {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .state-btn {
   border: 1px solid var(--color-border-default);
@@ -2515,7 +2515,7 @@ button.tag-chip:focus-visible {
   bottom: 0;
   display: inline-flex;
   align-items: center;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-text-muted);
   opacity: 0;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
@@ -2859,7 +2859,7 @@ button.tag-chip:focus-visible {
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font-family: var(--tor-font-mono);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 18px;
   white-space: nowrap;
   overflow: hidden;

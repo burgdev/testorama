@@ -366,11 +366,11 @@ onMounted(load)
 }
 
 .bar-fill.soft {
-  background: var(--color-status-failed-bg, #c0392b);
+  background: var(--color-intent-warning-bg);
 }
 
 .bar-fill.unreachable {
-  background: var(--color-status-broken-bg, #a23b38);
+  background: var(--color-intent-danger-bg);
 }
 
 .quota-text {
@@ -475,6 +475,6 @@ tbody tr:last-child th {
 }
 
 .quota .soft {
-  color: var(--color-status-failed-text, inherit);
+  color: var(--color-intent-warning-text);
 }
 </style>

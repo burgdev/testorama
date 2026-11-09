@@ -456,7 +456,7 @@ async function revoke(t: PatToken) {
   color: var(--color-text-muted);
 }
 .state.bad {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .quiet {
   display: flex;
@@ -679,7 +679,7 @@ td {
 .onetime {
   margin: 0;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-broken-text);
+  color: var(--color-intent-warning-text);
 }
 .secretrow {
   display: flex;

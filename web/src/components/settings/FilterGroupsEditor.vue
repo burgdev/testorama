@@ -265,7 +265,10 @@ async function commitRename(g: FilterGroup) {
               type="button"
               :aria-label="`Remove ${mf.name} from ${g.name}`"
               @click.stop="unassign(mf.id)"
-            >×</button>
+            ><TorIcon
+              name="x"
+              :size="12"
+            /></button>
           </span>
         </span>
         <span class="spacer" />
@@ -538,7 +541,7 @@ li[draggable='true']:active {
   line-height: 1;
 }
 .member-x:hover {
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 /* ungrouped section */
 /* (the NSelect for assignment is themed by naive-ui's provider) */

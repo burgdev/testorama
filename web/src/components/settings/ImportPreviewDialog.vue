@@ -349,7 +349,7 @@ td.keep {
   gap: 7px;
   align-items: flex-start;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-broken-text);
+  color: var(--color-intent-warning-text);
 }
 .warnings li :deep(svg) {
   flex: none;

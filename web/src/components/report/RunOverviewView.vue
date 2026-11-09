@@ -339,7 +339,7 @@ const durationText = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
-.state.bad { color: var(--color-status-failed-text); }
+.state.bad { color: var(--color-intent-danger-text); }
 
 /* header (no in-pane breadcrumbs: the app shell's topbar owns the
  * trail — ux-overhaul P2, the duplicate-trail fix) */

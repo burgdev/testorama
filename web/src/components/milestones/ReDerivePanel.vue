@@ -286,6 +286,6 @@ async function runApply() {
 .bad {
   margin: 0;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 </style>

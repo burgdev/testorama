@@ -399,7 +399,7 @@ h1 {
   align-items: center;
   gap: 7px;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 .unavailable {
   margin: 0;

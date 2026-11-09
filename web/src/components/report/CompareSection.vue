@@ -1043,7 +1043,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .sec-changed {
   flex: none;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   /* "changed" is a DIFF mark, not a status — the diff amber, never
@@ -1267,7 +1267,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 /* the collapsed caret's changed-descendant count */
 .step-inside {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 1;
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
@@ -1361,7 +1361,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   background: var(--tor-diff-bg-subtle);
   color: var(--tor-diff-text);
   font: inherit;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 16px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1392,7 +1392,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 1.5;
   color: var(--color-text-secondary);
 }
@@ -1441,7 +1441,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   min-width: 0;
 }
 .stage-flag {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--tor-diff-text);
 }
 .stage-caret {
@@ -1499,7 +1499,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 /* a collapsed stage group still advertises what it hides */
 .stage-changed {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: none;
   letter-spacing: normal;
   color: var(--tor-diff-text);

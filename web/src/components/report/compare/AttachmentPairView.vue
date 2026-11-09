@@ -548,7 +548,7 @@ function dl(side: 'base' | 'current') {
   flex: none;
   display: inline-flex;
   align-items: center;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   /* the difference flags are DIFF marks, not statuses — the diff
@@ -606,7 +606,7 @@ function dl(side: 'base' | 'current') {
   margin: 0;
   display: flex;
   gap: 6px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 1.5;
 }
 .pair-teaser-glyph {
@@ -643,7 +643,7 @@ function dl(side: 'base' | 'current') {
   background: none;
   padding: 1px 2px;
   font-family: inherit;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-link-text);
   cursor: pointer;
 }

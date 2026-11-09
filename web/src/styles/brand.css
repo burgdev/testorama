@@ -36,6 +36,18 @@
   --tor-spring-400: #43d99d;
   --tor-spring-500: #27ca85;
   --tor-spring-600: #1fa96c;
+
+  /* compat aliases for --color-* names the package never defined but
+   * landed views reference (ux-overhaul lane E, audit major #9: "four
+   * undefined CSS vars"). Every alias resolves DYNAMICALLY to the
+   * package/brand slot it should have been, so it tracks the theme
+   * switch. Editable use-sites were migrated to the canonical names;
+   * these aliases remain for the read-only report view's reference
+   * (TestRunReportView .rp-extchip:focus-visible) and any vendored
+   * shell code that reaches for the shorter name. */
+  --color-border-focus: var(--color-focus-ring);
+  --color-border: var(--color-border-default);
+  --color-danger: var(--color-intent-danger-text);
 }
 
 /* brand slots — LIGHT.

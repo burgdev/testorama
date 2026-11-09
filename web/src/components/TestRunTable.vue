@@ -639,7 +639,7 @@ tbody tr:last-child td {
   color: var(--color-status-failed-text);
 }
 .hidden-flag {
-  border-color: var(--color-border, currentColor);
+  border-color: var(--color-border-default);
   color: var(--color-text-secondary);
   cursor: help;
 }

@@ -257,6 +257,6 @@ h3 {
 .file-error {
   margin: var(--tor-space-2) 0 0;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-failed-text);
+  color: var(--color-intent-danger-text);
 }
 </style>
