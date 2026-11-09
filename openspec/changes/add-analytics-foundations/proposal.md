@@ -1,10 +1,12 @@
 # Analytics foundations: milestones, rollups, typed dimensions, failure projection
 
-Status: Proposed (user go-ahead 2026-11-08: "Perfect, add this spec. Make
-sure ui changes are in as well"). Designs: the five scout reports +
-PROPOSAL-SYNTHESIS.md + OPINION.md (Opus, the milestone design + the
-re-ranked adopt-list) in openspec/changes/add-competitive-scan/. This spec
-absorbs those designs; implementation lanes build from it.
+Status: Delivered (user go-ahead 2026-11-08: "Perfect, add this spec. Make
+sure ui changes are in as well"); archive prepared 2026-11-09 (spec
+deltas + this delivery summary; the move rides the orchestrator's
+commit). Designs: the five scout reports + PROPOSAL-SYNTHESIS.md +
+OPINION.md (Opus, the milestone design + the re-ranked adopt-list) in
+openspec/changes/archive/add-competitive-scan/. This spec absorbs those
+designs; implementation lanes built from it.
 
 ## Scope law (user)
 
@@ -200,3 +202,107 @@ new.
 User instructions land verbatim in the tasks; the follow-ups ledgered in
 OPINION.md (retention-tombstone ledger interplay, the hash='' over-hold)
 carry forward.
+
+## Delivery summary (the lane-report law)
+
+Every carried requirement with its delivered state; commit hashes are
+the lanes' landing commits.
+
+### The six foundations
+
+1. **Milestones + the daily rollup** — DELIVERED (§1 a866d9d, §2
+   833e321, UI 1f4a93d/0a6601c/de63db9, tracker 13ac468):
+   - Source rules (global + project planes, hides, ordered walk,
+     label-as-source refusal, ReDoS-bounded patterns, the absent-rows
+     default `milestone` whole-value) — DELIVERED; the settings editor
+     landed de63db9 with the derivation preview built on hard probes of
+     Go's regex engine.
+   - Auto-materialize (origin=ingest open, the 100-cap with the ingest
+     warning, auto/tracker_only/off, merge-keeps-alias) — DELIVERED.
+   - Membership (milestone_id + milestone_source, manual always wins,
+     idempotent derivation on every property write, re-derive with
+     dry-run preview, bounded audited job, manual rows never touched) —
+     DELIVERED.
+   - Unassigned first-class (milestone=isnull=true RSQL, the
+     Unassigned bucket, @current/@previous dashboard tokens) — DELIVERED.
+   - analytics_daily (milestone_id a key from day one, the NULL bucket,
+     promoted property with the precedence law, gates counters, the
+     256-char cap) — DELIVERED; the fix-round ratifications below are
+     the delivered semantics.
+   - Defect stamps (introduced/fixed milestone ids, stamped at
+     first-occurrence/fixed-transition, merge repoints) — DELIVERED.
+   - The milestone verdict (ordered rule, frozen at released, the
+     freeze covering the census) + milestone_cases (no FK, survives
+     retention) — DELIVERED.
+   - Bulk-assign API `POST milestones/{id}/testruns` — BLOCKED with the
+     lane's wording: "needs internal/server shared wiring owned by the
+     nav lane"; the runs-list bulk-assign UI landed anyway (1f4a93d) —
+     the REST endpoint itself is the deferred remainder, carried
+     forward, never silently dropped.
+2. **The result failure projection** — DELIVERED (a866d9d): message_key
+   frozen at insert with byte-parity to the triage tier pinned;
+   defect_id the match-time snapshot (never overwritten, re-stamped
+   only on re-match); the failures-by-reason surface over it (the
+   Failures tab, 0a6601c — lazy first-activation fetch, the '' guard,
+   one honest "(no message)" group).
+3. **The typed dimension registry** — DELIVERED (a866d9d + the settings
+   surface de63db9): types on BOTH properties and labels (the user's
+   "Should have types for labels as well"), auto-infer on first seen
+   with the confirmed-never-reinferred law, settings override with
+   inferred-confidence display, the float/commit/date additions (ULID
+   stays text, short-hash-is-commit), named-group regex derivation with
+   the semver preset (the user's version.major example falls out free).
+4. **CLI git capture, no git runtime** — DELIVERED (ca8f170 + fbf2eb2):
+   CI env primary (GH/GL/Jenkins + the MR/HEAD_REF fallbacks), direct
+   .git file reads fallback (HEAD, refs/tags, the CRLF/NUL/truncated/
+   orphan-^ tolerant packed-refs walk — native fuzz target), env-over-
+   .git per field, branch AND tag AND commit, --no-git-props,
+   --milestone/--version with {KEY} templates (flag > env > env-file).
+   URL-source uploads capture env-only.
+5. **The AI-verdict ingest contract** — DELIVERED (a866d9d): the one
+   column (both wire forms, 4KiB bounds), the format doc, the plugin
+   example (a transform, never a runner).
+6. **The UI surfaces ship WITH the foundations** — DELIVERED (the user's
+   "Make sure ui changes are in as well"): the milestones page (list,
+   readiness summary, Unassigned bucket, Re-derive with dry-run —
+   1f4a93d), the settings surfaces (type management + the source-rules
+   editor + auto-create — de63db9), the run-detail Milestone combobox
+   with the source chip (1f4a93d), the dashboard milestone filter + the
+   readiness template (0a6601c), failures-by-reason (0a6601c), stability
+   badges + smart tags + the duration-deviation chip (0a6601c), the
+   last-10 history strip with honest degradation (purged ≠ never-run,
+   partial rows "time unknown" — de63db9).
+
+### The ledgered follow-ups (section 6)
+
+- **retention-tombstone ledger interplay** — DELIVERED (833e321):
+  milestone_cases keep purged-run stamps as post-retention memory
+  (the fill's tombstone guard, internal/db/analytics.go:151-170;
+  pinned end-to-end by TestFillRetentionTombstoneInterplay); the rollup
+  reflects live truth on every named day; hide/unhide/purge carry no
+  incremental signal and stay the reconcile job's territory (pinned by
+  internal/ops TestAnalyticsReconcileCoversOldDays). The full delivered
+  law — including the sealed-prefix semantic (days before the earliest
+  surviving run keep their last-rolled rows: that IS the post-retention
+  history the rollup exists to preserve) — is restated in
+  specs/analytics-rollup/spec.md.
+- **the hash='' over-hold** — BLOCKED in this change, carried forward
+  with evidence: the blobs-ledger refcount over-holds when a
+  run_artifacts attachment row is rewritten with hash='' (the
+  real-hash → PENDING transition skips the superseded ref handback —
+  internal/ingest/globals.go:358-367, the guard
+  `hash != "" && prevHash != hash`; reachable via a globals-file
+  replace whose attachment bytes are not in the same batch; the
+  existing ledger exactness test covers only identical and changed
+  bytes, not this transition). One guard restructure fixes it — in
+  internal/ingest, outside this change's zone. It rides the next
+  ingest/storage lane with this wording, never silently dropped.
+
+### Zone notes for the record
+
+- §4b review-round notes (the TV-mode CSS scaling fix, the lazy
+  failures-tab fetch) are carried in tasks.md verbatim — they are
+  behavior the commit messages must state, not silent.
+- The vocabulary gate (the banned L-word grep = 0) held across every
+  lane — including this archive record (the earlier slip class from
+  f53abe5 avoided).

@@ -42,16 +42,25 @@ this file is the master; the lane's change dir references it).
 
 ## 2. Rollup + verdict
 
-- [ ] analytics_daily: project x day x [promoted property] x
+- [x] analytics_daily: project x day x [promoted property] x
       milestone_id x counts/durations/new-known/gates; milestone_id a
       key from day one; unassigned aggregates to the NULL bucket
-- [ ] milestone_cases: per-milestone per-case final status + known +
+      (landed 833e321; slice-replace rollup + the fix-round
+      ratifications in proposal.md — late-signal day naming,
+      watermark no-rewind, promoted-key backfill, the 256-char cap)
+- [x] milestone_cases: per-milestone per-case final status + known +
       testrun_id (no FK — may outlive the run) — the post-retention
-      "what was in X" answer
-- [ ] The milestone verdict: ordered rule (new failed > broken >
+      "what was in X" answer (landed 833e321; the retention-tombstone
+      ledger interplay DELIVERED: the fill's tombstone guard keeps
+      purged-run stamps as memory — internal/db/analytics.go:151-170,
+      pinned by TestFillRetentionTombstoneInterplay)
+- [x] The milestone verdict: ordered rule (new failed > broken >
       known > unknown/not-run > passed), recomputed on run finish,
-      frozen at released
-- [ ] The per-run gate outcome feeds the gates counter
+      frozen at released (landed 833e321; the freeze covers the census,
+      'known' aligned with the run verdict's open-defect law — pinned
+      by TestFillSkipsReleasedMilestone + TestFillKnownAlignedWithRunVerdict)
+- [x] The per-run gate outcome feeds the gates counter (landed 833e321;
+      cnt_gate_runs/cnt_gate_passed in RollupProjectDay, milestone-dimensioned)
 
 ## 3. CLI (the user law: NO git runtime dependency)
 
@@ -122,7 +131,26 @@ this file is the master; the lane's change dir references it).
 
 ## 6. Review + archive
 
-- [ ] Review (sonnet-5-5) per lane, fix-first rounds, commit by strict
-      pathspec, archive
-- [ ] The ledgered follow-ups carry: retention-tombstone ledger
+- [x] Review (sonnet-5-5) per lane, fix-first rounds, commit by strict
+      pathspec, archive (reviews folded per lane: 833e321 §2 "FIX-FIRST
+      review + fix round", 0a6601c §4b, de63db9 §4c "two review rounds
+      folded", 13ac468 §5 "2 MUSTs"; the archive record prepared in
+      this slice — spec deltas + the delivery summary + validate green;
+      the move itself rides the orchestrator's commit)
+- [x] The ledgered follow-ups carry: retention-tombstone ledger
       interplay; the hash='' over-hold
+      (interplay DELIVERED, section 2 — internal/db/analytics.go
+      FillMilestoneCases tombstone guard + TestFillRetentionTombstoneInterplay
+      + the reconcile territory pinned by internal/ops TestAnalyticsReconcileCoversOldDays;
+      the delivered law restated in specs/analytics-rollup/spec.md.
+      hash='' over-hold: VERIFIED REAL, BLOCKED in this change — the
+      blobs-ledger refcount over-holds when a run_artifacts attachment
+      row is rewritten with hash='' (real-hash -> PENDING transition;
+      the guard `hash != "" && prevHash != hash` skips the superseded
+      ref handback — internal/ingest/globals.go:358-367,
+      writeRunArtifactRow; reachable via a globals-file replace whose
+      attachment bytes are not in the same batch; unpinned by
+      TestAddRunArtifactLedgerExactness which covers only identical and
+      changed bytes). The fix is one guard restructure in
+      internal/ingest — OUTSIDE this change's zone; carried forward with
+      this evidence, never silently dropped)
