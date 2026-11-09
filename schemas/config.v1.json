@@ -49,6 +49,28 @@
           "title": "key_pepper (env-only)",
           "type": "string"
         },
+        "mcp_oidc_audience": {
+          "description": "The audience this server answers to: tokens whose aud does not contain it refuse. Pick the server's own identity at the issuer (e.g. \"testorama\"). Must be set together with mcp_oidc_issuer_url. Env: TESTORAMA_MCP_OIDC_AUDIENCE.",
+          "examples": [
+            "testorama"
+          ],
+          "type": "string"
+        },
+        "mcp_oidc_client_id": {
+          "description": "Optional client id at the issuer — turns on the RFC 7662 introspection fallback for OPAQUE tokens (public client: no secret exists anywhere by law). Empty = opaque tokens refuse. Env: TESTORAMA_MCP_OIDC_CLIENT_ID.",
+          "examples": [
+            "testorama-mcp"
+          ],
+          "type": "string"
+        },
+        "mcp_oidc_issuer_url": {
+          "description": "OIDC resource server (add-mcp-remote slice 2): the issuer whose ACCESS TOKENS the server accepts as Bearer credentials on /mcp (and the API — one resolution path). https:// issuer (http allowed for loopback dev/test issuers). OFF unless set together with mcp_oidc_audience; requires auth.mode keys or single-admin. Env: TESTORAMA_MCP_OIDC_ISSUER_URL.",
+          "examples": [
+            "https://sso.example.com",
+            "https://keycloak.example.com/realms/acme"
+          ],
+          "type": "string"
+        },
         "mode": {
           "default": "none",
           "description": "Deployment-time auth mode: none (default — loopback-safe), single-admin or keys. Env: TESTORAMA_AUTH.",
@@ -358,6 +380,7 @@
           "default": "latest",
           "description": "Project-default API version: \"latest\" (the default) or a dated code. Env: TESTORAMA_API_VERSION.",
           "enum": [
+            "2026-11-09",
             "latest"
           ],
           "type": "string"
@@ -472,7 +495,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.6.0",
+  "schema_version": "1.7.0",
   "title": "Testorama configuration",
   "type": "object"
 }
