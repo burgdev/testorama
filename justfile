@@ -276,7 +276,7 @@ _docs-build: _docs-changelogs _docs-schemas
 # Everything CI runs
 [group('verify')]
 _ci: fmt lint test build _build-thin
-	@bash scripts/check-skill-links.sh
+    @bash scripts/check-skill-links.sh
 
 # Regenerate api/openapi-v1.json (the committed OpenAPI artifact, spec 10).
 # The golden test (internal/server/openapi_test.go) fails CI on drift.
@@ -333,7 +333,7 @@ _demo-serve:
 # design: the suite ships a deterministic failure palette (docs/how-to/demo.md).
 [group('demo')]
 _demo-tests:
-    @cd examples/python && uv sync && uv run pytest
+    @cd examples/demo/tests/python && uv sync && uv run pytest
 
 # Live lane, N cycles: each pytest run is its OWN test run (fresh ref +
 # fresh watcher per cycle) — `runs=3` yields three history entries. SSE
@@ -352,8 +352,8 @@ _demo-live runs="1" non_clean="": _demo-serve
         for i in $(seq 1 40); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
     fi
     echo "demo: fresh results dir + deps"
-    rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
-    (cd examples/python && uv sync)
+    rm -rf examples/demo/tests/python/.allure-results && mkdir -p examples/demo/tests/python/.allure-results
+    (cd examples/demo/tests/python && uv sync)
     curl -sN --max-time 300 {{ demo_base }}/api/v1/events > .demo/sse.log 2>&1 & echo $! > .demo/sse.pid
     # Default: the dir is wiped before EACH pytest run — one cycle = one clean
     # run of its own. non-clean (Allure parity, the dir is the launch): never
@@ -363,7 +363,7 @@ _demo-live runs="1" non_clean="": _demo-serve
     SHARED_REF="${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}"
     for cycle in $(seq 1 {{ runs }}); do
         if [ -z "$NONCLEAN" ]; then
-            rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
+            rm -rf examples/demo/tests/python/.allure-results && mkdir -p examples/demo/tests/python/.allure-results
             echo "demo: cycle $cycle/{{ runs }} — clean dir, own testrun ref + watcher"
             echo "$SHARED_REF-$cycle" > .demo/testrun-ref
             TITLE="Python demo suite #$cycle"
@@ -374,17 +374,22 @@ _demo-live runs="1" non_clean="": _demo-serve
         fi
         ./.demo/testorama watch --api-url {{ demo_base }} --project demo \
             --testrun-ref $(cat .demo/testrun-ref) --title "$TITLE" \
-            --results-dir examples/python/.allure-results > .demo/agent.log 2>&1 \
+            --results-dir examples/demo/tests/python/.allure-results > .demo/agent.log 2>&1 \
             & echo $! > .demo/agent.pid
-        (cd examples/python && DEMO_SEED="${DEMO_SEED:-$((2+cycle))}" uv run pytest) || echo "demo: pytest reported failures (the demo suite ships them on purpose)"
+        (cd examples/demo/tests/python && DEMO_SEED="${DEMO_SEED:-$((2+cycle))}" uv run pytest) || echo "demo: pytest reported failures (the demo suite ships them on purpose)"
         echo "demo: letting the watcher batch-upload everything (settle 0.3s + debounce 0.5s + rerun delay)…"
-        # Wait for the watcher to boot AND upload: poll for its testrun line
-        # (a loaded box can take longer than any fixed sleep — the old blind
-        # `sleep 3` raced the grep under pipefail and killed the recipe at a
-        # random cycle, orphaning the watcher). 30s ceiling, then fall through
-        # gracefully: the LID extract below is failure-tolerant either way.
+        # Wait for the watcher to boot AND UPLOAD: poll for a counters=
+        # line (the batch/finish lines — testrunId= alone matches the
+        # watcher's own create line at boot, and matching that kills the
+        # watcher before its debounce ever fires, finishing every cycle
+        # with zero counters — the 03089cf regression, seen 3/3 on a
+        # loaded box). A loaded box can take longer than any fixed sleep
+        # — the old blind `sleep 3` raced the grep under pipefail and
+        # killed the recipe at a random cycle, orphaning the watcher.
+        # 30s ceiling, then fall through gracefully: the LID extract
+        # below is failure-tolerant either way.
         for i in $(seq 1 120); do
-            grep -q 'lifecycle=finished\|testrunId=' .demo/agent.log 2>/dev/null && break
+            grep -q 'lifecycle=finished\|counters=' .demo/agent.log 2>/dev/null && break
             sleep 0.25
         done
         kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
@@ -394,7 +399,7 @@ _demo-live runs="1" non_clean="": _demo-serve
         LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log 2>/dev/null | head -1 | cut -d= -f2 || true)
         state=$(curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID) || state=""
         if [ -n "$state" ]; then
-            echo "demo: cycle $cycle test run $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"
+            echo "demo: cycle $cycle test run $LID → $(echo "$state" | uv run --project examples/demo/tests/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"
         fi
         echo "demo: report viewer → {{ demo_base }}/testruns/$LID/report/"
     done
@@ -411,7 +416,7 @@ _demo-all runs="1" non_clean="":
     @just _demo-live {{ runs }} {{ non_clean }}
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID \
-        | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
+        | uv run --project examples/demo/tests/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
     @kill $(cat .demo/sse.pid) 2>/dev/null || true
     @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see docs/how-to/demo.md > troubleshooting)"
     @echo "demo: done — browse the viewer URL above or stop everything with: just demo clean"
@@ -459,8 +464,8 @@ _demo-clean:
     @for p in .demo/serve.pid .demo/agent.pid .demo/sse.pid; do \
         if [ -f $p ]; then kill $(cat $p) 2>/dev/null || true; fi; \
     done
-    @rm -rf .demo examples/python/.allure-results
-    @echo "demo: removed .demo/ and examples/python/.allure-results"
+    @rm -rf .demo examples/demo/tests/python/.allure-results
+    @echo "demo: removed .demo/ and examples/demo/tests/python/.allure-results"
 
 ### release ### — one-command release prep, CI does the publishing
 # (openspec: add-ci-release, add-ci-build-labels; full guide in
@@ -937,9 +942,9 @@ parity-capture: _journey-serve
 # installs these exact pins via `just security-setup`.
 sec_govulncheck_version := "v1.9.0"
 sec_osv_scanner_version := "v2.7.0"
-sec_gitleaks_version    := "v8.30.1"
-sec_semgrep_version     := "1.184.0"
-sec_zizmor_version      := "1.32.0"
+sec_gitleaks_version := "v8.30.1"
+sec_semgrep_version := "1.184.0"
+sec_zizmor_version := "1.32.0"
 sec_go_licenses_version := "v1.6.0"
 
 # Supply-chain hardening (design D10): go commands during gates never
@@ -1394,23 +1399,24 @@ examples what="" seed="42":
     esac
 
 # The JS suite: node:test + the zero-dependency allure2 reporter
-# (examples/js — 13 items, python parity; exits non-zero on purpose).
+# (examples/demo/tests/js — 13 items, python parity; exits non-zero on
+# purpose).
 [group('examples')]
 _example-js:
     #!/usr/bin/env bash
     set -euo pipefail
-    cd examples/js
+    cd examples/demo/tests/js
     node --test --test-isolation=none --test-concurrency=1 \
         --test-reporter=./lib/allure_reporter.mjs test_demo.mjs \
         || echo "js-suite: failures are shipped on purpose (the demo palette)"
     echo "examples: upload hint — ./.demo/testorama watch --once --api-url http://127.0.0.1:${DEMO_PORT:-8670} \\"
-    echo "            --project examples-js --testrun-ref js-1 --results-dir examples/js/.allure-results"
+    echo "            --project examples-js --testrun-ref js-1 --results-dir examples/demo/tests/js/.allure-results"
 
-# The C suite: build + run the minimal runner (examples/c — 13 cases,
-# python parity; exits non-zero on purpose; make already says so).
+# The C suite: build + run the minimal runner (examples/demo/tests/c — 13
+# cases, python parity; exits non-zero on purpose; make already says so).
 [group('examples')]
 _example-c:
-    make -C examples/c
+    make -C examples/demo/tests/c
 
 # The large suite, one command: generate (seeded, deterministic) +
 # upload via the watcher (--once: one batch of everything, finish,
@@ -1419,12 +1425,12 @@ _example-c:
 _example-large seed="42": _demo-serve
     #!/usr/bin/env bash
     set -euo pipefail
-    (cd examples/large && node generate.mjs --seed "{{ seed }}")
+    (cd examples/demo/tests/large && node generate.mjs --seed "{{ seed }}")
     ref="large-{{ seed }}-$(date +%Y%m%d%H%M%S)"
     ./.demo/testorama watch --once \
         --api-url {{ demo_base }} --project examples-large \
         --testrun-ref "$ref" --title "Large example suite (seed {{ seed }})" \
-        --results-dir examples/large/.allure-results --format json \
+        --results-dir examples/demo/tests/large/.allure-results --format json \
         > .demo/large-upload.jsonl || { cat .demo/large-upload.jsonl; exit 1; }
     tail -1 .demo/large-upload.jsonl
     LID=$(grep -o '"testrunId":"[^"]*"' .demo/large-upload.jsonl | head -1 | cut -d'"' -f4)
@@ -1435,6 +1441,6 @@ _example-large seed="42": _demo-serve
 # Not the demo state — that stays `just demo clean`.
 [group('examples')]
 _example-clean:
-    @rm -rf examples/js/.allure-results examples/c/.allure-results examples/large/.allure-results
-    @rm -f examples/c/test_demo
+    @rm -rf examples/demo/tests/js/.allure-results examples/demo/tests/c/.allure-results examples/demo/tests/large/.allure-results
+    @rm -f examples/demo/tests/c/test_demo
     @echo "examples: removed js/c/large generated state (demo state: just demo clean)"

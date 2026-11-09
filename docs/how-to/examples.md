@@ -2,7 +2,11 @@
 
 The `examples/` tree is a gallery of runnable suites and reference
 configs — each self-contained, each emitting **Allure result JSONs**
-that upload through the same lanes a real CI uses. Where [the demo
+that upload through the same lanes a real CI uses. The suites live in
+the demo app tree (`examples/demo/tests/` — they are the demo's test
+suites), with the demo app's reference config at
+`examples/demo/testorama.toml` and the deploy wiring under
+`examples/config/`. Where [the demo
 tour](demo.md) walks one suite end-to-end, this page is the map of the
 whole gallery and the recipe for trying each runner.
 
@@ -10,11 +14,12 @@ whole gallery and the recipe for trying each runner.
 
 | Asset | Runner / content | One command | Expected counters |
 |---|---|---|---|
-| `examples/python/` | pytest + allure-pytest — the demo engine | `just demo all` (live) · `just demo tests` | `9p 2f 1b 1s (+1 flaky) / 13` |
-| `examples/js/` | node:test + a zero-dependency allure2 reporter | `just examples js` | `9p 2f 1b 1s (+1 flaky) / 13` |
-| `examples/c/` | a minimal C99 runner writing result JSONs directly | `just examples c` | `9p 2f 1b 1s (+1 flaky) / 13` |
-| `examples/large/` | a deterministic generator: 396 cases, 6 hierarchy levels | `just examples large` | `300p 35f 19b 42s (+12 flaky) / 396` |
-| `examples/config/` | the fully-commented reference `testorama.toml` + wiring examples | `testorama --config examples/config/testorama.toml doctor` | — |
+| `examples/demo/tests/python/` | pytest + allure-pytest — the demo engine | `just demo all` (live) · `just demo tests` | `9p 2f 1b 1s (+1 flaky) / 13` |
+| `examples/demo/tests/js/` | node:test + a zero-dependency allure2 reporter | `just examples js` | `9p 2f 1b 1s (+1 flaky) / 13` |
+| `examples/demo/tests/c/` | a minimal C99 runner writing result JSONs directly | `just examples c` | `9p 2f 1b 1s (+1 flaky) / 13` |
+| `examples/demo/tests/large/` | a deterministic generator: 396 cases, 6 hierarchy levels | `just examples large` | `300p 35f 19b 42s (+12 flaky) / 396` |
+| `examples/demo/testorama.toml` | the demo app's fully-commented reference config | `testorama --config examples/demo/testorama.toml doctor` | — |
+| `examples/config/` | the deploy wiring examples (separate-UI deployments) | read them | — |
 
 The gallery index with links lives in the repo at `examples/README.md`
 (read it on GitHub: burgdev/testorama → examples → README.md).
@@ -36,7 +41,7 @@ $ just demo serve                    # the shared loopback server (:8670)
 $ just examples js && just examples c
 $ ./.demo/testorama watch --once --api-url http://127.0.0.1:8670 \
     --project examples-js --testrun-ref js-1 \
-    --results-dir examples/js/.allure-results
+    --results-dir examples/demo/tests/js/.allure-results
 ```
 
 `watch --once` uploads one batch of everything present, finishes the
@@ -73,24 +78,26 @@ What the generated suite exercises, by design:
   (`flaky=12` in the counters — retry chains under one `historyId`).
 - **determinism** — every id, name, duration and timestamp draws from
   a seeded RNG over a fixed epoch. Verify it yourself:
-  `cd examples/large && node generate.mjs && node generate.mjs &&
+  `cd examples/demo/tests/large && node generate.mjs && node generate.mjs &&
   find .allure-results -type f | sort | xargs sha256sum | sha256sum`
   — the digest is identical across regenerations.
 
 ## The reference config
 
-`examples/config/testorama.toml` carries **every knob the config
-schema ships**, commented out and grouped by section, with the default
-and the env-var twin named on every line. It is valid as shipped (all
-defaults) — copy it, uncomment what you need, and validate:
+`examples/demo/testorama.toml` — the demo app's config — carries **every
+knob the config schema ships**, commented out and grouped by section,
+with the default and the env-var twin named on every line. It is valid
+as shipped (all defaults) — copy it, uncomment what you need, and
+validate:
 
 ```console
-$ testorama --config examples/config/testorama.toml doctor
-OK   config file examples/config/testorama.toml (explicit; env overrides — …)
+$ testorama --config examples/demo/testorama.toml doctor
+OK   config file examples/demo/testorama.toml (explicit; env overrides — …)
 ```
 
-The wiring examples (`ui-proxy/`, `ui-split/`) live in the same
-directory — they are config, not suites. Their docs:
+The wiring examples (`examples/config/ui-proxy/`,
+`examples/config/ui-split/`) stay in `config/` — they are server
+deploy wiring, not the demo. Their docs:
 [Serve the web UI separately](static-ui.md).
 
 ## Troubleshooting

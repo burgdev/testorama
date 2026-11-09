@@ -1,5 +1,5 @@
 // lib/allure_reporter.mjs — a node:test reporter that writes allure2
-// result JSONs (examples/js — openspec: add-example-suites).
+// result JSONs (examples/demo/tests/js — openspec: add-example-suites).
 //
 // Run:
 //   node --test --test-isolation=none \
@@ -170,7 +170,7 @@ export default async function* allureReporter(source) {
       `demo.seed=${seed}`,
       `node.version=${nodeVersion}`,
       `platform=${platform()} ${release()}`,
-      'allure.adapter=examples/js custom reporter',
+      'allure.adapter=examples/demo/tests/js custom reporter',
       'serial_number=SN-DEMO-42',
       '',
     ].join('\n'),

@@ -1,18 +1,7 @@
-# config/ — the reference config and the wiring examples
+# config/ — the deploy wiring examples
 
-The configuration corner of the [example gallery](../README.md):
+The server-wiring corner of the [example gallery](../README.md):
 everything here is *read*, not run.
-
-- **`testorama.toml`** — the reference configuration: every knob the
-  config schema ships, commented out and grouped by section, with the
-  default and the env-var twin named on every line. Valid as shipped
-  (all defaults); uncomment what you need. Validate your copy:
-
-  ```sh
-  testorama --config examples/config/testorama.toml doctor
-  ```
-
-  Docs: [Configure with testorama.toml](../../docs/how-to/configuration.md).
 
 - **`ui-proxy/`** — the RECOMMENDED separate-UI deployment: one origin,
   the UI container reverse-proxies `/api`, the report mounts and
@@ -22,7 +11,9 @@ everything here is *read*, not run.
   api-edge nginx adding the CORS headers cross-origin calls need
   (origin allowlist in `api-edge.conf`).
 
-Both wiring examples are config, not suites — they live here since
-the gallery restructure. Their docs: [Serve the web UI
+Both are deploy wiring, not suites and not the demo — they live here
+while the demo app (its test suites and its reference
+`testorama.toml`) lives in [`examples/demo/`](../demo/). Their docs:
+[Serve the web UI
 separately](../../docs/how-to/static-ui.md) and [TLS and reverse
 proxies](../../docs/how-to/tls-reverse-proxy.md).

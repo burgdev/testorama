@@ -15,3 +15,10 @@
       + docs/how-to/examples.md + zensical nav
 - [x] 7. Vocabulary gate + README law (no forbidden vocabulary); the python demo
       untouched functionally
+- [x] 8. Owner ruling restructure (2026-11-09, verbatim: 'This should all
+      be in the demo app / Examples/demo/tests/python'): the suites move to
+      examples/demo/tests/{python,js,c,large} (git mv, history preserved),
+      the reference toml to examples/demo/testorama.toml, the deploy wiring
+      stays in examples/config/; gallery README, justfile demo+examples
+      recipes, docs/how-to/{examples,demo}.md, .gitignore paths and the spec
+      deltas updated; the accidentally-committed C binary untracked

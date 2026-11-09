@@ -1,6 +1,6 @@
 #:schema https://burgdev.github.io/testorama/schemas/config.v1.json
 # ─────────────────────────────────────────────────────────────────────────────
-# testorama.toml — the reference configuration (examples/config/)
+# testorama.toml — the reference configuration (examples/demo/)
 #
 # Every knob the config schema ships, commented out and grouped by
 # section. Uncomment what you need; the file is valid as shipped (all

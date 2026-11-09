@@ -8,35 +8,45 @@
   maybe C ..'
 - 'I also need a large test suite with many hierarchies and hundreds of
   tests..'
+- 'This should all be in the demo app / Examples/demo/tests/python'
+  (mid-work ruling, 2026-11-09 post-landing: the suites are the demo
+  app's test suites — the demo-first restructure below)
 
 ## What changes
 
-The examples/ tree becomes the example gallery, cleanly layered:
+The examples/ tree becomes a demo-first gallery, cleanly layered:
 
 - `examples/README.md` - the gallery index (one table: runner, what it
   shows, how to run, expected counters)
-- `examples/config/testorama.toml` - a fully-commented reference config
-  (every knob the schema ships, grouped by section, with the settings
-  surface names + env vars); the deploy/ wiring examples move here too
-  (they are config, not suites)
-- `examples/python/` - the existing demo suite stays (it is the demo's
-  engine), README links it as runner #1; the metric fixtures note moves
-  out of the top README into its owner
-- `examples/js/` - a Node/vitest (or plain node:test) suite emitting
-  Allure results via allure-js: the same status palette as python (pass,
-  deterministic fail, broken, skip, flaky via retry, a parameterized
-  matrix with exactly one failing combo, text+JSON attachments)
-- `examples/c/` - a minimal C runner (single test .c + Makefile) that
-  emits Allure result JSONs directly (no framework dependency - shows
-  the format is runner-agnostic; a tiny emit helper header)
-- `examples/large/` - a generated-by-script large suite: HUNDREDS of
-  tests across MANY hierarchy levels (packages/stories/suites/cases
-  via nested describe/bdd-style labels), mixed statuses with seeded
-  determinism (the same seed = the same report), parameterized axes,
-  retries/flakes, and enough volume to exercise pagination, keyset
-  cursors, the tree's lazy loading, and the report under load. The
-  generator script lives with the suite (deterministic, committed
-  output OR generate-on-run; uv/node single command)
+- `examples/demo/` - THE demo app home: the test suites live under
+  `examples/demo/tests/python` (the pytest suite, the demo's engine —
+  moved from `examples/python/`), with the sibling suites alongside by
+  the same law: `examples/demo/tests/js`, `examples/demo/tests/c`,
+  `examples/demo/tests/large` (the gallery runners are the demo's test
+  suites; `examples/python/README.md` folds into the demo tree), plus
+  `examples/demo/testorama.toml` - the demo app's config (a
+  fully-commented reference: every knob the schema ships, grouped by
+  section, with the settings surface names + env vars)
+- `examples/config/` - the deploy/ wiring examples stay here (they are
+  server wiring, not the demo): `ui-proxy/`, `ui-split/`
+- `examples/demo/tests/js/` (moved from `examples/js/`) - a Node/vitest
+  (or plain node:test) suite emitting Allure results via allure-js: the
+  same status palette as python (pass, deterministic fail, broken, skip,
+  flaky via retry, a parameterized matrix with exactly one failing
+  combo, text+JSON attachments)
+- `examples/demo/tests/c/` (moved from `examples/c/`) - a minimal C
+  runner (single test .c + Makefile) that emits Allure result JSONs
+  directly (no framework dependency - shows the format is
+  runner-agnostic; a tiny emit helper header)
+- `examples/demo/tests/large/` (moved from `examples/large/`) - a
+  generated-by-script large suite: HUNDREDS of tests across MANY
+  hierarchy levels (packages/stories/suites/cases via nested
+  describe/bdd-style labels), mixed statuses with seeded determinism
+  (the same seed = the same report), parameterized axes, retries/flakes,
+  and enough volume to exercise pagination, keyset cursors, the tree's
+  lazy loading, and the report under load. The generator script lives
+  with the suite (deterministic, committed output OR generate-on-run;
+  uv/node single command)
 - `just example-*` recipes or a single `just examples` dispatcher
 
 ## Why
@@ -45,7 +55,10 @@ The examples/ tree becomes the example gallery, cleanly layered:
   suite) and runner diversity to prove format agnosticism (js, c)
 - The config examples were scattered; one commented toml is the docs
   complement to the schema
-- The demo keeps its python engine; the gallery makes it discoverable
+- The owner's ruling: the suites are the demo app's test suites —
+  `examples/demo/tests/python` — so the demo app home owns them all
+  plus its config; only the server deploy wiring stays behind in
+  `examples/config/`
 
 ## Scope / non-goals
 

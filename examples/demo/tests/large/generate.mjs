@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// generate.mjs — the Testorama large example suite (examples/large —
+// generate.mjs — the Testorama large example suite (examples/demo/tests/large —
 // openspec: add-example-suites).
 //
 // A deterministic generator: hundreds of test cases across SIX
@@ -41,7 +41,7 @@
 //
 //   testorama watch --once --api-url http://127.0.0.1:8670 \
 //     --project examples-large --testrun-ref large-42 \
-//     --results-dir examples/large/.allure-results
+//     --results-dir examples/demo/tests/large/.allure-results
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -301,7 +301,7 @@ writeFileSync(
   [
     'demo.suite=large-generator',
     `demo.seed=${SEED}`,
-    'generator=examples/large/generate.mjs',
+    'generator=examples/demo/tests/large/generate.mjs',
     'hierarchy=epic>feature>story + parentSuite>suite>subSuite + package',
     'serial_number=SN-DEMO-42',
     '',

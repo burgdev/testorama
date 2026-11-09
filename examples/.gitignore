@@ -1,8 +1,8 @@
 # examples/ runtime state — suites regenerate their results dirs; the
 # gallery commits sources only (spec: no test-run output or state)
-.allure-results/
 **/.allure-results/
 node_modules/
 __pycache__/
-examples/c/test_demo
+# the C runner's compiled binary (built by make, never committed)
+demo/tests/c/test_demo
 *.o

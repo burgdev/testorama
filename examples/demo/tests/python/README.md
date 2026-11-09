@@ -1,8 +1,8 @@
 # python/ — the demo suite (pytest + allure-pytest + uv)
 
-Runner #1 of the [example gallery](../README.md) and the engine of the
+Runner #1 of the [example gallery](../../../README.md) and the engine of the
 demo tour: `just demo all` runs this suite live against a local server
-([the demo how-to](../../docs/how-to/demo.md)).
+([the demo how-to](../../../../docs/how-to/demo.md)).
 
 A 13-item suite exercising the full status palette: stable passes, a
 deterministic failure, a broken (unexpected exception), a skip, a
@@ -16,7 +16,7 @@ suite exits non-zero **on purpose** — the failure palette is the demo.
 
 ```sh
 just demo all              # server + live upload + report viewer URL
-just demo tests            # local only: cd examples/python && uv run pytest
+just demo tests            # local only: cd examples/demo/tests/python && uv run pytest
 DEMO_SEED=7 just demo all  # a different flaky outcome (seeded RNG)
 ```
 
@@ -42,4 +42,4 @@ CSV and JSON carriers) land with `add-metric-history`. The producers
 already exercise all three metric carriers in this suite (long CSV via
 the `allure_metrics` helper, wide CSV declared `text/csv+metrics`, JSON
 envelope declared `application/json+metrics` — see
-[the metrics how-to](../../docs/how-to/metrics.md)).
+[the metrics how-to](../../../../docs/how-to/metrics.md)).

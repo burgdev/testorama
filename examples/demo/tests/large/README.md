@@ -1,6 +1,6 @@
 # large/ — the large example suite (a deterministic generator)
 
-The volume suite of the [example gallery](../README.md): **hundreds of
+The volume suite of the [example gallery](../../../README.md): **hundreds of
 tests across many hierarchy levels**, generated — same seed, same
 report, byte for byte.
 
@@ -49,8 +49,8 @@ node generate.mjs [--seed 42] [--out .allure-results]
 
 Prereq: Node ≥ 18 (zero dependencies). Upload manually with the
 watcher (`testorama watch --once …`) — see
-[the gallery README](../README.md) and the
-[examples how-to](../../docs/how-to/examples.md).
+[the gallery README](../../../README.md) and the
+[examples how-to](../../../../docs/how-to/examples.md).
 
 ## Files
 

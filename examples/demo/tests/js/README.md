@@ -1,6 +1,6 @@
 # js/ — the JS example suite (node:test + a zero-dependency allure2 reporter)
 
-Runner #2 of the [example gallery](../README.md): the python suite's
+Runner #2 of the [example gallery](../../../README.md): the python suite's
 status palette in JavaScript, with **zero dependencies** — no vitest,
 no allure-js adapter; Node's built-in `node:test` runner plus a custom
 reporter (`lib/allure_reporter.mjs`) that writes allure2 result JSONs
@@ -22,7 +22,7 @@ directly.
 ```sh
 just examples js   # from the repo root
 # or directly (Node ≥ 23 for --test-isolation=none):
-cd examples/js && npm test
+cd examples/demo/tests/js && npm test
 ```
 
 The suite exits non-zero **on purpose**. Results land in
@@ -50,6 +50,6 @@ on event timing.
   chronological, and `environment.properties` at the end
 
 Upload into the demo server like any suite (see
-[the gallery README](../README.md)); `just examples js` prints the
-upload command hint, and the [examples how-to](../../docs/how-to/examples.md)
+[the gallery README](../../../README.md)); `just examples js` prints the
+upload command hint, and the [examples how-to](../../../../docs/how-to/examples.md)
 walks the whole loop.

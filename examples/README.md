@@ -5,15 +5,23 @@ subdirectory. The suites double as living documentation and manual-test
 fixtures: every one emits **Allure result JSONs** and uploads through
 the same lanes a real CI would use.
 
+## The demo app tree
+
+`demo/` is THE demo app: its test suites live under `demo/tests/` (one
+per runner — they are format-parity twins), and `demo/testorama.toml`
+is its fully-commented reference config. The `just demo *` tour drives
+the python suite end-to-end; `just examples <runner>` runs any of them.
+
 ## The gallery index
 
 | Runner / asset | What it shows | How to run | Expected counters |
 |---|---|---|---|
-| [`python/`](python/) — pytest + allure-pytest | the demo engine: every status, attachments of every flavor, metric carriers, staged report styles | `just demo all` (live server + upload) · `just demo tests` (local) | `9 passed, 2 failed, 1 broken, 1 skipped, 1 flaky — total 13` |
-| [`js/`](js/) — node:test + a zero-dependency allure2 reporter | the same status palette in JS: describe→suite labels, a parameterized matrix with one failing combo, nested steps, a seeded retry chain | `just examples js` · `cd examples/js && npm test` | `9 passed, 2 failed, 1 broken, 1 skipped, 1 flaky — total 13` |
-| [`c/`](c/) — a minimal C99 runner + `allure_emit.h` | the format is runner-agnostic: no framework, no dependency — result JSONs written directly, deterministic ids | `just examples c` · `make -C examples/c` | `9 passed, 2 failed, 1 broken, 1 skipped, 1 flaky — total 13` |
-| [`large/`](large/) — a deterministic generator | the volume suite: **396 cases across 6 hierarchy levels**, mixed statuses, parameterized axes, retry chains — pagination, keyset cursors, lazy tree, report under load | `just examples large` (generate + upload + report URL) · `node generate.mjs` (local) | `300 passed, 35 failed, 19 broken, 42 skipped, 12 flaky — total 396` (seed 42) |
-| [`config/`](config/) — the reference config + wiring | `testorama.toml` with **every schema knob**, commented, grouped, env twins named; the docker-compose wiring examples | read it · `testorama --config examples/config/testorama.toml doctor` | — |
+| [`demo/tests/python/`](demo/tests/python/) — pytest + allure-pytest | the demo engine: every status, attachments of every flavor, metric carriers, staged report styles | `just demo all` (live server + upload) · `just demo tests` (local) | `9 passed, 2 failed, 1 broken, 1 skipped, 1 flaky — total 13` |
+| [`demo/tests/js/`](demo/tests/js/) — node:test + a zero-dependency allure2 reporter | the same status palette in JS: describe→suite labels, a parameterized matrix with one failing combo, nested steps, a seeded retry chain | `just examples js` · `cd examples/demo/tests/js && npm test` | `9 passed, 2 failed, 1 broken, 1 skipped, 1 flaky — total 13` |
+| [`demo/tests/c/`](demo/tests/c/) — a minimal C99 runner + `allure_emit.h` | the format is runner-agnostic: no framework, no dependency — result JSONs written directly, deterministic ids | `just examples c` · `make -C examples/demo/tests/c` | `9 passed, 2 failed, 1 broken, 1 skipped, 1 flaky — total 13` |
+| [`demo/tests/large/`](demo/tests/large/) — a deterministic generator | the volume suite: **396 cases across 6 hierarchy levels**, mixed statuses, parameterized axes, retry chains — pagination, keyset cursors, lazy tree, report under load | `just examples large` (generate + upload + report URL) · `node generate.mjs` (local) | `300 passed, 35 failed, 19 broken, 42 skipped, 12 flaky — total 396` (seed 42) |
+| [`demo/testorama.toml`](demo/testorama.toml) — the demo app's config | `testorama.toml` with **every schema knob**, commented, grouped, env twins named | read it · `testorama --config examples/demo/testorama.toml doctor` | — |
+| [`config/`](config/) — the deploy wiring | the docker-compose wiring examples (separate-UI deployments — server wiring, not the demo) | read them · [Serve the web UI separately](../docs/how-to/static-ui.md) | — |
 | [`plugins/`](plugins/) — example server plugins | hello-world and an ai-verdict emitter (the plugin protocol) | see [docs/how-to/write-a-plugin](../docs/how-to/write-a-plugin.md) | — |
 
 The three runner suites are **format-parity twins**: same status
@@ -32,7 +40,7 @@ on :8670, and the watcher uploads any of them:
 just demo serve
 ./.demo/testorama watch --once --api-url http://127.0.0.1:8670 \
   --project examples-js --testrun-ref js-demo-1 \
-  --results-dir examples/js/.allure-results
+  --results-dir examples/demo/tests/js/.allure-results
 ```
 
 `just examples large` wraps exactly that: generate + upload + report

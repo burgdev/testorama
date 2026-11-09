@@ -1,6 +1,6 @@
 # c/ — the minimal C example runner
 
-Runner #3 of the [example gallery](../README.md): proof that the
+Runner #3 of the [example gallery](../../../README.md): proof that the
 Testorama ingest format is **runner-agnostic** — no framework, no
 dependency. One C99 file, one header, one Makefile; the runner writes
 allure2 result JSONs directly.
@@ -20,7 +20,7 @@ allure2 result JSONs directly.
 ```sh
 just examples c   # from the repo root
 # or directly:
-make -C examples/c
+make -C examples/demo/tests/c
 ```
 
 Prereqs: `cc` + `make` — nothing else. The runner exits non-zero **on
@@ -38,5 +38,5 @@ purpose**; results land in `.allure-results/` (gitignored).
 - `Makefile` — build + run + clean
 
 Upload into the demo server like any suite — see
-[the gallery README](../README.md) and the
-[examples how-to](../../docs/how-to/examples.md).
+[the gallery README](../../../README.md) and the
+[examples how-to](../../../../docs/how-to/examples.md).

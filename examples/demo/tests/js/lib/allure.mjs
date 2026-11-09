@@ -1,5 +1,5 @@
 // lib/allure.mjs — a zero-dependency allure2 adapter for node:test
-// (examples/js — openspec: add-example-suites).
+// (examples/demo/tests/js — openspec: add-example-suites).
 //
 // Tests import describe/test plus the metadata helpers from here; the
 // custom reporter (lib/allure_reporter.mjs) imports the SAME module
@@ -26,7 +26,7 @@
 //   * one result file PER retry attempt (same historyId) — a retry
 //     chain; flaky when attempts disagree
 //
-// Parity target: examples/python (same status palette, same matrix,
+// Parity target: examples/demo/tests/python (same status palette, same matrix,
 // same attachment flavors) — see examples/README.md.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -198,7 +198,7 @@ export async function withRetries(maxAttempts, attemptFn) {
 
 // historyId/testCaseId: sha256 over fullName + canonical parameters —
 // one stable identity per case (and per parameterized variant), the
-// same recipe examples/python/conftest.py rewrites allure-pytest ids
+// same recipe examples/demo/tests/python/conftest.py rewrites allure-pytest ids
 // with. 32 hex chars, the length allure adapters ship.
 export function historyIdFor(fullName, parameters = []) {
   const material = fullName + '\0' + parameters

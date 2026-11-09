@@ -1,7 +1,7 @@
-// test_demo.mjs — the Testorama JS example suite (examples/js —
+// test_demo.mjs — the Testorama JS example suite (examples/demo/tests/js —
 // openspec: add-example-suites).
 //
-// The python parity palette (examples/python/test_demo.py): 13 items —
+// The python parity palette (examples/demo/tests/python/test_demo.py): 13 items —
 //
 //     3 stable passes ............ login succeeds, search returns results,
 //                                  cart export csv (nested steps)
@@ -28,7 +28,7 @@
 // .allure-results/ (gitignored). The suite EXITS NON-ZERO on purpose —
 // the failure palette is the feature. JS_SEED (or DEMO_SEED) reseeds
 // the flaky draw; the default (8) is the deterministic strike-then-pass.
-// (python parity: DEMO_SEED=3 does the same for examples/python.)
+// (python parity: DEMO_SEED=3 does the same for examples/demo/tests/python.)
 
 import assert from 'node:assert/strict';
 

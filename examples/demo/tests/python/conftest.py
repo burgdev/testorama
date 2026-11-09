@@ -26,7 +26,7 @@ import allure
 import pytest
 
 # Matches --alluredir in pyproject.toml [tool.pytest.ini_options]; pytest
-# resolves it relative to the invocation dir (examples/python).
+# resolves it relative to the invocation dir (examples/demo/tests/python).
 RESULTS_DIR = Path(".allure-results")
 
 

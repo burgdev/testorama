@@ -1,9 +1,9 @@
 # Run the demo suite
 
 A five-minute tour from clean clone to a live, queryable test run — no test
-suite of your own required. The demo wraps `examples/python`, a small
-pytest + [allure-pytest](https://pypi.org/project/allure-pytest/) suite
-that exercises **every result status** (passed, failed, broken, skipped,
+suite of your own required. The demo wraps `examples/demo/tests/python`, a
+small pytest + [allure-pytest](https://pypi.org/project/allure-pytest/)
+suite that exercises **every result status** (passed, failed, broken, skipped,
 flaky-with-retries), parameterized tests, and attachments of every type —
 then streams it into a local Testorama server through the live agent.
 
@@ -16,7 +16,7 @@ then streams it into a local Testorama server through the live agent.
 
 Nothing else: the demo server is auth-free on loopback, uses SQLite + a
 local data directory under `.demo/`, and the Python deps are pinned in
-`examples/python/uv.lock`.
+`examples/demo/tests/python/uv.lock`.
 
 ## One command
 
@@ -29,7 +29,7 @@ That recipe composes the same steps you would run by hand:
 | Target | What it does |
 |---|---|
 | `just demo serve` | Builds `./cmd/testorama` and starts it in the background: `TESTORAMA_ADDR=127.0.0.1:8670`, `TESTORAMA_AUTH=none`, SQLite + fs storage under `.demo/`. Log: `.demo/serve.log`. |
-| `just demo live` | Starts `testorama watch` watching `examples/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the testrun. |
+| `just demo live` | Starts `testorama watch` watching `examples/demo/tests/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the testrun. |
 | `just demo all` | `demo-live` plus a counter check via the query API, a sample of the live SSE stream, and the report-viewer URL. |
 | `just demo tests` | Just the suite, local only — no server, no upload. Exits non-zero (the failures are shipped on purpose). |
 | `just demo clean` | Stops server/agent and deletes `.demo/` and the results dir. |
@@ -104,7 +104,7 @@ find:
 - attachments renderable on at least one result of each type: a text log
   (`checkout-debug.log`), a JSON body (`search-response.json`), a CSV
   export (`cart-export.csv`), and a PNG "screenshot" encoded by a
-  ~25-line stdlib-only PNG writer in `examples/python/demo_png.py`,
+  ~25-line stdlib-only PNG writer in `examples/demo/tests/python/demo_png.py`,
 - test run properties from `environment.properties` (Python version,
   platform, seed) written by the session fixture in `conftest.py`.
 
@@ -190,11 +190,12 @@ pytest-rerunfailures.
 
 ## Where the pieces live
 
-- `examples/python/` — the suite: `test_demo.py` (all statuses, matrix,
-  attachments, labels), `conftest.py` (`environment.properties` fixture,
-  seeded RNG), `demo_png.py` (stdlib PNG writer), `pyproject.toml` +
-  `uv.lock` (pinned deps, `--alluredir=.allure-results` wired in
-  `[tool.pytest.ini_options]`).
+- `examples/demo/tests/python/` — the suite: `test_demo.py` (all statuses,
+  matrix, attachments, labels), `conftest.py` (`environment.properties`
+  fixture, seeded RNG), `demo_png.py` (stdlib PNG writer),
+  `pyproject.toml` + `uv.lock` (pinned deps, `--alluredir=.allure-results`
+  wired in `[tool.pytest.ini_options]`). The demo app's reference config
+  is `examples/demo/testorama.toml`.
 - `justfile` `### demo ###` section — the orchestration targets.
 - The test run uploads through the agent lane described in
   [Publish from CI](ci-upload.md); the ingest semantics (idempotency,
