@@ -388,9 +388,15 @@ lanes (tasks appended as they start).
       slices B/C in specs/dashboards/spec.md)
 
 ## Token-lint debt (found by the run-labels fix round, pre-existing at HEAD from slice D 77ca724)
-- [ ] T1. scripts/token-lint.sh fails at HEAD: --tor-dash-local referenced
+- [x] T1. scripts/token-lint.sh fails at HEAD: --tor-dash-local referenced
       but only locally defined + 'defines --tor-* tokens' findings in
       BoardWidgetView, DashboardRuntime, tvScale.ts, WidgetRenderer,
       DashboardBoardView (blocks `just web test` step 1 + the committed-full
       gate) — fix the token definitions/usages, then pin token-lint in the
-      web recipe so this cannot land silently again
+      web recipe so this cannot land silently again.
+      RESOLVED AT HEAD (verified, no code change needed): lane E's
+      brand-seam migration already moved --tor-dash-scale into tokens.css
+      (:root, line 103) and removed the stray component-local definitions
+      (BoardWidgetView now inherits from :root). `bash scripts/token-lint.sh`
+      = OK (70 var() refs + 10 quoted refs all defined); the pin already
+      ships in _web-test (justfile line 705) + committed-full (line 908).

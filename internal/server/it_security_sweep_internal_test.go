@@ -890,8 +890,9 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 			// model, waived by design (the control is export-id
 			// confidentiality; a listing that ever surfaces foreign job ids
 			// is the finding).
-			//
-			// The uploads pair rides INV-1A's ledger below.
+			// The uploads pair is INV-1A-FIXED (add-invariants-fixes): the
+			// refusal encoding is unified across middleware and handler —
+			// byte-identity is the standing law below.
 			isExport := strings.Contains(path, "exports")
 			missID := "id-sw-miss"
 			fPath := strings.ReplaceAll(path, "{id}", s.uploadBatch)
@@ -917,13 +918,10 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 					// the org viewer floor — an in-org batch is theirs to read
 					// (200 data vs the miss 404). Isolation for members is the ORG
 					// boundary (pinned by the tenancy battery), not the project.
-					// The INV-1A ledger applies to the BELOW-ORG principal (the
-					// project-scoped key): the middleware's ResolveUploadProject
-					// refusal and the handler's own batch-not-found are the same
-					// STATUS but DIFFERENT bytes (map- vs struct-encoded) — an
-					// existence oracle on batch ids. Ledgered: assert today's
-					// EXACT answers; a fix flips both to byte-identity and this
-					// ledger entry must be dropped (the drift branch enforces it).
+					// The BELOW-ORG principal (project-scoped key) rides the INV-1A
+					// fix: the middleware's ResolveUploadProject refusal and the
+					// handler's own batch-not-found share one encoding, so the pair
+					// is byte-identical by law (regression guard; ledger dropped).
 					isKey := strings.Contains(c.name, "key")
 					if !isKey {
 						if fs != http.StatusOK || ms != http.StatusNotFound {
@@ -931,15 +929,9 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 						}
 						continue
 					}
-					if fs != ms {
-						t.Errorf("REF ISOLATION STATUS SPLIT: uploads foreign=%d miss=%d — beyond the INV-1A ledger (status must already match)", fs, ms)
-					}
-					if !strings.Contains(fb, "batch-not-found") || !strings.Contains(mb, "batch-not-found") {
-						t.Errorf("uploads pair drifted off the INV-1A ledger answers: foreign=%q miss=%q", truncateForSweep(fb, 120), truncateForSweep(mb, 120))
-					} else if fb == mb {
-						t.Errorf("INV-1A RESOLVED: uploads pair now byte-identical — drop the ledger entry")
-					} else {
-						t.Logf("INV-1A (ledgered finding, fix routes to the lane pipeline): uploads foreign/miss bodies differ by encoder only — batch-existence oracle")
+					if fs != ms || fb != mb {
+						t.Errorf("UPLOADS ORACLE (INV-1A fixed): %s foreign=(%d,%s) miss=(%d,%s) — the upload-not-found refusal must stay byte-identical across middleware and handler",
+							c.name, fs, truncateForSweep(fb, 120), ms, truncateForSweep(mb, 120))
 					}
 				}
 			})
@@ -980,13 +972,8 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 
 		case strings.HasPrefix(path, "/testruns/{testRun}"):
 			// The bare report/attachment mounts (run-keyed, no project
-			// segment — handler-level isolation via viewerGuard).
-			//
-			// INV-1B RESOLVED (orgs slice 2, commit 6fc7110): the viewer
-			// tree now answers foreign-existing and miss runs IDENTICALLY
-			// for both legs (the unified run-miss refusal; run resolution
-			// after the auth demand). This branch is the regression guard:
-			// any split — in either direction — is loud again.
+			// segment — handler-level isolation via the two-phase
+			// viewerAuthenticate/viewerProjectGate guard).
 			fPath := expandBareRun(pattern, s.run, s.attHash)
 			mPath := expandBareRun(pattern, "run-sw-miss", "ab"+strings.Repeat("0", 60)+"cd")
 			t.Run("bare "+pattern, func(t *testing.T) {
@@ -994,26 +981,19 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 					fs, fb := e.raw(method, fPath, tok, "", nil)
 					ms, mb := e.raw(method, mPath, tok, "", nil)
 					fb, mb = normIds(fb, allIds...), normIds(mb, allIds...)
-					if tok == "" {
-						// INV-1B unauth leg (STILL LEDGERED, orgs slice 2 closed
-						// the AUTH legs only): anonymous foreign=401 vs miss=404
-						// — run resolution precedes the auth demand for the miss;
-						// a weak existence oracle. The fix (resolve after the auth
-						// demand for BOTH) routes to the next lane pipeline.
-						if fs == http.StatusUnauthorized && (ms == http.StatusNotFound || ms == http.StatusMovedPermanently) {
-							t.Logf("INV-1B (unauth leg, ledgered): foreign=%d miss=%d — anonymous existence oracle", fs, ms)
-						} else if fs == ms && fb == mb {
-							// fully unified (both legs): the ledger entry closes
-						} else {
-							t.Errorf("INV-1B unauth drift: foreign=(%d,%s) miss=(%d,%s)", fs, truncateForSweep(fb, 120), ms, truncateForSweep(mb, 120))
+					// INV-1B FIXED (add-invariants-fixes): the auth demand
+					// precedes the run resolution on every bare mount, so BOTH
+					// legs — anonymous and authenticated — answer foreign-existing
+					// and miss runs identically (401/401 unauth, the unified
+					// run-miss 404 authed). Any split, in either direction, is
+					// loud again (the ledger is dropped; this is the guard).
+					if fs != ms || fb != mb {
+						leg := "authenticated"
+						if tok == "" {
+							leg = "anonymous"
 						}
-					} else if fs == ms && fb == mb {
-						// INV-1B RESOLVED (auth legs, orgs slice 2, 6fc7110):
-						// foreign-existing and miss answer identically (the
-						// unified run-miss refusal) — regression guard
-					} else {
-						t.Errorf("INV-1B REGRESSED (auth leg): bare mounts must answer foreign and miss identically; foreign=(%d,%s) miss=(%d,%s)",
-							fs, truncateForSweep(fb, 160), ms, truncateForSweep(mb, 160))
+						t.Errorf("INV-1B REGRESSED: bare mounts must answer foreign and miss identically (leg %q); foreign=(%d,%s) miss=(%d,%s)",
+							leg, fs, truncateForSweep(fb, 160), ms, truncateForSweep(mb, 160))
 					}
 					if strings.Contains(fb, "SWBM") {
 						t.Errorf("BARE-MOUNT LEAK: %s surfaced foreign bytes", path)
@@ -1446,25 +1426,29 @@ func TestSecuritySweepStandingBoundary(t *testing.T) {
 		}
 	}
 
-	// INV-2A (found by this sweep): GET /mutes applies NO standing
-	// boundary — triage.ListMutes filters by project only, while the
-	// run-3 fix bounded the WRITE plane (CreateMute's own comment: "a
-	// mute must never confirm an out-of-boundary case's existence").
-	// The list hands a bounded viewer (and their PAT) every hidden
-	// case's mute rows: case ids, hidden-case FULL NAMES, reasons,
-	// creators. Ledgered: assert today's exact leak; the fix (a
-	// visFragment join in ListMutes, or handler-side filtering) routes
-	// to the lane pipeline; when it lands this entry must be dropped.
-	hidLeak := false
+	// INV-2A FIXED (add-invariants-fixes): ListMutes composes the same
+	// visFragment hidden-seam the write plane (CreateMute's caseTie
+	// pre-check) and the queue/defect reads carry — a bounded viewer (and
+	// their PAT, through the minter-resolving StandingResolver) never
+	// sees mutes on out-of-boundary cases: no case ids, no hidden-case
+	// full names, no reasons, no creators. Regression guard, ledger
+	// dropped: the hidden twin must stay absent AND the visible twin
+	// present (the positive control keeps this non-vacuous).
 	for _, tok := range []string{bvTok, patTok} {
 		status, body := e.raw("GET", "/api/v1/projects/"+sweepC+"/mutes?limit=50", tok, "", nil)
-		if status == http.StatusOK && strings.Contains(body, b.hidCase) && strings.Contains(body, "SWBD-mute-reason") {
-			hidLeak = true
-			t.Logf("INV-2A (ledgered finding, fix routes to the lane pipeline): the mutes list carries the hidden case's mute rows (token %s…)", truncateForSweep(tok, 10))
+		if status != http.StatusOK {
+			t.Errorf("bounded mutes list = %d (want 200 — the boundary filters rows, never the plane): %s",
+				status, truncateForSweep(body, 120))
+			continue
 		}
-	}
-	if !hidLeak {
-		t.Errorf("INV-2A RESOLVED: the mutes list no longer carries hidden-case rows — drop the ledger entry")
+		if strings.Contains(body, b.hidCase) || strings.Contains(body, b.hidMute) || strings.Contains(body, b.hidRun) {
+			t.Errorf("INV-2A REGRESSED: the mutes list carries hidden-case rows (token %s…): %s",
+				truncateForSweep(tok, 10), truncateForSweep(body, 200))
+		}
+		if !strings.Contains(body, b.visMute) {
+			t.Errorf("INV-2A OVER-FILTERED: the mutes list lost the VISIBLE twin %s (token %s…) — the boundary must not narrow past the standing filter",
+				b.visMute, truncateForSweep(tok, 10))
+		}
 	}
 	t.Logf("standing-boundary sweep: %d governed probes × 3 bounded principals over the full mux table", probes)
 }

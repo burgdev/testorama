@@ -125,7 +125,12 @@ func patCeiling(p *Principal, scopes, projects []string) ([]string, []string, er
 		}
 		for _, proj := range final {
 			set := p.ProjectScopes[proj]
-			if adminResources[required.Resource] {
+			// adminResources AND the global-only scopes (INV-3A,
+			// add-invariants-fixes): a role-sourced wildcard (the
+			// project-admin `*`) never certifies these — only an explicit
+			// resource-matching grant in every project the token reaches
+			// (a deliberate delegation) may carry them onto a PAT.
+			if adminResources[required.Resource] || globalOnlyScopes[required] {
 				explicit := false
 				for _, sc := range set {
 					if sc.Resource == required.Resource && (sc.Action == required.Action || sc.Action == "*") {

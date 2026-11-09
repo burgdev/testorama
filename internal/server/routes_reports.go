@@ -4,7 +4,8 @@
 //
 // AUTH NOTE: the auth middleware owns the /api/v1 and /files trees and
 // passes every other path to the mux; for the /testruns viewer tree THIS
-// package's handler is the enforcement point (viewerGuard below), mirroring
+// package's handler is the enforcement point (viewerAuthenticate +
+// viewerProjectGate below), mirroring
 // the middleware's resolution order and the testRuns:read scope +
 // project-isolation rules. TestRun ids are deterministic hashes of
 // (project, external_ref) — guessable — so the viewer must never serve
@@ -69,7 +70,8 @@ func (s *Server) handleResultViewerRoot(w http.ResponseWriter, r *http.Request) 
 // share URL (attachment batch item 4: the client route renders ONLY the
 // attachment, no shell chrome). The bytes stay behind the guarded viewer
 // tree; this mount serves the shell document under the SAME chain as the
-// report mounts (project resolve → viewerGuard → run visibility), so a
+// report mounts (auth demand → run resolve → project gates → run
+// visibility), so a
 // shared attachment link behaves exactly like a shared report link —
 // before this mount the deep link reload fell into the shell catch-all's
 // reserved /testruns/ plane and 404'd (the drift the shell-drift law test
@@ -80,12 +82,24 @@ func (s *Server) handleBareAttachmentShell(w http.ResponseWriter, r *http.Reques
 		reportUnavailable(w, http.StatusNotFound, "no such test run", "the testRun id is malformed")
 		return
 	}
+	// AUTH BEFORE RUN RESOLUTION (INV-1B, add-invariants-fixes): the auth
+	// demand precedes the run lookup — an anonymous caller must never
+	// learn whether a run id exists (the old order answered foreign runs
+	// 401 and miss runs 404: an existence oracle on the deterministic
+	// run-id hashes). The AUTH BEFORE BUILD property (review F3) is
+	// preserved: the demand is one cheap store read, the run lookup one
+	// indexed row, and the synthesis still runs only below both. Unknown
+	// ids still 404 with the same no-oracle body a Build miss produces.
+	va, ok := s.viewerAuthenticate(w, r)
+	if !ok {
+		return
+	}
 	project, err := s.reports.TestRunProjectID(r.Context(), testRun)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	r, ok := s.viewerGuard(w, r, project)
+	r, ok = s.viewerProjectGate(w, r, va, project)
 	if !ok {
 		return
 	}
@@ -94,17 +108,6 @@ func (s *Server) handleBareAttachmentShell(w http.ResponseWriter, r *http.Reques
 	}
 	s.serveReportStyleShell(w, r)
 }
-
-// viewerGuard is the enforcement point for the /testruns/{id}/report tree (the
-// middleware delegates non-API paths here). It resolves the principal with
-// the middleware's own rules — none-mode anonymous admin, admin-token
-// constant-time digest, login session, key-store principal — then applies
-// the testRuns:read scope check and project isolation. project is the
-// testRun's project (the handler resolves it before calling); unknown
-// testRuns 404 first, so a foreign testRun id is indistinguishable from a
-// missing one. The returned request carries the resolved principal IN
-// CONTEXT — the standing-filter boundary (slice 3) reads it downstream
-// (viewerRunVisible); callers must use the returned request.
 
 // viewerNoLeak renders the viewer tree's ONE refusal shape: the run-miss
 // body (fix round — a foreign PROJECT or ORG is indistinguishable from a
@@ -145,79 +148,78 @@ func (s *Server) viewerOrgGate(w http.ResponseWriter, r *http.Request, p *auth.P
 	return "", true
 }
 
-func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project string) (*http.Request, bool) {
+// viewerAuthState is the resolved principal class the auth demand
+// (viewerAuthenticate) hands to the project gates (viewerProjectGate).
+// The INV-1B split (add-invariants-fixes): authentication needs no run
+// lookup, so it runs BEFORE the run resolution — an anonymous caller
+// must never learn whether a run id exists (the old order answered
+// foreign runs 401 and miss runs 404, an existence oracle on the
+// deterministic run-id hashes). Only the org/isolation/scope checks
+// need the run's project; they follow the lookup.
+type viewerAuthState struct {
+	// principal is nil on the operator legs (none-mode bind, the
+	// single-admin's anonymous read, the admin digest) — the org stamp
+	// then rides the project chain alone, exactly like the old guard.
+	principal *auth.Principal
+	// keyLane picks the 403 wording (the key path names the key's own
+	// scopes; the session path names the per-project role).
+	keyLane bool
+}
+
+// viewerAuthenticate is the enforcement point for the /testruns/{id}/report
+// tree's AUTH DEMAND (the middleware delegates non-API paths here). It resolves
+// the principal with the middleware's own rules — none-mode anonymous admin,
+// admin-token constant-time digest, login session, key-store principal — and
+// refuses 401/400 with no dependency on the request's run id. The
+// project-dependent gates (org, isolation, scope) live in viewerProjectGate;
+// run visibility below both. Callers must use the request returned by
+// viewerProjectGate (the principal rides its context).
+func (s *Server) viewerAuthenticate(w http.ResponseWriter, r *http.Request) (*viewerAuthState, bool) {
 	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
 		// loopback/dev none mode (the bind guard refuses non-loopback):
-		// still org-stamped through the project chain (single org, but
-		// the downstream predicates ride the real value).
-		org, ok := s.viewerOrgGate(w, r, nil, project)
-		if !ok {
-			return r, false
-		}
-		return r.WithContext(auth.WithOrg(r.Context(), org)), true
+		// the operator leg — org-stamped through the project chain in
+		// viewerProjectGate (single org, but the downstream predicates
+		// ride the real value).
+		return &viewerAuthState{}, true
 	}
 	if name := auth.QueryStringKeyViolation(r); name != "" {
 		s.writeJSON(w, http.StatusBadRequest, map[string]any{
 			"status": 400, "error": "key-in-query-string",
 			"message": "API keys must never travel in query strings (they leak into access logs)",
 		})
-		return r, false
+		return nil, false
 	}
 	token := auth.TokenFromRequest(r)
 	if token == "" {
 		// single-admin's optional anonymous read (spec 08 auth modes) —
 		// GET only, never a write surface anyway.
 		if s.authmw.Mode() == auth.ModeSingleAdmin && s.cfg.AnonymousRead && r.Method == http.MethodGet {
-			org, ok := s.viewerOrgGate(w, r, nil, project)
-			if !ok {
-				return r, false
-			}
-			return r.WithContext(auth.WithOrg(r.Context(), org)), true
+			return &viewerAuthState{}, true
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
 		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"status": 401, "error": "unauthorized", "message": "missing API key",
 			"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
 		})
-		return r, false
+		return nil, false
 	}
 	// Admin principal (all scopes, all projects): compare against the
 	// middleware's resolved digest — env-token and first-boot-minted modes
 	// both land there, the settings row alone would miss env tokens.
 	if digest := s.authmw.AdminDigest(); len(digest) > 0 &&
 		auth.ConstantTimeEqual(auth.DigestToken(token), digest) {
-		org, ok := s.viewerOrgGate(w, r, nil, project)
-		if !ok {
-			return r, false
-		}
-		return r.WithContext(auth.WithOrg(r.Context(), org)), true
+		return &viewerAuthState{}, true
 	}
 	// Login sessions (add-user-management): the session lane resolves
-	// BEFORE the key lane (the middleware's resolution order). Project
-	// isolation + the per-project scope check mirror the key path; the
-	// standing-filter boundary applies at the entry handlers
-	// (viewerRunVisible) — session principals carry boundaries, keys and
-	// PATs (key principals) do not.
+	// BEFORE the key lane (the middleware's resolution order); the
+	// project-dependent gates (isolation, org, scope) ride
+	// viewerProjectGate after the run lookup. The standing-filter
+	// boundary applies at the entry handlers (viewerRunVisible) —
+	// session principals carry boundaries, keys and PATs (key
+	// principals) resolve the minter's.
 	if s.sessions != nil {
 		if p := s.sessions.Authenticate(r.Context(), token); p != nil {
-			if !p.AllowedProject(project) {
-				s.viewerNoLeak(w)
-				return r, false
-			}
-			// ORG GATE (fix round): an org-bound session NEVER reads a
-			// foreign org's report tree — byte-identical no-leak 404.
-			org, ok := s.viewerOrgGate(w, r, p, project)
-			if !ok {
-				return r, false
-			}
-			if !p.GrantsIn(project, viewerScope) {
-				s.writeJSON(w, http.StatusForbidden, map[string]any{
-					"status": 403, "error": "forbidden",
-					"message":  "missing scope: testRuns:read",
-					"guidance": "this principal does not carry testRuns:read in this project; ask an admin for a role with read access"})
-				return r, false
-			}
-			return r.WithContext(auth.WithOrg(auth.WithPrincipal(r.Context(), p), org)), true
+			return &viewerAuthState{principal: p}, true
 		}
 	}
 	if s.keys != nil {
@@ -226,29 +228,14 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 			if err != nil {
 				s.writeJSON(w, http.StatusUnauthorized, map[string]any{
 					"status": 401, "error": "unauthorized", "message": "invalid API key"})
-				return r, false
+				return nil, false
 			}
 			// ORG-BOUND (fix round): the key principal carries its org
-			// (api_keys.org_id) — the org gate below and every
-			// downstream org predicate read the REAL tenant, never "".
+			// (api_keys.org_id) — the org gate in viewerProjectGate and
+			// every downstream org predicate read the REAL tenant, never "".
 			p := &auth.Principal{Kind: auth.KindKey, ID: rec.ID, Name: rec.Name,
 				OrgID: rec.OrgID, Scopes: set, Projects: rec.Projects, KeyID: rec.ID}
-			if !p.AllowedProject(project) {
-				s.viewerNoLeak(w)
-				return r, false
-			}
-			org, ok := s.viewerOrgGate(w, r, p, project)
-			if !ok {
-				return r, false
-			}
-			if !p.Grants(viewerScope) {
-				s.writeJSON(w, http.StatusForbidden, map[string]any{
-					"status": 403, "error": "forbidden",
-					"message":  "missing scope: testRuns:read",
-					"guidance": "this principal does not carry testRuns:read; ask an admin to extend the key's scopes"})
-				return r, false
-			}
-			return r.WithContext(auth.WithOrg(auth.WithPrincipal(r.Context(), p), org)), true
+			return &viewerAuthState{principal: p, keyLane: true}, true
 		}
 	}
 	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
@@ -256,7 +243,55 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 		"status": 401, "error": "unauthorized", "message": "missing API key",
 		"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
 	})
-	return r, false
+	return nil, false
+}
+
+// viewerProjectGate is the viewer tree's PROJECT-dependent phase (the
+// second half of the old viewerGuard): the org gate, project
+// isolation, and the testRuns:read scope check, mirroring the
+// middleware's rules. project is the testRun's project (the handler
+// resolves it between the two phases); unknown testRuns 404 in that
+// gap, so a foreign testRun id is indistinguishable from a missing
+// one. The returned request carries the resolved principal IN CONTEXT
+// — the standing-filter boundary (slice 3) reads it downstream
+// (viewerRunVisible); callers must use the returned request.
+func (s *Server) viewerProjectGate(w http.ResponseWriter, r *http.Request, va *viewerAuthState, project string) (*http.Request, bool) {
+	if va.principal == nil {
+		// The operator legs (none-mode bind, single-admin anonymous
+		// read, admin digest): org-stamped through the project chain.
+		org, ok := s.viewerOrgGate(w, r, nil, project)
+		if !ok {
+			return r, false
+		}
+		return r.WithContext(auth.WithOrg(r.Context(), org)), true
+	}
+	p := va.principal
+	if !p.AllowedProject(project) {
+		s.viewerNoLeak(w)
+		return r, false
+	}
+	// ORG GATE (fix round): an org-bound principal NEVER reads a foreign
+	// org's report tree — byte-identical no-leak 404.
+	org, ok := s.viewerOrgGate(w, r, p, project)
+	if !ok {
+		return r, false
+	}
+	if va.keyLane {
+		if !p.Grants(viewerScope) {
+			s.writeJSON(w, http.StatusForbidden, map[string]any{
+				"status": 403, "error": "forbidden",
+				"message":  "missing scope: testRuns:read",
+				"guidance": "this principal does not carry testRuns:read; ask an admin to extend the key's scopes"})
+			return r, false
+		}
+	} else if !p.GrantsIn(project, viewerScope) {
+		s.writeJSON(w, http.StatusForbidden, map[string]any{
+			"status": 403, "error": "forbidden",
+			"message":  "missing scope: testRuns:read",
+			"guidance": "this principal does not carry testRuns:read in this project; ask an admin for a role with read access"})
+		return r, false
+	}
+	return r.WithContext(auth.WithOrg(auth.WithPrincipal(r.Context(), p), org)), true
 }
 
 func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
@@ -321,20 +356,29 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// AUTH BEFORE BUILD (review F3): testRun ids are guessable hashes and
+	// AUTH BEFORE RUN RESOLUTION (INV-1B, add-invariants-fixes): the
+	// auth demand precedes the run lookup — foreign and miss runs must
+	// answer identically for anonymous callers too (401/401, never the
+	// old 401-vs-404 existence oracle). The AUTH BEFORE BUILD property
+	// (review F3) is preserved: testRun ids are guessable hashes and
 	// this tree is NOT behind the middleware's pre-auth per-IP limiter
-	// (that covers the /api/v1 tree; a per-route limiter for the testrun report mount
-	// lands with the observability hardening work). Resolve the project
-	// with ONE cheap indexed row read, enforce the guard, and only then
-	// synthesize — an anonymous flood must not burn a full Build (whole
-	// results scan + blob existence probes) per request. Unknown ids still
-	// 404 here with the same no-oracle body a Build miss produces.
+	// (that covers the /api/v1 tree; a per-route limiter for the testrun
+	// report mount lands with the observability hardening work) — the
+	// demand is one cheap store read, the run lookup ONE cheap indexed
+	// row read, and only then the guard and synthesis; an anonymous
+	// flood still burns no Build (whole results scan + blob existence
+	// probes) per request. Unknown ids still 404 with the same no-oracle
+	// body a Build miss produces.
+	va, ok := s.viewerAuthenticate(w, r)
+	if !ok {
+		return
+	}
 	project, err := s.reports.TestRunProjectID(r.Context(), testRun)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	r, ok := s.viewerGuard(w, r, project)
+	r, ok = s.viewerProjectGate(w, r, va, project)
 	if !ok {
 		return
 	}
@@ -548,14 +592,19 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// AUTH BEFORE BUILD: same guard flow as the testRun mount (one indexed
-	// row read, scope + project isolation, then synthesis).
+	// AUTH BEFORE RUN RESOLUTION (INV-1B): same two-phase guard flow as
+	// the testRun mount (auth demand, one indexed row read, project
+	// gates + scope, then synthesis).
+	va, ok := s.viewerAuthenticate(w, r)
+	if !ok {
+		return
+	}
 	project, err := s.reports.TestRunProjectID(r.Context(), testRun)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	r, ok := s.viewerGuard(w, r, project)
+	r, ok = s.viewerProjectGate(w, r, va, project)
 	if !ok {
 		return
 	}

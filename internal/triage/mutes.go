@@ -29,6 +29,13 @@ func scanMute(sc interface{ Scan(...any) error }) (*Mute, error) {
 	return &m, nil
 }
 
+// muteListTie is the mutes LIST-plane's run-linkage expression (INV-2A,
+// add-invariants-fixes): the same boundary shape the write plane's
+// caseTie composes (service.go — a case is inside the caller's boundary
+// iff one of its results' runs is), naming the LIST query's `c` alias of
+// test_cases so it serves as an AND-able predicate beside the join.
+const muteListTie = `(l.id IN (SELECT r.testrun_id FROM test_results r WHERE r.case_id = c.id))`
+
 // ListMutes returns mutes by project; caseID filters to one case;
 // active=true (default) keeps only unexpired rows. Paginated like the
 // other list endpoints (limit/offset).
@@ -42,6 +49,23 @@ func (s *Service) ListMutes(ctx context.Context, project, caseID string, active 
 	if active {
 		where = append(where, "(m.until IS NULL OR m.until > ?)")
 		args = append(args, nowMillis())
+	}
+	// Standing boundary on the LIST plane (INV-2A, add-invariants-fixes):
+	// the run-3 fix bounded the WRITE plane only (CreateMute's caseTie
+	// pre-check — "a mute must never confirm an out-of-boundary case's
+	// existence"), so the list handed a bounded viewer every hidden
+	// case's mute rows: case ids, full names, reasons, creators. The same
+	// visFragment seam the triage queue and defect reads compose bounds
+	// the list (both the COUNT and the page query — a filtered page over
+	// an unfiltered total would still leak the row count); no fragment =
+	// no boundary (admin/instance legs see everything, as before).
+	frag, vargs, aerr := s.visFragment(ctx, project, muteListTie)
+	if aerr != nil {
+		return nil, 0, aerr
+	}
+	if frag != "" {
+		where = append(where, frag)
+		args = append(args, vargs...)
 	}
 	w := strings.Join(where, " AND ")
 	var total int64

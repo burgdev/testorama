@@ -167,8 +167,16 @@ func (s *Server) handleBatchStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if view == nil {
-		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "batch-not-found",
-			Message: "no such upload batch"})
+		// INV-1A (add-invariants-fixes): the unified upload-not-found
+		// refusal. Byte-identical to the auth middleware's
+		// ResolveUploadProject refusal (writeAuthErr's map encoding — both
+		// ride json.Encoder, so key order and the trailing newline match):
+		// a foreign-batch 404 and an unknown-batch 404 must never differ by
+		// bytes, or the pair is a batch-existence oracle. Keep the map
+		// literal, NOT an APIError struct — struct field order encodes
+		// differently and re-opens the split.
+		s.writeJSON(w, 404, map[string]any{"status": 404, "error": "batch-not-found",
+			"message": "no such upload batch"})
 		return
 	}
 	s.writeJSON(w, http.StatusOK, view)

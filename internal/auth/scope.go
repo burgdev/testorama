@@ -93,6 +93,24 @@ var adminResources = map[string]bool{
 	"usage":            true, // org-wide storage analytics (add-storage-analytics-retention) — admin-plane reads are audited
 }
 
+// globalOnlyScopes are scopes whose ONLY routes are KindGlobal (INV-3A,
+// add-invariants-fixes): a role-sourced project wildcard must never
+// certify them onto a PAT (grantsInEvery treats them like adminResources
+// — explicit resource-matching grants only). Unlike adminResources they
+// are NOT withheld from the viewer alias: their resource may carry
+// lower-plane read routes (projects:read rides KindProjectList — the
+// listing every member reads through `read:*`), so the resource as a
+// whole cannot join adminResources; the constraint is exactly the
+// (resource, action) pairs with global-only reach. Rationale: the
+// project-admin role expands to a flat `*` that covers PROJECT routes
+// only (the run-4 lesson); the middleware's KindGlobal star gate blocks
+// the minter's session, so a PAT explicitly naming such a scope would
+// exceed its minter — instance-wide powers by delegated admins are a
+// deliberate admin-issued grant, never a self-mint.
+var globalOnlyScopes = map[Scope]bool{
+	{Resource: "projects", Action: "write"}: true, // POST /api/v1/projects — instance-wide creation (row sprawl, id namesquatting)
+}
+
 // Grants reports whether one held scope covers the required one:
 // resource and action match exactly or via wildcard, plus the viewer
 // alias — `read:*` (resource "read") grants the read action on any
