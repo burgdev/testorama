@@ -37,6 +37,7 @@ nav = [
   { "How-to guides" = [
     { "Overview" = "how-to/index.md" },
     { "Run the demo suite" = "how-to/demo.md" },
+    { "Explore the example suites" = "how-to/examples.md" },
     { "Verify like the battery does (journeys, catchup, tokens, badge, parity)" = "how-to/verification.md" },
     { "Run the security gates" = "how-to/security-scanning.md" },
     { "Test Testorama with itself (dogfood)" = "how-to/dogfood.md" },

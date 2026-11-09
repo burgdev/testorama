@@ -1,0 +1,14 @@
+{
+  "name": "testorama-example-js",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Testorama JS example suite — node:test + a zero-dependency allure2 reporter (examples/js).",
+  "scripts": {
+    "test": "node --test --test-isolation=none --test-concurrency=1 --test-reporter=./lib/allure_reporter.mjs test_demo.mjs"
+  },
+  "engines": {
+    "node": ">=23"
+  },
+  "license": "MIT"
+}

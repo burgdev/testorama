@@ -1356,3 +1356,85 @@ security-browser:
     mkdir -p "$TMPDIR"
     cd web && pnpm install --frozen-lockfile
     TOR_SEC_PORT=8897 pnpm exec playwright test -c tests/security/playwright.config.ts
+
+### examples ### — the example-suite gallery (openspec: add-example-suites)
+#
+# The gallery index lives in examples/README.md; the how-to in
+# docs/how-to/examples.md. Four assets, one dispatcher:
+#
+#   just examples            # the gallery menu
+#   just examples python     # the demo suite, local (live tour: just demo all)
+#   just examples js         # node:test suite → allure2 JSONs
+#   just examples c          # the minimal C99 runner → allure2 JSONs
+#   just examples large      # generate the 396-case suite + upload + report URL
+#   just examples large 7    # …with a different seed
+#   just examples clean      # wipe the gallery's generated state
+#
+# The suites fail on purpose (the deterministic failure palette is the
+# feature); `just demo serve` starts the shared loopback server the
+# upload lanes use.
+
+# Gallery dispatcher (default: the menu)
+[group('examples')]
+examples what="" seed="42":
+    #!/usr/bin/env bash
+    case "{{ what }}" in
+        ""|gallery)  echo "examples: the gallery — examples/README.md has the index table"; \
+                     echo "  just examples python  # the demo suite (local; live tour: just demo all)"; \
+                     echo "  just examples js      # node:test suite → .allure-results/"; \
+                     echo "  just examples c       # the minimal C99 runner → .allure-results/"; \
+                     echo "  just examples large   # 396-case generated suite + upload + report URL"; \
+                     echo "  just examples clean   # wipe the generated state" ;;
+        python)      exec just _demo-tests ;;
+        js)          exec just _example-js ;;
+        c)           exec just _example-c ;;
+        large)       exec just _example-large "{{ seed }}" ;;
+        clean)       exec just _example-clean ;;
+        *) echo "usage: just examples [gallery|python|js|c|large [seed]|clean]" >&2; exit 2 ;;
+    esac
+
+# The JS suite: node:test + the zero-dependency allure2 reporter
+# (examples/js — 13 items, python parity; exits non-zero on purpose).
+[group('examples')]
+_example-js:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd examples/js
+    node --test --test-isolation=none --test-concurrency=1 \
+        --test-reporter=./lib/allure_reporter.mjs test_demo.mjs \
+        || echo "js-suite: failures are shipped on purpose (the demo palette)"
+    echo "examples: upload hint — ./.demo/testorama watch --once --api-url http://127.0.0.1:${DEMO_PORT:-8670} \\"
+    echo "            --project examples-js --testrun-ref js-1 --results-dir examples/js/.allure-results"
+
+# The C suite: build + run the minimal runner (examples/c — 13 cases,
+# python parity; exits non-zero on purpose; make already says so).
+[group('examples')]
+_example-c:
+    make -C examples/c
+
+# The large suite, one command: generate (seeded, deterministic) +
+# upload via the watcher (--once: one batch of everything, finish,
+# exit) + the report URL. Reuses the demo server (just demo serve).
+[group('examples')]
+_example-large seed="42": _demo-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    (cd examples/large && node generate.mjs --seed "{{ seed }}")
+    ref="large-{{ seed }}-$(date +%Y%m%d%H%M%S)"
+    ./.demo/testorama watch --once \
+        --api-url {{ demo_base }} --project examples-large \
+        --testrun-ref "$ref" --title "Large example suite (seed {{ seed }})" \
+        --results-dir examples/large/.allure-results --format json \
+        > .demo/large-upload.jsonl || { cat .demo/large-upload.jsonl; exit 1; }
+    tail -1 .demo/large-upload.jsonl
+    LID=$(grep -o '"testrunId":"[^"]*"' .demo/large-upload.jsonl | head -1 | cut -d'"' -f4)
+    echo "examples: report viewer → {{ demo_base }}/testruns/$LID/report/"
+    echo "examples: re-run with: just examples large <seed> (same seed = same report)"
+
+# Wipe the gallery's generated state (results dirs + the C binary).
+# Not the demo state — that stays `just demo clean`.
+[group('examples')]
+_example-clean:
+    @rm -rf examples/js/.allure-results examples/c/.allure-results examples/large/.allure-results
+    @rm -f examples/c/test_demo
+    @echo "examples: removed js/c/large generated state (demo state: just demo clean)"
