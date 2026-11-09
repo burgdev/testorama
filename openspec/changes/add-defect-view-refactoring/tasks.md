@@ -165,8 +165,76 @@ and the query plane's scan/digest helpers are unexported anyway).
       re-fetched on defect change. Revisit when a batched failure-text
       endpoint lands; until then the fetch count is bounded by
       PREVIEW_LIMIT and degrades per-row (retention-pruned = unloaded).
-- [ ] R5. D4 grouped compare: DefectCompareView + CaseRunGroups (the
+- [x] R5. D4 grouped compare: DefectCompareView + CaseRunGroups (the
       owner's sketch), shared chip header in run compare
+      Delivered 2026-11-09 (base HEAD 8f519e2): DefectCompareView is the
+      real full view (the S1 redirect placeholder is gone): header =
+      back-to-defect + title + state chip + the BASE selector (oldest
+      default + every loaded match; ?base= PUSHES, the RESOLVED base
+      comes from the envelope — the endpoint stays authoritative) +
+      the shared B1 CompareFilterBar (filter field with `/` focus over
+      case name + run title/short id, Counter chips whose counts are
+      the envelope's whole-set delta: Only matches default-on, statuses
+      OR together AND with it, zero counts disable, Passed/Skipped only
+      when present); body = SplitDivider + CaseRunGroups (B2 verbatim:
+      36px group rows with tri-state checkbox/rotating chevron/
+      worst-status TreeItemIcon/ellipsized name + title/(n) matches
+      pill, matched groups expand up to the first 5; run rows with
+      TreeItemIcon + RUN- mono short id + #N tail + status word + the
+      [match] tag as text+defect glyph + the amber --tor-diff-* changed
+      tag + base mark + rel time; the base row is marked and not a
+      target) + the right PairDiffPane/PairHeader reuse (base vs
+      selected via #rid REPLACE, non-matching rows compare too); role=
+      tree keyboard walk (arrows expand/move, x checks, Enter selects,
+      Home/End), 200ms height-free expand (opacity+translate, instant
+      under reduced motion); the bounded auto-walk completes an active
+      filter per the whole-set delta; bulk bar = Compare selected /
+      Split selected off… (rids pinned via splitHandoff.ts — D3's
+      editor consumes takeSplitHandoff; routes to ?tab=pattern) /
+      Mute selected cases… (MuteDefectCases) / Link cases (T1 engine).
+      TestRunCompareView adopts the SAME bar (B1): filter field +
+      Counter chips, single-select semantics + cmp-delta-* testids
+      preserved (Content-changed keeps the amber numeral via the
+      chip-level diff tone). Tests: defectCompareGroups.spec.ts (24 —
+      the sketch scenario, chips OR/AND, text filter, selection+pane,
+      base selector, auto-walk + manual paging, bulk + split handoff,
+      T1 link hold, a11y walk, default-expansion cap) +
+      runCompareHeaderAdoption.spec.ts (4) + the defectsRoute
+      placeholder test flipped to "the real surface renders".
+      Evidence: 7 screenshots in .parity/ (light+dark, default/all-rows/
+      pair-diff + the run-compare header) seeded with the sketch's own
+      1-case-4-runs scenario on the journey scratch server —
+      vision-critic review owed to the orchestrator (viewport was the
+      browser default, not 1280/1600: no resize tool in this lane's
+      chrome-devtools instance). Known unrelated: the journey
+      report.e2e split-fill test is red at clean HEAD (8806d71 —
+      verified in a temp worktree probe; expects aria-valuenow=960
+      against the 560 SPLIT_MAX clamp, report surface, not this lane)
+- [x] R7. D4↔D3 SEAM FIX (the D4 review's ONE blocker — the cross-lane
+      join neither lane could build alone): the split pin now has a
+      CONSUMER. Delivered 2026-11-09: PatternTab takes the pin the
+      moment it mounts (and on defect switch — the detail keeps its tab
+      across selection), shows a 'N occurrences pinned for split' strip
+      above the editor (short ids + remove, full rid in the title), and
+      feeds the pinned set to the editor; the editor's preview corpus
+      LEADS with the pinned occurrences (their documents fetch into the
+      preview set, each row carries a 'split' mark, the scope note says
+      so) so the triager sees exactly what would detach. The pin
+      upgraded from bare rids to FULL occurrence rows
+      (pinSplitOccurrences): the editor fetches docs by (testrunId,
+      resultId) and a pinned occurrence can sit outside the detail's
+      recent-50 window — the compare rail already held every field.
+      Stale-pin rule picked and pinned: the take is one-shot EITHER way
+      — a pin naming this defect is returned and cleared, a pin naming
+      ANOTHER defect is cleared when this defect's pattern tab mounts
+      (its addressee lost the route); no TTL. The toast no longer lies:
+      'N occurrences pinned for the pattern editor — opening the
+      Pattern tab.' Tests: defectSplitHandoff.spec.ts (4 — the strip +
+      corpus lead incl. a pinned rid OUTSIDE the recent window, remove
+      updates strip AND corpus live with no re-fetch of the removed
+      doc, take-once second mount gets nothing, foreign-defect pin
+      dropped) + defectCompareGroups.spec.ts extended (full-row pin,
+      toast copy, foreign-drop).
 - [ ] R6. D5 docs per lane
 
 ## OWNER RULING 2 (2026-11-08): unify the three tabs into one status-filtered registry
@@ -192,13 +260,41 @@ and the query plane's scan/digest helpers are unexported anyway).
   occurrence rows DB-wide (all demo-seeded). The matcher runs at defect
   creation only — every later identical failure is invisible to the
   defect (Runs tab shows 1 run; history shows all-broken unlinked).
-- [ ] B1. Wire the ingest stamp: at result-insert, a result matching an
+- [x] B1. Wire the ingest stamp: at result-insert, a result matching an
       existing defect's pattern/fingerprint writes defect_id + the
       defect_occurrences row in the same tx; the mute-suppression law
       (do muted cases record occurrences?) decided + pinned
-- [ ] B2. Bounded backfill: re-match scan for existing results so
+      Delivered 2026-11-08: ingest.DefectMatcher seam (internal/ingest/
+      defectstamp.go, AttachDefectMatcher — the pluginhooks pattern);
+      commitBatch calls it per failed/broken result INSIDE the batch tx
+      (service.go, right after the message_key insert seam); triage
+      implements it via MatchFailureTx (matcher.go) which runs the
+      extracted resolveAttachTx (tiers 1-2: overrides then fingerprint —
+      the ONE resolution engine, shared with matchResultTx); attachTx
+      stamps test_results.defect_id stamp-once (guarded on ''). The
+      consumer stays (suggestion tiers + safety net — idempotent).
+      MUTE LAW pinned: occurrences record for muted cases (mutes gate
+      CI verdicts + queue noise, never history — no mute check exists
+      anywhere on the attach path; TestStampMutedCaseStillRecords).
+      CLOSED LAW pinned: fixed/verified match → occurrence + REOPEN
+      (attachTx recurrence, same law as confirm-on-fixed;
+      invalid/dismissed never match → suggestion (TestStampClosedDefects).
+- [x] B2. Bounded backfill: re-match scan for existing results so
       historical occurrences materialize without re-upload
-- [ ] B3. Adversarial battery: persistent failure across N runs -> N
+      Delivered 2026-11-08: triage.BackfillOccurrences (backfill.go) —
+      keyset chunks over (created_at, rid), one tx per chunk, hidden
+      results/runs skipped, idempotent by construction; CLI
+      `testorama admin defect-backfill [--project] [--chunk] [--json]`
+      (the reconcile pattern).
+- [x] B3. Adversarial battery: persistent failure across N runs -> N
       occurrences + N stamped results; pattern broadened mid-stream;
       mute interplay; concurrent ingest + confirm races
+      Delivered 2026-11-08: internal/triage/ingest_stamp_test.go (real
+      ingest + real matcher wired, 6 tests: persistent N=6 sync-stamp,
+      broaden-mid-stream via override tier, mute-law, concurrent
+      uploads×confirm dedup on (defect_id,result_id), closed-defect
+      reopen/no-match-invalid, backfill materialize + idempotent
+      re-run) + internal/ingest/defectstamp_test.go (seam: fires for
+      failed/broken only, full input shape, nil-matcher inert, hook
+      error aborts the batch).
 - [ ] B4. Review, fix round, commit — PRIORITY (core product promise)

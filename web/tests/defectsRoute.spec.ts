@@ -6,9 +6,10 @@
  *   /projects/:project/defects              the shell (name 'defects')
  *   /projects/:project/defects/:defectId    the SAME shell, detail filled
  *                                           (name 'defect-detail')
- *   /projects/:project/defects/:defectId/compare   S4's route — the S1
- *                                           placeholder redirects to the
- *                                           detail, query preserved
+ *   /projects/:project/defects/:defectId/compare   D4's grouped compare
+ *                                           (the S1 placeholder is gone;
+ *                                           the real view renders, query
+ *                                           and hash preserved)
  *
  * The URL law (useDefectsRoute): opening a defect from the registry
  * PUSHES (Back closes the detail); tab/lifecycle/filter changes REPLACE
@@ -208,11 +209,13 @@ describe('the defects routes (§2.2, S1)', () => {
     w.unmount()
   })
 
-  it('defect-compare (S4) is registered: the S1 placeholder redirects to the detail, query preserved', async () => {
+  it('defect-compare (D4) renders the real compare surface: NO redirect, the query stays', async () => {
     const { router, w } = await boot('/projects/p1/defects/d1/compare?base=r1')
-    expect(router.currentRoute.value.name).toBe('defect-detail')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defect-compare')
     expect(router.currentRoute.value.params).toMatchObject({ defectId: 'd1' })
     expect(router.currentRoute.value.query.base).toBe('r1')
+    expect(w.find('[data-testid="defect-compare"]').exists()).toBe(true)
     w.unmount()
   })
 

@@ -47,10 +47,16 @@ const props = withDefaults(
     /** a pre-merged pattern handed over by a Broaden-pattern toast:
      *  the editor takes it once, then it is consumed */
     prefill?: SignaturePattern | null
+    /** the compare rail's pinned-for-split set (the seam feed, live:
+     *  strip removals shrink it): leads the preview corpus in pin
+     *  order so the triager sees exactly what would detach — a pinned
+     *  occurrence can sit outside the recent window, so its own row
+     *  (not the detail's) supplies the testrunId its doc needs */
+    splitOccurrences?: OccurrenceRow['occ'][]
     /** bump to focus the editor (the `e` key) */
     openHint?: number
   }>(),
-  { openSuggestions: () => [], prefill: null, openHint: 0 },
+  { openSuggestions: () => [], prefill: null, splitOccurrences: () => [], openHint: 0 },
 )
 const emit = defineEmits<{
   changed: []
@@ -64,6 +70,17 @@ const toastStore = useToastStore()
 const PREVIEW_LIMIT = 50
 /** the live preview's debounce (ms) */
 const DEBOUNCE_MS = 250
+
+/** the pinned-for-split ids (a Set for the row mark + the dedup) */
+const splitIds = computed(() => new Set(props.splitOccurrences.map((o) => o.resultId)))
+
+/** the corpus the preview loads: the pinned split set FIRST (pin
+ *  order = oldest first, the editor's sample order), then the newest
+ *  occurrences, deduped, capped at PREVIEW_LIMIT docs */
+function corpus(): OccurrenceRow['occ'][] {
+  const rest = props.occurrences.filter((o) => !splitIds.value.has(o.resultId))
+  return [...props.splitOccurrences, ...rest].slice(0, PREVIEW_LIMIT)
+}
 
 const draftMsg = ref('')
 const draftTrace = ref('')
@@ -121,11 +138,13 @@ const evaluated = computed(() => (previewable.value ? previewRows.value.filter((
 const matchCount = computed(() => evaluated.value.filter((r) => r.match).length)
 const detachCount = computed(() => evaluated.value.length - matchCount.value)
 const unpreviewable = computed(() => previewRows.value.filter((r) => !r.loaded).length)
-const scopeNote = computed(() =>
-  props.occurrences.length > PREVIEW_LIMIT
+const scopeNote = computed(() => {
+  const pinned = props.splitOccurrences.length
+  const base = props.occurrences.length > PREVIEW_LIMIT
     ? `the ${PREVIEW_LIMIT} most recent of ${props.occurrences.length} retained occurrences`
-    : `all ${props.occurrences.length} retained occurrence${props.occurrences.length === 1 ? '' : 's'}`,
-)
+    : `all ${props.occurrences.length} retained occurrence${props.occurrences.length === 1 ? '' : 's'}`
+  return pinned ? `${pinned} pinned for split first, then ${base}` : base
+})
 /** is the armed strip's server answer already for this draft? */
 const previewStale = computed(
   () =>
@@ -204,7 +223,7 @@ function reset() {
 
 async function loadRows() {
   const mySeq = ++rowSeq
-  const recent = props.occurrences.slice(0, PREVIEW_LIMIT)
+  const recent = corpus()
   rowsLoading.value = true
   const results = await Promise.allSettled(
     recent.map((occ) =>
@@ -264,6 +283,13 @@ watch(
     serverError.value = null
     void loadRows().then(schedulePreview)
   },
+)
+
+// a strip removal re-prioritizes the corpus live (rows swap after the
+// doc fetch; the [rows] watcher re-runs the preview)
+watch(
+  () => props.splitOccurrences,
+  () => void loadRows(),
 )
 
 // the live layer re-evaluates on every draft change, debounced; a
@@ -561,6 +587,12 @@ async function clearOverride() {
               :status="r.occ.status || 'unknown'"
               class="pat-status"
             />
+            <span
+              v-if="splitIds.has(r.occ.resultId)"
+              class="pat-splitmark"
+              data-testid="browser-preview-splitmark"
+              title="pinned for split (from the compare view) — leads the preview"
+            >split</span>
             <span class="pat-row-meta tor-nums">case {{ r.occ.caseId.slice(0, 8) }}</span>
           </li>
         </ul>
@@ -833,6 +865,18 @@ async function clearOverride() {
 }
 .pat-row-meta {
   color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.pat-splitmark {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font-size: var(--tor-text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 .pat-saved {

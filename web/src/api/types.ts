@@ -608,6 +608,55 @@ export interface DefectOccurrenceView {
   runTotal?: number | null
 }
 
+/** GET defects/{id}/case-runs (redesign B3/D0, the grouped compare
+ * rail): one run that executed the case — the latest attempt per
+ * (case, run), whether that run carried THIS defect's failure, and
+ * (matches only) the body-difference class vs the base occurrence. */
+export interface CaseRunRow {
+  rid: string
+  testrunId: string
+  runTitle: string
+  at: number
+  status: string
+  match: boolean
+  /** same | message | trace | other (matches only; null otherwise) */
+  body?: 'same' | 'message' | 'trace' | 'other' | null
+}
+
+/** one case's rail group: its last N runs, newest first, plus the
+ * match count (the group header's "(n) = matches" pill) */
+export interface CaseRunGroup {
+  caseId: string
+  caseName: string
+  matches: number
+  runs: CaseRunRow[]
+}
+
+/** the case-runs envelope strip over the WHOLE set (B1 chip counts —
+ * never just the page) */
+export interface CaseRunDelta {
+  matches: number
+  failed: number
+  broken: number
+  passed: number
+  skipped: number
+  unknown: number
+  cases: number
+  runs: number
+}
+
+/** GET defects/{id}/case-runs envelope: groups + the whole-set delta +
+ * the RESOLVED base (explicit | oldest — the endpoint stays
+ * authoritative, the view never derives a base client-side) + the
+ * keyset next link (which pins ?base= on page 2+) */
+export interface CaseRunsEnvelope {
+  data: CaseRunGroup[]
+  delta: CaseRunDelta
+  base: { rid: string; resolved: string }
+  page?: { limit: number; total: number }
+  links?: { next?: string }
+}
+
 /** GET defects/{id}/activity row (the Activity tab feed, S0): the
  *  triage action log — who did what, when, newest first */
 export interface DefectActivityEntry {

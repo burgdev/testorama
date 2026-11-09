@@ -48,6 +48,7 @@ import ChangeList from '@/components/report/compare/ChangeList.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import PairHeader from '@/components/report/compare/PairHeader.vue'
+import CompareFilterBar, { type FilterChip } from '@/components/defects/compare/CompareFilterBar.vue'
 import {
   CHANGED_CLASSES,
   TRANSITIONS,
@@ -221,13 +222,36 @@ async function loadMore() {
   }
 }
 
-// --- the single filter row (S1: the strip absorbed the tabs) ----------------------
+// --- the single filter row (S1: the strip absorbed the tabs; B1/D4:
+//     the SHARED CompareFilterBar — the filter field + the chips) ------
 
 /** the delta strip IS the filter: "Changed" (the four transitions'
  *  union) pressed by default, one class chip each, "All" the reset —
  *  one control over the change list, never two that have to be kept
  *  from fighting (the old strip + tab pair) */
-const filter = ref<CompareFilter>('changed')
+const filter = ref<CompareFilter>(`changed`)
+
+/** the header's text filter (B1): case name, full id or stable key —
+ *  narrows the list before the strip classes apply; the two controls
+ *  compose with AND, never fight */
+const listFilter = ref('')
+
+function pairTextHits(p: ComparePairW): boolean {
+  const needle = listFilter.value.trim().toLowerCase()
+  if (!needle) return true
+  const name = pairName(p, names.value).toLowerCase()
+  const sub = pairSubtitle(p, names.value).toLowerCase()
+  return (
+    name.includes(needle) ||
+    sub.includes(needle) ||
+    p.stableKey.toLowerCase().includes(needle) ||
+    p.caseId.toLowerCase().includes(needle)
+  )
+}
+
+const filteredRows = computed(() =>
+  listFilter.value.trim() ? rows.value.filter(pairTextHits) : rows.value,
+)
 
 function setStripFilter(f: CompareFilter) {
   // a class chip toggles back to Changed (the default view); the
@@ -239,7 +263,7 @@ function setStripFilter(f: CompareFilter) {
  *  pager walks them — one filtering truth for both) */
 const viewPairs = computed(() => {
   const classes = filterClasses(filter.value)
-  return rows.value.filter((p) => classes.includes(p.transition))
+  return filteredRows.value.filter((p) => classes.includes(p.transition))
 })
 
 /** walk pages until the ACTIVE FILTER's classes are complete (the
@@ -732,27 +756,23 @@ watch(
  *  base; a mid-walk default resolution change re-reads it */
 watch(baseId, () => void loadContext())
 
-/** the strip's chips: Changed (the union, pressed by default), every
- *  class, All (the reset) — the ONE filter row (S1). No hint line: the
- *  chips already carry the numbers. */
-interface StripChip {
-  key: CompareFilter
-  label: string
-  /** the transition class whose hue tints the count ('' on the
-   *  Changed/All aggregates) */
-  class: TransitionClass | ''
-  count: number
-}
-
-const deltaStrip = computed<StripChip[]>(() => [
-  { key: 'changed', label: 'Changed', class: '', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value) },
+/** the strip's chips (B1/D4: the SHARED bar's shape — Counter counts,
+ *  real statuses tint their numeral; "Content changed" keeps the
+ *  golden-amber diff mark, a data mark never a status hue) */
+const stripChips = computed<FilterChip[]>(() => [
+  { key: 'changed', label: 'Changed', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value), pressed: filter.value === 'changed', testid: 'cmp-delta-changed', title: `The four transition classes (${filterCount('changed', delta.value ?? EMPTY_DELTA, total.value)} of the whole pairing)` },
   ...TRANSITION_ORDER.map((c) => ({
     key: c as CompareFilter,
     label: TRANSITIONS[c].label,
-    class: c,
     count: delta.value?.[TRANSITIONS[c].deltaKey] ?? 0,
+    pressed: filter.value === c,
+    disabled: (delta.value?.[TRANSITIONS[c].deltaKey] ?? 0) === 0 && filter.value !== c,
+    tone: c === 'newly-failing' || c === 'still-failing' ? 'failed' : c === 'fixed' ? 'passed' : '',
+    toneClass: c === 'content-changed' ? ('diff' as const) : ('' as const),
+    testid: `cmp-delta-${c}`,
+    title: `Show only ${TRANSITIONS[c].label.toLowerCase()} pairs (${delta.value?.[TRANSITIONS[c].deltaKey] ?? 0} of the whole pairing)`,
   })),
-  { key: 'all', label: 'All', class: '', count: total.value },
+  { key: 'all', label: 'All', count: total.value, pressed: filter.value === 'all', testid: 'cmp-delta-all', title: `Show every pair (${total.value})` },
 ])
 
 const EMPTY_DELTA: CompareEnvelope['delta'] = {
@@ -902,38 +922,19 @@ const reportHref = computed(() => ({
         </div>
       </div>
 
-      <!-- the delta strip: THE filter row (S1) — Changed (the union of
-           the four transitions, pressed by default), every class count,
-           All the reset. The list tabs it used to duplicate are gone. -->
-      <div
-        v-if="delta"
-        class="cv-strip"
-        role="group"
+      <!-- the ONE filter row (S1 + B1/D4): the SHARED CompareFilterBar —
+           the text filter (case name / full id / stable key, `/` to
+           focus) + the delta chips (Changed = the four transitions'
+           union, pressed by default; every class; All the reset). The
+           list tabs it used to duplicate are gone. -->
+      <CompareFilterBar
+        v-model:filter="listFilter"
+        :chips="stripChips"
+        filter-placeholder="Filter pairs…"
+        filter-label="Filter the change list"
         aria-label="Filter the change list"
-        data-testid="compare-delta-strip"
-      >
-        <button
-          v-for="d in deltaStrip"
-          :key="d.key"
-          type="button"
-          class="cv-strip-btn"
-          :class="[d.class ? `cv-strip-${d.class}` : '']"
-          :aria-pressed="filter === d.key"
-          :disabled="d.count === 0 && filter !== d.key"
-          :data-testid="`cmp-delta-${d.key}`"
-          :title="
-            d.key === 'changed'
-              ? `Show the four transition classes (${d.count} of the whole pairing)`
-              : d.key === 'all'
-                ? `Show every pair (${d.count})`
-                : `Show only ${d.label.toLowerCase()} pairs (${d.count} of the whole pairing)`
-          "
-          @click="setStripFilter(d.key)"
-        >
-          <span class="cv-strip-label">{{ d.label }}</span>
-          <span class="cv-strip-n tor-nums">{{ d.count }}</span>
-        </button>
-      </div>
+        @chip="(k) => setStripFilter(k as CompareFilter)"
+      />
     </header>
 
     <!-- the body -->
@@ -1005,7 +1006,7 @@ const reportHref = computed(() => ({
         aria-label="Change list"
       >
         <ChangeList
-          :pairs="rows"
+          :pairs="filteredRows"
           :names="names"
           :total="total"
           :filter="filter"
@@ -1259,63 +1260,9 @@ const reportHref = computed(() => ({
   font-weight: 600;
 }
 
-/* the delta strip */
-.cv-strip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.cv-strip-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  line-height: 20px;
-  cursor: pointer;
-}
-.cv-strip-btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.cv-strip-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.cv-strip-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.cv-strip-btn[aria-pressed='true'] {
-  background: var(--color-accent-bg-subtle);
-  border-color: var(--color-accent-border, var(--color-border-default));
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-.cv-strip-label {
-  white-space: nowrap;
-}
-.cv-strip-n {
-  font-weight: 600;
-}
-/* status hues are DATA semantics (the design system's reserved use);
- * "content changed" is a DIFF mark, not a status — the diff token */
-.cv-strip-newly-failing .cv-strip-n,
-.cv-strip-still-failing .cv-strip-n {
-  color: var(--color-status-failed-text);
-}
-.cv-strip-fixed .cv-strip-n {
-  color: var(--color-status-passed-text);
-}
-.cv-strip-content-changed .cv-strip-n {
-  color: var(--tor-diff-text);
-}
+/* the delta strip's own rules retired with the markup (B1/D4: the
+ * shared CompareFilterBar carries the presentation; tone-diff keeps
+ * the Content-changed numeral on the golden-amber diff mark) */
 
 /* states */
 .cv-state {
