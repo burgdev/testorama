@@ -355,8 +355,12 @@ type Auth struct {
 	// ACCESS TOKENS the server accepts as Bearer credentials on /mcp
 	// (and the API — one resolution path). https:// issuer (http allowed
 	// for loopback dev/test issuers). OFF unless set together with
-	// mcp_oidc_audience; requires auth.mode keys or single-admin. Env:
-	// TESTORAMA_MCP_OIDC_ISSUER_URL.
+	// mcp_oidc_audience; requires auth.mode keys or single-admin. While
+	// on, any bearer without the tor_ prefix is offered to this issuer —
+	// every Testorama-issued credential (admin, PAT, session, key)
+	// carries tor_; keep those whole (a mistyped admin token crosses to
+	// the issuer and is refused there — it never authenticates).
+	// Env: TESTORAMA_MCP_OIDC_ISSUER_URL.
 	MCPOIDCIssuerURL *string `toml:"mcp_oidc_issuer_url"`
 	// The audience this server answers to: tokens whose aud does not
 	// contain it refuse. Pick the server's own identity at the issuer

@@ -38,7 +38,8 @@ tasks are not repeated here.
       schema hints + minor bump + golden regen, export surfaces
       (TOML/JSON/diff)
 - [x] 2.2 Config tests: both-or-neither, bad shapes, none-mode refusal,
-      env-over-file overlay, export round-trip
+      env-over-file overlay, export round-trip (the no-client-id
+      empty-line hazard)
 
 ## 3. Server wiring + /mcp battery
 
@@ -65,3 +66,38 @@ tasks are not repeated here.
       its no-cache tradeoff, the 60s leeway, failure shapes) — no new
       nav entry (existing page)
 - [x] 4.2 Spec delta (this change's specs/) + tasks ticked
+
+## 5. Review round (slice 2) — the deferred minors M3–M11
+
+- [x] 5.1 M3 failure-path budgets: FAILED discovery/JWKS fetches arm a
+      30s hold (fail fast cold, stale-while-error warm); opaque
+      introspection gains a 30s per-token-hash negative cache
+      (transport failures only — active:false is an answer, never a
+      failure); adversarial tests pin the windows
+- [x] 5.2 M4 admin-token prefix expectation documented (how-to
+      validation-laws bullet + config.go/cfgfile comments; code
+      untouched, per the dispatch)
+- [x] 5.3 M5 any-dot JWT routing: looksLikeJWT = contains-dot, the
+      three-non-empty-segment compact-JWS shape enforced inside
+      validateJWT; dotted tokens never introspect (matches the docs)
+- [x] 5.4 M6 bootstrap guards: disabled-account refusal + first-subject
+      -only binding per issuer (re-issued-email adoption hole closed);
+      both leave no binding; the link audit-row gap stays D4's recorded
+      limitation
+- [x] 5.5 M7 JWK alg/key_ops honored: a published alg binds the key,
+      key_ops without verify is never used
+- [x] 5.6 M8 tolerant email/email_verified parsing, fail closed
+      (stringified booleans; non-string email = absent)
+- [x] 5.7 M9 doc truths: rotation latency = JWKS TTL (≤5 min) at both
+      claim sites, iat/typ/scope non-enforcement noted, distinct-audience
+      (≠ login client id) guidance in the operator notes, task 2.2
+      wording precision
+- [x] 5.8 M10 validRSEndpoint: endpoint scheme ≥ issuer scheme (an
+      https issuer never names http, loopback included) — RS lane only;
+      the login plane keeps the shared base law (mirror queued for its
+      own lane; zone conflict recorded in the lane report)
+- [x] 5.9 M11 report-viewer OIDC gap ledgered with rationale: the
+      viewer's guard takes no OIDC bearers (fail closed — secure by
+      omission); documented in the how-to + design D1 addendum; widening
+      the viewer guard is outside this lane's zone (internal/server
+      routes)

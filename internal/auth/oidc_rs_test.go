@@ -37,11 +37,12 @@ import (
 // --- the stub issuer ---------------------------------------------------------
 
 type rsKeyRec struct {
-	kid string
-	alg string
-	rsa *rsa.PrivateKey
-	ec  *ecdsa.PrivateKey
-	ed  ed25519.PrivateKey
+	kid    string
+	alg    string
+	rsa    *rsa.PrivateKey
+	ec     *ecdsa.PrivateKey
+	ed     ed25519.PrivateKey
+	keyOps []string // published as key_ops when non-nil (M7)
 }
 
 // rsStub is a local OIDC issuer: discovery + JWKS + introspection, with
@@ -58,20 +59,53 @@ type rsStub struct {
 	jwksFetches    int
 	discFetches    int
 	introCalls     []string // every token value POSTed to introspection
+	// Failure/override knobs (review-round minors): the endpoints
+	// answer 500 when the fail flag is set; overrideJWKS replaces the
+	// discovery document's jwks_uri (M10's http-endpoint law).
+	discFail     bool
+	jwksFail     bool
+	introFail    bool
+	overrideJWKS string
 }
 
 func newRSStub(t *testing.T, keys ...rsKeyRec) *rsStub {
 	t.Helper()
 	st := &rsStub{keys: keys, introspect: map[string]map[string]any{}}
+	st.ts = httptest.NewServer(rsStubMux(st))
+	t.Cleanup(st.ts.Close)
+	return st
+}
+
+// newRSTLSStub serves the same issuer over TLS (M10: an https issuer
+// naming weaker endpoints must refuse).
+func newRSTLSStub(t *testing.T, keys ...rsKeyRec) *rsStub {
+	t.Helper()
+	st := &rsStub{keys: keys, introspect: map[string]map[string]any{}}
+	st.ts = httptest.NewTLSServer(rsStubMux(st))
+	t.Cleanup(st.ts.Close)
+	return st
+}
+
+func rsStubMux(st *rsStub) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.Lock()
 		st.discFetches++
 		lie := st.lieIssuer
+		discFail := st.discFail
+		overrideJWKS := st.overrideJWKS
 		st.mu.Unlock()
+		if discFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		issuer := st.tsURL()
 		if lie != "" {
 			issuer = lie
+		}
+		jwks := st.tsURL() + "/jwks"
+		if overrideJWKS != "" {
+			jwks = overrideJWKS
 		}
 		w.Header().Set("Content-Type", "application/json")
 		intro := st.tsURL() + "/introspect"
@@ -80,7 +114,7 @@ func newRSStub(t *testing.T, keys ...rsKeyRec) *rsStub {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"issuer":                 issuer,
-			"jwks_uri":               st.tsURL() + "/jwks",
+			"jwks_uri":               jwks,
 			"introspection_endpoint": intro,
 			"authorization_endpoint": st.tsURL() + "/authorize",
 			"token_endpoint":         st.tsURL() + "/token",
@@ -89,33 +123,66 @@ func newRSStub(t *testing.T, keys ...rsKeyRec) *rsStub {
 	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.Lock()
 		st.jwksFetches++
+		jwksFail := st.jwksFail
 		keys := append([]rsKeyRec(nil), st.keys...)
 		st.mu.Unlock()
-		var ks []map[string]string
+		if jwksFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		var ks []map[string]any
 		for _, k := range keys {
 			switch {
 			case k.rsa != nil:
-				ks = append(ks, map[string]string{
-					"kty": "RSA", "kid": k.kid, "use": "sig", "alg": k.alg,
+				m := map[string]any{
+					"kty": "RSA", "kid": k.kid, "use": "sig",
 					"n": base64.RawURLEncoding.EncodeToString(k.rsa.N.Bytes()),
 					"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(k.rsa.E)).Bytes()),
-				})
+				}
+				if k.alg != "" {
+					m["alg"] = k.alg
+				}
+				if k.keyOps != nil {
+					m["key_ops"] = k.keyOps
+				}
+				ks = append(ks, m)
 			case k.ec != nil:
 				size := (k.ec.Curve.Params().BitSize + 7) / 8
-				xb := k.ec.X.Bytes()
-				yb := k.ec.Y.Bytes()
-				ks = append(ks, map[string]string{
-					"kty": "EC", "kid": k.kid, "use": "sig", "alg": k.alg,
+				// Uncompressed point via PublicKey.Bytes (SA1019: never
+				// touch the deprecated .X/.Y fields).
+				pt, err := k.ec.PublicKey.Bytes()
+				if err != nil {
+					// Unreachable for generated keys; the stub refuses loudly.
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				xb, yb := pt[1:1+size], pt[1+size:]
+				m := map[string]any{
+					"kty": "EC", "kid": k.kid, "use": "sig",
 					"crv": ecCrvName(k.ec.Curve),
-					"x":   base64.RawURLEncoding.EncodeToString(pad(xb, size)),
-					"y":   base64.RawURLEncoding.EncodeToString(pad(yb, size)),
-				})
+					"x":   base64.RawURLEncoding.EncodeToString(xb),
+					"y":   base64.RawURLEncoding.EncodeToString(yb),
+				}
+				if k.alg != "" {
+					m["alg"] = k.alg
+				}
+				if k.keyOps != nil {
+					m["key_ops"] = k.keyOps
+				}
+				ks = append(ks, m)
 			case k.ed != nil:
 				pub := k.ed.Public().(ed25519.PublicKey)
-				ks = append(ks, map[string]string{
-					"kty": "OKP", "kid": k.kid, "use": "sig", "alg": "EdDSA",
+				m := map[string]any{
+					"kty": "OKP", "kid": k.kid, "use": "sig",
 					"crv": "Ed25519", "x": base64.RawURLEncoding.EncodeToString(pub),
-				})
+				}
+				if k.alg != "" {
+					m["alg"] = k.alg
+				}
+				if k.keyOps != nil {
+					m["key_ops"] = k.keyOps
+				}
+				ks = append(ks, m)
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -126,11 +193,16 @@ func newRSStub(t *testing.T, keys ...rsKeyRec) *rsStub {
 		token := r.PostForm.Get("token")
 		st.mu.Lock()
 		st.introCalls = append(st.introCalls, token)
+		introFail := st.introFail
 		resp, ok := st.introspect[token]
 		clientID := r.PostForm.Get("client_id")
 		st.mu.Unlock()
 		if clientID == "" {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if introFail {
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -140,9 +212,7 @@ func newRSStub(t *testing.T, keys ...rsKeyRec) *rsStub {
 		}
 		_ = json.NewEncoder(w).Encode(resp)
 	})
-	st.ts = httptest.NewServer(mux)
-	t.Cleanup(st.ts.Close)
-	return st
+	return mux
 }
 
 func (st *rsStub) tsURL() string {
@@ -442,8 +512,13 @@ func TestRSJWTValidationMatrix(t *testing.T) {
 }
 
 // TestRSAlgFamilies: the positive paths across every allowed family.
+// Each RSA key is PUBLISHED with the alg it verifies (review M7: a
+// JWK's published alg binds the key — RS256-published never verifies
+// PS256), so PS256 gets its own key.
 func TestRSAlgFamilies(t *testing.T) {
-	rsaK := rsaKey(t, "rsa-ps")
+	rsaK := rsaKey(t, "rsa-256")
+	rsaPS := rsaKey(t, "rsa-ps")
+	rsaPS.alg = "PS256"
 	ecKey := rsKeyRec{kid: "ec-kid", alg: "ES256", ec: mustEC(t)}
 	edPub, edPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -453,14 +528,16 @@ func TestRSAlgFamilies(t *testing.T) {
 	// The Ed25519 stub entry needs the private key's public half for the
 	// JWKS export; rec carries it via ed.Public below.
 	_ = edPub
-	e := newRSEnv(t, OIDCRSConfig{}, rsaK, ecKey, edKey)
+	e := newRSEnv(t, OIDCRSConfig{}, rsaK, rsaPS, ecKey, edKey)
 	rsUserWithBinding(t, e, "fam", "fam@example.com", "sub-fam")
 	for _, alg := range []string{"RS256", "PS256", "ES256", "EdDSA"} {
 		t.Run(alg, func(t *testing.T) {
 			var key rsKeyRec
 			switch {
-			case strings.HasPrefix(alg, "RS") || strings.HasPrefix(alg, "PS"):
+			case alg == "RS256":
 				key = rsaK
+			case alg == "PS256":
+				key = rsaPS
 			case strings.HasPrefix(alg, "ES"):
 				key = ecKey
 			default:
@@ -826,5 +903,462 @@ func TestRSEmailVerifiedIsEnforced(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// --- review round (slice 2) — minors M3–M11 -----------------------------------
+
+// rsNowOverride pins the package clock (cache TTLs, holds) and restores it.
+func rsNowOverride(t *testing.T, at time.Time) {
+	t.Helper()
+	old := Now
+	Now = func() time.Time { return at }
+	t.Cleanup(func() { Now = old })
+}
+
+// TestRSDiscoveryFailureBudget (M3): a COLD discovery against a failing
+// issuer dials ONCE, then fails fast inside the rsFailHold window; the
+// window lapsing re-arms the dial. The budget must record FAILED
+// attempts, not just successes.
+func TestRSDiscoveryFailureBudget(t *testing.T) {
+	k := rsaKey(t, "k1")
+	e := newRSEnv(t, OIDCRSConfig{}, k)
+	base := Now()
+	rsNowOverride(t, base)
+	e.stub.mu.Lock()
+	e.stub.discFail = true
+	e.stub.mu.Unlock()
+	c := rsClaims("sub-x", func(m map[string]any) { m["iss"] = e.stub.tsURL() })
+	tok := rsSign(t, "RS256", k, nil, c)
+	for i := 0; i < 3; i++ {
+		if p := e.rs.Authenticate(e.ctx, tok); p != nil {
+			t.Fatalf("request %d resolved against a failing issuer", i+1)
+		}
+	}
+	e.stub.mu.Lock()
+	disc := e.stub.discFetches
+	e.stub.mu.Unlock()
+	if disc != 1 {
+		t.Fatalf("discovery fetches = %d, want exactly 1 (the failure budget must fail fast)", disc)
+	}
+	// Inside the window: still one dial total.
+	rsNowOverride(t, base.Add(10*time.Second))
+	if p := e.rs.Authenticate(e.ctx, tok); p != nil {
+		t.Fatal("resolved inside the failure-hold window")
+	}
+	e.stub.mu.Lock()
+	disc = e.stub.discFetches
+	e.stub.mu.Unlock()
+	if disc != 1 {
+		t.Fatalf("discovery fetches = %d inside the window, want 1", disc)
+	}
+	// Past the window with the issuer healed: it dials again and works.
+	e.stub.mu.Lock()
+	e.stub.discFail = false
+	e.stub.mu.Unlock()
+	rsNowOverride(t, base.Add(rsFailHold+time.Second))
+	if p := e.rs.Authenticate(e.ctx, tok); p != nil {
+		t.Fatal("healed issuer still refused (unbound subject is fine to refuse, but the dial must happen)")
+	}
+	e.stub.mu.Lock()
+	disc = e.stub.discFetches
+	e.stub.mu.Unlock()
+	if disc != 2 {
+		t.Fatalf("discovery fetches = %d after the window, want 2", disc)
+	}
+}
+
+// TestRSStaleWhileErrorJWKS (M3): with the JWKS cache TTL-lapsed and
+// the issuer's JWKS erroring, the LAST GOOD KEYS keep verifying known
+// kids (stale-while-error) without re-dialing inside the hold; an
+// unknown kid refuses.
+func TestRSStaleWhileErrorJWKS(t *testing.T) {
+	k1 := rsaKey(t, "k1")
+	e := newRSEnv(t, OIDCRSConfig{}, k1)
+	rsUserWithBinding(t, e, "stalekey", "swe@example.com", "sub-swe")
+	c := rsClaims("sub-swe", func(m map[string]any) { m["iss"] = e.stub.tsURL() })
+	tok := rsSign(t, "RS256", k1, nil, c)
+	if p := e.rs.Authenticate(e.ctx, tok); p == nil {
+		t.Fatal("control: prime the caches before the outage")
+	}
+	base := Now()
+	// TTL-lapse both caches, then break ONLY the JWKS endpoint.
+	rsNowOverride(t, base.Add(rsCacheTTL+time.Minute))
+	e.stub.mu.Lock()
+	e.stub.jwksFail = true
+	e.stub.mu.Unlock()
+	// The failed refresh serves the stale key: the bound user still
+	// authenticates through the outage.
+	if p := e.rs.Authenticate(e.ctx, tok); p == nil {
+		t.Fatal("stale-while-error missing: a known kid must survive a JWKS outage")
+	}
+	e.stub.mu.Lock()
+	fetches := e.stub.jwksFetches
+	e.stub.mu.Unlock()
+	if fetches != 2 {
+		t.Fatalf("jwks fetches = %d, want 2 (prime + the failed refresh)", fetches)
+	}
+	// Inside the failure hold: no further dials, stale still served.
+	rsNowOverride(t, base.Add(rsCacheTTL+time.Minute+15*time.Second))
+	if p := e.rs.Authenticate(e.ctx, tok); p == nil {
+		t.Fatal("stale key not served inside the failure hold")
+	}
+	ghost := rsaKey(t, "ghost")
+	if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", ghost, nil, c)); p != nil {
+		t.Fatal("unknown kid resolved from stale keys")
+	}
+	e.stub.mu.Lock()
+	fetches = e.stub.jwksFetches
+	e.stub.mu.Unlock()
+	if fetches != 2 {
+		t.Fatalf("jwks fetches = %d inside the hold, want 2 (no re-dial)", fetches)
+	}
+}
+
+// TestRSStaleDiscovery (M3): a TTL-lapsed discovery doc that fails to
+// refresh is served STALE — the JWKS fetch proceeds against the stale
+// document's uri and validation completes.
+func TestRSStaleDiscovery(t *testing.T) {
+	k1 := rsaKey(t, "k1")
+	e := newRSEnv(t, OIDCRSConfig{}, k1)
+	rsUserWithBinding(t, e, "staledisc", "sd@example.com", "sub-sd")
+	c := rsClaims("sub-sd", func(m map[string]any) { m["iss"] = e.stub.tsURL() })
+	tok := rsSign(t, "RS256", k1, nil, c)
+	if p := e.rs.Authenticate(e.ctx, tok); p == nil {
+		t.Fatal("control: prime the caches")
+	}
+	base := Now()
+	rsNowOverride(t, base.Add(rsCacheTTL+time.Minute))
+	e.stub.mu.Lock()
+	e.stub.discFail = true
+	e.stub.mu.Unlock()
+	if p := e.rs.Authenticate(e.ctx, tok); p == nil {
+		t.Fatal("stale discovery not served: a failing refresh must not sink validation")
+	}
+	e.stub.mu.Lock()
+	disc, jwks := e.stub.discFetches, e.stub.jwksFetches
+	e.stub.mu.Unlock()
+	if disc != 2 || jwks != 2 {
+		t.Fatalf("fetches disc=%d jwks=%d, want 2/2 (one failed refresh each, then serve)", disc, jwks)
+	}
+	// The hold is armed: the next request does not dial discovery again.
+	rsNowOverride(t, base.Add(rsCacheTTL+time.Minute+15*time.Second))
+	if p := e.rs.Authenticate(e.ctx, tok); p == nil {
+		t.Fatal("stale discovery not served inside the hold")
+	}
+	e.stub.mu.Lock()
+	disc = e.stub.discFetches
+	e.stub.mu.Unlock()
+	if disc != 2 {
+		t.Fatalf("discovery fetches = %d inside the hold, want 2", disc)
+	}
+}
+
+// TestRSIntrospectionNegativeCache (M3): a FAILED introspection (the
+// issuer erroring — not an authoritative verdict) negatively caches the
+// TOKEN: the same token refuses fast without a dial inside the window,
+// other tokens still dial, and the window lapsing re-dials. A later
+// authoritative active:false is never cached as a failure.
+func TestRSIntrospectionNegativeCache(t *testing.T) {
+	k := rsaKey(t, "k1")
+	e := newRSEnv(t, OIDCRSConfig{ClientID: "testorama-mcp"}, k)
+	u := rsUserWithBinding(t, e, "neg", "neg@example.com", "sub-neg")
+	base := Now()
+	rsNowOverride(t, base)
+	live := map[string]any{"active": true, "sub": "sub-neg", "aud": "testorama",
+		"iss": e.stub.tsURL(), "email": "neg@example.com", "email_verified": true}
+	e.stub.mu.Lock()
+	e.stub.introspect["opaque-1"] = live
+	e.stub.introspect["opaque-2"] = live
+	e.stub.introFail = true
+	e.stub.mu.Unlock()
+	if p := e.rs.Authenticate(e.ctx, "opaque-1"); p != nil {
+		t.Fatal("failing introspection resolved")
+	}
+	e.stub.mu.Lock()
+	calls := len(e.stub.introCalls)
+	e.stub.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("introspection calls = %d, want 1", calls)
+	}
+	// Same token inside the window: refused from the negative cache.
+	if p := e.rs.Authenticate(e.ctx, "opaque-1"); p != nil {
+		t.Fatal("negatively-cached token resolved")
+	}
+	// A different token still dials (the cache is per-token).
+	if p := e.rs.Authenticate(e.ctx, "opaque-2"); p != nil {
+		t.Fatal("failing introspection resolved")
+	}
+	e.stub.mu.Lock()
+	calls = len(e.stub.introCalls)
+	e.stub.mu.Unlock()
+	if calls != 2 {
+		t.Fatalf("introspection calls = %d, want 2 (per-token cache)", calls)
+	}
+	// Past the window, issuer healed: the token dials again and maps.
+	e.stub.mu.Lock()
+	e.stub.introFail = false
+	e.stub.mu.Unlock()
+	rsNowOverride(t, base.Add(rsFailHold+time.Second))
+	p := e.rs.Authenticate(e.ctx, "opaque-1")
+	if p == nil || p.ID != u.ID {
+		t.Fatalf("healed introspection = %v, want user %s", p, u.ID)
+	}
+	e.stub.mu.Lock()
+	calls = len(e.stub.introCalls)
+	e.stub.mu.Unlock()
+	if calls != 3 {
+		t.Fatalf("introspection calls = %d, want 3 (re-dial past the window)", calls)
+	}
+}
+
+// TestRSDottedTokensNeverIntrospected (M5): ANY dotted token routes to
+// the JWT lane — 2/4/5-segment and empty-segment shapes refuse FAST in
+// local validation and are never sent to introspection (the documented
+// contract: opaque = no dots).
+func TestRSDottedTokensNeverIntrospected(t *testing.T) {
+	k := rsaKey(t, "k1")
+	e := newRSEnv(t, OIDCRSConfig{ClientID: "testorama-mcp"}, k)
+	for _, tok := range []string{"a.b", "a.b.c.d", "x.", ".y", "a..c", "....", "."} {
+		if p := e.rs.Authenticate(e.ctx, tok); p != nil {
+			t.Fatalf("%q: want refusal, got %v", tok, p)
+		}
+	}
+	e.stub.mu.Lock()
+	disc, jwks, intro := e.stub.discFetches, e.stub.jwksFetches, len(e.stub.introCalls)
+	e.stub.mu.Unlock()
+	if disc != 0 || jwks != 0 || intro != 0 {
+		t.Fatalf("dotted tokens crossed outbound: disc=%d jwks=%d intro=%d", disc, jwks, intro)
+	}
+}
+
+// TestRSBootstrapGuards (M6): the verified-email bootstrap refuses (and
+// leaves NO binding) for a DISABLED account, and for an account that
+// already holds another subject binding at the same issuer — the
+// re-issued-email account-adoption hole.
+func TestRSBootstrapGuards(t *testing.T) {
+	k := rsaKey(t, "k1")
+
+	t.Run("disabled account is never adopted", func(t *testing.T) {
+		e := newRSEnv(t, OIDCRSConfig{}, k)
+		if _, err := e.users.CreateUser(e.ctx, NewUser{Org: model.DefaultOrgID, Login: "off", Email: "off@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.users.d.Write.ExecContext(e.ctx,
+			`UPDATE users SET disabled = 1 WHERE login = 'off'`); err != nil {
+			t.Fatal(err)
+		}
+		e.users.cache = map[string]pcEntry{} // drop the principal cache
+		c := rsClaims("sub-new", func(m map[string]any) {
+			m["iss"] = e.stub.tsURL()
+			m["email"] = "off@example.com"
+		})
+		if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, c)); p != nil {
+			t.Fatal("disabled account adopted through the bootstrap")
+		}
+		if _, err := e.users.UserByOIDCIdentity(e.ctx, e.stub.tsURL(), "sub-new"); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("a refused bootstrap must leave NO binding (err=%v)", err)
+		}
+	})
+
+	t.Run("second subject at the issuer never adopts a bound account", func(t *testing.T) {
+		e := newRSEnv(t, OIDCRSConfig{}, k)
+		// alice is already bound to sub-alice at this issuer; the issuer
+		// re-issues alice's email to a NEW subject (offboarding, address
+		// recycling) — the new subject must NOT land on alice's account.
+		alice := rsUserWithBinding(t, e, "alice", "alice@example.com", "sub-alice")
+		c := rsClaims("sub-adopt", func(m map[string]any) {
+			m["iss"] = e.stub.tsURL()
+			m["email"] = "alice@example.com"
+		})
+		if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, c)); p != nil {
+			t.Fatalf("account adoption: new subject resolved to %s", alice.Login)
+		}
+		if _, err := e.users.UserByOIDCIdentity(e.ctx, e.stub.tsURL(), "sub-adopt"); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("a second subject binding was written (err=%v)", err)
+		}
+		// alice's own token still maps through her binding.
+		own := rsClaims("sub-alice", func(m map[string]any) { m["iss"] = e.stub.tsURL() })
+		if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, own)); p == nil || p.ID != alice.ID {
+			t.Fatalf("alice's own binding broken: %v", p)
+		}
+	})
+
+	t.Run("unbound account bootstraps (control)", func(t *testing.T) {
+		e := newRSEnv(t, OIDCRSConfig{}, k)
+		u, err := e.users.CreateUser(e.ctx, NewUser{Org: model.DefaultOrgID, Login: "fresh", Email: "fresh@example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := rsClaims("sub-fresh", func(m map[string]any) {
+			m["iss"] = e.stub.tsURL()
+			m["email"] = "fresh@example.com"
+		})
+		if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, c)); p == nil || p.ID != u.ID {
+			t.Fatalf("first-subject bootstrap broken: %v", p)
+		}
+	})
+}
+
+// TestRSJWKAlgAndKeyOps (M7): a published JWK's alg binds the key (an
+// RS256-published key never verifies a PS256 token), and a key whose
+// key_ops lacks verify is never used.
+func TestRSJWKAlgAndKeyOps(t *testing.T) {
+	rsaK := rsaKey(t, "rsa-256") // published alg RS256
+	ecKey := rsKeyRec{kid: "ec-kid", alg: "ES256", ec: mustEC(t)}
+	e := newRSEnv(t, OIDCRSConfig{}, rsaK, ecKey)
+	rsUserWithBinding(t, e, "ops", "ops@example.com", "sub-ops")
+	c := rsClaims("sub-ops", func(m map[string]any) { m["iss"] = e.stub.tsURL() })
+	// Control: the published alg agrees with the header.
+	if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", rsaK, nil, c)); p == nil {
+		t.Fatal("control refused")
+	}
+	// The same key, PS256-labeled: the family check alone would pass
+	// (both RSA) — only the published-alg binding refuses.
+	if p := e.rs.Authenticate(e.ctx, rsSign(t, "PS256", rsaK, nil, c)); p != nil {
+		t.Fatal("an RS256-published key verified a PS256 token")
+	}
+	// key_ops without verify: the key is skipped, the kid is unknown.
+	signOnly := rsaKey(t, "sign-only")
+	signOnly.keyOps = []string{"sign"}
+	verifyKey := rsaKey(t, "verify-ok")
+	verifyKey.keyOps = []string{"verify"}
+	e.stub.mu.Lock()
+	e.stub.keys = []rsKeyRec{signOnly, verifyKey}
+	e.stub.mu.Unlock()
+	// Force a JWKS refresh so the new keys are seen (TTL lapse).
+	rsNowOverride(t, Now().Add(rsCacheTTL+time.Minute))
+	if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", signOnly, nil, c)); p != nil {
+		t.Fatal("a key_ops=[sign] key verified a token")
+	}
+	if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", verifyKey, nil, c)); p == nil {
+		t.Fatal("a key_ops=[verify] key must work")
+	}
+}
+
+// TestRSTolerantClaims (M8): email/email_verified parse tolerantly but
+// fail closed — the STRING "true" verifies (IdPs that stringify
+// booleans); every other odd shape is treated as absent/unverified and
+// never bootstraps, while an existing binding keeps working regardless.
+func TestRSTolerantClaims(t *testing.T) {
+	k := rsaKey(t, "k1")
+
+	t.Run("jwt email_verified as string", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			mut    func(m map[string]any)
+			wantOK bool
+		}{
+			{"string true bootstraps", func(m map[string]any) { m["email_verified"] = "true" }, true},
+			{"string True bootstraps (case-folded)", func(m map[string]any) { m["email_verified"] = "True" }, true},
+			{"string false refuses", func(m map[string]any) { m["email_verified"] = "false" }, false},
+			{"number 1 refuses (fail closed)", func(m map[string]any) { m["email_verified"] = 1 }, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				e := newRSEnv(t, OIDCRSConfig{}, k)
+				u, err := e.users.CreateUser(e.ctx, NewUser{Org: model.DefaultOrgID, Login: "tol", Email: "tol@example.com"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				c := rsClaims("sub-tol-"+tc.name, func(m map[string]any) {
+					m["iss"] = e.stub.tsURL()
+					m["email"] = "tol@example.com"
+					tc.mut(m)
+				})
+				p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, c))
+				if tc.wantOK != (p != nil) {
+					t.Fatalf("principal = %v, wantOK %v", p, tc.wantOK)
+				}
+				if tc.wantOK && p.ID != u.ID {
+					t.Fatalf("bootstrapped onto %s, want %s", p.ID, u.ID)
+				}
+			})
+		}
+	})
+
+	t.Run("jwt non-string email never bootstraps, binding unaffected", func(t *testing.T) {
+		e := newRSEnv(t, OIDCRSConfig{}, k)
+		u := rsUserWithBinding(t, e, "bound", "bound@example.com", "sub-bound")
+		if _, err := e.users.CreateUser(e.ctx, NewUser{Org: model.DefaultOrgID, Login: "num", Email: "num@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		// A NUMBER email is treated as absent: no bootstrap onto the
+		// num@… account.
+		c := rsClaims("sub-num", func(m map[string]any) {
+			m["iss"] = e.stub.tsURL()
+			m["email"] = 12345
+		})
+		if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, c)); p != nil {
+			t.Fatal("a non-string email bootstrapped an account")
+		}
+		// The same bound subject with a garbage email still maps through
+		// the binding — the email is irrelevant once bound.
+		c2 := rsClaims("sub-bound", func(m map[string]any) {
+			m["iss"] = e.stub.tsURL()
+			m["email"] = 12345
+			m["email_verified"] = "true"
+		})
+		if p := e.rs.Authenticate(e.ctx, rsSign(t, "RS256", k, nil, c2)); p == nil || p.ID != u.ID {
+			t.Fatalf("binding ignored for a bound subject: %v", p)
+		}
+	})
+
+	t.Run("introspection tolerant claims", func(t *testing.T) {
+		e := newRSEnv(t, OIDCRSConfig{ClientID: "testorama-mcp"}, k)
+		u := rsUserWithBinding(t, e, "opa", "opa@example.com", "sub-opa")
+		e.stub.mu.Lock()
+		e.stub.introspect["opaque-str"] = map[string]any{"active": true, "sub": "sub-opa",
+			"aud": "testorama", "iss": e.stub.tsURL(), "email_verified": "true",
+			"email": "OPA@Example.com"}
+		e.stub.introspect["opaque-num-email"] = map[string]any{"active": true, "sub": "sub-num",
+			"aud": "testorama", "iss": e.stub.tsURL(), "email_verified": "true", "email": 12345}
+		e.stub.mu.Unlock()
+		if p := e.rs.Authenticate(e.ctx, "opaque-str"); p == nil || p.ID != u.ID {
+			t.Fatalf("string email_verified via introspection = %v, want %s", p, u.ID)
+		}
+		if p := e.rs.Authenticate(e.ctx, "opaque-num-email"); p != nil {
+			t.Fatal("a non-string introspection email bootstrapped an account")
+		}
+	})
+}
+
+// TestRSHttpsIssuerEndpointLaw (M10): an https issuer can never name an
+// http endpoint — not even a loopback one (validIssuerEndpoint's
+// loopback carve-out is for http ISSUERS, not https ones naming weak
+// endpoints). Over TLS the happy path stays green.
+func TestRSHttpsIssuerEndpointLaw(t *testing.T) {
+	k := rsaKey(t, "k1")
+	st := newRSTLSStub(t, k)
+	users := NewUserStore(testDB(t))
+	mkRS := func() *OIDCResourceServer {
+		return NewOIDCResourceServer(OIDCRSConfig{
+			IssuerURL: st.tsURL(), Audience: "testorama", HTTPClient: st.ts.Client(),
+		}, users)
+	}
+	u, err := users.CreateUser(context.Background(), NewUser{Org: model.DefaultOrgID, Login: "tls", Email: "tls@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := users.LinkOIDCIdentity(context.Background(), st.tsURL(), "sub-tls", u.ID, "tls@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	c := rsClaims("sub-tls", func(m map[string]any) { m["iss"] = st.tsURL() })
+	tok := rsSign(t, "RS256", k, nil, c)
+	ctx := context.Background()
+	// Control: everything https — validates end to end.
+	if p := mkRS().Authenticate(ctx, tok); p == nil || p.ID != u.ID {
+		t.Fatalf("https happy path refused: %v", p)
+	}
+	st.mu.Lock()
+	st.overrideJWKS = "http://127.0.0.1:1/jwks" // loopback http from an https issuer
+	st.mu.Unlock()
+	if p := mkRS().Authenticate(ctx, tok); p != nil {
+		t.Fatal("an https issuer naming an http (loopback) JWKS must refuse")
+	}
+	st.mu.Lock()
+	jwks := st.jwksFetches
+	st.mu.Unlock()
+	if jwks != 1 {
+		t.Fatalf("jwks fetches = %d, want 1 (the weak endpoint must refuse BEFORE key material flows)", jwks)
 	}
 }

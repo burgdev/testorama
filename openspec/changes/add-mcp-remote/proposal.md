@@ -82,4 +82,27 @@ with zero new permission machinery.
 - M10: validIssuerEndpoint allows http-loopback endpoints from https
   issuers (shared with the login plane).
 - M11: the report-viewer resolver does not take OIDC bearers (contradicts
-  design D1's server-wide claim - secure, but document).
+d  design D1's server-wide claim - secure, but document).
+
+### Disposition — review-round lane (M3–M11)
+
+M3 fixed: failure-path budgets (FAILED discovery/JWKS fetches arm a 30s
+hold — fail fast cold, stale-while-error warm) plus a 30s per-token-hash
+negative cache for FAILED introspections (transport failures only).
+M4 documented: the tor_-prefix routing expectation in the how-to and the
+config comments; code untouched, per the dispatch. M5 fixed: any-dot JWT
+routing with the compact-JWS shape enforced locally; dotted tokens never
+introspect. M6 fixed: disabled-account and first-subject-only-per-issuer
+bootstrap guards (the re-issued-email adoption hole); the link audit-row
+gap stays design D4's recorded limitation. M7 fixed: a published JWK alg
+binds its key; key_ops without verify is never used. M8 fixed: tolerant
+email/email_verified parsing that fails closed. M9 fixed in docs:
+rotation latency stated as the JWKS TTL (≤5 min) at both claim sites,
+iat/typ/scope non-enforcement noted, distinct-audience (≠ login client
+id) guidance added, tasks 2.2 wording precision. M10 fixed for the RS
+lane (validRSEndpoint: endpoint scheme ≥ issuer scheme); the login plane
+keeps the shared base law — mirroring it there is queued for its own
+lane (zone conflict). M11 ledgered: the report viewer's guard takes no
+OIDC bearers (fail closed, secure by omission) — documented in the
+how-to and design D1; widening the viewer guard is outside this lane's
+zone (internal/server routes).

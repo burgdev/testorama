@@ -124,6 +124,11 @@ type Config struct {
 	// testorama.toml). Both-or-neither, validated loudly at boot; empty
 	// = the lane is OFF (today's behavior everywhere — PATs, sessions,
 	// keys unchanged). Requires auth.mode keys or single-admin.
+	// Routing note: while on, any bearer WITHOUT the tor_ prefix is
+	// offered to this issuer — every Testorama-issued credential
+	// (admin, PAT, session, key) carries tor_, so keep those whole: a
+	// mistyped admin token (lost prefix / mangled) crosses to the
+	// issuer and is refused there. It never authenticates either way.
 	MCPOIDCIssuerURL string
 	MCPOIDCAudience  string
 	// MCPOIDCClientID is the optional client id at the issuer — it turns

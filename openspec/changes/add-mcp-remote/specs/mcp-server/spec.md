@@ -58,6 +58,47 @@ Testorama-shaped (`tor_`) tokens SHALL never be sent to the issuer.
   unlisted algorithm
 - **THEN** validation refuses before any key lookup
 
+#### Scenario: Published JWK parameters are honored
+- **WHEN** a token names PS256 while its key id resolves to a JWK
+  published with alg RS256 — or the JWK's key_ops lacks verify
+- **THEN** validation refuses (or the key is skipped): a published
+  algorithm binds its key; keys are for verification only when
+  key_ops says so (or is absent)
+
+#### Scenario: Dotted bearers are JWT attempts
+- **WHEN** any bearer containing a dot arrives (two segments, four
+  segments, empty segments — not a three-segment compact JWS) with the
+  introspection fallback configured
+- **THEN** it refuses in LOCAL validation with zero outbound traffic —
+  a dotted token is never introspected (opaque = no dots)
+
+#### Scenario: Endpoint schemes are at least as strong as the issuer's
+- **WHEN** a discovery document from an https-configured issuer names
+  an http jwks_uri or introspection_endpoint (loopback included)
+- **THEN** validation refuses before any key or token material flows
+
+#### Scenario: Issuer outage with a warm cache
+- **WHEN** the discovery or JWKS cache has lapsed and the issuer's
+  endpoint errors
+- **THEN** the last good document/keys are served stale (stale-while-
+  error) for known key ids, no further dial happens inside the
+  30-second failure budget, and a cold cache fails fast — inbound
+  token traffic never amplifies into outbound fetches
+
+#### Scenario: Opaque token repeated during an issuer outage
+- **WHEN** an opaque token's introspection fails transport-style and
+  the same token is presented again within the failure budget
+- **THEN** it is refused without another outbound call (a short
+  per-token-hash negative cache); an issuer's authoritative
+  active:false verdict is never cached as a failure
+
+#### Scenario: Tolerant claims, closed failures
+- **WHEN** email_verified arrives as the string "true" (an IdP that
+  stringifies booleans), or email arrives as a non-string
+- **THEN** the stringified true verifies exactly like a boolean true,
+  while the non-string email counts as absent — no shape the lane
+  cannot understand ever bootstraps an account
+
 ### Requirement: Identity maps onto existing users — no new permission model
 A validated token SHALL map through the `(issuer, sub)` binding the SSO
 login flow maintains (first sight bootstraps through a verified email
@@ -77,6 +118,26 @@ effective on the next request.
   requires
 - **THEN** the tool call fails with the API's own 403 missing-scope
   shape — exactly as the same user's PAT would
+
+#### Scenario: Re-issued email cannot adopt a bound account
+- **WHEN** a NEW subject at the issuer presents a verified email owned
+  by an account that already holds another subject binding at that
+  issuer (offboarded employee, recycled address)
+- **THEN** no second binding is written and the token refuses — the
+  bootstrap is first-subject-only per issuer; re-binding is an operator
+  action
+
+#### Scenario: Disabled accounts are never adopted
+- **WHEN** a verified email matches an existing but DISABLED account
+  with no binding for the token's subject
+- **THEN** the bootstrap refuses and leaves no binding behind
+
+#### Scenario: The report viewer takes no OIDC bearers (recorded deviation)
+- **WHEN** an OIDC bearer addresses an embedded report-viewer URL
+- **THEN** the viewer's guard answers 401 (fail closed) — it resolves
+  the admin/session/key lanes only; viewer links need a PAT, a session
+  or the admin token. Secure by omission, recorded against D1's
+  server-wide claim
 
 ### Requirement: The configuration fails loudly and only boots ready
 The mcp_oidc knobs SHALL validate at boot on the merged (file + env)

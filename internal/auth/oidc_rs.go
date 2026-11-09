@@ -69,6 +69,20 @@ const rsCacheTTL = 5 * time.Minute
 // request rate; this bounds the outbound amplification).
 const rsRefreshMinInterval = 30 * time.Second
 
+// rsFailHold is the failure-path budget (review M3): after a FAILED
+// discovery or JWKS fetch, the next attempt waits this long — the
+// success-path posture of rsRefreshMinInterval, mirrored on failure.
+// A cold cache fails fast without dialing, a warm one serves its last
+// good value (stale-while-error), and an issuer outage never turns
+// inbound token traffic into outbound amplification.
+const rsFailHold = rsRefreshMinInterval
+
+// rsIntroNegMax caps the opaque-introspection negative cache (review
+// M3): a spray of unique tokens must not grow it without bound — on
+// overflow it resets (the negatives are a short-lived shortcut, never
+// state).
+const rsIntroNegMax = 512
+
 // rsMaxTokenSize caps a bearer token before parsing (a JWT is a few KiB;
 // anything larger is abuse, never a credential).
 const rsMaxTokenSize = 16 << 10
@@ -117,6 +131,9 @@ type rsDiscovery struct {
 // rsJWK is one parsed JWKS key (exactly one family is set).
 type rsJWK struct {
 	kid string
+	// alg is the JWK's PUBLISHED algorithm ("" when the issuer omits
+	// it); when set, the token header must agree (review M7).
+	alg string
 	rsa *rsa.PublicKey
 	ec  *ecdsa.PublicKey
 	ed  ed25519.PublicKey
@@ -138,6 +155,19 @@ type OIDCResourceServer struct {
 	jwksAt time.Time
 	// lastForced bounds forced JWKS refreshes (rsRefreshMinInterval).
 	lastForced time.Time
+	// discFailAt / jwksFailAt arm the failure-path budget (rsFailHold,
+	// review M3): the timestamp of the last FAILED fetch of each kind —
+	// zeroed again on the next success.
+	discFailAt time.Time
+	jwksFailAt time.Time
+	// introNeg is the short negative cache for FAILED introspections,
+	// keyed by sha256(token) → refuse-until (review M3, the issuer-down
+	// posture): a token whose introspection just failed does not dial
+	// again inside the window. Only transport-shaped failures (the
+	// issuer unreachable or erroring) cache; an authoritative
+	// active:false verdict never does — that is an answer, not a
+	// failure.
+	introNeg map[[sha256.Size]byte]time.Time
 	// fetchMu serializes outbound fetches so concurrent cold starts
 	// coalesce into one request per endpoint.
 	fetchMu sync.Mutex
@@ -174,7 +204,8 @@ func NewOIDCResourceServer(cfg OIDCRSConfig, users *UserStore) *OIDCResourceServ
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &OIDCResourceServer{cfg: cfg, hc: cfg.HTTPClient, log: cfg.Log, users: users}
+	return &OIDCResourceServer{cfg: cfg, hc: cfg.HTTPClient, log: cfg.Log, users: users,
+		introNeg: make(map[[sha256.Size]byte]time.Time)}
 }
 
 // Config returns the effective config (leeway resolved).
@@ -247,6 +278,31 @@ func (rs *OIDCResourceServer) mapIdentity(ctx context.Context, id *RSIdentity) *
 			rs.log.Info("oidc rs: verified email maps to no single account", "issuer", rs.cfg.IssuerURL)
 			return nil
 		}
+		// The login callback's disabled-account guard, mirrored (review
+		// M6): a disabled account is never ADOPTED — linking it would
+		// burn the binding permanently (PrincipalFor already refuses
+		// disabled users; this keeps the row from ever existing).
+		if u.Disabled {
+			rs.log.Info("oidc rs: verified email maps to a disabled account — refusing the bootstrap",
+				"issuer", rs.cfg.IssuerURL, "login", u.Login)
+			return nil
+		}
+		// First-subject-only bootstrap (review M6): an account that
+		// already holds ANY binding at this issuer is never adopted by a
+		// SECOND subject — an issuer that re-issues a user's email to a
+		// new person (offboarded employee, recycled address) must not
+		// hand them the account through a fresh (issuer, sub) row.
+		// Re-binding is an operator action, never a bearer-token one.
+		bound, berr := rs.userHasIssuerBinding(ctx, u.ID)
+		if berr != nil {
+			rs.log.Error("oidc rs: issuer-binding check failed", "err", berr.Error())
+			return nil
+		}
+		if bound {
+			rs.log.Info("oidc rs: account already bound to another subject at this issuer — refusing the second binding",
+				"issuer", rs.cfg.IssuerURL, "login", u.Login)
+			return nil
+		}
 		if lerr := rs.users.LinkOIDCIdentity(ctx, rs.cfg.IssuerURL, id.Sub, u.ID, id.Email); lerr != nil {
 			rs.log.Error("oidc rs: identity link failed", "err", lerr.Error())
 			return nil
@@ -265,24 +321,29 @@ func (rs *OIDCResourceServer) mapIdentity(ctx context.Context, id *RSIdentity) *
 	return p // nil for disabled/deleted (the 401 is the middleware's)
 }
 
+// userHasIssuerBinding reports whether the user already holds ANY
+// subject binding at the configured issuer (review M6's adoption
+// guard — see mapIdentity). Raw portable SQL, read replica, same seam
+// as UserStore's binding queries.
+func (rs *OIDCResourceServer) userHasIssuerBinding(ctx context.Context, userID string) (bool, error) {
+	var n int
+	if err := rs.users.d.Read.QueryRowContext(ctx, rs.users.d.Rebind(
+		`SELECT COUNT(*) FROM oidc_identities WHERE issuer = ? AND user_id = ?`),
+		rs.cfg.IssuerURL, userID).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // --- JWT validation ---------------------------------------------------------
 
-// looksLikeJWT: three non-empty dot-separated segments (the header's
-// JSON-ness is checked during validation — shape is only the router).
+// looksLikeJWT: ANY token containing a dot routes to the JWT lane
+// (review M5) — the documented contract says opaque = NO dots. A
+// dotted token is always a JWT attempt: malformed shapes (wrong
+// segment count, empty segments, unparseable headers) refuse FAST in
+// local validation and are NEVER sent to introspection.
 func looksLikeJWT(token string) bool {
-	if !strings.Contains(token, ".") {
-		return false
-	}
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return false
-	}
-	for _, p := range parts {
-		if p == "" {
-			return false
-		}
-	}
-	return true
+	return strings.Contains(token, ".")
 }
 
 // rsJWTHeader is the JWS protected header subset we consume.
@@ -294,19 +355,34 @@ type rsJWTHeader struct {
 }
 
 // rsJWTPayload is the claim subset we enforce; aud is raw (string or
-// array — parsed below), numbers via json.Number to refuse odd shapes.
+// array — parsed below), numbers via json.Number to refuse odd shapes,
+// email/email_verified raw for the tolerant-but-fail-closed parse
+// (rsEmailClaim / rsVerifiedClaim, review M8).
 type rsJWTPayload struct {
 	Iss           string          `json:"iss"`
 	Sub           string          `json:"sub"`
 	Aud           json.RawMessage `json:"aud"`
 	Exp           *json.Number    `json:"exp"`
 	Nbf           *json.Number    `json:"nbf"`
-	Email         string          `json:"email"`
-	EmailVerified *bool           `json:"email_verified"`
+	Email         json.RawMessage `json:"email"`
+	EmailVerified json.RawMessage `json:"email_verified"`
 }
 
 func (rs *OIDCResourceServer) validateJWT(ctx context.Context, token string) (*RSIdentity, error) {
 	parts := strings.Split(token, ".")
+	// The router sends EVERY dotted token here (review M5), so the
+	// compact-JWS shape is enforced in one place: exactly three
+	// non-empty segments (JWS unsecured/detached variants and the
+	// five-segment JWE form refuse — this lane verifies signed
+	// access tokens, nothing else).
+	if len(parts) != 3 {
+		return nil, fmt.Errorf("not a compact JWS: %d dot-separated segments (want 3)", len(parts))
+	}
+	for _, p := range parts {
+		if p == "" {
+			return nil, errors.New("not a compact JWS: an empty segment")
+		}
+	}
 	header, err := rsB64JSON(parts[0])
 	if err != nil {
 		return nil, fmt.Errorf("header: %v", err)
@@ -373,16 +449,59 @@ func (rs *OIDCResourceServer) validateJWT(ctx context.Context, token string) (*R
 	if err != nil {
 		return nil, err
 	}
+	// A published JWK may pin its intended algorithm (RFC 7517 §4.4);
+	// when it does, the token header must agree (review M7 — an
+	// RS256-published key never verifies a PS256 token). A key without
+	// an alg keeps the family-match-only law (many issuers omit it).
+	if key.alg != "" && key.alg != h.Alg {
+		return nil, fmt.Errorf("key id %q is published for alg %s but the token header names %s", h.Kid, key.alg, h.Alg)
+	}
 	signingInput := []byte(parts[0] + "." + parts[1])
 	if err := rsVerifySig(key, h.Alg, signingInput, sig); err != nil {
 		return nil, fmt.Errorf("signature: %v", err)
 	}
+	email := rsEmailClaim(p.Email)
 	id := &RSIdentity{Sub: p.Sub,
-		Email:         strings.TrimSpace(strings.ToLower(p.Email)),
-		EmailVerified: p.EmailVerified != nil && *p.EmailVerified,
+		Email:         strings.TrimSpace(strings.ToLower(email)),
+		EmailVerified: rsVerifiedClaim(p.EmailVerified),
 		Expiration:    time.Unix(exp, 0),
 	}
 	return id, nil
+}
+
+// rsEmailClaim parses the email claim TOLERANTLY but fails closed
+// (review M8): a JSON string is used as-is; a missing or null claim
+// is no email; every OTHER shape (number, boolean, object, array) is
+// treated as NO email too — an email the lane cannot understand must
+// never bootstrap an account.
+func rsEmailClaim(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return ""
+	}
+	return s
+}
+
+// rsVerifiedClaim parses email_verified tolerantly, failing closed
+// (review M8): JSON true, or the STRING "true" (IdPs that stringify
+// booleans), verifies; JSON false, the string "false", a missing/null
+// claim and every other shape do not.
+func rsVerifiedClaim(raw json.RawMessage) bool {
+	if len(raw) == 0 || string(raw) == "null" {
+		return false
+	}
+	var b bool
+	if err := json.Unmarshal(raw, &b); err == nil {
+		return b
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return strings.EqualFold(strings.TrimSpace(s), "true")
+	}
+	return false
 }
 
 // rsAudienceContains enforces the audience law: aud is a string or an
@@ -509,11 +628,16 @@ func rsDigest(h crypto.Hash, b []byte) []byte {
 // discovery returns the validated, cached discovery document. The
 // document's issuer MUST equal the configured issuer (poisoning guard —
 // a lying document refuses before any key or token material flows) and
-// its endpoints MUST be absolute https (loopback http excepted).
+// its endpoints MUST be absolute https with a scheme at least as
+// strong as the issuer's own (validRSEndpoint, review M10 — an https
+// issuer can never name an http endpoint, loopback included).
+// Failure posture (review M3): a FAILED fetch arms the rsFailHold
+// budget — inside the window the lane never dials again; a previously
+// good document is served STALE (stale-while-error), a cold cache
+// fails fast. The success path keeps the rsCacheTTL law.
 func (rs *OIDCResourceServer) discovery(ctx context.Context) (rsDiscovery, error) {
 	rs.mu.Lock()
-	if !rs.discAt.IsZero() && Now().Sub(rs.discAt) < rsCacheTTL && rs.disc.JWKSURI != "" {
-		d := rs.disc
+	if d, ok := rs.cachedDiscLocked(); ok {
 		rs.mu.Unlock()
 		return d, nil
 	}
@@ -523,12 +647,19 @@ func (rs *OIDCResourceServer) discovery(ctx context.Context) (rsDiscovery, error
 	defer rs.fetchMu.Unlock()
 	// Re-check under the fetch lock: a concurrent fetch may have won.
 	rs.mu.Lock()
-	if !rs.discAt.IsZero() && Now().Sub(rs.discAt) < rsCacheTTL && rs.disc.JWKSURI != "" {
-		d := rs.disc
+	if d, ok := rs.cachedDiscLocked(); ok {
 		rs.mu.Unlock()
 		return d, nil
 	}
+	hold := Now().Sub(rs.discFailAt) < rsFailHold
+	stale, haveStale := rs.disc, !rs.discAt.IsZero()
 	rs.mu.Unlock()
+	if hold {
+		if haveStale {
+			return stale, nil
+		}
+		return rsDiscovery{}, fmt.Errorf("discovery: the issuer recently failed and the %s failure budget is armed", rsFailHold)
+	}
 
 	wk, err := wellKnownURL(rs.cfg.IssuerURL)
 	if err != nil {
@@ -536,33 +667,89 @@ func (rs *OIDCResourceServer) discovery(ctx context.Context) (rsDiscovery, error
 	}
 	var d rsDiscovery
 	if err := rs.fetchJSON(ctx, http.MethodGet, wk, nil, &d); err != nil {
-		return rsDiscovery{}, fmt.Errorf("discovery: %v", err)
+		if rerr := rs.discoveryFailed(err); rerr != nil {
+			return rsDiscovery{}, rerr
+		}
+		return stale, nil // stale-while-error (haveStale held at capture)
 	}
 	if d.Issuer != rs.cfg.IssuerURL {
 		return rsDiscovery{}, fmt.Errorf(
 			"the discovery document at %s names issuer %q but the server is configured for %q — refusing (issuer mismatch)",
 			wk, d.Issuer, rs.cfg.IssuerURL)
 	}
-	if err := validIssuerEndpoint(d.JWKSURI); err != nil {
+	if err := validRSEndpoint(rs.cfg.IssuerURL, d.JWKSURI); err != nil {
 		return rsDiscovery{}, fmt.Errorf("discovery jwks_uri: %v", err)
 	}
 	if d.IntrospectionEndpoint != "" {
-		if err := validIssuerEndpoint(d.IntrospectionEndpoint); err != nil {
+		if err := validRSEndpoint(rs.cfg.IssuerURL, d.IntrospectionEndpoint); err != nil {
 			return rsDiscovery{}, fmt.Errorf("discovery introspection_endpoint: %v", err)
 		}
 	}
 	rs.mu.Lock()
-	rs.disc, rs.discAt = d, Now()
+	rs.disc, rs.discAt, rs.discFailAt = d, Now(), time.Time{}
 	rs.mu.Unlock()
 	return d, nil
+}
+
+// discoveryFailed records a failed discovery attempt (arming the
+// failure budget); nil means a previously good document exists and the
+// caller serves it stale (stale-while-error).
+func (rs *OIDCResourceServer) discoveryFailed(err error) error {
+	rs.mu.Lock()
+	rs.discFailAt = Now()
+	rs.mu.Unlock()
+	if !rs.discAt.IsZero() {
+		rs.log.Warn("oidc rs: discovery refresh failed — serving the stale document", "err", err.Error())
+		return nil
+	}
+	return fmt.Errorf("discovery: %v", err)
+}
+
+// cachedDiscLocked is the fresh-document check (mu held).
+func (rs *OIDCResourceServer) cachedDiscLocked() (rsDiscovery, bool) {
+	if !rs.discAt.IsZero() && Now().Sub(rs.discAt) < rsCacheTTL && rs.disc.JWKSURI != "" {
+		return rs.disc, true
+	}
+	return rsDiscovery{}, false
+}
+
+// validRSEndpoint tightens the login-plane endpoint law for the
+// resource server (review M10): the base shape law (validIssuerEndpoint
+// — absolute https, http on loopback) PLUS a scheme-strength rule: an
+// endpoint's scheme must be at least as strong as the configured
+// issuer's. An https issuer therefore can never name an http endpoint —
+// not even a loopback one: a production issuer has no business naming
+// a plain-HTTP JWKS, and a lying discovery document must not move key
+// traffic onto plain http. (The login plane keeps the shared base law;
+// its mirror is queued for its own lane.)
+func validRSEndpoint(issuerURL, endpoint string) error {
+	if err := validIssuerEndpoint(endpoint); err != nil {
+		return err
+	}
+	iu, err := url.Parse(issuerURL)
+	if err != nil || iu.Scheme != "https" {
+		return nil // loopback/dev issuers keep the base law
+	}
+	eu, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("%q is not a parseable URL", endpoint)
+	}
+	if eu.Scheme != "https" {
+		return fmt.Errorf("%q is not https — an endpoint must be at least as strong as its issuer (%s)", endpoint, issuerURL)
+	}
+	return nil
 }
 
 // keyFor resolves the signing key for kid: cached JWKS first; an
 // unknown kid forces ONE refresh (rate-limited process-wide) before
 // refusing — rotation mid-session works, garbage kid floods do not.
-// Discovery resolves BEFORE the JWKS fetch lock: its own coalescing
-// (fetchMu) must never nest under keyFor's (mutexes are not reentrant
-// — the nesting deadlocked the cold path; this order is law).
+// Failure posture (review M3): a FAILED fetch arms the rsFailHold
+// budget — inside the window the lane never dials again; stale keys
+// are served when the kid is among them (stale-while-error), anything
+// else fails fast. Discovery resolves BEFORE the JWKS fetch lock: its
+// own coalescing (fetchMu) must never nest under keyFor's (mutexes are
+// not reentrant — the nesting deadlocked the cold path; this order is
+// law).
 func (rs *OIDCResourceServer) keyFor(ctx context.Context, kid string) (*rsJWK, error) {
 	rs.mu.Lock()
 	if rs.jwks != nil && Now().Sub(rs.jwksAt) < rsCacheTTL {
@@ -588,9 +775,12 @@ func (rs *OIDCResourceServer) keyFor(ctx context.Context, kid string) (*rsJWK, e
 			return k, nil
 		}
 	}
+	live := rs.jwks != nil && Now().Sub(rs.jwksAt) < rsCacheTTL
+	staleKeys, haveStale := rs.jwks, rs.jwks != nil
+	hold := Now().Sub(rs.jwksFailAt) < rsFailHold
 	// TTL-expired cache refreshes freely; a live cache with a MISSING
 	// kid refreshes only within the forced-refresh budget.
-	if Now().Sub(rs.jwksAt) < rsCacheTTL {
+	if live {
 		if Now().Sub(rs.lastForced) < rsRefreshMinInterval {
 			rs.mu.Unlock()
 			return nil, fmt.Errorf("key id %q unknown and the forced-refresh budget is spent (rotation window)", kid)
@@ -598,13 +788,34 @@ func (rs *OIDCResourceServer) keyFor(ctx context.Context, kid string) (*rsJWK, e
 		rs.lastForced = Now()
 	}
 	rs.mu.Unlock()
+	// Failure budget (review M3): a recent FAILED JWKS fetch means no
+	// dial — serve the stale key when we have the kid, refuse fast
+	// otherwise (the budget records FAILED attempts too, so an issuer
+	// outage cannot amplify inbound traffic into outbound fetches).
+	if hold {
+		if haveStale {
+			if k, ok := staleKeys[kid]; ok {
+				return k, nil
+			}
+		}
+		return nil, fmt.Errorf("key id %q: the issuer's JWKS recently failed and the %s failure budget is armed", kid, rsFailHold)
+	}
 
 	keys, err := rs.fetchJWKS(ctx, d.JWKSURI)
 	if err != nil {
+		rs.mu.Lock()
+		rs.jwksFailAt = Now()
+		rs.mu.Unlock()
+		if haveStale {
+			if k, ok := staleKeys[kid]; ok {
+				rs.log.Warn("oidc rs: JWKS refresh failed — serving the stale key", "kid", kid, "err", err.Error())
+				return k, nil
+			}
+		}
 		return nil, err
 	}
 	rs.mu.Lock()
-	rs.jwks, rs.jwksAt = keys, Now()
+	rs.jwks, rs.jwksAt, rs.jwksFailAt = keys, Now(), time.Time{}
 	rs.mu.Unlock()
 	if k, ok := keys[kid]; ok {
 		return k, nil
@@ -618,15 +829,16 @@ type rsJWKSDoc struct {
 }
 
 type rsJWKRaw struct {
-	Kty string `json:"kty"`
-	Kid string `json:"kid"`
-	Use string `json:"use"`
-	Alg string `json:"alg"`
-	Crv string `json:"crv"`
-	N   string `json:"n"`
-	E   string `json:"e"`
-	X   string `json:"x"`
-	Y   string `json:"y"`
+	Kty    string   `json:"kty"`
+	Kid    string   `json:"kid"`
+	Use    string   `json:"use"`
+	Alg    string   `json:"alg"`
+	KeyOps []string `json:"key_ops"`
+	Crv    string   `json:"crv"`
+	N      string   `json:"n"`
+	E      string   `json:"e"`
+	X      string   `json:"x"`
+	Y      string   `json:"y"`
 }
 
 func (rs *OIDCResourceServer) fetchJWKS(ctx context.Context, uri string) (map[string]*rsJWK, error) {
@@ -666,7 +878,22 @@ func parseJWK(raw rsJWKRaw) (*rsJWK, error) {
 	if raw.Use != "" && raw.Use != "sig" {
 		return nil, fmt.Errorf("use=%q is not a signing key", raw.Use)
 	}
-	k := &rsJWK{kid: raw.Kid}
+	// key_ops, when the issuer states it, must include verify (RFC 7517
+	// §6; review M7): a key published for signing only is never used to
+	// verify tokens here.
+	if len(raw.KeyOps) > 0 {
+		verify := false
+		for _, op := range raw.KeyOps {
+			if op == "verify" {
+				verify = true
+				break
+			}
+		}
+		if !verify {
+			return nil, fmt.Errorf("key_ops %v does not include verify", raw.KeyOps)
+		}
+	}
+	k := &rsJWK{kid: raw.Kid, alg: raw.Alg}
 	switch raw.Kty {
 	case "RSA":
 		nb, err := base64.RawURLEncoding.DecodeString(raw.N)
@@ -739,8 +966,15 @@ func parseJWK(raw rsJWKRaw) (*rsJWK, error) {
 // The active/iss/aud/sub checks mirror the JWT lane; exp is honored
 // when present (an issuer asserting active without exp owns that
 // token's lifetime). No positive cache: issuer-side revocation applies
-// on the next request (documented tradeoff, design D2).
+// on the next request (documented tradeoff, design D2). FAILED calls
+// (issuer unreachable or erroring) negatively cache the TOKEN for
+// rsFailHold (review M3): inside the window the same token refuses
+// fast without a dial — an issuer outage must not amplify opaque-token
+// traffic into outbound introspection calls.
 func (rs *OIDCResourceServer) introspect(ctx context.Context, token string) (*RSIdentity, error) {
+	if rs.introNegHit(token) {
+		return nil, fmt.Errorf("introspection recently failed for this token (negative cache, %s window)", rsFailHold)
+	}
 	d, err := rs.discovery(ctx)
 	if err != nil {
 		return nil, err
@@ -758,10 +992,11 @@ func (rs *OIDCResourceServer) introspect(ctx context.Context, token string) (*RS
 		Sub           string          `json:"sub"`
 		Aud           json.RawMessage `json:"aud"`
 		Exp           *json.Number    `json:"exp"`
-		Email         string          `json:"email"`
-		EmailVerified *bool           `json:"email_verified"`
+		Email         json.RawMessage `json:"email"`
+		EmailVerified json.RawMessage `json:"email_verified"`
 	}
 	if err := rs.fetchJSON(ctx, http.MethodPost, d.IntrospectionEndpoint, form, &resp); err != nil {
+		rs.introNegRecord(token)
 		return nil, fmt.Errorf("introspection: %v", err)
 	}
 	if !resp.Active {
@@ -777,8 +1012,8 @@ func (rs *OIDCResourceServer) introspect(ctx context.Context, token string) (*RS
 		return nil, errors.New("introspection carries no subject")
 	}
 	id := &RSIdentity{Sub: resp.Sub,
-		Email:         strings.TrimSpace(strings.ToLower(resp.Email)),
-		EmailVerified: resp.EmailVerified != nil && *resp.EmailVerified,
+		Email:         strings.TrimSpace(strings.ToLower(rsEmailClaim(resp.Email))),
+		EmailVerified: rsVerifiedClaim(resp.EmailVerified),
 	}
 	if resp.Exp != nil {
 		if exp, err := resp.Exp.Int64(); err == nil {
@@ -792,6 +1027,39 @@ func (rs *OIDCResourceServer) introspect(ctx context.Context, token string) (*RS
 }
 
 // --- outbound ----------------------------------------------------------------
+
+// introNegHit reports a cached recent FAILURE for this token (mu held
+// by the helpers; expiry is lazy).
+func (rs *OIDCResourceServer) introNegHit(token string) bool {
+	sum := sha256.Sum256([]byte(token))
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	until, ok := rs.introNeg[sum]
+	if !ok {
+		return false
+	}
+	if Now().After(until) {
+		delete(rs.introNeg, sum)
+		return false
+	}
+	return true
+}
+
+// introNegRecord caches a failed introspection for this token. The map
+// is capped (rsIntroNegMax) — on overflow it resets: negatives are a
+// bounded shortcut under a unique-token spray, never state to defend.
+func (rs *OIDCResourceServer) introNegRecord(token string) {
+	sum := sha256.Sum256([]byte(token))
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.introNeg == nil {
+		rs.introNeg = make(map[[sha256.Size]byte]time.Time)
+	}
+	if len(rs.introNeg) >= rsIntroNegMax {
+		rs.introNeg = make(map[[sha256.Size]byte]time.Time)
+	}
+	rs.introNeg[sum] = Now().Add(rsFailHold)
+}
 
 // fetchJSON performs one bounded issuer call. Non-200 answers carry a
 // short body excerpt server-side (the log), never to the caller.

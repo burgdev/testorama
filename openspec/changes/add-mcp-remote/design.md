@@ -25,6 +25,11 @@ only under /mcp — the audience names the SERVER, and a second,
 mount-private resolution path is exactly what slice-1 design D1 refused.
 The /mcp endpoint is the motivating consumer and the documented surface.
 
+Review-round addendum (M11, recorded): the embedded report viewer's own
+guard resolves the admin/session/key lanes only — an OIDC bearer fails
+closed there (401). Secure by omission; widening the viewer guard is a
+viewer-lane change, not this one. Documented in the how-to.
+
 ## D2 — Validation: local JWT first, introspection only for opaque tokens
 
 - **JWT-shaped** (three dot-separated non-empty segments, header parses):
@@ -54,6 +59,17 @@ The /mcp endpoint is the motivating consumer and the documented surface.
   retried at introspection (a dotted token is a JWT attempt; falling
   back would blur the validation story for no gain).
 
+Review-round addenda: the JWT router is ANY-dot (M5) — every bearer
+containing a dot validates locally, with the exact three-non-empty-
+segment compact-JWS shape enforced inside validateJWT; opaque means no
+dots, matching the documented contract. A published JWK's parameters
+bind it (M7): a stated alg must equal the token header's alg, and a
+key_ops without verify is never used. email/email_verified parse
+tolerantly but fail closed (M8): stringified booleans verify; shapes
+the lane cannot understand are absent/unverified and never bootstrap.
+FAILED introspections (transport-shaped) negatively cache the token
+hash for 30s (M3) — authoritative active:false verdicts never cache.
+
 ## D3 — Discovery + JWKS with rotation
 
 Discovery (`/.well-known/openid-configuration`, issuer-path form for
@@ -70,7 +86,19 @@ refresh, process-wide rate-limited to one per 30s (rotation windows are
 minutes, not milliseconds; the pre-auth per-IP bucket already bounds
 request rate). Still-unknown kid after refresh → refuse. Rotation
 mid-session therefore works: the issuer publishes a new kid, the next
-token's miss forces the refresh, validation proceeds.
+token's miss forces the refresh, validation proceeds. Rotation LATENCY
+for retired keys is the cache TTL (≤5 minutes) — operators overlap
+retired keys for at least that window (M9 doc truth).
+
+Review-round addenda (M3/M10): the failure path is budgeted like the
+success path — a FAILED discovery or JWKS fetch arms a 30-second hold
+during which the lane does not dial again (a warm cache serves its last
+good value stale — stale-while-error — a cold one fails fast), so an
+issuer outage never amplifies inbound token traffic into outbound
+fetches. Endpoint schemes must be at least as strong as the configured
+issuer's (validRSEndpoint, M10): an https issuer never names an http
+endpoint, loopback included; the login plane keeps the shared base law
+(mirror queued for its own lane).
 
 ## D4 — Identity mapping: the SSO flow's laws, unchanged
 
@@ -87,6 +115,14 @@ the SAME seams the SSO callback uses — no new table, no new rule:
    deleted users resolve to nothing (401), and every request re-maps, so
    disabling the account (or changing roles/org) takes effect on the
    NEXT request.
+
+Review-round addendum (M6): the bootstrap guards mirror the login
+callback and harden past it — a DISABLED matched account is never
+adopted (no binding is written), and an account that already holds ANY
+subject binding at the same issuer is never adopted by a SECOND subject
+(the re-issued-email account-adoption hole; the bootstrap is
+first-subject-only per issuer — re-binding is an operator action). The
+link audit-row gap stays D4's recorded limitation below, unchanged.
 
 The bootstrap link is logged (issuer, sub, login) — the middleware owns
 no audit recorder; the identity-link audit row remains the SSO login

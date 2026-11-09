@@ -180,6 +180,110 @@ using Bearer PATs; the two lanes never interfere.
   resume paths survive; scheme-relative, absolute, and control-carrying
   values are dropped.
 
+### Bearer access tokens from your OIDC issuer (resource-server mode)
+
+Enterprise agents that already hold an access token from the company
+IdP can present it **directly** as the Bearer credential — Testorama
+acts as an OAuth **resource server**, validating the token against the
+issuer (never issuing one itself). OFF by default; three boot-time
+knobs ([env or `testorama.toml`](configuration.md)):
+
+| Env | TOML (`[auth]`) | Default | Meaning |
+| --- | --- | --- | --- |
+| `TESTORAMA_MCP_OIDC_ISSUER_URL` | `mcp_oidc_issuer_url` | *(off)* | the issuer whose access tokens are accepted (same URL law as SSO: https, realm paths work). Set together with the audience or neither |
+| `TESTORAMA_MCP_OIDC_AUDIENCE` | `mcp_oidc_audience` | *(off)* | the audience this server answers to — register Testorama at the issuer with exactly this audience; tokens whose `aud` does not contain it refuse |
+| `TESTORAMA_MCP_OIDC_CLIENT_ID` | `mcp_oidc_client_id` | *(empty)* | optional: enables the RFC 7662 introspection fallback for **opaque** tokens (public client, client id only — no secret exists anywhere by law). Issuers requiring client-secret-authenticated introspection are out of scope |
+
+Restart to apply. The lane requires `auth.mode` `keys` or `single-admin`
+(mode `none` has no user plane to map onto — boot refuses). Identity
+maps onto **existing** users through the same permanent
+`(issuer, subject)` binding the SSO flow maintains: the binding decides
+forever; a first-seen subject bootstraps through a **verified** email;
+unknown, duplicate-email or unverified identities refuse with a plain
+401 — no auto-provisioning, no account oracle. The resolved principal
+is the user's ordinary one (org membership, per-project roles), so the
+[scope matrix](#the-scope-matrix) and the cross-org no-leak 404 apply
+unchanged — **there is no separate MCP permission model**.
+
+Validation laws (all pinned by adversarial tests):
+
+- **JWTs validate locally**: discovery (issuer equality enforced — a
+  lying discovery document refuses before any key material flows, and
+  every endpoint URL must be at least as strong as the issuer's own
+  scheme — an https issuer never names an http endpoint, loopback
+  included) → JWKS (kid-keyed cache, 5-minute TTL, one forced refresh
+  on an unknown kid per 30s — key rotation mid-session works: a NEW
+  key validates on first sight, while a key RETIRED from the issuer's
+  JWKS keeps verifying until the cache lapses — at most 5 minutes, so
+  overlap retired keys for at least that window) → signature.
+  Asymmetric algorithms only (RS/PS/ES 256–512, EdDSA); `alg=none`,
+  HMAC and unknown algorithms refuse; `crit` extensions refuse; the
+  key's family must match the algorithm, and a key that publishes an
+  `alg` (or `key_ops`) only verifies tokens that agree with it — an
+  RS256-published key never verifies a PS256 token, and a `key_ops`
+  without `verify` is never used.
+- **Issuer outages fail bounded**: a FAILED discovery or JWKS fetch
+  arms a 30-second failure budget — inside the window the lane does
+  not dial again: a previously good discovery document or key set is
+  served stale (stale-while-error, so known keys ride out an outage),
+  and a cold cache fails fast. An issuer outage never turns inbound
+  token traffic into outbound amplification.
+- **Claims**: `iss` must equal the configured issuer, `aud` must
+  contain the configured audience, `sub` and `exp` are required.
+  Expiry honors an explicit **60-second clock-skew leeway** (`exp` in
+  the last minute still passes; beyond it refuses) — a constant, not
+  a knob, by design. `iat` and `typ` are not enforced, and token
+  scopes are not inspected — authorization is the resolved user's
+  ordinary principal (the API's own scope model decides per call).
+  `email` / `email_verified` parse tolerantly but fail closed: a
+  stringified `"true"` verifies (IdPs that stringify booleans), and
+  any shape the lane cannot understand counts as absent/unverified —
+  it can never bootstrap an account.
+- **Opaque tokens** (no dots — ANY dotted bearer is treated as a JWT
+  attempt and never introspected) go to the issuer's introspection
+  endpoint **only** when a client id is configured, with the same
+  issuer/audience/subject checks. There is deliberately no positive
+  cache: issuer-side revocation applies to the very next request. A
+  FAILED call (issuer unreachable or erroring) is negatively cached
+  per token for 30s — the same token refuses fast without another
+  dial; an issuer's authoritative `active:false` verdict is an answer,
+  never a failure, and is not cached.
+- **Testorama-shaped tokens never cross to the issuer**: anything
+  `tor_`-prefixed is ours — it is refused locally even when malformed,
+  and never sent to discovery/JWKS/introspection. The inverse matters
+  too: every Testorama-issued credential (admin token, PAT, session,
+  API key) carries the `tor_` prefix, and any bearer WITHOUT it is
+  offered to the issuer when this lane is on — so a mistyped admin
+  token (one that lost its `tor_` prefix or got mangled past
+  recognition) is sent to the issuer's introspection endpoint and
+  refused there. It can never authenticate either way; keep `tor_`
+  credentials whole when pasting them.
+- **Every request re-validates** (the token travels each tools/call
+  in-process): a disabled account or an expired token fails the
+  **next** `/mcp` request, mid-session, and a key retired from the
+  issuer's JWKS stops verifying when the JWKS cache lapses (at most
+  5 minutes — overlap rotations accordingly).
+- **Failure shapes stay the API's**: a missing token keeps the plain
+  `401` + `WWW-Authenticate: Bearer realm="testorama"` challenge; an
+  invalid token carries the RFC 6750 `error="invalid_token"` hint.
+  Bodies are the API's JSON error envelope — never an HTML page — and
+  protocol-level failures past the gate stay JSON-RPC errors.
+- **Where the lane applies**: the middleware resolves OIDC bearers on
+  the API and `/mcp` (one resolution path). The embedded report
+  viewer's own guard resolves only the admin/session/key lanes — an
+  OIDC bearer does not open a report-viewer URL (fail closed); viewer
+  links need a PAT, a session or the admin token.
+
+Operator notes: point both SSO (`oidc_issuer_url`) and this lane at the
+same issuer to share identity bindings across the browser and agent
+lanes; audience choice is yours but should name this server (e.g.
+`testorama`) so tokens for other APIs never pass here — and pick an
+audience **distinct from the SSO login client id** (`oidc_client_id`):
+reusing the login client's id would let browser-login access tokens
+double as agent credentials on this lane. MCP clients that
+implement the OAuth flow themselves keep working unchanged — PATs and
+sessions remain first-class credentials in every mode.
+
 ### pi
 
 ```console
