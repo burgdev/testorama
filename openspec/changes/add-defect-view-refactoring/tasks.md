@@ -368,3 +368,26 @@ and the query plane's scan/digest helpers are unexported anyway).
          every attachTx caller (occurredAt param; ingest unchanged);
          occurrence time == result time pinned; last_occurrence_at is
          forward-only.
+
+## Detail v2 (DESIGN-DETAIL-V2 + specs/defect-view delta; owner rulings 2026-11-09)
+
+- [ ] V2-F1: DefectView subject union (defect|suggestion|mute), one
+      header grammar + strip slot; QueueDetail/MuteDetail retire
+- [ ] V2-F2: widths - pane/full (?full=1) + standalone (?nav=0) + Esc
+      ladder + pager at full width
+- [ ] V2-F3: the tab set (Overview/Test runs/Test cases/Issues/
+      Signature/Activity) + tab persistence across kinds
+- [ ] V2-F4: Signature tab (both windows tagged, fingerprint inputs,
+      Copy, raw sample, same-root-cause merge, pattern editor moved
+      in); SignaturePopover retires
+- [ ] V2-F5: Issues tab (list, paste-URL, create picker, composer
+      dialog)
+- [ ] V2-F6: confirm-transforms-in-place (Q9) + entry-point
+      consistency (MODIFIED requirement)
+- [ ] V2-B1: backend - root_cause_key storage + siblings endpoint +
+      confirm-into-any-defect (Q6)
+- [ ] V2-B2: backend - suggestion occurrences endpoint (Q7)
+- [ ] V2-B3: backend - subject-scoped activity feed, always-on
+      Activity tab data (Q8 ruling)
+- [ ] V2-R: review + gates + parity screenshot pairs (TracebackView
+      reuse, right-bar buttons vs the report)

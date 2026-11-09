@@ -47,3 +47,20 @@ Opus (plan mode, read-only) produces design.md first; implementation
 lanes (pi glm) build from it in slices. impeccable + DESIGN.md +
 PRODUCT.md are law. The Allure-parity skill applies where report
 surfaces are touched.
+
+## Detail v2 rulings (2026-11-09, verbatim)
+
+Owner on the DESIGN-DETAIL-V2 open questions:
+- 'q8 always show activity' - the Activity tab is enabled for every
+  subject kind; the suggestion/mute event feed is IN scope.
+- 'q10 I am open, what opus thinks is best naming' - Signature (the
+  designer's recommendation).
+- 'All others are good.' - Q1 in-place full width, Q2 pane + session
+  memory, Q3 pattern folded into Signature, Q4 mutes same view fewer
+  tabs, Q5 suggestions carry no issues, Q6 backend lane accepted,
+  Q7 new per-suggestion occurrences endpoint, Q9 confirm transforms
+  in place.
+- 'Make sure to use proper openspec formats and not just some
+  "random" document.' - this delta + specs/defect-view/spec.md carry
+  the law; DESIGN-DETAIL-V2.md is the referenced detailed design.
+- 'Start implementing ..'
