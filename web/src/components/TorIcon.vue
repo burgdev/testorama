@@ -189,6 +189,13 @@ const islandProps = computed(() => ({
 .tor-icon-allure {
   display: contents;
 }
+/* SvgIcon's own class sets display:block, which would drop the glyph
+ * onto its own line in text-flow parents (`Verdict <icon/>`, link +
+ * icon). The Lucide path was inline — restore that. Flex parents are
+ * unaffected (flex items are blockified either way). */
+.tor-icon-allure :deep(svg) {
+  display: inline;
+}
 .tor-icon-missing {
   display: inline-block;
   width: 1em;

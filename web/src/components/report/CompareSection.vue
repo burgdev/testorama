@@ -1058,7 +1058,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
  * and "identical" must not read as passed) */
 .sec-same {
   flex: none;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -1302,7 +1302,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .step-samecount {
   flex: none;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-text-muted);
 }
 /* the one-sided gap glyph (+ added / − not carried over) at the
@@ -1463,7 +1463,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   transform: rotate(-90deg);
 }
 .stage-same {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   text-transform: none;
   letter-spacing: normal;
   color: var(--color-text-muted);

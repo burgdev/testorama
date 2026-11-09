@@ -209,6 +209,32 @@ const selectedResultId = ref<string | undefined>(undefined)
  *  never the selection band (a test click used to outline its parent
  *  too, audit S6/S11). */
 const selectedAncestors = ref(new Set<string>())
+
+// --- ROVING TABINDEX (ux-overhaul F4, audit #10): the tree owns ONE
+//     tab stop. The key of the last-focused row wins (focus follows the
+//     arrows and clicks through focusin); before any focus it sits on
+//     the selected row, else the first root. Grouping changes and
+//     collapses reset it (the tracked row may unmount). The ul carries
+//     role=tree — treeitems finally have their required parent.
+const activeTreeKey = ref('')
+
+function onTreeFocusin(e: FocusEvent) {
+  const row = (e.target as HTMLElement | null)?.closest?.('.trow') as HTMLElement | null
+  if (row?.dataset.treeKey) activeTreeKey.value = row.dataset.treeKey
+}
+
+const selectedTreeKey = computed(() =>
+  selectedResultId.value ? `r:${selectedResultId.value}` : selectedPath.value || '',
+)
+
+const rovingKey = computed(() => {
+  if (activeTreeKey.value) return activeTreeKey.value
+  if (selectedTreeKey.value) return selectedTreeKey.value
+  const first = rootNodes.value[0]
+  if (!first) return ''
+  return first.type === 'result' && first.result ? `r:${first.result.id}` : first.path
+})
+
 const loading = ref(false)
 const error = ref('')
 let seq = 0
@@ -428,6 +454,9 @@ async function load() {
   const firstLoad = keepOpen.length === 0 && root.value.length === 0
   loading.value = true
   error.value = ''
+  // the reloaded rows carry fresh keys: a tracked key from the previous
+  // tree state would strand the tab stop
+  activeTreeKey.value = ''
   try {
     const res = await fetchLevel('', TREE_PAGE)
     if (mySeq !== seq) return
@@ -712,6 +741,9 @@ async function toggle(node: TreeNode) {
   if (expanded.value.has(node.path)) {
     expanded.value.delete(node.path)
     expanded.value = new Set(expanded.value)
+    // the collapsed subtree unmounts: a tracked row inside it would
+    // strand the tab stop (roving falls back to selection/first root)
+    activeTreeKey.value = ''
     return
   }
   if (!childrenOf.has(node.path)) {
@@ -915,6 +947,10 @@ function select(node: TreeNode) {
       <ul
         v-else-if="rootNodes.length"
         class="tree-rows"
+        role="tree"
+        :aria-label="`Results grouped by ${currentLabel}`"
+        data-testid="results-tree"
+        @focusin="onTreeFocusin"
       >
         <TreeNodeRow
           v-for="n in rootNodes"
@@ -929,6 +965,7 @@ function select(node: TreeNode) {
           :has-selected-paths="selectedAncestors"
           :order="leafOrderOf(n, rootNodes)"
           :run-total="runTotal"
+          :roving-key="rovingKey"
           @toggle="toggle"
           @select="select"
           @load-more="loadMore"
@@ -1171,7 +1208,7 @@ function select(node: TreeNode) {
   outline-offset: 1px;
 }
 .tree-cap-max {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* reduced motion: the dropdown caret is instant, never animated */
 @media (prefers-reduced-motion: reduce) {

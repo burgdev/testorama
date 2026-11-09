@@ -401,14 +401,14 @@ const durationText = computed(() => {
   pointer-events: none;
 }
 .donut-pct { font-size: var(--tor-text-kpi); font-weight: 650; color: var(--color-text-primary); }
-.donut-label { display: block; font-size: var(--tor-text-2xs); color: var(--color-text-muted); }
+.donut-label { display: block; font-size: var(--tor-text-min); color: var(--color-text-muted); }
 
 .counts {
   display: flex;
   gap: var(--tor-space-5);
   margin: var(--tor-space-3) 0 0;
 }
-.count dt { font-size: var(--tor-text-2xs); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.count dt { font-size: var(--tor-text-min); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
 .count dd { margin: 2px 0 0; font-size: var(--tor-text-lg); font-weight: 600; color: var(--color-text-primary); }
 .count.failed dd { color: var(--color-status-failed-text); }
 .count.broken dd { color: var(--color-status-broken-text); }

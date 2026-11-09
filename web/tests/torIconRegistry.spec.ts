@@ -109,6 +109,10 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
     expect(svg!.innerHTML).toContain('currentColor')
   })
 
+  it('keeps the allure svg inline (SvgIcon sets display:block, which breaks text-flow parents)', () => {
+    expect(source).toMatch(/\.tor-icon-allure :deep\(svg\)\s*\{\s*display:\s*inline;/)
+  })
+
   it('renders an svg for a documented Lucide fallback', () => {
     const wrapper = mount(TorIcon, { props: { name: 'download', size: 16 } })
     expect(wrapper.element.tagName).toBe('svg')
