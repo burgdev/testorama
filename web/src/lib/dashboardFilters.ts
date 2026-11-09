@@ -33,6 +33,40 @@ export interface FilterSelection {
   to?: number
 }
 
+// ── the milestone quick-filter var (add-analytics-foundations §4) ────────────
+
+/** the var key that switches a quick filter to the milestone token
+ *  menu. The RSQL field `milestone` is LIVE server-side (name | alias |
+ *  @current | @previous — internal/query/fields.go), so a milestone var
+ *  composes like any other var and needs NO degradation. What it cannot
+ *  do is load NAME values from the facets endpoint: the `milestone`
+ *  field resolves through an EXISTS shape, not a bare column, so the
+ *  facet histogram would build broken SQL — the menu offers the two
+ *  RELATIVE tokens (resolved per-request server-side) and points name
+ *  picks at the pinned/ad-hoc FilterBuilder, where the same RSQL field
+ *  accepts names and aliases verbatim. */
+export const MILESTONE_FILTER_KEY = 'milestone'
+
+export interface MilestoneTokenOption {
+  /** the wire token — quoteValue keeps it bare (`milestone==@current`),
+   *  the form the server's own tests pin */
+  value: '@current' | '@previous'
+  label: string
+  hint: string
+}
+
+/** the fixed menu a milestone quick-filter var serves (§4: "a
+ *  first-class filter var with @current/@previous relative tokens").
+ *  @current = the project's newest OPEN milestone, @previous = the one
+ *  before it; both resolve at filter-apply time on the server, so a
+ *  saved board re-targets itself as milestones roll — the point of
+ *  relative tokens. A missing referent is honest server-side: ==
+ *  matches nothing rather than everything. */
+export const MILESTONE_TOKEN_OPTIONS: readonly MilestoneTokenOption[] = [
+  { value: '@current', label: 'Current milestone', hint: 'the newest open milestone (resolved when the filter applies)' },
+  { value: '@previous', label: 'Previous milestone', hint: 'the open milestone before current' },
+] as const
+
 /** the board's own default selection: var defaults, no ad-hoc, the
  *  doc's declared time preset resolved as a ROLLING window */
 export function defaultSelection(doc: DashboardDoc): FilterSelection {

@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -50,6 +51,7 @@ vi.mock('@/composables/useTheme', async () => {
 })
 
 const DashboardFilterBar = (await import('@/components/dashboards/DashboardFilterBar.vue')).default
+const DashboardSettingsPanel = (await import('@/components/dashboards/DashboardSettingsPanel.vue')).default
 import type { DashboardDoc } from '@/api/types'
 
 const setQuery = (await import('vue-router') as unknown as { __setQuery: (q: Record<string, unknown>) => void }).__setQuery
@@ -115,6 +117,83 @@ describe('the quick-filter chips (§4.1: facets-fed dropdowns)', () => {
     await flushPromises()
     expect(document.body.textContent).toContain('im910')
     expect(document.body.textContent).toContain('px5')
+    w.unmount()
+  })
+
+  it('the milestone var serves the fixed @current/@previous token menu and NEVER calls the facets endpoint (the EXISTS field cannot histogram)', async () => {
+    const doc: DashboardDoc = {
+      version: 2,
+      name: 'T',
+      widgets: [],
+      filters: { vars: [{ key: 'milestone', label: 'Milestone', multi: true }] },
+    }
+    apiMock.mockImplementation(async (url: string) => {
+      if (url.includes('/facets')) throw new Error('facets must not be called for the milestone var')
+      return { data: {} }
+    })
+    const w = mountBar(doc)
+    await flushPromises()
+    await w.find('[data-testid="filter-var-milestone"]').trigger('click')
+    await flushPromises()
+    // the token menu: both options with product labels + the raw tokens,
+    // and the builder pointer for names (no counts — they are unknowable
+    // client-side, a 0 would lie)
+    expect(apiMock).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Current milestone')
+    expect(document.body.textContent).toContain('Previous milestone')
+    expect(document.body.textContent).toContain('@current')
+    expect(document.body.textContent).toContain('milestone==1.4.0')
+    const boxes = [...document.body.querySelectorAll('.var-opt input[type="checkbox"]')] as HTMLInputElement[]
+    expect(boxes).toHaveLength(2)
+    // selecting @current writes the URL; the chip reads the LABEL
+    boxes[0].dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(replaceMock).toHaveBeenLastCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ 'v.milestone': '@current' }),
+    }))
+    expect(w.find('[data-testid="filter-var-milestone"]').text()).toContain('Current milestone')
+    w.unmount()
+  })
+
+  it('the SETTINGS panel hints the milestone key: the @current/@previous tokens render under the var row, and only for that key (§4)', async () => {
+    // the author-side twin of the token menu: a var whose key IS the
+    // milestone RSQL field gets the relative-token hint inline —
+    // §4b fix round: the hint render had no test at all
+    const doc = reactive<DashboardDoc>({
+      version: 2,
+      name: 'T',
+      widgets: [],
+      filters: {
+        vars: [
+          { key: 'milestone', label: 'Milestone', multi: true },
+          { key: 'label.platform', label: 'Platform' },
+        ],
+      },
+    })
+    const w = mount(DashboardSettingsPanel, {
+      props: {
+        modelValue: doc,
+        'onUpdate:modelValue': (d: DashboardDoc) => Object.assign(doc, d),
+        scope: 'project',
+        canMaintain: true,
+        isProjectDefault: false,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const hints = w.findAll('[data-testid="settings-var-milestone-hint"]')
+    // exactly ONE hint — under the milestone row, not the platform row
+    expect(hints).toHaveLength(1)
+    expect(hints[0]!.text()).toContain('@current / @previous')
+    expect(hints[0]!.text()).toContain('names and aliases work in the builders')
+    // the hint FOLLOWS the key: renaming the row away drops it, naming
+    // a row milestone raises it (the var key is the only switch)
+    await w.find('[data-testid="settings-var-key-0"]').setValue('version')
+    await flushPromises()
+    expect(w.find('[data-testid="settings-var-milestone-hint"]').exists()).toBe(false)
+    await w.find('[data-testid="settings-var-key-1"]').setValue('milestone')
+    await flushPromises()
+    expect(w.find('[data-testid="settings-var-milestone-hint"]').exists()).toBe(true)
     w.unmount()
   })
 

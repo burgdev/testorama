@@ -86,14 +86,32 @@ this file is the master; the lane's change dir references it).
       pattern), the auto-create setting
 - [ ] Run detail: the Milestone combobox (pick/create/clear + the
       source chip); bulk-assign in the runs list
-- [ ] The dashboard milestone filter (@current/@previous) + the
+- [x] The dashboard milestone filter (@current/@previous) + the
       readiness dashboard template (Ready/At-Risk gates +
       contributing widgets)
-- [ ] Failures-by-reason over the projection (representative message,
+- [x] Failures-by-reason over the projection (representative message,
       count, since, drill-down)
-- [ ] Stability badges + smart tags in the run grid (flaky/slow/new-
+- [x] Stability badges + smart tags in the run grid (flaky/slow/new-
       failure; the duration-deviation chip)
 - [ ] The last-10 history strip on the result/case view
+
+### 4b review round notes (wave 2, fix-first)
+
+- TV-mode behavior change the COMMIT MESSAGE must carry: focused /
+  embed widget surfaces' CSS text now scales 1.25 under `?nav=0&tv=1` —
+  the old `--tor-dash-scale: 1` reset on the widget surface is gone
+  (BoardWidgetView), so CSS text finally follows the root's runtime
+  token the way ECharts canvas text already did (`scaleFontSizes`).
+  Nobody ever wanted the split (title text 1× next to chart text 1.25×)
+  — this is a FIX, but it is visible and must be said, not silent.
+- Failures-tab fetch is LAZY (first tab activation, the
+  ComposedResultDetail heavy-tab pattern): the failure-groups read
+  route does not exist on every server, and the eager fetch meant one
+  guaranteed 404 per run-with-failures view — tripping the journey
+  suite's zero-failed-fetches law. The count badge honestly stays
+  hidden until the tab is first opened (the group count is unknown
+  until the endpoint answers); a session-restored Failures tab counts
+  as opened (immediate watcher).
 
 ## 5. Tracker Phase B
 

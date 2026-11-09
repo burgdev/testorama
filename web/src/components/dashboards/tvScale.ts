@@ -1,9 +1,10 @@
 /**
  * tvScale (add-dashboard-refactoring §5.1, slice D): the TV/kiosk
- * scale. `?nav=0&tv=1` sets `--tor-dash-scale: 1.25` on the board root
- * — CSS text (widget titles, KPI values) multiplies through calc() on
- * the tokens, and ECharts fontSize values multiply here (canvas text
- * cannot read CSS vars, so the option walk is the only lever).
+ * scale. `?nav=0&tv=1` sets the `--tor-dash-scale` token to `1.25` on
+ * the board root — CSS text (widget titles, KPI values) multiplies
+ * through calc() on the tokens, and ECharts fontSize values multiply
+ * here (canvas text cannot read CSS vars, so the option walk is the
+ * only lever).
  */
 export const TV_SCALE = 1.25
 

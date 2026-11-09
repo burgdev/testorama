@@ -116,7 +116,11 @@ function counts() {
   const tree = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).length
   const summary = apiMock.mock.calls.filter(([u]) => {
     const s = String(u)
-    return s.includes(`/testruns/${TESTRUN}`) && s.includes('api') && !s.includes('/results') && !s.includes('/report')
+    // /failure-groups (the §4 Failures tab) also matches the bare
+    // testrun shape — exclude it like /attachments: it is tab data,
+    // not the summary projection this counter measures (fix round:
+    // the eager fetch broke after.summary 6 vs 5)
+    return s.includes(`/testruns/${TESTRUN}`) && s.includes('api') && !s.includes('/results') && !s.includes('/report') && !s.includes('/failure-groups')
   }).length
   const defects = apiMock.mock.calls.filter(([u]) => String(u).includes('/defects')).length
   return { list, tree, summary, defects }
@@ -124,6 +128,10 @@ function counts() {
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
+
+/** the wrapper mounted by mountReport — afterEach unmounts it even
+ * when a test fails mid-body (the load-hardening cleanup below) */
+let activeWrapper: Awaited<ReturnType<typeof mountReport>>['w'] | null = null
 
 /** settle under FAKE timers: microtask flush + 0ms timers, a few turns */
 async function settle() {
@@ -135,6 +143,7 @@ async function mountReport() {
   await router.push(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
   const View = (await import('@/views/TestRunReportView.vue')).default
   const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+  activeWrapper = w
   await settle()
   return { w, router }
 }
@@ -146,6 +155,18 @@ beforeEach(() => {
   mockApi()
 })
 afterEach(() => {
+  // LOAD HARDENING (fix round): a failed or timed-out test skips its
+  // own w.unmount() — the zombie view keeps its document listeners,
+  // live consumer and cadence interval alive, and every LATER test in
+  // this file inherits its api calls (the under-load flake cascade;
+  // pinned by a three-cycle diagnostic: with clean unmounts every
+  // cycle makes the exact same call set). Unmount what is still up.
+  try {
+    activeWrapper?.unmount()
+  } catch {
+    /* the test already unmounted it — nothing to do */
+  }
+  activeWrapper = null
   vi.useRealTimers()
   document.body.innerHTML = ''
   sessionStorage.clear()

@@ -23,13 +23,15 @@ import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import SavedFiltersMenu from '@/components/SavedFiltersMenu.vue'
-import TestRunTable from '@/components/TestRunTable.vue'
+import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 
 const route = useRoute()
 const router = useRouter()
@@ -333,6 +335,22 @@ function resetGroupState() {
   expandedGroups.value = new Set()
   groupRows.value = {}
   groupLoading.value = {}
+}
+
+// ── stability tags in the grouped rows (§4): the same smart tags as the
+// main grid — counters chips always; the duration-deviation chip rides
+// the median of every finished run LOADED in view (all cached groups'
+// rows — a single 1-row group never judges alone, the title says so)
+const groupedMedian = computed(() => windowMedianMs(Object.values(groupRows.value).flat()))
+
+const TAG_ICON: Record<StabilityTag['kind'], string> = {
+  'new-fails': allureIcons.lineAlertsNew,
+  flaky: allureIcons.lineIconBomb2,
+  slow: allureIcons.lineTimeClockStopwatch,
+}
+
+function tagsOf(l: TestRunItem): StabilityTag[] {
+  return stabilityTags(l, groupedMedian.value ?? undefined)
 }
 
 // --- live testruns table (add-ui-complete) -----------------------------------
@@ -744,6 +762,17 @@ onBeforeUnmount(() => loadSeq++)
               <StatusLabel :status="l.verdict || 'unknown'" />
               <span class="grow-ref tor-mono">{{ l.externalRef || l.title || l.id }}</span>
               <span class="grow-life">{{ l.lifecycle }}</span>
+              <span
+                v-for="t in tagsOf(l)"
+                :key="t.kind"
+                class="stag"
+                :class="t.kind"
+                :title="t.title"
+                :data-testid="`gstag-${t.kind}-${l.id}`"
+              ><PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
+              /><span class="stag-label tor-nums">{{ t.label }}</span></span>
               <span class="grow-start tor-nums">{{ l.startedAt ? relTime(l.startedAt) : '—' }}</span>
               <span class="grow-dur tor-nums">{{ l.startedAt ? humanDuration((l.endedAt ?? Date.now()) - l.startedAt) : '—' }}</span>
               <CounterBar :counts="l.counters" />
@@ -910,6 +939,36 @@ onBeforeUnmount(() => loadSeq++)
 .grow-rate {
   width: 64px;
   text-align: right;
+}
+/* stability tags (§4): the main grid's chip family, shared verbatim */
+.stag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.stag :deep(svg) {
+  display: inline-flex;
+  flex: none;
+}
+.stag-label {
+  line-height: 1;
+}
+.stag.flaky {
+  border-color: var(--tor-status-unstable-border);
+  background: var(--tor-status-unstable-bg-subtle);
+  color: var(--tor-status-unstable-text);
+}
+.stag.new-fails {
+  border-color: var(--color-status-failed-border);
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
 }
 .grow :deep(.counterbar) {
   max-width: 220px;

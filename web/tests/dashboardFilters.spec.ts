@@ -11,9 +11,12 @@ import {
   composeWidgetQuery,
   defaultSelection,
   deviatesFromDefault,
+  MILESTONE_FILTER_KEY,
+  MILESTONE_TOKEN_OPTIONS,
   presetRange,
   selectionFromQuery,
   varRsql,
+  type FilterSelection,
 } from '@/lib/dashboardFilters'
 import { fromRsqlChains, isChip } from '@/lib/rsql'
 import type { DashboardDoc, Widget } from '@/api/types'
@@ -327,5 +330,51 @@ describe('selectionFromQuery / deviatesFromDefault / presetRange (§4.1)', () =>
     expect(varRsql({ key: 'branch' }, ['main'])).toBe('branch==main')
     expect(varRsql({ key: 'branch', multi: true }, ['main', 'release'])).toBe('branch=in=(main,release)')
     expect(varRsql({ key: 'branch' }, ['a b'])).toBe("branch=='a b'")
+  })
+})
+
+describe('the milestone quick-filter var (add-analytics-foundations §4)', () => {
+  it('the fixed token menu is exactly @current/@previous with product labels', () => {
+    expect(MILESTONE_TOKEN_OPTIONS.map((t) => t.value)).toEqual(['@current', '@previous'])
+    for (const t of MILESTONE_TOKEN_OPTIONS) {
+      expect(t.label.length).toBeGreaterThan(0)
+      expect(t.hint.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('a selected token composes as the bare wire form the server pins (milestone==@current)', () => {
+    // quoteValue keeps @-tokens bare — the exact spelling the server's
+    // own milestone tests pin (internal/query/milestones_test.go)
+    expect(varRsql({ key: MILESTONE_FILTER_KEY }, ['@current'])).toBe('milestone==@current')
+    expect(varRsql({ key: MILESTONE_FILTER_KEY, multi: true }, ['@current', '@previous'])).toBe(
+      'milestone=in=(@current,@previous)',
+    )
+  })
+
+  it('the milestone var rides the VAR layer: a conjunct that can only narrow (cannot-widen law)', () => {
+    const doc = mkDoc({
+      pinned: 'lifecycle==finished',
+      vars: [{ key: MILESTONE_FILTER_KEY, multi: true, default: '@current' }],
+    })
+    const widget = mkWidget({ query: { source: 'runs', groupBy: 'verdict', filters: 'verdict==failed' } })
+    const sel: FilterSelection = { vars: { milestone: ['@current', '@previous'] }, adhoc: '' }
+    const q = composeWidgetQuery(widget, doc, sel)
+    // one AND-chain: pinned ; var ; widget — every layer parenthesized
+    expect(q.filters).toBe('(lifecycle==finished);(milestone=in=(@current,@previous));(verdict==failed)')
+    // and the whole composition parses as ONE and-chain (never a
+    // cross-layer OR — a milestone pick can never WIDEN the widget's
+    // own population)
+    const chains = fromRsqlChains(q.filters!)
+    expect(chains).toHaveLength(1)
+    expect(chains[0]).toHaveLength(3)
+  })
+
+  it('a milestone var default resolves through the normal default-selection path', () => {
+    const doc = mkDoc({ vars: [{ key: MILESTONE_FILTER_KEY, default: '@current' }] })
+    const sel = defaultSelection(doc)
+    expect(sel.vars[MILESTONE_FILTER_KEY]).toEqual(['@current'])
+    // the default does not deviate; a different pick does (Reset)
+    expect(deviatesFromDefault(sel, doc)).toBe(false)
+    expect(deviatesFromDefault({ ...sel, vars: { ...sel.vars, milestone: ['@previous'] } }, doc)).toBe(true)
   })
 })

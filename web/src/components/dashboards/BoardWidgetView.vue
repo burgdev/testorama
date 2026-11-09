@@ -132,7 +132,8 @@ onScopeDispose(() => theme.set(prevMode))
   height: 100vh;
   height: 100dvh;
   min-width: 0;
-  --tor-dash-scale: 1;
+  /* --tor-dash-scale inherits its 1 from :root (tokens.css); a TV
+   * root overrides it through the runtime :style binding */
 }
 .bw-title {
   flex: none;

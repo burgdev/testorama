@@ -229,11 +229,11 @@ const finalOption = computed(() => {
 </template>
 
 <style scoped>
-/* the TV scale (§5.1): --tor-dash-scale (1 by default, 1.25 under
- * ?nav=0&tv=1, set on the board root) multiplies the widget's text —
- * titles, KPI values, marks — through calc() on the type tokens */
+/* the TV scale (§5.1): --tor-dash-scale (1 by default from :root in
+ * tokens.css, 1.25 under ?nav=0&tv=1 set on the board root at runtime)
+ * multiplies the widget's text — titles, KPI values, marks — through
+ * calc() on the type tokens */
 .widget {
-  --tor-dash-local: var(--tor-dash-scale, 1);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -253,7 +253,7 @@ const finalOption = computed(() => {
   min-width: 0;
 }
 .wtitle-text {
-  font-size: calc(var(--tor-text-sm) * var(--tor-dash-local));
+  font-size: calc(var(--tor-text-sm) * var(--tor-dash-scale));
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
@@ -266,7 +266,7 @@ const finalOption = computed(() => {
   padding: 0 6px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
-  font-size: calc(var(--tor-text-2xs) * var(--tor-dash-local));
+  font-size: calc(var(--tor-text-2xs) * var(--tor-dash-scale));
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -315,7 +315,7 @@ const finalOption = computed(() => {
 .wstate {
   margin: 0;
   padding: var(--tor-space-3);
-  font-size: calc(var(--tor-text-sm) * var(--tor-dash-local));
+  font-size: calc(var(--tor-text-sm) * var(--tor-dash-scale));
   color: var(--color-text-muted);
 }
 .wstate.bad {
@@ -334,13 +334,13 @@ const finalOption = computed(() => {
   padding: var(--tor-space-2);
 }
 .kpi-value {
-  font-size: calc(var(--tor-text-kpi) * var(--tor-dash-local));
+  font-size: calc(var(--tor-text-kpi) * var(--tor-dash-scale));
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--color-text-primary);
 }
 .kpi-sub {
-  font-size: calc(var(--tor-text-2xs) * var(--tor-dash-local));
+  font-size: calc(var(--tor-text-2xs) * var(--tor-dash-scale));
   color: var(--color-text-muted);
 }
 </style>

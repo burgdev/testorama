@@ -12,6 +12,7 @@
 import { computed, ref } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { DashboardDoc, DashboardTimePreset } from '@/api/types'
+import { MILESTONE_FILTER_KEY, MILESTONE_TOKEN_OPTIONS } from '@/lib/dashboardFilters'
 import TorIcon from '@/components/TorIcon.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
 
@@ -167,16 +168,29 @@ function doDelete() {
         :key="i"
         class="var-row"
       >
-        <input
-          v-model="v.key"
-          class="tor-mono"
-          type="text"
-          maxlength="128"
-          placeholder="key, e.g. label.platform"
-          :aria-label="`Quick filter ${i + 1} key`"
-          :data-testid="`settings-var-key-${i}`"
-          @change="varChanged"
-        >
+        <div class="var-key-cell">
+          <input
+            v-model="v.key"
+            class="tor-mono"
+            type="text"
+            maxlength="128"
+            placeholder="key, e.g. label.platform"
+            :aria-label="`Quick filter ${i + 1} key`"
+            :data-testid="`settings-var-key-${i}`"
+            @change="varChanged"
+          >
+          <!-- the milestone key serves the relative-token menu (§4):
+               @current/@previous, resolved server-side at apply time -->
+          <p
+            v-if="v.key === MILESTONE_FILTER_KEY"
+            class="var-key-hint"
+            data-testid="settings-var-milestone-hint"
+          >
+            Serves the {{ MILESTONE_TOKEN_OPTIONS.map((t) => t.value).join(' / ') }}
+            tokens (re-resolved every load, so the board re-targets as
+            milestones roll); names and aliases work in the builders.
+          </p>
+        </div>
         <input
           v-model="v.label"
           type="text"
@@ -367,6 +381,17 @@ function doDelete() {
   grid-template-columns: 1fr 80px 90px auto auto;
   gap: 4px;
   align-items: center;
+}
+.var-key-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.var-key-hint {
+  margin: 0;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
 }
 .multi {
   display: inline-flex;

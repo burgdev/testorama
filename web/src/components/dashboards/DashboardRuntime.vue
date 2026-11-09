@@ -295,11 +295,12 @@ function menuEnabled(): boolean {
   z-index: 2;
 }
 /* the in-place focus surface (§5.2): the widget spans the full board
- * area; the height rides a var so each surface sizes its own viewport
- * (the normal shell scrolls, the bare board and the solo embed do not) */
+ * area; the height rides --tor-focus-h (tokens.css default = the
+ * normal shell's offset) so each surface sizes its own viewport — a
+ * viewport-owning surface (the bare board) overrides it through a
+ * runtime :style binding, never a component-local re-definition */
 .focuswrap {
-  --tor-dash-scale: 1;
-  height: var(--tor-focus-h, calc(100dvh - 260px));
+  height: var(--tor-focus-h);
   min-height: 420px;
   display: flex;
   flex-direction: column;
@@ -369,7 +370,6 @@ function menuEnabled(): boolean {
 /* the unknown-focus/solo id state (review fix-first 4): honest, with
  * the exit — never a silent fall-through to the full grid */
 .focus-missing {
-  --tor-dash-scale: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

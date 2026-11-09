@@ -22,8 +22,11 @@ import { NPopover } from 'naive-ui'
 import { api } from '@/api/client'
 import {
   deviatesFromDefault,
+  MILESTONE_FILTER_KEY,
+  MILESTONE_TOKEN_OPTIONS,
   selectionFromQuery,
   type FilterSelection,
+  type MilestoneTokenOption,
 } from '@/lib/dashboardFilters'
 import { fromRsqlChains, isChip } from '@/lib/rsql'
 import type { DashboardDoc, FacetValue } from '@/api/types'
@@ -99,8 +102,17 @@ const varValues = ref<Record<string, FacetValue[]>>({})
 const varLoading = ref<Record<string, boolean>>({})
 const varError = ref<Record<string, string>>({})
 
+/** the milestone var (add-analytics-foundations §4) serves the fixed
+ *  @current/@previous token menu — the RSQL field is live (composed
+ *  like every var layer in composeWidgetQuery) but its EXISTS shape
+ *  cannot histogram through the facets endpoint, and milestone NAME
+ *  lists would need the not-yet-mounted milestones routes. Tokens
+ *  resolve server-side at apply time; names stay the builders'
+ *  territory (the popover says so). */
+const isMilestoneVar = (key: string) => key === MILESTONE_FILTER_KEY
+
 async function loadVarValues(key: string) {
-  if (varValues.value[key] || varLoading.value[key]) return
+  if (isMilestoneVar(key) || varValues.value[key] || varLoading.value[key]) return
   varLoading.value = { ...varLoading.value, [key]: true }
   try {
     const params = new URLSearchParams({ facet: key })
@@ -128,6 +140,22 @@ function toggleVarValue(key: string, value: string, multi: boolean) {
 
 function varLabel(v: { key: string; label?: string }): string {
   return v.label || v.key
+}
+
+/** the token menu's display name for a selected value ('@current' →
+ *  'Current milestone') so the chip reads product copy, not wire text */
+function milestoneTokenLabel(value: string): string {
+  const t: MilestoneTokenOption | undefined = MILESTONE_TOKEN_OPTIONS.find((o) => o.value === value)
+  return t?.label ?? value
+}
+
+/** the chip's value summary: tokens read their labels, everything else
+ *  the raw selection */
+function varSummary(v: { key: string; label?: string }): string {
+  const sel = selection.value.vars[v.key] ?? []
+  if (!sel.length) return 'All'
+  if (isMilestoneVar(v.key)) return sel.map(milestoneTokenLabel).join(', ')
+  return sel.join(', ')
 }
 
 // ── + Filter: the ad-hoc popover (shared FilterBuilder) ────────────────
@@ -229,14 +257,53 @@ const timeSummary = computed(() => {
           :data-testid="`filter-var-${v.key}`"
         >
           {{ varLabel(v) }}:
-          <span class="qval">{{ (selection.vars[v.key] ?? []).join(', ') || 'All' }}</span>
+          <span class="qval">{{ varSummary(v) }}</span>
           <TorIcon
             name="chevron-down"
             :size="11"
           />
         </button>
       </template>
-      <div class="var-pop">
+      <!-- the milestone var's token menu (§4): the fixed @current/@previous
+           options — server-resolved at apply time; no facets call, no name
+           list (names/aliases are the builders' RSQL, the hint says so) -->
+      <div
+        v-if="isMilestoneVar(v.key)"
+        class="var-pop"
+        :data-testid="`filter-var-pop-${v.key}`"
+      >
+        <p class="var-title">
+          {{ varLabel(v) }}
+        </p>
+        <ul class="var-list">
+          <li
+            v-for="opt in MILESTONE_TOKEN_OPTIONS"
+            :key="opt.value"
+          >
+            <label class="var-opt">
+              <input
+                type="checkbox"
+                :checked="(selection.vars[v.key] ?? []).includes(opt.value)"
+                :data-testid="`filter-var-opt-${opt.value}`"
+                @change="toggleVarValue(v.key, opt.value, !!v.multi)"
+              >
+              <span class="var-name">{{ opt.label }}<span class="tor-mono var-token">&nbsp;{{ opt.value }}</span></span>
+            </label>
+            <p class="var-hint">
+              {{ opt.hint }}
+            </p>
+          </li>
+        </ul>
+        <p class="var-hint var-foot">
+          Names and aliases filter through the pinned or ad-hoc builder
+          (<code class="tor-mono">milestone==1.4.0</code>); unassigned runs read
+          <code class="tor-mono">milestone.isnull==true</code>.
+        </p>
+      </div>
+      <div
+        v-else
+        class="var-pop"
+      >
         <p class="var-title">
           {{ varLabel(v) }}
         </p>
@@ -508,6 +575,23 @@ button.chip.active {
 }
 .var-count {
   color: var(--color-text-muted);
+}
+/* the milestone token menu: per-option explanation lines + the builder
+ * pointer (tokens are relative — the hint is the affordance) */
+.var-hint {
+  margin: 0;
+  padding: 0 6px 4px 30px;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.var-token {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+.var-foot {
+  padding: 6px 6px 0;
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: 4px;
 }
 
 /* the ad-hoc popover */

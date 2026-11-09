@@ -190,6 +190,11 @@ describe('TV mode (?nav=0&tv=1, §5.1)', () => {
     const view = w.find('.view.tv')
     expect(view.exists()).toBe(true)
     expect(view.attributes('style')).toContain('--tor-dash-scale: 1.25')
+    // the BARE board also owns its viewport: the in-place focus surface
+    // sizes against the shorter offset (the fixed TV header overlays the
+    // board — the shell's default would clip the focused widget under
+    // it) — §4b fix round: pin the runtime --tor-focus-h override
+    expect(view.attributes('style')).toContain('--tor-focus-h: calc(100dvh - 150px)')
     // interactive affordances: the per-widget ⋯ menu is GONE (no menus in the dark)
     expect(w.find('[data-testid="widget-menu-w1"]').exists()).toBe(false)
     expect(w.find('[data-testid="widget-menu-w5"]').exists()).toBe(false)

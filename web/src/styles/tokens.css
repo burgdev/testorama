@@ -79,6 +79,20 @@
   --tor-grid-target-bg: var(--color-accent-bg-subtle);
   --tor-grid-target-border: var(--color-accent-border);
 
+  /* DASHBOARD BOARD GEOMETRY (add-dashboard-refactoring §5.1–5.2):
+   * --tor-dash-scale is the TV/kiosk text multiplier — 1 everywhere by
+   * inheritance; a bare board under ?nav=0&tv=1 overrides it to 1.25
+   * on its root at RUNTIME (DashboardBoardView's :style binding — the
+   * one sanctioned override lane) and every descendant multiplies its
+   * type tokens through calc() on it. Definitions live HERE only: no
+   * component re-declares the 1 default (token-lint law).
+   * --tor-focus-h is the in-place focus surface's viewport height: the
+   * normal shell scrolls (the offset below), and a surface that owns
+   * its viewport (the bare board) overrides it through a runtime :style
+   * binding so the focused widget clears its fixed TV header. */
+  --tor-dash-scale: 1;
+  --tor-focus-h: calc(100dvh - 260px);
+
   /* component aliases */
   --tor-chip-bg: var(--color-control-bg);
   --tor-chip-border: var(--color-border-subtle);

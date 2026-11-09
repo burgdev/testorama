@@ -88,6 +88,7 @@ import SplitDivider from '@/components/report/SplitDivider.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -807,10 +808,17 @@ function onPanelKeydown(e: KeyboardEvent) {
 //     Anatomy = the L1 detail-tab vocabulary: allureIcons on every tab,
 //     Counter islands (TrTabs parity), Summary default. The choice is
 //     session-scoped per project (the tree grouping's persistence law).
-type PaneTab = 'summary' | 'infos' | 'defects' | 'attachments'
+type PaneTab = 'summary' | 'infos' | 'failures' | 'defects' | 'attachments'
 const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
   { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
   { key: 'infos', label: 'Infos', icon: allureIcons.lineGeneralInfoCircle },
+  // FAILURES-BY-REASON (add-analytics-foundations §4): the run's failed
+  // results grouped by the message_key projection — representative
+  // message, count, since, drill-down. Sits beside Defects: the same
+  // triage story from the projection side (unconfirmed groups without
+  // a defect yet). Degrades honestly when the read route is absent
+  // (see fetchFailureGroups' contract note).
+  { key: 'failures', label: 'Failures', icon: allureIcons.lineAlertsAlertCircle },
   { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
   { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
 ]
@@ -857,14 +865,16 @@ function onPaneTabsKeydown(e: KeyboardEvent) {
 }
 
 /** the tab badges (TrTabs parity — Counter islands; hidden when 0):
- *  Summary = the run's result total, Infos = properties, Defects /
- *  Attachments = their row counts. */
+ *  Summary = the run's result total, Infos = properties, Failures =
+ *  failure groups, Defects / Attachments = their row counts. */
 function paneTabCount(key: PaneTab): number {
   switch (key) {
     case 'summary':
       return counters.value?.total ?? 0
     case 'infos':
       return propRows.value.env.length + propRows.value.rest.length
+    case 'failures':
+      return failureGroups.value.length
     case 'defects':
       return defectsRows.value.length
     case 'attachments':
@@ -956,6 +966,119 @@ async function fetchDefects() {
   } finally {
     if (mySeq === dseq) defectsLoading.value = false
   }
+}
+
+// ── failures-by-reason over the projection (§4: the Failures tab) ─────────
+//
+// CONTRACT NOTE (flagged for the D0/server lane): message_key IS
+// stamped at ingest (internal/ingest/service.go → test_results.
+// message_key, committed in §1) but NO read path exists yet — neither
+// an RSQL field nor a grouping endpoint. This fetcher speaks the shape
+// the read route will serve, mirroring the milestones wave-1 pattern
+// (components/milestones/api.ts): 404 degrades to the honest
+// not-mounted state and the tab lights up unchanged once the route
+// lands. Expected route:
+//
+//   GET /api/v1/projects/{p}/testruns/{testRun}/failure-groups
+//        ?limit=50            (bounded; ordered by count desc)
+//   → {data: FailureReasonGroup[]}
+//
+//   FailureReasonGroup = {
+//     messageKey: string      // the projection identity (status + first
+//                             // normalized message line — sha256)
+//     status: 'failed'|'broken'  // the identity carries the status
+//     message: string         // representative first line (raw, this
+//                             // run's newest occurrence)
+//     count: number           // failing results in THIS run sharing the key
+//     since: number           // epoch ms: first occurrence PROJECT-WIDE
+//     sinceRun?: string       // the run id of that first occurrence
+//     defectId?: string       // the match-time defect snapshot (known)
+//     resultIds: string[]     // this run's results in the group (bounded
+//   }                         // ≤20, count-desc; the drill-down set)
+interface FailureReasonGroup {
+  messageKey: string
+  status: 'failed' | 'broken'
+  message: string
+  count: number
+  since: number
+  sinceRun?: string
+  defectId?: string
+  resultIds: string[]
+}
+const failureGroups = ref<FailureReasonGroup[]>([])
+const failuresLoading = ref(false)
+const failuresError = ref('')
+/** 404 from the read route: the not-mounted honest state (never an
+ *  error banner — the projection data exists, the HTTP surface does
+ *  not, and that is a server-lane fact, not a runtime failure) */
+const failuresNotMounted = ref(false)
+let fgseq = 0
+const FAILURE_GROUP_CAP = 20
+
+async function fetchFailureGroups() {
+  const mySeq = ++fgseq
+  // same ownership law as fetchDefects: no failures or a flat set from
+  // the PREVIOUS run clears rows + loading as the CURRENT owner
+  if (!hasFailures.value || resultsRun.value !== testrunId.value) {
+    failureGroups.value = []
+    failuresLoading.value = false
+    return
+  }
+  failuresLoading.value = true
+  failuresNotMounted.value = false
+  failuresError.value = ''
+  try {
+    const env = await api<{ data?: FailureReasonGroup[] }>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/failure-groups`,
+      { params: { limit: 50 } },
+    )
+    if (mySeq !== fgseq) return // a newer call owns the rows
+    failureGroups.value = env.data ?? []
+  } catch (err) {
+    if (mySeq !== fgseq) return
+    const e = err as { status?: number; message?: string }
+    if (e?.status === 404) {
+      failuresNotMounted.value = true
+      failureGroups.value = []
+    } else {
+      failuresError.value = e?.message ?? 'Failure groups did not load'
+    }
+  } finally {
+    if (mySeq === fgseq) failuresLoading.value = false
+  }
+}
+
+/** LAZY FETCH (fix round): the failure-groups read route does not
+ *  exist on every server yet (the contract note above) — the eager
+ *  fan-out meant one GUARANTEED 404 per run-with-failures view, even
+ *  when the tab was never opened (tripping the journey suite's
+ *  zero-failed-fetches law against route-less servers). The fetch now
+ *  fires on FIRST tab activation — ComposedResultDetail's heavy-tab
+ *  pattern — and the [run, results] watcher only follows once opened
+ *  (a session-restored 'failures' tab counts as opened: immediate).
+ *  The count badge honestly stays hidden until then: the group count
+ *  is unknown until the endpoint answers. */
+const failuresOpened = ref(false)
+watch(
+  paneTab,
+  (t) => {
+    if (t === 'failures' && !failuresOpened.value) {
+      failuresOpened.value = true
+      void fetchFailureGroups()
+    }
+  },
+  { immediate: true },
+)
+
+/** the drill-down: open the group's representative result in the
+ *  detail pane (resolveRid reaches beyond the loaded page through the
+ *  id== fetch; the hash write makes it a shareable deep link and the
+ *  route.hash watcher's echo guard stops the double resolve) */
+function openFailureGroup(g: FailureReasonGroup) {
+  const rid = g.resultIds[0]
+  if (!rid) return
+  void resolveRid(rid)
+  void router.replace({ hash: `#${encodeURIComponent(rid)}` })
 }
 
 // attachments across this run's failing results (the triage surfaces:
@@ -1392,6 +1515,9 @@ watch([() => run.value, results], () => {
   tabDataTimer = setTimeout(() => {
     tabDataTimer = null
     void fetchDefects()
+    // failure groups are LAZY (see failuresOpened): they ride the
+    // fan-out only once the tab has been opened — never at boot
+    if (failuresOpened.value) void fetchFailureGroups()
     void fetchAttachments()
   }, 250)
 })
@@ -1965,6 +2091,78 @@ const durationText = computed(() => {
               No properties recorded on this testrun.
             </p>
           </dl>
+
+          <!-- FAILURES-BY-REASON (§4): this run's failing results grouped
+               by the message_key projection — representative message,
+               count, since (project-wide first occurrence), drill-down
+               into the representative result. Glyph+label statuses; the
+               404 degrades honestly (the read route is the server
+               lane's, the projection itself is committed at ingest). -->
+          <template v-else-if="paneTab === 'failures'">
+            <p
+              v-if="failuresLoading"
+              class="rp-none"
+              aria-busy="true"
+            >
+              Loading failure groups…
+            </p>
+            <p
+              v-else-if="failuresNotMounted"
+              class="rp-none"
+              data-testid="failures-not-mounted"
+            >
+              The failures-by-reason API is not mounted on this server yet.
+              <span class="rp-dim">Failure identities (message_key) are stamped at ingest; once the read route is mounted this tab lights up without changes.</span>
+            </p>
+            <p
+              v-else-if="failuresError"
+              class="rp-none bad"
+              role="alert"
+              data-testid="failures-error"
+            >
+              {{ failuresError }}
+              <button
+                type="button"
+                class="rp-inline-retry"
+                @click="fetchFailureGroups"
+              >
+                Retry
+              </button>
+            </p>
+            <template v-else-if="failureGroups.length">
+              <ul class="rp-failures">
+                <li
+                  v-for="g in failureGroups.slice(0, FAILURE_GROUP_CAP)"
+                  :key="g.messageKey"
+                >
+                  <button
+                    type="button"
+                    class="rp-fail"
+                    :data-testid="`failure-group-${g.messageKey.slice(0, 8)}`"
+                    :title="`${g.message || '(no message)'}\nfirst seen ${absTime(g.since)}${g.sinceRun ? ` (run ${g.sinceRun})` : ''}${g.defectId ? `\nlinked defect ${g.defectId}` : ''}\nopens the group's representative result`"
+                    @click="openFailureGroup(g)"
+                  >
+                    <StatusLabel :status="g.status" />
+                    <span class="rp-fail-msg tor-mono">{{ g.message || '(no message)' }}</span>
+                    <span class="rp-dim tor-nums">&nbsp;{{ g.count }}×</span>
+                    <span class="rp-fail-since tor-nums">since {{ relTime(g.since) }}</span>
+                  </button>
+                </li>
+              </ul>
+              <p
+                v-if="failureGroups.length > FAILURE_GROUP_CAP"
+                class="rp-none"
+              >
+                + {{ failureGroups.length - FAILURE_GROUP_CAP }} more groups (raise the endpoint's limit).
+              </p>
+            </template>
+            <p
+              v-else
+              class="rp-none"
+            >
+              {{ hasFailures ? 'No failure groups served for this run.' : 'No failures in this run: nothing to group.' }}
+            </p>
+          </template>
 
           <!-- DEFECTS: tied to this run's failing cases (bounded fan-out) -->
           <template v-else-if="paneTab === 'defects'">
@@ -3144,6 +3342,75 @@ const durationText = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+/* failures-by-reason rows (§4): the same list family as defects — one
+ * row per reason, the representative message the identity, count and
+ * first-seen as the meta, the whole row a button (drill-down) */
+.rp-failures {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-fail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.rp-fail:hover,
+.rp-fail:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.rp-fail:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rp-fail-msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-fail-since {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+.rp-inline-retry {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.rp-inline-retry:hover,
+.rp-inline-retry:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-inline-retry:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-none.bad {
+  color: var(--color-status-failed-text);
 }
 .rp-defects li {
   display: flex;

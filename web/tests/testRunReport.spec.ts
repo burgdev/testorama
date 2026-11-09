@@ -218,6 +218,164 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+describe('the Failures tab (failures-by-reason over the projection, add-analytics-foundations §4)', () => {
+  /** route the failure-groups fetch through the standard mock with a
+   *  per-test answer (the catch-all would swallow the endpoint) */
+  function mockFailureGroups(answer: () => unknown) {
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/failure-groups')) return answer()
+      return inner(u, opts as never)
+    })
+  }
+
+  /** the tab data lands through the view's 250ms debounced watcher —
+   *  wait it out on the real clock (the harness has no fake timers) */
+  const settleTabData = () => new Promise((r) => setTimeout(r, 320))
+
+  // the pane-tab pick persists in sessionStorage per project; leaving
+  // 'failures' behind flips every LATER test's default panel away from
+  // Summary (order pollution — this describe owns its cleanup)
+  afterEach(() => sessionStorage.clear())
+
+  it('degrades honestly on 404: the not-mounted copy, no error banner, the tab stays navigable', async () => {
+    mockFailureGroups(() => {
+      throw Object.assign(new Error('not found'), { status: 404 })
+    })
+    const { w } = await mountReport()
+    const tab = w.find('[data-testid="pane-tab-failures"]')
+    expect(tab.exists()).toBe(true)
+    await tab.trigger('click')
+    await settleTabData()
+    const panel = w.find('[data-testid="pane-panel-failures"]')
+    expect(panel.find('[data-testid="failures-not-mounted"]').exists()).toBe(true)
+    expect(panel.text()).toContain('not mounted')
+    // honest degrade, never an alarm: no failed-family error state
+    expect(panel.find('[data-testid="failures-error"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('serves groups when the route answers: representative message, count, since, and the counter badge', async () => {
+    mockFailureGroups(() => ({
+      data: [
+        {
+          messageKey: 'aaaa1111', status: 'failed', message: 'Connection refused: 127.0.0.1:5432',
+          count: 4, since: 100, sinceRun: 'l0', resultIds: ['ra', 'rb'],
+        },
+        {
+          messageKey: 'bbbb2222', status: 'broken', message: 'element not found: #checkout',
+          count: 1, since: 150, defectId: 'def_1', resultIds: ['rd'],
+        },
+      ],
+    }))
+    const { w } = await mountReport()
+    // the fetch is LAZY (fix round): opening the tab is what fires it —
+    // only then does the Counter island know the group count
+    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
+    await settleTabData()
+    const tab = w.find('[data-testid="pane-tab-failures"]')
+    // the Counter island carries the group count (TrTabs parity)
+    expect(tab.text()).toContain('2')
+    const rowsEls = w.findAll('[data-testid^="failure-group-"]')
+    expect(rowsEls).toHaveLength(2)
+    expect(rowsEls[0].text()).toContain('Connection refused')
+    expect(rowsEls[0].text()).toContain('4×')
+    expect(rowsEls[0].text()).toContain('since')
+    // the title carries the full story: first-seen run + the defect link
+    expect(rowsEls[0].attributes('title')).toContain('run l0')
+    expect(rowsEls[1].attributes('title')).toContain('linked defect def_1')
+    w.unmount()
+  })
+
+  it('the drill-down opens the representative result as a shareable hash selection', async () => {
+    mockFailureGroups(() => ({
+      data: [
+        { messageKey: 'aaaa1111', status: 'failed', message: 'boom', count: 2, since: 100, resultIds: ['rd'] },
+      ],
+    }))
+    const { w, router } = await mountReport()
+    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
+    await settleTabData()
+    await w.find('[data-testid="failure-group-aaaa1111"]').trigger('click')
+    await flushPromises()
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#rd')
+    w.unmount()
+  })
+
+  it('a run without failures serves the honest empty copy (no fetch spin, no groups)', async () => {
+    mockFailureGroups(() => {
+      throw new Error('must not be called: no failures to group')
+    })
+    const clean: TestRunDetail = {
+      ...run,
+      verdict: 'passed',
+      counters: { passed: 4, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 4, flaky: 0 },
+    }
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api') && !u.includes('/results') && !u.includes('/report')) {
+        return { data: clean }
+      }
+      return inner(u, opts as never)
+    })
+    const { w } = await mountReport()
+    await settleTabData()
+    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
+    const panel = w.find('[data-testid="pane-panel-failures"]')
+    expect(panel.text()).toContain('No failures in this run')
+    w.unmount()
+  })
+
+  it('the fetch is LAZY: nothing fires until the tab is first opened (fix round — no 404 per view on route-less servers)', async () => {
+    // the journey suite asserts ZERO failed fetches on every page — an
+    // eager fetch against a server without the read route would 404 on
+    // every run-with-failures view. Pin the laziness at unit level.
+    let calls = 0
+    mockFailureGroups(() => {
+      calls++
+      return { data: [] }
+    })
+    const { w } = await mountReport()
+    await settleTabData()
+    // boot + the full [run, results] fan-out settle: the Failures tab
+    // was never opened — the endpoint must stay untouched
+    expect(calls).toBe(0)
+    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
+    await settleTabData()
+    expect(calls).toBeGreaterThan(0)
+    w.unmount()
+  })
+
+  it('a non-404 failure surfaces the inline error with a Retry that refetches (fix round: the 500 path)', async () => {
+    let broken = true
+    mockFailureGroups(() => {
+      if (broken) throw Object.assign(new Error('upstream exploded'), { status: 500 })
+      return { data: [{ messageKey: 'cccc3333', status: 'failed', message: 'boom', count: 1, since: 100, resultIds: ['ra'] }] }
+    })
+    const { w } = await mountReport()
+    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
+    await settleTabData()
+    const panel = w.find('[data-testid="pane-panel-failures"]')
+    const err = panel.find('[data-testid="failures-error"]')
+    // the inline error block: role=alert, the server's message — and
+    // NOT the 404 not-mounted copy (a 500 is a runtime failure)
+    expect(err.exists()).toBe(true)
+    expect(err.attributes('role')).toBe('alert')
+    expect(err.text()).toContain('upstream exploded')
+    expect(panel.find('[data-testid="failures-not-mounted"]').exists()).toBe(false)
+    // Retry refetches: the server heals → the rows land, the error clears
+    broken = false
+    await err.find('button.rp-inline-retry').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="failures-error"]').exists()).toBe(false)
+    expect(w.findAll('[data-testid^="failure-group-"]')).toHaveLength(1)
+    expect(w.find('[data-testid="failure-group-cccc3333"]').text()).toContain('boom')
+    w.unmount()
+  })
+})
+
 describe('the URL law', () => {
   it('the report route renders WITHOUT meta.bare — the shell is derived: default ON, ?nav=0 bare (item 2)', async () => {
     // meta.bare is OFF the route (add-report-refinements item 2): the
@@ -489,11 +647,13 @@ describe('the left panel contract', () => {
 
   it('report-v3 item 2: the run-summary TABS replace v2’s collapsibles (no result tab; Summary default; panels switch)', async () => {
     const { w } = await mountReport()
-    // the strip: exactly the four tabs, real tab semantics
+    // the strip: exactly the five tabs, real tab semantics (Failures
+    // = failures-by-reason over the message_key projection, §4)
     const tabs = w.findAll('[data-testid^="pane-tab-"]')
     expect(tabs.map((t) => t.attributes('data-testid'))).toEqual([
       'pane-tab-summary',
       'pane-tab-infos',
+      'pane-tab-failures',
       'pane-tab-defects',
       'pane-tab-attachments',
     ])

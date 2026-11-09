@@ -3,9 +3,18 @@
  * TestRun table: semantic <table>, sortable headers, roving keyboard nav.
  * Rows are links to detail (click or Enter on the focused row);
  * grouped mode renders one aggregate row per group (group_by API).
+ *
+ * STABILITY TAGS (add-analytics-foundations §4): every row carries its
+ * run's smart tags — new fails / flaky from the run counters, and the
+ * duration-deviation chip against the median of the finished runs in
+ * view. Glyph + label, never hue-only; the pure helpers live in the
+ * plain <script> block below and are shared with TestRunsView's
+ * grouped rows.
  */
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import StatusLabel from './StatusLabel.vue'
@@ -117,6 +126,19 @@ function passRate(c: TestRunItem['counters']): string {
 
 function flashOf(id: string): number {
   return props.flashSeq?.[id] ?? 0
+}
+
+// ── stability tags (§4): the window median drives the slow chip ─────────
+const median = computed(() => windowMedianMs(props.items))
+
+const TAG_ICON: Record<StabilityTag['kind'], string> = {
+  'new-fails': allureIcons.lineAlertsNew,
+  flaky: allureIcons.lineIconBomb2,
+  slow: allureIcons.lineTimeClockStopwatch,
+}
+
+function tagsOf(l: TestRunItem): StabilityTag[] {
+  return stabilityTags(l, median.value ?? undefined)
 }
 
 const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
@@ -300,8 +322,10 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           <td>
             <!-- LIFECYCLE NOISE (ux-overhaul P2): 'finished' is the resting
                  state: spelling it on every row was noise. Only the
-                 EXCEPTIONS render: the live badge, stale/hidden flags, and
-                 a non-explicit finish reason. -->
+                 EXCEPTIONS render: the live badge, stale/hidden flags, a
+                 non-explicit finish reason — and the row's STABILITY TAGS
+                 (new fails / flaky / duration deviation), the same
+                 exceptions-first family (glyph + label, never hue-only). -->
             <span
               v-if="l.lifecycle === 'live'"
               class="lifecycle live"
@@ -324,6 +348,17 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
               class="lifecycle-flag"
               :title="`finished by ${l.finishReason}`"
             >{{ l.finishReason }}</span>
+            <span
+              v-for="t in tagsOf(l)"
+              :key="t.kind"
+              class="stag"
+              :class="t.kind"
+              :title="t.title"
+              :data-testid="`stag-${t.kind}-${l.id}`"
+            ><PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
+            /><span class="stag-label tor-nums">{{ t.label }}</span></span>
           </td>
           <td class="muted tor-nums">
             {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
@@ -363,6 +398,124 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
     </div>
   </div>
 </template>
+
+<script lang="ts">
+/**
+ * STABILITY TAG HELPERS (add-analytics-foundations §4, task: stability
+ * badges + smart tags in the run grid) — pure functions exported for
+ * BOTH run-grid surfaces: this table's rows and TestRunsView's grouped
+ * rows. The plain script block shares this module's scope with the
+ * setup block above (one SFC module), so setup references the helpers
+ * directly and other components import the named exports.
+ *
+ * Data honesty: new-fails and flaky come from the run's OWN counters
+ * (snapshot columns, server-owned); the duration-deviation chip is a
+ * WINDOW DERIVATION — the median is computed from the finished runs
+ * currently in view (this page/group cache), never a server claim, and
+ * the chip's title says so. Thresholds: ≥2× the median AND ≥1 minute
+ * over it (a 4s-vs-2s jitter is noise, not a signal); no median below
+ * 5 finished samples (too little history to judge).
+ */
+export type StabilityKind = 'new-fails' | 'flaky' | 'slow'
+
+export interface StabilityTag {
+  kind: StabilityKind
+  /** the chip's visible text (the glyph is the concept; the label carries it) */
+  label: string
+  /** the full story for the tooltip / title attribute */
+  title: string
+}
+
+/** a finished run's duration, or null (live runs / missing timestamps
+ *  never enter the median) */
+export function finishedDurationMs(l: {
+  lifecycle?: string
+  startedAt?: number
+  endedAt?: number
+}): number | null {
+  if (!l.startedAt || !l.endedAt) return null
+  const d = l.endedAt - l.startedAt
+  return d > 0 ? d : null
+}
+
+/** the run's duration AS IT STANDS (a live run's elapsed so far counts —
+ *  a run already past the deviation threshold is signal while running) */
+export function currentDurationMs(
+  l: { startedAt?: number; endedAt?: number },
+  now = Date.now(),
+): number | null {
+  if (!l.startedAt) return null
+  const end = l.endedAt ?? now
+  const d = end - l.startedAt
+  return d > 0 ? d : null
+}
+
+export interface DurationWindow {
+  median: number
+  samples: number
+}
+
+export const MEDIAN_MIN_SAMPLES = 5
+export const SLOW_FACTOR = 2
+export const SLOW_MIN_GAP_MS = 60_000
+
+/** the median finished duration of the loaded window; null below the
+ *  sample floor (the slow chip honestly does not render) */
+export function windowMedianMs(items: Array<{ lifecycle?: string; startedAt?: number; endedAt?: number }>): DurationWindow | null {
+  const durs = items
+    .map(finishedDurationMs)
+    .filter((d): d is number => d != null)
+    .sort((a, b) => a - b)
+  if (durs.length < MEDIAN_MIN_SAMPLES) return null
+  const mid = Math.floor(durs.length / 2)
+  const median = durs.length % 2 ? durs[mid]! : Math.round((durs[mid - 1]! + durs[mid]!) / 2)
+  return { median, samples: durs.length }
+}
+
+/** one run's smart tags: new fails (action signal) → flaky (instability)
+ *  → slow (duration deviation), ordered by what asks for a look first. */
+export function stabilityTags(
+  l: {
+    lifecycle?: string
+    startedAt?: number
+    endedAt?: number
+    counters?: { newFails?: number; flaky?: number }
+  },
+  win?: DurationWindow,
+): StabilityTag[] {
+  const tags: StabilityTag[] = []
+  const c = l.counters
+  const nf = c?.newFails ?? 0
+  if (nf > 0) {
+    tags.push({
+      kind: 'new-fails',
+      label: `new ${nf}`,
+      title: `${nf} failure${nf === 1 ? '' : 's'} with no open-defect link at finish (the triage signal)`,
+    })
+  }
+  const fl = c?.flaky ?? 0
+  if (fl > 0) {
+    tags.push({
+      kind: 'flaky',
+      label: `flaky ${fl}`,
+      title: `${fl} case${fl === 1 ? '' : 's'} whose retries disagreed within this run`,
+    })
+  }
+  if (win && win.median > 0) {
+    const d = currentDurationMs(l)
+    if (d != null && d >= win.median * SLOW_FACTOR && d - win.median >= SLOW_MIN_GAP_MS) {
+      const x = (d / win.median).toFixed(1)
+      const live = l.lifecycle === 'live'
+      tags.push({
+        kind: 'slow',
+        label: `×${x}`,
+        title: `${live ? 'still running at' : 'ran'} ${x}× the median duration of the ${win.samples} finished runs in view (median ${Math.round(win.median / 1000)}s)`,
+      })
+    }
+  }
+  return tags
+}
+</script>
 
 <style scoped>
 .tablewrap {
@@ -489,6 +642,39 @@ tbody tr:last-child td {
   border-color: var(--color-border, currentColor);
   color: var(--color-text-secondary);
   cursor: help;
+}
+/* STABILITY TAGS (§4): glyph + label chips in the lifecycle cell —
+ * new fails read the failed family (they ARE failures needing triage),
+ * flaky the amber unstable family, slow stays NEUTRAL (a duration
+ * observation is data, not a verdict — never a status hue). */
+.stag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.stag :deep(svg) {
+  display: inline-flex;
+  flex: none;
+}
+.stag-label {
+  line-height: 1;
+}
+.stag.flaky {
+  border-color: var(--tor-status-unstable-border);
+  background: var(--tor-status-unstable-bg-subtle);
+  color: var(--tor-status-unstable-text);
+}
+.stag.new-fails {
+  border-color: var(--color-status-failed-border);
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
 }
 .num {
   text-align: right;
