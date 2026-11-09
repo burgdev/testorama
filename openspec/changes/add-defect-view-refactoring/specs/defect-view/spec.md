@@ -76,9 +76,24 @@ compare back-link, report chips) SHALL open the same view at the same
 route; outside entries land in the pane with full width remembered for
 the session (Q2); tracker-issue links carry `?full=1`.
 
-## Backend asks (separate lane, owner-accepted Q6/Q7/Q8)
-- stored root-cause signature + root_cause_key index
-- GET /defects/{id}/root-cause-siblings (+ suggestion twin)
-- confirm a suggestion into an arbitrary defect
-- GET /triage/queue/{id}/occurrences (suggestion test runs)
-- subject-scoped activity feed (defects, suggestions, mutes)
+## Backend asks (separate lane, owner-accepted Q6/Q7/Q8) — DELIVERED
+- stored root-cause signature + root_cause_key index — landed with the
+  fingerprint round (base 1ad33f6)
+- GET /defects/{id}/root-cause-siblings (+ suggestion twin) — the
+  group rides the defect detail as `rootCauseGroup` (landed) plus
+  open-suggestion ROWS (`suggestions[]`, Attach-here verbs) and the
+  suggestion twin GET /triage/queue/{id} (`rootCauseGroup`), this lane
+- confirm a suggestion into an arbitrary defect — POST
+  /triage/queue/{id}/confirm `{targetDefectId}` (fingerprint kind
+  only; invalid target 409, foreign/invisible the honest 404)
+- GET /triage/queue/{id}/occurrences (suggestion test runs) — Q7's
+  new endpoint: exact-fingerprint rows across test cases when
+  case_scoped is off, keyset-paged; scope kind = the case's
+  failed/broken results; verify kind = honest empty
+- subject-scoped activity feed (defects, suggestions, mutes) — the
+  triage log extended with `suggestion_id` (migration 00037):
+  GET /triage/queue/{id}/activity (keyed rows + synthesized mint /
+  legacy resolution) and GET /mutes/{id}/activity (the created event
+  while the mute lives), both on the /defects/{id}/activity shape.
+  A lifted mute deletes its subject — its feed 404s with it (Q8's
+  "always show" covers every subject that exists)

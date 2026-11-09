@@ -200,8 +200,16 @@ func buildSpecs() []routeSpec {
 		// triage:write + mutes:write; viewer covers the reads via read:*
 		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue")),
 		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "bulk")),
+		// detail-v2 subject surfaces (add-defect-view-refactoring V2-B1..B3):
+		// the suggestion detail (root-cause twin + anchor), its occurrence
+		// feed and its activity feed ride the queue's read scope; the mute
+		// activity feed rides the mutes read plane (the same scope
+		// GET /mutes carries — viewer+ via read:*).
+		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue", "{id}")),
 		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "confirm")),
 		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "dismiss")),
+		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue", "{id}", "occurrences")),
+		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue", "{id}", "activity")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "bulk")),
@@ -249,6 +257,7 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"mutes", "read"}, KindProject, proj("mutes")),
 		spSegs(http.MethodPost, Scope{"mutes", "write"}, KindProject, proj("mutes")),
 		spSegs(http.MethodDelete, Scope{"mutes", "write"}, KindProject, proj("mutes", "{id}")),
+		spSegs(http.MethodGet, Scope{"mutes", "read"}, KindProject, proj("mutes", "{id}", "activity")),
 
 		// requirements & traceability (add-requirements-traceability):
 		// reads ride read:* (viewer); writes need requirements:write (mint

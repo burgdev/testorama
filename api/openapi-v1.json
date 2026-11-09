@@ -1813,6 +1813,9 @@
               "resolutionPolicy": {
                 "$ref": "#/components/schemas/EffectiveResolution"
               },
+              "rootCauseGroup": {
+                "$ref": "#/components/schemas/RootCauseGroup"
+              },
               "scopes": {
                 "items": {
                   "description": "scope rule",
@@ -1833,6 +1836,9 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "signatureAnchor": {
+                "$ref": "#/components/schemas/SignatureAnchor"
               }
             },
             "type": "object"
@@ -5676,6 +5682,10 @@
             "description": "triage-log note",
             "type": "string"
           },
+          "targetDefectId": {
+            "description": "confirm INTO this defect instead of creating one (fingerprint kind only; the explicit merge variant — attach + link + mute, never a fingerprint rewrite). An invalid target refuses 409",
+            "type": "string"
+          },
           "title": {
             "description": "override the generated title",
             "type": "string"
@@ -7157,6 +7167,104 @@
         },
         "type": "object"
       },
+      "RootCauseGroup": {
+        "description": "The defect's shared-by-root-cause group: mergeable sibling defects (Merge here rows) and open suggestions on the same raise chain (Attach here rows)",
+        "properties": {
+          "defectTotal": {
+            "description": "siblings before the 25-row cap",
+            "format": "int64",
+            "type": "integer"
+          },
+          "defects": {
+            "items": {
+              "$ref": "#/components/schemas/RootCauseMember"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "'' = no raise chain to share (trace-less failures group nothing)",
+            "type": "string"
+          },
+          "openSuggestionOccurrences": {
+            "description": "their summed occurrence counts",
+            "format": "int64",
+            "type": "integer"
+          },
+          "openSuggestions": {
+            "description": "open fingerprint suggestions on the chain (authoritative count; the rows are capped at 10)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/RootCauseSuggestion"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RootCauseMember": {
+        "description": "One defect sharing the subject's root-cause signature (mergeable states only: new | known | fixed)",
+        "properties": {
+          "caseCount": {
+            "description": "N:M case links",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "occurrences": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RootCauseSuggestion": {
+        "description": "One open fingerprint suggestion riding the same raise chain — an Attach-here row (confirm INTO the defect via targetDefectId)",
+        "properties": {
+          "confidence": {
+            "description": "medium = message-tier merge candidate",
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "occurrences": {
+            "description": "aggregated while open",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "the sample message's first line",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RunArtifactItem": {
         "description": "One run-level global (error, attachment, stdout/stderr capture)",
         "properties": {
@@ -7962,6 +8070,24 @@
         ],
         "type": "object"
       },
+      "SignatureAnchor": {
+        "description": "The effective signature anchor for one subject: which trace window is the matching key",
+        "properties": {
+          "anchor": {
+            "description": "the configured knob word: top | bottom | auto",
+            "type": "string"
+          },
+          "effectiveAnchor": {
+            "description": "resolved for the subject's status (auto: broken → bottom, failed → top) — the window carrying [matching key]",
+            "type": "string"
+          },
+          "plane": {
+            "description": "project | global | default — which plane set the anchor",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SignatureInfo": {
         "description": "The transparent normalized signature stored alongside the hash",
         "properties": {
@@ -8635,7 +8761,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "fingerprint | scope",
+            "description": "fingerprint | scope | verify",
             "type": "string"
           },
           "lastSeenAt": {
@@ -8678,6 +8804,21 @@
         },
         "type": "object"
       },
+      "SuggestionDetail": {
+        "description": "Suggestion detail (the v2 view's suggestion subject)",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Suggestion"
+          },
+          "rootCauseGroup": {
+            "$ref": "#/components/schemas/SuggestionRootCause"
+          },
+          "signatureAnchor": {
+            "$ref": "#/components/schemas/SignatureAnchor"
+          }
+        },
+        "type": "object"
+      },
       "SuggestionList": {
         "description": "Paged triage queue",
         "properties": {
@@ -8689,6 +8830,27 @@
           },
           "page": {
             "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestionRootCause": {
+        "description": "The suggestion's root-cause twin: mergeable defects sharing its raise chain — each row a Merge-into-this-defect target (confirm with targetDefectId)",
+        "properties": {
+          "defectTotal": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "defects": {
+            "items": {
+              "$ref": "#/components/schemas/RootCauseMember"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "'' = no raise chain",
+            "type": "string"
           }
         },
         "type": "object"
@@ -19350,6 +19512,80 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/mutes/{id}/activity": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The mute's activity feed (V2-B3, Q8 always-on): while a mute lives its row IS the record, so the feed serves the created event (by · when · reason · driver) on the /defects/{id}/activity shape. A lifted or expired mute deleted its row — 404 like every deleted subject; the lift itself lands on the driving defect's feed",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/properties": {
       "get": {
         "parameters": [
@@ -26015,6 +26251,138 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/triage/queue/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Suggestion detail (the v2 view's suggestion subject): the row plus its root-cause sibling defects (each a Merge-into-this-defect target, V2-B1) and the effective signature anchor (V2 minor)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue/{id}/activity": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The suggestion's activity feed (V2-B3, Q8 always-on): suggestion-keyed triage-log rows (confirm/dismiss with actor + note) plus the synthesized mint event (and the resolution, only when it predates the keyed log) — the /defects/{id}/activity shape, newest first",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/triage/queue/{id}/confirm": {
       "post": {
         "parameters": [
@@ -26077,7 +26445,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs)",
+        "summary": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect",
         "tags": [
           "triage"
         ]
@@ -26139,6 +26507,88 @@
           }
         },
         "summary": "Dismiss a suggestion (no action)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue/{id}/occurrences": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor from links.next",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "asc (oldest first) | desc (default, newest first)",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50, cap 200)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccurrenceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The suggestion's own occurrence feed (V2-B2, Q7): the results it aggregates as flat occurrence rows (group by test run client-side). Fingerprint kind = exact-fingerprint matches across test cases when case_scoped is off (indexed message_key prefilter, per-row fingerprint recompute under the effective config); scope kind = the case's failed/broken results; verify kind = honest empty. bodyDiffers is always false (a suggestion has no first-occurrence anchor); total is the aggregator's counter for fingerprint kind (hidden/retention rows hide from the list, not the counter) and exact for scope",
         "tags": [
           "triage"
         ]

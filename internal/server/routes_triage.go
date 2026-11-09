@@ -40,8 +40,11 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 
 	m.HandleFunc("GET "+p+"/triage/queue", s.handleQueueList)
 	m.HandleFunc("POST "+p+"/triage/queue/bulk", s.handleQueueBulk)
+	m.HandleFunc("GET "+p+"/triage/queue/{id}", s.handleQueueGet)
 	m.HandleFunc("POST "+p+"/triage/queue/{id}/confirm", s.handleQueueConfirm)
 	m.HandleFunc("POST "+p+"/triage/queue/{id}/dismiss", s.handleQueueDismiss)
+	m.HandleFunc("GET "+p+"/triage/queue/{id}/occurrences", s.handleQueueOccurrences)
+	m.HandleFunc("GET "+p+"/triage/queue/{id}/activity", s.handleQueueActivity)
 
 	m.HandleFunc("GET "+p+"/defects", s.handleDefectsList)
 	m.HandleFunc("POST "+p+"/defects", s.handleDefectCreate)
@@ -76,6 +79,7 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("GET "+p+"/mutes", s.handleMutesList)
 	m.HandleFunc("POST "+p+"/mutes", s.handleMutesCreate)
 	m.HandleFunc("DELETE "+p+"/mutes/{id}", s.handleMutesLift)
+	m.HandleFunc("GET "+p+"/mutes/{id}/activity", s.handleMuteActivity)
 
 	m.HandleFunc("GET "+p+"/links", s.handleLinksList)
 	m.HandleFunc("GET "+p+"/testcases/{case}/prefill", s.handlePrefill)
@@ -114,9 +118,10 @@ func (s *Server) handleQueueList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleQueueConfirm(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Category string `json:"category"`
-		Title    string `json:"title"`
-		Note     string `json:"note"`
+		Category       string `json:"category"`
+		Title          string `json:"title"`
+		Note           string `json:"note"`
+		TargetDefectID string `json:"targetDefectId"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
@@ -124,13 +129,108 @@ func (s *Server) handleQueueConfirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	out, err := s.tri.ConfirmSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
-		r.PathValue("id"), body.Category, body.Title, body.Note)
+	var out any
+	var err error
+	if body.TargetDefectID != "" {
+		// V2-B1: the explicit merge variant — confirm INTO an arbitrary
+		// defect (the Signature tab's "Merge into this defect").
+		out, err = s.tri.ConfirmSuggestionInto(r.Context(), actorOf(r), r.PathValue("project"),
+			r.PathValue("id"), body.TargetDefectID, body.Note)
+	} else {
+		out, err = s.tri.ConfirmSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
+			r.PathValue("id"), body.Category, body.Title, body.Note)
+	}
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": out})
+}
+
+// handleQueueGet serves GET /triage/queue/{id}: the suggestion's own
+// detail (the v2 view's suggestion subject) — the row plus the
+// root-cause sibling list (the Signature tab's "Merge into this
+// defect" feed, V2-B1's twin) and the effective-anchor answer (the
+// Signature tab tags its two windows [matching key] / [info only]
+// from it, never a hard-coded guess).
+func (s *Server) handleQueueGet(w http.ResponseWriter, r *http.Request) {
+	sg, err := s.tri.GetSuggestion(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	rcg, err := s.tri.RootCauseGroupForSuggestion(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	status := sg.SampleStatus
+	if sg.Signature != nil {
+		status = sg.Signature.Status
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": sg,
+		"rootCauseGroup": rcg, "signatureAnchor": s.tri.SignatureAnchorFor(r.Context(), r.PathValue("project"), status)})
+}
+
+// handleQueueOccurrences serves GET /triage/queue/{id}/occurrences
+// (V2-B2, Q7): the suggestion's own occurrence feed — the results it
+// aggregates, flat OccurrenceView rows (run title/branch, case name,
+// duration, message first line, run total) the web groups by test run.
+// ?cursor= (keyset), ?limit= (default 50, cap 200), ?order=asc|desc.
+func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := 50
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-limit",
+				Message: "invalid limit " + strconv.Quote(v) + " (want a positive integer)"})
+			return
+		}
+		limit = n
+	}
+	order := q.Get("order")
+	if order != "" && order != "asc" && order != "desc" {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-order",
+			Message: "order must be asc or desc, got " + strconv.Quote(order)})
+		return
+	}
+	page, err := s.tri.ListSuggestionOccurrences(r.Context(), r.PathValue("project"),
+		r.PathValue("id"), order, q.Get("cursor"), limit)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	next := ""
+	if page.Cursor != "" {
+		v := r.URL.Query()
+		v.Set("cursor", page.Cursor)
+		if order != "" {
+			v.Set("order", order)
+		}
+		next = r.URL.Path + "?" + v.Encode()
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": page.Items, "page": map[string]any{"limit": page.Limit, "total": page.Total},
+		"links": map[string]any{"next": next},
+	})
+}
+
+// handleQueueActivity serves GET /triage/queue/{id}/activity: the
+// suggestion's action feed on the /defects/{id}/activity shape
+// (V2-B3, Q8 "always show activity") — keyed triage rows plus the
+// synthesized mint/resolution events, newest first, offset-paged.
+func (s *Server) handleQueueActivity(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
+	items, total, err := s.tri.SuggestionActivity(r.Context(), r.PathValue("project"),
+		r.PathValue("id"), limit, offset)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total}})
 }
 
 func (s *Server) handleQueueDismiss(w http.ResponseWriter, r *http.Request) {
@@ -222,9 +322,18 @@ func (s *Server) handleDefectGet(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, asAPIErr(err))
 		return
 	}
+	// The effective signature anchor (v2 review ledgered minor): which
+	// trace window is the matching key, resolved for THIS defect's
+	// status — the Signature tab tags its windows from it instead of
+	// hard-coding [matching key] on the entry window.
+	status := ""
+	if d.Signature != nil {
+		status = d.Signature.Status
+	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes,
-		"resolutionPolicy": eff, "rootCauseGroup": rcg}})
+		"resolutionPolicy": eff, "rootCauseGroup": rcg,
+		"signatureAnchor": s.tri.SignatureAnchorFor(r.Context(), r.PathValue("project"), status)}})
 }
 
 func (s *Server) handleDefectCreate(w http.ResponseWriter, r *http.Request) {
@@ -615,6 +724,23 @@ func (s *Server) handleMutesLift(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleMuteActivity serves GET /mutes/{id}/activity: the mute's
+// action feed on the same ActivityEntry shape (V2-B3, Q8) — while a
+// mute lives its row IS the record, so the feed serves the created
+// event; a lifted mute is gone (404, like every deleted subject).
+func (s *Server) handleMuteActivity(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
+	items, total, err := s.tri.MuteActivity(r.Context(), r.PathValue("project"),
+		r.PathValue("id"), limit, offset)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total}})
 }
 
 // --- prefill links ----------------------------------------------------------------

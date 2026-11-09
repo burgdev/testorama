@@ -258,9 +258,17 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope"}, {"category", "product | test | env | known"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/bulk", Summary: "Bulk confirm/dismiss suggestions",
 			Tags: triage, BodyRef: "QueueBulk", RespRef: "BulkCounts"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue/{id}", Summary: "Suggestion detail (the v2 view's suggestion subject): the row plus its root-cause sibling defects (each a Merge-into-this-defect target, V2-B1) and the effective signature anchor (V2 minor)",
+			Tags: triage, RespRef: "SuggestionDetail"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect",
 			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion (no action)", Tags: triage, BodyRef: "QueueDismiss", NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue/{id}/occurrences", Summary: "The suggestion's own occurrence feed (V2-B2, Q7): the results it aggregates as flat occurrence rows (group by test run client-side). Fingerprint kind = exact-fingerprint matches across test cases when case_scoped is off (indexed message_key prefilter, per-row fingerprint recompute under the effective config); scope kind = the case's failed/broken results; verify kind = honest empty. bodyDiffers is always false (a suggestion has no first-occurrence anchor); total is the aggregator's counter for fingerprint kind (hidden/retention rows hide from the list, not the counter) and exact for scope",
+			Tags: triage, RespRef: "OccurrenceList",
+			Query: []apiParam{{"cursor", "keyset cursor from links.next"}, {"order", "asc (oldest first) | desc (default, newest first)"}, {"limit", "page size (default 50, cap 200)"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue/{id}/activity", Summary: "The suggestion's activity feed (V2-B3, Q8 always-on): suggestion-keyed triage-log rows (confirm/dismiss with actor + note) plus the synthesized mint event (and the resolution, only when it predates the keyed log) — the /defects/{id}/activity shape, newest first",
+			Tags: triage, RespRef: "ActivityList",
+			Query: []apiParam{{"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip)",
 			Tags: triage, RespRef: "DefectList",
 			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"result", "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)"}, {"limit", "page size"}, {"offset", "page offset"}}},
@@ -316,6 +324,9 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"case", "filter to one case id"}, {"all", "1 = include expired"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/mutes", Summary: "Mute one or many cases (reason required; optional expiry; defectId ties the mute to the defect-driven lift path — Until fixed composes with dated expiries, whichever comes first lifts). defectId against an already fixed/verified/invalid defect refuses 409 (the lift rides the transition, so such a mute would never lift — use an explicit until); a defectId re-POST is idempotent per (case, defect): the existing row answers 201 unchanged, the new call's reason/until are NOT applied (lift and re-create to change them)", Tags: triage, BodyRef: "MuteBody", RespRef: "MuteCreated", Status: 201},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/mutes/{id}", Summary: "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)", Tags: triage, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/mutes/{id}/activity", Summary: "The mute's activity feed (V2-B3, Q8 always-on): while a mute lives its row IS the record, so the feed serves the created event (by · when · reason · driver) on the /defects/{id}/activity shape. A lifted or expired mute deleted its row — 404 like every deleted subject; the lift itself lands on the driving defect's feed",
+			Tags: triage, RespRef: "ActivityList",
+			Query: []apiParam{{"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/links", Summary: "Prefill-link templates from links.yaml (test/defect scopes)", Tags: triage, RespRef: "LinkList"},
 
 		// requirements & traceability (add-requirements-traceability, slice 1;
@@ -1914,7 +1925,7 @@ func buildSchemas() map[string]any {
 
 		// triage surface (spec 12)
 		"Suggestion": obj("One triage-queue entry", map[string]any{
-			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope"),
+			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope | verify"),
 			"fingerprint": str("normalized signature hash (fingerprint kind)"),
 			"defectId":    str("suggested defect (scope kind; message-tier merge candidate)"), "caseId": str(""), "resultId": str("sample result"),
 			"category": str("proposed category"), "state": str("open | confirmed | dismissed"),
@@ -1926,9 +1937,15 @@ func buildSchemas() map[string]any {
 		"SuggestionList": obj("Paged triage queue", map[string]any{
 			"data": arr(ref("Suggestion")), "page": ref("PageInfo"),
 		}),
+		"SuggestionDetail": obj("Suggestion detail (the v2 view's suggestion subject)", map[string]any{
+			"data":            ref("Suggestion"),
+			"rootCauseGroup":  ref("SuggestionRootCause"),
+			"signatureAnchor": ref("SignatureAnchor"),
+		}),
 		"QueueConfirm": obj("Confirm body", map[string]any{
 			"category": str("override the proposed category"), "title": str("override the generated title"),
-			"note": str("triage-log note"),
+			"note":           str("triage-log note"),
+			"targetDefectId": str("confirm INTO this defect instead of creating one (fingerprint kind only; the explicit merge variant — attach + link + mute, never a fingerprint rewrite). An invalid target refuses 409"),
 		}),
 		"QueueDismiss": obj("Dismiss body", map[string]any{"note": str("triage-log note")}),
 		"QueueBulk": obj("Bulk queue action", map[string]any{
@@ -2012,7 +2029,34 @@ func buildSchemas() map[string]any {
 				"occurrences":      arr(obj("attached result", map[string]any{"resultId": str(""), "caseId": str(""), "testrunId": str(""), "status": str(""), "createdAt": num("")})),
 				"mutes":            arr(ref("Mute")),
 				"resolutionPolicy": ref("EffectiveResolution"),
+				"rootCauseGroup":   ref("RootCauseGroup"),
+				"signatureAnchor":  ref("SignatureAnchor"),
 			}),
+		}),
+		"RootCauseMember": obj("One defect sharing the subject's root-cause signature (mergeable states only: new | known | fixed)", map[string]any{
+			"id": str(""), "title": str(""), "state": str(""),
+			"occurrences": num(""), "caseCount": num("N:M case links"),
+		}),
+		"RootCauseSuggestion": obj("One open fingerprint suggestion riding the same raise chain — an Attach-here row (confirm INTO the defect via targetDefectId)", map[string]any{
+			"id": str(""), "title": str("the sample message's first line"),
+			"occurrences": num("aggregated while open"), "confidence": str("medium = message-tier merge candidate"),
+			"firstSeenAt": num("epoch ms"), "lastSeenAt": num("epoch ms"),
+		}),
+		"RootCauseGroup": obj("The defect's shared-by-root-cause group: mergeable sibling defects (Merge here rows) and open suggestions on the same raise chain (Attach here rows)", map[string]any{
+			"key":     str("'' = no raise chain to share (trace-less failures group nothing)"),
+			"defects": arr(ref("RootCauseMember")), "defectTotal": num("siblings before the 25-row cap"),
+			"suggestions":               arr(ref("RootCauseSuggestion")),
+			"openSuggestions":           num("open fingerprint suggestions on the chain (authoritative count; the rows are capped at 10)"),
+			"openSuggestionOccurrences": num("their summed occurrence counts"),
+		}),
+		"SuggestionRootCause": obj("The suggestion's root-cause twin: mergeable defects sharing its raise chain — each row a Merge-into-this-defect target (confirm with targetDefectId)", map[string]any{
+			"key":     str("'' = no raise chain"),
+			"defects": arr(ref("RootCauseMember")), "defectTotal": num(""),
+		}),
+		"SignatureAnchor": obj("The effective signature anchor for one subject: which trace window is the matching key", map[string]any{
+			"anchor":          str("the configured knob word: top | bottom | auto"),
+			"effectiveAnchor": str("resolved for the subject's status (auto: broken → bottom, failed → top) — the window carrying [matching key]"),
+			"plane":           str("project | global | default — which plane set the anchor"),
 		}),
 		"DefectCreate": obj("Create-defect body", map[string]any{
 			"title": str(""), "category": str("default product"), "fingerprint": str("optional precomputed signature"),

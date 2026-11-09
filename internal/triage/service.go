@@ -268,10 +268,19 @@ func (s *Service) auditf(ctx context.Context, actor, action, target string, befo
 // table, rebuilt NULLabel in 00006: actor, defect, result, note). Empty
 // refs are written as NULL (never ”).
 func triageRow(tx *sql.Tx, rebind func(string) string, projectID, defectID, resultID, actor, note string) error {
-	_, err := tx.ExecContext(context.Background(), rebind(
-		`INSERT INTO triage (id, project_id, defect_id, result_id, actor, note, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		ids.New(), projectID, nilIfEmpty(defectID), nilIfEmpty(resultID), actor, note, nowMillis())
+	return triageSubjectRow(context.Background(), tx, rebind, projectID, defectID, resultID, "", actor, note)
+}
+
+// triageSubjectRow is triageRow's subject-polymorphic core (migration
+// 00037, V2-B3): a row may name a SUGGESTION it resolved in addition to
+// its defect/result refs — the suggestion's Activity tab reads the same
+// append-only log the defect's does. One event, every subject feed it
+// belongs to; empty refs stay NULL (never ”).
+func triageSubjectRow(ctx context.Context, tx *sql.Tx, rebind func(string) string, projectID, defectID, resultID, suggestionID, actor, note string) error {
+	_, err := tx.ExecContext(ctx, rebind(
+		`INSERT INTO triage (id, project_id, defect_id, result_id, suggestion_id, actor, note, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		ids.New(), projectID, nilIfEmpty(defectID), nilIfEmpty(resultID), nilIfEmpty(suggestionID), actor, note, nowMillis())
 	return err
 }
 
@@ -476,6 +485,26 @@ type ConfirmOutcome struct {
 // Scope suggestions confirm by LINKING the case to the suggested defect -
 // never by silent auto-attach at ingest, but a human confirm is explicit.
 func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, category, title, note string) (*ConfirmOutcome, error) {
+	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "")
+}
+
+// ConfirmSuggestionInto is the explicit merge variant (V2-B1, Q6): the
+// human confirms a fingerprint suggestion INTO an arbitrary defect -
+// the Signature tab's "Merge into this defect" verb. Same law as the
+// message-tier candidate path (attach + link, never a new defect,
+// never a fingerprint rewrite - broadening a match is an explicit
+// pattern override), with the TARGET supplied instead of discovered.
+// A scope suggestion's defect is its subject (the link IS the confirm)
+// and a verify suggestion's confirm is a manual verify: both refuse a
+// target with an honest 400.
+func (s *Service) ConfirmSuggestionInto(ctx context.Context, actor, project, id, targetDefectID, note string) (*ConfirmOutcome, error) {
+	if strings.TrimSpace(targetDefectID) == "" {
+		return nil, badReq("targetDefectId must not be empty (use the plain confirm to create a defect)")
+	}
+	return s.confirmSuggestion(ctx, actor, project, id, "", "", note, targetDefectID)
+}
+
+func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, category, title, note, target string) (*ConfirmOutcome, error) {
 	sg, err := s.GetSuggestion(ctx, project, id)
 	if err != nil {
 		return nil, err
@@ -486,6 +515,9 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 	if category != "" && !validCategory(category) {
 		return nil, badReq("invalid category %q (product|test|env|known)", category)
 	}
+	if target != "" && sg.Kind != "fingerprint" {
+		return nil, badReq("suggestion %s is kind %s - only fingerprint suggestions confirm into an arbitrary defect (scope confirms link their own defect; verify confirms verify it)", id, sg.Kind)
+	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -495,7 +527,34 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 	now := nowMillis()
 
 	out := &ConfirmOutcome{SuggestionID: id}
-	if sg.Kind == "verify" {
+	if target != "" {
+		// Explicit merge into an arbitrary defect (V2-B1): identical
+		// semantics to the merge-tier candidate branch below, with the
+		// target named by the caller (usually a root-cause sibling from
+		// the Signature tab). defectTxVis is the write-plane gate: the
+		// target must exist AND sit inside the caller's standing
+		// boundary - the honest 404, never an oracle.
+		d, terr := s.defectTxVis(ctx, tx, project, target)
+		if terr != nil {
+			return nil, terr
+		}
+		if d.State == StateInvalid {
+			return nil, conflict("defect %s is invalid - nothing can attach to a voided defect; re-open it first or dismiss this suggestion", d.ID)
+		}
+		if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
+			return nil, err
+		}
+		if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
+			return nil, err
+		}
+		out.Attached, out.DefectID, out.Defect = true, d.ID, d
+		if note == "" {
+			note = "merged into defect " + d.ID + " (explicit target): attached the triggering result, linked case " + sg.CaseID
+		}
+		if err := s.muteCaseForDefectTx(ctx, tx, project, out.DefectID, sg.CaseID, actor); err != nil {
+			return nil, err
+		}
+	} else if sg.Kind == "verify" {
 		// The withinDays bound passed without N consecutive evidence
 		// runs (add-resolution-policies): the defect stays fixed and the
 		// human decides. Confirm = an explicit manual verify (the
@@ -634,7 +693,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 	if note == "" {
 		note = "confirmed"
 	}
-	if err := triageRow(tx, s.db.Rebind, project, out.DefectID, sg.ResultID, actor, note); err != nil {
+	if err := triageSubjectRow(ctx, tx, s.db.Rebind, project, out.DefectID, sg.ResultID, id, actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -670,7 +729,7 @@ func (s *Service) DismissSuggestion(ctx context.Context, actor, project, id, not
 	if note == "" {
 		note = "dismissed"
 	}
-	if err := triageRow(tx, s.db.Rebind, project, sg.DefectID, sg.ResultID, actor, note); err != nil {
+	if err := triageSubjectRow(ctx, tx, s.db.Rebind, project, sg.DefectID, sg.ResultID, id, actor, note); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

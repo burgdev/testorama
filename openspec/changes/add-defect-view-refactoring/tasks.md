@@ -384,10 +384,67 @@ and the query plane's scan/digest helpers are unexported anyway).
       dialog)
 - [ ] V2-F6: confirm-transforms-in-place (Q9) + entry-point
       consistency (MODIFIED requirement)
-- [ ] V2-B1: backend - root_cause_key storage + siblings endpoint +
+- [x] V2-B1: backend - root_cause_key storage + siblings endpoint +
       confirm-into-any-defect (Q6)
-- [ ] V2-B2: backend - suggestion occurrences endpoint (Q7)
-- [ ] V2-B3: backend - subject-scoped activity feed, always-on
+      root_cause_key + the defect group landed with the fingerprint
+      round (base 1ad33f6). This lane delivered the REMAINDER plus the
+      twins: POST /triage/queue/{id}/confirm {targetDefectId} — the
+      explicit merge into an arbitrary defect (fingerprint kind only;
+      attach + link + policy mute, never a fingerprint rewrite;
+      invalid target 409, foreign/invisible target the honest 404,
+      scope/verify kinds 400); GET /triage/queue/{id} — the suggestion
+      detail carrying the root-cause TWIN (mergeable defects sharing
+      the raise chain, the Merge-into-this-defect feed) plus
+      signatureAnchor; and the defect group's suggestion ROWS
+      (RootCauseSuggestion, capped 10 — the Attach-here verb needs
+      rows, not just counts; counts stay authoritative).
+- [x] V2-B2: backend - suggestion occurrences endpoint (Q7)
+      GET /triage/queue/{id}/occurrences — the suggestion's own feed,
+      flat OccurrenceView rows the web groups by test run, keyset
+      (order=asc|desc, limit+1 probe, 10k-candidate scan cap with an
+      honest continuation cursor). fingerprint kind: exact-fingerprint
+      matches across cases when case_scoped is off (indexed message_key
+      prefilter — messageKeyOfFirstLine reproduces the frozen ingest
+      key, pinned by test — then per-row fingerprint recompute under
+      the effective config; total = the aggregator's counter);
+      scope kind: the case's failed/broken results (exact total);
+      verify kind: honest empty. bodyDiffers always false (no anchor).
+- [x] V2-B3: backend - subject-scoped activity feed, always-on
       Activity tab data (Q8 ruling)
+      Migration 00037 adds triage.suggestion_id (nullable, NO FK — the
+      log is append-only audit history that outlives backfill folds);
+      confirm/dismiss rows key to the suggestion they resolved (one
+      event, every subject feed). GET /triage/queue/{id}/activity:
+      keyed rows + a synthesized mint event (first_seen, system) and a
+      synthesized resolution ONLY for legacy rows predating the keyed
+      log (a keyed row at created_at >= resolved_at suppresses it —
+      never both). GET /mutes/{id}/activity: while a mute lives its
+      row IS the record — the synthesized created event (actor,
+      reason, driver); lift/expiry DELETE the subject (its feed 404s
+      with it; driven lifts land on the defect's feed as today). Both
+      on the /defects/{id}/activity shape. Scopes: triage:read /
+      mutes:read (viewer via read:*), auth rows pinned.
 - [ ] V2-R: review + gates + parity screenshot pairs (TracebackView
       reuse, right-bar buttons vs the report)
+
+## V2-B review round (2026-11-09, verdict GREEN; minors ledgered)
+- M1 standing boundary not applied to the occurrence feeds (parity
+  with ListDefectOccurrences, not a regression) - apply Standing to
+  both feeds in one pass
+- M2 nil/empty-signature fallback hashes raw SampleMessage (misses
+  silently; legacy rows only) - NormalizeLine the first line
+- M3 scan cap bounds Go-side hashing not the DB (no LIMIT; ORDER BY
+  sorts the whole candidate set) - LIMIT 10001 or a composite index
+- M4 synthesized-resolution copy says "predates the keyed log" but
+  post-00037 system resolutions also reach it - neutral copy
+- M5 (pre-existing) racing confirms both commit (idempotent attach,
+  duplicate triage row only); DismissSuggestion's resolve+log not
+  one tx (the synthesized fallback covers the crash gap)
+- M6 manual LiftMute keys its triage row to no defect (driven mute
+  hand-lifted = on no feed) - select defect_id in LiftMute
+- M7 test gaps: prefilter under MessageLines>1/case_scoped/anchor
+  variants, the 10k cap, the standing boundary, cross-ORG identity,
+  the created_at==resolved_at boundary
+- behavior note: confirm-into attaches only the triggering result;
+  the N-1 others stay unattached and re-mint (the merge-tier law);
+  the WEB lane should show this in its consequence copy

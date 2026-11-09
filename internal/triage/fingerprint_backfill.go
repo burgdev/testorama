@@ -31,7 +31,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/burgdev/testorama/internal/ids"
 )
@@ -485,6 +484,19 @@ type RootCauseMember struct {
 	CaseCount   int64  `json:"caseCount"`
 }
 
+// RootCauseSuggestion is one open fingerprint suggestion riding the
+// same raise chain (v2 review ledgered minor: the Attach-here verb
+// needs rows, not just counts) — the defect group's sibling queue
+// entries, each confirmable INTO this defect via ConfirmSuggestionInto.
+type RootCauseSuggestion struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"` // the sample message's first line
+	Occurrences int64  `json:"occurrences"`
+	Confidence  string `json:"confidence,omitempty"`
+	FirstSeenAt int64  `json:"firstSeenAt"`
+	LastSeenAt  int64  `json:"lastSeenAt"`
+}
+
 // RootCauseGroup answers the signature card's root-cause question
 // (addendum 2: "when I view the bottom root cause (which gives me a
 // list of test in it), it should allow fast merge"): which OTHER
@@ -513,43 +525,37 @@ func (s *Service) RootCauseGroup(ctx context.Context, project, defectID string) 
 		key = RootCauseKeyOf(*d.Signature)
 	}
 	if key == "" {
-		return &RootCauseGroupView{Key: "", Defects: []RootCauseMember{}, DefectTotal: 0}, nil
+		return &RootCauseGroupView{Key: "", Defects: []RootCauseMember{}, DefectTotal: 0,
+			Suggestions: []RootCauseSuggestion{}}, nil
 	}
 
-	where := []string{"project_id = ?", "root_cause_key = ?", "id <> ?",
-		"state IN ('" + StateNew + "','" + StateKnown + "','" + StateFixed + "')"}
-	args := []any{project, key, defectID}
-	if frag, vargs, aerr := s.visFragment(ctx, project, defectTie); aerr != nil {
-		return nil, aerr
-	} else if frag != "" {
-		where = append(where, frag)
-		args = append(args, vargs...)
-	}
-	w := strings.Join(where, " AND ")
-
-	var total int64
-	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT COUNT(*) FROM defects WHERE `+w), args...).Scan(&total); err != nil {
-		return nil, fmt.Errorf("root-cause group count: %w", err)
-	}
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT id, title, state, occurrences,
-			(SELECT COUNT(*) FROM defect_links dl WHERE dl.defect_id = defects.id)
-		 FROM defects WHERE `+w+`
-		 ORDER BY occurrences DESC, created_at LIMIT 25`), args...)
+	members, total, err := s.rootCauseMembers(ctx, project, key, defectID)
 	if err != nil {
-		return nil, fmt.Errorf("root-cause group list: %w", err)
+		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	members := []RootCauseMember{}
-	for rows.Next() {
-		var m RootCauseMember
-		if err := rows.Scan(&m.ID, &m.Title, &m.State, &m.Occurrences, &m.CaseCount); err != nil {
-			return nil, fmt.Errorf("root-cause group row: %w", err)
+
+	// The sibling queue rows (capped at 10): open fingerprint
+	// suggestions sharing the raise chain, each an Attach-here row.
+	suggs := []RootCauseSuggestion{}
+	srows, serr := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, sample_message, occurrences, COALESCE(confidence,''), first_seen_at, last_seen_at
+		 FROM triage_suggestions
+		 WHERE project_id = ? AND root_cause_key = ? AND kind = 'fingerprint' AND state = 'open'
+		 ORDER BY occurrences DESC, first_seen_at LIMIT 10`), project, key)
+	if serr != nil {
+		return nil, fmt.Errorf("root-cause group suggestions: %w", serr)
+	}
+	defer func() { _ = srows.Close() }()
+	for srows.Next() {
+		var r RootCauseSuggestion
+		var msg string
+		if err := srows.Scan(&r.ID, &msg, &r.Occurrences, &r.Confidence, &r.FirstSeenAt, &r.LastSeenAt); err != nil {
+			return nil, fmt.Errorf("root-cause group suggestion row: %w", err)
 		}
-		members = append(members, m)
+		r.Title = boundText(firstLine(msg), 180)
+		suggs = append(suggs, r)
 	}
-	if err := rows.Err(); err != nil {
+	if err := srows.Err(); err != nil {
 		return nil, err
 	}
 
@@ -562,14 +568,15 @@ func (s *Service) RootCauseGroup(ctx context.Context, project, defectID string) 
 		return nil, fmt.Errorf("root-cause group suggestions: %w", err)
 	}
 	return &RootCauseGroupView{Key: key, Defects: members, DefectTotal: total,
-		OpenSuggestions: suggCount, OpenSuggestionOccurrences: suggOcc}, nil
+		Suggestions: suggs, OpenSuggestions: suggCount, OpenSuggestionOccurrences: suggOcc}, nil
 }
 
 // RootCauseGroupView is the group payload riding the defect detail.
 type RootCauseGroupView struct {
-	Key                       string            `json:"key"`
-	Defects                   []RootCauseMember `json:"defects"`
-	DefectTotal               int64             `json:"defectTotal"`
-	OpenSuggestions           int64             `json:"openSuggestions"`
-	OpenSuggestionOccurrences int64             `json:"openSuggestionOccurrences"`
+	Key                       string                `json:"key"`
+	Defects                   []RootCauseMember     `json:"defects"`
+	DefectTotal               int64                 `json:"defectTotal"`
+	Suggestions               []RootCauseSuggestion `json:"suggestions"`
+	OpenSuggestions           int64                 `json:"openSuggestions"`
+	OpenSuggestionOccurrences int64                 `json:"openSuggestionOccurrences"`
 }
