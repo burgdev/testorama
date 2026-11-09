@@ -13,5 +13,5 @@
       + tree + report load)
 - [ ] 6. just examples dispatcher (or example-python/js/c/large recipes)
       + docs/how-to/examples.md + zensical nav
-- [ ] 7. Vocabulary gate + README law (no 'launch'); the python demo
+- [ ] 7. Vocabulary gate + README law (no forbidden vocabulary); the python demo
       untouched functionally
