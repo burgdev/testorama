@@ -20,4 +20,4 @@ UNBLOCKED and queued.)
 - [x] 7. Dockerfile.srv (distroless static) to
       ghcr.io/burgdev/testorama-srv (the -ui suffixed-repo precedent;
       same vX.Y.Z/X.Y/latest/edge tags) + docs/how-to/serverless.md
-- [ ] 8. Review (sonnet-5.5), fix round, commit, archive
+- [x] 8. Review (sonnet-5.5 adversarial): FIX-FIRST 2 musts - the CI/release wiring + the bridge-law pins - both fixed with a local docker dry-run and 15 green race runs; the DDL-degrade + oversized-payload + wake-not-transport tests all on real PG
