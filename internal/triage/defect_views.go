@@ -27,13 +27,19 @@ import (
 
 // MatchState values (the runs scope, owner round 2026-11-10 items 1+3):
 // the honest derivations off what the DB knows — the defect_occurrences
-// join tells matched, the linked-case results tell ran/passed. The LAST
-// attempt of a (case, run) pair is the row's state (item 5, the retry
-// law); earlier attempts carry theirs inside the row's attempt list.
+// join tells matched, the linked-case results tell ran/passed/skipped.
+// The LAST attempt of a (case, run) pair is the row's state (item 5, the
+// retry law); earlier attempts carry theirs inside the row's attempt list.
+//
+// ran means a FAILURE without a match (failed/broken only), the exact
+// pair the timeline dot's ranNoMatch counts: the tab's No-match chip
+// and the dot must agree on the classification (the review's should 3).
+// skipped/unknown attempts are neither a pass nor a failure: neutral.
 const (
 	MatchStateMatched = "matched" // this defect's signature matched this attempt
-	MatchStateRan     = "ran"     // the case ran, no match, the attempt did not pass
+	MatchStateRan     = "ran"     // failed/broken without a match: the ranNoMatch law
 	MatchStatePassed  = "passed"  // the case passed in this run
+	MatchStateSkipped = "skipped" // neither pass nor failure (skipped/unknown): neutral
 )
 
 // AttemptView is one attempt of a (case, run) pair (the retry law, item
@@ -70,7 +76,7 @@ type OccurrenceView struct {
 	BodyDiffers      bool          `json:"bodyDiffers"`
 	CreatedAt        int64         `json:"createdAt"`
 	RunTotal         int64         `json:"runTotal"`                 // the run's total result count (testruns counters) — the group row's "3 of 412 failed", one join instead of the old per-run fetches
-	MatchState       string        `json:"matchState,omitempty"`     // matched | ran | passed (runs scope; plain occurrence rows are always matched)
+	MatchState       string        `json:"matchState,omitempty"`     // matched | ran | passed | skipped (runs scope; plain occurrence rows are always matched)
 	CaseFullName     string        `json:"caseFullName,omitempty"`   // the case join's full name (the primary label, owner item 2)
 	ResultFullName   string        `json:"resultFullName,omitempty"` // the attempt's own full name (parameters ride it)
 	Retries          int           `json:"retries,omitempty"`        // attempts behind this row - 1 (runs scope)
@@ -350,9 +356,18 @@ func (s *Service) listDefectRuns(ctx context.Context, defectID, cursor string, l
 		row.view.MessageFirstLine = boundText(firstLine(message), 300)
 		row.view.CaseFullName = row.view.CaseName
 		row.view.ResultFullName = boundText(resultFullName, 500)
-		row.view.MatchState = MatchStateRan
-		if row.view.Status == "passed" {
+		// The honest derivation (the review's should 3): ran claims a
+		// FAILURE without a match: failed/broken only, exactly the pair
+		// the timeline dot's ranNoMatch counts. A skipped or unknown
+		// attempt is neither a pass nor a failure: the neutral state,
+		// never a no-match claim.
+		switch row.view.Status {
+		case "passed":
 			row.view.MatchState = MatchStatePassed
+		case "failed", "broken":
+			row.view.MatchState = MatchStateRan
+		default:
+			row.view.MatchState = MatchStateSkipped
 		}
 		row.dig = bodyDigest6(name, resultFullName, message, trace, params, steps)
 		listed = append(listed, row)

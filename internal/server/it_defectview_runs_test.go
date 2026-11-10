@@ -6,9 +6,10 @@ package server_test
 //   - GET /defects/{id}/occurrences?scope=runs answers the runs tab's
 //     universe: linked ∪ affected cases × their LATEST attempt per run,
 //     one row per (case, run) pair, each row carrying the honest
-//     matchState (matched | ran | passed), the case full name, the
-//     result's own full name, and the attempt set (retries never ride
-//     as peer rows: the last attempt is the row).
+//     matchState (matched | ran | passed | skipped; ran means
+//     failed/broken without a match, the dot's ranNoMatch law), the
+//     case full name, the result's own full name, and the attempt set
+//     (retries never ride as peer rows: the last attempt is the row).
 //   - GET /defects/{id}/timeline ticks gain latestOccurrences (the hit
 //     dot's count under the retry law), ranNoMatch (the honest
 //     failed-without-matching fact) and retries (the aria mention).
@@ -20,6 +21,7 @@ package server_test
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // runsStateOf reads one runs-scope row's matchState.
@@ -39,6 +41,18 @@ func runsRowByRun(t *testing.T, body map[string]any, runID string) map[string]an
 	}
 	t.Fatalf("no runs row for run %s: %v", runID, body["data"])
 	return nil
+}
+
+// skippedResult is a finished, skipped attempt of a case: neither a
+// pass nor a failure. The runs scope must classify it neutral
+// ('skipped'), never 'ran' (the review's should 3: the timeline dot's
+// ranNoMatch counts failed/broken only, and the tab must agree).
+func skippedResult(uuid, historyID, fullName string) map[string]any {
+	return map[string]any{
+		"uuid": uuid, "historyId": historyID, "name": fullName, "fullName": fullName,
+		"status": "skipped", "stage": "finished",
+		"start": time.Now().UnixMilli() - 500, "stop": time.Now().UnixMilli(),
+	}
 }
 
 func TestDefectRunsScope(t *testing.T) {
@@ -61,17 +75,23 @@ func TestDefectRunsScope(t *testing.T) {
 		t.Fatalf("upload run 3: %v", up3)
 	}
 	run3 := mstr(t, up3, "testrunId")
+	// Run 4: the same case is SKIPPED (no failure, no pass): the honest
+	// neutral row, never 'ran' (the review's should 3).
+	if code, ub := e.upload(t, skippedResult("71000000-0000-0000-0000-000000000004", "hist-runs",
+		"RunsTests.checkout card")); code != 200 {
+		t.Fatalf("upload run 4: %d %v", code, ub)
+	}
 
-	// The runs scope: three pairs, one per run, with the honest states.
+	// The runs scope: four pairs, one per run, with the honest states.
 	code, body := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences?scope=runs", nil)
 	if code != 200 {
 		t.Fatalf("runs scope: %d %v", code, body)
 	}
 	rows := body["data"].([]any)
-	if len(rows) != 3 {
-		t.Fatalf("want 3 rows (one per case x run), got %v", rows)
+	if len(rows) != 4 {
+		t.Fatalf("want 4 rows (one per case x run), got %v", rows)
 	}
-	if int64(mnum(t, body["page"].(map[string]any), "total")) != 3 {
+	if int64(mnum(t, body["page"].(map[string]any), "total")) != 4 {
 		t.Fatalf("total: %v", body["page"])
 	}
 	byRun := map[string]map[string]any{}
@@ -88,7 +108,7 @@ func TestDefectRunsScope(t *testing.T) {
 			t.Fatalf("resultFullName: %v", row)
 		}
 	}
-	var matched, ran, passed int
+	var matched, ran, passed, skipped int
 	for _, row := range byRun {
 		switch runsStateOf(t, row) {
 		case "matched":
@@ -109,12 +129,17 @@ func TestDefectRunsScope(t *testing.T) {
 			if mstr(t, row, "testrunId") != run3 || mstr(t, row, "status") != "passed" {
 				t.Fatalf("passed row: %v", row)
 			}
+		case "skipped":
+			skipped++
+			if mstr(t, row, "status") != "skipped" {
+				t.Fatalf("skipped row status: %v", row)
+			}
 		default:
 			t.Fatalf("unknown matchState: %v", row)
 		}
 	}
-	if matched != 1 || ran != 1 || passed != 1 {
-		t.Fatalf("states matched=%d ran=%d passed=%d", matched, ran, passed)
+	if matched != 1 || ran != 1 || passed != 1 || skipped != 1 {
+		t.Fatalf("states matched=%d ran=%d passed=%d skipped=%d", matched, ran, passed, skipped)
 	}
 
 	// The default scope is unchanged: the occurrence walk, one row.
@@ -137,7 +162,7 @@ func TestDefectRunsScope(t *testing.T) {
 		t.Fatalf("next link: %q", next)
 	}
 	code, p2 := e.get(t, next, nil)
-	if code != 200 || len(p2["data"].([]any)) != 1 {
+	if code != 200 || len(p2["data"].([]any)) != 2 {
 		t.Fatalf("page 2: %d %v", code, p2)
 	}
 	if mstr(t, p2["links"].(map[string]any), "next") != "" {
@@ -243,6 +268,19 @@ func TestDefectRunsTimelineRanNoMatch(t *testing.T) {
 	if code, ub := e.upload(t, passedResult("73000000-0000-0000-0000-000000000003", "hist-ran", "RanTests.login")); code != 200 {
 		t.Fatalf("upload passed run: %d %v", code, ub)
 	}
+	// ...and is SKIPPED in a fourth run: neutral everywhere (the review's
+	// should 3). The pin below holds BOTH surfaces to the same answer:
+	// the dot's ranNoMatch must not count it AND the tab's matchState
+	// must not call it ran (the two used to disagree).
+	var run4 string
+	if code, ub := e.upload(t, skippedResult("73000000-0000-0000-0000-000000000004", "hist-ran", "RanTests.login")); code != 200 {
+		t.Fatalf("upload skipped run: %d %v", code, ub)
+	} else {
+		run4 = mstr(t, ub, "testrunId")
+	}
+	if run4 == "" {
+		t.Fatalf("upload skipped run: no testrunId")
+	}
 
 	// LINK the case: the ran/passed runs enter the timeline (a linked
 	// case exercised them), which is what the header dots read.
@@ -266,8 +304,8 @@ func TestDefectRunsTimelineRanNoMatch(t *testing.T) {
 		tick := tk.(map[string]any)
 		byRun[mstr(t, tick, "testrunId")] = tick
 	}
-	if len(byRun) != 3 {
-		t.Fatalf("want 3 ticks after the link, got %v", byRun)
+	if len(byRun) != 4 {
+		t.Fatalf("want 4 ticks after the link, got %v", byRun)
 	}
 	for runID, tick := range byRun {
 		occ := int64(mnum(t, tick, "occurrences"))
@@ -275,6 +313,11 @@ func TestDefectRunsTimelineRanNoMatch(t *testing.T) {
 		ran := int64(mnum(t, tick, "ranNoMatch"))
 		ev := tick["evidence"] == true
 		switch {
+		case runID == run4:
+			// the DOT side: a skipped attempt is never ranNoMatch
+			if occ != 0 || latest != 0 || ran != 0 || ev {
+				t.Fatalf("skipped tick %s must be neutral: %v", runID, tick)
+			}
 		case occ == 1:
 			if latest != 1 || ran != 0 || ev {
 				t.Fatalf("hit tick %s: %v", runID, tick)
@@ -290,17 +333,29 @@ func TestDefectRunsTimelineRanNoMatch(t *testing.T) {
 		}
 	}
 
+	// The TAB side of the agreement: the same skipped pair's row reads
+	// matchState 'skipped' (never 'ran'), and the run's other rows keep
+	// their own honest states.
+	code, rb := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences?scope=runs", nil)
+	if code != 200 {
+		t.Fatalf("runs scope: %d %v", code, rb)
+	}
+	skippedRow := runsRowByRun(t, rb, run4)
+	if runsStateOf(t, skippedRow) != "skipped" || mstr(t, skippedRow, "status") != "skipped" {
+		t.Fatalf("skipped pair on the tab (must agree with the dot): %v", skippedRow)
+	}
+
 	// The hidden seam: hiding the passed run's result drops its runs
 	// row AND its tick (a hidden latest attempt never surfaces).
 	if _, err := e.dbh.Write.Exec(e.dbh.Rebind(
 		`UPDATE test_results SET hidden = 1 WHERE case_id = ? AND status = 'passed'`), caseID); err != nil {
 		t.Fatalf("hide passed: %v", err)
 	}
-	code, rb := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences?scope=runs", nil)
+	code, rb2 := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences?scope=runs", nil)
 	if code != 200 {
-		t.Fatalf("runs scope after hide: %d %v", code, rb)
+		t.Fatalf("runs scope after hide: %d %v", code, rb2)
 	}
-	for _, r := range rb["data"].([]any) {
+	for _, r := range rb2["data"].([]any) {
 		if mstr(t, r.(map[string]any), "status") == "passed" {
 			t.Fatalf("hidden passed row surfaced: %v", r)
 		}

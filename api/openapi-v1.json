@@ -4756,7 +4756,7 @@
                   "type": "integer"
                 },
                 "matchState": {
-                  "description": "matched | ran | passed, the honest derivation (scope=runs; plain rows are always matched)",
+                  "description": "matched | ran | passed | skipped, the honest derivation (scope=runs; plain rows are always matched; ran = failed/broken without a match, the dot's ranNoMatch law; skipped/unknown are neutral: neither pass nor failure)",
                   "type": "string"
                 },
                 "messageFirstLine": {

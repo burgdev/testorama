@@ -962,3 +962,39 @@ next-step sentence, action row, tab icons, focus rings, light theme.
       visibility filters); the FX-4 ledger's RunsTab entry moved
       [2,4] -> [3,4] (the vs verb joins .r-branch/.r-when as auxiliary
       2xs, the row-compare 'vs' precedent).
+
+## OWNER ROUND FIX (review verdict FIX-FIRST: 2 musts + 1 should, 2026-11-10)
+- [x] MUST 1 (the whole-set chip law goes LIVE): defectsChipsLaw.spec.ts
+      NEW (2 mounted tests). The reviewer's mutation (the open count
+      fetch carries ?q= and openTotal reads the searched feed) kept all
+      346 defects tests green: countForChip's unit test pins dead code
+      (no production caller) and no mounted test ever typed a search.
+      The new spec mounts the view, asserts the two limit-1 count
+      fetches carry NO q (mount + after a typed search with the 300ms
+      debounce flushed), the row feeds keep ?q= (the list narrows
+      server-side), the Open/Closed/Suggested/Muted badges and the
+      count line never move under the search, and Total == the sum of
+      the four badges read off the DOM. Red-probe run: the reviewer's
+      exact mutation applied, the spec REDS (Open badge '1' vs '2' and
+      the count-fetch shape), mutation reverted, spec green again;
+      DefectsView.vue itself needed no change (the law was wired
+      right, only untested).
+- [x] SHOULD 3 (folded, the skipped classification): matchState 'ran'
+      is now failed/broken ONLY (defect_views.go), exactly the pair
+      the timeline dot's ranNoMatch counts; skipped/unknown latest
+      attempts get the fourth state 'skipped' (CHOICE: a fourth
+      matchState over folding into passed-neutral: the wire must not
+      claim a skipped case passed, and the No-passed chip's own title
+      "rows where the case did not pass" keeps counting them; the
+      No-match chip now agrees with the dot on failed/broken only).
+      Wire pins in it_defectview_runs_test.go: a skipped run in
+      TestDefectRunsScope (matchState 'skipped', 4 states counted) and
+      the dot/tab agreement pin in TestDefectRunsTimelineRanNoMatch
+      (the skipped tick neutral on every timeline field AND its runs
+      row 'skipped'; red before the fix: matchState 'ran'). Openapi
+      enum + golden regenerated. KNOWN LEFTOVER for the runs-tab owner
+      lane (tabs/** landed, untouchable here): RunsTab's badge fallback
+      renders the check+'passed' shape for 'skipped' rows and showVs
+      (stateOf !== 'passed') still offers a vs control on them; the
+      wire underneath is honest, the component grammar catches up when
+      that zone next opens.

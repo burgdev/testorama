@@ -2150,7 +2150,7 @@ func buildSchemas() map[string]any {
 				"status": str(""), "durationMs": num(""), "messageFirstLine": str("first line, bounded"),
 				"bodyDiffers": boo("failure-body digest differs from the defect first occurrence"),
 				"createdAt":   num("epoch ms (scope=runs: the run created time)"),
-				"matchState":  str("matched | ran | passed, the honest derivation (scope=runs; plain rows are always matched)"),
+				"matchState":  str("matched | ran | passed | skipped, the honest derivation (scope=runs; plain rows are always matched; ran = failed/broken without a match, the dot's ranNoMatch law; skipped/unknown are neutral: neither pass nor failure)"),
 				"retries":     num("attempts behind this row minus one (scope=runs)"),
 				"attempts": arr(obj("one attempt of the pair, ingest order (the retry law collapsible)", map[string]any{
 					"resultId": str(""), "status": str(""), "matched": boo("this attempt is an occurrence of the defect"),
