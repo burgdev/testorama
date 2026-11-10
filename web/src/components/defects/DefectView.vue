@@ -47,6 +47,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
+import DefectComparePicker from '@/components/defects/compare/DefectComparePicker.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
@@ -579,6 +580,15 @@ const renameHint = ref(0)
 const busy = ref(false)
 /** the composer dialog (Copy issue text…) */
 const composerOpen = ref(false)
+/** the compare target picker (V3-D): Shift+C arms it in the strip slot;
+ *  the landings are LINKS into the composed compare surfaces */
+const compareOpen = ref(false)
+
+/** the picker is subject-bound: a selection or kind switch disarms it
+ *  (stale run picks would answer the WRONG defect's compare) */
+watch(subjectKey, () => {
+  compareOpen.value = false
+})
 
 /** the suggestion strips (QueueDetail's tier logic, verbatim) */
 const qStrip = ref<'' | 'confirm' | 'merge' | 'dismiss'>('')
@@ -952,12 +962,10 @@ function detailKey(e: KeyboardEvent): boolean {
       renameHint.value++
       return true
     case 'C':
-      // Shift+C opens Compare from the detail (X11)
-      if (defect.value)
-        void router.push({
-          name: 'defect-compare',
-          params: { project: props.project, defectId: defect.value.id },
-        })
+      // Shift+C opens the compare target picker (X11; V3-D): the
+      // defect's runs, latest two by default, the last-10 dots as
+      // quick picks; every landing is a link, never an embedded pane
+      if (kind.value === 'defect' && defect.value) compareOpen.value = true
       return true
   }
   return false
@@ -967,6 +975,11 @@ function detailKey(e: KeyboardEvent): boolean {
 //     things before the shell acts; true = consumed ---------------------
 
 function escClose(): boolean {
+  // the compare target picker (V3-D)
+  if (compareOpen.value) {
+    compareOpen.value = false
+    return true
+  }
   // the composer dialog owns its own Esc (document-capture) — reported
   // closed here so the shell never falls through under it
   if (composerOpen.value) {
@@ -1013,6 +1026,7 @@ function escClose(): boolean {
  *  ConsequenceStrip a tab mounted — while one is open the shell's
  *  keymap yields (only '?' and Esc stay live) */
 function overlayOpen(): boolean {
+  if (compareOpen.value) return true
   if (composerOpen.value || muteOpen.value || !!issueNotice.value) return true
   if (strip.value || qStrip.value) return true
   return !!rootEl.value?.querySelector('.cstrip, details[open]')
@@ -1192,6 +1206,19 @@ function openStandalone() {
         @compose-issues="composerOpen = true"
         @open-tab="(t) => setTab(t as Tab)"
         @open-defect="(id) => emit('open-defect', id)"
+      />
+
+      <!-- ══ the COMPARE TARGET PICKER (V3-D, Shift+C): the strip slot's
+           first resident; every landing is a link into the composed
+           compare surfaces ══ -->
+      <DefectComparePicker
+        v-if="compareOpen && kind === 'defect' && detail"
+        :project="project"
+        :defect-id="detail.defect.id"
+        :timeline="timeline"
+        :timeline-loading="timelineLoading"
+        :occurrences="detail.occurrences"
+        @close="compareOpen = false"
       />
 
       <!-- ══ the STRIP SLOT: one slot, one strip at a time (a second arm

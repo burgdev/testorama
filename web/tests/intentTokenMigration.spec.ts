@@ -137,6 +137,14 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.hist-status-failed': 'hit/miss dots: the dot hue names the run outcome (a failure of this defect)',
     '.hist-status-passed': 'hit/miss dots: the dot hue names the run outcome (no failure, linked cases passed)',
   },
+  // V3-D (DESIGN-DETAIL-V3 §5.2): the compare picker's quick-pick dots
+  // ride the same history-dots grammar (DefectHeader's twin selectors)
+  'src/components/defects/compare/DefectComparePicker.vue': {
+    '.cpick-dot.tone-failed':
+      'quick-pick dots: the hue names the run outcome (a failure of this defect), the header dots\' grammar',
+    '.cpick-dot.tone-passed':
+      'quick-pick dots: the hue names the run outcome (no failure, linked cases passed), the header dots\' grammar',
+  },
   'src/components/defects/RegistryLane.vue': {
     '.chipbtn.open .chipbadge':
       'registry state badges — "the badge IS the color" (open=failed; closed/queue ride skipped/unknown, outside this gate)',
