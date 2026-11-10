@@ -147,3 +147,16 @@ rides as an icon+number affordance; the full attempt list lives in a
 collapsible under the row. Applies to the runs tab rows AND the
 header history dots (a retried case's run is ONE dot - the newest
 attempt's outcome).
+
+## Owner round 3, 2026-11-10 (verbatim - the screenshot was the stale-demo zombie; asks stand)
+
+6. "http://home:8670/projects/demo/defects?status=open,queue should be
+   OR, show both."
+7. "I also want it grouped by test with the runs below. Actually both
+   version could make sense, make it toggle (grouped by test runs or
+   tests) .."
+8. "Give also more information for the test run. Similar to the history
+   I want to see test run properties (the same as in the history view,
+   defined in the settings, or added on the fly)."
+9. (dashboards) "In the dashboard and everywhere else where we have
+   trends I want them linked to the actual test run .."
