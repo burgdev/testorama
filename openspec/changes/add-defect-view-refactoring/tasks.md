@@ -100,6 +100,48 @@ and the query plane's scan/digest helpers are unexported anyway).
       delta (states, tiers, routes); lands with each slice (rule 6)
 - [ ] Review (sonnet-5-5), fix round, commit, archive
 
+## OWNER ROUND 2026-11-10 (items 1-5, the runs tab + the registry chips + the retry law)
+Delivered 2026-11-10 (the runs/match lane):
+- [x] 4. THE CHIPS: registryRows' countForChip answers the chip's
+      WHOLE-SET count (the rows the chip ALONE selects; the active set
+      never enters); DefectsView feeds every badge from the envelopes'
+      UNSEARCHED totals (two limit-1 count fetches join the load; the
+      row feeds keep ?q=) so counts do not change when another chip,
+      the search, Category or Override activates; a chip disables only
+      at whole-set zero, Muted+Closed keeps its badges and shows the
+      honest empty state. Tests: defectsUnifiedRegistry (the whole-set
+      law + the owner's exact rejection pinned) + defectsFrameV3's
+      quick-filter badge test flipped to the whole-set law
+- [x] 1-3. THE RUNS TAB: GET /defects/{id}/occurrences?scope=runs
+      lists the exercise universe (linked UNION affected cases x their
+      latest attempt per run, keyset on (runAt, runId, caseName,
+      caseId), limit+1 probe) with matchState (matched | ran | passed,
+      derived from the occurrence join + the latest attempt's status),
+      caseFullName + resultFullName, and the attempt set per pair;
+      RunsTab renders the FULL NAME primary with the res_ id auxiliary
+      mono, the shape-differentiated match badge, the Match / No match
+      / No passed chips ("bottom match" collapses into Match: the wire
+      knows matched-or-not, no window tier), the vs verb on failure
+      rows (passed rows carry none: no failure to diff), and the group
+      count reading the MATCHED rows. The default occurrence scope is
+      unchanged (matchState=matched + the names added, nothing else)
+- [x] 5. THE RETRY LAW: attempts never render as peer rows. The LAST
+      attempt is the row (its outcome is the row's status and
+      matchState); the retry count rides as an icon+number affordance;
+      the collapsible lists every attempt with its own match flag
+      (attemptNo = seq order). The timeline ticks gain
+      latestOccurrences (the hit dot's count: the newest attempt's
+      outcome), ranNoMatch (the honest failed-without-matching fact
+      that closes the FX-2 M2 ledger) and retries; DefectHeader's dots
+      read latestOccurrences for the tone, name the retries and the
+      ranNoMatch fact in the aria label, and degrade to the FX-2 law
+      on a legacy feed. Openapi golden regenerated
+      (internal/server/it_defectview_runs_test.go: the three states,
+      the retry chain over a same-ref upload, keyset paging + scope
+      carried on next, bad-scope 400, foreign 404, the hidden seam;
+      web/tests/defectsRunsTabMatch.spec.ts: labels, badges, chips,
+      retry collapsible, vs grammar, the dots)
+
 ## OWNER RATIFICATIONS (2026-11-08, verbatim)
 - Item 1 layout: "looks good, the only thing I would do different is showing an overview, similiar to a test run, when nothing is selcted, and not the full table. Maybe latest defacts, plot how often, and so on .. you figure it out what is useful info." -> OVERVIEW pane (not the full table) when nothing is selected; content: latest defects, occurrence-frequency plot, + what proves useful
 - Item 2 tabs: "loooking got. Probably even more then just the 10 should be implemented. Also let opus review the left navigation menu (mini and normal, toggle button)."

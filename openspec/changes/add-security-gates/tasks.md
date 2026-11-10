@@ -431,43 +431,88 @@ BLOCKED or archive-time.
       (cookie `__Host-session` vs a token in the body for the CLI),
       the auth middleware accepts the cookie, logout clears it; tests
       for each auth-tenancy delta scenario
-      — **BLOCKED (dependency + zone)**: the BREAKING SG-2 slice —
-      sequenced "after orgs settles the URL/cookie mode"
-      (application plan); orgs slice 4 is LIVE; no `__Host-session`
-      exists at HEAD (sessions are bearer-only by design,
-      internal/auth/sessions.go:13-17). Needs internal/auth/sessions
-      + routes_users + web/src/api/client.ts — several live zones
+      — **IMPLEMENTED (batch 2 — the cookie-session slice)**: internal/
+      auth/cookie.go (the __Host-session law: HttpOnly, Secure, SameSite
+      =Lax, Path=/, never a Domain — NewSessionCookie/ClearSessionCookies,
+      SessionCookieToken's token-shape pre-filter); delivery by Origin in
+      handleLogin (routes_users.go: Origin absent = the CLI body token
+      unchanged; Origin allowed = Set-Cookie, NEVER a token in the body;
+      Origin present + not allowed = honest 403 unless bearer mode) with
+      the account budget/limiter order preserved; the middleware's
+      cookie lane (middleware.go resolvePrincipal — sessions ONLY, never
+      the key lane; header always wins; per-request ViaCookie COPY, not
+      a mutation of the shared cached principal — the bypass was found
+      by the adversarial battery); logout resolves the cookie-borne
+      token and clears BOTH names (legacy tor_session included); SSO
+      callback + claim + /mcp cookie lane migrated to the same name
+      with the strict Origin law (claim/MCP cookie POSTs without a
+      matching Origin answer 403). Battery: internal/server/
+      it_security_sessions_test.go (9 tests) + internal/auth/
+      sessions_bearer_test.go (7 tests)
 - [ ] 8.9 Origin-check middleware for cookie-authenticated writes
       (exact host + UI-origin allowlist; a missing Origin is
       rejected); test the cross-subdomain request from another org
-      — **BLOCKED (depends on 8.8)**: today's sameOrigin guard
-      (routes_oidc.go:395) intentionally passes absent-Origin for
-      CLI/agents and covers only the SSO/MCP cookie lane; the strict
-      middleware + UI-origin allowlist lands with the cookie session
-      slice
+      — **IMPLEMENTED (batch 2)**: ONE law, auth.CookieOriginAllowed
+      (internal/auth/middleware.go) shared by the middleware's write
+      gate (ViaCookie ∧ write method → Origin must equal the serving
+      host or an allowlisted UI origin; missing Origin rejected; bearer
+      lanes skip by construction), login's delivery decision, the SSO
+      claim and the /mcp cookie lane. Tests: the sibling-org scenario
+      (evil.testorama.io POST → 403 + password UNCHANGED) in
+      it_security_sessions_test.go + the full matrix + the
+      shared-principal bypass pin in sessions_bearer_test.go
 - [ ] 8.10 UI-origin allowlist setting + CORS emitted by the server
       (exact origin, credentials, `Vary: Origin`; refuse `*` at
       startup); drop the nginx CORS block from
       `examples/deploy/ui-split/api-edge.conf`
-      — **BLOCKED (depends on 8.8/8.9)**: no CORS emission or
-      UI-origin setting exists at HEAD (grep clean); rides the cookie
-      slice
+      — **IMPLEMENTED (batch 2)**: TESTORAMA_UI_ORIGINS + the server's
+      own credentialed CORS (middleware_browserauth.go: exact origin
+      echo from the SAME allowlist the Origin check uses, credentials
+      true, Vary: Origin on every response, preflights answered 204
+      before auth, non-allowlisted origins get nothing; `*` refuses to
+      START — panic naming the setting, the constructor has no error
+      seam and cmd/ is another lane's zone); nginx CORS block dropped
+      from examples/config/ui-split/api-edge.conf (plain proxy now) +
+      the compose wires TESTORAMA_UI_ORIGINS. NOTE: the setting is an
+      env seam read in internal/server (internal/config is the
+      serverless lane's LIVE zone — config-package adoption is their
+      follow-up); TESTORAMA_BEARER_MODE rides the same seam
 - [ ] 8.11 Opt-in bearer mode for cross-site: token in memory only,
       short idle timeout, startup warning; login without the opt-in
       fails with a clear message
-      — **BLOCKED (depends on 8.8; web/** live)**
+      — **IMPLEMENTED (batch 2)**: TESTORAMA_BEARER_MODE=1 opts in
+      (startup Warn: the weaker option); without it a cross-site
+      Origin login answers 403 origin-not-allowed naming BOTH fixes
+      (allowlist for same-site split, bearer mode for cross-site) —
+      decided BEFORE any credential work, no account oracle; with it
+      the token rides the body once (SPA memory) and the session row
+      carries delivery='bearer' (migration 00040) with a 30-minute
+      IDLE timeout (anchored on max(last_used_at, the in-memory
+      activity map, created_at); idle reaps the row; cookie sessions
+      keep the 30-day life). Tests: TestSecurityBearerModeCrossSite +
+      TestBearerSessionIdleTimeout/Boundary
 - [ ] 8.12 SPA: `credentials: 'include'`, remove the `localStorage`
       key storage (`web/src/api/client.ts`) and delete the old key on
       load; the in-memory bearer path for bearer mode
-      — **BLOCKED (web/** = V3-D live zone; depends on 8.8)**
+      — **IMPLEMENTED (batch 2)**: client.ts (memory-only Bearer slot,
+      the legacy localStorage key deleted on load, credentials:
+      'include' on every fetch), live.ts (the SSE reader sends
+      credentials), stores/auth.ts + LoginView.vue (cookie-mode logins
+      fill no Bearer slot — token-guarded stores; SSO claim guards the
+      same way), types.ts (LoginResponse.token optional + mode). Web
+      gates: vue-tsc clean, eslint clean on the touched files, the
+      auth/login specs 17/17
 - [ ] 8.13 Test: no session or PAT token in URLs, browser history,
       access logs or error reports
-      — **PARTIAL**: the at-rest grammar law LANDED
-      (internal/auth/secrets_class_law_test.go — hash-only, never
-      ULID-shaped); the LOG half — IMPLEMENTED THIS BATCH
-      (internal/auth/log_secrets_law_test.go: tokens/passwords never
-      in slog output over the token-bearing paths); the URL/history
-      half rides the cookie-session slice (8.8-8.12)
+      — **PARTIAL → the URL half IMPLEMENTED (batch 2)**: the at-rest
+      grammar law LANDED (internal/auth/secrets_class_law_test.go);
+      the LOG half (internal/auth/log_secrets_law_test.go); the URL/
+      body half — TestSecurityTokensNeverInURLsOrBodies (cookie-mode
+      body carries no token key; ?token= probes refuse without echoing;
+      logout leaks nothing into URL or body). Browser-history half: no
+      server-side seam exists beyond Location headers (all pinned
+      token-free by the battery); the e2e history assertion rides the
+      journey suite's web lane
 - [ ] 8.14 User-content domain (SaaS setting): HTML/SVG attachments
       and raw report HTML served from a separate registrable domain
       via short-lived signed URLs, with no cookie and no API there;

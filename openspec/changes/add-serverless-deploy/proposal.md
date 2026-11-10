@@ -127,3 +127,54 @@ hosting pointing at the container URL (cross-site bearer mode).
 
 After add-security-gates SG-2 (the cross-site bearer mode this rides);
 items 3-5 are standalone HA wins and may land earlier opportunistically.
+
+## Implementation rulings (the lane's delivered decisions)
+
+Recorded verbatim-from-review so the archive carries them (task 5's
+audit write-up and the size arithmetic included):
+
+1. **Binary size: measured 43.4 MB against the ≤20 MB target.** The
+   keep-list is the reason: aws-sdk-go-v2 (S3 storage) alone is ~16 MB,
+   pgx ~3.7 MB, otel ~3 MB, the MCP endpoint ~1.4 MB — all explicitly
+   KEPT by this proposal. The drops (sqlite driver, TUI/charm, SPA
+   embed, client commands) landed exactly as ruled; the 20 MB figure
+   predated the keep-list arithmetic. The mechanical closure guard
+   stands (import-graph bans + a 50 MB size gate that trips on any
+   single dropped-family relink: TUI +8-10 MB, sqlite driver +9-11 MB,
+   SPA embed +5-15 MB) — `cmd/testorama-srv/srv_test.go` and the
+   justfile `_build-srv` twin.
+2. **No dist embed by build overlay.** The SPA embed lives in a
+   gitignored, UNTAGGED generated file (`web/distembed_gen.go`), so a
+   build tag cannot exclude it and the generator belongs to the web
+   lane. `_build-srv` and Dockerfile.srv build with a `-overlay` that
+   replaces the generated file with an empty `package web` — the
+   flavor never embeds the UI, on any machine, without touching web/.
+3. **The outbox bridge is trigger-fed.** A Postgres trigger
+   (`event_outbox → pg_notify`) is installed at bridge start by
+   idempotent, best-effort runtime DDL — the portable-SQL migration set
+   cannot carry PG-only DDL (one set serves both dialects), and a
+   managed PG that denies its app user DDL rights degrades to plain
+   polling with one loud line (the bridge is a latency path; the poll
+   loop remains the correctness path either way). NOTIFY is a WAKE-UP,
+   never a transport: frames ride the outbox read (8 KB notify payload
+   limits never see them).
+4. **Task 5 audit findings: both planes already DB/file-backed.**
+   Live-run state (lifecycle, counters, heartbeats) is database state —
+   pinned by a two-instance test (run created on A, finished on B,
+   reads finished on both). tus chunk state is file-backed (.info +
+   data files) with the binding in the .info; the boot recovery pass
+   re-feeds completed leftovers through the idempotent promote path,
+   which makes cross-instance recovery work by construction (shared
+   staging dir + PutIfAbsent/ON CONFLICT dedup) — pinned by tests incl.
+   double-recovery. No in-memory ownership existed to move; the
+   recovery law from e90d4c5 is untouched and its suite stays green.
+   One serverless gap found and closed: serve runs no tus janitor in
+   this flavor, so the `jobs` pass sweeps staging
+   (`server.SweepTusStaging`, extracted from the plane, one
+   implementation).
+5. **`jobs` pass scope**: the registry's recurring set at pass time =
+   gc + audit-prune + quota + analytics-rollup (analytics-reconcile
+   stays the operator's on-demand full pass). Notification digest,
+   snapshot writer and schedule tick remain worker-role lanes of the
+   full binary — dormant on a pure serverless fleet (documented in the
+   how-to).

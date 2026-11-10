@@ -361,6 +361,7 @@ function onFullscreenKey(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onFullscreenKey))
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onFullscreenKey)
+  urlSeq++ // a load still in flight must not mint an object URL after unmount (the review's leak)
   revokeObjectUrl()
 })
 
@@ -373,6 +374,7 @@ watch(href, () => {
   fullscreen.value = false
   text.value = ''
   textError.value = ''
+  urlSeq++ // a stale in-flight load must not attach the old attachment's blob to the new href
   revokeObjectUrl()
 })
 

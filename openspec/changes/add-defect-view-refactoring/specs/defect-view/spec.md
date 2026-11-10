@@ -53,44 +53,54 @@ connector under one node; the track caps at ~560px.
   "from any state", no connector implies a single exit node, and the
   track spans at most ~560px
 
-### Requirement: Truthful defect facts (FX-2, the sweep's M2/M3/M4)
+### Requirement: Truthful defect facts (FX-2, the sweep's M2/M3/M4; the owner round 2026-11-10 refines the dots)
 The defect detail's facts SHALL state only what the wire carries, and
 every surface counting the same feed SHALL agree. The header's last-10
 hit/miss dots SHALL render standalone filled dots with NO connecting
-line (a joined line reads as a progress stepper): a run with an
-occurrence of this defect is a filled failed-tone dot; a run with no
-occurrence where a linked case passed is a filled passed-tone dot; a
-run with no occurrence and no linked-case pass is a HOLLOW neutral
-ring, never a status hue (unknown is a result status, not a defect
-fact). The filled/hollow shape difference SHALL pair the tone so a
-dot is never color alone. The Test runs tab counter SHALL count the
-rows the tab lists (occurrence runs) and the Overview timeline head
-SHALL read "Last N runs, H with this defect" off the same timeline
-feed. The registry Overview SHALL speak the plain-language vocabulary
-(stateLabel chips, the "Suggested" stat tile) and the ? cheat sheet
-SHALL list Shift+C "pick what to compare" with verbs from the verb
-table, never the wire verbs. The Compare action SHALL be a split
-button: the word links the defect compare surface, the caret opens
-the compare target picker (the picker's visible entry).
+line (a joined line reads as a progress stepper): a run whose LATEST
+attempt carries an occurrence of this defect is a filled failed-tone
+dot; a run with no latest-attempt match where a linked case passed is
+a filled passed-tone dot; every other run that exercised the cases is
+a HOLLOW neutral ring, never a status hue (unknown is a result status,
+not a defect fact). The filled/hollow shape difference SHALL pair the
+tone so a dot is never color alone. A retried case's run is ONE dot
+reading the NEWEST attempt's outcome (the retry law, item 5): an
+occurrence riding only a superseded attempt does not color the dot
+(latestOccurrences, not occurrences) and the dot's accessible name
+SHALL mention the run's retry count when the wire carries one. A nopass
+run whose wire carries ranNoMatch > 0 SHALL name the honest fact
+("N linked case(s) failed without matching this defect") in its
+accessible name, replacing the pre-wire hedge sentence. The Test runs
+tab counter SHALL count the runs where the defect matched (the hit
+runs; the tab itself lists the wider exercise universe with per-row
+match state) and the Overview timeline head SHALL read "Last N runs, H
+with this defect" off the same timeline feed. The registry Overview
+SHALL speak the plain-language vocabulary (stateLabel chips, the
+"Suggested" stat tile) and the ? cheat sheet SHALL list Shift+C "pick
+what to compare" with verbs from the verb table, never the wire verbs.
+The Compare action SHALL be a split button: the word links the defect
+compare surface, the caret opens the compare target picker (the
+picker's visible entry).
 
-#### Scenario: the run that ran but did not pass (the wire gap)
+#### Scenario: the run that ran but did not pass (the wire gap, CLOSED)
 - **WHEN** a linked case ran in a run, none of them passed, and this
   defect matched nothing in it
-- **THEN** the dot renders the hollow neutral ring labeled "no failure
-  of this defect; no linked case passed" — the timeline wire carries
-  no case-level result status and no other-defect stamp, so "failed,
-  matched a different signature" is NOT derivable and MUST NOT be
-  claimed; the honest sentence states exactly the two facts the wire
-  has. LEDGERED wire gap: a future timeline field (the linked cases'
-  per-run outcome, or the other defect's stamp) is what would license
-  the distinct "failed elsewhere" dot the sweep sketched.
+- **THEN** the dot renders the hollow neutral ring whose accessible
+  name states the wire's facts: ranNoMatch > 0 names the
+  failed-without-matching count, else the sentence reads "no failure
+  of this defect; no linked case passed" — the timeline tick's
+  ranNoMatch field is the per-run outcome the FX-2 ledger wanted (the
+gap is closed by the owner round's wire extension; a legacy feed
+without the field keeps the hedge sentence)
 
 #### Scenario: the numbers agree
 - **WHEN** the timeline feed holds N runs of which H carry this defect
-- **THEN** the Test runs tab badge reads H (the runs its tab lists),
-  the Overview timeline head reads "Last N runs, H with this defect",
-  and the info line's occurrence count keeps its own noun; no surface
-  re-labels another surface's number
+- **THEN** the Test runs tab badge reads H (the runs where the defect
+  matched: the tab lists the wider case x run exercise universe with
+  per-row match state, and its badge names the hit runs), the Overview
+  timeline head reads "Last N runs, H with this defect", and the info
+  line's occurrence count keeps its own noun; no surface re-labels
+  another surface's number
 
 #### Scenario: the split Compare button
 - **WHEN** the Compare caret is pressed
@@ -358,59 +368,110 @@ reason, never a dead control.
   The levels are BLOCKED on a filter param seam in the compare page
   (a future additive `?filter=` owner lane), not dropped as unwanted.
 
-### Requirement: The Test runs tab's in-tab compare grammar (M8)
-The Test runs tab SHALL mount the compare surfaces' shared filter bar
-(CompareFilterBar) above the run groups as a consumer, never a second
-style: a filter field matching case, run and branch, and the chips
-Failed / Broken / Changed / This branch as client-side filters over
-the loaded occurrence groups. Counts SHALL be whole-set numbers over
-every loaded row; a dimension with no rows in the loaded feed SHALL
-render its chip disabled at count 0, never hide it; the status chips
-OR together while Changed and This branch (the branch of the defect's
-newest occurrence) AND with them; a filter that empties the view SHALL
-render an honest empty state with a clear verb while the tab's pager
-stays reachable, and the filter state SHALL reset on a defect switch.
-Every occurrence row SHALL carry the per-row vs verb (the report
-History tab's row-compare grammar): a link pairing this occurrence
-(left, leftRun = its run) with the SAME CASE's newest occurrence in
-the base run (right, rightRun = the run's predecessor in the defect's
-timeline, the run-pairing page's default base resolution), the exact
-shape CompareEntryView redirects into the run-pairing page with the
-case pinned. A pair that cannot be built SHALL degrade with its reason
-exposed, never a dead link or a silent gap.
+### Requirement: The Test runs tab lists the defect's exercise universe (M8 + the owner round 2026-11-10)
+The Test runs tab SHALL list the defect's case x run exercise universe
+(GET /defects/{id}/occurrences?scope=runs): every (case, run) pair of
+the linked and affected cases with the pair's LATEST attempt as the
+row, each row carrying the honest matchState (matched this signature /
+ran this case without a match / passed in this run, the wire's
+derivation; a row without the field is an occurrence). The test's FULL
+NAME SHALL be the row's primary label (the case's full name first, the
+attempt's own as the fallback) and the res_ id SHALL ride as auxiliary
+mono (the owner's item 2: "it is more important than the res_ id").
+Every row SHALL carry a match badge whose SHAPE pairs the tone (filled
+failure-family with a glyph for matched, hollow neutral without a
+glyph for ran, filled passed-family with a check for passed), never
+color alone. The tab SHALL mount the compare surfaces' shared
+CompareFilterBar above the run groups as a consumer, never a second
+style: a filter field matching test name, run and branch, the match
+chips Match / No match / No passed ("bottom match" is not derivable
+from the wire, which knows only matched-or-not, and collapses into
+Match until a signature-window tier exists), and the M8 chips Failed /
+Broken / Changed / This branch as client-side filters over the loaded
+rows. Counts SHALL be whole-set numbers over every loaded row; a
+dimension with no rows in the loaded feed SHALL render its chip
+disabled at count 0, never hide it; the chips of one dimension OR
+together while the other dimension and Changed and This branch (the
+branch of the defect's newest occurrence) AND with them; a filter that
+empties the view SHALL render an honest empty state with a clear verb
+while the tab's pager stays reachable, and the filter state SHALL
+reset on a defect switch. Every FAILURE row (matched or ran) SHALL
+carry the per-row vs verb (the report History tab's row-compare
+grammar): a link pairing this row (left, leftRun = its run) with the
+SAME CASE's newest occurrence in the base run (right, rightRun = the
+run's predecessor in the loaded feed, the run-pairing page's default
+base resolution). A pair that cannot be built SHALL degrade with its
+reason exposed, never a dead link or a silent gap. A PASSED row
+carries no vs control at all: there is no failure to diff. The run
+group's count SHALL read the group's MATCHED rows ("n of M failed
+with this defect"; a green run honestly reads 0).
 
-#### Scenario: the filter field narrows by case, run and branch
+#### Scenario: the row set and the honest states
+- **WHEN** the tab renders with its feed loaded
+- **THEN** every (case, run) pair appears as exactly one row whose
+  matchState is matched, ran or passed, the primary label is the
+  test's full name, the res_ id rides auxiliary mono, and the match
+  badge's shape and word state the derivation
+
+#### Scenario: the match chips filter the match dimension
+- **WHEN** Match is pressed
+- **THEN** only matched rows stay visible while every chip count keeps
+  its whole-set number; No passed selects every non-passed row
+  (matches and no-matches together); a dimension with no rows
+  disables at count 0
+
+#### Scenario: the filter field narrows by test, run and branch
 - **WHEN** the filter field carries a needle
-- **THEN** only occurrence rows whose case name, run title or RUN-
-  short id or tail, or branch carry the needle stay visible, groups
-  emptied by the needle hide, and the chip counts keep reading the
-  whole set
-
-#### Scenario: the chips are client-side whole-set filters, never dead
-- **WHEN** the tab renders with its groups loaded
-- **THEN** a dimension with no rows in the loaded feed renders its
-  chip disabled at count 0; pressing Failed and Broken ORs the two
-  statuses while Changed and This branch AND with the active statuses
+- **THEN** only rows whose full name (case or attempt), run title or
+  RUN- short id or tail, or branch carry the needle stay visible,
+  groups emptied by the needle hide, and the chip counts keep reading
+  the whole set
 
 #### Scenario: the honest filtered-empty state
-- **WHEN** a filter empties the view while occurrences are loaded
-- **THEN** the tab reads "No occurrences match the current filter."
-  with a Clear filter verb, and Load more stays reachable (a later
-  page may hold the matches the current one lacks)
+- **WHEN** a filter empties the view while rows are loaded
+- **THEN** the tab reads "No rows match the current filter." with a
+  Clear filter verb, and Load more stays reachable (a later page may
+  hold the matches the current one lacks)
 
-#### Scenario: every occurrence row carries a vs link
-- **WHEN** an occurrence row renders and the same case has an
+#### Scenario: every failure row carries a vs link
+- **WHEN** a matched or ran row renders and the same case has an
   occurrence in the base run
-- **THEN** the vs links to compare-results with left = this occurrence
+- **THEN** the vs links to compare-results with left = this row
   (leftRun = its run) and right = the same case's newest occurrence in
   the base run (rightRun = the base run), the shape CompareEntryView
-  redirects into the run-pairing page at the case
+  redirects into the run-pairing page at the case; a passed row
+  renders no vs control at all
 
 #### Scenario: the vs without a pair degrades with its reason
-- **WHEN** the row's run has no older run in the loaded feed, or the
-  same case has no occurrence of this defect in the base run
+- **WHEN** a failure row's run has no older run in the loaded feed, or
+  the same case has no occurrence of this defect in the base run
 - **THEN** the vs renders disabled with its reason exposed (title and
   aria-label), never a dead link or a silent gap
+
+### Requirement: Retries never render as peer rows (the owner round 2026-11-10, item 5)
+Attempts of one (case, run) pair SHALL never render as peer rows on
+any defect surface. The LAST attempt SHALL be the row (its outcome is
+the row's status, match state and label); the retry count SHALL ride
+as an icon+number affordance on the row; the full attempt list (each
+attempt with its own match flag, in ingest order) SHALL live in a
+collapsible under the row. The header history dots follow the same
+law: a retried case's run is ONE dot reading the newest attempt's
+outcome. The wire SHALL carry the attempt set per pair (attempt
+number, status, match, duration, time) and the timeline tick SHALL
+carry the run's retry count.
+
+#### Scenario: the retried pair in the runs tab
+- **WHEN** a case ran twice in one run (the first attempt matching the
+  defect, the retry passing)
+- **THEN** the tab renders ONE row for the pair whose matchState reads
+  the LAST attempt (passed), the retry affordance carries the count,
+  and the collapsible lists attempt 1 with its match badge and attempt
+  2 marked latest, the earlier attempt never a peer row
+
+#### Scenario: the retried run in the header dots
+- **WHEN** the same run is summarized by the header dots
+- **THEN** the run is ONE dot whose tone reads the newest attempt's
+  outcome and whose accessible name mentions the retry count
 
 ### Requirement: No interactive nesting in the run header (M8)
 The run group header SHALL be a disclosure button (the chevron,
@@ -424,6 +485,35 @@ another: no link inside a button, no control inside an anchor.
 - **THEN** the disclosure button contains only its chevron (no anchor,
   no nested control), the run link is its sibling in the same header
   row routing to the run report, and expanding rides the button alone
+
+### Requirement: The registry chips' whole-set counts (the owner round 2026-11-10, item 4)
+The registry status chips' badge numbers SHALL be WHOLE-SET counts,
+always: the number of rows the chip ALONE would select over the
+unfiltered population (the server envelopes' whole-set totals for the
+single-chip dimensions, fetched without the search). A badge SHALL
+NOT change when another chip, the search, the Category or the Override
+filter activates (never a facet-of-the-filter number). A chip SHALL
+disable only when its whole-set count is zero (an honest empty, never
+a filter artifact); a chip with a nonzero whole-set count SHALL stay
+clickable under any active filter, and a composition that selects
+zero rows (Muted + Closed: a defect-driven mute lifts when its defect
+closes, so no mute can be closed) SHALL render the list's honest
+empty state naming the composition while the badges keep their
+whole-set numbers.
+
+#### Scenario: the counts never move with a filter
+- **WHEN** a chip is pressed, the search narrows, or a quick filter
+  (Category, Override) activates
+- **THEN** every other chip's badge keeps its whole-set number (Total
+  (100) to Open (1) leaves Closed at its whole-set count and Suggested
+  at its whole-set count), and only the LIST narrows
+
+#### Scenario: the one honest disable
+- **WHEN** a chip's whole-set count is zero
+- **THEN** the chip renders disabled at count 0; a nonzero chip under
+  any filter stays clickable, and selecting the provably empty
+  Muted + Closed composition shows the empty state, never a disabled
+  chip whose count lied
 
 ## MODIFIED Requirements
 
