@@ -79,14 +79,14 @@ interface AttemptRow {
 /** the runs-scope wire row: the occurrence shape widened by the match
  *  dimension (scope=runs carries it; plain feeds degrade to matched) */
 interface RunsRow extends DefectOccurrenceView {
-  matchState?: 'matched' | 'ran' | 'passed'
+  matchState?: 'matched' | 'ran' | 'passed' | 'skipped'
   caseFullName?: string
   resultFullName?: string
   retries?: number
   attempts?: AttemptRow[]
 }
 
-type MatchState = 'matched' | 'ran' | 'passed'
+type MatchState = 'matched' | 'ran' | 'passed' | 'skipped'
 
 /** the row's match state; a row without the wire field is an
  *  occurrence (the plain feed's law: every row matched) */
@@ -454,7 +454,7 @@ const visibleGroups = computed(() => {
     const rows: VisibleRow[] = []
     for (const r of g.rows) {
       if (!rowTextHits(r) || !rowPassesChips(r)) continue
-      const showVs = stateOf(r) !== 'passed'
+      const showVs = stateOf(r) === 'matched' || stateOf(r) === 'ran'
       const sides =
         base && showVs ? rowVsSides(r, baseOccs) : { base: null, current: r }
       const vs = showVs ? vsCompareTarget(props.project, sides) : null
@@ -743,13 +743,15 @@ function carriesAttached(r: RunsRow): boolean {
                         ? 'This defect matched this failure'
                         : stateOf(r) === 'ran'
                           ? 'The case ran in this run, this defect did not match, and it did not pass'
-                          : 'The case passed in this run'
+                          : stateOf(r) === 'skipped'
+                            ? 'The case was skipped in this run'
+                            : 'The case passed in this run'
                     "
                   ><TorIcon
                     v-if="stateOf(r) !== 'ran'"
-                    :name="stateOf(r) === 'matched' ? 'dot' : 'check'"
+                    :name="stateOf(r) === 'matched' ? 'dot' : stateOf(r) === 'skipped' ? 'minus' : 'check'"
                     :size="11"
-                  />{{ stateOf(r) === 'matched' ? 'match' : stateOf(r) === 'ran' ? 'no match' : 'passed' }}</span>
+                  />{{ stateOf(r) === 'matched' ? 'match' : stateOf(r) === 'ran' ? 'no match' : stateOf(r) === 'skipped' ? 'skipped' : 'passed' }}</span>
                   <span
                     class="r-status-word"
                     :class="`r-${r.status}`"

@@ -62,6 +62,7 @@ import {
 const ALLURE: Record<string, string> = {
   list: allureIcons.lineGeneralChecklist3,
   check: allureIcons.lineGeneralCheck,
+  minus: allureIcons.lineGeneralMinusCircle,
   file: allureIcons.lineFilesFile2,
   settings: allureIcons.lineGeneralSettings1,
   sun: allureIcons.lineShapesSun,
