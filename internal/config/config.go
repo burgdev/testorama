@@ -9,6 +9,7 @@ package config
 import (
 	"fmt"
 	"net"
+	neturl "net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -57,6 +58,36 @@ type Config struct {
 	// SSEPollInterval is the outbox tail / progress poll interval
 	// (TESTORAMA_SSE_POLL, default 200ms).
 	SSEPollInterval time.Duration
+	// SSEHeartbeat is the SSE stream's keepalive comment interval
+	// (TESTORAMA_SSE_HEARTBEAT, default 15s; openspec add-serverless-
+	// deploy task 6). Serverless platforms and their load balancers cut
+	// idle request connections (Scaleway ~60s class); the periodic
+	// ": ping" comment keeps the stream observably alive end to end.
+	// Boot-time, env-only; >= 1s (a fat-fingered millisecond value must
+	// not turn every stream into a self-DDoS).
+	SSEHeartbeat time.Duration
+	// SSENotify selects the SSE outbox fan-out wake mode (openspec
+	// add-serverless-deploy task 3, env TESTORAMA_SSE_NOTIFY):
+	//   auto (default) — Postgres deployments bridge the event outbox
+	//                    through LISTEN/NOTIFY (near-instant cross-
+	//                    instance fan-out); SQLite keeps the poll loop
+	//                    (honest degradation — the embedded DB has no
+	//                    server-side notify).
+	//   on              — force the bridge; REFUSES to boot against a
+	//                    sqlite:// DSN (a multi-instance deployment on a
+	//                    file DB is a misconfiguration, not a degrade).
+	//   off             — pure polling everywhere (a kill switch for a
+	//                    NOTIFY misbehaving in the field).
+	// Boot-time, env-only; validated on the merged view in applyEnv.
+	SSENotify string
+	// UIExternalURL points at the deployment's separately hosted web UI
+	// (openspec add-serverless-deploy task 2, env TESTORAMA_UI_EXTERNAL_URL).
+	// Set on a UI-less flavor (testo-server), the shell paths answer a
+	// JSON notice plus a redirect to this URL — the SPA then rides the
+	// cross-site bearer mode (add-security-gates SG-2) against this API.
+	// Absolute http(s) URL, validated at boot; empty = the notice carries
+	// no redirect. Boot-time, env-only.
+	UIExternalURL string
 	// EventWindow is the event_outbox retention size (TESTORAMA_EVENT_WINDOW,
 	// default 4096; spec 05 resume window).
 	EventWindow int
@@ -308,6 +339,20 @@ const (
 	RoleWorker = cfgfile.RoleWorker
 )
 
+// SSE notify modes (TESTORAMA_SSE_NOTIFY; see Config.SSENotify — the
+// outbox LISTEN/NOTIFY bridge selector, openspec add-serverless-deploy).
+const (
+	SSENotifyAuto = "auto"
+	SSENotifyOn   = "on"
+	SSENotifyOff  = "off"
+)
+
+// ValidSSENotifyMode reports whether v is a legal TESTORAMA_SSE_NOTIFY
+// token (the boot-time validation's shared law).
+func ValidSSENotifyMode(v string) bool {
+	return v == SSENotifyAuto || v == SSENotifyOn || v == SSENotifyOff
+}
+
 // RunsJobs reports whether the role set runs background jobs (worker).
 // The empty role (hand-built configs, pre-dating the knob) means all —
 // the spec-09 single-box default.
@@ -458,6 +503,23 @@ func FromEnv() (*Config, error) {
 	return c, nil
 }
 
+// FromEnvOnly resolves the process configuration from defaults + env
+// with NO config-file discovery and NO config-dir overlay (openspec
+// add-serverless-deploy task 2: env-only config — the serverless flavor
+// never reads testorama.toml on its cold path; containers get injected
+// env, a mounted file would be silent state). Every knob keeps its env
+// spelling and validation — this is the same resolver minus the file
+// layers, not a second config surface.
+func FromEnvOnly() (*Config, error) {
+	c := defaultConfig()
+	if err := applyEnv(c); err != nil {
+		return nil, err
+	}
+	c.ConfigFile, c.ConfigOrigin = "", "" // no file participated
+	c.FileWarnings = nil
+	return c, nil
+}
+
 // Defaults returns a fresh copy of the built-in baseline (the same
 // single source of truth the JSON Schema cross-checks against). The
 // `testo init` starter file is rendered from it, so the generated file
@@ -476,6 +538,8 @@ func defaultConfig() *Config {
 		HeartbeatTimeout:   15 * time.Minute,
 		SweepInterval:      30 * time.Second,
 		SSEPollInterval:    200 * time.Millisecond,
+		SSEHeartbeat:       15 * time.Second,
+		SSENotify:          SSENotifyAuto,
 		EventWindow:        4096,
 		ExportCapRows:      100000,
 		ExportJobTTL:       15 * time.Minute,
@@ -716,6 +780,16 @@ func applyEnv(c *Config) error {
 	if err != nil {
 		return err
 	}
+	// SSE keepalive (add-serverless-deploy task 6): >= 1s — the comment
+	// ticker runs per connected stream, so sub-second values are a
+	// self-inflicted flood, never a legit platform-timeout answer.
+	sseHeartbeat, err := envDur("TESTORAMA_SSE_HEARTBEAT", c.SSEHeartbeat)
+	if err != nil {
+		return err
+	}
+	if sseHeartbeat < time.Second {
+		return fmt.Errorf("config: TESTORAMA_SSE_HEARTBEAT must be a duration >= 1s (platform keepalive), got %q", sseHeartbeat.String())
+	}
 	exportTTL, err := envDur("TESTORAMA_EXPORT_TTL", c.ExportJobTTL)
 	if err != nil {
 		return err
@@ -791,6 +865,7 @@ func applyEnv(c *Config) error {
 	c.HeartbeatTimeout = heartbeatTimeout
 	c.SweepInterval = sweepInterval
 	c.SSEPollInterval = ssePoll
+	c.SSEHeartbeat = sseHeartbeat
 	c.EventWindow = eventWindow
 	c.ExportCapRows = exportCap
 	c.ExportJobTTL = exportTTL
@@ -862,6 +937,27 @@ func applyEnv(c *Config) error {
 	if err := ValidateOrgRouting(c.OrgHostSuffix, c.OrgPathPrefix); err != nil {
 		return err
 	}
+	// SSE outbox bridge (add-serverless-deploy task 3): validated on the
+	// MERGED view so a typo fails at boot, and an explicit `on` against a
+	// sqlite:// DSN refuses — a multi-instance fan-out deployment on a
+	// file DB is a misconfiguration, not a degrade (honest degradation is
+	// what `auto` does; `on` is the operator asserting Postgres).
+	c.SSENotify = strings.ToLower(strings.TrimSpace(envOr("TESTORAMA_SSE_NOTIFY", c.SSENotify)))
+	if c.SSENotify == "" {
+		c.SSENotify = SSENotifyAuto
+	}
+	if !ValidSSENotifyMode(c.SSENotify) {
+		return fmt.Errorf("config: TESTORAMA_SSE_NOTIFY must be one of auto|on|off, got %q", c.SSENotify)
+	}
+	if c.SSENotify == SSENotifyOn && strings.HasPrefix(strings.ToLower(c.DBURL), "sqlite") {
+		return fmt.Errorf("config: TESTORAMA_SSE_NOTIFY=on needs the Postgres LISTEN/NOTIFY bridge, but TESTORAMA_DB is a sqlite:// DSN — use Postgres for multi-instance SSE fan-out, or leave TESTORAMA_SSE_NOTIFY on auto (SQLite polls)")
+	}
+	// Externally hosted UI (add-serverless-deploy task 2): absolute
+	// http(s) URL; validated on the merged view like the routing knobs.
+	c.UIExternalURL = strings.TrimSpace(envOr("TESTORAMA_UI_EXTERNAL_URL", c.UIExternalURL))
+	if err := ValidateUIExternalURL(c.UIExternalURL); err != nil {
+		return err
+	}
 	c.RateIngestPerMin = rateIngest
 	c.RateReadPerMin = rateRead
 	c.Imports.Concurrency = importConcurrency
@@ -916,6 +1012,25 @@ func ValidateOrgRouting(suffix, prefix string) error {
 		if len(prefix) < 2 || prefix[0] != '/' || !isDNSLabel(prefix[1:]) {
 			return fmt.Errorf("config: TESTORAMA_ORG_PATH_PREFIX must be a /-rooted single lowercase segment like /o (got %q)", prefix)
 		}
+	}
+	return nil
+}
+
+// ValidateUIExternalURL checks the hosted-UI redirect knob (openspec
+// add-serverless-deploy task 2): empty = off; otherwise an ABSOLUTE
+// http(s) URL with a host — the redirect's Location header is built from
+// it, so a relative or schemeless value must fail at boot, not at the
+// first browser hit.
+func ValidateUIExternalURL(v string) error {
+	if v == "" {
+		return nil
+	}
+	u, err := neturl.Parse(v)
+	if err != nil {
+		return fmt.Errorf("config: TESTORAMA_UI_EXTERNAL_URL must be an absolute http(s) URL, got %q: %v", v, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("config: TESTORAMA_UI_EXTERNAL_URL must be an absolute http(s) URL like https://ui.example.com (got %q)", v)
 	}
 	return nil
 }

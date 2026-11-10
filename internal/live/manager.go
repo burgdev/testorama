@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -28,6 +29,13 @@ type Options struct {
 	HeartbeatTimeout time.Duration
 	// SweepInterval is the finisher + prune interval (30s).
 	SweepInterval time.Duration
+	// Notify selects the outbox LISTEN/NOTIFY bridge mode ("auto" |
+	// "on" | "off" — TESTORAMA_SSE_NOTIFY, openspec add-serverless-
+	// deploy task 3). auto bridges on Postgres and keeps plain polling on
+	// SQLite (honest degradation); on forces the bridge (config refuses a
+	// sqlite DSN); off disables it everywhere. Empty = off (hand-built
+	// Options keep the historical poll-only behavior).
+	Notify string
 	// Metrics feeds the testRun-duration histogram from the timeout
 	// finisher (spec 11); nil = unmetered (bare-constructor tests).
 	Metrics *obs.Metrics
@@ -137,6 +145,11 @@ type Manager struct {
 	progress  map[string]*progressState
 	activity  map[string]activityState
 	actSilent time.Time // last activity-frame emission time (rate cap)
+
+	// waker is the bridge's wake channel (nil unless the notify bridge
+	// is armed — bridge.go); notified counts notifications received.
+	waker    wake
+	notified atomic.Int64
 }
 
 // New builds the manager.
@@ -153,9 +166,13 @@ func New(d *db.DB, opt Options) *Manager {
 	if opt.SweepInterval <= 0 {
 		opt.SweepInterval = defaultSweep
 	}
-	return &Manager{db: d, opt: opt, log: slog.Default(),
+	m := &Manager{db: d, opt: opt, log: slog.Default(),
 		subs: map[*subscriber]struct{}{}, progress: map[string]*progressState{},
 		activity: map[string]activityState{}}
+	if m.bridgeEnabled() {
+		m.waker = newWake()
+	}
+	return m
 }
 
 // Start testRuns the poll and sweep loops until ctx is canceled. The
@@ -166,8 +183,12 @@ func New(d *db.DB, opt Options) *Manager {
 // reader should not spin forever).
 func (m *Manager) Start(ctx context.Context) {
 	m.initCursor(ctx)
-	go m.loop(ctx, m.opt.PollInterval, m.pollOnce)
+	go m.tailLoop(ctx)
 	go m.loop(ctx, m.opt.SweepInterval, m.sweepOnce)
+	// The outbox bridge (add-serverless-deploy task 3): armed AFTER the
+	// loops — the trigger ensure is best-effort DDL and the listener is a
+	// latency path; polling already carries correctness meanwhile.
+	m.startBridge(ctx)
 }
 
 // initCursor seeds the tailer high-water mark from the outbox (best effort:
@@ -183,6 +204,50 @@ func (m *Manager) initCursor(ctx context.Context) {
 	m.mu.Lock()
 	m.maxID = max.String
 	m.mu.Unlock()
+}
+
+// tailLoop is the outbox tail's driver: the poll ticker every
+// PollInterval (the correctness fallback — a missed notification must
+// never lose a frame) OR the bridge's wake channel the moment another
+// instance commits outbox rows (bridge.go — near-instant cross-instance
+// fan-out). The wake is coalesced (buffered 1) and drained before each
+// pass so a burst of notifications costs one tail query.
+func (m *Manager) tailLoop(ctx context.Context) {
+	t := time.NewTicker(m.opt.PollInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-m.drainWake():
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err := m.pollOnce(ctx); err != nil {
+			m.noteErr(err)
+			if m.isStopped() {
+				return
+			}
+			continue
+		}
+		m.clearErrs()
+	}
+}
+
+// drainWake returns the bridge wake channel when armed and drains any
+// pending signal left over from the previous pass (a nil channel blocks
+// forever in select — the bridge-less manager skips the case entirely).
+func (m *Manager) drainWake() <-chan struct{} {
+	if m.waker == nil {
+		return nil
+	}
+	select {
+	case <-m.waker:
+	default:
+	}
+	return m.waker
 }
 
 func (m *Manager) loop(ctx context.Context, every time.Duration, fn func(context.Context) error) {
