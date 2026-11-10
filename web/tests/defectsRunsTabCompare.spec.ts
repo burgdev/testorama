@@ -122,6 +122,13 @@ describe('the run header anatomy (the M8 nesting law)', () => {
     for (const b of w.findAll('button')) {
       expect(b.element.querySelector('a, button, input, select, textarea'), 'no interactive nesting').toBeNull()
     }
+    // the law covers ANCHORS too (the M8 review must): no anchor nests
+    // an interactive element and none sits inside another anchor - the
+    // vs verbs are SIBLINGS of the row anchor, never its children
+    for (const a of w.findAll('a')) {
+      expect(a.element.querySelector('a, button, input, select, textarea'), 'no interactive nesting inside anchors').toBeNull()
+      expect((a.element.parentElement as HTMLElement | null)?.closest('a') ?? null, 'no anchor inside an ancestor anchor').toBeNull()
+    }
     // the run link is the button's SIBLING (same header row) and still
     // routes to the run report
     const link = w.find(`[data-testid="runs-group-${RUN_B}"] a.r-run`)
