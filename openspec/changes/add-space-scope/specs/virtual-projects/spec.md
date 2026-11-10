@@ -20,9 +20,10 @@ wide runs and dashboards, but virtual projects are space bound"): the
 create/edit surfaces SHALL constrain a virtual project's members to
 ONE space. The write-path server validation of the binding (members
 share a space, existing cross-space rows grandfathered until their
-next write) is the server half of this change and lands separately;
-until it lands the wire shape of the writes is UNCHANGED (name,
-members, predicate, position: no space field is invented).
+next write) has landed (the server half of this change); the wire
+shape of the writes stays UNCHANGED (name, members, predicate,
+position: no space field is invented: the binding is derived
+server-side from the members and stamped on the rows).
 
 #### Scenario: Virtual-of-virtual refused
 
@@ -45,8 +46,14 @@ projects: no project of another space, no ungrouped project, and no
 virtual project is ever offered. Switching the space SHALL drop from
 the draft every member the new space cannot hold, and members of the
 edited virtual project that fall outside the chosen space SHALL be
-named (never silently discarded). Client-side validation SHALL refuse
-a save with no space or no member before any write leaves the browser.
+named (never silently discarded); a member id no longer in the
+projects listing SHALL read as `deleted project <id>`, never a bare
+id, and the save SHALL PUT only the in-space member ids. The editor
+SHALL wait for the projects listing before opening an edit or create
+(an empty member index SHALL NOT preselect a space from it): until
+it loads the actions stay disabled with a loading note.
+Client-side validation SHALL refuse a save with no space or no
+member before any write leaves the browser.
 
 #### Scenario: Cross-space assembly is impossible
 
@@ -63,18 +70,35 @@ a save with no space or no member before any write leaves the browser.
 - **WHEN** an admin edits a virtual project whose members span several spaces
 - **THEN** no space is preselected, and after picking one the members outside it are listed by name as dropped on save
 
+#### Scenario: Deleted member named honestly, dropped on save
+
+- **WHEN** an admin edits a virtual project whose known members prove one space but whose list also carries an id the projects listing no longer has
+- **THEN** the space preselects, the gone member reads `deleted project <id>` in the outside list, and the save PUTs only the in-space member ids
+
+#### Scenario: The editor waits for the member world
+
+- **WHEN** the projects listing has not loaded yet and the admin clicks New or Edit
+- **THEN** the action is disabled with a loading note; once the listing lands the editor opens with the space preselected (never a space-less start from an empty index)
+
 ### Requirement: The space binding is displayed honestly
 
 Every surface that lists or edits a virtual project SHALL show its
-space binding, DERIVED from the member projects until the server
-carries a space field on the virtual-project wire: all members in one
-space SHALL read as that space's name; members across several spaces
-(or a space member plus an ungrouped member) SHALL read as Mixed; no
-member in any space SHALL read as No space. The projects overview
-cards and list rows SHALL keep the `(view)` marker for virtual
-projects and add the derived space. Where the viewer cannot derive
-(the listing row carries only the member count; the member ids need
-the admin plane), the space SHALL be absent, never guessed.
+space binding, taken from the WIRE FIELD first: the virtual-project
+wire rows (the admin CRUD rows and the public projects listing)
+carry spaceId/spaceName (stamped on every write, re-stamped when a
+member moves), and a stamped field IS the binding: it SHALL NOT be
+re-derived from members and 'Mixed' SHALL NOT override a stamp (a
+stamped empty value means ungrouped). Only when the field is absent
+SHALL the space be DERIVED from the member projects (old-server
+tolerance): all members in one space SHALL read as that space's name;
+members across several spaces (or a space member plus an ungrouped
+member) SHALL read as Mixed (this fallback path ONLY); no member in
+any space SHALL read as No space. The projects overview cards and
+list rows SHALL keep the `(view)` marker for virtual projects and add
+the binding; a stamped public-listing row SHALL show its space to
+every viewer (no admin reach needed). Where the viewer cannot know
+(no field, and no admin reach for the member ids), the space SHALL be
+absent, never guessed.
 
 #### Scenario: One-space view on the overview
 
@@ -83,10 +107,15 @@ the admin plane), the space SHALL be absent, never guessed.
 
 #### Scenario: Mixed view on the overview
 
-- **WHEN** a virtual project's members span two spaces (grandfathered)
+- **WHEN** an unstamped virtual project's members span two spaces (grandfathered) and the viewer derives them via the admin plane
 - **THEN** its card carries the (view) marker and the Mixed label
 
 #### Scenario: No derivation, no invention
 
-- **WHEN** a viewer without admin reach opens the projects overview
+- **WHEN** a viewer without admin reach opens the projects overview and a listing row carries no space field
 - **THEN** virtual project cards carry the (view) marker and NO space label (nothing is fabricated)
+
+#### Scenario: A stamp binds, full stop
+
+- **WHEN** a virtual-project row carries spaceId/spaceName, even when the viewer's project index cannot resolve a single member (all deleted)
+- **THEN** every surface reads that space from the field, the public listing shows it to viewers without admin reach, and no member-derived guess (Mixed included) overrides it

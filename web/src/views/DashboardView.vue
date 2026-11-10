@@ -24,7 +24,7 @@ import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, VirtualProject } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
-import { deriveVpSpace, vpSpaceLabel } from '@/lib/vpSpace'
+import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -149,28 +149,43 @@ const latest = computed<Record<string, TestRunItem>>(() => {
 // ── virtual projects and their space (add-space-scope: the owner
 // ruling 2026-11-09 "virtual projects are space bound") ──────────────
 //
-// The listing row for a virtual project carries kind + the member
-// COUNT only; the space field on the wire is the server lane's. Until
-// it lands the space is DERIVED from the members, which needs the
-// member ids: the admin virtual-project list. Only fetched when a
-// virtual project is on the page; a refusal (no admin reach) degrades
-// to no space shown, never to a guess. All one space = that space;
-// several = Mixed (the grandfathered shape).
+// The binding rides the wire now: the projects listing row itself
+// carries spaceId/spaceName (read here FIRST: it needs no admin
+// reach). Only rows the wire does not stamp (an old server, or an
+// ungrouped / grandfathered mixed row) fall back to deriving from
+// member ids, which needs the admin virtual-project list. The admin
+// list is fetched only when such rows exist; a refusal (no admin
+// reach) degrades those rows to no space shown, never to a guess.
+// All one space = that space; several (fallback path only) = Mixed,
+// the grandfathered shape.
 const vpSpaces = ref<Record<string, string>>({})
 
 onMounted(async () => {
   await projects.load(true)
   loading.value = false
   if (projects.items.some((p) => p.kind === 'virtual')) {
-    try {
-      const res = await api<{ data: VirtualProject[] }>('/api/v1/admin/virtual-projects')
-      const index = new Map(projects.items.map((p) => [p.id, { spaceId: p.spaceId, spaceName: p.spaceName }]))
-      const out: Record<string, string> = {}
-      for (const vp of res.data ?? []) out[vp.id] = vpSpaceLabel(deriveVpSpace(vp.members, index))
-      vpSpaces.value = out
-    } catch {
-      /* no admin reach: the server field carries this when it lands */
+    const out: Record<string, string> = {}
+    const unstamped: string[] = []
+    for (const p of projects.items) {
+      if (p.kind !== 'virtual') continue
+      const sid = p.spaceId ?? ''
+      if (sid) out[p.id] = p.spaceName || sid
+      else unstamped.push(p.id)
     }
+    if (unstamped.length) {
+      try {
+        const res = await api<{ data: VirtualProject[] }>('/api/v1/admin/virtual-projects')
+        const index = new Map(projects.items.map((p) => [p.id, { spaceId: p.spaceId, spaceName: p.spaceName }]))
+        const byId = new Map((res.data ?? []).map((vp) => [vp.id, vp]))
+        for (const id of unstamped) {
+          const vp = byId.get(id)
+          if (vp) out[id] = vpSpaceLabel(vpSpaceOf(vp, index))
+        }
+      } catch {
+        /* no admin reach and no wire field: no space for those rows */
+      }
+    }
+    vpSpaces.value = out
   }
   // recent runs per project: newest first, capped at the trend length
   // (a few projects = a few cheap parallel calls; the dashboard shows
@@ -218,9 +233,9 @@ function passPctOf(id: string): number | null {
   return l ? passRatePct(l.counters) : null
 }
 
-/** one virtual project's derived space label ('' when not derivable:
- *  no admin reach, or the members prove no single space; never a
- *  guess) */
+/** one virtual project's space label ('' when not knowable: no wire
+ *  binding, no admin reach for the fallback, or members proving no
+ *  single space; never a guess) */
 function vpSpace(id: string): string {
   return vpSpaces.value[id] ?? ''
 }
@@ -416,9 +431,10 @@ function retry() {
           <div class="pc-top">
             <span class="pc-name">{{ c.p.name || c.p.id }}</span>
             <!-- virtual projects (space bound, add-space-scope): the
-                 (view) marker (the switcher's vocabulary) + the derived
-                 space. No space shown when not derivable: honest
-                 degradation until the server field lands -->
+                 (view) marker (the switcher's vocabulary) + the space
+                 (the listing's wire binding; derived from members only
+                 on the no-field fallback). No space shown when not
+                 knowable: honest degradation, never a guess -->
             <span
               v-if="c.p.kind === 'virtual'"
               class="pc-kind"

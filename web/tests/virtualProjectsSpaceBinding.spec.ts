@@ -3,20 +3,26 @@
  * owner ruling 2026-11-09, verbatim: "We dont need space wide runs and
  * dashboards, but virtual projects are space bound"):
  *
- *   1. the DERIVATION rule (web/src/lib/vpSpace.ts): the wire carries
- *      no space field on a virtual project yet, so the space is derived
- *      from the members honestly (all one space = that space; several
- *      or space+ungrouped = Mixed; no space evidence = No space; an
- *      unknown member id contributes NOTHING)
+ *   1. the BINDING rule (web/src/lib/vpSpace.ts): the wire carries
+ *      the real field now (spaceId/spaceName on the admin rows AND the
+ *      public listing); vpSpaceOf prefers it (a stamp is the truth,
+ *      never the member-derived mixed-guess). The member derivation
+ *      survives as the OLD-SERVER fallback, taken only when the field
+ *      is absent (one space = that space; several or space+ungrouped
+ *      = Mixed, this path only; no evidence = No space; an unknown
+ *      member id contributes NOTHING)
  *   2. the member picker (VirtualProjectsSection): space FIRST, then
  *      members constrained to exactly that space's real projects, so a
- *      cross-space virtual project cannot be assembled in the UI
+ *      cross-space virtual project cannot be assembled in the UI; the
+ *      editor waits for the projects world before opening (a
+ *      deleted/unknown member is named honestly, dropped on save)
  *   3. the write stays wire-honest: create posts name/members/
  *      predicate/position only (no invented space field)
  *   4. the overview (DashboardView): virtual projects carry the
- *      (view) marker + the derived space; without admin reach the
- *      space is simply absent (no fake data); the list view subline
- *      carries the binding + the honest member count
+ *      (view) marker + the space (the listing's wire binding needs no
+ *      admin reach; unstamped rows derive via the admin list, and
+ *      without it the space is simply absent: no fake data); the list
+ *      view subline carries the binding + the honest member count
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -42,7 +48,7 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-const { deriveVpSpace, vpSpaceLabel } = await import('@/lib/vpSpace')
+const { deriveVpSpace, vpSpaceLabel, vpSpaceOf } = await import('@/lib/vpSpace')
 const VirtualProjectsSection = (await import('@/components/settings/VirtualProjectsSection.vue')).default
 const DashboardView = (await import('@/views/DashboardView.vue')).default
 
@@ -57,9 +63,40 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// ── 1. the derivation rule (pure) ────────────────────────────────────
+// ── 1. the binding rule (pure: the wire field first) ────────────────
 
-describe('deriveVpSpace (members -> space, honest)', () => {
+describe('vpSpaceOf (the wire field first, members only as the fallback)', () => {
+  const index = new Map([
+    ['pay-api', { spaceId: 'sp1', spaceName: 'Payments' }],
+    ['pay-web', { spaceId: 'sp1', spaceName: 'Payments' }],
+    ['shop-api', { spaceId: 'sp2', spaceName: 'Shop' }],
+    ['lone', { spaceId: '', spaceName: '' }],
+  ])
+
+  it('a stamped spaceId is the binding: full stop, never the member-derived mixed-guess', () => {
+    expect(vpSpaceOf({ spaceId: 'sp1', spaceName: 'Payments', members: ['pay-api', 'shop-api'] }, index))
+      .toEqual({ kind: 'space', spaceId: 'sp1', spaceName: 'Payments' })
+  })
+
+  it('a stamp survives members the index cannot even resolve (deleted projects)', () => {
+    expect(vpSpaceOf({ spaceId: 'sp2', spaceName: 'Shop', members: ['gone-1', 'gone-2'] }, index))
+      .toEqual({ kind: 'space', spaceId: 'sp2', spaceName: 'Shop' })
+  })
+
+  it('a stamp without a name falls back to the id (never an empty label)', () => {
+    expect(vpSpaceOf({ spaceId: 'sp1', members: [] }, index))
+      .toEqual({ kind: 'space', spaceId: 'sp1', spaceName: 'sp1' })
+  })
+
+  it('no wire field: the member derivation speaks (old-server tolerance; Mixed lives ONLY here)', () => {
+    expect(vpSpaceOf({ members: ['pay-api', 'pay-web'] }, index)).toEqual({ kind: 'space', spaceId: 'sp1', spaceName: 'Payments' })
+    expect(vpSpaceOf({ members: ['pay-api', 'shop-api'] }, index)).toEqual({ kind: 'mixed' })
+    expect(vpSpaceOf({ members: ['lone'] }, index)).toEqual({ kind: 'none' })
+    expect(vpSpaceOf({}, index)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('deriveVpSpace (the no-field fallback: members -> space, honest)', () => {
   const index = new Map([
     ['pay-api', { spaceId: 'sp1', spaceName: 'Payments' }],
     ['pay-web', { spaceId: 'sp1', spaceName: 'Payments' }],
@@ -119,6 +156,13 @@ const vpRows = {
   ],
 }
 
+/** review follow-up rows: the known members prove Payments, plus an
+ *  id no listing carries anymore (a deleted project) */
+const ghostRow = { id: 'vp_ghost', name: 'Ghosted payments', predicate: '', position: 3, members: ['pay-api', 'pay-web', 'ghost'], createdAt: 4, updatedAt: 4 }
+/** the wire stamp: the binding rides the admin row even when no
+ *  member resolves in the viewer's project index */
+const stampedRow = { id: 'vp_stamped', name: 'Stamped view', predicate: '', position: 4, members: ['ghost1', 'ghost2'], spaceId: 'sp1', spaceName: 'Payments', createdAt: 5, updatedAt: 5 }
+
 const spaceRows = {
   data: [
     { id: 'sp1', name: 'Payments', description: '', position: 0, createdAt: 1, project_count: 2 },
@@ -143,13 +187,25 @@ function editorSelects(w: ReturnType<typeof mount>) {
 }
 
 describe('VirtualProjectsSection: the space-first member picker', () => {
-  it('lists the virtual projects with their derived space chips', async () => {
+  it('lists the virtual projects with their space chips (unstamped rows: the member fallback)', async () => {
     stubSectionApi()
     const w = mount(VirtualProjectsSection, { attachTo: document.body })
     await flushPromises()
     expect(w.find('[data-testid="vp-space-vp_clean"]').text()).toBe('Payments')
     expect(w.find('[data-testid="vp-space-vp_mixed"]').text()).toBe('Mixed')
     expect(w.find('[data-testid="vp-space-vp_loose"]').text()).toBe('No space')
+    w.unmount()
+  })
+
+  it('a stamped wire binding names the space even when no member resolves, and the editor preselects it', async () => {
+    stubSectionApi({ vps: { data: [stampedRow] } })
+    const w = mount(VirtualProjectsSection, { attachTo: document.body })
+    await flushPromises()
+    // no member of vp_stamped is in the index: only the stamp can speak
+    expect(w.find('[data-testid="vp-space-vp_stamped"]').text()).toBe('Payments')
+    await w.find('[data-testid="vp-edit-vp_stamped"]').trigger('click')
+    const { space } = editorSelects(w)
+    expect(space.props('value')).toBe('sp1') // the stamp, not a derivation
     w.unmount()
   })
 
@@ -282,15 +338,85 @@ describe('VirtualProjectsSection: the space-first member picker', () => {
     expect(call).toBeTruthy()
     w.unmount()
   })
+
+  // ── review follow-ups (the close-out ledger) ─────────────────────
+
+  it('save narrows the members to the picked space: a deleted/unknown id never rides along (follow-up a)', async () => {
+    stubSectionApi({ vps: { data: [ghostRow] } })
+    const w = mount(VirtualProjectsSection, { attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="vp-edit-vp_ghost"]').trigger('click')
+    const { space, members } = editorSelects(w)
+    // the KNOWN members prove Payments: the space preselects
+    expect(space.props('value')).toBe('sp1')
+    expect(members.props('value')).toEqual(['pay-api', 'pay-web']) // ghost already narrowed out
+    await w.find('[data-testid="vp-form"]').trigger('submit')
+    await flushPromises()
+    const call = apiMock.mock.calls.find((c) => c[1]?.method === 'PUT' && String(c[0]).includes('vp_ghost'))
+    expect(call).toBeTruthy()
+    expect(call![1].body).toEqual({
+      name: 'Ghosted payments',
+      members: ['pay-api', 'pay-web'], // only in-space ids; 'ghost' is gone
+      predicate: '',
+    })
+    w.unmount()
+  })
+
+  it('outside the space, a deleted project is named honestly: "deleted project <id>", never a bare id (follow-up b)', async () => {
+    stubSectionApi({ vps: { data: [ghostRow] } })
+    const w = mount(VirtualProjectsSection, { attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="vp-edit-vp_ghost"]').trigger('click')
+    const outside = w.find('[data-testid="vp-outside"]')
+    expect(outside.exists()).toBe(true)
+    expect(outside.text()).toBe('Not in this space (dropped on save): deleted project ghost')
+    w.unmount()
+  })
+
+  it('the editor waits for the projects world: Edit/New stay disabled until the listing lands (follow-up c)', async () => {
+    let release!: (v: unknown) => void
+    const gate = new Promise<unknown>((r) => (release = r))
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/projects') {
+        await gate
+        return projectsListing
+      }
+      if (path.includes('/admin/virtual-projects')) return { data: [vpRows.data[0]] }
+      if (path.includes('/admin/spaces')) return spaceRows
+      return { data: [] }
+    })
+    const w = mount(VirtualProjectsSection, { attachTo: document.body })
+    await flushPromises()
+    // vps + spaces landed, the projects listing still in flight: the
+    // guard holds (opening now would derive 'none' and start space-less)
+    expect(w.find('[data-testid="vp-edit-vp_clean"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="vp-new"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="vp-projects-loading"]').exists()).toBe(true)
+    release(null)
+    await flushPromises()
+    expect(w.find('[data-testid="vp-edit-vp_clean"]').attributes('disabled')).toBeUndefined()
+    expect(w.find('[data-testid="vp-new"]').attributes('disabled')).toBeUndefined()
+    expect(w.find('[data-testid="vp-projects-loading"]').exists()).toBe(false)
+    // and the editor opens with the space preselected (no 'none' start)
+    await w.find('[data-testid="vp-edit-vp_clean"]').trigger('click')
+    const { space, members } = editorSelects(w)
+    expect(space.props('value')).toBe('sp1')
+    expect(members.props('value')).toEqual(['pay-api', 'pay-web'])
+    w.unmount()
+  })
 })
 
 // ── 4. the projects overview shows the binding ───────────────────────
 
-function stubOverviewApi(opts: { adminVps?: unknown; reject?: boolean } = {}) {
+function stubOverviewApi(opts: { adminVps?: unknown; reject?: boolean; stamped?: boolean } = {}) {
   const projects = {
     data: [
       ...projectsListing.data.filter((p) => !('kind' in p)),
-      { id: 'vp_all', name: 'All payments', createdAt: 6, testruns: 4, kind: 'virtual', members: 2, position: 0 },
+      {
+        id: 'vp_all', name: 'All payments', createdAt: 6, testruns: 4, kind: 'virtual', members: 2, position: 0,
+        // the new wire: the public listing row carries the binding
+        ...(opts.stamped ? { spaceId: 'sp1', spaceName: 'Payments' } : {}),
+      },
     ],
   }
   apiMock.mockImplementation((path: string) => {
@@ -327,11 +453,19 @@ describe('DashboardView: virtual projects carry the (view) marker + derived spac
     w.unmount()
   })
 
-  it('cards: without admin reach the space is ABSENT (no fake data), the marker stays', async () => {
+  it('cards: without admin reach an UNSTAMPED row stays space-less (old server: no fake data), the marker stays', async () => {
     stubOverviewApi({ reject: true })
     const w = await mountOverview()
     expect(w.find('[data-testid="project-card-viewmark"]').exists()).toBe(true)
     expect(w.find('[data-testid="project-card-space"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('cards: a STAMPED listing row shows the binding with NO admin reach (the public field)', async () => {
+    stubOverviewApi({ stamped: true, reject: true })
+    const w = await mountOverview()
+    expect(w.find('[data-testid="project-card-viewmark"]').text()).toBe('(view)')
+    expect(w.find('[data-testid="project-card-space"]').text()).toBe('Payments')
     w.unmount()
   })
 

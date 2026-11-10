@@ -5,17 +5,22 @@
  * virtual projects, with the SPACE-FIRST member picker the ruling
  * demands. You pick a space, THEN members: the picker's options are
  * exactly that space's real projects, so a cross-space virtual project
- * cannot even be assembled in this UI (the server-side validation of
- * the binding is a separate lane; the wire carries no space field yet).
+ * cannot even be assembled in this UI (the server-side one-space
+ * validation mirrors the same law on every write).
  *
- * The list shows each virtual project's space DERIVED from its members
- * (all one space -> that space; several -> Mixed, the grandfathered
- * pre-ruling shape; none -> No space). Honest degradation, no fake
- * data: nothing invents a space the members do not prove.
+ * The list names each virtual project's space from the WIRE binding
+ * (the row carries spaceId/spaceName; a stamped binding is the truth
+ * even when the member index cannot confirm it). Only when the wire
+ * does not stamp one does the member derivation speak (old-server
+ * tolerance: all one space -> that space; several -> Mixed, the
+ * grandfathered pre-ruling shape; none -> No space). Honest
+ * degradation, no fake data: nothing invents a space the wire and the
+ * members do not prove.
  *
- * Wire (unchanged, backend slice 1): /api/v1/admin/virtual-projects
- * CRUD; members must be REAL projects (virtual-of-virtual refuses
- * server-side); a predicate must parse as testRun RSQL.
+ * Wire (backend slice 1 + the space-bound slice): /api/v1/admin/
+ * virtual-projects CRUD; members must be REAL projects (virtual-of-
+ * virtual refuses server-side); a predicate must parse as testRun RSQL;
+ * rows carry their stamped space binding.
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -23,7 +28,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
-import { deriveVpSpace, vpSpaceLabel } from '@/lib/vpSpace'
+import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { SpaceRecord, VirtualProject } from '@/api/types'
 
@@ -69,13 +74,27 @@ const projectIndex = computed(() => {
   return m
 })
 
+/** the member world gate: the picker (space preselect, member
+ *  options, outside naming) needs the projects listing. Until it
+ *  lands the editor stays closed: opening on an empty index would
+ *  derive 'none' and start space-less (review follow-up). */
+const projectsReady = computed(() => projects.loaded)
+
 function projectName(id: string): string {
   return projectIndex.value.get(id)?.name || id
 }
 
-/** the derived space of one virtual project (the honest label) */
+/** honest member naming: an id the index carries is a live project
+ *  (its name); one it does not is gone ('deleted project <id>',
+ *  review follow-up: never a bare id pretending to be a name) */
+function memberLabel(id: string): string {
+  return projectIndex.value.has(id) ? projectName(id) : `deleted project ${id}`
+}
+
+/** the bound space of one virtual project (the wire field first,
+ *  the member derivation only when the wire does not stamp one) */
 function spaceOf(vp: VirtualProject): string {
-  return vpSpaceLabel(deriveVpSpace(vp.members, projectIndex.value))
+  return vpSpaceLabel(vpSpaceOf(vp, projectIndex.value))
 }
 
 // --- the editor: space FIRST, then members constrained to it ----------
@@ -136,10 +155,11 @@ function openEdit(vp: VirtualProject) {
   draftName.value = vp.name
   draftPredicate.value = vp.predicate ?? ''
   draftMembers.value = vp.members.slice()
-  // preselect the derived space when the members prove exactly one;
-  // a mixed or spaceless set starts UNCHOSEN: the admin picks the
-  // space (the ruling's shape) and re-picks members inside it
-  const d = deriveVpSpace(vp.members, projectIndex.value)
+  // preselect the binding when it proves a space (the wire field
+  // first; otherwise the members must); a mixed or spaceless set
+  // starts UNCHOSEN: the admin picks the space (the ruling's shape)
+  // and re-picks members inside it
+  const d = vpSpaceOf(vp, projectIndex.value)
   draftSpace.value = d.kind === 'space' ? d.spaceId : null
   saveError.value = ''
 }
@@ -249,10 +269,19 @@ onMounted(() => {
       class="btn primary"
       type="button"
       data-testid="vp-new"
+      :disabled="!projectsReady"
+      :title="projectsReady ? undefined : 'Loading projects: the picker needs the member list'"
       @click="openCreate"
     >
       New virtual project
     </button>
+    <p
+      v-if="!editingId && !projectsReady"
+      class="muted"
+      data-testid="vp-projects-loading"
+    >
+      Loading projects: the space picker and member list unlock when they land.
+    </p>
 
     <!-- the editor: space FIRST, then the members constrained to it -->
     <form
@@ -302,7 +331,7 @@ onMounted(() => {
         data-testid="vp-outside"
       >
         Not in this space (dropped on save):
-        {{ outsideMembers.map(projectName).join(', ') }}
+        {{ outsideMembers.map(memberLabel).join(', ') }}
       </p>
       <label class="field">
         <span>Filter <em>(optional, RSQL over the testRun grammar)</em></span>
@@ -378,8 +407,10 @@ onMounted(() => {
         <h3 class="vp-name">
           {{ vp.name }}
         </h3>
-        <!-- the derived space: honest degradation until the server
-             field lands (Mixed = grandfathered cross-space set) -->
+        <!-- the bound space: the wire field first (a stamped binding is
+             the truth); derived from members only when the wire does not
+             stamp one (Mixed = grandfathered cross-space set, that path
+             only) -->
         <span
           class="space-chip"
           :class="{ mixed: spaceOf(vp) === 'Mixed', none: spaceOf(vp) === 'No space' }"
@@ -392,7 +423,8 @@ onMounted(() => {
           class="btn ghost"
           type="button"
           :data-testid="`vp-edit-${vp.id}`"
-          :disabled="editingId !== ''"
+          :disabled="editingId !== '' || !projectsReady"
+          :title="projectsReady ? undefined : 'Loading projects: the picker needs the member list'"
           @click="openEdit(vp)"
         >
           Edit

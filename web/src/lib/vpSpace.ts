@@ -1,13 +1,16 @@
 /**
  * vpSpace (openspec add-space-scope, the owner ruling 2026-11-09:
- * "virtual projects are space bound"): derive one virtual project's
- * space from its member projects, honestly.
+ * "virtual projects are space bound"): name one virtual project's
+ * space honestly.
  *
- * The wire carries NO space field on a virtual project yet (the
- * projects listing merges virtual rows with kind + the effective
- * member COUNT only; the binding column and the write-path validation
- * are the server lane's). Until the server field lands, the space is
- * DERIVED from the members:
+ * The wire CARRIES the binding now (the space-bound server slice):
+ * spaceId + spaceName ride the admin CRUD rows AND the public
+ * projects listing, stamped on every write and re-stamped when a
+ * member moves spaces. vpSpaceOf prefers that REAL field; the member
+ * derivation below survives as the OLD-SERVER tolerance, taken only
+ * when the field is absent (a server from before the slice, or a row
+ * it does not stamp: ungrouped or grandfathered mixed, which the wire
+ * deliberately does not distinguish):
  *
  *   every known member in ONE space -> that space
  *   members across several spaces   -> mixed (a grandfathered
@@ -15,6 +18,10 @@
  *                                      not writable through this UI)
  *   no member in any space          -> none (all ungrouped, or no
  *                                      member id the index knows)
+ *
+ * When the wire field exists the mixed-guess NEVER applies: a stamped
+ * binding is the truth (a stamped empty value means ungrouped), so
+ * 'Mixed' can appear only on the no-field fallback path.
  *
  * Honesty laws: a member id the index does not carry (a project since
  * deleted, or invisible to this viewer) contributes NOTHING (absence is
@@ -28,8 +35,28 @@ export type VpSpace =
   | { kind: 'mixed' }
   | { kind: 'none' }
 
+/** the space binding a virtual-project row carries on the wire
+ *  (admin CRUD + the public listing; absent/empty = not stamped) */
+export interface VpWireSpace {
+  spaceId?: string | null
+  spaceName?: string | null
+}
+
+/** vpSpaceOf: the wire field first. A stamped spaceId is the binding,
+ *  full stop (never the member-derived mixed-guess). Only when the
+ *  field is absent does the member derivation speak (old-server
+ *  tolerance; the only path that can yield 'mixed'). */
+export function vpSpaceOf(
+  vp: VpWireSpace & { members?: readonly string[] | null },
+  projectIndex: ReadonlyMap<string, { spaceId?: string; spaceName?: string }>,
+): VpSpace {
+  const sid = vp.spaceId ?? ''
+  if (sid) return { kind: 'space', spaceId: sid, spaceName: vp.spaceName || sid }
+  return deriveVpSpace(vp.members ?? [], projectIndex)
+}
+
 /**
- * deriveVpSpace: the pure rule above over a member id list and a
+ * deriveVpSpace: the pure member rule over a member id list and a
  * project index (id -> { spaceId, spaceName }; spaceId '' = ungrouped).
  */
 export function deriveVpSpace(

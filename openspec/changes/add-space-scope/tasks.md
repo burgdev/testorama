@@ -82,12 +82,59 @@ the server write-path validation + wire field (a separate lane).
 
 ### Review ledger (claude-sonnet, GREEN 2026-11-10, musts: none)
 
-Survived mutation -> follow-ups (non-blocking):
-- [ ] Test the save-time memberValue narrowing: edit a VP whose known
+Survived mutation -> follow-ups (non-blocking), delivered by the
+2026-11-10 close-out lane (web-side, with the wire re-point below):
+
+- [x] Test the save-time memberValue narrowing: edit a VP whose known
       members prove one space but which also lists a deleted/unknown id;
       save; assert the PUT members contain only in-space ids (today the
-      filter is correct but untested).
-- [ ] outsideMembers falls back to the raw id for deleted projects -
-      honest, but 'project was deleted' would read better than a bare id.
-- [ ] openEdit before projects.items loads derives 'none' and starts
-      space-less; safe but confusing - consider a loading guard.
+      filter is correct but untested): delivered -
+      web/tests/virtualProjectsSpaceBinding.spec.ts 'save narrows the
+      members to the picked space: a deleted/unknown id never rides
+      along (follow-up a)' edits vp_ghost (pay-api + pay-web prove
+      Payments, 'ghost' is in no listing), asserts the space
+      preselects, the member value already excludes the ghost, and
+      the PUT body carries exactly ['pay-api', 'pay-web'].
+- [x] outsideMembers falls back to the raw id for deleted projects -
+      honest, but 'project was deleted' would read better than a bare
+      id: delivered - VirtualProjectsSection memberLabel: an id the
+      project index carries names the live project; one it does not
+      reads `deleted project <id>` (never a bare id); pinned by
+      '(follow-up b)' (the outside line reads 'deleted project ghost'
+      exactly) and by the stamped-row test ('deleted project ghost1,
+      deleted project ghost2').
+- [x] openEdit before projects.items loads derives 'none' and starts
+      space-less; safe but confusing - consider a loading guard:
+      delivered - the editor now waits for the member world: while the
+      projects listing has not loaded, New and every Edit stay disabled
+      with a 'Loading projects' note (data-testid vp-projects-loading);
+      '(follow-up c)' pins the deferred-listing race end to end (guard
+      holds -> listing lands -> buttons unlock -> edit opens with the
+      space preselected, never a 'none' start).
+
+### Close-out lane (2026-11-10): the wire re-point
+
+The space field is REAL on the wire now (Go 57c791a: spaceId/
+spaceName on the admin CRUD rows and the public projects listing,
+stamped on every write, re-stamped on member moves). The web side
+re-pointed to it:
+
+- [x] web/src/lib/vpSpace.ts vpSpaceOf: prefer the row's spaceId/
+      spaceName when present (a stamp IS the binding; no
+      member-derived mixed-guess ever overrides it: Mixed survives
+      ONLY on the no-field fallback path, the old-server tolerance).
+      deriveVpSpace keeps the pure member rule for that fallback.
+- [x] VirtualProjectsSection: the space chips and the editor's space
+      preselect read through vpSpaceOf (a stamped row binds even when
+      no member resolves in the index).
+- [x] DashboardView: the public listing row's own spaceId/spaceName
+      shows on the cards/list subline with NO admin reach; unstamped
+      rows fall back to the admin-list derivation (fetched only when
+      such rows exist); no field + no admin reach stays honestly
+      space-less.
+- [x] Tests: vpSpaceOf unit laws (stamp wins over a would-be-mixed
+      member set; stamp survives deleted members; no-field fallback,
+      Mixed only there) + section/dashboard wiring; spec delta updated
+      (the binding-display requirement now states the wire-first law;
+      the picker requirement carries the deleted-member naming, the
+      save narrowing and the loading guard).
