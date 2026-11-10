@@ -125,6 +125,29 @@ export function vsSides(
   return { base: newest(baseId), current: newest(currentId) }
 }
 
+/**
+ * The Test runs tab's per-row pairing (M8, the next wave): one
+ * occurrence (the left side, its run is the run being viewed) paired
+ * with the SAME CASE's newest occurrence in the base run (the right
+ * side). The host resolves the base run per row as the run's
+ * predecessor in the defect's timeline: the same previous-run default
+ * the run-pairing page and defaultPick resolve to, so every delta
+ * reads forward. A null base means no pair (the case has no
+ * occurrence of the defect in the base run's loaded feed) and the
+ * HOST degrades its verb with the reason, never here.
+ */
+export function rowVsSides(
+  row: DefectOccurrence,
+  baseRunOccurrences: readonly DefectOccurrence[],
+): { base: DefectOccurrence | null; current: DefectOccurrence | null } {
+  let base: DefectOccurrence | null = null
+  for (const o of baseRunOccurrences) {
+    if (o.caseId !== row.caseId) continue
+    if (!base || o.createdAt > base.createdAt) base = o
+  }
+  return { base, current: row }
+}
+
 // --- the three grammar targets (vue-router locations; the view navigates) --------
 
 /**

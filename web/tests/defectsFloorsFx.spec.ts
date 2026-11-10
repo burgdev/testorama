@@ -82,6 +82,8 @@ function stripComments(text: string): string {
  *   IssuesTab          .iss-meta (source · state · addedBy · time)
  *   OverviewTab        .ov-issue-link (issueRef/url id chip)
  *   RunsTab            .r-branch (branch ref chip) + .r-when (time)
+ *                      + .r-vs (the M8 per-row vs verb, auxiliary
+ *                      like row-compare 'vs' and the base mark)
  *   SignatureTab       .src-chip (computed/override mono source chip)
  *                      + .ktag (entry/root-cause window tags)
  *                      + .split-rows li (run-id chips)
@@ -138,7 +140,7 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/tabs/CasesTab.vue': [0, 1],
   'components/defects/tabs/IssuesTab.vue': [1, 0],
   'components/defects/tabs/OverviewTab.vue': [1, 0],
-  'components/defects/tabs/RunsTab.vue': [2, 4],
+  'components/defects/tabs/RunsTab.vue': [3, 4],
   'components/defects/tabs/SignatureTab.vue': [4, 6],
 }
 
