@@ -3,7 +3,6 @@
 ## MODIFIED Requirements
 
 ### Requirement: Completion-pool lifecycle
-
 The tus completion consumer (worker pool over tusd's completion events)
 SHALL run on the server's lifecycle context: cancellation stops accepting
 new events, waits out in-flight workers, and — before `Server.Close`
@@ -29,7 +28,6 @@ canceled context.
   re-feed a finished upload through recovery
 
 ### Requirement: Boot-time recovery of completed leftovers
-
 A server boot over an existing tus staging directory SHALL run a recovery
 pass before the completion pool consumes live events: every staged upload
 whose data file holds its full declared size (the durable offset — tusd's
