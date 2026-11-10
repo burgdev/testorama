@@ -361,6 +361,37 @@
         }
       }
     },
+    "milestone-assign": {
+      "status": 204,
+      "body": null
+    },
+    "milestone-create": {
+      "status": 201,
+      "body": {
+        "data": {
+          "aliasCount": 0,
+          "caseBroken": 0,
+          "caseFailed": 0,
+          "caseKnown": 0,
+          "casePassed": 0,
+          "caseTotal": 0,
+          "caseUnknown": 0,
+          "createdAt": "<scrubbed:createdAt>",
+          "id": "<scrubbed:id>",
+          "kind": "milestone",
+          "name": "gate-ms",
+          "openDefects": 0,
+          "origin": "manual",
+          "projectId": "gateproj",
+          "runCount": 0,
+          "status": "open",
+          "updatedAt": "<scrubbed:updatedAt>",
+          "updatedBy": "anonymous",
+          "verdict": "",
+          "verdictAt": 0
+        }
+      }
+    },
     "projects-list": {
       "status": 200,
       "body": {
@@ -525,6 +556,58 @@
           "id": "<scrubbed:id>",
           "lifecycle": "finished",
           "milestone": null,
+          "projectId": "gateproj",
+          "properties": {
+            "branch": "main",
+            "build.name": "ci-tests",
+            "build.order": "42",
+            "build.url": "https://ci.example.com/job/ci-tests/42/",
+            "device": "thinkpad-x1",
+            "env": "staging",
+            "executor.name": "github",
+            "executor.type": "github",
+            "platform": "linux",
+            "report.url": "https://ci.example.com/job/ci-tests/42/allure/"
+          },
+          "reportRef": {
+            "name": "ci-tests",
+            "url": "https://ci.example.com/job/ci-tests/42/allure/"
+          },
+          "resultSeq": 3,
+          "startedAt": 1767139200000,
+          "title": "Fixture gate",
+          "verdict": "passed"
+        }
+      }
+    },
+    "testRun-detail-assigned": {
+      "status": 200,
+      "body": {
+        "data": {
+          "counters": {
+            "broken": 0,
+            "failed": 0,
+            "flaky": 1,
+            "knownFails": 0,
+            "newFails": 0,
+            "passed": 2,
+            "skipped": 0,
+            "total": 2,
+            "unknown": 0
+          },
+          "createdAt": "<scrubbed:createdAt>",
+          "endedAt": 1767139205200,
+          "externalRef": "gate-1",
+          "finishReason": "explicit",
+          "finishedAt": "<scrubbed:finishedAt>",
+          "hidden": false,
+          "id": "<scrubbed:id>",
+          "lifecycle": "finished",
+          "milestone": {
+            "id": "<scrubbed:id>",
+            "name": "gate-ms",
+            "source": "manual"
+          },
           "projectId": "gateproj",
           "properties": {
             "branch": "main",

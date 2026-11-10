@@ -8,6 +8,7 @@
 package server_test
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -80,7 +81,7 @@ func TestMilestoneSourcesAPI(t *testing.T) {
 	if s, _, _ := e.admin("POST", "/api/v1/projects/alpha/milestones/sources/"+gid+"/hide", nil); s != http.StatusNoContent {
 		t.Fatalf("hide global: %d", s)
 	}
-	s, _, pb = e.admin("GET", "/api/v1/projects/alpha/milestones/sources", nil)
+	_, _, pb = e.admin("GET", "/api/v1/projects/alpha/milestones/sources", nil)
 	if h, _ := pb["data"].([]any)[0].(map[string]any)["hidden"].(bool); !h {
 		t.Fatalf("hidden flag after hide: %v", pb["data"])
 	}
@@ -110,7 +111,7 @@ func TestMilestoneSourcesAPI(t *testing.T) {
 	}
 
 	// project list: own add + inherited global, globals first.
-	s, _, pb = e.admin("GET", "/api/v1/projects/alpha/milestones/sources", nil)
+	_, _, pb = e.admin("GET", "/api/v1/projects/alpha/milestones/sources", nil)
 	if rows, _ := pb["data"].([]any); len(rows) != 2 || rows[0].(map[string]any)["id"] != gid {
 		t.Fatalf("effective walk order: %v", pb["data"])
 	}
@@ -281,5 +282,206 @@ func TestProjectGetAPI(t *testing.T) {
 	view := loginAs(t, e, "pget.view", "password-one")
 	if s, _, _ := e.call("GET", "/api/v1/projects/alpha", view, nil, nil); s != http.StatusOK {
 		t.Fatalf("viewer get project: %d (want 200 — content plane)", s)
+	}
+}
+
+// --- S4c coverage-gap legs (add-test-strategy B2) ---------------------------
+
+// TestMilestoneSourcesUpdateValidationHTTP pins the S4c write paths the
+// CRUD happy-path sweep skipped: the global PATCH success leg (the
+// config plane's ONLY successful mutation shape was never exercised —
+// only its 400 refusals), the inheritance of the disabled flag into
+// the project view, and the validation family over the wire (the
+// unit layer covers normalizeMstSource; the battery pins the CODES a
+// client sees).
+func TestMilestoneSourcesUpdateValidationHTTP(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "alpha")
+	src := func(name, pattern string) io.Reader {
+		return jsonBody(t, map[string]any{
+			"name": name, "propertyKey": "milestone",
+			"keyPattern": pattern, "nameTemplate": "v{g1}",
+		})
+	}
+	mk := func(name string) string {
+		t.Helper()
+		s, _, b := e.admin("POST", "/api/v1/config/milestone-sources", src(name, `^(\d+\.\d+)`))
+		if s != http.StatusCreated {
+			t.Fatalf("create %s: %d %v", name, s, b)
+		}
+		id, _ := b["data"].(map[string]any)["id"].(string)
+		return id
+	}
+	a, bID := mk("upd-a"), mk("upd-b")
+
+	// rename onto a taken plane name: 400 with the taken code (the
+	// plane-scoped unique index, surfaced honestly).
+	if s, _, body := e.admin("PATCH", "/api/v1/config/milestone-sources/"+bID,
+		jsonBody(t, map[string]any{"name": "upd-a"})); s != http.StatusBadRequest || body["error"] != "source-name-taken" {
+		t.Fatalf("rename collision: %d %v (want 400 source-name-taken)", s, body)
+	}
+
+	// the global PATCH success leg: disable, and the row answers it.
+	ps, _, pbody := e.admin("PATCH", "/api/v1/config/milestone-sources/"+bID,
+		jsonBody(t, map[string]any{"enabled": false}))
+	if ps != http.StatusOK {
+		t.Fatalf("global patch: %d %v", ps, pbody)
+	}
+	if d, _ := pbody["data"].(map[string]any); d["enabled"] != false {
+		t.Fatalf("patched row: %v", d)
+	}
+	// the project plane INHERITS the disabled flag (the settings card's
+	// toggle state rides the same row).
+	s, _, pb := e.admin("GET", "/api/v1/projects/alpha/milestones/sources", nil)
+	if s != http.StatusOK {
+		t.Fatalf("project sources: %d", s)
+	}
+	for _, r := range pb["data"].([]any) {
+		row := r.(map[string]any)
+		if row["id"] == bID && row["enabled"] != false {
+			t.Fatalf("project view must inherit enabled=false: %v", row)
+		}
+		if row["id"] == a && row["enabled"] != true {
+			t.Fatalf("untouched source must stay enabled: %v", row)
+		}
+	}
+
+	// validation family over the wire (the codes a client programs
+	// against — normalizeMstSource's unit layer is not the contract).
+	bad := []struct {
+		name string
+		body io.Reader
+		code string
+	}{
+		{"empty name", jsonBody(t, map[string]any{"name": "  ", "propertyKey": "milestone"}), "bad-source-name"},
+		{"bad regex", src("badre", `([unclosed`), "bad-milestone-source"},
+		{"bad kind", jsonBody(t, map[string]any{"name": "badkind", "propertyKey": "milestone", "kind": "epic"}), "bad-milestone-source"},
+		{"bad position", jsonBody(t, map[string]any{"name": "badpos", "propertyKey": "milestone", "position": -1}), "bad-source-position"},
+		{"bad json", strings.NewReader("{"), "bad-json"},
+	}
+	for _, c := range bad {
+		s, _, body := e.admin("POST", "/api/v1/config/milestone-sources", c.body)
+		if s != http.StatusBadRequest || body["error"] != c.code {
+			t.Errorf("%s: %d %v (want 400 %s)", c.name, s, body, c.code)
+		}
+	}
+	// the same regex bar applies on PATCH (update validates the merged
+	// rule, not just the delta).
+	if s, _, body := e.admin("PATCH", "/api/v1/config/milestone-sources/"+a,
+		jsonBody(t, map[string]any{"keyPattern": `([unclosed`})); s != http.StatusBadRequest || body["error"] != "bad-milestone-source" {
+		t.Fatalf("patch bad regex: %d %v", s, body)
+	}
+
+	// unknown ids: the honest 404s on both mutations.
+	if s, _, _ := e.admin("PATCH", "/api/v1/config/milestone-sources/mst_nope",
+		jsonBody(t, map[string]any{"enabled": false})); s != http.StatusNotFound {
+		t.Fatalf("patch unknown: want 404")
+	}
+	if s, _, _ := e.admin("DELETE", "/api/v1/config/milestone-sources/mst_nope", nil); s != http.StatusNotFound {
+		t.Fatalf("delete unknown: want 404")
+	}
+	// unhide without a hide: the honest 404 (a distinct code — hiding
+	// state, not the source row, is missing).
+	if s, _, _ := e.admin("POST", "/api/v1/projects/alpha/milestones/sources/"+a+"/unhide", nil); s != http.StatusNotFound {
+		t.Fatalf("unhide not-hidden: want 404")
+	}
+}
+
+// TestMilestoneSourcesForeignPlaneHTTP pins the ownership backstops on
+// the project plane (the foreign-id matrix law): a project-plane rule
+// belonging to ANOTHER project answers the same 404 as an unknown id
+// on PATCH/DELETE/hide — never a 400 that would reveal the foreign
+// row, never a re-read into a 200. (The hide lane's ownership-first
+// branch is explicit in the service; PATCH/DELETE get it from the
+// scoped WHERE no-op — this is the wire proof both hold.)
+func TestMilestoneSourcesForeignPlaneHTTP(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "alpha")
+	seedProj(t, e.dbh, "beta")
+	src := func(name string) io.Reader {
+		return jsonBody(t, map[string]any{
+			"name": name, "propertyKey": "milestone",
+			"keyPattern": `^(\d+)`, "nameTemplate": "v{g1}",
+		})
+	}
+	cs, _, cbody := e.admin("POST", "/api/v1/projects/beta/milestones/sources", src("beta-own"))
+	if cs != http.StatusCreated {
+		t.Fatalf("beta create: %d %v", cs, cbody)
+	}
+	foreign, _ := cbody["data"].(map[string]any)["id"].(string)
+
+	patch := func(id string) (int, string) {
+		s, _, body := e.call("PATCH", "/api/v1/projects/alpha/milestones/sources/"+id,
+			adminToken, jsonBody(t, map[string]any{"enabled": false}), nil)
+		return s, fmt.Sprint(body["error"])
+	}
+	del := func(id string) int {
+		s, _, _ := e.call("DELETE", "/api/v1/projects/alpha/milestones/sources/"+id, adminToken, nil, nil)
+		return s
+	}
+	hide := func(id string) int {
+		s, _, _ := e.call("POST", "/api/v1/projects/alpha/milestones/sources/"+id+"/hide", adminToken, nil, nil)
+		return s
+	}
+
+	// the foreign row: 404 on all three, byte-shape-identical to the
+	// unknown id (modulo the id itself) — no existence oracle.
+	fs, ferr := patch(foreign)
+	if fs != http.StatusNotFound {
+		t.Fatalf("foreign patch: %d %s (want 404)", fs, ferr)
+	}
+	if del(foreign) != http.StatusNotFound {
+		t.Fatalf("foreign delete: want 404")
+	}
+	if hide(foreign) != http.StatusNotFound {
+		t.Fatalf("foreign hide: want 404")
+	}
+	us, uerr := patch("mst_missing")
+	if us != fs || ferr != uerr {
+		t.Fatalf("foreign vs unknown refusal drift: (%d,%s) vs (%d,%s)", fs, ferr, us, uerr)
+	}
+
+	// the victim still owns its row: beta reads and patches it fine.
+	if s, _, b := e.admin("GET", "/api/v1/projects/beta/milestones/sources", nil); s != http.StatusOK || len(b["data"].([]any)) != 1 {
+		t.Fatalf("beta list after probes: %d %v", s, b)
+	}
+	if s, _, b := e.admin("PATCH", "/api/v1/projects/beta/milestones/sources/"+foreign,
+		jsonBody(t, map[string]any{"enabled": false})); s != http.StatusOK || b["data"].(map[string]any)["enabled"] != false {
+		t.Fatalf("beta patch own: %d %v", s, b)
+	}
+}
+
+// TestFailureGroupsEmptyAndViewerHiddenLeg pins the two census legs the
+// happy path skipped: the empty census (a run with nothing failed —
+// the Failures tab's empty state) and the shared gate's
+// ignored-never-an-error law (a viewer asking ?show=hidden gets the
+// ordinary view: the hidden run stays the honest 404, never a 403 that
+// would leak that the run exists and is hidden).
+func TestFailureGroupsEmptyAndViewerHiddenLeg(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "alpha")
+
+	run := mstRun(t, e, "alpha", "fg-empty#1")
+	if s, _, _ := e.call("POST", "/api/v1/projects/alpha/testruns/"+run+"/finish", adminToken,
+		strings.NewReader(`{"finish_reason":"explicit"}`), nil); s != http.StatusOK {
+		t.Fatalf("finish: %d", s)
+	}
+	s, _, body := e.call("GET", "/api/v1/projects/alpha/testruns/"+run+"/failure-groups", adminToken, nil, nil)
+	if s != http.StatusOK {
+		t.Fatalf("empty census: %d %v", s, body)
+	}
+	if rows, ok := body["data"].([]any); !ok || len(rows) != 0 {
+		t.Fatalf("empty census data = %v (want [] — the empty state is an array, not null)", body["data"])
+	}
+
+	// viewer + show=hidden: ignored, never an error — the run stays 404.
+	if s2, _, _ := e.call("POST", "/api/v1/projects/alpha/testruns/"+run+"/hide", adminToken, nil, nil); s2 != http.StatusOK {
+		t.Fatalf("hide: %d", s2)
+	}
+	uid := apiCreateUser(t, e, "fgempty.view", "password-one", false)
+	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "viewer", "")
+	view := loginAs(t, e, "fgempty.view", "password-one")
+	if s3, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns/"+run+"/failure-groups?show=hidden", view, nil, nil); s3 != http.StatusNotFound {
+		t.Fatalf("viewer show=hidden: %d (want 404 — the param is ignored for viewers, never an error, never a leak)", s3)
 	}
 }

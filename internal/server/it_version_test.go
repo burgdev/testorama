@@ -338,6 +338,26 @@ func gateScenario() []gateStep {
 			body: []byte(`{"finish_reason":"explicit"}`)},
 		{name: "testRuns-list", method: "GET", path: "/api/v1/projects/gateproj/testruns"},
 		{name: "testRun-detail", method: "GET", path: "/api/v1/projects/gateproj/testruns/{testRun}"},
+		// The milestone field's BOTH wire legs (add-test-strategy B3): the
+		// unassigned null above, then create + assign + re-read so the
+		// ASSIGNED block shape ({id scrubbed, name, source}) is pinned at
+		// every supported version — the drift class 32629a6 introduced
+		// without a cut (the 2026-11-09 version exists for exactly this
+		// field; before these steps the goldens pinned only the null leg,
+		// so a rename of `source` or `name` inside the block could never
+		// red the gate).
+		{name: "milestone-create", method: "POST", path: "/api/v1/projects/gateproj/milestones",
+			body: []byte(`{"name":"gate-ms"}`),
+			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
+				if id, _ := body["data"].(map[string]any)["id"].(string); id != "" {
+					vars["{milestone}"] = id
+				} else {
+					t.Fatal("milestone-create: no data.id")
+				}
+			}},
+		{name: "milestone-assign", method: "POST", path: "/api/v1/projects/gateproj/testruns/{testRun}/milestone",
+			body: []byte(`{"milestoneId":"{milestone}"}`)},
+		{name: "testRun-detail-assigned", method: "GET", path: "/api/v1/projects/gateproj/testruns/{testRun}"},
 		{name: "testRun-results", method: "GET", path: "/api/v1/projects/gateproj/testruns/{testRun}/results",
 			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
 				data, _ := body["data"].([]any)
@@ -463,7 +483,7 @@ type goldenDoc struct {
 // version, returning the canonical response set.
 func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp {
 	t.Helper()
-	vars := map[string]string{"{testRun}": "", "{batch}": "", "{case}": "", "{export}": ""}
+	vars := map[string]string{"{testRun}": "", "{batch}": "", "{case}": "", "{export}": "", "{milestone}": ""}
 	steps := map[string]*gateResp{}
 	for _, st := range gateScenario() {
 		path := st.path
@@ -479,6 +499,11 @@ func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp 
 		var payload []byte
 		if st.body != nil {
 			payload = st.body
+			for k, v := range vars {
+				if v != "" {
+					payload = bytes.ReplaceAll(payload, []byte(k), []byte(v))
+				}
+			}
 		}
 		if st.files != nil {
 			body, ct := multipartBody(t, st.files(t))
@@ -531,12 +556,17 @@ func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp 
 		}
 
 		// JSON bodies canonicalize; text/csv bodies pin header line + row
-		// count (row values embed volatile ids/timestamps).
+		// count (row values embed volatile ids/timestamps); EMPTY bodies
+		// (the bare 204s — milestone-assign) pin as null so bodyless
+		// responses stay in the gate's contract (status still compared).
 		var body any
 		var cerr error
-		if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv") {
+		switch {
+		case len(bytes.TrimSpace(raw)) == 0:
+			body = nil
+		case strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv"):
 			body, cerr = csvSummary(raw)
-		} else {
+		default:
 			body, cerr = gateBody(raw)
 		}
 		if cerr != nil {
@@ -642,6 +672,16 @@ func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
 //  2. testRun-results data[2].flaky false→true — the N3 fix
 //     (add-review-hygiene task 5): the row-level flaky flag the ingest
 //     recount now writes where the bug suppressed it.
+//
+// GOLDEN REGEN 2026-11-12 (add-test-strategy B3 — NO version cut:
+// harness-side scenario EXTENSION, the responses themselves are
+// unchanged): three steps added so the milestone field's ASSIGNED leg
+// is pinned at every version — milestone-create, milestone-assign
+// (the gate's first bare 204: empty bodies now pin as null), and
+// testRun-detail-assigned (the {name, source} block). Before this the
+// goldens carried only the explicit-null leg, so a rename inside the
+// block could never red the gate; TestMilestoneFieldCutPinned pins
+// the cut's own documentation.
 func TestAPIVersionFixtureGate(t *testing.T) {
 	reg := apiversion.Default()
 	for _, version := range reg.Codes() {
