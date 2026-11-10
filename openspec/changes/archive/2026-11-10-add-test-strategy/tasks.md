@@ -76,8 +76,11 @@
       race 1.6s → 5.9s; GOMAXPROCS irrelevant — the work is
       sleep-bound). The flat budgets are replaced by a measured-
       delivered budget: delivered/workers × overhead + slack (norace
-      1.15× + 2s; race 1.25× + 6s; hard cap 2.5/6 of delivered so a
-      ≤2-worker collapse always reds), so a slower or loaded box
+      1.15× + 2s base; race 1.25× + 5s base; slack widens with
+      ambient load — +8s / +24s per load unit above the quiet fraction,
+      factor capped at 1.0; hard cap 2.5 / 4.2 × delivered/workers;
+      a ≤2-worker collapse on a quiet box always reds, under
+      saturating load the max-in-flight net carries it), so a slower or loaded box
       grows the budget with the work genuinely delivered. Pool-shape
       detection sharpened instead of weakened: max in-flight ≥
       workers-1 (load-immune, observed exactly 6 in every shape).

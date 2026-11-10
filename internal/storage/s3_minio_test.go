@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/testcontainers/testcontainers-go/modules/minio"
@@ -34,12 +33,16 @@ func TestS3ConformanceMinIO(t *testing.T) {
 		t.Fatalf("minio connection string: %v", err)
 	}
 
+	// The backend opens through the DEFAULT lane (env-key credentials —
+	// openspec reduce-srv-binary): the conformance suite exercises the
+	// exact construction production uses.
+	t.Setenv("AWS_ACCESS_KEY_ID", "minioadmin")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "minioadmin")
+
 	// Create the bucket with a path-style client, then exercise OUR backend.
-	static := credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")
-	cfg, err := awsconfig.LoadDefaultConfig(ctx,
-		awsconfig.WithRegion("us-east-1"), awsconfig.WithCredentialsProvider(static))
-	if err != nil {
-		t.Fatalf("aws config: %v", err)
+	cfg := aws.Config{
+		Region:      "us-east-1",
+		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")),
 	}
 	admin := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		o.BaseEndpoint = aws.String(endpoint)

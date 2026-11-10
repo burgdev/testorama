@@ -38,10 +38,14 @@
 // pathological delivered from letting a ≤2-worker collapse pass. The
 // POOL-SHAPE net (max in-flight, load-immune — it is sleep-bound) is
 // the sharp detector for degraded widths; the wall-clock budget is
-// the honest end-to-end floor: race slack (12.4s) is sized so the
-// worst measured shape (19.06s) passes with margin while the
-// 2-worker idle floor (delivered/2 + idle residual ≈ 22.1s) still
-// reds — the noise band and the collapse band do not overlap.
+// the honest end-to-end floor: the slack is load-scaled (norace 2s +
+// 8s/unit, race 5s + 24s/unit of ambient load above the quiet
+// fraction, factor capped at 1.0), so the worst measured race shape
+// (19.06s, loaded box) passes with margin while an idle 2-worker
+// collapse (delivered/2 + idle residual ≈ 22.1s vs the ~13.5s quiet
+// race budget) still reds. Under saturating load the hard cap
+// (norace 2.5, race 4.2 × delivered/workers) bounds the budget; a
+// 2-worker collapse there is carried by the max-in-flight net.
 
 package importfmt
 
