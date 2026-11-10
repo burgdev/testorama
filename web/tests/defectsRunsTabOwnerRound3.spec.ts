@@ -317,6 +317,24 @@ describe('the run properties surface (owner round 3, item 8)', () => {
     w.unmount()
   })
 
+  it('the Tests grouping n-of-m denominator NEVER shrinks under a filter (the review must)', async () => {
+    // case 1 runs in RUN_A (passed) and RUN_B (matched): 1 of 2.
+    // Pressing the Match chip hides RUN_A's row - the header must STILL
+    // read '1 of 2 runs matched' (the denominator counts the unfiltered
+    // loaded rows; only the visible rows below it narrow).
+    const w = await mountTab()
+    await byTid(w, 'runs-groupby-tests').trigger('click')
+    const c1 = byTid(w, 'runs-case-case-1')
+    expect(c1.exists()).toBe(true)
+    expect(c1.text()).toContain('1 of 2 runs matched')
+    await byTid(w, 'runs-chip-match').trigger('click')
+    await flushPromises()
+    const c1f = byTid(w, 'runs-case-case-1')
+    expect(c1f.exists()).toBe(true)
+    expect(c1f.text()).toContain('1 of 2 runs matched')
+    w.unmount()
+  })
+
   it("under the Tests grouping each row carries its run's CHOSEN prop chips (the history row grammar)", async () => {
     const w = await mountTab(PAGE, ['prop.env.stage', 'prop.executor'])
     await byTid(w, 'runs-groupby-tests').trigger('click')

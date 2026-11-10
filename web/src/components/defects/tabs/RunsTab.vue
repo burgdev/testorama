@@ -683,12 +683,22 @@ const visibleCaseGroups = computed<CaseGroup[]>(() => {
   return [...byCase.values()]
 })
 
-/** the case group's match summary ("2 of 3 runs matched" — the group
+/** the case group's match summary ("2 of 3 runs matched" - the group
  *  header's count sentence under the tests grouping; a case the defect
- *  never matched honestly reads 0) */
+ *  never matched honestly reads 0). The denominator counts the
+ *  UNFILTERED loaded rows for that case (the review must): a filter
+ *  must never shrink the "of m" - only the visible rows below it. */
 function caseCount(c: CaseGroup): string {
-  const n = c.rows.filter((r) => stateOf(r) === 'matched').length
-  return `${n} of ${c.rows.length} runs matched`
+  let m = 0
+  let n = 0
+  for (const g of groups.value) {
+    for (const r of g.rows) {
+      if (r.caseId !== c.caseId) continue
+      m++
+      if (stateOf(r) === 'matched') n++
+    }
+  }
+  return `${n} of ${m} runs matched`
 }
 
 /** the ONE header shape both groupings render: the disclosure, the
