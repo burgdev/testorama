@@ -1,10 +1,11 @@
+## ADDED Requirements
+
 # Spec delta: tus-uploads (fix-tus-pool-race review round)
 
-## MODIFIED Requirements
 
 ### Requirement: Completion-pool lifecycle
-The tus completion consumer (worker pool over tusd's completion events)
-SHALL run on the server's lifecycle context: cancellation stops accepting
+The tus completion consumer SHALL run on the server's lifecycle context
+(worker pool over tusd's completion events): cancellation stops accepting
 new events, waits out in-flight workers, and — before `Server.Close`
 returns — the whole consumer (recovery pass + pool) SHALL have returned,
 bounded by a close wait (a few seconds) so a wedged pool cannot hang
