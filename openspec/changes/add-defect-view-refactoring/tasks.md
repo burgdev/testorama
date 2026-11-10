@@ -1153,3 +1153,69 @@ browser test would be stronger); m-b a formatting slip at RegistryRow:133;
 m-c a redundant base .dname color; m-d the m10 watch without immediate
 (deep-link first-paint scroll judged acceptable); m-e the m1 gap
 arithmetic at >12 bars is cosmetic.
+
+## OWNER ROUND 3, ITEMS 6-8: the runs-tab asks (2026-11-10, delivered)
+
+- [x] 6. THE OR SET: "?status=open,queue should be OR, show both."
+      The dispatch's suspicion was half right: useDefectsRoute already
+      parsed comma lists, but the COMPOSITION law (registryRows'
+      matchesChips) AND-composed them (kind chips scoped, state chips
+      narrowed through the candidate relation) — open,queue showed only
+      open-candidate suggestions, the opposite of the ask. matchesChips
+      now ORs: a row matches iff any active chip ALONE selects it
+      (exactly countForChip's predicate — badges, disables and the list
+      read one truth); the candidate-state narrowing
+      (suggestionCandidateState/muteDefectState) is DELETED with the
+      AND-composition that motivated it. The chips are SINGLE-SELECT
+      (useDefectsRoute.toggleChip: clicking a chip sets its one status;
+      the sole active chip untoggles to Total); the comma list is the
+      URL/deep-link grammar, where every named chip renders pressed
+      (the honest mirror of the URL truth; "none pressed" would read
+      Total over a filtered list). ZONE NOTE (flagged): registryRows.ts
+      is not on the dispatch's allowlist, but the fix cannot land in
+      the composable alone — the composable already parses the set; the
+      semantics live in the pure row model. RegistryLane itself is
+      UNTOUCHED (never-touch list); its now-dead "a mute can never be
+      closed" empty-state branch is flagged to the RegistryLane owner.
+      Tests: defectsUnifiedRegistry (the OR matrix incl. the owner's
+      exact open,queue ask mounted + the union-never-exceeds-badges
+      law), defectsRoute (single-select + the sole-chip untoggle + the
+      deep-link list parse), defects (single-select restore),
+      defectsFrameV3 (a composed deep link under Status grouping)
+- [x] 7. THE GROUP-BY TOGGLE: "make it toggle (grouped by test runs or
+      tests)". RunsTab gains the toggle (Test runs | Tests; the
+      segmented chip grammar, one pressed value), session-remembered
+      under tor.defects.runsGroupBy. Tests regroups the SAME rows
+      client-side (no refetch — pinned): the case group header carries
+      the case's FULL NAME + "n of m runs matched", the runs under
+      keep their matchState badges with the RUN identity (RUN- short
+      id mono + title tail, full title on the title attr) as the row
+      context; both groupings keep the filter bar, the M8 nesting law
+      and the first-three expansion default (per grouping).
+- [x] 8. THE RUN PROPERTIES: "similar to the history". The runs-scope
+      wire carries runProperties (defect_views.go: one IN-batched read
+      over the page's runs, the run detail's own fold — last source
+      wins, _-prefixed stripped, per-run key cap 100; every row of a
+      run shares the folded map). The run group header renders the
+      compact props line (chosen history-subset first [historyPrefs'
+      prop.* columns, the settings-defined set], ad-hoc keys ASC after,
+      cap 4, branch never duplicated) + the +N overflow popover with
+      the FULL set in the Labels-grid grammar (Esc + outside-click
+      close, one popover at a time, the line stays when rows
+      collapse); under Tests each row carries its run's chosen-first
+      chips (cap 2, the history row grammar). Openapi: the wire field
+      + the scope= query param documented; golden regenerated. Tests:
+      it_defectview_runs_test.go TestDefectRunsScopeRunProperties (the
+      fold: source precedence, the internal-key strip, branch carried,
+      the property-less run omitted, the plain scope unchanged) +
+      defectsRunsTabOwnerRound3.spec.ts (11: the toggle anatomy,
+      regroup-no-refetch, session memory, filters over the regrouped
+      view, the props line order both with and without chosen columns,
+      the branch-only run, the popover full set + Esc, the
+      collapsed-line law, the tests-mode row chips)
+      FX-4 ledger: RunsTab [5,7] -> [6,10] (.r-runctx joins the aux
+      2xs ids; the props line/overflow/popover keys ride min)
+      DOCS (flagged, not this lane's zone): docs/how-to/defects.md
+      does not exist yet (the V3 docs lane's open item) — items 6-8
+      join its owed content: the ?status= OR grammar, the runs-tab
+      Group-by, the run props line.

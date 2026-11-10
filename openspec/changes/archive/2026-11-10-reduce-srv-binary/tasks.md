@@ -90,3 +90,13 @@
       worktree). Every package this lane touched is green under
       `-race -count=1` (storage, commands/full, cmd/testorama-srv,
       including the live-PG startup budget).
+
+### Review verdict (claude-sonnet, GREEN 2026-11-10; closure mutation caught)
+
+Task 5 done. The behavior change is LEDGERED as breaking-for-the-fat-
+binary: the default S3 lane is env-key; IMDS/IRSA/shared-file
+deployments add ?ambient=1 (fail-closed error names both fixes;
+documented). Minors: the default lane ignores AWS_PROFILE/AWS_ENDPOINT_URL*
+(unless ambient; one doc line added); ambientConfigLoader tests must
+not run parallel; the empty-?region fall-through untested; the guard
+substring bans intended.

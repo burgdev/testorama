@@ -473,6 +473,75 @@ carry the run's retry count.
 - **THEN** the run is ONE dot whose tone reads the newest attempt's
   outcome and whose accessible name mentions the retry count
 
+### Requirement: The Test runs tab groups by test runs or tests (owner round 3, item 7)
+The Test runs tab SHALL carry a Group-by toggle with exactly two
+values, Test runs (the landing grouping: one group per test run, its
+tests under it) and Tests (one group per test case, its runs under
+it), remembered per session under `tor.defects.runsGroupBy`. The
+Tests grouping SHALL regroup the SAME loaded rows client-side (no
+refetch, no new wire): each test group's header carries the case's
+FULL NAME and its match summary ("n of m runs matched", the matched
+count reading the matchState law), and the runs listed under it keep
+their per-run matchState badges with the RUN identity (short id +
+title tail) as the row's context label — the case full name is not
+repeated inside its own group's rows. Both groupings SHALL keep the
+shared CompareFilterBar and its filter semantics, the M8 nesting
+law (the disclosure button with its label cluster as siblings), and
+the first-three expansion default per grouping.
+
+#### Scenario: the toggle regroups without a refetch
+- **WHEN** the Tests toggle is pressed on a loaded tab
+- **THEN** the case groups render (full name + "n of m runs
+  matched" headers, the runs under with their match badges and run
+  context), the occurrence feed is NOT fetched again, and the
+  session remembers the choice on the next mount
+
+#### Scenario: the filters keep working over the regrouped view
+- **WHEN** a chip or text needle is active under the Tests grouping
+- **THEN** the same predicates narrow the regrouped rows (a group
+  emptied by the filter hides), and toggling back to Test runs
+  restores the run grouping with its headers
+
+### Requirement: Run properties on the runs tab (owner round 3, item 8)
+The runs-scope wire (`GET /defects/{id}/occurrences?scope=runs`)
+SHALL carry each row's testrun's PUBLIC properties (`runProperties`:
+key→value, last source wins per key, `_`-prefixed internal keys
+stripped — the run detail's own fold); the plain occurrence scope
+carries nothing. The run group header SHALL render a compact props
+line under the run title: the history view's CHOSEN property subset
+first (the settings-defined `prop.*` columns of historyPrefs, chosen
+order, absent keys render nothing), then the remaining ad-hoc keys
+key-ascending, capped at 4 visible chips; `branch` never duplicates
+the branch chip the header already carries. The line's values SHALL
+be visible text (never tooltip-only); the FULL set (branch included)
+SHALL be one popover away (a +N overflow button when the line hides
+non-branch properties; Esc and outside click close it). The line
+stays visible when the group's rows are collapsed (header metadata,
+not row content); a run whose only property is branch renders no
+line. Under the Tests grouping each row SHALL carry its run's
+chosen-first property chips (capped at 2, the history row grammar)
+instead of a props line.
+
+#### Scenario: the props line and its order
+- **WHEN** a run carries properties and the user has chosen history
+  columns `env.stage` and `priority`
+- **THEN** the line under the run title reads those first (chosen
+  order, this run's values), then the remaining keys key-ascending,
+  capped at 4, with branch excluded; every value is visible text
+
+#### Scenario: the popover carries the full set
+- **WHEN** the +N overflow opens the popover
+- **THEN** every property of the run renders in the two-column
+  Labels-grid grammar (branch included), Esc and an outside click
+  close it, and the line itself remains readable underneath
+
+#### Scenario: the wire fold is the run detail's own
+- **WHEN** a run carries two sources for one key and an internal
+  `_`-prefixed key
+- **THEN** every runs-scope row of that run carries the same folded
+  map (the last source wins, the internal key absent), and the plain
+  occurrence scope carries no runProperties at all
+
 ### Requirement: No interactive nesting in the run header (M8)
 The run group header SHALL be a disclosure button (the chevron,
 aria-expanded, aria-controls over the run's rows) with the run link as
@@ -495,11 +564,12 @@ NOT change when another chip, the search, the Category or the Override
 filter activates (never a facet-of-the-filter number). A chip SHALL
 disable only when its whole-set count is zero (an honest empty, never
 a filter artifact); a chip with a nonzero whole-set count SHALL stay
-clickable under any active filter, and a composition that selects
-zero rows (Muted + Closed: a defect-driven mute lifts when its defect
-closes, so no mute can be closed) SHALL render the list's honest
-empty state naming the composition while the badges keep their
-whole-set numbers.
+clickable under any active filter, and a set that selects zero rows
+(every named set empty) SHALL render the list's honest empty state
+naming the filter while the badges keep their whole-set numbers.
+(Owner round 3, item 6: the Muted + Closed example below was the
+AND-composition's "provably empty" claim — retired with that
+composition; under the OR set the pair shows both sets.)
 
 #### Scenario: the counts never move with a filter
 - **WHEN** a chip is pressed, the search narrows, or a quick filter
@@ -511,9 +581,47 @@ whole-set numbers.
 #### Scenario: the one honest disable
 - **WHEN** a chip's whole-set count is zero
 - **THEN** the chip renders disabled at count 0; a nonzero chip under
-  any filter stays clickable, and selecting the provably empty
-  Muted + Closed composition shows the empty state, never a disabled
-  chip whose count lied
+  any filter stays clickable, and a set whose every member selects
+  zero rows shows the empty state, never a disabled chip whose count
+  lied
+
+### Requirement: The registry status filter is an OR set with single-select chips (owner round 3, item 6)
+The `?status=` URL parameter SHALL be an OR set: a comma-separated
+list unions the rows each named status ALONE selects, so
+`?status=open,queue` shows BOTH sets (open defects ∪ every
+suggestion). The row-matching law SHALL be exactly the badge law's
+per-chip-alone predicate (countForChip's): open and closed select
+their state-bucket defect rows, queue selects every suggestion row
+(any candidate state), muted selects every mute row. The registry
+chips SHALL be single-select: clicking a chip sets its one status
+(replacing whatever was active); clicking the sole active chip
+untoggles back to Total; the comma list is the URL/deep-link grammar,
+never a click away. A URL carrying a list SHALL highlight every chip
+it names (aria-pressed, accent band ON) — the honest mirror of the
+URL truth (highlighting none would read Total over a filtered list) —
+and the first chip interaction collapses the list to that one
+status.
+
+#### Scenario: the owner's exact deep link
+- **WHEN** the registry opens at `?status=open,queue`
+- **THEN** both sets show (the open defects AND every suggestion),
+  the Open and Suggested chips render pressed, Total renders
+  unpressed, and clicking any one chip collapses the filter to that
+  single status
+
+#### Scenario: one chip per click
+- **WHEN** Open is active and the Suggested chip is clicked
+- **THEN** the URL carries `?status=queue` alone (the chips never
+  compose through clicks); clicking the sole active chip returns to
+  Total (the empty set)
+
+#### Scenario: the retired AND-composition
+- **WHEN** a list names a kind chip and a state chip together
+  (open,queue or closed,muted)
+- **THEN** the sets union (never the old candidate-state narrowing:
+  closed,muted shows the closed defects AND the mutes — the old
+  "provably empty Muted+Closed" was the composition this ask
+  retires), and the badges keep their whole-set counts
 
 ### Requirement: Registry polish (the Opus sweep's M10 + m1-m11 wave)
 The registry and overview surfaces SHALL teach row kind, stay honest
