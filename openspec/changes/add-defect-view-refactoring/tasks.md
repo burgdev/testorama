@@ -1219,3 +1219,13 @@ arithmetic at >12 bars is cosmetic.
       does not exist yet (the V3 docs lane's open item) — items 6-8
       join its owed content: the ?status= OR grammar, the runs-tab
       Group-by, the run props line.
+
+### Round-3 review verdict (claude-sonnet, FIX-FIRST 1 must 2026-11-10) - FIXED
+
+Must: the Tests n-of-m denominator shrank under a filter - fixed at
+9d5b3e4 (the count walks the unfiltered loaded groups; spec pins the
+Match-chip case). Mutations caught: the OR narrowing (2 specs), the
+_-prefix strip (Go). Minors ledgered: the loaded-pages caveat, the
+popover focus pattern, the Tests-mode tooltip-only prop values (the
+popover is one click away in Runs mode only - ledgered against the
+no-tooltip-only law), the 100-key cap.

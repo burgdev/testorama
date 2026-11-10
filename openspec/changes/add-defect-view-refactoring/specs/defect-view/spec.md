@@ -242,6 +242,7 @@ under a group, level 1 at the root).
 treeitems beneath it render at level 2
 
 ### Requirement: Group expansion defaults and j/k roving focus
+Grouped lists SHALL expand Suggested and Open by default, and j/k focus
 The default expansion law (Suggested and Open under Group by Status;
 every group under the other groupings) SHALL also apply to groups that
 first appear after mount (an async feed landing or a reload), while a
@@ -296,6 +297,7 @@ Activity (owner ruling Q10: "Signature" per the designer). The pattern
 editor SHALL live in the Signature tab (Q3). Empty tabs disable with a
 reason; the selected tab persists across selection and kind changes.
 
+#### Scenario: the six tabs render with icons and counters, disabled tabs expose their reason
 ### Requirement: The Signature surface
 The Signature tab SHALL show: the matching rule sentence; the message
 line and BOTH trace windows (entry and root-cause), each tagged
@@ -317,6 +319,7 @@ a subject-scoped activity feed SHALL back it (suggestion and mute
 events included). Until a subject has events, the tab shows an honest
 empty state, never a disabled tab.
 
+#### Scenario: the Activity tab is always present and opens its feed for any defect
 ### Requirement: Issues tab
 The Issues tab SHALL list linked issues (tracker glyph, ref, title,
 source, state, addedBy/when, open + remove with undo), a paste-URL add
@@ -324,6 +327,7 @@ bar, a Create issue tracker picker, and the Copy issue text composer
 dialog. Suggestions disable Issues with "Issues attach to defects.
 Confirm first." (Q5).
 
+#### Scenario: the issues tab lists, links and creates tracker issues for the defect
 ### Requirement: The Compare action's target picker (V3-D)
 The defect view's Compare action (Shift+C) SHALL open a compare target
 picker in the strip slot region: two run selectors over the defect's
@@ -503,6 +507,7 @@ the first-three expansion default per grouping.
   restores the run grouping with its headers
 
 ### Requirement: Run properties on the runs tab (owner round 3, item 8)
+The runs tab SHALL show each run group's properties (the history view's chosen
 The runs-scope wire (`GET /defects/{id}/occurrences?scope=runs`)
 SHALL carry each row's testrun's PUBLIC properties (`runProperties`:
 key→value, last source wins per key, `_`-prefixed internal keys
@@ -695,13 +700,17 @@ under polish, and keep selection neutral:
   under prefers-reduced-motion); a later row-to-row switch keeps the
   scroll position, and at wider viewports no scroll fires
 
-## MODIFIED Requirements
 
-### Requirement: Entry points consistent (was: right-pane detail)
-Every entry (registry row, row verb, overview stat, deep link,
-compare back-link, report chips) SHALL open the same view at the same
-route; outside entries land in the pane with full width remembered for
-the session (Q2); tracker-issue links carry `?full=1`.
+### Requirement: Entry points consistent
+Every entry SHALL open the same view at the same route (registry row,
+row verb, overview stat, deep link, compare back-link, report chips);
+outside entries land in the pane with full width remembered for the
+session (Q2); tracker-issue links carry `?full=1`.
+
+#### Scenario: The nav=0 embed stays bare through a deep link
+- **WHEN** a defect detail opens from a report chip carrying `?nav=0`
+- **THEN** the view opens at the same route with its query intact and the
+  shell stays hidden
 
 ## Backend asks (separate lane, owner-accepted Q6/Q7/Q8) — DELIVERED
 - stored root-cause signature + root_cause_key index — landed with the
@@ -724,3 +733,5 @@ the session (Q2); tracker-issue links carry `?full=1`.
   while the mute lives), both on the /defects/{id}/activity shape.
   A lifted mute deletes its subject — its feed 404s with it (Q8's
   "always show" covers every subject that exists)
+
+#### Scenario: opening a defect from the registry keeps the URL query (the nav=0 embed stays bare)
