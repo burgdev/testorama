@@ -40,6 +40,7 @@ type fmSeeds struct {
 	issueLink                    string // a defect_issues manual link (add-defect-issues)
 	remoteImport, tusUpload      string
 	milestone                    string // a milestones-plane entity (add-analytics-foundations)
+	msource                      string // a project-plane milestone SOURCE (S4c — the /milestones/sources/{id} family)
 	markers                      []string
 }
 
@@ -156,7 +157,8 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		{"/schedules/{id}", s.schedule},
 		{"/settings/filter-groups/{id}", s.filterGroup},
 		{"/testcases/{case}/comments/{id}", s.comment},
-		{"/milestones/{id}", s.milestone}, // {id}/merge + {id}/cases ride the prefix
+		{"/milestones/{id}", s.milestone},       // {id}/merge + {id}/cases ride the prefix
+		{"/milestones/sources/{id}", s.msource}, // S4c: PATCH/DELETE + hide/unhide ride the prefix
 		{"/remote-import/{id}", s.remoteImport},
 		{"/testruns/{testRun}/remote-import/{id}", s.remoteImport},
 		{"/testruns/{testRun}/attachments/upload/{id}", s.tusUpload},
@@ -197,6 +199,7 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"PATCH /requirements/sources/{id}":                `{"name":"fm-patch"}`,
 		"PATCH /testcases/{case}/comments/{id}":           `{"body":"fm-patch"}`,
 		"PATCH /milestones/{id}":                          `{"name":"fm-patch"}`, // add-analytics-foundations
+		"PATCH /milestones/sources/{id}":                  `{"name":"fm-patch"}`, // S4c (same partial-update shape)
 		"POST /milestones/{id}/merge":                     `{"into":"fm-merge-target"}`,
 		"POST /testruns/{testRun}/milestone":              `{"milestoneId":"mst_fm_probe"}`,
 		"PUT /property-keys/{key}/type":                   `{"type":"text"}`,
@@ -415,6 +418,11 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 	mtname := mark("fm-mst-x7")
 	s.milestone = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/milestones",
 		`{"name":"`+mtname+`"}`, http.StatusCreated))
+	// A project-plane milestone SOURCE (S4c): the /milestones/sources/{id}
+	// family (patch/delete + hide/unhide) pins ownership against it.
+	msname := mark("fm-mstsrc-x7")
+	s.msource = idOf(create("POST", "/api/v1/projects/"+fmOwner+"/milestones/sources",
+		`{"name":"`+msname+`","propertyKey":"fm_prop","kind":"milestone"}`, http.StatusCreated))
 	dtname := mark("fm-defect-x7")
 	defect := create("POST", "/api/v1/projects/"+fmOwner+"/defects",
 		`{"title":"`+dtname+`","category":"test"}`, http.StatusCreated)

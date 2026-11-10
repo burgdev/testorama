@@ -91,6 +91,8 @@ var adminResources = map[string]bool{
 	"virtual-projects": true, // instance-level view objects (add-virtual-projects) — read:* never unlocks
 	"spaces":           true, // space management (add-spaces) — admin-bundled: read:* never unlocks
 	"usage":            true, // org-wide storage analytics (add-storage-analytics-retention) — admin-plane reads are audited
+	"orgs":             true, // the tenancy root (add-orgs-tenancy slice 3) — read:* never unlocks org CRUD
+	"org-settings":     true, // the org settings tier (add-orgs-tenancy slice 3) — governance-bundled, read:* never unlocks
 }
 
 // globalOnlyScopes are scopes whose ONLY routes are KindGlobal (INV-3A,
@@ -398,6 +400,8 @@ var InstanceAdminScopes = []string{
 	"projects:write",            // the operator's project-create lane (org-scoped by the stamped context)
 	"users:read", "users:write", // global user operations (plane 2)
 	"groups:read", "groups:write",
+	"orgs:read", "orgs:write", // the tenancy root (add-orgs-tenancy slice 3: org CRUD rides this set)
+	"org-settings:read", "org-settings:write", // the instance plane manages every org's settings tier (the same lane the org-bound owner/admin has on their own org)
 }
 
 // RoleScopes maps a KEY role name (spec 08 role table — UI sugar over

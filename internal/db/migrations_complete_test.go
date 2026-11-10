@@ -65,6 +65,17 @@ var manuallyResolvedCTEs = map[string]string{
 	"top": "internal/query/service.go:489 — Sprintf-composed WITH %stop AS (…) CTE",
 }
 
+// proseFalsePositives are English words the reference scan can lift out
+// of doc strings when prose carries an uppercase SQL keyword ("merge
+// INTO that defect" in an OpenAPI summary — the defect-view-v2 texts);
+// no table can ever be named one of these, so the gate keeps its teeth
+// while the prose stays readable.
+var proseFalsePositives = map[string]bool{
+	"that": true,
+	"the":  true,
+	"this": true,
+}
+
 // stripGoComments removes //… and /*…*/ spans while preserving string
 // and raw-string contents, so SQL inside backticks survives but
 // uppercase English keywords in comments ("the UPDATE alone would…")
@@ -199,7 +210,7 @@ func TestMigrationsCoverAllStaticallyReferencedTables(t *testing.T) {
 
 	var missing []string
 	for name, ref := range referenced {
-		if created[name] || ctes[name] || runtimeCreated[name] || systemCatalogs[name] {
+		if created[name] || ctes[name] || runtimeCreated[name] || systemCatalogs[name] || proseFalsePositives[name] {
 			continue
 		}
 		if _, ok := manuallyResolvedCTEs[name]; ok {

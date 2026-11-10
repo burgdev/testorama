@@ -397,11 +397,15 @@ func TestEffectiveSettingsResolution(t *testing.T) {
 		t.Fatalf("table_columns default: %+v", byKey["table_columns"])
 	}
 
-	// global plane: settings row ui.theme. Global settings store PLAIN
-	// strings (not JSON), so the stored value is `dark`, not `"dark"` — the
-	// effective read must marshal it to valid JSON or the whole body breaks.
+	// ORG plane (add-orgs-tenancy 3.2): today's global tier BECAME the
+	// org tier — org_settings row ui.theme. Org settings store PLAIN
+	// strings (not JSON), so the stored value is `dark`, not `"dark"` —
+	// the effective read must marshal it to valid JSON or the whole body
+	// breaks. (An instance-settings ui.* row stays INSTANCE-level now:
+	// it no longer feeds the per-org resolution.)
 	if _, err := s.db.Write.ExecContext(ctx,
-		`INSERT INTO settings (name, value, secret, updated_at, updated_by) VALUES ('ui.theme', 'dark', 0, 1, 'admin')`); err != nil {
+		`INSERT INTO org_settings (org_id, key, value, updated_at, updated_by) VALUES (?, 'ui.theme', 'dark', 1, 'admin')`,
+		model.DefaultOrgID); err != nil {
 		t.Fatal(err)
 	}
 	// project plane: project_settings density
@@ -409,7 +413,7 @@ func TestEffectiveSettingsResolution(t *testing.T) {
 		"density": mustJSON(t, "compact")}); aerr != nil {
 		t.Fatal(aerr)
 	}
-	// user plane: theme (user wins over global) + own default_project
+	// user plane: theme (user wins over the org tier) + own default_project
 	if aerr := s.SetUserPrefs(ctx, "admin", map[string]json.RawMessage{
 		"theme":           mustJSON(t, "light"),
 		"default_project": mustJSON(t, "proj")}); aerr != nil {
@@ -433,16 +437,16 @@ func TestEffectiveSettingsResolution(t *testing.T) {
 		}
 	}
 
-	// a second principal sees the global theme, not alice's... admin's. The
-	// plain-string global value must come back as VALID JSON (`"dark"`), and
-	// every effective value must parse — a single invalid value corrupts the
+	// a second principal sees the ORG theme, not admin's. The plain-string
+	// org value must come back as VALID JSON (`"dark"`), and every
+	// effective value must parse — a single invalid value corrupts the
 	// whole /settings/effective body on the wire.
 	eff, _ = s.EffectiveSettings(ctx, model.DefaultOrgID, "key:other", "proj")
 	for _, e := range eff {
 		if !json.Valid(e.Value) {
 			t.Fatalf("effective value for %q is not valid JSON: %s", e.Key, e.Value)
 		}
-		if e.Key == "theme" && (string(e.Value) != `"dark"` || e.Source != "global") {
+		if e.Key == "theme" && (string(e.Value) != `"dark"` || e.Source != "org") {
 			t.Fatalf("other principal theme: %+v", e)
 		}
 	}

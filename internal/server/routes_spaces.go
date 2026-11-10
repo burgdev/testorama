@@ -14,6 +14,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/orgs"
 )
 
 func (s *Server) routesSpaces(m *http.ServeMux) {
@@ -64,6 +65,14 @@ func (s *Server) handleSpaceCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeSpaceErr(w, err)
 		return
 	}
+	// PRUNE-ON-YIELD (add-orgs-tenancy 3.1): the new space is the CURRENT
+	// owner of its slug — every history row that would forward that label
+	// to a former holder yields and dies (names are never locked).
+	if s.orgs != nil {
+		if cerr := s.orgs.ClaimSlug(r.Context(), org, orgs.KindSpace, rec.Slug); cerr != nil {
+			s.log.Error("orgs: claim space slug failed", "space", rec.ID, "err", cerr.Error())
+		}
+	}
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: "space.create", Target: "space:" + rec.ID,
@@ -100,7 +109,8 @@ func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	if _, serr := s.users.GetSpace(r.Context(), s.org(r), r.PathValue("id")); serr != nil {
+	before, serr := s.users.GetSpace(r.Context(), s.org(r), r.PathValue("id"))
+	if serr != nil {
 		s.writeUserErr(w, serr, "space")
 		return
 	}
@@ -109,11 +119,20 @@ func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
 		s.writeSpaceErr(w, err)
 		return
 	}
+	// RENAME FORWARDING (add-orgs-tenancy 3.1): a changed slug records
+	// the old label in slug_history (the last-resort 301 seam — current
+	// owner wins, aliases prune) and prunes the rows the new label
+	// supersedes.
+	if s.orgs != nil && rec.Slug != before.Slug {
+		if herr := s.orgs.SlugRenamed(r.Context(), rec.OrgID, orgs.KindSpace, rec.ID, before.Slug, rec.Slug); herr != nil {
+			s.log.Error("orgs: record space slug change failed", "space", rec.ID, "err", herr.Error())
+		}
+	}
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: "space.update", Target: "space:" + rec.ID,
 		After: map[string]any{"name": rec.Name, "description": rec.Description,
-			"position": rec.Position}, SourceIP: s.clientIP(r),
+			"position": rec.Position, "slug": rec.Slug}, SourceIP: s.clientIP(r),
 	})
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": rec})
 }
@@ -139,6 +158,13 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "space-not-found", Message: "no such space"})
 		return
+	}
+	// A deleted space's history rows die with it (a stale link to a dead
+	// entity is a genuine 404, never a forward).
+	if s.orgs != nil {
+		if herr := s.orgs.ForgetSlugHistory(r.Context(), rec.OrgID, orgs.KindSpace, id); herr != nil {
+			s.log.Error("orgs: forget space slug history failed", "space", id, "err", herr.Error())
+		}
 	}
 	p := auth.PrincipalFromContext(r.Context())
 	members := make([]string, 0, len(rec.Members))

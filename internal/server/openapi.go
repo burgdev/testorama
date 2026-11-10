@@ -711,6 +711,33 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}/space-roles/{space}", Summary: "Clear the group's grant on a space",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
 
+		// orgs (add-orgs-tenancy slice 3): the ROOT plane (instance-scope org
+		// CRUD, orgs:read|write — the saas-root lane riding the operations
+		// plane) + the ORG ADMIN surface (members, the org settings tier,
+		// the org's PATs — org-governance, org-bound to the caller's own org)
+		{Method: "POST", Path: "/api/v1/admin/orgs", Summary: "Create an org (the tenancy root; slug is the URL identity: 1-20 chars, lowercase DNS-label grammar, reserved infra labels refused)",
+			Tags: []string{"admin"}, Status: 201},
+		{Method: "GET", Path: "/api/v1/admin/orgs", Summary: "List orgs with census counts (members, projects, spaces) — instance plane",
+			Tags: []string{"admin"}},
+		{Method: "PUT", Path: "/api/v1/admin/orgs/{id}", Summary: "Rename an org (partial: name, slug; a slug rename changes the HOST — the old slug lands in the root-plane 301 redirect table, current owner always wins)",
+			Tags: []string{"admin"}},
+		{Method: "DELETE", Path: "/api/v1/admin/orgs/{id}", Summary: "Delete an org (refuses while members/projects/spaces/keys exist; the instance's last org is untouchable)",
+			Tags: []string{"admin"}, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/admin/orgs/{id}", Summary: "One org with census counts (org governance: org-bound admins see their own org; a foreign id 404s like an unknown one)",
+			Tags: []string{"users"}},
+		{Method: "GET", Path: "/api/v1/admin/orgs/{id}/members", Summary: "The org's membership roster with org roles and door state (the org admin surface)",
+			Tags: []string{"users"}},
+		{Method: "GET", Path: "/api/v1/admin/orgs/{id}/settings", Summary: "The org settings tier (KV org scope: ui.* keys feed the effective resolution user > project > space > org > default; secret-class keys are write-only, never rendered)",
+			Tags: settags},
+		{Method: "PUT", Path: "/api/v1/admin/orgs/{id}/settings", Summary: "Merge org settings keys (typed validation: oidc.*, smtp.*, retention.default_days, storage.url, ui.*; the enumerated per-org DB-backed list)",
+			Tags: settags},
+		{Method: "DELETE", Path: "/api/v1/admin/orgs/{id}/settings/{key}", Summary: "Delete one org settings key",
+			Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/admin/orgs/{id}/tokens", Summary: "The org's personal access tokens (names, scopes, revocation state — never secrets; every PAT is org-bound by construction)",
+			Tags: []string{"users"}},
+		{Method: "DELETE", Path: "/api/v1/admin/orgs/{id}/tokens/{key}", Summary: "Revoke one of the org's PATs (the admin's emergency lane; audited)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+
 		// metric history (add-metric-history): registry, series, settings,
 		// chart preferences
 		{Method: "GET", Path: "/api/v1/projects/{project}/metrics", Summary: "Metric registry: extracted metric names with types, units, quarantine flags",

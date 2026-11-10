@@ -61,6 +61,12 @@ func validateSettingKey(key string) *ingest.APIError {
 // effective read can trust them.
 var overlappingKeys = []string{"theme", "density", "default_group_by", "table_columns", "default_project"}
 
+// uiKeyPrefix is the KV tier's key namespace on the ORG plane (the
+// "ui." prefix survives from the retired global tier — org_settings
+// rows "ui.<key>" answer exactly the keys the instance settings rows
+// used to).
+const uiKeyPrefix = "ui."
+
 var themeVocab = []string{"system", "light", "dark"}
 var densityVocab = []string{"comfortable", "compact"}
 
@@ -490,8 +496,8 @@ func (s *Service) DeleteUserPref(ctx context.Context, principal, key string) *in
 // --- effective settings ---------------------------------------------------------
 
 // EffectiveEntry is one resolved key: the value plus the plane it came
-// from (user | project | global | default) — every read states its source
-// (the config-exporter precedent).
+// from (user | project | space | org | default) — every read states its
+// source (the config-exporter precedent).
 type EffectiveEntry struct {
 	Key    string          `json:"key"`
 	Value  json.RawMessage `json:"value"`
@@ -500,9 +506,12 @@ type EffectiveEntry struct {
 
 // EffectiveSettings resolves the overlapping keys for one principal in one
 // project's context: user > project > space (add-spaces: the project's
-// space fills the gap) > global (settings rows named "ui.<key>") >
-// built-in default. table_columns/default_project have no built-in
-// default — an unset key answers value null, source "default".
+// space fills the gap) > ORG (add-orgs-tenancy 3.2: today's global tier
+// BECOMES the org tier — org_settings rows named "ui.<key>", per-org by
+// construction; the instance `settings` table keeps instance-level config
+// only, SMTP/storage/license plane) > built-in default.
+// table_columns/default_project have no built-in default — an unset key
+// answers value null, source "default".
 func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project string) ([]EffectiveEntry, *ingest.APIError) {
 	user := map[string]json.RawMessage{}
 	for _, e := range mustEntries(s.ListUserPrefs(ctx, principal)) {
@@ -539,23 +548,35 @@ func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project
 			return nil, s.internalQ(err)
 		}
 	}
-	global := map[string]json.RawMessage{}
-	{
+	// The ORG plane (add-orgs-tenancy 3.2): org_settings rows "ui.<key>"
+	// replace the retired global tier — per-org by construction (the
+	// table is keyed (org_id, key)), plain-string values marshaled like
+	// the global rows always were. org is the middleware stamp and is
+	// REQUIRED (compile-time tenancy): "" (cannot happen on this
+	// project-bound route) resolves without the org tier, never by
+	// defaulting to the default-org literal.
+	orgPlane := map[string]json.RawMessage{}
+	if org != "" {
 		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-			`SELECT name, value FROM settings WHERE secret = 0 AND name LIKE 'ui.%'`))
-		if err == nil {
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var name, val string
-				if rows.Scan(&name, &val) == nil && strings.HasPrefix(name, "ui.") {
-					// Global settings store PLAIN strings; marshal to JSON so
-					// the effective body stays valid (an unquoted 'dark' would
-					// otherwise emit as raw bytes and corrupt the whole doc).
-					marshaled, _ := json.Marshal(val)
-					global[strings.TrimPrefix(name, "ui.")] = json.RawMessage(marshaled)
-				}
+			`SELECT key, value FROM org_settings WHERE org_id = ? AND key LIKE ?`), org, uiKeyPrefix+"%")
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		for rows.Next() {
+			var name, val string
+			if rows.Scan(&name, &val) == nil && strings.HasPrefix(name, uiKeyPrefix) {
+				// Org settings store PLAIN strings; marshal to JSON so the
+				// effective body stays valid (an unquoted 'dark' would
+				// otherwise emit as raw bytes and corrupt the whole doc).
+				marshaled, _ := json.Marshal(val)
+				orgPlane[strings.TrimPrefix(name, uiKeyPrefix)] = json.RawMessage(marshaled)
 			}
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, s.internalQ(err)
+		}
+		rows.Close()
 	}
 	out := make([]EffectiveEntry, 0, len(overlappingKeys))
 	for _, key := range overlappingKeys {
@@ -567,8 +588,8 @@ func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project
 			e.Value, e.Source = proj[key], "project"
 		case space[key] != nil:
 			e.Value, e.Source = space[key], "space"
-		case global[key] != nil:
-			e.Value, e.Source = global[key], "global"
+		case orgPlane[key] != nil:
+			e.Value, e.Source = orgPlane[key], "org"
 		default:
 			if v := builtinDefault(key); v != "" {
 				e.Value = json.RawMessage(v)

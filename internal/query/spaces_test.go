@@ -37,9 +37,11 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 	}); aerr != nil {
 		t.Fatalf("space set: %v", aerr)
 	}
-	// The global plane sits BELOW the space: a space value wins over it.
+	// The ORG plane sits BELOW the space (add-orgs-tenancy 3.2: today's
+	// global tier became the org tier): a space value wins over it.
 	if _, err := s.db.Write.ExecContext(ctx,
-		`INSERT INTO settings (name, value, secret, updated_at, updated_by) VALUES ('ui.theme', 'light', 0, 1, 'admin')`); err != nil {
+		`INSERT INTO org_settings (org_id, key, value, updated_at, updated_by) VALUES (?, 'ui.theme', 'light', 1, 'admin')`,
+		model.DefaultOrgID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,7 +83,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 		}
 	}
 
-	// Deleting the space key falls through to global; deleting the
+	// Deleting the space key falls through to the ORG tier; deleting the
 	// project key exposes the space again.
 	if aerr := s.DeleteSpaceSetting(ctx, "sp-pay", "theme"); aerr != nil {
 		t.Fatalf("space delete: %v", aerr)
@@ -91,8 +93,8 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 	}
 	eff, _ = s.EffectiveSettings(ctx, model.DefaultOrgID, "admin", "proj")
 	for _, e := range eff {
-		if e.Key == "theme" && e.Source != "global" {
-			t.Fatalf("global did not catch the fall-through: %+v", e)
+		if e.Key == "theme" && e.Source != "org" {
+			t.Fatalf("org tier did not catch the fall-through: %+v", e)
 		}
 	}
 

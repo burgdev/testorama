@@ -1008,16 +1008,23 @@ func (s *Service) updateMstSource(ctx context.Context, plane string, cur *Milest
 		}
 		position = *in.Position
 	}
-	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
 		UPDATE milestone_sources SET name = ?, property_key = ?, key_pattern = ?, name_template = ?,
 			kind = ?, enabled = ?, position = ?, updated_at = ?, updated_by = ?
 		WHERE id = ? AND project_id = ?`),
 		name, next.PropertyKey, next.KeyPattern, next.NameTemplate, next.Kind,
-		b2iSettings(next.Enabled), position, time.Now().UnixMilli(), actor, cur.ID, plane); err != nil {
+		b2iSettings(next.Enabled), position, time.Now().UnixMilli(), actor, cur.ID, plane)
+	if err != nil {
 		if isUniqueViolationMst(err) {
 			return nil, badMst("source-name-taken", "source %q already exists in this plane", name)
 		}
 		return nil, s.internalQ(err)
+	}
+	// Ownership backstop (the foreign-id matrix law): the scoped WHERE
+	// no-ops when the row lives on ANOTHER plane — answer the same 404
+	// as an unknown id, never re-read the foreign row into a 200.
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, notFound("milestone-source", cur.ID)
 	}
 	src, gerr := s.getMstSourceRow(ctx, cur.ID)
 	if gerr != nil {
@@ -1117,6 +1124,18 @@ func (s *Service) HideGlobalMilestoneSource(ctx context.Context, org, project, i
 		return s.internalQ(err)
 	}
 	if cur.Origin != mstSourceOriginGlobal {
+		// OWNERSHIP FIRST (the foreign-id matrix law, the add-review-
+		// hygiene task-10 pattern): a project-plane row belonging to
+		// ANOTHER project answers the same 404 as an unknown id — never
+		// the 400 that would reveal a foreign source exists. Only the
+		// caller's OWN project-plane row earns the honest 400.
+		own, oerr := s.mstSourceInPlane(ctx, id, project)
+		if oerr != nil {
+			return s.internalQ(oerr)
+		}
+		if !own {
+			return notFound("milestone-source", id)
+		}
 		return badMst("source-not-global", "only GLOBAL rules can be hidden")
 	}
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
@@ -1127,6 +1146,21 @@ func (s *Service) HideGlobalMilestoneSource(ctx context.Context, org, project, i
 		return s.internalQ(err)
 	}
 	return nil
+}
+
+// mstSourceInPlane reports whether the milestone-source row belongs to
+// the named project plane (the hide lane's ownership backstop).
+func (s *Service) mstSourceInPlane(ctx context.Context, id, project string) (bool, error) {
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM milestone_sources WHERE id = ? AND project_id = ?`), id, project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // UnhideGlobalMilestoneSource reverses a hide.

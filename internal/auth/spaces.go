@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/orgs"
 )
 
 // Spaces (openspec add-spaces): single-level shared containers for
@@ -29,6 +30,7 @@ var ErrSpaceNameTaken = errors.New("auth: space name already taken")
 type SpaceRecord struct {
 	ID          string `json:"id"`
 	OrgID       string `json:"org_id"`
+	Slug        string `json:"slug"` // display/lookup ONLY (add-orgs-tenancy 3.1: the Slugify grammar)
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Position    int    `json:"position"`
@@ -82,16 +84,22 @@ func (s *UserStore) CreateSpace(ctx context.Context, org, name, description stri
 	if model.IDKind(org) != model.PrefixOrg {
 		return nil, fmt.Errorf("auth: create space: org must be an org_ id (got %q)", org)
 	}
-	// spc_-grammar id + slug (rule 1/6b: spaces carry slugs; slice 1
-	// derives the slug from the name — slice 3 owns the slug rules and
-	// the rename forwarding).
-	rec := &SpaceRecord{ID: model.NewID(model.PrefixSpace), OrgID: org, Name: strings.TrimSpace(name),
+	// spc_-grammar id + slug (rule 1/6b: spaces carry slugs; add-orgs-
+	// tenancy 3.1 owns the slug rules — the slug derives from the name
+	// through the orgs.Slugify grammar (lowercase [a-z0-9-], URL-safe;
+	// the name stays the human label). The rename HISTORY rides the
+	// handler seam (orgs.Store.SlugRenamed — the server wires it).
+	slug := orgs.Slugify(name)
+	if slug == "" {
+		return nil, fmt.Errorf("auth: space name must contain at least one letter or digit")
+	}
+	rec := &SpaceRecord{ID: model.NewID(model.PrefixSpace), OrgID: org, Slug: slug, Name: strings.TrimSpace(name),
 		Description: strings.TrimSpace(description), Position: position,
 		CreatedAt: s.now().UnixMilli()}
 	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
 		`INSERT INTO spaces (id, org_id, slug, name, description, position, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		rec.ID, rec.OrgID, rec.Name, rec.Name, rec.Description, rec.Position, rec.CreatedAt)
+		rec.ID, rec.OrgID, slug, rec.Name, rec.Description, rec.Position, rec.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrSpaceNameTaken
@@ -103,12 +111,12 @@ func (s *UserStore) CreateSpace(ctx context.Context, org, name, description stri
 
 // spaceCols selects space rows with the member-project count. Correlated
 // subquery on the alias sp — queries must alias `FROM spaces sp`.
-const spaceCols = `sp.id, sp.org_id, sp.name, sp.description, sp.position, sp.created_at,
+const spaceCols = `sp.id, sp.org_id, sp.slug, sp.name, sp.description, sp.position, sp.created_at,
 	(SELECT COUNT(*) FROM projects p WHERE p.space_id = sp.id)`
 
 func scanSpace(sc interface{ Scan(...any) error }) (*SpaceRecord, error) {
 	var r SpaceRecord
-	if err := sc.Scan(&r.ID, &r.OrgID, &r.Name, &r.Description, &r.Position, &r.CreatedAt, &r.ProjectCount); err != nil {
+	if err := sc.Scan(&r.ID, &r.OrgID, &r.Slug, &r.Name, &r.Description, &r.Position, &r.CreatedAt, &r.ProjectCount); err != nil {
 		return nil, err
 	}
 	return &r, nil
@@ -184,7 +192,9 @@ func (s *UserStore) ListSpaces(ctx context.Context, org string) ([]*SpaceRecord,
 	return out, rows.Err()
 }
 
-// UpdateSpace merges changes into one space.
+// UpdateSpace merges changes into one space. A NAME change re-derives
+// the slug (orgs.Slugify — the naming laws; a slug collision is the
+// same 409 as a duplicate name).
 func (s *UserStore) UpdateSpace(ctx context.Context, id string, name, description *string, position *int) (*SpaceRecord, error) {
 	sets := []string{}
 	args := []any{}
@@ -192,8 +202,12 @@ func (s *UserStore) UpdateSpace(ctx context.Context, id string, name, descriptio
 		if err := validateSpaceName(*name); err != nil {
 			return nil, err
 		}
+		slug := orgs.Slugify(*name)
+		if slug == "" {
+			return nil, fmt.Errorf("auth: space name must contain at least one letter or digit")
+		}
 		sets = append(sets, "name = ?", "slug = ?")
-		args = append(args, strings.TrimSpace(*name), strings.TrimSpace(*name))
+		args = append(args, strings.TrimSpace(*name), slug)
 	}
 	if description != nil {
 		sets = append(sets, "description = ?")

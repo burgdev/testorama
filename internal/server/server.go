@@ -37,6 +37,7 @@ import (
 	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/orgs"
 	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/storage"
@@ -130,6 +131,12 @@ type Server struct {
 	// registry (registerScheduleJob). [FLAGGED shared-wiring mount:
 	// 1 field + 2 calls]
 	schedules *schedulePlane
+
+	// Org plane (openspec add-orgs-tenancy slice 3) - constructed in
+	// NewWithOptions, mounted in routesOrgs (routes_orgs.go): the root
+	// org CRUD, the slug laws and the org settings tier.
+	// [FLAGGED shared-wiring mount: 1 field + 1 init + 1 call]
+	orgs *orgs.Store
 
 	// Hosted MCP endpoint (add-mcp-remote) - constructed and mounted in
 	// routesMCP (routes_mcp.go): the streamable-http transport over the
@@ -270,6 +277,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		})
 	}
 	s.initAuth()
+	// Org plane (add-orgs-tenancy slice 3): one store for the root CRUD,
+	// the slug laws and the org settings tier (shares the DB).
+	s.orgs = orgs.NewStore(d)
 	// Template vars + run link templates (add-link-templates): a broken
 	// TESTORAMA_VARS_FILE disables the locked layer loudly (payload
 	// carries the error) - the editable surface keeps serving.
@@ -544,6 +554,7 @@ func (s *Server) routes() {
 	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
 	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]
+	s.routesOrgs(m)       // add-orgs-tenancy slice 3 [FLAGGED shared-wiring mount: 1 line]
 	s.routesAnalytics(m)  // add-pluggable-analytics [FLAGGED mount line]
 	s.routesArtifacts(m)  // add-run-artifacts [FLAGGED shared-wiring mount: 1 line — POST/GET run-artifacts routes; auth table + openapi entries follow the same change]
 	s.routesMilestones(m) // add-analytics-foundations §1/§4 API [FLAGGED shared-wiring mount: 1 line — milestones/property-keys routes; auth table + openapi entries in the same change]

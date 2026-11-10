@@ -549,6 +549,31 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodPut, Scope{"virtual-projects", "write"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID),
 		sp(http.MethodDelete, Scope{"virtual-projects", "write"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID),
 
+		// Orgs (openspec add-orgs-tenancy slice 3): the ROOT plane — org
+		// CRUD + the list — rides the INSTANCE operations plane (orgs:read|
+		// write: the landed instance_admin set; an org owner's content
+		// wildcard NEVER opens it — the KindGlobal star gate). The slug is
+		// the URL identity (≤ 20 chars, the DNS-label grammar); a slug
+		// rename changes the HOST and writes the root-plane redirect table.
+		sp(http.MethodPost, Scope{"orgs", "write"}, KindGlobal, "api", "v1", "admin", "orgs"),
+		sp(http.MethodGet, Scope{"orgs", "read"}, KindGlobal, "api", "v1", "admin", "orgs"),
+		sp(http.MethodPut, Scope{"orgs", "write"}, KindGlobal, "api", "v1", "admin", "orgs", pID),
+		sp(http.MethodDelete, Scope{"orgs", "write"}, KindGlobal, "api", "v1", "admin", "orgs", pID),
+		// The ORG ADMIN surface (org-governance plane, task 3.3): one
+		// org's detail, members, the settings tier (task 3.2) and its
+		// PATs. Org-bound owner/admin reach their OWN org only (the
+		// handler 404s a foreign id — no existence oracle); the instance
+		// plane reaches any. Groups stay at /admin/groups (permission
+		// containers, org-scoped through the stamp — never URL-navigable
+		// outside this admin plane).
+		sp(http.MethodGet, Scope{"org-settings", "read"}, KindOrgGov, "api", "v1", "admin", "orgs", pID),
+		sp(http.MethodGet, Scope{"users", "read"}, KindOrgGov, "api", "v1", "admin", "orgs", pID, "members"),
+		sp(http.MethodGet, Scope{"org-settings", "read"}, KindOrgGov, "api", "v1", "admin", "orgs", pID, "settings"),
+		sp(http.MethodPut, Scope{"org-settings", "write"}, KindOrgGov, "api", "v1", "admin", "orgs", pID, "settings"),
+		sp(http.MethodDelete, Scope{"org-settings", "write"}, KindOrgGov, "api", "v1", "admin", "orgs", pID, "settings", "{key}"),
+		sp(http.MethodGet, Scope{"org-settings", "read"}, KindOrgGov, "api", "v1", "admin", "orgs", pID, "tokens"),
+		sp(http.MethodDelete, Scope{"org-settings", "write"}, KindOrgGov, "api", "v1", "admin", "orgs", pID, "tokens", "{key}"),
+
 		sp(http.MethodGet, Scope{"projects", "read"}, KindProjectList, "api", "v1", "projects"),
 		// Explicit project creation (openspec add-project-create): the
 		// admin plane's no-project lane — projects:write is admin-bundled

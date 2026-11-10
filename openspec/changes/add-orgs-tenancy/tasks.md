@@ -56,14 +56,14 @@ number below cites it; nothing here relitigates.
 
 ## Slice 3 — Org surface (API + settings tiers)
 
-- [ ] 3.1 Org/space CRUD + slug rules (org slug <= 20 chars, the
+- [x] 3.1 Org/space CRUD + slug rules (org slug <= 20 chars, the
        URL identity); renames + slug_history soft forwarding (301,
        current-owner-wins, prune on yield)
-- [ ] 3.2 Settings tiers: KV global scope -> org scope
+- [x] 3.2 Settings tiers: KV global scope -> org scope
        (explicit-beats-inherited unchanged); per-org DB-backed:
        OIDC, SMTP override, retention defaults, quota, storage
        backend; boot config keeps instance-level only
-- [ ] 3.3 Org admin surface: members, groups (permission containers,
+- [x] 3.3 Org admin surface: members, groups (permission containers,
        never URL-navigable), per-org tokens; the admin API + web/TUI
        surfaces
 
@@ -95,3 +95,24 @@ from the wave): TestPlugins* family (~20, the platform fixture
 mismatch), TestGatesFinishReportOnlyOverWire, TestZeroTelemetry +
 TestAnalyticsInjectionAndCSP (cmd e2e), TestNotifyRunLessUserBoundary
 - re-pin or fix as part of slice-1's tree-green verify.
+
+### Slice 3 review verdict (claude-sonnet adversarial, FIX-FIRST 2026-11-10)
+
+Musts (fix round dispatched): stale host redirect cross-org forward;
+DeleteOrg 8-of-~100 tables (FK raw 400 not 409); non-atomic PUT settings
+(partial writes + skipped audit on failure).
+
+Owner-attention minors (ledgered, non-blocking):
+- [ ] Any org-bound key holding orgs:read can LIST all orgs while PUT/DELETE
+      on foreign orgs still 404 - intended? (decide)
+- [ ] DeleteOrg deletes the org's audit rows (documented - owner awareness)
+- [ ] ui.* org settings lack theme/density validation
+
+### Slice 3 fix round (landed 2026-11-10)
+
+All 3 review musts fixed with permanent tests: rename repoints ALL earlier
+host redirects (never crosses orgs); DeleteOrg counts via live schema-catalog
+walk (drift-proof, FK maps to 409); settings PUT atomic (validate-all then
+one tx, audit only on committed batch). Minors folded: ghost-org 404 on
+settings handlers, CreateOrg prune inside tx, sort.Strings, ui.theme/density
+vocab. Owner-attention items stay ledgered (org listing scope, audit rows).
