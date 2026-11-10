@@ -863,3 +863,60 @@ next-step sentence, action row, tab icons, focus rings, light theme.
       ledger, spot asserts on the sweep-named content uses, the R12
       head-law scan over all 8 swept heads + the mute legend, the
       comment-stripped em-dash scan).
+
+## NEXT WAVE lane M8: the Test runs tab's in-tab compare grammar (delivered 2026-11-10)
+
+- [x] The nesting fix (the sweep's real bug, done first): RunsTab's
+      run-header BUTTON containing the run's router-link became a
+      disclosure button (chevron, aria-expanded, aria-controls over
+      `runs-group-rows-{run}`) with the run link as its SIBLING in the
+      same header row; the row-level vs verb rides OUTSIDE the row's
+      result anchor (the .r-expand/.r-main sibling law the child rows
+      already had). The spec-level law: no interactive element ever
+      nests inside another in the defect view.
+- [x] The shared CompareFilterBar mounted in the tab (the compare
+      surfaces' own component, defects/compare/CompareFilterBar.vue,
+      consumer mount only, never edited): the filter field matches
+      case, run (title, RUN- short id, tail) and branch; the
+      Failed/Broken/Changed/This branch chips are client-side filters
+      over the loaded groups (statuses OR together; Changed and This
+      branch AND with them); counts are whole-set numbers over every
+      loaded row; a zero dimension disables its chip at count 0 (never
+      a hidden or dead chip); a filter that empties the view reads
+      "No occurrences match the current filter." with a Clear filter
+      verb while Load more stays reachable (a later page may hold
+      matches); the filter state resets on a defect switch. This
+      branch = the branch of the defect's newest occurrence.
+- [x] Per-row vs links: every occurrence row carries the report's
+      row-compare verb through comparePicker.ts's builders: left =
+      this occurrence (leftRun = its run), right = the SAME CASE's
+      newest occurrence in the base run, the base resolved per row as
+      the run's predecessor in the defect's timeline (the run-pairing
+      page's own default base resolution, the same previous-run default
+      the picker's defaultPick resolves to, so every delta reads
+      forward; the design doc's oldest-run base was refined to this
+      per-row previous-run base because the redirect grammar needs a
+      cross-run pair for essentially every row and the previous run is
+      stable per row as pages load). CompareEntryView redirects the
+      pair into the run-pairing page at the case. A pair that cannot
+      be built (no older run loaded, or the case has no occurrence of
+      the defect in the base run) renders a disabled vs with its
+      reason exposed in title + aria-label, never a dead link.
+      comparePicker.ts gained ONE additive pure helper (rowVsSides).
+- [x] Specs: the "The Test runs tab's in-tab compare grammar (M8)"
+      requirement (5 scenarios: the filter field dimensions, the
+      client-side whole-set chips with zero-disable, the honest
+      filtered-empty state with the reachable pager, the vs link
+      targets, the vs degrade with its reason) + the "No interactive
+      nesting in the run header (M8)" requirement (1 scenario) in
+      specs/defect-view/spec.md; defectsRunsTabCompare.spec.ts NEW
+      (12: the disclosure-button anatomy + no-nesting DOM scan, the
+      aria-controls toggle, the bar's four chips with whole-set
+      counts, the OR/AND chip semantics, zero-dimension disable at 0,
+      the field's case/run/branch needles, the honest empty state +
+      clear, the reachable pager under an emptied filter, the defect
+      switch reset, the vs target pairing the same case's newest base
+      occurrence, both degrade reasons, the grammar independent of
+      visibility filters); the FX-4 ledger's RunsTab entry moved
+      [2,4] -> [3,4] (the vs verb joins .r-branch/.r-when as auxiliary
+      2xs, the row-compare 'vs' precedent).

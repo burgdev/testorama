@@ -358,6 +358,73 @@ reason, never a dead control.
   The levels are BLOCKED on a filter param seam in the compare page
   (a future additive `?filter=` owner lane), not dropped as unwanted.
 
+### Requirement: The Test runs tab's in-tab compare grammar (M8)
+The Test runs tab SHALL mount the compare surfaces' shared filter bar
+(CompareFilterBar) above the run groups as a consumer, never a second
+style: a filter field matching case, run and branch, and the chips
+Failed / Broken / Changed / This branch as client-side filters over
+the loaded occurrence groups. Counts SHALL be whole-set numbers over
+every loaded row; a dimension with no rows in the loaded feed SHALL
+render its chip disabled at count 0, never hide it; the status chips
+OR together while Changed and This branch (the branch of the defect's
+newest occurrence) AND with them; a filter that empties the view SHALL
+render an honest empty state with a clear verb while the tab's pager
+stays reachable, and the filter state SHALL reset on a defect switch.
+Every occurrence row SHALL carry the per-row vs verb (the report
+History tab's row-compare grammar): a link pairing this occurrence
+(left, leftRun = its run) with the SAME CASE's newest occurrence in
+the base run (right, rightRun = the run's predecessor in the defect's
+timeline, the run-pairing page's default base resolution), the exact
+shape CompareEntryView redirects into the run-pairing page with the
+case pinned. A pair that cannot be built SHALL degrade with its reason
+exposed, never a dead link or a silent gap.
+
+#### Scenario: the filter field narrows by case, run and branch
+- **WHEN** the filter field carries a needle
+- **THEN** only occurrence rows whose case name, run title or RUN-
+  short id or tail, or branch carry the needle stay visible, groups
+  emptied by the needle hide, and the chip counts keep reading the
+  whole set
+
+#### Scenario: the chips are client-side whole-set filters, never dead
+- **WHEN** the tab renders with its groups loaded
+- **THEN** a dimension with no rows in the loaded feed renders its
+  chip disabled at count 0; pressing Failed and Broken ORs the two
+  statuses while Changed and This branch AND with the active statuses
+
+#### Scenario: the honest filtered-empty state
+- **WHEN** a filter empties the view while occurrences are loaded
+- **THEN** the tab reads "No occurrences match the current filter."
+  with a Clear filter verb, and Load more stays reachable (a later
+  page may hold the matches the current one lacks)
+
+#### Scenario: every occurrence row carries a vs link
+- **WHEN** an occurrence row renders and the same case has an
+  occurrence in the base run
+- **THEN** the vs links to compare-results with left = this occurrence
+  (leftRun = its run) and right = the same case's newest occurrence in
+  the base run (rightRun = the base run), the shape CompareEntryView
+  redirects into the run-pairing page at the case
+
+#### Scenario: the vs without a pair degrades with its reason
+- **WHEN** the row's run has no older run in the loaded feed, or the
+  same case has no occurrence of this defect in the base run
+- **THEN** the vs renders disabled with its reason exposed (title and
+  aria-label), never a dead link or a silent gap
+
+### Requirement: No interactive nesting in the run header (M8)
+The run group header SHALL be a disclosure button (the chevron,
+aria-expanded, aria-controls over the run's rows) with the run link as
+its SIBLING, and a row's vs verb SHALL sit outside the row's result
+anchor. The defect view never nests one interactive element inside
+another: no link inside a button, no control inside an anchor.
+
+#### Scenario: the run header anatomy
+- **WHEN** a run group header renders
+- **THEN** the disclosure button contains only its chevron (no anchor,
+  no nested control), the run link is its sibling in the same header
+  row routing to the run report, and expanding rides the button alone
+
 ## MODIFIED Requirements
 
 ### Requirement: Entry points consistent (was: right-pane detail)
