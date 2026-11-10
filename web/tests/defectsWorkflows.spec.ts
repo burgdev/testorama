@@ -498,7 +498,7 @@ describe('the V3 state presentation (§3): the pill, the next-step sentence, the
     expect(dots[2]!.find('.info-history-dot').classes()).toContain('hist-status-passed')
     expect(dots[2]!.classes()).toContain('current')
     expect(dots[0]!.attributes('aria-label')).toContain('1 failure of this defect')
-    expect(dots[2]!.attributes('aria-label')).toContain('no failure, linked cases passed')
+    expect(dots[2]!.attributes('aria-label')).toContain('no failure, a linked case passed')
     // the counts: occurrences link Test runs, cases link Test cases
     expect(info.find('[data-testid="facts-open-testruns"]').text()).toBe('4×')
     expect(info.find('[data-testid="facts-open-testcases"]').text()).toBe('2 test cases')

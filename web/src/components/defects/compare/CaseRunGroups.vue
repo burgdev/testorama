@@ -417,7 +417,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
           v-if="vg.rows.length === 0"
           class="crg-empty"
         >
-          No runs in the current filter — the case is still linked to this defect.
+          No runs in the current filter: the case is still linked to this defect.
         </p>
         <div
           v-for="row in vg.rows"
@@ -680,7 +680,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
   border-radius: var(--tor-radius-control);
   background: var(--color-status-failed-bg-subtle);
   color: var(--color-status-failed-text);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 16px;
   font-weight: 600;
 }
@@ -696,7 +696,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
   border-radius: var(--tor-radius-control);
   background: var(--tor-diff-bg-subtle);
   color: var(--tor-diff-text);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 16px;
   font-weight: 600;
 }

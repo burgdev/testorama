@@ -70,14 +70,16 @@ function defect(id: string): SignatureDefect {
 }
 
 /**
- * The timeline feed, newest first (server order). Four runs: the two
- * newest carry occurrences, run-2 is a green miss, run-3 an old hit.
+ * The timeline feed, newest first (server order). Five runs: the two
+ * newest carry occurrences, run-2 a green miss, run-3 an old hit and
+ * run-4 the FX-2 nopass state (a linked case ran, none passed).
  */
 const TIMELINE: DefectTimelineTick[] = [
   { testrunId: 'run-0', runTitle: 'nightly #30', branch: 'main', at: now - 1_000, occurrences: 2, evidence: true },
   { testrunId: 'run-1', runTitle: 'nightly #29', branch: 'main', at: now - 10_000, occurrences: 3, evidence: false },
   { testrunId: 'run-2', runTitle: 'nightly #28', branch: 'main', at: now - 20_000, occurrences: 0, evidence: true },
   { testrunId: 'run-3', runTitle: 'nightly #27', branch: 'main', at: now - 30_000, occurrences: 4, evidence: false },
+  { testrunId: 'run-4', runTitle: 'nightly #26', branch: 'main', at: now - 40_000, occurrences: 0, evidence: false },
 ]
 
 /** the detail's occurrences feed (newest first): run-0 + run-1 only */
@@ -183,11 +185,16 @@ describe('comparePicker (pure)', () => {
   it('runOutcome + the sentence: the header dots\' grammar, words for every tone', () => {
     expect(runOutcome({ occurrences: 2, evidence: false }).kind).toBe('hit')
     expect(runOutcome({ occurrences: 0, evidence: true }).kind).toBe('miss')
-    expect(runOutcome({ occurrences: 0, evidence: false }).kind).toBe('unknown')
+    // FX-2 (the sweep's M2): the third state is NOT "unknown" (a
+    // result status, never a defect fact) — it states what the wire
+    // knows: a linked case ran, none passed, this defect matched none
+    expect(runOutcome({ occurrences: 0, evidence: false }).kind).toBe('nopass')
     expect(runOutcomeSentence({ occurrences: 1, evidence: false })).toBe('1 failure of this defect')
     expect(runOutcomeSentence({ occurrences: 3, evidence: false })).toBe('3 failures of this defect')
-    expect(runOutcomeSentence({ occurrences: 0, evidence: true })).toBe('no failure, linked cases passed')
-    expect(runOutcomeSentence({ occurrences: 0, evidence: false })).toBe('no failure recorded')
+    expect(runOutcomeSentence({ occurrences: 0, evidence: true })).toBe('no failure, a linked case passed')
+    expect(runOutcomeSentence({ occurrences: 0, evidence: false })).toBe(
+      'no failure of this defect; no linked case passed',
+    )
   })
 
   it('defaultPick: the latest two runs, current = newest, base = the one before', () => {
@@ -295,14 +302,26 @@ describe('the compare target picker (DefectView, V3-D)', () => {
   it('a dot quick-pick moves the current side; picking the base dot swaps', async () => {
     const { w, box } = await openPicker()
     const dots = box.findAll('.cpick-dot')
-    expect(dots).toHaveLength(4)
+    expect(dots).toHaveLength(5)
     // oldest to newest, the header dots' order; the newest is active
-    expect(dots[0]!.attributes('data-testid')).toBe('compare-dot-run-3')
-    expect(dots[3]!.attributes('data-testid')).toBe('compare-dot-run-0')
-    expect(dots[3]!.classes()).toContain('active')
+    expect(dots[0]!.attributes('data-testid')).toBe('compare-dot-run-4')
+    expect(dots[4]!.attributes('data-testid')).toBe('compare-dot-run-0')
+    expect(dots[4]!.classes()).toContain('active')
+
+    // FX-2 (the sweep's M2): the dots' honest grammar — filled failed /
+    // passed tones for known outcomes, a HOLLOW NEUTRAL ring for the
+    // nopass run (never the violet unknown status hue, never a line)
+    const byTone = (id: string) => box.find(`[data-testid="compare-dot-${id}"]`)
+    expect(byTone('run-1').classes()).toContain('tone-failed')
+    expect(byTone('run-2').classes()).toContain('tone-passed')
+    expect(byTone('run-4').classes()).toContain('tone-nopass')
+    expect(byTone('run-4').find('.cpick-dot-core').classes()).toContain('hollow')
+    expect(byTone('run-1').find('.cpick-dot-core').classes()).not.toContain('hollow')
+    // the label states what the wire knows, never a fabricated verdict
+    expect(byTone('run-4').attributes('title')).toContain('no linked case passed')
 
     // run-2 (a green miss) becomes current
-    await dots[1]!.trigger('click')
+    await dots[2]!.trigger('click')
     await flushPromises()
     expect(targetOf(box, 'compare-open-unified')).toEqual({
       name: 'testrun-compare',
@@ -350,8 +369,8 @@ describe('the compare target picker (DefectView, V3-D)', () => {
     const baseOptions = selects[0]!.props('options') as { value: string }[]
     const currentOptions = selects[1]!.props('options') as { value: string }[]
     // base excludes the CURRENT pick (run-0); current excludes the BASE (run-1)
-    expect(baseOptions.map((o) => o.value)).toEqual(['run-1', 'run-2', 'run-3'])
-    expect(currentOptions.map((o) => o.value)).toEqual(['run-0', 'run-2', 'run-3'])
+    expect(baseOptions.map((o) => o.value)).toEqual(['run-1', 'run-2', 'run-3', 'run-4'])
+    expect(currentOptions.map((o) => o.value)).toEqual(['run-0', 'run-2', 'run-3', 'run-4'])
     w.unmount()
   })
 

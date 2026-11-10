@@ -1,0 +1,347 @@
+/**
+ * FX-2 truthful facts (openspec add-defect-view-refactoring, the Opus
+ * full-UI sweep's M2/M3/M4): the defect detail's facts never lie,
+ * never disagree and never leak the wire words.
+ *
+ *   M2  the header's last-10 hit/miss dots: filled failed/passed
+ *       tones for outcomes the wire can name, a HOLLOW NEUTRAL ring
+ *       for the nopass run (a linked case ran, none passed — the wire
+ *       cannot say why), no connecting line, never the violet unknown
+ *       status hue, never a "no failure recorded" claim where a case
+ *       may have failed under another signature
+ *   M3  the numbers agree: the Test runs tab badge counts the runs
+ *       the tab lists (occurrence runs), the Overview strip head reads
+ *       "Last N runs, H with this defect" off the same feed
+ *   M4  the old words are gone (the registry Overview chip reads
+ *       stateLabel, the stat tile reads Suggested, the ? sheet's verbs
+ *       come from the verb table and Shift+C is listed) and the
+ *       Compare button is a SPLIT button whose caret opens the picker
+ *
+ * Source-scan gates follow the defectsHeaderFx precedent (jsdom cannot
+ * lay out): the connector line and the violet tone are CSS laws.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { reactive } from 'vue'
+import DefectView from '@/components/defects/DefectView.vue'
+import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
+import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
+import { stateLabel } from '@/components/defects/workflow'
+import type { Mute } from '@/api/types'
+import type { SignatureDefect } from '@/components/defects/signature'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+const routeState = reactive({
+  params: { project: 'p1' } as Record<string, string>,
+  query: {} as Record<string, string>,
+})
+const routerReplace = vi.fn()
+const routerPush = vi.fn()
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ replace: routerReplace, push: routerPush }),
+}))
+
+const now = Date.now()
+
+function defect(over: Partial<SignatureDefect> = {}): SignatureDefect {
+  return {
+    id: 'd1',
+    projectId: 'p1',
+    title: 'login 500s',
+    state: 'known',
+    category: 'product',
+    createdBy: 'tester',
+    createdAt: now - 100_000,
+    updatedAt: now - 10_000,
+    occurrences: 3,
+    lastOccurrenceAt: now - 20_000,
+    caseCount: 2,
+    ...over,
+  } as SignatureDefect
+}
+
+/** the newest-first timeline feed (server order) */
+function timeline(ticks: Partial<{ at: number; occurrences: number; evidence: boolean }>[]) {
+  return ticks.map((t, i) => ({
+    testrunId: `run-${i}`,
+    runTitle: `nightly #${i}`,
+    branch: 'main',
+    at: t.at ?? now - 10_000 * (i + 1),
+    occurrences: t.occurrences ?? 0,
+    evidence: t.evidence ?? false,
+  }))
+}
+
+/**
+ * The mounted detail. The served timeline carries all three dot
+ * states (newest first): a hit, a green miss, a hit, a nopass run —
+ * the sweep's own scenario (a case failing under ANOTHER signature
+ * reads nopass on this wire, and the header may never claim it as
+ * "no failure recorded").
+ */
+const FEED = timeline([
+  { occurrences: 2, evidence: false }, // run-0: this defect fired
+  { occurrences: 0, evidence: true }, // run-1: a linked case passed
+  { occurrences: 1, evidence: false }, // run-2: this defect fired
+  { occurrences: 0, evidence: false }, // run-3: ran, nothing passed
+])
+
+async function mountDetail(feed: ReturnType<typeof timeline> = FEED) {
+  apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+    const method = opts?.method ?? 'GET'
+    if (/\/defects\/d\d+$/.test(path) && method === 'GET')
+      return Promise.resolve({
+        data: {
+          defect: defect(),
+          links: [{ caseId: 'case-1', fullName: 'Login flow', createdAt: now }],
+          occurrences: [] as unknown[],
+          mutes: [] as Mute[],
+          resolutionPolicy: {
+            policy: { mode: 'occurrence', n: 3, withinDays: 0 },
+            source: 'project',
+            fields: {},
+          },
+        },
+      })
+    if (/\/defects\/d\d+\/timeline$/.test(path)) return Promise.resolve({ data: feed })
+    if (path.endsWith('/activity')) return Promise.resolve({ data: [], page: { total: 0 } })
+    if (/\/results\/[^/]+\/document$/.test(path))
+      return Promise.resolve({ error: { message: 'expected 200, got 500', trace: 'at app.ts:42' } })
+    return Promise.resolve({ data: {}, page: { total: 0 } })
+  })
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const w = mount(DefectView, {
+    props: {
+      project: 'p1',
+      defectId: 'd1',
+      rows: [defect()],
+      full: false,
+      pagerText: '1 / 1',
+      pagerIndex: 0,
+      rowCount: 1,
+    },
+    global: {
+      plugins: [pinia],
+      components: {
+        RouterLink: {
+          props: ['to'],
+          template:
+            '<a :href="typeof to === \'string\' ? to : \'#\'" :data-to="JSON.stringify(to)"><slot /></a>',
+        },
+      },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  await flushPromises()
+  return w
+}
+
+beforeEach(() => {
+  apiMock.mockReset()
+  routerReplace.mockReset()
+  routerPush.mockReset()
+  routeState.params = { project: 'p1' }
+  routeState.query = {}
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  sessionStorage.clear()
+})
+
+/** one rule body from a component's scoped styles; `from` anchors a
+ * later block when an earlier rule shares the selector prefix */
+function rule(src: string, sel: string, from = 0): string {
+  const at = src.indexOf(sel, from)
+  expect(at, `the rule ${sel} exists`).toBeGreaterThanOrEqual(0)
+  const end = src.indexOf('}', at)
+  return src.slice(at, end)
+}
+
+const HeaderRaw = readFileSync(
+  join(import.meta.dirname, '..', 'src', 'components', 'defects', 'DefectHeader.vue'),
+  'utf8',
+)
+const PickerRaw = readFileSync(
+  join(import.meta.dirname, '..', 'src', 'components', 'defects', 'compare', 'DefectComparePicker.vue'),
+  'utf8',
+)
+const OverviewTabRaw = readFileSync(
+  join(import.meta.dirname, '..', 'src', 'components', 'defects', 'tabs', 'OverviewTab.vue'),
+  'utf8',
+)
+
+// ══ M2: the honest dot grammar ══════════════════════════════════════
+
+describe('M2: the header dots state what the wire knows', () => {
+  it('three states: filled failed, filled passed, hollow neutral — never violet', async () => {
+    const w = await mountDetail()
+    // oldest to newest: run-3, run-2, run-1, run-0. `current` rides
+    // the newest ITEM (the link), the tone + hollow ride the dot
+    const dots = w.findAll('[data-testid="defect-hit-dots"] .info-history-dot')
+    const items = w.findAll('[data-testid="defect-hit-dots"] .info-history-item')
+    expect(dots).toHaveLength(4)
+    expect(dots[0]!.classes()).toEqual(expect.arrayContaining(['hist-nopass', 'hollow']))
+    expect(dots[1]!.classes()).toEqual(expect.arrayContaining(['hist-status-failed']))
+    expect(dots[1]!.classes()).not.toContain('hollow')
+    expect(dots[2]!.classes()).toEqual(expect.arrayContaining(['hist-status-passed']))
+    expect(dots[2]!.classes()).not.toContain('hollow')
+    expect(dots[3]!.classes()).toEqual(expect.arrayContaining(['hist-status-failed']))
+    expect(items[3]!.classes()).toContain('current')
+    expect(items[0]!.classes()).not.toContain('current')
+    w.unmount()
+  })
+
+  it('every dot names its outcome honestly; the nopass run never reads "no failure recorded"', async () => {
+    const w = await mountDetail()
+    const items = w.findAll('[data-testid="defect-hit-dots"] .info-history-item')
+    expect(items[0]!.attributes('aria-label')).toContain('no failure of this defect; no linked case passed')
+    expect(items[2]!.attributes('aria-label')).toContain('a linked case passed')
+    expect(items[1]!.attributes('aria-label')).toContain('1 failure of this defect')
+    expect(items[3]!.attributes('aria-label')).toContain('2 failures of this defect')
+    const all = items.map((i) => i.attributes('aria-label') ?? '').join(' ')
+    expect(all).not.toContain('no failure recorded')
+    // the wire words for signature claims never appear either: the
+    // wire cannot say WHY nothing passed
+    expect(all).not.toContain('different signature')
+    w.unmount()
+  })
+
+  it('source gates: no connecting line, no unknown status hue, the hollow ring is neutral', () => {
+    // the connector read as a stepper (the owner-rejected thing): the
+    // padding-gap rule and its :before line are gone, dots sit at a
+    // plain 6px gap (the DOTS block's rule, not the container-query
+    // hide above it)
+    const dotsAt = HeaderRaw.indexOf('the hit/miss dots (FX-2')
+    expect(dotsAt).toBeGreaterThanOrEqual(0)
+    expect(HeaderRaw).not.toContain('.info-history-item:not(:first-child)')
+    expect(rule(HeaderRaw, '.info-history {', dotsAt)).toContain('gap: 6px')
+    expect(HeaderRaw).not.toContain('hist-status-unknown')
+    expect(rule(HeaderRaw, '.info-history-dot.hollow::after {')).toContain('content: none')
+    expect(rule(HeaderRaw, '.hist-nopass {')).toContain('var(--color-text-muted)')
+    expect(rule(HeaderRaw, '.hist-nopass {')).not.toMatch(/--color-status-/)
+  })
+
+  it('the picker quick-pick dots ride the same grammar (the header dots\' twin)', () => {
+    // M2's law is shared: no line, no violet unknown tone, hollow nopass
+    expect(PickerRaw).not.toContain('.cpick-dot:not(:first-child)')
+    expect(PickerRaw).not.toContain('tone-unknown')
+    expect(rule(PickerRaw, '.cpick-dot.tone-nopass {')).toContain('var(--color-text-muted)')
+    expect(rule(PickerRaw, '.cpick-dot-core.hollow {')).toContain('background: transparent')
+  })
+})
+
+// ══ M3: the numbers agree ═══════════════════════════════════════════
+
+describe('M3: one feed, one story — the counts agree', () => {
+  it('the Test runs tab badge counts occurrence runs, not timeline runs', async () => {
+    const w = await mountDetail()
+    // FEED: 4 runs touched the cases, 2 carry this defect
+    const tab = w.find('[data-testid="detail-tab-testruns"]')
+    const badge = tab.findAll('.preact-island').find((i) => /\d/.test(i.text()))
+    expect(badge, 'the Counter island renders').toBeTruthy()
+    expect(badge!.text()).toContain('2')
+    expect(badge!.text()).not.toContain('4')
+    w.unmount()
+  })
+
+  it('the Overview strip head reads "Last N runs, H with this defect"', async () => {
+    const w = await mountDetail()
+    const head = w.find('[data-testid="overview-timeline"] .ov-h')
+    expect(head.text()).toBe('Last 4 runs, 2 with this defect')
+    // the strip's aria name carries the same two numbers
+    expect(w.find('[data-testid="overview-timeline"] .ov-strip').attributes('aria-label')).toBe(
+      'Last 4 runs, 2 with this defect',
+    )
+    w.unmount()
+  })
+
+  it('singular feeds read "Last 1 run"; an empty feed keeps the plain label', async () => {
+    const one = await mountDetail(timeline([{ occurrences: 1 }]))
+    expect(one.find('[data-testid="overview-timeline"] .ov-h').text()).toBe('Last 1 run, 1 with this defect')
+    one.unmount()
+    const none = await mountDetail([])
+    expect(none.find('[data-testid="overview-timeline"] .ov-h').text()).toBe('Occurrences by run')
+    none.unmount()
+  })
+
+  it('source gate: the head owns both numbers (no Counter beside them)', () => {
+    // a third number on the head re-opened the 11-vs-2 disagreement
+    const at = OverviewTabRaw.indexOf("data-testid=\"overview-timeline\"")
+    const section = OverviewTabRaw.slice(at, OverviewTabRaw.indexOf('</section>', at))
+    expect(section).toContain('{{ stripHead }}')
+    expect(section).not.toContain('Counter')
+  })
+})
+
+// ══ M4: plain words + the split Compare button ══════════════════════
+
+describe('M4: no wire words, every surface has a visible entry', () => {
+  it('the Compare action is a SPLIT button: the word links, the caret opens the picker', async () => {
+    const w = await mountDetail()
+    const link = w.find('[data-testid="action-compare"]')
+    expect(link.exists()).toBe(true)
+    expect(JSON.parse(link.attributes('data-to') ?? '')).toMatchObject({ name: 'defect-compare' })
+    // the picker has NO visible entry point without the caret (X11):
+    // the caret IS the entry, aria-expanded mirrors the picker
+    const caret = w.find('[data-testid="action-compare-picker"]')
+    expect(caret.exists()).toBe(true)
+    expect(caret.attributes('aria-label')).toBe('Pick what to compare')
+    expect(caret.attributes('aria-expanded')).toBe('false')
+    await caret.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="defect-compare-picker"]').exists()).toBe(true)
+    expect(w.find('[data-testid="action-compare-picker"]').attributes('aria-expanded')).toBe('true')
+    w.unmount()
+  })
+
+  it('the ? sheet lists Shift+C and speaks the verb table, never the wire verbs', () => {
+    const detail = DEFECTS_KEYMAP.find((s) => s.title === 'Detail')!
+    const rows = Object.fromEntries(detail.rows)
+    expect(rows['Shift+C']).toBe('pick what to compare')
+    expect(rows['v']).toBe('close as fixed')
+    expect(rows['i']).toBe('close as not a defect (opens the strip)')
+    expect(rows['a']).toBe('acknowledge')
+    expect(rows['f']).toBe('mark fixed')
+    // the wire words never ride the sheet
+    const sheet = DEFECTS_KEYMAP.flatMap((s) => s.rows.map(([, what]) => what)).join(' ')
+    expect(sheet).not.toMatch(/\bverify\b/)
+    expect(sheet).not.toMatch(/\binvalidate\b/)
+  })
+
+  it('the registry Overview chip reads stateLabel and the stat tile reads Suggested', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const w = mount(DefectsOverview, {
+      props: {
+        rows: [defect({ id: 'da', state: 'known' }), defect({ id: 'db', state: 'verified' })],
+        openRows: [defect({ id: 'da', state: 'known' })],
+        lifecycle: 'open',
+        openTotal: 1,
+        closedTotal: 1,
+        queueTotal: 2,
+        mutesTotal: 0,
+        timelines: {},
+      },
+      global: { plugins: [pinia] },
+    })
+    expect(w.find('[data-testid="ov-queue"] .ov-k').text()).toBe('Suggested')
+    expect(w.find('[data-testid="ov-queue"] .ov-k').text()).not.toBe('Queue')
+    // the chip carries the plain-language state, never the wire word
+    const chip = w.find('[data-testid="ov-defect-da"] .state-chip')
+    expect(chip.text()).toBe(stateLabel('known'))
+    expect(chip.attributes('data-state')).toBe('known') // the wire value stays addressable
+    expect(chip.text()).not.toBe('known')
+    // the copy never sends anyone to "the Queue" (the lane is retired)
+    expect(w.text()).not.toContain('Queue')
+    w.unmount()
+  })
+})

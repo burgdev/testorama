@@ -602,12 +602,12 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
 .r-status-word {
   flex: none;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .r-dur {
   flex: none;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .r-msg {
   flex: 1;
@@ -616,7 +616,7 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* the "changed" DATA MARK (--tor-diff-*): amber, never a status hue */
 .r-changed {
@@ -626,7 +626,7 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
   border-radius: var(--tor-radius-control);
   background: var(--tor-diff-bg-subtle);
   color: var(--tor-diff-text);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .r-more {
   margin: var(--tor-space-2) 0 0;

@@ -365,7 +365,7 @@ defineExpose({
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   cursor: pointer;
   white-space: nowrap;
 }

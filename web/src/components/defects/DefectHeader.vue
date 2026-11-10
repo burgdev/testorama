@@ -48,6 +48,7 @@ import {
   type WireState,
 } from '@/components/defects/workflow'
 import { queueVerb } from '@/components/defects/registryRows'
+import { runOutcome, runOutcomeSentence } from '@/components/defects/compare/comparePicker'
 
 const props = defineProps<{
   project: string
@@ -74,6 +75,9 @@ const props = defineProps<{
   renameHint: number
   /** the more menu's tracker picker feed (Create issue); [] = none */
   trackerNames: string[]
+  /** the compare target picker's open state (the split caret's
+   *  aria-expanded mirror; the picker itself lives on the view) */
+  compareOpen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -100,6 +104,8 @@ const emit = defineEmits<{
   'open-tab': [tab: string]
   /** the confidence chip's candidate defect (suggestion next-step) */
   'open-defect': [id: string]
+  /** the Compare split button's caret: open the compare target picker */
+  'compare-pick': []
 }>()
 
 const toast = useToastStore()
@@ -188,9 +194,22 @@ const muteLaw = computed(
 
 // --- the info-data line: pill, dots, counts (§3.3) --------------------------------
 
-/** the last 10 timeline ticks as hit/miss dots, oldest to newest (the
- *  report's history-dots grammar: hit = failed tone, miss = passed,
- *  current = the newest, thicker ring; every dot links its run) */
+/** the last 10 timeline ticks as hit/miss dots, oldest to newest.
+ *
+ * FX-2 (the sweep's M2, the truthful-facts law): every dot states
+ * only what the timeline wire carries, and the grammar is SHAPE plus
+ * tone, never color alone:
+ *
+ *   hit     a failure of THIS defect ran here: filled, failed tone
+ *   miss    no failure and a linked case PASSED: filled, passed tone
+ *   nopass  a linked case ran but none passed (the wire cannot say
+ *           why: failed under another defect's signature, failed
+ *           unstamped, or skipped): a HOLLOW neutral ring, never a
+ *           status hue (unknown is a result status, not a defect
+ *           fact) and never a fabricated "failed" claim
+ *
+ * No connecting line: the line read as a progress stepper, the exact
+ * thing the owner rejected. */
 const DOTS = 10
 const dots = computed(() => {
   if (props.kind !== 'defect') return []
@@ -198,21 +217,16 @@ const dots = computed(() => {
     .slice(0, DOTS)
     .reverse()
     .map((t, i, all) => {
-      const hit = t.occurrences > 0
-      const miss = !hit && t.evidence
-      const outcome = hit
-        ? `${t.occurrences} failure${t.occurrences === 1 ? '' : 's'} of this defect`
-        : miss
-          ? 'no failure, linked cases passed'
-          : 'no failure recorded'
+      const outcome = runOutcome(t)
       return {
         key: `${t.testrunId}-${i}`,
         to: {
           name: 'testrun-report',
           params: { project: props.project, testrunId: t.testrunId },
         },
-        label: `${t.runTitle || shortRunId(t.testrunId)}: ${outcome} (${relTime(t.at)})`,
-        tone: hit ? 'hist-status-failed' : miss ? 'hist-status-passed' : 'hist-status-unknown',
+        label: `${t.runTitle || shortRunId(t.testrunId)}: ${runOutcomeSentence(t)} (${relTime(t.at)})`,
+        tone: outcome.kind === 'hit' ? 'hist-status-failed' : outcome.kind === 'miss' ? 'hist-status-passed' : 'hist-nopass',
+        hollow: outcome.kind === 'nopass',
         current: i === all.length - 1,
       }
     })
@@ -497,7 +511,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         >
           <span
             class="info-history-dot"
-            :class="d.tone"
+            :class="[d.tone, { hollow: d.hollow }]"
             aria-hidden="true"
           />
         </router-link>
@@ -664,12 +678,35 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
           </div>
         </details>
 
-        <router-link
-          class="btn ghost compare-link"
-          :to="{ name: 'defect-compare', params: { project: project, defectId: defect.id } }"
-          data-testid="action-compare"
-          title="Compare occurrences across runs (Shift+C)"
-        >Compare</router-link>
+        <!-- the Compare SPLIT button (FX-2, the sweep's M4): the word
+             links the defect's own compare surface, the caret opens the
+             compare TARGET picker (Shift+C's surface, now visibly
+             entered from the action row too) -->
+        <span class="compare-split">
+          <router-link
+            class="btn ghost compare-link"
+            :to="{ name: 'defect-compare', params: { project: project, defectId: defect.id } }"
+            data-testid="action-compare"
+            title="Compare occurrences across runs"
+          >Compare</router-link>
+          <button
+            type="button"
+            class="btn ghost compare-caret"
+            data-testid="action-compare-picker"
+            aria-label="Pick what to compare"
+            :aria-expanded="!!compareOpen"
+            title="Pick what to compare (Shift+C)"
+            @click="emit('compare-pick')"
+          >
+            <span
+              class="caret"
+              aria-hidden="true"
+            ><TorIcon
+              name="chevron-down"
+              :size="11"
+            /></span>
+          </button>
+        </span>
 
         <details
           ref="moreEl"
@@ -958,33 +995,23 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
     display: none;
   }
 }
-/* the hit/miss dots: the report's history-dots grammar, verbatim (the
- * timeline strip in miniature; every dot links its run) */
+/* the hit/miss dots (FX-2, the sweep's M2): the timeline in
+ * miniature, every dot links its run. NO connecting line (the line
+ * read as a progress stepper, the exact thing the owner rejected):
+ * standalone dots with a 6px gap. Shape carries the outcome class:
+ * FILLED = an outcome this defect can claim (its failure, or a linked
+ * case passing), HOLLOW = a linked case ran but none passed (the wire
+ * cannot say why, so the ring claims nothing) — never color alone. */
 .info-history {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
 }
 .info-history-item {
-  position: relative;
   display: flex;
   align-items: center;
   border-radius: 2px;
   color: var(--color-text-secondary);
-}
-.info-history-item:not(:first-child) {
-  padding-left: 8px;
-}
-.info-history-item:not(:first-child):before {
-  content: '';
-  width: 8px;
-  position: absolute;
-  height: 2px;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  margin: auto;
-  background: var(--color-border-medium, var(--color-border-strong));
 }
 .info-history-dot {
   box-sizing: border-box;
@@ -1003,6 +1030,12 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   border-radius: 50%;
   background: currentColor;
 }
+/* the hollow no-knowledge ring: the inner fill is gone, the tone is
+ * NEUTRAL (never the violet unknown status hue: unknown is a result
+ * status, not a defect fact) */
+.info-history-dot.hollow::after {
+  content: none;
+}
 .info-history-item.current .info-history-dot {
   border-width: 3px;
 }
@@ -1012,8 +1045,8 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 .hist-status-passed {
   color: var(--color-status-passed-chart, var(--color-status-passed-chart-fill));
 }
-.hist-status-unknown {
-  color: var(--color-status-unknown-chart, var(--color-text-muted));
+.hist-nopass {
+  color: var(--color-text-muted);
 }
 /* the next-step sentence */
 .dhead-next {
@@ -1108,6 +1141,27 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 }
 .btn.ghost {
   background: none;
+}
+/* the Compare SPLIT button (FX-2/M4): the word keeps its own click
+ * (the defect compare surface), the caret opens the target picker;
+ * joined halves share the control radius on the seam */
+.compare-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.compare-split .compare-link {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.compare-split .compare-caret {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 0;
+  padding: 0 6px;
+}
+.compare-split .compare-caret[aria-expanded='true'] {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
 /* the fix move's wrapper: the pre-hint sits under the button, revealed
  * on hover/focus (opacity only, never layout) */
@@ -1262,7 +1316,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 16px;
 }
 .state-item-why {

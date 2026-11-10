@@ -8,10 +8,11 @@
  * overview-when-unselected (TestRunReportView's right pane), content
  * is defect truth:
  *
- *   - a clickable stat strip (Open / Closed / Queue / Mutes / oldest
- *     open) — since U1 every number selects the STATUS CHIP that counts
- *     it and opens the full-width table (one source: the same totals
- *     the chips' badges read), no vanity metrics, no dead figures
+ *   - a clickable stat strip (Open / Closed / Suggested / Mutes /
+ *     oldest open) — since U1 every number selects the STATUS CHIP
+ *     that counts it and opens the full-width table (one source: the
+ *     same totals the chips' badges read), no vanity metrics, no dead
+ *     figures
  *   - "Occurrences per run": the aggregate how-often-they-fire strip
  *     (one batched timeline feed), bars link to their runs
  *   - "Latest open defects" (or recently closed, following the chip
@@ -34,6 +35,7 @@ import {
 } from '@/components/defects/overview/defectOverview'
 import { relTime } from '@/lib/format'
 import type { SignatureDefect } from '@/components/defects/signature'
+import { stateLabel } from '@/components/defects/workflow'
 
 const props = defineProps<{
   /** the current lifecycle's loaded rows (the latest list follows the switch) */
@@ -151,7 +153,7 @@ const virgin = computed(
         data-testid="ov-queue"
         @click="emit('filter', 'queue'); emit('table')"
       >
-        <span class="ov-k">Queue</span>
+        <span class="ov-k">Suggested</span>
         <span class="ov-v tor-nums">{{ queueTotal }}</span>
       </button>
       <button
@@ -179,7 +181,7 @@ const virgin = computed(
     <EmptyState
       v-if="virgin"
       title="No defects yet"
-      hint="Confirm a failure-signature suggestion in the Queue and it becomes a defect here."
+      hint="Confirm a failure-signature suggestion and it becomes a defect here."
     />
     <template v-else>
       <section
@@ -230,7 +232,7 @@ const virgin = computed(
         >
           {{
             lifecycle === 'open'
-              ? 'No open defects: confirm a Queue suggestion and it lands here.'
+              ? 'No open defects: confirm a suggestion and it lands here.'
               : 'No closed defects yet: fixed, verified, or invalid defects collect here.'
           }}
         </p>
@@ -255,7 +257,7 @@ const virgin = computed(
                   class="state-chip"
                   :class="{ closed: isClosedDefect(d) }"
                   :data-state="d.state"
-                >{{ d.state }}</span>
+                >{{ stateLabel(d.state) }}</span>
                 <span class="dname">{{ d.title }}</span>
               </span>
               <span class="l2 tor-nums">
@@ -454,7 +456,7 @@ const virgin = computed(
   flex: none;
   padding: 1px 8px;
   border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   border: 1px solid var(--color-border-default);
   color: var(--color-text-secondary);
   white-space: nowrap;

@@ -81,6 +81,6 @@ const emit = defineEmits<{
 }
 .hint {
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 </style>

@@ -254,7 +254,8 @@ async function mute() {
 }
 .mc-cases legend {
   padding: 0 4px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
   color: var(--color-text-muted);
 }
 .mc-cases label {

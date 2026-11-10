@@ -143,7 +143,7 @@ const label = computed(() => stateLabel(props.status))
   align-items: center;
   gap: 4px;
   flex: none;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 1;
   white-space: nowrap;
   color: var(--color-text-secondary);

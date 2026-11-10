@@ -608,7 +608,7 @@ async function clearOverride() {
               v-if="splitIds.has(r.occ.resultId)"
               class="pat-splitmark"
               data-testid="browser-preview-splitmark"
-              title="pinned for split (from the compare view) — leads the preview"
+              title="pinned for split (from the compare view): leads the preview"
             >split</span>
             <span class="pat-row-meta tor-nums">case {{ r.occ.caseId.slice(0, 8) }}</span>
           </li>
@@ -817,10 +817,8 @@ async function clearOverride() {
 }
 .pat-preview h4 {
   margin: 0;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
 .h3-note {
@@ -892,8 +890,6 @@ async function clearOverride() {
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 .pat-saved {

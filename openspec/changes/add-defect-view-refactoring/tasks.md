@@ -798,3 +798,68 @@ next-step sentence, action row, tab icons, focus rings, light theme.
       defectsComparePicker/Workflows adapted (the nopass kind +
       sentence, the picker's run-4 nopass fixture, the selects'
       exclusion lists).
+
+## FX-4 FIX ROUND: floors and caps (M6, M7, m8; delivered 2026-11-11)
+
+- [x] M6 UPPERCASE small caps gone from the zone (R12): every swept
+      head now reads sentence case at --tor-text-sm 600 with NO
+      letter-spacing - KeyboardHelp .khelp-sec h4 (the ? sheet's
+      Registry/Detail/Everywhere; titles were already sentence case,
+      the uppercase was pure CSS; re-grepped after FX-2's keymap
+      relabel), DefectCasesSection .dcases h3, PatternEditor
+      .pat-preview h4 (also cured its 11px), DefectComparePicker
+      .cpick-field > span (Base/Current; re-grepped after FX-2's dots
+      rewrite - the selectors moved to :394), IssueComposer
+      .c-sections legend, pattern/ServerPreview .svp-h, DefectCompare
+      View .dcv-baselabel; PLUS the re-grep finds beyond the sweep's
+      list: PatternEditor .pat-splitmark (an auxiliary chip, not a
+      head: kept 2xs, dropped only the transform/tracking) and
+      MuteDefectCases .mc-cases legend (not uppercase, but the
+      composer legend's twin anatomy - moved to the same head law for
+      consistency). GATE: `grep -rn 'text-transform: uppercase'
+      web/src/components/defects web/src/views/Defect*` prints exactly
+      ONE line - RegistryLane.vue:2154 (.reg th, the TABLE anatomy's
+      column heads) - which is OUTSIDE FX-4's zone (the carve-out
+      allows CSS value changes only where M7 demands; this is M6) and
+      is FLAGGED to the RegistryLane frame owner with the one-rule
+      fix (sentence case, sm 600, drop transform + tracking); the
+      gate spec carries it as the single-entry known-remaining
+      ledger so any second hit anywhere fails.
+- [x] M7 content text off the 11px step: every --tor-text-2xs use
+      under components/defects/** + views/Defect* grepped and
+      classified per the ux-overhaul lane E precedent (reportTypeFloor
+      .spec.ts; the recorded ruling "All relevant text should be min
+      12"). 21 CONTENT uses moved to --tor-text-min: DefectStatusGlyph
+      .glyph (every state word outside the pill), DefectsOverview
+      .state-chip (stateLabel words), DefectHeader .state-item-tag,
+      RegistryRow .verb, RunsTab .r-status-word/.r-dur/.r-msg/
+      .r-changed, CaseResultsTab .c-muted-tag/.c-msg, CasesTab .hint,
+      DefectCasesSection .dmute/.dlink-go, SignatureTab
+      .kgap/.knote/.tcases/.tmeta/.pat-hint/.split-sub, CaseRunGroups
+      .crg-match/.crg-changed (diff marks are content - lane E moved
+      sec-changed; the base ROLE mark stays auxiliary like
+      row-compare 'vs'). 20 AUXILIARY uses keep 2xs (ids: case/run/
+      issue-ref/branch ids; chips: source chip, window tags, split
+      mark, split-pin ids, base mark, keycaps, the filter slash,
+      actor initials; attribution meta: a-meta/iss-meta/c-meta/
+      r-when; carets). 9 heads left 2xs/min entirely for sm 600 (the
+      M6 list + the mute legend). RegistryLane untouched (its 2xs =
+      carets, its 2 min badges are FX-3's own) - ledgered in the spec.
+      The full per-use classification rides defectsFloorsFx.spec.ts
+      (the exact per-file [aux, content] ledger - a new unclassified
+      2xs use fails the gate).
+- [x] m8 em-dashes out of visible copy: CaseRunGroups' empty state
+      reads "No runs in the current filter: the case is still linked
+      to this defect." and PatternEditor's split-mark tooltip reads
+      "pinned for split (from the compare view): leads the preview";
+      a comment-stripped zone scan finds ZERO em-dashes left in copy
+      (comments are not copy; the spec gate enforces it).
+- [x] Specs: the "Type floors and case laws (FX-4)" requirement (5
+      scenarios: no uppercase, content never under the floor, ids/
+      auxiliary keep 2xs, no em-dashes, the LEDGERED RegistryLane
+      table-head exception) + defectsFloorsFx.spec.ts NEW (5 gate
+      tests: the uppercase gate with the single-entry
+      known-remaining ledger, the exact per-file classification
+      ledger, spot asserts on the sweep-named content uses, the R12
+      head-law scan over all 8 swept heads + the mute legend, the
+      comment-stripped em-dash scan).

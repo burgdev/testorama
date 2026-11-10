@@ -1002,13 +1002,13 @@ const splitPhrase = computed(
 .kgap {
   margin: 2px 0 0;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   font-family: var(--tor-font-mono);
 }
 .knote {
   margin: 2px 0 0;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* the window tags: in the KEY column, under the key word; text plus
  * glyph, never color alone */
@@ -1130,14 +1130,14 @@ const splitPhrase = computed(
 .tcases {
   flex: none;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   white-space: nowrap;
 }
 .tmeta {
   flex: 1;
   min-width: 0;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* Merge here: a ghost verb revealed on hover/focus — always in the
  * accessibility tree (X8), never clipped away */
@@ -1273,7 +1273,7 @@ const splitPhrase = computed(
   flex: none;
   margin-left: auto;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* the reveal: opacity + 4px translate over 200ms, never height;
  * instant under reduced motion (X10) */
@@ -1334,7 +1334,7 @@ const splitPhrase = computed(
 }
 .split-sub {
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .split-rows {
   list-style: none;

@@ -104,6 +104,73 @@ the compare target picker (the picker's visible entry).
   wire verbs are absent, and the state verbs match the verb table
   ("close as fixed", "close as not a defect")
 
+### Requirement: Type floors and case laws (FX-4)
+The defect view surfaces SHALL obey the recorded type rulings on every
+surface under `web/src/components/defects/**` and
+`web/src/views/Defect*`: no UPPERCASE small caps anywhere (R12),
+section heads and field-label heads in sentence case at
+`--tor-text-sm` 600 with no letter-spacing, and content text never
+below the 12px floor (`--tor-text-min`; RECORDED USER RULING
+2026-11-09: "For some text 11px might be okay, e.g. small subtitle
+with id or so. All relevant text should be min 12") — inside
+`.tor-type-v1`, where `--tor-text-2xs` dips to 11px, ONLY ids and
+auxiliary chips (id chips, source/marks, keycaps, attribution meta,
+carets, role connectors) keep 2xs; every content use (state words,
+action labels, values, guidance, reading text, diff marks) reads
+`--tor-text-min`. Visible copy SHALL NOT contain em-dashes (period or
+colon instead). The classification is recorded per use in
+`web/tests/defectsFloorsFx.spec.ts` (the exact per-file ledger, the
+ux-overhaul lane E precedent).
+
+#### Scenario: no uppercase small caps
+- **WHEN** the defect view surfaces render (registry, detail, tabs,
+  dialogs, compare, pattern editor, cheat sheet)
+- **THEN** no stylesheet under the zone declares
+  `text-transform: uppercase` — heads read sentence case at
+  `--tor-text-sm` 600 (the ? sheet's section heads, the Test cases
+  tab's head, the pattern editor's Browser preview head, the server
+  check head, the compare picker's Base/Current field labels, the
+  composer's Sections legend, the compare view's Base label), and the
+  split mark chip reads plain "split"
+
+#### Scenario: content never under the floor
+- **WHEN** a state word (failed, muted, confirm, Open/Suggested), an
+  action label (Edit pattern (e), Link, the registry row verb), a
+  value (run duration, occurrence case count), guidance (the deduped
+  frames note, the frames-between note, the mutes hint, the split
+  pins subtitle), reading text (a failure message line) or a diff
+  mark (changed/attached/match) renders inside `.tor-type-v1`
+- **THEN** its rule reads `var(--tor-text-min)` — 12px, never the
+  11px step
+
+#### Scenario: ids and auxiliary chips keep 2xs
+- **WHEN** an id (case id, run ids, issue ref, branch ref) or an
+  auxiliary chip (computed/override source chip, window tags, the
+  split mark, the base role mark, keycaps, the filter slash, actor
+  initials, attribution meta lines, carets) renders
+- **THEN** it may keep `var(--tor-text-2xs)` — the 11px license is
+  for auxiliary metadata only
+
+#### Scenario: no em-dashes in visible copy
+- **WHEN** any visible copy renders (text nodes, titles, tooltips,
+  empty states)
+- **THEN** it uses a period or colon, never an em-dash ("No runs in
+  the current filter: the case is still linked to this defect";
+  "pinned for split (from the compare view): leads the preview")
+
+#### Scenario: the registry table-head exception (LEDGERED, out of
+FX-4's zone)
+- **WHEN** the registry's TABLE anatomy renders its column heads
+- **THEN** `.reg th` in `RegistryLane.vue` still declares
+  `text-transform: uppercase` — the one remaining hit in the zone
+  grep, flagged to the RegistryLane frame owner (FX-4's zone carved
+  RegistryLane out except CSS values where M7 demands; this is M6,
+  the R12 case law). The fix is one rule (sentence case,
+  `--tor-text-sm` 600, drop the transform + tracking); until the
+  owner lands it, `defectsFloorsFx.spec.ts` carries it as the
+  single-entry known-remaining ledger so any SECOND uppercase hit
+  anywhere in the zone fails the gate
+
 ### Requirement: The registry split width model
 The registry list pane width SHALL default to clamp(340px, 30% of the
 split body, 460px). While no user pick exists (fresh visit, or after a

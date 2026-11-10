@@ -2148,11 +2148,9 @@ li.group[aria-expanded='true'] .chev {
 }
 .reg th {
   text-align: left;
-  font-weight: 500;
-  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   padding: 6px 8px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-canvas);

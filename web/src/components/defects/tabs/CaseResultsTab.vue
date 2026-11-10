@@ -355,7 +355,7 @@ async function ensureRowDoc(h: HistoryItem, testrunId: string) {
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .c-msg {
   flex: 1;
@@ -364,7 +364,7 @@ async function ensureRowDoc(h: HistoryItem, testrunId: string) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 .c-fill {
   flex: 1;

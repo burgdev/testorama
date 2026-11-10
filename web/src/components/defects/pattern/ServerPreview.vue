@@ -128,10 +128,8 @@ function rids(r: string[]): string {
 }
 .svp-h {
   margin: 0;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
 .svp-note {

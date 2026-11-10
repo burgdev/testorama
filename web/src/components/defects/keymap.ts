@@ -81,12 +81,13 @@ export const DEFECTS_KEYMAP: readonly { title: string; rows: readonly [keys: str
     rows: [
       ['a', 'acknowledge'],
       ['f', 'mark fixed'],
-      ['v', 'verify'],
-      ['i', 'invalidate (opens the strip)'],
+      ['v', 'close as fixed'],
+      ['i', 'close as not a defect (opens the strip)'],
       ['m', 'merge'],
       ['s', 'open the Signature tab'],
       ['e', 'open Signature with the editor focused'],
       ['r', 'rename'],
+      ['Shift+C', 'pick what to compare'],
       ['Shift+F', 'toggle full width'],
       ['Esc', 'close the help sheet, then the open strip, then full width, then the detail'],
     ],
@@ -190,8 +191,9 @@ export function runDefectsKeymap(e: KeyboardEvent, map: DefectsKeymap): void {
       e.preventDefault()
       return
     default:
-      // the detail-context letters (a/f/v/i/m/e/s/r) route to the ONE
-      // open view; when no subject can act, the press falls through
+      // the detail-context letters (a/f/v/i/m/e/s/r and Shift+C's
+      // picker) route to the ONE open view; when no subject can act,
+      // the press falls through
       if (map.detailKey(e)) e.preventDefault()
   }
 }

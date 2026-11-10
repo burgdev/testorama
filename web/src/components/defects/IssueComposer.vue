@@ -361,9 +361,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
   align-self: start;
 }
 .c-sections legend {
-  font-size: var(--tor-text-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
   color: var(--color-text-muted);
   padding: 0 4px;
 }

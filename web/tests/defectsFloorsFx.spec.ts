@@ -1,0 +1,263 @@
+/**
+ * FX-4: type floors and case laws across the defect view zone
+ * (openspec add-defect-view-refactoring, "Type floors and case laws
+ * (FX-4)" — the Opus sweep's M6/M7/m8).
+ *
+ * Laws under test (all RECORDED rulings, not taste):
+ *   M6/R12  — NO UPPERCASE small caps anywhere in the defect view:
+ *             heads read sentence case at --tor-text-sm 600, no
+ *             letter-spacing.
+ *   M7/X7   — the 12px content floor (RECORDED USER RULING
+ *             2026-11-09, verbatim in tokens.css): inside
+ *             .tor-type-v1 --tor-text-2xs is 11px and carries ONLY
+ *             ids and auxiliary chips; every content use (state
+ *             words, action labels, values, guidance, reading text,
+ *             diff marks) reads --tor-text-min. The classification is
+ *             the per-file LEDGER below — exact on purpose, the
+ *             ux-overhaul lane E precedent (reportTypeFloor.spec.ts):
+ *             a NEW --tor-text-2xs use in the zone fails until it is
+ *             classified (moved to --tor-text-min / a head size, or
+ *             added here with a reason).
+ *   m8      — no em-dashes in visible copy (period or colon).
+ *
+ * jsdom cannot lay out, so these are source scans over the SFC bytes
+ * (the defectsFrameV3 / defectsHeaderFx precedent); the visual walk
+ * at 1440/1180/980 belongs to the lane evidence.
+ */
+import { describe, expect, it } from 'vitest'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+const WEB = join(import.meta.dirname, '..')
+const SRC = join(WEB, 'src')
+
+/** every .vue under the FX-4 zone: components/defects/** + the
+ * defect view roots (DefectsView/DefectView render the zone; the
+ * compare view is the zone's second root). */
+function zoneFiles(): string[] {
+  const out: string[] = []
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir)) {
+      const p = join(dir, e)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (p.endsWith('.vue')) out.push(p)
+    }
+  }
+  walk(join(SRC, 'components', 'defects'))
+  for (const v of ['DefectCompareView.vue', 'DefectsView.vue']) {
+    out.push(join(SRC, 'views', v))
+  }
+  return out.sort()
+}
+
+const rel = (f: string) => f.slice(SRC.length + 1)
+
+/** strip comments (HTML + CSS block + JS line) so copy scans only see
+ * code: text nodes, attribute values, selectors, declarations. */
+function stripComments(text: string): string {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|\s)\/\/[^\n]*/g, '$1')
+}
+
+/** the classified [aux (2xs), content (min)] counts per zone file.
+ * Baseline = FX-4's classification of every use. Reasons per use:
+ *
+ * AUXILIARY (11px, --tor-text-2xs — ids + auxiliary chips only):
+ *   CaseRunGroups      .crg-base (the base ROLE mark — the 'vs'
+ *                      connector's grammar, lane E kept row-compare
+ *                      'vs' auxiliary)
+ *   CompareFilterBar   .cfb-slash (the '/' keycap hint in the input)
+ *   DefectCasesSection .dlink-id (mono case id)
+ *   KeyboardHelp       kbd (keycap chips)
+ *   PatternEditor      .pat-splitmark (the "split" auxiliary mark
+ *                      chip — sentence case since FX-4)
+ *   ServerPreview      .svp-rids (mono run ids)
+ *   RegistryLane       .rl-caret + .rl-group-caret (chevron glyphs)
+ *   RegistryRow        .ovr ("override" pattern-source mark)
+ *   ActivityTab        .a-dot (actor initials) + .a-meta (actor · time
+ *                      attribution, lane E's attribution category)
+ *   CaseResultsTab     .c-meta (duration · time attribution bundle)
+ *   IssuesTab          .iss-meta (source · state · addedBy · time)
+ *   OverviewTab        .ov-issue-link (issueRef/url id chip)
+ *   RunsTab            .r-branch (branch ref chip) + .r-when (time)
+ *   SignatureTab       .src-chip (computed/override mono source chip)
+ *                      + .ktag (entry/root-cause window tags)
+ *                      + .split-rows li (run-id chips)
+ *                      + .split-x (the chips' × glyph)
+ *
+ * CONTENT (>=12px, --tor-text-min):
+ *   CaseRunGroups      .crg-match ("match" verdict word) + .crg-changed
+ *                      ("changed" diff mark — lane E moved sec-changed)
+ *   DefectCasesSection .dmute ("muted" state word) + .dlink-go ("Link"
+ *                      action)
+ *   DefectHeader       .state-item-tag ("confirm" state word)
+ *   DefectStatusGlyph  .glyph (the base of every state word outside
+ *                      the pill — the sweep's named M7 target)
+ *   DefectsOverview    .state-chip (stateLabel words: Open/Suggested)
+ *   RegistryRow        .verb (the row's primary action)
+ *   CasesTab           .hint (the mutes guidance sentence)
+ *   CaseResultsTab     .c-muted-tag ("muted" state word) + .c-msg
+ *                      (the failure message line)
+ *   RunsTab            .r-status-word ("failed") + .r-dur (duration
+ *                      value) + .r-msg (message line) + .r-changed
+ *                      ("changed"/"attached" data marks)
+ *   SignatureTab       .kgap (frames-between note) + .knote (the
+ *                      deduped-frames + Maintainers notes) + .tcases
+ *                      (case-count value) + .tmeta ("the pinned merge
+ *                      candidate") + .pat-hint ("Edit pattern (e)") +
+ *                      .split-sub ("from the compare view")
+ *   RegistryLane       2 pre-existing --tor-text-min count badges
+ *                      (FX-3's own — kept in the ledger unchanged)
+ *
+ * HEADS (M6 — sentence case, --tor-text-sm 600, no tracking): left
+ * the 2xs/min ledger entirely: KeyboardHelp .khelp-sec h4,
+ * DefectCasesSection .dcases h3, PatternEditor .pat-preview h4,
+ * DefectComparePicker .cpick-field > span (Base/Current), IssueComposer
+ * .c-sections legend, ServerPreview .svp-h, MuteDefectCases
+ * .mc-cases legend (consistency with the composer legend), DefectCompare
+ * View .dcv-baselabel.
+ */
+const LEDGER: Record<string, [number, number]> = {
+  'components/defects/compare/CaseRunGroups.vue': [1, 2],
+  'components/defects/compare/CompareFilterBar.vue': [1, 0],
+  'components/defects/DefectCasesSection.vue': [1, 2],
+  'components/defects/DefectHeader.vue': [0, 1],
+  'components/defects/DefectStatusGlyph.vue': [0, 1],
+  'components/defects/KeyboardHelp.vue': [1, 0],
+  'components/defects/overview/DefectsOverview.vue': [0, 1],
+  'components/defects/PatternEditor.vue': [1, 0],
+  'components/defects/pattern/ServerPreview.vue': [1, 0],
+  // NEVER-TOUCH file (FX-3 frame): carets aux + FX-3's own min badges;
+  // the M6 .reg th exception rides the uppercase gate below
+  'components/defects/RegistryLane.vue': [2, 2],
+  'components/defects/RegistryRow.vue': [1, 1],
+  'components/defects/tabs/ActivityTab.vue': [2, 0],
+  'components/defects/tabs/CaseResultsTab.vue': [1, 2],
+  'components/defects/tabs/CasesTab.vue': [0, 1],
+  'components/defects/tabs/IssuesTab.vue': [1, 0],
+  'components/defects/tabs/OverviewTab.vue': [1, 0],
+  'components/defects/tabs/RunsTab.vue': [2, 4],
+  'components/defects/tabs/SignatureTab.vue': [4, 6],
+}
+
+describe('FX-4 floors and caps — the defect view type laws', () => {
+  it('M6: no UPPERCASE small caps anywhere in the zone (R12)', () => {
+    // the one LEDGERED exception: RegistryLane's TABLE anatomy column
+    // heads (.reg th) — FX-4's zone carved RegistryLane out (CSS
+    // values only where M7 demands; this is M6), so the one-line fix
+    // (sentence case, --tor-text-sm 600, drop transform + tracking)
+    // is flagged to the frame owner. A SECOND hit anywhere fails.
+    const KNOWN_REMAINING: string[] = [] // RegistryLane's table heads joined the law 2026-11-10
+
+    const hits = zoneFiles()
+      .map((f) => ({ f: rel(f), t: readFileSync(f, 'utf8') }))
+      .filter(({ t }) => t.includes('text-transform: uppercase'))
+      .map(({ f }) => f)
+
+    const unexpected = hits.filter((f) => !KNOWN_REMAINING.includes(f))
+    expect(
+      unexpected,
+      `R12 bans uppercase small caps in the defect view; new hits: ${unexpected.join(', ')}` +
+        ' (RegistryLane .reg th is the ledgered exception)',
+    ).toEqual([])
+    expect(hits, 'the ledgered exception must be exactly RegistryLane (or empty once fixed)').toEqual(
+      hits.filter((h) => KNOWN_REMAINING.includes(h)),
+    )
+  })
+
+  it('M7: the classification ledger matches every zone file exactly', () => {
+    const drift: string[] = []
+    for (const f of zoneFiles()) {
+      const text = readFileSync(f, 'utf8')
+      const aux = (text.match(/var\(--tor-text-2xs\)/g) ?? []).length
+      const content = (text.match(/var\(--tor-text-min\)/g) ?? []).length
+      const want = LEDGER[rel(f)]
+      if (!want) {
+        if (aux || content) {
+          drift.push(
+            `${rel(f)}: not in the ledger, found [aux=${aux}, content=${content}] — classify the use`,
+          )
+        }
+        continue
+      }
+      if (aux !== want[0] || content !== want[1]) {
+        drift.push(
+          `${rel(f)}: ledger [aux=${want[0]}, content=${want[1]}], found [aux=${aux}, content=${content}]` +
+            ' — classify the new use (auxiliary id/chip -> 2xs + ledger, content -> --tor-text-min, head -> --tor-text-sm 600)',
+        )
+      }
+    }
+    // a ledger entry whose file vanished is drift too
+    for (const key of Object.keys(LEDGER)) {
+      if (!zoneFiles().some((f) => rel(f) === key)) drift.push(`${key}: ledger entry but no such file`)
+    }
+    expect(drift.join('\n')).toBe('')
+  })
+
+  it('M7: the sweep-named content uses read the floor token (spot asserts)', () => {
+    const block = (file: string, sel: string) => {
+      const text = readFileSync(join(SRC, file), 'utf8')
+      const i = text.indexOf(sel)
+      expect(i, `${file}: ${sel} not found`).toBeGreaterThan(-1)
+      return text.slice(i, text.indexOf('}', i))
+    }
+    // state words
+    expect(block('components/defects/DefectStatusGlyph.vue', '.glyph {')).toContain(
+      'var(--tor-text-min)',
+    )
+    expect(block('components/defects/DefectHeader.vue', '.state-item-tag {')).toContain(
+      'var(--tor-text-min)',
+    )
+    expect(block('components/defects/tabs/RunsTab.vue', '.r-status-word {')).toContain(
+      'var(--tor-text-min)',
+    )
+    expect(block('components/defects/tabs/RunsTab.vue', '.r-dur {')).toContain(
+      'var(--tor-text-min)',
+    )
+    // actions
+    expect(block('components/defects/RegistryRow.vue', '.verb {')).toContain('var(--tor-text-min)')
+    expect(block('components/defects/tabs/SignatureTab.vue', '.pat-hint {')).toContain(
+      'var(--tor-text-min)',
+    )
+    // guidance (the deduped-frames note)
+    expect(block('components/defects/tabs/SignatureTab.vue', '.knote {')).toContain(
+      'var(--tor-text-min)',
+    )
+  })
+
+  it('M6: the swept heads read the R12 head law (sm 600, sentence case, no tracking)', () => {
+    const heads: [file: string, sel: string][] = [
+      ['components/defects/KeyboardHelp.vue', '.khelp-sec h4 {'],
+      ['components/defects/DefectCasesSection.vue', '.dcases h3 {'],
+      ['components/defects/PatternEditor.vue', '.pat-preview h4 {'],
+      ['components/defects/compare/DefectComparePicker.vue', '.cpick-field > span {'],
+      ['components/defects/IssueComposer.vue', '.c-sections legend {'],
+      ['components/defects/MuteDefectCases.vue', '.mc-cases legend {'],
+      ['components/defects/pattern/ServerPreview.vue', '.svp-h {'],
+      ['views/DefectCompareView.vue', '.dcv-baselabel {'],
+    ]
+    for (const [file, sel] of heads) {
+      const text = readFileSync(join(SRC, file), 'utf8')
+      const i = text.indexOf(sel)
+      expect(i, `${file}: ${sel} not found`).toBeGreaterThan(-1)
+      const b = text.slice(i, text.indexOf('}', i))
+      expect(b, `${file} ${sel}`).toContain('font-size: var(--tor-text-sm)')
+      expect(b, `${file} ${sel}`).toContain('font-weight: 600')
+      expect(b, `${file} ${sel}`).not.toContain('text-transform')
+      expect(b, `${file} ${sel}`).not.toContain('letter-spacing')
+    }
+  })
+
+  it('m8: no em-dashes in visible copy (comment-stripped zone scan)', () => {
+    const offenders: string[] = []
+    for (const f of zoneFiles()) {
+      const code = stripComments(readFileSync(f, 'utf8'))
+      // em-dash inside an attribute value or a text run
+      const m = code.match(/"[^"]*—[^"]*"|—/)
+      if (m) offenders.push(`${rel(f)}: ${m[0].slice(0, 40)}`)
+    }
+    expect(offenders.join('\n'), 'em-dashes are banned in copy: use a period or colon').toBe('')
+  })
+})

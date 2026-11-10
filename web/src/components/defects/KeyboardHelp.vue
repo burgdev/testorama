@@ -153,10 +153,8 @@ watch(
 }
 .khelp-sec h4 {
   margin: var(--tor-space-2) 0 4px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
 .khelp-sec dl {

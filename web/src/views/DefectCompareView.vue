@@ -1143,9 +1143,8 @@ const backHref = computed(() => ({
 }
 .dcv-baselabel {
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  font-size: var(--tor-text-sm);
 }
 .dcv-basevalue {
   font-size: var(--tor-text-xs);

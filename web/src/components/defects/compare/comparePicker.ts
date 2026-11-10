@@ -61,22 +61,32 @@ export function compareRuns(ticks: readonly DefectTimelineTick[]): CompareRun[] 
     .sort((a, b) => b.at - a.at)
 }
 
-/** the hit/miss reading of one run (the header dots' grammar, shared) */
+/** the hit/miss reading of one run (the header dots' grammar, shared).
+ *
+ * FX-2 (the sweep's M2): the third state is NOT "unknown" — unknown
+ * is a RESULT status, never a defect fact. A tick with no occurrence
+ * and no green evidence means: a linked case RAN in that run and none
+ * of them passed. The wire cannot say why (failed under another
+ * defect's signature, failed unstamped, skipped), so the honest word
+ * is what the wire knows: `nopass`. */
 export function runOutcome(r: Pick<CompareRun, 'occurrences' | 'evidence'>): {
-  kind: 'hit' | 'miss' | 'unknown'
+  kind: 'hit' | 'miss' | 'nopass'
 } {
   if (r.occurrences > 0) return { kind: 'hit' }
   if (r.evidence) return { kind: 'miss' }
-  return { kind: 'unknown' }
+  return { kind: 'nopass' }
 }
 
-/** the plain-language outcome sentence (the dot's accessible name tail) */
+/** the plain-language outcome sentence (the dot's accessible name tail).
+ * Every sentence states only what the wire carries: `nopass` never
+ * claims the case failed or names another signature (that data is not
+ * on the timeline wire — the gap is ledgered in the change's tasks). */
 export function runOutcomeSentence(r: Pick<CompareRun, 'occurrences' | 'evidence'>): string {
   const o = runOutcome(r)
   if (o.kind === 'hit')
     return `${r.occurrences} failure${r.occurrences === 1 ? '' : 's'} of this defect`
-  if (o.kind === 'miss') return 'no failure, linked cases passed'
-  return 'no failure recorded'
+  if (o.kind === 'miss') return 'no failure, a linked case passed'
+  return 'no failure of this defect; no linked case passed'
 }
 
 /**

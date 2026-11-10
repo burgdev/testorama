@@ -110,7 +110,12 @@ const dots = computed(() =>
       const outcome = runOutcome(r)
       return {
         run: r,
-        tone: outcome.kind === 'hit' ? 'failed' : outcome.kind === 'miss' ? 'passed' : 'unknown',
+        // FX-2 (the sweep's M2): the header dots' honest grammar — hit
+        // = failed tone, miss = passed tone, nopass = a NEUTRAL hollow
+        // ring (never the violet unknown status hue), shape pairing
+        // the tone so the dot is never color alone
+        tone: outcome.kind === 'hit' ? 'failed' : outcome.kind === 'miss' ? 'passed' : 'nopass',
+        hollow: outcome.kind === 'nopass',
         label: `${r.runTitle || shortRunId(r.testrunId)}: ${runOutcomeSentence(r)}`,
         active: r.testrunId === pick.value?.currentId,
       }
@@ -252,6 +257,7 @@ const vsDisabledReason = computed(() => {
         >
           <span
             class="cpick-dot-core"
+            :class="{ hollow: d.hollow }"
             aria-hidden="true"
           />
           <span class="tor-sr">{{ d.label }}{{ d.active ? ' (current)' : '' }}</span>
@@ -386,10 +392,9 @@ const vsDisabledReason = computed(() => {
   flex: 1;
 }
 .cpick-field > span {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 .cpick-arrow {
   flex: none;
@@ -399,11 +404,13 @@ const vsDisabledReason = computed(() => {
   color: var(--color-text-muted);
 }
 /* the dots: the header hit/miss grammar (the timeline in miniature;
- * a connected run, the active pick wears the thicker ring) */
+ * a connected run, the active pick wears the thicker ring). FX-2: NO
+ * connecting line (the header dots' law) and the third state is a
+ * NEUTRAL hollow ring, never the violet unknown status hue */
 .cpick-dots {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
 }
 .cpick-dot {
   position: relative;
@@ -420,22 +427,9 @@ const vsDisabledReason = computed(() => {
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.cpick-dot:not(:first-child) {
-  margin-left: 8px;
-}
-.cpick-dot:not(:first-child)::before {
-  content: '';
-  position: absolute;
-  width: 8px;
-  height: 2px;
-  left: -8px;
-  top: 0;
-  bottom: 0;
-  margin: auto;
-  background: var(--color-border-strong);
-}
-/* the header dots' anatomy, verbatim: the 14px ring + the 6px core,
- * active = the thicker ring (the current mark) */
+/* the header dots' anatomy: the 14px ring + the 6px core (a filled
+ * dot claims an outcome; the hollow ring claims none), active = the
+ * thicker ring (the current mark) */
 .cpick-dot::after {
   content: '';
   box-sizing: border-box;
@@ -449,6 +443,9 @@ const vsDisabledReason = computed(() => {
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+}
+.cpick-dot-core.hollow {
+  background: transparent;
 }
 .cpick-dot:hover::after,
 .cpick-dot.active::after {
@@ -464,8 +461,8 @@ const vsDisabledReason = computed(() => {
 .cpick-dot.tone-passed {
   color: var(--color-status-passed-chart, var(--color-status-passed-chart-fill));
 }
-.cpick-dot.tone-unknown {
-  color: var(--color-status-unknown-chart, var(--color-text-muted));
+.cpick-dot.tone-nopass {
+  color: var(--color-text-muted);
 }
 /* the verbs: the action-row button grammar */
 .cpick-verbs {

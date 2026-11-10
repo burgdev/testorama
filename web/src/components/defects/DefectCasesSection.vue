@@ -228,10 +228,8 @@ function pick(c: CaseItem) {
 }
 .dcases h3 {
   margin: 0;
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
 .dcase-rows {
@@ -256,7 +254,7 @@ function pick(c: CaseItem) {
   white-space: nowrap;
 }
 .dmute {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -366,7 +364,7 @@ function pick(c: CaseItem) {
   font-size: var(--tor-text-2xs);
 }
 .dlink-go {
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   color: var(--color-link-text);
   white-space: nowrap;
 }

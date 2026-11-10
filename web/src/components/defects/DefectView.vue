@@ -339,9 +339,12 @@ watch(
   { immediate: true },
 )
 
-/** the runs count: the timeline feed's length (one feed serves the
- *  hit/miss dots, the facts line and the Overview strip) */
-const runsCount = computed(() => timeline.value.length)
+/** the occurrence runs inside the loaded timeline window: the runs
+ *  whose dot is a HIT — the rows the Test runs tab lists first and the
+ *  number its badge counts (FX-2/M3; agrees with the dots and the
+ *  Overview head by construction; one timeline feed serves the dots,
+ *  the facts line and the Overview strip) */
+const occurrenceRuns = computed(() => timeline.value.filter((t) => t.occurrences > 0).length)
 
 // --- the aria-live region (§3.4, X5): a fired state change is announced
 //     in words, with the Undo window for T1 holds
@@ -483,8 +486,14 @@ const casesCount = computed(() => detail.value?.links.length ?? 0)
 function tabCount(key: Tab): number {
   switch (key) {
     case 'testruns':
-      // the RUNS count (the v2 grammar: "37× across 12 test runs")
-      return kind.value === 'defect' ? runsCount.value : 0
+      // FX-2 (the sweep's M3, the Counter law): the badge counts the
+      // rows the tab LISTS, occurrence runs, not every run that
+      // touched the defect's cases (the 11-runs feed behind the old
+      // badge). Source: the timeline's hit ticks, the same feed the
+      // dots and the Overview head read, so every surface agrees; the
+      // count is honest for the loaded 30-run window (the keyset feed
+      // can hold older runs beyond it)
+      return kind.value === 'defect' ? occurrenceRuns.value : 0
     case 'testcases':
       if (kind.value === 'defect') return casesCount.value
       if (kind.value === 'suggestion') return 1
@@ -1239,6 +1248,7 @@ function openStandalone() {
         :merged-into="mergedInto"
         :rename-hint="renameHint"
         :tracker-names="trackerNames"
+        :compare-open="compareOpen"
         @intent="onIntent"
         @mute="muteOpen = true"
         @merge="openPatternSurface('merge')"
@@ -1251,6 +1261,7 @@ function openStandalone() {
         @demute="mute && emit('demute', mute)"
         @create-issue="(t) => createIssue(t)"
         @compose-issues="composerOpen = true"
+        @compare-pick="compareOpen = true"
         @open-tab="(t) => setTab(t as Tab)"
         @open-defect="(id) => emit('open-defect', id)"
       />

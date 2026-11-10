@@ -282,6 +282,18 @@ async function saveOverride() {
 const stripTicks = computed(() => [...(props.timeline ?? [])].reverse())
 const stripMax = computed(() => Math.max(1, ...stripTicks.value.map((t) => t.occurrences)))
 
+/** FX-2 (the sweep's M3): the head states BOTH numbers it draws, so
+ *  the strip can never read as "11 occurrences" — the feed is runs,
+ *  and only some of them carry this defect. Same two numbers the
+ *  header dots and the Test runs badge read (one feed, one story). */
+const stripHead = computed(() => {
+  const ticks = stripTicks.value
+  if (!ticks.length) return 'Occurrences by run'
+  const n = ticks.length
+  const hits = ticks.filter((t) => t.occurrences > 0).length
+  return `Last ${n} run${n === 1 ? '' : 's'}, ${hits} with this defect`
+})
+
 function tickTitle(t: DefectTimelineTick): string {
   const bits = [
     `${shortRunId(t.testrunId)}${t.runTitle ? ` · ${t.runTitle}` : ''}`,
@@ -289,8 +301,8 @@ function tickTitle(t: DefectTimelineTick): string {
     t.occurrences
       ? `${t.occurrences} with this defect${t.evidence ? ' · a case still passed' : ''}`
       : t.evidence
-        ? 'no failure · a case passed'
-        : 'no failure',
+        ? 'no failure · a linked case passed'
+        : 'no failure · no linked case passed',
     absTime(t.at),
   ]
   return bits.filter(Boolean).join(' · ')
@@ -406,12 +418,7 @@ const mutesSummary = computed(() => {
       data-testid="overview-timeline"
     >
       <h3 class="ov-h">
-        Occurrences by run
-        <PreactIsland
-          v-if="stripTicks.length"
-          :comp="Counter"
-          :island-props="{ count: stripTicks.length, size: 's' }"
-        />
+        {{ stripHead }}
       </h3>
       <p
         v-if="timelineLoading"
@@ -423,7 +430,7 @@ const mutesSummary = computed(() => {
         v-else-if="stripTicks.length"
         class="ov-strip"
         role="img"
-        :aria-label="`${stripTicks.length} recent runs; ${(timeline ?? []).reduce((a, t) => a + t.occurrences, 0)} occurrences`"
+        :aria-label="stripHead"
       >
         <span
           v-for="t in stripTicks"
