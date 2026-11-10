@@ -246,7 +246,11 @@ func (s *Service) CreateMilestone(ctx context.Context, org, project, actor, name
 		return nil, badMst("bad-milestone-kind", "kind %q is not milestone|iteration", kind)
 	}
 	now := time.Now().UnixMilli()
-	id := ids.NewWithPrefix("mst_")
+	// GRAMMAR FIX (add-security-gates 4.2, found by the Postgres tenancy
+	// matrix): ids.NewWithPrefix mints prefix+32-hex = 36 chars — over the
+	// VARCHAR(30) id grammar law (SQLite ignores lengths; Postgres 500s).
+	// model.NewID mints the 26-char ULID body the schema comment pins.
+	id := model.NewID("mst_")
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, s.internalQ(err)

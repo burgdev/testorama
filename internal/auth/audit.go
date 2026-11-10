@@ -31,6 +31,12 @@ const (
 	AuditUsageRead = "usage.read"
 	AuditRunPin    = "testrun.pin"
 	AuditRunUnpin  = "testrun.unpin"
+
+	// AuditAuthzDeny (add-security-gates 6.5): every 403 the auth
+	// middleware answers — the Origin gate, the scope check, the star
+	// gate, the events-lane widenings — lands as one of these rows with
+	// the principal's actor string and the org plane in effect.
+	AuditAuthzDeny = "authz.deny"
 )
 
 // auditBound caps the before/after snapshots (spec 08: bounded) — 4 KiB

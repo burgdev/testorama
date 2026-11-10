@@ -73,6 +73,17 @@ type MiddlewareConfig struct {
 	// a cookie is never an API key). "" with Sessions set = the default
 	// name; the cookie lane is disabled entirely by leaving Sessions nil.
 	SessionCookie string
+	// DenyAudit receives the AUTHZ-DENY rows (add-security-gates 6.5,
+	// the audit-log law "every authz-deny logged with principal and
+	// tenant"): every 403 this middleware answers — the Origin gate, the
+	// scope check, the star gate, the events-lane widenings — lands here
+	// with the principal's actor string, the org plane in effect, the
+	// method+path (path only, NEVER the query string — a key in a query
+	// string must not reach the audit log) and the denial reason. Best
+	// effort like every audit write. nil = not wired (bare tests).
+	DenyAudit interface {
+		Record(ctx context.Context, e AuditEntry)
+	}
 	// UIOrigins is the deployment's UI-origin allowlist (8.9/8.10):
 	// exact scheme://host[:port] entries. Cookie-authenticated WRITES must
 	// carry an Origin that equals the serving host or an entry here
@@ -193,6 +204,10 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		// construction — a bearer token cannot be sent by a cross-site page
 		// the attacker has no script access to.
 		if p.ViaCookie && isWriteMethod(r.Method) && !m.cookieOriginAllowed(r) {
+			m.denyAudit(r, p, orgPlane(r), "auth/origin-check", map[string]any{
+				"reason": "cookie-authenticated write from a non-matching Origin",
+				"origin": boundedHeader(r.Header.Get("Origin")),
+			})
 			writeAuthErr(w, http.StatusForbidden, "cross-origin",
 				"cookie-authenticated writes must originate from this server or a configured UI origin",
 				"send Origin: <this host> (browsers do on every POST), or have the operator add the UI origin to the allowlist (TESTORAMA_UI_ORIGINS)")
@@ -210,6 +225,15 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		// instance-wide on global ones. The stamped org is required input
 		// for every org-scoped query the handlers run (WithOrg).
 		org := p.OrgID
+		// SENSITIVITY GUARD (add-security-gates 4.6): when the test-only
+		// bypass is armed, the tenant predicate is deliberately broken —
+		// the stamp carries the instance scope so orgEq and the org-plane
+		// orgScope check stop separating tenants, and the guard test must
+		// observe the isolation suite FAIL (a cross-tenant 200). Never on
+		// in production: ArmTenancyBypassForTest panics outside go test.
+		if tenancyBypassOn() {
+			org = ""
+		}
 		if route.Kind == KindProject {
 			po, exists, rerr := m.resolveProjectOrg(r, project)
 			if rerr != nil {
@@ -288,6 +312,9 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 				granted = p.GovGrants(route.Scope)
 			}
 			if !granted {
+				m.denyAudit(r, p, orgPlane(r), routeTarget(r), map[string]any{
+					"reason": "missing scope", "missing_scope": route.Scope.Resource + ":" + route.Scope.Action,
+				})
 				writeAuthErr(w, http.StatusForbidden, "forbidden",
 					"missing scope: "+route.Scope.Resource+":"+route.Scope.Action,
 					"this principal does not carry "+route.Scope.Resource+":"+route.Scope.Action+
@@ -312,6 +339,9 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			starGate := route.Kind == KindGlobal ||
 				(route.Kind == KindOrgGov && p.Kind != KindUser)
 			if starGate && !p.AllProjects() && !p.InstanceAdmin && starScoped(p) {
+				m.denyAudit(r, p, orgPlane(r), routeTarget(r), map[string]any{
+					"reason": "the admin plane requires an unrestricted principal",
+				})
 				writeAuthErr(w, http.StatusForbidden, "forbidden",
 					"the admin plane requires an unrestricted principal",
 					"a project-scoped wildcard never opens this surface - ask for the instance-admin flag, an org governance role, or a global (unrestricted) key")
@@ -501,6 +531,10 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 			for _, topic := range splitTopics(raw) {
 				if topic == "" || topic == "*" {
 					if !p.AllProjects() {
+						m.denyAudit(r, p, org, routeTarget(r), map[string]any{
+							"reason": "the global event stream requires an unrestricted key",
+							"topic":  boundedHeader(topic),
+						})
 						writeAuthErr(w, http.StatusForbidden, "forbidden",
 							"the global event stream requires an unrestricted key",
 							"subscribe to explicit topics (?topics=project.<id>,…) scoped to your key's projects")
@@ -545,6 +579,10 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				// key's own projects, so nothing legitimate is lost. The 403 is
 				// uniform for every testRun id - no existence oracle.
 				if isTestRunTopic(topic) && !p.AllProjects() {
+					m.denyAudit(r, p, org, routeTarget(r), map[string]any{
+						"reason": "testRun topics require an unrestricted key",
+						"topic":  boundedHeader(topic),
+					})
 					writeAuthErr(w, http.StatusForbidden, "forbidden",
 						"testRun topics require an unrestricted key",
 						"subscribe with project.<id> topics scoped to your key's projects instead")
@@ -555,6 +593,9 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 		if !p.AllProjects() && !explicit {
 			// No topics parameter at all - for a scoped key that is the same
 			// widening as "*" (the stream handler treats empty as match-all).
+			m.denyAudit(r, p, org, routeTarget(r), map[string]any{
+				"reason": "the global event stream requires an unrestricted key (no topics parameter)",
+			})
 			writeAuthErr(w, http.StatusForbidden, "forbidden",
 				"the global event stream requires an unrestricted key",
 				"subscribe to explicit topics (?topics=project.<id>,…) scoped to your key's projects")
@@ -655,6 +696,51 @@ func (m *Middleware) clientIP(r *http.Request) string {
 }
 
 // --- helpers -----------------------------------------------------------------------
+
+// denyAudit records one AUTHZ-DENY row (add-security-gates 6.5: every
+// 403 this middleware answers is audited with principal and tenant).
+// Best effort like every audit write; the org plane in effect is the
+// tenant marker ("" = the instance scope — the operator plane). The
+// target carries method+path ONLY, never the query string (a key in a
+// query string must never reach the audit log), and no token ever
+// enters the row — the principal is named by its actor string.
+func (m *Middleware) denyAudit(r *http.Request, p *Principal, org, target string, reason map[string]any) {
+	if m.cfg.DenyAudit == nil {
+		return
+	}
+	m.cfg.DenyAudit.Record(r.Context(), AuditEntry{
+		Actor: p.Actor(), Action: AuditAuthzDeny, Target: target,
+		After:    reason,
+		SourceIP: SourceIP(r.RemoteAddr),
+	})
+}
+
+// orgPlane names the tenant plane for a deny row: the PRINCIPAL's org
+// on the non-project planes (KindGlobal/KindOrgGov — the org a session
+// or PAT belongs to), the org the request carried at denial time
+// otherwise. Empty is the instance scope (the operator lanes).
+func orgPlane(r *http.Request) string {
+	if p := PrincipalFromContext(r.Context()); p != nil && p.OrgID != "" {
+		return p.OrgID
+	}
+	return OrgFromContext(r.Context())
+}
+
+// routeTarget is the deny row's target: method + path, query stripped.
+func routeTarget(r *http.Request) string {
+	return r.Method + " " + r.URL.Path
+}
+
+// boundedHeader caps one attacker-controllable header value for a deny
+// row (junk traffic must not bloat audit_log; the audit writer bounds
+// the JSON snapshot too — this is the first, cheap cut).
+func boundedHeader(v string) string {
+	const n = 256
+	if len(v) <= n {
+		return v
+	}
+	return v[:n] + "…<truncated>"
+}
 
 func writeNoLeakProject(w http.ResponseWriter, project string) {
 	// Byte-identical to the ingest service's genuine unknown-project 404 -

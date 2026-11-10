@@ -332,3 +332,46 @@ func TestGroupVars(t *testing.T) {
 		t.Fatalf("explicit form: %q", r.Text)
 	}
 }
+
+// TestValidateURLTemplateScheme — the save-time scheme law (openspec
+// add-security-gates 8.4, link-templates delta): http/https/mailto
+// prefixes pass; javascript:/data:/schemeless prefixes fail; an EMPTY
+// prefix (template opens with a variable) defers to the render gate.
+func TestValidateURLTemplateScheme(t *testing.T) {
+	good := []string{
+		"https://git.example.com/{props.project}/-/commit/{props.hash}",
+		"http://ci/{props.branch|raw}",
+		"mailto:team@example.com",
+		"mailto:{props.email}",
+		"{props.link}",          // the scheme rides a variable: render gate owns it
+		"  https://x/{props.b}", // leading space tolerated
+		// literal braces BEFORE the first variable keep the prefix
+		// brace-bearing ("{{l}}-https://…") — unparseable as a scheme,
+		// refused; literal braces AFTER a valid prefix keep working:
+		"https://x/{{literal}}/{props.b}",
+	}
+	for _, tpl := range good {
+		if err := ValidateURLTemplateScheme(tpl); err != nil {
+			t.Errorf("scheme-validate(%q) = %v, want nil", tpl, err)
+		}
+	}
+	bad := []struct{ tpl, wantErr string }{
+		{"javascript:alert(1)", "javascript"},
+		{"javascript:alert(1)/{props.b}", "javascript"},
+		{"data:text/html,<b>{props.b}", "data"},
+		{"vbscript:x/{props.b}", "vbscript"},
+		{"file:///etc/{props.b}", "file"},
+		{"gitlab.com/{props.b}/-/commit", "no scheme"},
+		{"//evil.example/{props.b}", "no scheme"},
+	}
+	for _, b := range bad {
+		err := ValidateURLTemplateScheme(b.tpl)
+		if err == nil {
+			t.Errorf("scheme-validate(%q) = nil, want failure", b.tpl)
+			continue
+		}
+		if b.wantErr != "" && !strings.Contains(err.Error(), b.wantErr) {
+			t.Errorf("scheme-validate(%q) = %v, want it naming %q", b.tpl, err, b.wantErr)
+		}
+	}
+}

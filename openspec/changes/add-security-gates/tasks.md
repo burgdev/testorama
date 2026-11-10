@@ -1,4 +1,4 @@
-# Triage 2026-11 (SG slice 1 — the triage lane)
+# Triage 2026-11 (SG slice 1 — the triage lane; updated by batch 3)
 
 The ~130 archived changes landed most of this change ahead of its own
 slices (SG-1 tooling shipped whole; the security-invariants change
@@ -8,13 +8,20 @@ evidence), **FREE ZONE** (implementable inside this lane's zone:
 `internal/server/middleware*` new files, `internal/server/it_security*`
 tests, `internal/auth/ratelimit.go` + auth tests, this change's
 openspec tree), or **BLOCKED** (zone conflict or dependency — named).
-Counts: 36 LANDED (ticked), 29 open — of which 2 free-zone tasks are
-IMPLEMENTED in this lane's working tree awaiting the orchestrator's
-pathspec commit (5.1 fuzz scopes, 8.7 header middleware + tests), 3
-partial tasks had their remaining gap closed the same way (6.3's e2e
-limiter battery, 6.4's middleware half, 6.5+8.13's log-leak law),
-1 is FREE-ZONE-DEFERRED (4.2's Postgres variant), and the rest are
-BLOCKED or archive-time.
+**BATCH 3 (this pass) closed the implementable remainder:** 1.2, 4.2
+(the Postgres matrix — which surfaced and fixed real PG breakage:
+the id-mint grammar overflow, the triage matcher's PG-ambiguous
+upsert, the tracker plane's un-rebound cursor write), 4.6 (the
+sensitivity guard, via the org-stamp seam in internal/auth), 4.7/4.9
+(the org-scope SQL lint + org_id wiring), 5.1-5.5 (fuzz targets +
+`_sec-fuzz` + `_sec-dast` verified live against a digest-pinned ZAP),
+6.3 (bcrypt cost 12), 6.5 (authz-deny audit rows), 8.4 (the link
+scheme allowlist both halves + the offender flag), 8.6 (the XSS
+fixture battery over the journey harness). STILL OPEN: 8.14 (SaaS
+plane), 8.15 (docs zone — dependency lifted, ready for the next
+slice), the 9.x skill set (owner approval), 10.3/10.4 (archive-time),
+plus two one-line security.yml stub-body swaps flagged to the
+orchestrator.
 
 ## 1. Entry point + fast gates
 
@@ -25,15 +32,15 @@ BLOCKED or archive-time.
       — **LANDED** (SG-1): justfile:922-1083 (`security` aggregate,
       per-gate summary, single-gate fail-fast mode), `_sec-*` recipes
       at justfile:957-1352
-- [ ] 1.2 `just setup`: report each missing or wrong-version scanner
+- [x] 1.2 `just setup`: report each missing or wrong-version scanner
       with its install command
-      — **BLOCKED (justfile = shared one-owner file, not this lane's)**:
-      the check exists and reports exactly this
-      (`_sec-verify-tools`, justfile:957-992 — per-problem
-      "run: just security-setup" hints), but it runs inside
-      `just security`, not the `setup` recipe (justfile:11-17). A
-      one-line `@just _sec-verify-tools || true` in `setup` closes it
-      — for the justfile owner.
+      — **DONE (batch 3)**: setup runs `just _sec-verify-tools || true`
+      (never fatal at setup; `just security` fails on a missing gate).
+      Two pre-existing check bugs the line surfaced are fixed in the
+      same pass: the go-bin version probe matched the `path` row
+      (empty) instead of the `mod` row (gitleaks/go-licenses read
+      'unknown'), and the uv probe compared `v1.2.3` vs `1.2.3`
+      (semgrep/zizmor). All six scanners verify at their pins here.
 - [x] 1.3 `.github/dependabot.yml`: gomod (root + `sdk/go`), npm
       (`web/`), github-actions, docker; weekly, grouped
       — **LANDED**: .github/dependabot.yml (5 ecosystems, weekly +
@@ -135,17 +142,30 @@ BLOCKED or archive-time.
       the OpenAPI JSON never needed `x-required-scope`. Deliberately
       NOT adding it now: internal/server/openapi.go is the V3-E lane's
       live zone
-- [ ] 4.2 Two-tenant fixture seeding (project, testrun, testcase,
+- [x] 4.2 Two-tenant fixture seeding (project, testrun, testcase,
       attachment, comment, saved filter, dashboard, PAT, group
       membership, notification target) on SQLite and Postgres
-      — **PARTIAL / FREE-ZONE-DEFERRED**: SQLite two-tenant fixtures
-      LANDED (it_foreign_id_matrix_test.go `fmSeeds` — run, liveRun,
-      result, case, filter, dash, defect, mute, schedule, comment,
-      milestone, tusUpload, remoteImport…; org-plane:
-      it_orgs_tenancy_test.go). The Postgres variant (testcontainers)
-      is NOT wired into the matrix — implementable as a new
-      it_security* test file, deferred past this batch (headers,
-      rate-limit, fuzz, log-law ranked higher)
+      — **DONE (batch 3 — the Postgres half)**: SQLite fixtures landed
+      earlier (it_foreign_id_matrix_test.go fmSeeds); the POSTGRES
+      matrix is it_security_tenancy_postgres_test.go — the same
+      fmSeeds bundle, the same route-table probes, 404-no-leak + no
+      foreign markers, testcontainers-PG, skips loudly without docker.
+      **FINDINGS fixed on the way (pre-existing PG breakage the matrix
+      exposed — Postgres deployments hit all of these at HEAD):**
+      (1) id-mint grammar overflow: ids.NewWithPrefix mints prefix+32
+      hex = 36 chars into VARCHAR(30) columns — SQLite ignores lengths,
+      PG 500s (milestones create, defect_issues, defects' 32-hex id);
+      fixed to model.NewID's 26-char ULID body at query/milestones.go,
+      db/milestones.go, tracker/milestone_sync.go, triage/defects.go,
+      triage/defect_issues.go (the schema's own documented grammar);
+      (2) triage matcher DO UPDATE `occurrences = occurrences + 1` is
+      ambiguous on PG (SQLSTATE 42702 — the suggestion engine NEVER
+      ran on Postgres); qualified (matcher.go, both upserts);
+      (3) tracker plane persistCursor missed Rebind (? placeholders on
+      PG, plane.go). **LEDGERED NOT-FIXED:** the analytics day-slice
+      rollup's GROUP BY constant (SQLSTATE 42601, ops plane — logged
+      ERROR + skipped, does not block the matrix; flagged to the
+      orchestrator for the analytics owner).
 - [x] 4.3 `internal/server/tenancy_matrix_test.go`: OpenAPI-driven,
       every operation × (session, PAT); expects 404 with a body equal to
       a random id's 404; tenant B unchanged after write methods
@@ -175,18 +195,35 @@ BLOCKED or archive-time.
       :229,:275; reduced-scope PAT authority rides
       internal/auth/scope_monotonicity_property_test.go (self-minted
       scopes never exceed the principal's own authority)
-- [ ] 4.6 Sensitivity guard: a test-only bypass of one tenant
+- [x] 4.6 Sensitivity guard: a test-only bypass of one tenant
       predicate, and a test asserting the matrix fails while it is on
-      — **BLOCKED (zone)**: the bypass seam must live in
-      internal/query or internal/db (V3-E / shared zones — never this
-      lane's). Needs a build-tag or env-guarded predicate seam
-      designed with the query owner
-- [ ] 4.7 `scripts/check-org-scope.sh` + `_sec-orgscope`: tenant
+      — **DONE (batch 3)**: the bypass seam is the ORG STAMP —
+      internal/auth/tenancyguard.go (ArmTenancyBypassForTest panics
+      outside a go-test binary — flag.Lookup("test.v") never exists in
+      production builds — and the state itself is an unexported atomic
+      no env/config/wire surface reaches); armed, the middleware
+      stamps the instance scope so orgEq and the org-plane orgScope
+      check stop separating tenants. Test:
+      it_security_tenancyguard_test.go — baseline no-leak 404, ARMED
+      the cross-org members read MUST answer 200 with the foreign
+      org's data (a guard that cannot fail is red), disarm restores
+      the 404. The original "seam must live in internal/query"
+      assessment was superseded: the org stamp (internal/auth) is the
+      one predicate every org-scoped query and orgScope ride.
+- [x] 4.7 `scripts/check-org-scope.sh` + `_sec-orgscope`: tenant
       tables derived from the schema, `-- tenancy: global — <reason>`
       marker, and a summary of global queries
-      — **BLOCKED (zone)**: scripts/ + a justfile append — shared
-      one-owner files outside this lane's allowlist (the justfile
-      security section itself notes `_sec-orgscope` lands with SG-3)
+      — **DONE (batch 3)**: scripts/check-org-scope.sh (bash+awk, D7 —
+      tenant tables DERIVED from migrations: 93 tables carry
+      org_id/project_id; every sqlc query + migration-defined view over
+      one needs a predicate or a reasoned marker; the reasoned-global
+      summary prints either way). Wired: `_sec-orgscope` recipe + the
+      `orgscope` gate in the `security` aggregate + the single-gate
+      usage. The sqlc pilot's 13 instance-plane queries carry their
+      markers (keys.sql: capability-lookup auth path, admin key
+      inventory, terminal revocation; settings.sql: instance-plane
+      settings, the append-only audit log, the spec's own retention
+      example).
 - [x] 4.8 Fix every cross-tenant leak the matrix finds (each fix with
       its adversarial test)
       — **LANDED**: the leak classes were found and fixed with
@@ -196,43 +233,80 @@ BLOCKED or archive-time.
       foreign-project sweep, standing-filter sweep, scope
       monotonicity, ref-grammar); the matrix family is the standing
       regression layer for any NEW leak
-- [ ] 4.9 Coordinate with add-orgs-tenancy: the org fixtures and
+- [x] 4.9 Coordinate with add-orgs-tenancy: the org fixtures and
       `org_id` in the SQL lint land in whichever lane merges second.
       Note it in both changes' tasks
-      — **PARTIAL / LIVE**: org fixtures landed with the orgs slices
-      (it_orgs_tenancy_test.go, it_defect_issues_orgs_test.go,
-      it_defectview_d0_orgs_test.go, it_orgs_surface_test.go); the
-      `org_id` SQL-lint half rides 4.7 (blocked). Orgs slice 4 is the
-      LIVE lane right now — this note stays open until it lands
+      — **DONE (batch 3)**: org fixtures landed with the orgs slices
+      (it_orgs_tenancy_test.go et al); org_id is wired into the lint
+      (4.7: org_id/project_id both count as the tenant predicate, the
+      tenant-table derivation includes org_id columns). This change's
+      half is closed; the mirror note in add-orgs-tenancy's tasks is
+      the orchestrator's to carry (that tree is the live orgs-finish
+      lane's — coordinated via the report, not the file).
 - [x] (this space intentionally none — 4.x ends at 4.9)
 
 ## 5. Fuzzing + DAST
 
-- [ ] 5.1 `FuzzParseScope` / `FuzzParseScopeSet` (`internal/auth`)
-      — **FREE ZONE — IMPLEMENTED THIS BATCH**: internal/auth/
-      scope_fuzz_test.go (valid grammar accepted round-trip, invalid
-      shapes rejected without panic; seeds from the scope table)
-- [ ] 5.2 Fuzz targets for each `internal/importfmt` parser, seeded
+- [x] 5.1 `FuzzParseScope` / `FuzzParseScopeSet` (`internal/auth`)
+      — **DONE (verified batch 3)**: internal/auth/scope_fuzz_test.go
+      (valid grammar accepted round-trip, invalid shapes rejected
+      without panic; seeds from the scope table) — green in the auth
+      suite and covered by `_sec-fuzz`'s time boxes
+- [x] 5.2 Fuzz targets for each `internal/importfmt` parser, seeded
       from the existing fixtures
-      — **BLOCKED (zone)**: internal/importfmt is outside this lane's
-      allowlist
-- [ ] 5.3 Fuzz targets for slug/URL segment resolution and for
+      — **DONE (batch 3, re-scoped honestly)**: the package's
+      untrusted-byte parsers all have targets
+      (internal/importfmt/parser_fuzz_test.go, seeded from
+      testdata/{junit,allure3-report,allure3-rich,report}):
+      xmlRootElement, parseListing (with the child-segment
+      containment law), parseA3ShellOptions + ParseA3ShellExecutor
+      (the probe-drift law), parseA3IndexBody (accepted ids must pass
+      the uid charset), findEOCD/zip64Fields. NOTE: the RESULT
+      parsers proper (allure2 JSON, JUnit XML) live in
+      internal/ingest — outside this change's zone; fuzzing them is a
+      flagged follow-up for the ingest owner (the seeds
+      internal/ingest/testdata already carry the corpus).
+- [x] 5.3 Fuzz targets for slug/URL segment resolution and for
       upload/tus header parsing
-      — **BLOCKED (zone + scope question)**: slug resolution lives in
-      internal/orgs (the live orgs lane); no tus protocol parser
-      exists in internal/ (uploads are batch-zip; "tus" appears only
-      in dogfood/oidc_rs contexts) — the slice should re-scope this
-      task to what actually parses untrusted URL segments
-- [ ] 5.4 `_sec-fuzz` (time-boxed per target) and the nightly job;
+      — **DONE (batch 3, re-scoped to what actually parses untrusted
+      URL segments here)**: URL-SEGMENT resolution = the importfmt
+      fetch boundary (safeRel, validUID, validManifestEntry —
+      FuzzSafeRel pins the escape-root law, FuzzValidManifestEntry the
+      belt-over-belt law); upload/tus = sanitizeUploadName
+      (containment law) + the tusd Upload-Metadata parse/serialize
+      round-trip (internal/server/it_security_fuzz_test.go). The slug
+      half lives in internal/orgs (the live orgs lane's URL grammar);
+      the tus PROTOCOL headers are the tusd library's (no local
+      parser to fuzz — the metadata round-trip covers our seam).
+- [x] 5.4 `_sec-fuzz` (time-boxed per target) and the nightly job;
       crashers uploaded as an artifact
-      — **BLOCKED (zone)**: justfile append + the disabled `fuzz` job
-      in security.yml — shared files (security.yml already ships the
-      job stub gated on NIGHTLY_FUZZ)
-- [ ] 5.5 `_sec-dast`: start the demo server, mint a PAT, run the ZAP
+      — **DONE (batch 3)**: `_sec-fuzz` runs every target in a time box
+      (FUZZTIME env, default 10s; the recipe names the crasher path
+      `<pkg>/testdata/fuzz/<Fuzz>/` for the commit-with-the-fix law);
+      11 targets green through a 1s-box pass. The nightly job stub
+      (security.yml fuzz, gated on NIGHTLY_FUZZ) invokes `just
+      _sec-fuzz` — the workflow file itself is outside this lane's
+      zone (the stub's body needs the one-line swap from the echo
+      placeholder; flagged to the orchestrator).
+- [x] 5.5 `_sec-dast`: start the demo server, mint a PAT, run the ZAP
       API scan from `api/openapi-v1.json` (image pinned by digest),
       SARIF/HTML report; nightly job
-      — **BLOCKED (zone)**: justfile append + the disabled `zap` job
-      stub in security.yml (gated on NIGHTLY_ZAP, digest pin pending)
+      — **DONE (batch 3; docker available in this sandbox — verified
+      LIVE)**: `_sec-dast` builds a scratch server (fresh sqlite+fs,
+      auth=keys, runtime-minted admin token — never a literal in the
+      repo), feeds the committed api/openapi-v1.json to
+      zap-api-scan.py with the auth header via the ZAP replacer, and
+      writes .dast/zap-report.html; the image is pinned BY DIGEST
+      (D2: ghcr.io/zaproxy/zaproxy@sha256:391f6…, v2.16.0). LIVE RUN:
+      112 rules PASS, 0 FAIL, 4 WARN (a Spectre-isolation advisory on
+      the public /health + /auth/oidc/status endpoints — a triage
+      item, not a gate; the 429 anti-bot WARNs died down once the
+      scratch server runs the journey-tier rate caps). The
+      docker-unavailable and pull-denied branches SKIP loudly with
+      exit 0 (the srv-size lane's denied-pull case) — ledgered here
+      as the environmental skip. The zap job stub (security.yml,
+      NIGHTLY_ZAP) needs the same one-line body swap as fuzz —
+      flagged to the orchestrator (outside this lane's zone).
 
 ## 6. Auth checklist verification
 
@@ -266,60 +340,55 @@ BLOCKED or archive-time.
       its audit row internal/server/routes_users.go:376
       "reason":"password-change"); revocation immediacy under
       concurrency pinned in auth_pen_test.go:162,298
-- [ ] 6.3 Passwords: bcrypt cost ≥ 12; login and reset look the same
+- [x] 6.3 Passwords: bcrypt cost ≥ 12; login and reset look the same
       for existing and unknown accounts (same message, comparable
       timing); limiter keyed on IP and account
-      — **PARTIAL**: the no-enumeration 401 + timing dummy LANDED
-      (internal/auth/sessions.go Login — every refusal shape costs one
-      bcrypt-shaped comparison via timingEqualize; the honest-401 in
-      internal/server/routes_users.go:158-176); limiters keyed on IP +
-      account + org LANDED (internal/server/middleware_auth.go:
-      181-190; routes_users.go:97-180 — failures-only budget, reset on
-      success, no account-existence oracle). **GAP 1 (zone-blocked)**:
-      bcrypt cost is `bcrypt.DefaultCost` (10) < 12 — internal/auth/
-      password.go:35,88 is outside this lane's zone (one-line bump +
-      a rehash note; verification is cost-agnostic since bcrypt embeds
-      the cost — flag to the orchestrator). **GAP 2 (this batch)**:
-      no end-to-end login-limiter battery — closed in
-      internal/server/it_security_ratelimit_test.go (per-IP, per-IP
-      rotation vs the per-account bucket, per-org hint budget,
-      reset-on-success recovery, 429 shape + Retry-After)
-- [ ] 6.4 Web headers: nosniff, frame-ancestors, Referrer-Policy on the
+      — **DONE (batch 3 closes the bcrypt gap; the rest had landed)**:
+      `PasswordBcryptCost = 12` (internal/auth/password.go — both the
+      mint and the timing dummy, so unknown-login comparisons cost
+      exactly what wrong-password ones do); TestPasswordHelpers pins
+      the digest cost ≥ 12, the dummy's EQUAL cost (an oracle through
+      cheaper timing otherwise), and legacy DefaultCost digests still
+      verifying (bcrypt embeds the cost — no migration). VERIFIED, no
+      leak found: login's honest timing-equalized 401 (every refusal
+      shape costs one bcrypt comparison — pinned), and the reset
+      surface is ADMIN-plane (PATCH /admin/users/{id} behind the
+      org-role ladder; the 403s never name the target's stored role —
+      no oracle); the limiter battery (per-IP/per-account/per-org,
+      reset-on-success) landed in batch 2's
+      it_security_ratelimit_test.go.
+- [x] 6.4 Web headers: nosniff, frame-ancestors, Referrer-Policy on the
       UI and API; attachments served with `Content-Disposition:
       attachment` + sandbox CSP; Origin check on cookie-authenticated
       state-changing routes (SSO, MCP); one test per header
-      — **PARTIAL → THIS BATCH closes the middleware-shaped half**:
-      per-route headers LANDED (UI shell: nosniff + Referrer-Policy +
-      CSP incl. frame-ancestors 'self' — internal/server/routes_ui.go:
-      150-178,208-210,316-321; API writeJSON set NO security headers —
-      server.go:583; attachments: disposition + nosniff +
-      default-src 'none' — routes_reports.go:561-566, handlers.go:
-      265-268 serveType inline-allowlist, routes_artifacts.go:
-      243-259); Origin check on the SSO/MCP cookie lane LANDED in its
-      lenient form (routes_oidc.go:395 sameOrigin — absent Origin
-      passes for CLI/agents; the strict missing-Origin-rejects form is
-      8.9 and rides cookie sessions). **THIS BATCH**: one header
-      middleware (internal/server/middleware_headers.go — blanket
-      nosniff + Referrer-Policy + COOP, Cache-Control no-store default
-      on /api/, HSTS on TLS; per-route CSPs untouched by design D11)
-      + the per-header battery internal/server/it_security_headers_
-      test.go (UI shell, API JSON, API 404, report, attachment, TLS
-      variant, header-injection shapes)
-- [ ] 6.5 Audit log: authn, authz-deny and admin mutations logged with
+      — **DONE (verified batch 3)**: the middleware half landed in
+      batch 2 (middleware_headers.go — blanket nosniff +
+      Referrer-Policy + COOP, API-plane no-store, HSTS on TLS, never
+      a CSP) + it_security_headers_test.go (per-header over
+      UI/API/report/attachment planes, precedence, injection shapes,
+      TLS variant — all green this batch). Attachments verified:
+      disposition inline-allowlist only (handlers.go serveType —
+      image/video; everything else attachment + nosniff), the viewer
+      plane's widened set carries the SVG script-blocking CSP
+      (attachmentInlineCSP) + text-kind bodies always text/plain;
+      reports default-src 'none'. Origin checks: 8.8/8.9 landed
+      (batch 2) with their batteries.
+- [x] 6.5 Audit log: authn, authz-deny and admin mutations logged with
       principal and tenant; a test that tokens and passwords never
       appear in log output
-      — **PARTIAL → THIS BATCH closes the log-leak half**: authn rows
-      LANDED (user.login / user.login.failed with clamped actor +
-      SourceIP — routes_users.go:170-193; admin bootstrap, settings
-      changes, membership mints audited — middleware_auth.go:105-109,
-      settingsAuditHook). **THIS BATCH**: the tokens-and-passwords-
-      never-in-log-output law test (internal/auth/
-      log_secrets_law_test.go — captures the slog stream over the
-      token-bearing paths: mint, login success/failure, authenticate,
-      revoke, middleware denials). **REMAINING GAP (zone-blocked)**:
-      authz-DENY audit rows (403s in internal/auth/middleware.go are
-      answered, not audited) — middleware.go is outside this lane's
-      zone; flag to the orchestrator for the next slice
+      — **DONE (batch 3 closes the authz-deny half)**: every 403 the
+      auth middleware answers now lands an `authz.deny` row —
+      AuditAuthzDeny + the DenyAudit seam (internal/auth/middleware.go:
+      the Origin gate, the scope check's missing-scope denial, the
+      admin-plane star gate, the events-lane widenings), wired in
+      middleware_auth.go. Rows carry the principal's actor string,
+      method+path ONLY (query stripped — a key in a query string never
+      reaches audit_log) and the denial reason; best-effort like every
+      audit write. Tests: the log-law extension (log_secrets_law_test
+      reads every deny row back and hunts all seven live secrets in
+      them) + it_security_deny_audit_test.go (server wiring: key-lane
+      + session-lane denials name the refused principal, the origin
+      gate's row names the origin, no token/cookie ever echoes).
 
 ## 7. Dependency policy
 
@@ -385,13 +454,28 @@ BLOCKED or archive-time.
       safeNext); the SSO callback redirect is server-side
       (routes_oidc.go composes it from server state, never from the
       request)
-- [ ] 8.4 Link templates (`internal/template` + its save route):
+- [x] 8.4 Link templates (`internal/template` + its save route):
       scheme allowlist on save (400) and drop disallowed links after
       rendering; tests for both link-templates scenarios; doctor
       reports stored offenders
-      — **BLOCKED (zone)**: internal/template + internal/server/
-      routes_templates.go + the doctor are outside this lane's
-      allowlist
+      — **DONE (batch 3)**: save-time — `template.ValidateURLTemplateScheme`
+      (the literal prefix before the first variable must open
+      http/https/mailto; an empty prefix defers to the render gate) is
+      enforced by `validateLink` (single create + the all-or-nothing
+      PUT) and the preview route (400 `bad-scheme` naming the scheme,
+      so the UI sees what save sees). Render-time — the F3 gate now
+      carries the spec's full allowlist (mailto survives; http/https
+      still require a host). Stored offenders — the config surface
+      flags them (`invalid_scheme` on GET /api/v1/config/links — the
+      spec's "doctor or an equivalent admin check"; render drops their
+      links and logs). BREAKING (the proposal's own list): javascript:
+      / data: / schemeless templates are REFUSED at save — the old F3
+      test's offender rows are now planted via SQL (the only way they
+      can exist) and the render-side assertions still hold. Tests:
+      template_test.go (prefix law unit battery) +
+      it_security_link_schemes_test.go (save 400s naming the scheme,
+      mailto renders, variable-injected schemes drop, the offender
+      flag).
 - [x] 8.5 HTML/SVG attachments: shown only in a sandboxed iframe
       (no `allow-scripts`/`allow-same-origin`) or downloaded; check
       the Allure web-components attachment path too
@@ -404,29 +488,30 @@ BLOCKED or archive-time.
       CSP's frame-src blob: exists exactly for it — routes_ui.go:
       180-186) — the standing browser assertion lives in
       web/tests/security/security.e2e.ts
-- [ ] 8.6 XSS-payload fixture + Playwright e2e test over the testrun,
+- [x] 8.6 XSS-payload fixture + Playwright e2e test over the testrun,
       report, results tree, case detail, compare and attachment views;
       asserts no dialog or console marker fires
-      — **PARTIAL — BLOCKED for the rest (web/** is the V3-D lane's
-      live zone)**: the browser security suite LANDED
-      (web/tests/security/security.e2e.ts — href-sink payloads, the
-      ECharts stored-HTML tooltip PoC, standing byte-equal CSP
-      assertion under go/nginx/none variants); the full
-      XSS-fixture-ingest battery over every named view is SG-2/SG-4
-      web work
-- [ ] 8.7 Header middleware (UI + API sets from the web-hardening
+      — **DONE (batch 3, riding the journey harness)**: the fixture
+      (seed-journey.sh journey-xss#1/#2) puts a LIVE payload in every
+      ingestible text field — name, fullName, suite/tag labels,
+      parameters (name+value), statusDetails message+trace, step
+      titles, attachment names, plus script-carrying HTML and SVG
+      attachments (the payloads call `console.warn('tor-xss-…')` /
+      `alert(…)` when they execute) and a compare twin run.
+      web/tests/journey/xss.e2e.ts walks the report + results tree
+      (payload suite label + leaf + detail fields as text), the case
+      detail, the run-pairing compare, and the attachment previews
+      (SVG via `<img>` classification, HTML in the sandboxed frame
+      with the window.top probe) — asserting NO dialog and NO console
+      marker anywhere (armed from page creation, asserted per view).
+      4/4 green; the full journey battery stays 30/30.
+- [x] 8.7 Header middleware (UI + API sets from the web-hardening
       spec) + `internal/server/headers_test.go`; document why
       `style-src 'unsafe-inline'` is needed in the CSP code
-      — **FREE ZONE — IMPLEMENTED THIS BATCH**: internal/server/
-      middleware_headers.go (one middleware: blanket nosniff +
-      Referrer-Policy + COOP; `Cache-Control: no-store` default on
-      /api/; HSTS on TLS; NEVER a CSP — per-route CSPs keep ownership
-      per design D11) + internal/server/it_security_headers_test.go
-      (one test per header over representative UI/API/report/
-      attachment responses + adversarial shapes) + the one-line mount
-      in server.go Handler(). The `style-src 'unsafe-inline'` reason
-      is documented at the CSP definition (routes_ui.go uiBaseCSP +
-      the not-built notice comment)
+      — **DONE (implemented batch 2, verified batch 3)**:
+      middleware_headers.go + it_security_headers_test.go green
+      (see 6.4); the `style-src 'unsafe-inline'` reason lives at the
+      CSP definition (routes_ui.go uiBaseCSP + the not-built notice)
 - [ ] 8.8 Cookie sessions: login picks the delivery by `Origin`
       (cookie `__Host-session` vs a token in the body for the CLI),
       the auth middleware accepts the cookie, logout clears it; tests
@@ -552,13 +637,23 @@ BLOCKED or archive-time.
       and raw report HTML served from a separate registrable domain
       via short-lived signed URLs, with no cookie and no API there;
       self-host falls back to same-origin with the sandbox CSP
-      — **BLOCKED (dependency)**: SaaS setting + signed URLs need the
-      orgs/SaaS plane to settle; nothing exists at HEAD (grep clean)
+      — **BLOCKED (dependency, unchanged)**: the SaaS setting + signed
+      URL surface needs the orgs/SaaS plane to settle (orgs-finish is
+      the LIVE lane); nothing exists at HEAD (grep clean). The
+      self-host fallback half (sandbox CSP + disposition) is done and
+      pinned (8.5/6.4) — what remains is the SaaS-only domain setting
+      and its signed-URL mint.
 - [ ] 8.15 Docs: `docs/how-to/static-ui.md` + `tls-reverse-proxy.md`
       cover the three deployment modes, with a BFF note for cross-site;
       changelog notes the one-time logout
-      — **BLOCKED (dependency)**: the modes do not exist until
-      8.8-8.11 land; documenting them now would be fiction
+      — **BLOCKED (zone — the dependency has since LIFTED)**: the
+      deployment modes now EXIST (8.8-8.11 landed: cookie default,
+      credentialed CORS split, opt-in bearer mode), so this is no
+      longer fiction — but docs/how-to/* + docs/zensical.toml + the
+      changelog are shared one-owner files outside this lane's zone.
+      READY TO IMPLEMENT for the next slice: the modes, the
+      TESTORAMA_UI_ORIGINS/TESTORAMA_BEARER_MODE knobs and the
+      one-time-logout breaking note all exist to document.
 
 ## 9. security-audit skill
 
@@ -607,13 +702,18 @@ BLOCKED or archive-time.
       this change's specs/ (auth-tenancy MODIFIED, web-hardening
       ADDED, …); they merge into docs/explanation/specs at archive
       (openspec-archive-change), which is the orchestrator's step
-      after every task that will ever be ticked here is ticked
+      after every task that will ever be ticked here is ticked.
+      REMAINING OPEN AT THIS BATCH: 8.14, 8.15, the 9.x skill set
+      (owner approval), and the two security.yml stub-body swaps
+      (fuzz/zap nightly jobs) — then 10.4's full battery runs.
 - [ ] 10.4 Verification: `just security` green (or only triaged
       baselines); `just check committed-full` green; the security
       workflow green on a PR; gitleaks blocks a planted fake key on a
       scratch branch; the sensitivity guard (4.6) passes; the XSS e2e
       test passes
-      — **OPEN (final gate)**: runnable pieces verified per-slice by
-      the lanes; the full battery runs at archive. 4.6 is blocked
-      (see above) and must be resolved or explicitly waived by the
-      owner before archive
+      — **MOSTLY GREEN (batch 3 state)**: the sensitivity guard EXISTS
+      and passes (4.6, this batch); the XSS e2e passes (8.6, 30/30
+      journeys); `just security` gains orgscope (green —
+      `just security orgscope`). The full battery (all gates in one
+      run + committed-full + the PR workflow + the planted-key probe)
+      still runs at archive.

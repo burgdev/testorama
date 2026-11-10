@@ -55,6 +55,21 @@ type linkTemplate struct {
 	Enabled     bool   `json:"enabled"`
 	Locked      bool   `json:"locked"` // links.yaml-owned: API refuses writes
 	Origin      string `json:"origin"` // "file" (links.yaml) | "api" (DB)
+	// InvalidScheme marks a STORED template whose literal prefix fails
+	// the 8.4 allowlist (legacy rows predating the save-time gate, or a
+	// drifted links.yaml entry): the equivalent admin check the spec
+	// asks for — the config surface reports the offender, the render
+	// path drops its links, and the doctor story rides this flag.
+	InvalidScheme bool `json:"invalid_scheme,omitempty"`
+}
+
+// annotateLinkScheme stamps the stored-offender flag on one list
+// response (never persisted — the DB row keeps its bytes).
+func annotateLinkScheme(links []linkTemplate) []linkTemplate {
+	for i := range links {
+		links[i].InvalidScheme = template.ValidateURLTemplateScheme(links[i].URLTemplate) != nil
+	}
+	return links
 }
 
 func (s *Server) routesTemplates(m *http.ServeMux) {
@@ -266,6 +281,13 @@ func validateLink(l linkTemplate) error {
 	if err := template.Validate(l.URLTemplate, RunNamespaces...); err != nil {
 		return err
 	}
+	// Scheme allowlist on save (openspec add-security-gates 8.4,
+	// link-templates delta): the literal prefix must open http(s)/mailto
+	// — a javascript:/data: template never stores, and a variable can
+	// never smuggle a scheme the prefix didn't already declare.
+	if err := template.ValidateURLTemplateScheme(l.URLTemplate); err != nil {
+		return err
+	}
 	if l.Condition != "" {
 		if _, _, err := query.TestRunWhere(l.Condition); err != nil {
 			return fmt.Errorf("bad condition %q: %v", l.Condition, err)
@@ -355,7 +377,7 @@ func (s *Server) handleRunLinksList(w http.ResponseWriter, r *http.Request) {
 		links = []linkTemplate{}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
-		"links":      links,
+		"links":      annotateLinkScheme(links),
 		"namespaces": RunNamespaces,
 		"filters":    template.Filters,
 	}})
@@ -509,7 +531,7 @@ func mustLinks(s *Server, r *http.Request) []linkTemplate {
 	if links == nil {
 		return []linkTemplate{}
 	}
-	return links
+	return annotateLinkScheme(links)
 }
 
 // handleLinksPreview renders a candidate template against one run (the
@@ -531,6 +553,12 @@ func (s *Server) handleRunLinksPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := template.Validate(body.URLTemplate, RunNamespaces...); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-template", Message: err.Error()})
+		return
+	}
+	// The preview sees what save sees (8.4): the scheme law fires on the
+	// candidate while typing, not as a dead link after save.
+	if err := template.ValidateURLTemplateScheme(body.URLTemplate); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-scheme", Message: err.Error()})
 		return
 	}
 	it, props, ok := s.previewRun(r.Context(), body.TestRunID)
@@ -627,15 +655,18 @@ func (s *Server) renderRunLinks(ctx context.Context, it *query.TestRunItem, prop
 		if !rendered.Complete() {
 			continue
 		}
-		// Scheme gate (catch-up review F3): templates validate syntax,
-		// not schemes — a stored `javascript:`/`data:`/protocol-relative
-		// URL must never reach the API or the embedded viewer. Only
-		// absolute http(s) URLs pass; anything else is skipped and logged
-		// like a failed render (defense in depth — the Vue layer also
-		// neutralizes, but API consumers and the vendored viewer rely on
-		// the server).
-		if u, perr := url.Parse(rendered.Text); perr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-			s.log.Warn("link template rendered non-http(s) URL; skipped", "link", l.Name, "url", rendered.Text)
+		// Scheme gate (catch-up review F3 + openspec add-security-gates
+		// 8.4): templates validate syntax, not schemes — a stored
+		// `javascript:`/`data:`/protocol-relative URL must never reach the
+		// API or the embedded viewer. Absolute http(s) (host required) and
+		// mailto (the spec's allowlist — a mailto: prefix on a variable
+		// keeps working) pass; anything else is skipped and logged like a
+		// failed render (defense in depth — the Vue layer also neutralizes,
+		// but API consumers and the vendored viewer rely on the server).
+		if u, perr := url.Parse(rendered.Text); perr != nil ||
+			u.Scheme == "" || !template.SchemeAllowed(u.Scheme) ||
+			(u.Scheme != "mailto" && u.Host == "") {
+			s.log.Warn("link template rendered a non-allowed URL; skipped", "link", l.Name, "url", rendered.Text)
 			continue
 		}
 		label := l.Label

@@ -20,6 +20,15 @@ import (
 // brute force is bcrypt's + the login rate limiter's job).
 const MinPasswordLength = 8
 
+// PasswordBcryptCost is the bcrypt work factor for login passwords
+// (openspec add-security-gates task 6.3: >= 12 — the auth checklist law).
+// 12 at ~100ms-class hardware cost keeps offline brute force expensive
+// while staying inside the login path's budget; raising it further is an
+// operator decision (existing digests keep working at their embedded
+// cost — bcrypt carries the cost in the hash, so verification is
+// cost-agnostic and no migration is needed when this moves).
+const PasswordBcryptCost = 12
+
 // MaxPasswordLength bounds bcrypt input (bcrypt reads only 72 BYTES; a
 // longer input is truncated silently or refused confusingly by the
 // library depending on version — refuse here, up front, so nobody
@@ -32,7 +41,7 @@ func HashPassword(password string) (string, error) {
 	if err := ValidatePassword(password); err != nil {
 		return "", err
 	}
-	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	h, err := bcrypt.GenerateFromPassword([]byte(password), PasswordBcryptCost)
 	if err != nil {
 		return "", fmt.Errorf("auth: bcrypt: %w", err)
 	}
@@ -85,7 +94,7 @@ func timingDummy() []byte {
 		if _, err := rand.Read(buf); err != nil {
 			return // rand failure: the equalizer degrades to a no-op
 		}
-		if h, err := bcrypt.GenerateFromPassword(buf, bcrypt.DefaultCost); err == nil {
+		if h, err := bcrypt.GenerateFromPassword(buf, PasswordBcryptCost); err == nil {
 			timingDummyHash = h
 		}
 	})

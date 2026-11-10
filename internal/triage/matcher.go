@@ -105,7 +105,7 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 			 confidence, signature, root_cause_key, first_seen_at, last_seen_at, updated_at)
 		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (project_id, fingerprint) WHERE kind = 'fingerprint' AND state = 'open'
-		 DO UPDATE SET occurrences = occurrences + 1, last_seen_at = excluded.last_seen_at,
+		 DO UPDATE SET occurrences = triage_suggestions.occurrences + 1, last_seen_at = excluded.last_seen_at,
 			updated_at = excluded.updated_at, last_result_id = excluded.result_id,
 			defect_id = CASE WHEN excluded.defect_id IS NOT NULL THEN excluded.defect_id ELSE triage_suggestions.defect_id END,
 			confidence = CASE WHEN excluded.confidence <> '' THEN excluded.confidence ELSE triage_suggestions.confidence END,
@@ -135,7 +135,7 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 				 first_seen_at, last_seen_at, updated_at)
 			 VALUES (?, ?, 'scope', '', ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?)
 			 ON CONFLICT (project_id, defect_id, case_id) WHERE kind = 'scope' AND state = 'open'
-			 DO UPDATE SET occurrences = occurrences + 1, last_seen_at = excluded.last_seen_at,
+			 DO UPDATE SET occurrences = triage_suggestions.occurrences + 1, last_seen_at = excluded.last_seen_at,
 				updated_at = excluded.updated_at, last_result_id = excluded.result_id
 			 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
 			ids.New(), in.project, sd.defect.ID, in.caseID, in.resultID,

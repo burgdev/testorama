@@ -9,6 +9,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // Defect CRUD, the state machine (with both verified paths), N:M + scope
@@ -574,7 +575,7 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
 	now := nowMillis()
-	d := &Defect{ID: ids.New(), ProjectID: project, Title: boundText(title, 300), State: StateNew,
+	d := &Defect{ID: model.NewID(model.PrefixDefect), ProjectID: project, Title: boundText(title, 300), State: StateNew,
 		Category: category, Fingerprint: fingerprint, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
 	// No introduced_milestone_id BY RULING (add-analytics-foundations):
 	// the stamp is the FIRST OCCURRENCE's run context and ConfirmSuggestion

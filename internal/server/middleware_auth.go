@@ -160,6 +160,7 @@ func (s *Server) initAuth() {
 		IPRatePerMin:          s.opt.IPRatePerMin,
 		TrustedProxies:        s.trust,
 		Log:                   s.log,
+		DenyAudit:             s.audit, // authz-deny rows (add-security-gates 6.5)
 	})
 }
 

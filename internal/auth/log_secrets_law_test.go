@@ -22,6 +22,7 @@ import (
 	"sync"
 	"testing"
 
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/model"
 )
 
@@ -143,6 +144,12 @@ func TestTokensAndPasswordsNeverLogged(t *testing.T) {
 		Mode: ModeKeys, AdminHash: digest,
 		Store: keys, Sessions: sessions,
 		Log: slog.Default(), // the capturing logger
+		// The deny-audit seam (add-security-gates 6.5): every 403 the
+		// middleware answers lands as an authz.deny row — the LAW
+		// extension below reads every row back and asserts the secrets
+		// never reach the AUDIT plane either (log output alone is half
+		// the law).
+		DenyAudit: NewAuditWriter(dbqueries.NewRebind(d.Write, d.Rebind)),
 	})
 	h := mw.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -169,6 +176,13 @@ func TestTokensAndPasswordsNeverLogged(t *testing.T) {
 	// The key-in-query-string refusal (the one path that WARNED about
 	// tokens near logs — its message must stay guidance prose).
 	fire("key in query string", keyTok, http.MethodGet, "/api/v1/projects?api_key="+keyTok)
+	// The AUTHZ-DENY lanes (add-security-gates 6.5): the scope 403s now
+	// write audit rows — drive them with the key-in-query-string probe
+	// OFF (path only) so the rows themselves join the LAW hunt below.
+	// keyTok carries results:write ONLY: the results READ plane 403s
+	// (missing scope), the /api/v1/status admin plane 403s (star gate).
+	fire("write-scope key read deny", keyTok, http.MethodGet, "/api/v1/projects/law-proj/results")
+	fire("read-scope key admin deny", keyTok, http.MethodGet, "/api/v1/status")
 
 	// --- THE LAW ------------------------------------------------------
 	logged := out.String()
@@ -190,6 +204,37 @@ func TestTokensAndPasswordsNeverLogged(t *testing.T) {
 	}
 	if logged == "" {
 		t.Fatal("the capturing logger saw nothing — the test exercised no log path; make it real")
+	}
+
+	// --- THE LAW, audit half (6.5 extension) ----------------------------
+	// The deny rows are the newest thing in audit_log: read them ALL back
+	// and hunt the same secrets there. A 403 carrying the refused token
+	// (or the query string of a key-in-query-string probe) into its audit
+	// row would be the same leak with a longer shelf life (180 days).
+	audit := mw.cfg.DenyAudit.(*AuditWriter)
+	rows, err := audit.List(ctx, 64, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenDeny := false
+	var auditAll strings.Builder
+	for _, row := range rows {
+		auditAll.WriteString(row.Actor + " " + row.Action + " " + row.Target + " " + row.Before + " " + row.After + "\n")
+		if row.Action == AuditAuthzDeny {
+			seenDeny = true
+			if row.SourceIP == "" {
+				t.Errorf("authz.deny row without a source ip: %+v", row)
+			}
+		}
+	}
+	if !seenDeny {
+		t.Fatal("no authz.deny rows recorded — the deny-lane fires above wrote nothing; make the test real")
+	}
+	for name, secret := range secrets {
+		if strings.Contains(auditAll.String(), secret) {
+			t.Errorf("LAW VIOLATION: the %s appears verbatim in audit rows:\n%s", name,
+				strings.Join(linesWith(auditAll.String(), secret), "\n"))
+		}
 	}
 }
 

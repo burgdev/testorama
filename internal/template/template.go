@@ -19,6 +19,7 @@ package template
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -72,6 +73,72 @@ func normalizeGroupVars(tpl string) string {
 // GroupNamespace is the namespace group-var placeholders resolve against
 // ("g": {"0": whole match, "1": capture group 1, …}).
 const GroupNamespace = "g"
+
+// AllowedURLSchemes is the link-template URL law (openspec
+// add-security-gates, link-templates delta 8.4): a template's literal
+// prefix (the text before the first variable) may only open one of
+// these schemes, and a rendered link outside the set is dropped by the
+// caller. A variable value can never widen it — the prefix decides the
+// scheme, and a template that STARTS with a variable (empty prefix,
+// like `{props.link}`) leaves the scheme entirely to the render-side
+// gate.
+var AllowedURLSchemes = []string{"http", "https", "mailto"}
+
+// SchemeAllowed reports whether scheme is in AllowedURLSchemes.
+func SchemeAllowed(scheme string) bool {
+	for _, s := range AllowedURLSchemes {
+		if s == scheme {
+			return true
+		}
+	}
+	return false
+}
+
+// urlPrefix returns the literal text before the first placeholder (an
+// empty string when the template opens with a variable). `{{` literal
+// braces are skipped — only a real `{namespace.key}` token cuts.
+func urlPrefix(tpl string) string {
+	tpl = normalizeGroupVars(tpl)
+	for i := 0; i < len(tpl); i++ {
+		switch tpl[i] {
+		case '{':
+			if i+1 < len(tpl) && tpl[i+1] == '{' { // literal brace
+				i++
+				continue
+			}
+			return tpl[:i]
+		case '}':
+			// a stray lone brace never carries a placeholder — keep scanning
+		}
+	}
+	return tpl
+}
+
+// ValidateURLTemplateScheme enforces the save-time half of the scheme
+// law: the template's literal prefix must parse as a URL whose scheme
+// is http, https or mailto (or be EMPTY — the scheme then rides a
+// variable and the render-side gate owns it). A `javascript:` or
+// `data:` prefix never stores; a schemeless prefix ("example.com/…")
+// never renders a link either (the render gate needs an absolute
+// http(s) URL or a mailto:), so refusing it HERE names the problem at
+// save time instead of as a silently dead link.
+func ValidateURLTemplateScheme(tpl string) error {
+	prefix := strings.TrimSpace(urlPrefix(tpl))
+	if prefix == "" {
+		return nil // opens with a variable: the render-side gate decides
+	}
+	u, err := url.Parse(prefix)
+	if err != nil {
+		return errf("the URL template must start with an http(s) or mailto: URL before the first variable; %q does not parse as one", prefix)
+	}
+	if !SchemeAllowed(u.Scheme) {
+		if u.Scheme == "" {
+			return errf("the URL template's literal prefix %q has no scheme; it must start with http://, https:// or mailto: before the first variable", prefix)
+		}
+		return errf("the URL template's literal prefix uses the disallowed scheme %q; allowed schemes are http, https and mailto", u.Scheme)
+	}
+	return nil
+}
 
 // Filters is the closed filter vocabulary (validation surface for the UI).
 var Filters = []string{"raw", "first_line", "first", "lower", "upper", "strip",

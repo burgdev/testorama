@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/model"
 )
 
@@ -212,7 +211,7 @@ func (d *DB) autoMaterializeMilestone(ctx context.Context, ex MilestoneExecer,
 	if kind == "" {
 		kind = model.MilestoneKindMilestone
 	}
-	id := ids.NewWithPrefix(milestoneIDPrefix)
+	id := model.NewID(milestoneIDPrefix) // grammar: 26-char ULID body, 30 total (ids.NewWithPrefix overflows VARCHAR(30) on Postgres)
 	// ON CONFLICT DO NOTHING + re-select (portable across both
 	// dialects), NOT catch-violation-then-query: on Postgres a unique
 	// violation ABORTS the whole transaction (SQLSTATE 25P02 — every

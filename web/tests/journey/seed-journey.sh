@@ -309,4 +309,88 @@ else
   say "grouping_options seed FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
 fi
 
+# ── journey-xss#1/#2: the XSS-payload battery (openspec ────────────
+# add-security-gates task 8.6, web-hardening spec "Ingested content is
+# untrusted"): one fixture run whose EVERY text field carries a live
+# payload (script tag, img-onerror dialog, svg-onload, javascript:
+# link, HTML/markdown injection in description/message/parameters/
+# labels/steps) plus script-carrying HTML and SVG attachments; a second
+# run sharing the stable_key for the COMPARE view. The journey spec
+# (web/tests/journey/xss.e2e.ts) walks every named surface asserting no
+# dialog and no console marker ever fires.
+if id=$(create_testrun "journey-xss#1" "Journey XSS battery"); then
+  tmp=$(mktemp -d)
+  # SVG with EVERY execution vector: <script>, onload, external href
+  cat > "$tmp/xss.svg" <<'EOF'
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+  <rect width="120" height="40" fill="#e05252"/>
+  <text x="8" y="26" font-size="13" fill="#fff">svg attachment</text>
+  <script>console.warn('tor-xss-svgdoc')</script>
+  <a href="javascript:console.warn('tor-xss-svglink')"><rect x="0" y="0" width="10" height="10"/></a>
+</svg>
+EOF
+  # HTML attachment: the run-6 payload family
+  cat > "$tmp/xss.html" <<'EOF'
+<!DOCTYPE html><html><body>
+<h1 id="tor-xss-marker">xss fixture page</h1>
+<script>console.warn('tor-xss-htmldoc'); window.top.__torXssPwned = 1</script>
+<img src=x onerror="console.warn('tor-xss-htmlimg')">
+</body></html>
+EOF
+  # The payload result: every ingestible text field carries a marker
+  cat > "$tmp/results.json" <<'EOF'
+{"uuid":"journey-xss-payload","name":"<img src=x onerror=console.warn('tor-xss-name')>",
+ "fullName":"com.journey.xss.<script>console.warn('tor-xss-fullname')</script>.PayloadTest",
+ "description":"<b>bold</b> <script>console.warn('tor-xss-desc')</script> [link](javascript:console.warn('tor-xss-md'))",
+ "status":"failed","stage":"finished","start":1700000000000,"stop":1700000001000,
+ "statusDetails":{"message":"AssertionError: <script>console.warn('tor-xss-message')</script>",
+               "trace":"at com.journey.xss.PayloadTest (<img src=x onerror=console.warn('tor-xss-trace')>:42)"},
+ "labels":[
+   {"name":"suite","value":"<svg onload=console.warn('tor-xss-suite')>"},
+   {"name":"story","value":"Payloads"},
+   {"name":"tag","value":"<a href=javascript:console.warn('tor-xss-tag')>tag</a>"}],
+ "parameters":[{"name":"<script>console.warn('tor-xss-param')</script>","value":"<img src=x onerror=console.warn('tor-xss-paramval')>"}],
+ "steps":[
+   {"name":"open <svg onload=console.warn('tor-xss-step')>","status":"passed","start":1700000000000,"stop":1700000000500,"parameters":[],"attachments":[],"steps":[]},
+   {"name":"payload attachment step","status":"failed","start":1700000000500,"stop":1700000001000,"parameters":[],"attachments":[],"steps":[]}],
+ "attachments":[
+   {"name":"<script>console.warn('tor-xss-attname')</script>.svg","source":"xss.svg","type":"image/svg+xml"},
+   {"name":"xss.html","source":"xss.html","type":"text/html"}]}
+EOF
+  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-xss-result.json;type=application/json" \
+    -F "svg=@$tmp/xss.svg;filename=xss.svg;type=image/svg+xml" \
+    -F "html=@$tmp/xss.html;filename=xss.html;type=text/html" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-xss#1 seeded ($id): payload fields + svg/html attachments"
+  else
+    say "journey-xss#1 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+  fi
+  rm -rf "$tmp"
+fi
+if id=$(create_testrun "journey-xss#2" "Journey XSS compare counterpart"); then
+  # Same stable_key shape (the compare view pairs the runs by case); a
+  # passed twin so the compare panes have differing verdicts.
+  tmp=$(mktemp -d)
+  cat > "$tmp/results.json" <<'EOF'
+{"uuid":"journey-xss-payload","name":"<img src=x onerror=console.warn('tor-xss-name')>",
+ "fullName":"com.journey.xss.<script>console.warn('tor-xss-fullname')</script>.PayloadTest",
+ "status":"passed","stage":"finished","start":1700000100000,"stop":1700000100500,
+ "labels":[{"name":"suite","value":"<svg onload=console.warn('tor-xss-suite')>"}],
+ "parameters":[],"attachments":[]}
+EOF
+  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-xss-result2.json;type=application/json" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-xss#2 seeded ($id): the compare counterpart"
+  else
+    say "journey-xss#2 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+  fi
+  rm -rf "$tmp"
+fi
+
 say "done"

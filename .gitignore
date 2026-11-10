@@ -64,3 +64,4 @@ web/tests/security/.artifacts/
 /.dogfood/
 .parity/
 .demo-auth/
+.dast/

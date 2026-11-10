@@ -398,8 +398,8 @@ func (p *Plane) initCursor(ctx context.Context) {
 }
 
 func (p *Plane) persistCursor(ctx context.Context, last string) error {
-	if _, err := p.db.Write.ExecContext(ctx,
-		`UPDATE tracker_consumer SET last_event_id = ?, updated_at = ? WHERE id = 1`,
+	if _, err := p.db.Write.ExecContext(ctx, p.db.Rebind(
+		`UPDATE tracker_consumer SET last_event_id = ?, updated_at = ? WHERE id = 1`),
 		last, nowMillis()); err != nil {
 		return err
 	}

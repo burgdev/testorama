@@ -40,7 +40,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/model"
 )
 
@@ -397,7 +396,7 @@ func (p *Plane) insertPulledMilestone(ctx context.Context, tx *sql.Tx, org, proj
 			starts_at, ends_at, released_at, description, created_at, updated_at, updated_by)
 		VALUES (?, ?, ?, ?, 'milestone', ?, 'tracker', ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO NOTHING`),
-		ids.NewWithPrefix(pulledMilestoneIDPrefix), orgIfSet(org), project, rm.Name, status, rm.Ref,
+		model.NewID(pulledMilestoneIDPrefix), orgIfSet(org), project, rm.Name, status, rm.Ref, // 26-char body: VARCHAR(30) law (PG)
 		msOrNull(rm.StartsAt, 0), msOrNull(rm.EndsAt, 0),
 		releasedAtOf(rm, status, now), rm.Description, now, now, "tracker:"+def.Name)
 	if err != nil {

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func seedProject(t *testing.T, s *UserStore, id string) {
@@ -662,6 +664,35 @@ func TestPasswordHelpers(t *testing.T) {
 	}
 	if !CheckPassword(h, "a-good-password") || CheckPassword(h, "another-one-1") {
 		t.Fatal("check mismatch")
+	}
+	// The work factor law (openspec add-security-gates 6.3): every
+	// minted digest carries cost >= PasswordBcryptCost (12), and the
+	// timing dummy equalizes at the SAME cost (an unknown-login
+	// comparison must cost exactly what a wrong-password one does —
+	// a cheaper dummy would reintroduce the oracle through timing).
+	cost, err := bcrypt.Cost([]byte(h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cost < PasswordBcryptCost {
+		t.Fatalf("bcrypt cost = %d, want >= %d (the auth-checklist law)", cost, PasswordBcryptCost)
+	}
+	CheckPasswordTimingDummy("a-good-password") // arms the dummy
+	dummyCost, err := bcrypt.Cost(timingDummy())
+	if err != nil {
+		t.Fatalf("timing dummy not derived: %v", err)
+	}
+	if dummyCost != PasswordBcryptCost {
+		t.Fatalf("timing dummy cost = %d, want %d (equal-cost oracle law)", dummyCost, PasswordBcryptCost)
+	}
+	// Verification stays cost-agnostic: a legacy DefaultCost digest
+	// still checks (bcrypt embeds the cost; no migration needed).
+	legacy, err := bcrypt.GenerateFromPassword([]byte("legacy-pass-1"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !CheckPassword(string(legacy), "legacy-pass-1") {
+		t.Fatal("legacy-cost digest failed to verify")
 	}
 	if CheckPassword("", "a-good-password") || CheckPassword("garbage", "a-good-password") {
 		t.Fatal("empty/malformed stored hash must never validate")

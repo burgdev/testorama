@@ -15,6 +15,12 @@ setup:
     @node --version 2>/dev/null || echo "node missing — web lanes need it"
     @command -v pnpm >/dev/null && pnpm --version || echo "pnpm missing — web lanes need it (corepack enable)"
     @echo "TMPDIR=$TMPDIR"
+    @# Security scanners (openspec add-security-gates task 1.2): report
+    @# every missing / wrong-version scanner with its install command —
+    @# never fatal here (`just security-setup` installs; `just security`
+    @# fails on a missing gate). _sec-verify-tools prints one
+    @# "run: just security-setup" line per problem.
+    @just _sec-verify-tools || true
 
 # ── dispatchers ── subcommand UX (just help shows the grouped menu).
 # Every legacy recipe name stays invocable; dispatchers are sugar.
@@ -992,6 +998,12 @@ parity-capture: _journey-serve
 # SG-1 covers the tooling slice only: _sec-orgscope (SG-3), _sec-fuzz
 # (SG-4) and _sec-dast (SG-5) land with their slices and get appended to
 # sec_gates below by those lanes.
+#
+# SG-3 UPDATE (the tenancy slice): _sec-orgscope LANDED and joined the
+# blocking gates list (a missing tenant predicate is the class no other
+# scanner finds). _sec-fuzz (SG-4) and _sec-dast (SG-5) are implemented
+# as standalone recipes — NIGHTLY tier, never in the PR aggregate (the
+# security.yml fuzz/zap job stubs invoke them directly).
 
 # D2: scanner versions pinned in ONE place - a scanner upgrade changes
 # gate results, so it must be a deliberate commit, never a drift. CI
@@ -1002,6 +1014,16 @@ sec_gitleaks_version := "v8.30.1"
 sec_semgrep_version := "1.184.0"
 sec_zizmor_version := "1.32.0"
 sec_go_licenses_version := "v1.6.0"
+
+# DAST image pinned BY DIGEST (D2; zaproxy 2.16.0). Resolved with
+# `docker manifest inspect` - bumping means re-resolving + a deliberate
+# commit. The trailing comment carries the human-readable version.
+sec_zap_image := "ghcr.io/zaproxy/zaproxy@sha256:391f66efa53b30de40d4a1c6e28146477263552fc828bc7613c9cd11a2949908" # v2.16.0
+
+# The fuzz time box per target (design D5: "time-boxed per target").
+# The nightly job overrides via FUZZTIME; locally 10s keeps `just
+# _sec-fuzz` a fast sanity pass.
+sec_fuzz_time := env_var_or_default("FUZZTIME", "10s")
 
 # Supply-chain hardening (design D10): go commands during gates never
 # mutate go.mod - readonly is the go default, this pins it explicitly
@@ -1021,7 +1043,8 @@ _sec-verify-tools:
             echo "security: $label MISSING - run: just security-setup"; problems=$((problems+1)); return
         fi
         local got
-        got=$(go version -m "$(command -v "$bin")" 2>/dev/null | awk -v m="$mod" '$2==m {print $3; exit}')
+        # `go version -m` prints a `path <mod>` line BEFORE the `mod <mod> <version>` one - match the mod row specifically or the empty path row shadows it
+        got=$(go version -m "$(command -v "$bin")" 2>/dev/null | awk -v m="$mod" '$1=="mod" && $2==m {print $3; exit}')
         if [ "$got" != "$want" ]; then
             echo "security: $label is '${got:-unknown}', want $want - run: just security-setup"
             problems=$((problems+1))
@@ -1033,7 +1056,8 @@ _sec-verify-tools:
             echo "security: $label MISSING - run: just security-setup"; problems=$((problems+1)); return
         fi
         local got
-        got=$(uv tool list 2>/dev/null | awk -v b="$bin" '$1==b {print $2; exit}' | tr -d '()')
+        # uv tool list reports versions v-prefixed (semgrep v1.2.3) - shed it before the compare
+        got=$(uv tool list 2>/dev/null | awk -v b="$bin" '$1==b {print $2; exit}' | tr -d '()' | sed 's/^v//')
         if [ "$got" != "$want" ]; then
             echo "security: $label is '${got:-unknown}', want $want - run: just security-setup"
             problems=$((problems+1))
@@ -1069,10 +1093,10 @@ security gate="":
     set -uo pipefail
     mkdir -p "$TMPDIR"
 
-    gates=(go deps secrets semgrep actions web licenses)
+    gates=(go deps secrets semgrep actions web licenses orgscope)
     if [ -n "{{ gate }}" ]; then
         if ! printf '%s\n' "${gates[@]}" | grep -qx "{{ gate }}"; then
-            echo "usage: just security [go|deps|secrets|semgrep|actions|web|licenses]" >&2
+            echo "usage: just security [go|deps|secrets|semgrep|actions|web|licenses|orgscope]" >&2
             exit 2
         fi
         exec just "_sec-{{ gate }}"
@@ -1397,6 +1421,121 @@ _sec-licenses:
         sys.exit(1)
     print("security: web dependency licenses within the allowlist")
     PY
+
+# The org-scope SQL lint (openspec add-security-gates task 4.7/4.9,
+# design D7, tenancy-isolation spec): tenant-owned tables are derived
+# from the schema (org_id wired in with add-orgs-tenancy); every sqlc
+# query / migration view over one of them needs a tenant predicate or
+# a reasoned '-- tenancy: global' marker. BLOCKING: a missing tenant
+# predicate is valid SQL - no other scanner finds this class.
+[group('security')]
+_sec-orgscope:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bash scripts/check-org-scope.sh
+
+# Fuzz targets, time-boxed per target (openspec add-security-gates task
+# 5.4, design D5). NIGHTLY tier - never in the PR aggregate; the
+# security.yml fuzz job (NIGHTLY_FUZZ) runs this with a larger FUZZTIME
+# box and uploads crashers as artifacts. A crasher fails the recipe; the
+# input lands under <pkg>/testdata/fuzz/<Fuzz>/ and is committed
+# alongside its fix (security-scanning spec).
+[group('security')]
+_sec-fuzz:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    mkdir -p "$TMPDIR"
+    rc=0
+    fuzz_one() { # pkg target
+        local pkg=$1 target=$2
+        echo "security: fuzz {{ sec_fuzz_time }} box - $target ($pkg)"
+        if ! GOFLAGS={{ sec_go_flags }} go test -p 1 -run '^$' -fuzz "^${target}$" \
+                -fuzztime "{{ sec_fuzz_time }}" "$pkg"; then
+            echo "security: FUZZ FAILURE - $target ($pkg); the crasher input is under $pkg/testdata/fuzz/$target/ (commit it with the fix)" >&2
+            rc=1
+        fi
+    }
+    # scope grammar (task 5.1)
+    fuzz_one ./internal/auth FuzzParseScope
+    fuzz_one ./internal/auth FuzzParseScopeSet
+    # importfmt untrusted-input parsers (task 5.2)
+    fuzz_one ./internal/importfmt FuzzXMLRootElement
+    fuzz_one ./internal/importfmt FuzzParseListing
+    fuzz_one ./internal/importfmt FuzzParseA3ShellOptions
+    fuzz_one ./internal/importfmt FuzzParseA3IndexBody
+    # URL-segment resolution (task 5.3's in-zone half; the slug half
+    # lives with the orgs lane's URL grammar)
+    fuzz_one ./internal/importfmt FuzzSafeRel
+    fuzz_one ./internal/importfmt FuzzValidManifestEntry
+    fuzz_one ./internal/importfmt FuzzZipEOCD
+    # upload/tus header parsing (task 5.3)
+    fuzz_one ./internal/server FuzzSanitizeUploadName
+    fuzz_one ./internal/server FuzzTUSMetadataHeader
+    [ "$rc" -eq 0 ] && echo "security: all fuzz targets survived their boxes"
+    exit "$rc"
+
+# DAST: OWASP ZAP API scan against a scratch server (openspec
+# add-security-gates task 5.5). NIGHTLY/reporting tier - never blocks
+# PRs. ENVIRONMENTAL SKIP: docker unavailable (no daemon, no pull
+# rights - the srv-size lane hit denied pulls) SKIPS loudly with exit 0
+# and a ledger line, so the recipe works wherever docker works and
+# never fails a machine that cannot run it. The ZAP image is pinned by
+# digest (D2). The scratch server: fresh build, auth=keys, an admin
+# token minted at runtime (never a literal in the repo), the committed
+# api/openapi-v1.json as the scan definition, reports under .dast/.
+[group('security')]
+_sec-dast:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+        echo "security: docker unavailable - ZAP DAST SKIPPED (environmental skip; ledgered in tasks.md 5.5 - the nightly CI job runs it where docker works)"
+        exit 0
+    fi
+    work=.dast
+    port=${DAST_PORT:-8903}
+    rm -rf "$work"; mkdir -p "$work"
+    if ! docker pull {{ sec_zap_image }} >/dev/null 2>&1; then
+        echo "security: ZAP image pull denied - DAST SKIPPED (environmental skip; ledgered in tasks.md 5.5)"
+        exit 0
+    fi
+    go build -o "$work/testorama" ./cmd/testorama
+    admin_tok="tor_dast_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    (TESTORAMA_ADDR=127.0.0.1:$port \
+     TESTORAMA_DB=sqlite://$work/dast.db \
+     TESTORAMA_STORAGE=fs://$work/data \
+     TESTORAMA_AUTH=keys \
+     TESTORAMA_ADMIN_TOKEN="$admin_tok" \
+     TESTORAMA_IP_RATE_PER_MIN=-1 \
+     TESTORAMA_RATE_READ=6000 \
+     ./$work/testorama serve >"$work/serve.log" 2>&1 & echo $! >"$work/serve.pid")
+    cleanup() { [ -f "$work/serve.pid" ] && kill "$(cat "$work/serve.pid")" 2>/dev/null || true; }
+    trap cleanup EXIT
+    for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$port/healthz" >/dev/null 2>&1 && break; sleep 0.25; done
+    curl -sf "http://127.0.0.1:$port/healthz" >/dev/null || { echo "security: scratch server did not start - see $work/serve.log" >&2; exit 1; }
+    # the committed OpenAPI artifact is the scan definition (spec 10) -
+    # ZAP reads it from the mounted workdir (file:// target: the server
+    # itself serves no /openapi.json route)
+    cp api/openapi-v1.json "$work/openapi.json"
+    chmod -R a+rw "$work"
+    echo "security: ZAP API scan against http://127.0.0.1:$port (reports: $work/zap-report.html)"
+    zap_rc=0
+    docker run --rm --network host \
+        -v "$PWD/$work":/zap/wrk/:rw \
+        {{ sec_zap_image }} \
+        zap-api-scan.py -t "openapi.json" -f openapi \
+        -O "http://127.0.0.1:$port" \
+        -z "-config replacer.full_list[0].description=authheader -config replacer.full_list[0].enabled=true -config replacer.full_list[0].matchtype=REQ_HEADER -config replacer.full_list[0].matchstr=Authorization -config replacer.full_list[0].replacement=Bearer $admin_tok" \
+        -r "zap-report.html" || zap_rc=$?
+    if [ "$zap_rc" -eq 0 ]; then
+        echo "security: ZAP DAST clean"
+    elif [ "$zap_rc" -eq 1 ] || [ "$zap_rc" -eq 2 ]; then
+        echo "security: ZAP reported findings (WARN/FAIL) - report: $work/zap-report.html" >&2
+        exit 1
+    else
+        echo "security: ZAP itself failed (exit $zap_rc) - check docker + $work/zap-report.html" >&2
+        exit "$zap_rc"
+    fi
 
 ### web-security ### — the browser-driven security regressions (openspec
 # add-security-invariants layer 6, the run-6 lift; harness docs:

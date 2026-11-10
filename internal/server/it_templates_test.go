@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/config"
@@ -314,9 +315,19 @@ func TestLinkTemplatesCRUDAndValidationE2E(t *testing.T) {
 	if st != 400 {
 		t.Fatalf("preview unknown namespace should 400: %d", st)
 	}
-	st, _ = postBody(t, e, "/api/v1/config/links/preview", map[string]any{"url_template": "x", "testrun_id": "nope"})
+	st, _ = postBody(t, e, "/api/v1/config/links/preview", map[string]any{"url_template": "https://x/", "testrun_id": "nope"})
 	if st != 404 {
 		t.Fatalf("preview unknown run should 404: %d", st)
+	}
+	// 8.4: the preview sees what save sees — a disallowed scheme is 400
+	// naming the scheme, regardless of the run.
+	st, body2 := postBody(t, e, "/api/v1/config/links/preview", map[string]any{
+		"url_template": "javascript:alert(1)//{props.branch}", "testrun_id": id})
+	if st != 400 {
+		t.Fatalf("preview javascript: scheme should 400: %d %v", st, body2)
+	}
+	if msg, _ := body2["message"].(string); !strings.Contains(msg, "javascript") {
+		t.Fatalf("preview scheme refusal should name the scheme: %v", body2)
 	}
 }
 
@@ -343,17 +354,26 @@ func TestRenderedLinksOnDetailAndReportE2E(t *testing.T) {
 			{"name": "missing", "url_template": "https://git/{props.absent}"},
 			{"name": "off", "url_template": "{var.gitlab_host|raw}/disabled", "enabled": false},
 			{"name": "meta", "url_template": "{var.gitlab_host|raw}/runs/{testrun.id}/status/{testrun.status|raw}"},
-			// scheme gate (catch-up review F3): non-http(s) renders must be
-			// skipped server-side — stored, valid-syntax templates that
-			// render javascript:/data:/protocol-relative URLs contribute no
-			// link to the API or the report links block.
-			{"name": "js", "url_template": "javascript:alert(1)//{props.branch|raw}"},
-			{"name": "data", "url_template": "data:text/html,<b>{props.branch|raw}"},
-			{"name": "rel", "url_template": "//evil.example/{props.branch|raw}"},
 		},
 	})
 	if st != 200 {
 		t.Fatalf("links put: %d %v", st, body)
+	}
+	// Scheme gate (catch-up review F3 + openspec add-security-gates 8.4):
+	// non-allowed schemes are REFUSED AT SAVE now (the 8.4 breaking
+	// change) — the render-side gate is still proven against STORED
+	// offenders the way they can only exist today: rows planted straight
+	// into the table by a pre-allowlist deployment (SQL, not the API).
+	for _, legacy := range []struct{ name, tpl string }{
+		{"js", "javascript:alert(1)//{props.branch|raw}"},
+		{"data", "data:text/html,<b>{props.branch|raw}"},
+		{"rel", "//evil.example/{props.branch|raw}"},
+	} {
+		if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(
+			`INSERT INTO link_templates (name, scope, label, icon, url_template, condition, description, sort_order, enabled)
+			 VALUES (?, 'run', '', '', ?, '', '', 0, 1)`), legacy.name, legacy.tpl); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	st, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
@@ -592,8 +612,10 @@ func TestPreviewFilterMatrixE2E(t *testing.T) {
 		{"{props.branch}", "main", ""}, // no special chars in fixture branch — safe both ways
 		{"https://x/{props.platform}", "https://x/linux", ""},
 		{"{props.branch?}{props.absent?}", "main", ""}, // optional renders, never reports missing
-		{"{{literal}}", "{literal}", ""},
-		{"x{props.absent}y", "xy", "props.absent"},
+		// 8.4: every literal prefix now opens http(s)/mailto — literal
+		// braces stay pinned as ENGINE shapes, riding an allowed prefix.
+		{"https://x/{{literal}}", "https://x/{literal}", ""},
+		{"https://x/{props.absent}y", "https://x/y", "props.absent"},
 	}
 	for _, c := range cases {
 		st, body := postBody(t, e, "/api/v1/config/links/preview", map[string]any{

@@ -29,7 +29,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // --- manual link store ----------------------------------------------------------
@@ -185,7 +185,7 @@ func (s *Service) AddDefectIssue(ctx context.Context, actor, project, defectID, 
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (defect_id, url) DO UPDATE SET
 		   title = excluded.title, added_by = excluded.added_by, added_at = excluded.added_at`),
-		ids.NewWithPrefix("dfi_"), project, defectID, u, tracker, ref, title, actor, now); err != nil {
+		model.NewID("dfi_"), project, defectID, u, tracker, ref, title, actor, now); err != nil {
 		return nil, fmt.Errorf("add defect issue: %w", err)
 	}
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
