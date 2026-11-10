@@ -1317,12 +1317,19 @@ onBeforeUnmount(() => {
 }
 
 /* narrow screens (the report's 980px rule): one column, the browser
- * is the surface (the page may scroll), the divider has no pane pair */
+ * is the surface, the divider has no pane pair. FX-3 (M1): the route
+ * is UNCAPPED like the report's, so .content no longer scrolls
+ * (overflow: hidden, padding 0), and at <=980 the VIEW owns the
+ * scroll: the stacked list-above-detail posture stays reachable
+ * (at wide widths nothing changes: the panes still scroll
+ * themselves, the page never scrolls) */
 @media (max-width: 980px) {
   .defects {
     display: flex;
     flex-direction: column;
-    height: auto;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
   }
   .defects.is-full {
     /* full width keeps its own single-row posture even on narrow

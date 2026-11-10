@@ -189,8 +189,16 @@ const label = computed(() => stateLabel(props.status))
  * a filled label in the state's tone: pill radius, an icon disc on the
  * primary surface, the word at 600. The tone crossfades 200ms on a
  * state change (T1 optimistic moves repaint it live), instant under
- * reduced motion. */
-.statepill {
+ * reduced motion.
+ *
+ * C2 (the sweep): the shared `.info-data > *` chrome rule (min-width:0,
+ * padding:0) matches the pill at equal specificity and ships LATER in
+ * the bundle, so the plain .statepill selector loses and the pill was
+ * shaved to "Ope" — the span-qualified selector outranks it at every
+ * cascade position, and the explicit flex-shrink/min-width guards hold
+ * the pill at its content width (scrollWidth <= clientWidth, asserted
+ * by defectsHeaderFx) */
+span.statepill {
   --sp-bg: var(--color-status-unknown-bg);
   --sp-fg: var(--color-status-unknown-on-bg);
   --sp-icon: var(--color-status-unknown-text);
@@ -198,6 +206,8 @@ const label = computed(() => stateLabel(props.status))
   align-items: center;
   gap: 5px;
   flex: none;
+  flex-shrink: 0;
+  min-width: max-content;
   padding: 2px 10px 2px 3px;
   border-radius: 999px;
   background: var(--sp-bg);
@@ -227,9 +237,15 @@ const label = computed(() => stateLabel(props.status))
   --sp-fg: var(--color-status-failed-on-bg);
   --sp-icon: var(--color-status-failed-text);
 }
+/* Open (broken tone): the fill stays the solid salmon -bg, and the
+ * word rides failed's on-bg white — the report's StatusLabel pairing,
+ * which the parity shot proves. Our dark broken-on-bg (#2a1917) was
+ * minted for the package's BRIGHT amber fill; over the darker salmon
+ * override it measured 2.6:1 (red-on-dark-red, the sweep's C2), while
+ * the white on-bg measures 6.5:1 dark / 4.6:1 light */
 .statepill.tone-broken {
   --sp-bg: var(--color-status-broken-bg);
-  --sp-fg: var(--color-status-broken-on-bg);
+  --sp-fg: var(--color-status-failed-on-bg);
   --sp-icon: var(--color-status-broken-text);
 }
 .statepill.tone-passed {

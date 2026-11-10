@@ -20,6 +20,16 @@
  *   - the advisor's fit mitigations: no 40px count minimum, the
  *     sparkline hidden below a 420px pane, the title slot keeps its
  *     width (asserted against the SFC CSS — jsdom cannot lay out)
+ *
+ * FX-3 (the Opus sweep's M1/M11, the report-parity frame law):
+ *   - M1 the defect view IS the report frame: the routes UNCAPPED
+ *     (no .content canvas gutter, no 1440 cap), the .dview detail a
+ *     FLUSH pane (no radius/border/shadow, the 40px bar the pane's
+ *     first row, spanning it edge to edge), the narrow view owning
+ *     its own scroll
+ *   - M11 flat rows (Group by None) keep the 8px indent: the bulk
+ *     checkbox is an OVERLAY on the icon slot (hover/focus-within/
+ *     checked), never a reserved leading column; grouped rows keep it
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -47,6 +57,7 @@ vi.mock('vue-router', async (importOriginal) => {
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import DefectsView from '@/views/DefectsView.vue'
+import { routes } from '@/router/routes'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 
@@ -57,6 +68,7 @@ function src(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 }
 const DefectsViewRaw = src('../src/views/DefectsView.vue')
+const DefectViewRaw = src('../src/components/defects/DefectView.vue')
 const RegistryRowRaw = src('../src/components/defects/RegistryRow.vue')
 const RegistryLaneRaw = src('../src/components/defects/RegistryLane.vue')
 
@@ -252,6 +264,94 @@ describe('R2/R4: flush panes + .tor-type-v1 (CSS-pinned: jsdom cannot lay out)',
     expect(css).not.toContain('radius-pane')
     expect(css).not.toContain('shadow-sm')
     expect(css).not.toContain('shadow-md')
+  })
+})
+
+// ── FX-3 (Opus sweep M1): the defect frame IS the report frame ────────────
+
+describe('FX-3 M1: the flush frame (the parity pair is the gate)', () => {
+  it('the defects routes are UNCAPPED like the report: no .content canvas gutter, no 1440 cap', () => {
+    // the sweep measured a ~30px canvas gutter on all four sides with
+    // the report flush beside it: that gutter is the shell's .content
+    // padding + its 1440 cap, and meta.uncapped is the report's own
+    // mechanism for removing both (testRunReport.spec pins its route
+    // the same way)
+    for (const name of ['defects', 'defect-detail']) {
+      expect(routes.find((r) => r.name === name)?.meta?.uncapped).toBe(true)
+    }
+  })
+
+  it('the DefectsView root keeps the .rp grid verbatim and owns the narrow scroll', () => {
+    const css = DefectsViewRaw.slice(DefectsViewRaw.indexOf('<style'))
+    // the report grid verbatim: full height, the flat bg-primary root
+    expect(css).toMatch(/\.defects \{[^}]*height: 100%;/s)
+    expect(css).toMatch(/\.defects \{[^}]*background: var\(--color-bg-primary\);/s)
+    // FX-3: under the uncapped shell .content no longer scrolls
+    // (overflow: hidden), so at <=980 the VIEW owns the scroll: the
+    // stacked list-above-detail posture stays reachable
+    const narrow = css.slice(css.indexOf('@media (max-width: 980px)'))
+    expect(narrow).toMatch(/\.defects \{[^}]*height: 100%;[^}]*overflow-y: auto;/s)
+  })
+
+  it('the DefectView frame: a flush pane, no card chrome, the 40px bar spans it', () => {
+    const css = DefectViewRaw.slice(DefectViewRaw.indexOf('<style scoped>'))
+    const dview = css.slice(css.indexOf('.dview {'), css.indexOf('}', css.indexOf('.dview {')))
+    // the card is gone: no radius, no border, no shadow, and no
+    // top/bottom padding (the bar is the pane's first row, at the
+    // pane top like the report's rp-rightbar)
+    expect(dview).not.toContain('radius-pane')
+    expect(dview).not.toContain('border:')
+    expect(dview).not.toContain('shadow')
+    expect(dview).toContain('padding: 0 var(--tor-space-4)')
+    // the bar bleeds past the side inset to span the pane edge to
+    // edge (the shared chrome's flush rp-rightbar)
+    expect(css).toMatch(/\.rp-rightbar \{[^}]*margin: 0 calc\(-1 \* var\(--tor-space-4\)\);/s)
+  })
+})
+
+// ── FX-3 (Opus sweep M11): flat rows waste no leading column ────────────────
+
+describe('FX-3 M11: flat rows keep the 8px indent, the checkbox is an overlay', () => {
+  it('the row CSS: the flat mark is an absolute 20px overlay; grouped rows keep the reserved slot', () => {
+    const css = RegistryRowRaw.slice(RegistryRowRaw.indexOf('<style'))
+    // the overlay: the mark reserves nothing at depth 0 (left matches
+    // the 8px depth-0 inline padding, the icon slot's start)
+    expect(css).toMatch(/\.row\.flat \.mark \{[^}]*position: absolute;/s)
+    expect(css).toMatch(/\.row\.flat \.mark \{[^}]*width: 20px;/s)
+    // the reserved 22px column stays for grouped rows: their titles
+    // align under the group heads
+    expect(css).toMatch(/\.mark \{[^}]*width: 22px;/s)
+    // the icon hides only while ITS overlay checkbox shows (a mute's
+    // icon never disappears)
+    expect(css).toMatch(/\.row\.flat\.pick:hover \.sicon,[^}]*visibility: hidden;/s)
+  })
+
+  it('flat rows carry the overlay classes; rows under a group keep the reserved anatomy', async () => {
+    const w = await mountDefects()
+    const flat = w.find('[data-defect="d-new"]')
+    expect(flat.classes()).toContain('flat')
+    // a selectable flat row arms the overlay; a mute (not selectable)
+    // does not: its icon can never disappear
+    expect(flat.classes()).toContain('pick')
+    expect(w.find('[data-mute="mu-driven"]').classes()).toContain('flat')
+    expect(w.find('[data-mute="mu-driven"]').classes()).not.toContain('pick')
+    await pickGroup(w, 'status')
+    // grouped rows (depth 1) never take the overlay
+    expect(w.find('[data-defect="d-known"]').classes()).not.toContain('flat')
+    w.unmount()
+  })
+
+  it('the flat checkbox still selects: the overlay reveals, the bulk bar answers', async () => {
+    const w = await mountDefects()
+    const box = w.find('[data-defect="d-new"] .mark .checkbox')
+    expect(box.exists()).toBe(true)
+    await box.setValue(true)
+    await nextTick()
+    expect(w.find('[data-testid="bulk-bar"]').exists()).toBe(true)
+    // once any row is checked, every flat row's icon slot shows its
+    // box (bulkon hides the icon under the revealed checkbox)
+    expect(w.find('[data-defect="d-known"]').classes()).toContain('bulkon')
+    w.unmount()
   })
 })
 

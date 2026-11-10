@@ -5,7 +5,7 @@
  * report's height and grammar (about 120px to the tabs):
  *
  *   crumb row (Defects / <group>)          the report's info-toprow grammar
- *   h1 (md/600, one line, click or r = rename)
+ *   h2 (md/600, 2-line clamp; the pencil button or r = rename)
  *   ONE .info-data line: the state pill first, then the last-10
  *     hit/miss dots (the timeline in miniature, every dot links its
  *     run), then the counts (every number links its tab)
@@ -307,15 +307,13 @@ const draft = ref('')
 const renameEl = ref<HTMLInputElement | null>(null)
 const saving = ref(false)
 
-/** the `r` key: open + focus the rename input */
+/** the `r` key: open + focus the rename input (through startRename,
+ *  so the draft is always seeded from the current title) */
 watch(
   () => props.renameHint,
-  async () => {
+  () => {
     if (!renamable.value) return
-    editing.value = true
-    await nextTick()
-    renameEl.value?.focus()
-    renameEl.value?.select()
+    startRename()
   },
 )
 
@@ -429,19 +427,33 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
     </div>
 
     <div class="dtitle-row">
-      <p
-        v-if="!editing"
-        class="dtitle-main"
-        data-testid="defect-title"
-        :title="renamable ? 'Rename (r)' : title"
-        :tabindex="renamable ? 0 : undefined"
-        :role="renamable ? 'button' : undefined"
-        :aria-label="renamable ? 'Rename this defect' : undefined"
-        @click="startRename"
-        @keydown.enter.prevent="startRename"
-      >
-        {{ title }}
-      </p>
+      <template v-if="!editing">
+        <!-- R10's heading law (the sweep's M9): the subject title is an
+             h2 wearing the report's .rp-title 2-line clamp — a stray
+             click on the title NEVER starts editing; the pencil button
+             and the r key are the rename's only entries -->
+        <h2
+          class="dtitle-main"
+          data-testid="defect-title"
+          :title="title"
+        >
+          {{ title }}
+        </h2>
+        <button
+          v-if="renamable"
+          type="button"
+          class="dtitle-rename"
+          aria-label="Rename this defect"
+          title="Rename (r)"
+          data-testid="defect-rename"
+          @click="startRename"
+        >
+          <TorIcon
+            name="pencil"
+            :size="13"
+          />
+        </button>
+      </template>
       <input
         v-else
         ref="renameEl"
@@ -459,7 +471,10 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
     </div>
 
     <!-- the ONE info line, the report's .info-data grammar: pill first,
-         then the hit/miss dots, then the counts (numbers link tabs) -->
+         then the hit/miss dots, then the counts (numbers link tabs).
+         Whole facts wrap below ~1200px (the sweep's C3): every fact is
+         nowrap so a wrap always moves a whole fact, never a word, and
+         the dots hide under a 520px container (the query below) -->
     <div class="info-data dhead-info">
       <DefectStatusGlyph
         variant="pill"
@@ -844,34 +859,49 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* the h1: the report's detail-title grammar (md/600, ONE line, the
- * full text in the title attribute + rename) */
+/* the title: the report's detail-title grammar (md/600, the .rp-title
+ * 2-LINE clamp, the full text in the title attribute); rename lives on
+ * the pencil button + the r key, never on the heading itself */
 .dtitle-row {
   display: flex;
-  align-items: baseline;
-  gap: var(--tor-space-2);
+  align-items: center;
+  gap: var(--tor-space-1);
   min-width: 0;
 }
 .dtitle-main {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--tor-text-md);
   font-weight: 600;
   line-height: 1.3;
   color: var(--color-text-primary);
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+/* the rename pencil (the title's one rename entry besides `r`): a
+ * quiet 26px icon button beside the heading */
+.dtitle-rename {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 -3px;
+  border: 0;
   border-radius: var(--tor-radius-control);
-  cursor: default;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
 }
-.dtitle-main[role='button'] {
-  cursor: text;
+.dtitle-rename:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
-.dtitle-main[role='button']:hover,
-.dtitle-main[role='button']:focus-visible {
-  color: var(--color-link-text);
-}
-.dtitle-main[role='button']:focus-visible {
+.dtitle-rename:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
@@ -887,10 +917,14 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   font-weight: 600;
 }
 /* the info line rides the shared .info-data grammar (detail-chrome);
- * these are the defect additions only */
+ * these are the defect additions only. C3: whole FACTS wrap (row-gap
+ * 4px) and every fact is nowrap, so a word never breaks mid-fact and
+ * the dots never draw over a fact */
 .dhead-info {
   margin-bottom: 0;
   font-size: var(--tor-text-xs);
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .info-link {
   border: 0;
@@ -899,6 +933,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   color: var(--color-link-text);
   font: inherit;
   cursor: pointer;
+  white-space: nowrap;
 }
 .info-link:hover {
   text-decoration: underline;
@@ -910,6 +945,18 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 }
 .info-fact {
   color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+/* the dots keep their slot while the line fits; under a 520px detail
+ * container they cede the line to the facts (C3, the registry's
+ * @container law: queries on the pane, never the viewport) */
+.info-history {
+  flex: none;
+}
+@container (max-width: 520px) {
+  .dhead-info .info-history {
+    display: none;
+  }
 }
 /* the hit/miss dots: the report's history-dots grammar, verbatim (the
  * timeline strip in miniature; every dot links its run) */
@@ -1014,8 +1061,13 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   text-overflow: ellipsis;
   color: var(--color-link-text);
 }
-/* the action row */
+/* the action row - the popover's POSITIONING CONTEXT: anchoring here
+ * (offset 0 from the row's left edge) makes the cqw width clamp exact at
+ * every pane width, including the 280px minimum detail pane where the
+ * summary's own ~90px inset would push a summary-anchored popover past
+ * the pane edge (the FX review must) */
 .dactions {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1069,6 +1121,13 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 /* the native-disclosure menus (Change state, more): no modal */
 .dmenu {
   position: relative;
+}
+/* C1: STATIC, never the popover's anchor - the anchor is the action row
+ * (.dactions, position:relative) so the cqw clamp is measured from the
+ * row's offset-0 left edge; a summary-anchored popover re-clips at the
+ * 280px minimum pane (the FX review must) */
+.dmenu.state-menu {
+  position: static;
 }
 .menu-btn {
   list-style: none;
@@ -1141,16 +1200,21 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 }
 /* ── the Change-state path popover (§3.4) ──────────────────────────────
  * the track on top, the allowed moves under a soft rule, each with its
- * consequence line (the aria-describedby target) */
+ * consequence line (the aria-describedby target). C1: the popover
+ * anchors at the summary's LEFT edge and opens RIGHTWARD (anchoring
+ * right made it open past the pane's left edge, where the pane's
+ * overflow cut the path-teaching surface); the width clamps to the
+ * .dview container (cqw), so the bbox stays inside the pane at every
+ * verified width */
 .state-pop {
   position: absolute;
-  right: 0;
+  left: 0;
   top: calc(100% + 4px);
   z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: min(400px, calc(100vw - 48px));
+  width: min(400px, calc(100cqw - 32px));
   padding: 10px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-popover, var(--tor-radius-control));

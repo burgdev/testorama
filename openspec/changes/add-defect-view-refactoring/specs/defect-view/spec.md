@@ -5,6 +5,54 @@ here). Owner rulings 2026-11-09 recorded verbatim in proposal.md.
 
 ## ADDED Requirements
 
+### Requirement: The defect header fits every verified width (FX-1)
+The defect detail header SHALL stay legible at the verified widths
+(1440, 1180, 980) in both themes. The Change-state path popover SHALL
+open rightward from its summary's left edge with its width clamped to
+the detail container, so its bounding box stays inside the pane. The
+state pill SHALL never clip its own word (its base style outranks the
+shared info-line chrome) and SHALL fill with a solid status `-bg`
+pairing an on-bg word (the report's StatusLabel grammar). The info
+line SHALL wrap whole facts only: every fact is nowrap with a 4px
+row-gap between wrapped lines, and the hit/miss dots hide below a
+520px detail container (a container query, never viewport media). The
+defect title SHALL be a heading (h2) wearing the report's 2-line
+clamp; rename SHALL be a separate pencil button or the `r` key, never
+a click on the title. The tab strip SHALL keep every tab reachable
+when it overflows (horizontal scroll) with a fade-mask affordance at
+the overflowing edge(s). The lifecycle track's exit label SHALL never
+truncate and SHALL carry its from-any-state law in words, never as a
+connector under one node; the track caps at ~560px.
+
+#### Scenario: the popover at the verified widths
+- **WHEN** the Change-state popover opens at 1440, 1180 or 980
+- **THEN** its bounding box lies inside the detail pane and the
+  viewport, and the lifecycle track it teaches is fully readable
+
+#### Scenario: the pill keeps its word
+- **WHEN** any state pill renders in the header info line
+- **THEN** the pill's scrollWidth does not exceed its clientWidth and
+  the word reads whole in both themes (the Open pill's word sits on
+  the white on-bg, not a dark tone-on-tone pair)
+
+#### Scenario: narrow widths wrap facts, never words
+- **WHEN** the info line outgrows the pane below ~1200px
+- **THEN** whole facts move to a wrapped line (4px row gap) with no
+  mid-word breaks and no fact overlapping another; under a 520px
+  detail container the dots cede the line to the facts
+
+#### Scenario: a stray click on the title
+- **WHEN** the defect title is clicked
+- **THEN** nothing happens: the title is an h2 heading, and rename
+  opens only through its pencil button or the `r` key, both seeding
+  the draft from the current title
+
+#### Scenario: the exit reads whole, draws no false branch
+- **WHEN** the lifecycle track renders (popover or Overview rail)
+- **THEN** the exit label reads "Closed: not a defect" in full beside
+  "from any state", no connector implies a single exit node, and the
+  track spans at most ~560px
+
 ### Requirement: The registry split width model
 The registry list pane width SHALL default to clamp(340px, 30% of the
 split body, 460px). While no user pick exists (fresh visit, or after a

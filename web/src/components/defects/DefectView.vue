@@ -21,7 +21,7 @@
  * enabled (ruling Q8: an honest empty state for kinds whose feed has
  * not landed, never a disabled tab).
  */
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
@@ -541,6 +541,53 @@ const disabledTabs = computed(() =>
 
 /** the tablist element: arrow-key roving focuses through it */
 const tabsEl = ref<HTMLElement | null>(null)
+
+/** the tab strip's overflow affordance (the sweep's C3): the shared
+ *  chrome already scrolls the strip horizontally with its bar hidden;
+ *  the FADE MASKS are the affordance that says more sits past an edge —
+ *  data-scroll lights the overflowing side(s), 'none' when all six
+ *  tabs fit (re-read on scroll, on any strip/tab resize — counters
+ *  change a tab's width — and on mount) */
+const tabsScroll = ref<'none' | 'start' | 'middle' | 'end'>('none')
+let tabsRo: ResizeObserver | null = null
+
+function readTabsScroll() {
+  const el = tabsEl.value
+  if (!el) return
+  const more = el.scrollWidth - el.clientWidth > 1
+  tabsScroll.value = !more
+    ? 'none'
+    : el.scrollLeft <= 1
+      ? 'start'
+      : el.scrollLeft >= el.scrollWidth - el.clientWidth - 1
+        ? 'end'
+        : 'middle'
+}
+
+/** the strip mounts AFTER the detail fetch resolves (the loading
+ *  branch owns the pane first), so the listeners ride the ref itself:
+ *  attach when the strip appears, re-attach if it ever remounts */
+watch(
+  tabsEl,
+  (el, prev) => {
+    prev?.removeEventListener('scroll', readTabsScroll)
+    tabsRo?.disconnect()
+    if (!el) return
+    el.addEventListener('scroll', readTabsScroll, { passive: true })
+    if (typeof ResizeObserver !== 'undefined') {
+      tabsRo = new ResizeObserver(readTabsScroll)
+      tabsRo.observe(el)
+      for (const t of el.children) tabsRo.observe(t as Element)
+    }
+    readTabsScroll()
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  tabsEl.value?.removeEventListener('scroll', readTabsScroll)
+  tabsRo?.disconnect()
+})
 
 function onTablistKeydown(e: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
@@ -1402,6 +1449,7 @@ function openStandalone() {
         class="tabs"
         role="tablist"
         aria-label="Defect sections"
+        :data-scroll="tabsScroll"
         @keydown="onTablistKeydown"
       >
         <button
@@ -1613,18 +1661,21 @@ function openStandalone() {
 
 <style scoped>
 /* container queries on the view root, not viewport media (the v2 law):
- * the Overview's two-column rail reads THIS container */
+ * the Overview's two-column rail reads THIS container.
+ * FX-3 (Opus sweep M1): the report's FLUSH pane, not a card: no
+ * border, no radius, no shadow, no top/bottom padding (the 40px
+ * right bar is the pane's first row, flush with the pane top exactly
+ * like the report's rp-rightbar); the 16px side inset stays for the
+ * head and strips, and the bar + the tab strip bleed past it to span
+ * the pane edge to edge */
 .dview {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
-  padding: var(--tor-space-2) var(--tor-space-4) var(--tor-space-3);
+  padding: 0 var(--tor-space-4);
   min-width: 0;
   min-height: 0;
   height: 100%;
-  box-shadow: var(--tor-shadow-sm);
   overflow: hidden;
   container-type: inline-size;
 }
@@ -1643,19 +1694,13 @@ function openStandalone() {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* the right bar: the report's rp-rightbar grammar (R9), restyled
- * against the report's existing classes — 40px bar, bottom rule, xs
- * pager, 30x30 icon buttons, 1x18 separators; re-point to the shared
- * chrome when V3-0 extracts it */
+/* the right bar: the report's rp-rightbar grammar (R9), 40px bar,
+ * bottom rule, xs pager, 30x30 icon buttons, 1x18 separators; re-point
+ * to the shared chrome when V3-0 extracts it. FX-3 (M1): only the
+ * BLEED is this pane's: the bar spans the pane edge to edge (past
+ * the 16px side inset), byte for byte the shared chrome's flush bar */
 .rp-rightbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 40px;
-  margin: 0 calc(-1 * var(--tor-space-2));
-  padding: var(--tor-space-1) var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
+  margin: 0 calc(-1 * var(--tor-space-4));
 }
 .rp-right-spacer {
   flex: 1;
@@ -1719,10 +1764,31 @@ function openStandalone() {
 /* the shared chrome's tab strip bleeds −24px against the report's
  * 24px-padded frame; this pane's container padding is 16px, so the
  * full-bleed underline adapts (the tab anatomy itself is the shared
- * sheet's, byte for byte) */
+ * sheet's, byte for byte). The strip's overflow affordance (C3):
+ * the chrome scrolls horizontally with the bar hidden, and the fade
+ * masks — keyed to data-scroll (readTabsScroll) — mark the edge(s)
+ * that hold more tabs; smooth scroll is motion-safe only */
 .tabs {
   margin: var(--tor-space-2) calc(-1 * var(--tor-space-4)) 0;
   padding: 0 var(--tor-space-4);
+}
+.tabs[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 28px);
+}
+.tabs[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 28px);
+}
+.tabs[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 28px),
+    linear-gradient(to left, transparent 0, #fff 28px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tabs {
+    scroll-behavior: smooth;
+  }
 }
 /* the tab body owns the pane's scroll (A1: the page never scrolls)
  * over the shared .tabpanel rhythm; the keyed remount crossfades the

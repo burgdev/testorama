@@ -673,3 +673,67 @@ FX-1; FX-3 flush frame (M1,M11); FX-4 floors+caps (M6,M7,m8) after FX-1.
 NEXT WAVE: M8 (compare grammar in-tab + nesting fix), M10, m1-m11.
 KEEP (verified good): Signature compaction, ResultErrorBlock parity,
 next-step sentence, action row, tab icons, focus rings, light theme.
+
+## FX-1 FIX ROUND: the header & popover sweep (C1, C2, C3, M5, M9; delivered 2026-11-11)
+
+- [x] C1 popover clipped by the pane: .state-pop anchors at the summary's
+      LEFT edge (left: 0, opens rightward; right-anchoring opened past
+      the pane's left edge where the pane's overflow cut it) and its
+      width clamps to the .dview container (min(400px, calc(100cqw -
+      32px)), never 100vw). Live Playwright evidence at 1440/1180/980
+      x dark/light: the popover bbox inside the pane AND the viewport,
+      44/44 checks green (before: 172px past the pane edge at 980 dark).
+- [x] C2 the pill clips its own word: the ROOT CAUSE was a cascade
+      fight - the shared `.info-data > *` chrome rule (min-width:0,
+      padding:0) matched the pill at equal specificity and shipped
+      later in the bundle, stripping its padding (word touching the
+      edge -> subpixel "Ope"). The base rule is now span-qualified
+      (span.statepill, always ahead in the cascade) with explicit
+      flex-shrink: 0 + min-width: max-content guards. The dark Open
+      pill's word moved off broken-on-bg (#2a1917, minted for the
+      package's bright amber; 2.6:1 over the salmon fill) onto failed's
+      white on-bg (6.5:1 dark / 4.6:1 light) - the report StatusLabel
+      pairing the parity shot proves. Live: pill scrollWidth ==
+      clientWidth, word whole, padding 10px, both themes.
+- [x] C3 the header info line collapses below ~1200px: .dhead-info
+      wraps (flex-wrap: wrap, row-gap 4px) with every fact nowrap
+      (whole facts move, words never break), the dots hide under a
+      520px detail container (@container on .dview - never viewport
+      media), and the title wears the report's .rp-title 2-line clamp.
+      Tab strip overflow: the shared chrome already scrolls with the
+      bar hidden; the affordance is now FADE MASKS keyed to
+      data-scroll (readTabsScroll: scroll + ResizeObserver, riding the
+      tabsEl ref because the strip mounts after the detail fetch;
+      motion-safe smooth scroll). Live: no overlap/mid-word/overflow at
+      the three widths, 6 tabs reachable, data-scroll=start engages at
+      1180 where the strip overflows.
+- [x] M5 the lifecycle track truncates its exit + false branch: the
+      exit label is nowrap with no max-width/ellipsis ("Closed: not a
+      defect" reads whole next to "from any state"), the rotated stem
+      connector is GONE (it drew a false exit-only-from-New branch;
+      the words carry the from-any-state law), and the track caps at
+      max-width: 560px (live: 550-560px at every width, was stretched
+      across a 900px tab).
+- [x] M9 the title is not a heading: the title is now an h2 (R10's
+      heading law) wearing the 2-line clamp, and rename lives on a
+      separate pencil button (data-testid="defect-rename", the app's
+      one pencil icon) plus the r key - a stray click on the title
+      does nothing. The renameHint path now routes through
+      startRename(), fixing the pre-existing bug where `r` opened the
+      editor with an EMPTY draft (the draft is seeded from the title).
+      Zone notes: DefectHeader is in FX-1's zone, so the V3-D NOTED
+      seam (Compare button vs picker) stays as ledgered for a future
+      round.
+- [x] C3 tail (error block min-width): measured live at 1180 in both
+      themes - the Overview error block sits INSIDE the pane with the
+      current data (848/950px vs pane right 1180); the surface is owned
+      by OverviewTab/ResultErrorBlock (outside FX-1's zone), so no
+      edit was made and no spill reproduced. Left to the sweep's next
+      wave if a data shape still spills.
+- [x] Specs: defectsHeaderFx.spec.ts NEW (22: C1/C2/C3/M5/M9 as
+      source-scan gates + mounted structural asserts - jsdom cannot
+      lay out, the defectsFrameV3 precedent; the live bbox evidence
+      lives in this entry) + the "defect header fits every verified
+      width" requirement in specs/defect-view/spec.md. Shift+C /
+      Group by NOT re-litigated (the sweep could not fire synthetic
+      keys; picker 17/17 + the grouping matrix stay green).

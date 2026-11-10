@@ -211,11 +211,19 @@ defineExpose({
     </td>
   </tr>
 
-  <!-- LIST anatomy (R5): the 36px single-line TreeNodeRow anatomy -->
+  <!-- LIST anatomy (R5): the 36px single-line TreeNodeRow anatomy.
+       M11 (FX-3): with NO grouping (depth 0) the checkbox is an
+       OVERLAY on the icon slot, never a reserved column -->
   <li
     v-else
     class="row"
-    :class="{ on: current, cursor }"
+    :class="{
+      on: current,
+      cursor,
+      flat: (depth ?? 0) === 0,
+      pick: (depth ?? 0) === 0 && selectable,
+      bulkon: (depth ?? 0) === 0 && !!anySelected,
+    }"
     :style="{ paddingLeft: `${(depth ?? 0) * 30 + 8}px` }"
     role="treeitem"
     :aria-selected="current || undefined"
@@ -226,8 +234,9 @@ defineExpose({
     :data-mute="row.mute ? row.id : undefined"
   >
     <!-- the bulk checkbox slot: revealed on hover/focus-within and once
-         any row is checked; the slot ALWAYS holds its space so the
-         titles align (the bulk-select pattern) -->
+         any row is checked. M11 (FX-3): the slot ALWAYS holds its space
+         under a GROUP (titles align under the group heads); with no
+         grouping it is an OVERLAY on the icon slot, reserving nothing -->
     <span class="mark">
       <input
         v-if="selectable"
@@ -376,6 +385,7 @@ defineExpose({
  *    advisor's title-room ruling: nothing else claims a min-width —
  *    the count has none, the sparkline drops below a 420px pane) ── */
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -429,6 +439,27 @@ defineExpose({
 .mark .checkbox:focus-visible {
   opacity: 1;
   pointer-events: auto;
+}
+/* M11 (FX-3, Opus sweep): flat rows (no grouping) waste no leading
+ * column. The checkbox OVERLAYS the 20px state-icon slot (revealed on
+ * hover/focus-within/checked, the same reveal rules above) instead of
+ * reserving 22px plus its gap, so titles start at the 8px indent.
+ * left matches the depth-0 inline padding (8px), where the icon slot
+ * begins; grouped rows keep the reserved slot above */
+.row.flat .mark {
+  position: absolute;
+  left: 8px;
+  top: 0;
+  width: 20px;
+  height: 100%;
+  z-index: 1;
+}
+/* the icon hides only while ITS overlay checkbox is showing
+ * (selectable rows only; a mute's icon never disappears) */
+.row.flat.pick:hover .sicon,
+.row.flat.pick:focus-within .sicon,
+.row.flat.bulkon .sicon {
+  visibility: hidden;
 }
 /* the state icon slot: TreeItemIcon-sized (20px); the glyph renders
  * its icon with the label CLIPPED to a visually-hidden strip — the

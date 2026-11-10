@@ -263,6 +263,12 @@ export const routes: RouteRecordRaw[] = [
     path: '/projects/:project/defects',
     name: 'defects',
     component: () => import('@/views/DefectsView.vue'),
+    // FX-3 (Opus sweep M1): the registry adopts the report's frame.
+    // UNCAPPED like testrun-report: the shell's .content padding and
+    // 1440 cap are the ~30px canvas gutter the sweep measured; with
+    // them gone the panes butt against the sidebar and the page never
+    // scrolls (the report's own mechanism, meta.uncapped)
+    meta: { uncapped: true },
   },
   // THE DEFECT DETAIL (openspec add-defect-view-refactoring §2.2): the
   // SAME shell component as the defects route with the detail pane
@@ -272,10 +278,14 @@ export const routes: RouteRecordRaw[] = [
   // selection change — useDefectsRoute carries the URL law). Query is
   // the defects query plus occ=<resultId> (the selected occurrence)
   // and sec=<section> (the scroll target).
+  //
+  // FX-3 (M1): uncapped here too: opening a defect PUSHES to this
+  // route, so the frame must not flip posture between the two URLs.
   {
     path: '/projects/:project/defects/:defectId',
     name: 'defect-detail',
     component: () => import('@/views/DefectsView.vue'),
+    meta: { uncapped: true },
   },
   // THE DEFECT COMPARE (§2.2 + §4): S4's surface — the star pairing of
   // one base occurrence against every other occurrence of the defect

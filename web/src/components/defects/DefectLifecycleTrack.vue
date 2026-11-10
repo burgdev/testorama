@@ -10,8 +10,11 @@
  *
  * Anatomy: four nodes in one line (New, Open, Fixed, verifying, Closed:
  * fixed), the current node filled with the accent and captioned "You
- * are here"; the not-a-defect exit sits BELOW the line as a branch from
- * any state, never as a fifth step.
+ * are here"; the not-a-defect exit sits BELOW the line, carried by its
+ * "from any state" words — never as a fifth step and never as a
+ * connector under one node (the sweep's M5: a stem under New read as
+ * exit-only-from-New, a false branch; the track is capped ~560px so
+ * the four nodes read as one compact path, not sparse dots).
  */
 import { computed } from 'vue'
 import { pathFor, stateLabel } from '@/components/defects/workflow'
@@ -65,10 +68,6 @@ const ariaLabel = computed(
     </div>
     <div class="ltrack-exit">
       <span
-        class="ltrack-exit-stem"
-        aria-hidden="true"
-      />
-      <span
         class="ltrack-node"
         :class="{ current: exitCurrent }"
         :data-node="'invalid'"
@@ -97,6 +96,9 @@ const ariaLabel = computed(
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  /* M5: the path reads as one compact learnable track — capped, never
+   * stretched across a wide tab as sparse dots */
+  max-width: 560px;
 }
 .ltrack-row {
   display: flex;
@@ -155,23 +157,22 @@ const ariaLabel = computed(
   color: var(--color-text-primary);
   font-weight: 600;
 }
-/* the exit branch: below the line, stemmed from the row, never a fifth
- * step in the sequence */
+/* the exit branch: below the line, NEVER a fifth step in the sequence.
+ * Its label never truncates (M5: the ellipsis cut the exit word next
+ * to the words that explain it) — no max-width, no ellipsis, nowrap */
 .ltrack-exit {
   display: flex;
   align-items: flex-start;
   gap: 6px;
   padding-left: 26px;
 }
-.ltrack-exit-stem {
-  flex: none;
-  width: 2px;
-  height: 14px;
-  margin-top: -3px;
-  border-radius: 1px;
-  background: var(--color-border-default);
-  transform: rotate(18deg);
-  transform-origin: top left;
+.ltrack-exit .ltrack-node {
+  max-width: none;
+}
+.ltrack-exit .ltrack-word {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
 }
 .ltrack-here {
   margin: 2px 0 0;
