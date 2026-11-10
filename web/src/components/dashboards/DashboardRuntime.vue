@@ -198,6 +198,8 @@ function menuEnabled(): boolean {
           :widget="singleWidget"
           :result="results.get(singleWidget.id)"
           :mark="markFor(singleWidget)"
+          :project="project"
+          :run-links="!tv"
           :class="{ stale: isStale(singleWidget) }"
         />
       </div>
@@ -242,6 +244,8 @@ function menuEnabled(): boolean {
           :mark="markFor(w)"
           :scale="props.tv ? TV_SCALE : 1"
           :interactive="menuEnabled()"
+          :project="project"
+          :run-links="!props.tv"
           @view-larger="emit('view-larger', w.id)"
           @copy-embed="emit('copy-embed', w.id)"
         />

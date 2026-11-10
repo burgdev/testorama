@@ -1,0 +1,510 @@
+/**
+ * The Opus sweep's POLISH WAVE (openspec add-defect-view-refactoring,
+ * "Registry polish wave: M10 + m1-m11"): the follow-up minors the
+ * owner ruled DO, not ledger. One spec per law so a regression names
+ * its finding:
+ *
+ *   M10  duplicate rows indistinguishable — flat rows that share a
+ *        title prefix (a suggestion next to its defect twin) render
+ *        the KIND as an auxiliary suffix chip, ALWAYS on suggestions
+ *        (the dispatch's ruling over the sweep's collision-only
+ *        alternative), and the treeitem's accessible name gains
+ *        separators (it read "SuggestedFailed: ... 9x").
+ *   m1   the overview plot: bars capped ~24px wide (no 350px red
+ *        slabs), the damped --tor-seg-failed (theme-bound, existing),
+ *        ONE short caption sentence.
+ *   m2   the latest-defects sparkline sits IN the row's own grid next
+ *        to the meta (right-aligned cluster), never a lone glyph at
+ *        the pane's far edge.
+ *   m3   the stat tiles became ONE inline facts line (the banned
+ *        identical-card-grid pattern).
+ *   m4   the Muted badge is NEUTRAL (muted is never a status hue),
+ *        dimming with its disabled chip at whole-set 0.
+ *   m5   the chip row never orphans "Muted 0": Total drops its word
+ *        under the squeezed filter cluster (aria-label keeps the name).
+ *   m6   the Sort trigger ALWAYS shows its "Sort: Updated" text (it
+ *        read icon-only exactly at wide viewports, whose split panes
+ *        are narrow).
+ *   m7   the ? sheet's sections share ONE grid template (Everywhere's
+ *        description column no longer starts ~50px left of the rest).
+ *   m9   the Closes-when select binds '' (its own "Use project
+ *        default" option) and carries the real "Pick a rule"
+ *        placeholder; Naive's "Please Select" is gone.
+ *   m10  one-column mode (<=980px): selecting a row scrolls the
+ *        detail into view (motion-safe; the report's narrow precedent
+ *        serves details from a dedicated page, which the defect
+ *        registry has no twin of).
+ *   m11  a SELECTED row's label stays neutral under hover and focus:
+ *        the link hue is spring green on dark, and a green label on a
+ *        selected failed row reads "passed" (DESIGN.md's law).
+ *
+ * m8 (em-dashes) is verified by defectsFloorsFx's comment-stripped
+ * zone scan; it landed at e49079b and this wave adds no new copy.
+ *
+ * jsdom cannot lay out, so geometry laws ride source scans (the
+ * defectsFrameV3/defectsFloorsFx precedent); the mounted tests pin
+ * DOM structure and behavior.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { NSelect } from 'naive-ui'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+const routerPush = vi.fn()
+const routerReplace = vi.fn()
+vi.mock('vue-router', async (importOriginal) => {
+  const real = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...real,
+    useRoute: () => ({ params: { project: 'p1' }, query: {} }),
+    useRouter: () => ({ push: routerPush, replace: routerReplace }),
+  }
+})
+
+import DefectsView from '@/views/DefectsView.vue'
+import DefectBars from '@/components/defects/overview/DefectBars.vue'
+import OverviewTab from '@/components/defects/tabs/OverviewTab.vue'
+import type { Defect, Mute, TriageSuggestion } from '@/api/types'
+import type { SignatureDefect } from '@/components/defects/signature'
+
+const WEB = join(import.meta.dirname, '..')
+const src = (p: string) => readFileSync(join(WEB, 'src', p), 'utf8')
+const now = Date.now()
+
+// --- the fixtures: a suggestion of every kind + the defect twin --------
+
+function defect(id: string, title: string, state: string, over: Partial<Defect> = {}): SignatureDefect {
+  return {
+    id,
+    projectId: 'p1',
+    title,
+    state,
+    category: 'assert',
+    createdBy: 'tester',
+    createdAt: now - 100_000,
+    updatedAt: now - 10_000,
+    occurrences: 2,
+    lastOccurrenceAt: now - 20_000,
+    caseCount: 1,
+    ...over,
+  }
+}
+
+const openDefects = [
+  // the defect TWIN: same message prefix as sug-plain (the M10 pair)
+  defect('d1', 'expected 200, got 500', 'new'),
+  defect('d2', 'login 500s', 'known', { createdAt: now - 12 * 86_400_000 }),
+]
+const closedDefects = [defect('d9', 'old ssl issue', 'invalid')]
+
+const suggestions: TriageSuggestion[] = [
+  { id: 'sug-plain', projectId: 'p1', kind: 'fingerprint', caseId: 'case-1', resultId: 'r1', category: 'assert', state: 'open', sampleStatus: 'failed', sampleMessage: 'expected 200, got 500', occurrences: 9, firstSeenAt: now - 3_600_000, lastSeenAt: now - 60_000 } as unknown as TriageSuggestion,
+  { id: 'sug-merge', projectId: 'p1', kind: 'fingerprint', confidence: 'medium', defectId: 'd-new', caseId: 'case-9', resultId: 'r2', category: 'product', state: 'open', sampleStatus: 'failed', sampleMessage: "expected 'OK' got 'CARD_DECLINED'", occurrences: 2, firstSeenAt: now - 3_600_000, lastSeenAt: now - 60_000 } as unknown as TriageSuggestion,
+  { id: 'sug-scope', projectId: 'p1', kind: 'scope', defectId: 'd-known', caseId: 'case-7', resultId: 'r3', category: 'infra', state: 'open', sampleStatus: 'broken', sampleMessage: 'conn refused', occurrences: 5, firstSeenAt: now - 7_200_000, lastSeenAt: now - 30_000 } as unknown as TriageSuggestion,
+  { id: 'sug-verify', projectId: 'p1', kind: 'verify', defectId: 'd-fixed', caseId: 'case-2', resultId: 'r4', category: 'product', state: 'open', sampleStatus: 'failed', sampleMessage: 'login 500s again', occurrences: 1, firstSeenAt: now - 500_000, lastSeenAt: now - 40_000 } as unknown as TriageSuggestion,
+]
+
+const mutes: Mute[] = [
+  { id: 'mute-1', projectId: 'p1', caseId: 'case-3', caseName: 'Checkout flow', reason: 'flaky', createdAt: now - 60_000, createdBy: 'tester' } as unknown as Mute,
+]
+
+function env<T>(data: T[], total = data.length) {
+  return { data, page: { limit: data.length, offset: 0, total } }
+}
+
+function detailBody(d: Defect) {
+  return {
+    data: {
+      defect: d,
+      links: [],
+      occurrences: [
+        { resultId: 'r1', caseId: 'case-1', testrunId: 'run-1', status: 'failed', createdAt: now - 50_000 },
+      ],
+    },
+  }
+}
+
+const timelineBody = {
+  data: {
+    d1: [
+      { at: now - 300_000, testrunId: 'run-1', runTitle: 'nightly #21', occurrences: 2, evidence: false },
+      { at: now - 200_000, testrunId: 'run-2', runTitle: 'nightly #22', occurrences: 5, evidence: false },
+    ],
+    d2: [{ at: now - 200_000, testrunId: 'run-2', runTitle: 'nightly #22', occurrences: 3, evidence: false }],
+  },
+}
+
+function mockApi(opts?: { mutesTotal?: number }) {
+  apiMock.mockImplementation((path: string, o?: { method?: string; params?: Record<string, string>; body?: { ids?: string[] } }) => {
+    const method = o?.method ?? 'GET'
+    const state = o?.params?.state
+    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+    if (path.endsWith('/defects/timeline') && method === 'GET') {
+      const fed = new Set(String(o?.params?.ids ?? '').split(','))
+      const data = Object.fromEntries(
+        Object.entries(timelineBody.data).filter(([id]) => fed.has(id)),
+      )
+      return Promise.resolve({ data })
+    }
+    if (path.endsWith('/defects') && method === 'GET') {
+      if (state === 'closed') return Promise.resolve(env(closedDefects))
+      return Promise.resolve(env(openDefects))
+    }
+    if (path.endsWith('/defects/bulk') && method === 'POST')
+      return Promise.resolve({ data: { applied: o?.body?.ids?.length ?? 0, failed: 0 } })
+    if (path.endsWith('/mutes') && method === 'GET')
+      return Promise.resolve(env(mutes, opts?.mutesTotal))
+    const m = /\/defects\/([a-z0-9-]+)$/.exec(path)
+    if (m && method === 'GET') {
+      const d = [...openDefects, ...closedDefects].find((x) => x.id === m![1])
+      if (d) return Promise.resolve(detailBody(d))
+    }
+    if (/\/testruns\/run-\d$/.test(path) && method === 'GET')
+      return Promise.resolve({ data: { id: 'run-1', counters: { passed: 7, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 9, flaky: 0 } } })
+    return Promise.reject(new Error(`unmocked ${method} ${path} ${JSON.stringify(o?.params ?? {})}`))
+  })
+}
+
+/** matchMedia stub with per-query answers (the setup.ts stub answers
+ * false for everything; m10 needs narrow + reduced-motion truths) */
+function stubMatchMedia(answers: Record<string, boolean>) {
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: answers[query] ?? false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return () => {
+    window.matchMedia = original
+  }
+}
+
+beforeEach(() => {
+  Element.prototype.scrollTo = () => {}
+  apiMock.mockReset()
+  mockApi()
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  localStorage.clear()
+})
+
+async function mountDefects() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const wrapper = mount(DefectsView, {
+    global: {
+      plugins: [pinia],
+      components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  await nextTick()
+  return wrapper
+}
+
+// ── M10: the kind suffix chip + the treeitem's separated name ─────────
+
+describe('M10: rows teach their kind (the suffix chip + the separated aria name)', () => {
+  it('every SUGGESTION row renders its kind chip, always (no collision detector)', async () => {
+    const w = await mountDefects()
+    const kind = (id: string) => w.find(`[data-suggestion="${id}"] .kind`)
+    expect(kind('sug-plain').text()).toBe('fingerprint suggestion')
+    expect(kind('sug-merge').text()).toBe('merge candidate')
+    expect(kind('sug-scope').text()).toBe('scope suggestion')
+    expect(kind('sug-verify').text()).toBe('verify suggestion')
+    // the defect twin (same title prefix) carries NO chip: a defect's
+    // kind IS its state glyph; a mute's is its glyph word
+    expect(w.find('[data-defect="d1"] .kind').exists()).toBe(false)
+    expect(w.find('[data-mute="mute-1"] .kind').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the kind chip reads the licensed auxiliary 11px step (the sweep license)', () => {
+    const css = src('components/defects/RegistryRow.vue')
+    const i = css.indexOf('.kind {')
+    expect(i).toBeGreaterThan(-1)
+    const block = css.slice(i, css.indexOf('}', i))
+    expect(block).toContain('var(--tor-text-2xs)')
+  })
+
+  it("the treeitem's accessible name separates its parts (it read 'SuggestedFailed: ... 9x')", async () => {
+    const w = await mountDefects()
+    const row = w.find('[data-suggestion="sug-plain"]')
+    expect(row.attributes('role')).toBe('treeitem')
+    // comma-separated: the state word, the title, the kind, the count
+    expect(row.attributes('aria-label')).toBe(
+      'Suggested, expected 200, got 500, fingerprint suggestion, 9×',
+    )
+    // the defect twin's name separates too (no kind part)
+    expect(w.find('[data-defect="d1"]').attributes('aria-label')).toBe('New, expected 200, got 500, 2×')
+    w.unmount()
+  })
+})
+
+// ── m1: the overview plot's caps ──────────────────────────────────────
+
+describe('m1: the overview plot caps its bars and keeps one caption sentence', () => {
+  it('DefectBars caps the strip width at n x (cap + gap) so bars never become slabs', async () => {
+    const w = mount(DefectBars, {
+      props: {
+        points: [
+          { v: 1, label: 'run one' },
+          { v: 1, label: 'run two' },
+        ],
+        aria: 'plot',
+        interactive: true,
+        maxBarWidth: 24,
+      },
+    })
+    // jsdom's CSSOM cannot serialize min() (it drops the declaration),
+    // so the CAP law is pinned at its source: the width style composes
+    // min(100%, n x (cap + gap)px) — 2 points x 26px stop the strip at
+    // 52px however wide the pane is, and a bar can never exceed ~24px
+    const css = src('components/defects/overview/DefectBars.vue')
+    expect(css).toContain('return `min(100%, ${props.points.length * (props.maxBarWidth + 2)}px)`')
+    expect(css).toContain('if (props.maxBarWidth > 0 && props.points.length)')
+    w.unmount()
+    // without a cap the plot stretches with its pane (the old law)
+    const w2 = mount(DefectBars, {
+      props: { points: [{ v: 3 }], aria: 'spark' },
+    })
+    expect(w2.find('svg.bars').attributes('style')).toContain('width: 60px')
+    w2.unmount()
+  })
+
+  it('the caption is ONE sentence: the counted set + "runs that fired", no teaching tail', async () => {
+    const w = await mountDefects()
+    const cap = w.find('[data-testid="ov-plot-cap"]')
+    expect(cap.text()).toBe(
+      'Occurrences in the 2 most recent runs that fired, across 3 open defects.',
+    )
+    // the old run-on's pieces are gone
+    expect(cap.text()).not.toContain('never appear')
+    expect(cap.text()).not.toContain('Open a bar')
+    w.unmount()
+  })
+
+  it('the overview plot passes the 24px cap and the bars stay on the damped failed token', () => {
+    const overview = src('components/defects/overview/DefectsOverview.vue')
+    expect(overview).toContain(':max-bar-width="24"')
+    const bars = src('components/defects/overview/DefectBars.vue')
+    const i = bars.indexOf('rect {')
+    expect(bars.slice(i, bars.indexOf('}', i))).toContain('var(--tor-seg-failed)')
+  })
+})
+
+// ── m2 + m3: the overview's rows and facts line ───────────────────────
+
+describe('m2/m3: the overview rows and the inline facts line', () => {
+  it('the sparkline rides INSIDE the row, right-aligned next to the meta (no orphan glyph)', async () => {
+    const w = await mountDefects()
+    const row = w.find('[data-testid="ov-defect-d1"]')
+    expect(row.exists()).toBe(true)
+    // the spark is a child of the meta line l2, never a sibling of the
+    // row button (the orphaned 160px-away glyph)
+    expect(row.find('.l2 .ov-spark').exists()).toBe(true)
+    expect(row.find('.ov-spark').element.parentElement?.classList.contains('l2')).toBe(true)
+    const css = src('components/defects/overview/DefectsOverview.vue')
+    const i = css.indexOf('.l2 {')
+    expect(css.slice(i, css.indexOf('}', i))).toContain('justify-content: flex-end')
+    w.unmount()
+  })
+
+  it('the stat tiles became ONE inline facts line (the banned card grid is gone)', async () => {
+    const w = await mountDefects()
+    expect(w.find('.ov-stats').exists()).toBe(false)
+    expect(w.find('.ov-stat').exists()).toBe(false)
+    const facts = w.find('.ov-facts')
+    expect(facts.exists()).toBe(true)
+    expect(facts.attributes('role')).toBe('group')
+    // every fact keeps its testid, its number and its click target;
+    // the separators are quiet dots (counted BEFORE the click — the
+    // click opens the full-width table and unmounts the overview)
+    expect(w.find('[data-testid="ov-open"]').text()).toContain('2')
+    expect(w.findAll('.fsep').length).toBe(4)
+    await w.find('[data-testid="ov-open"]').trigger('click')
+    await flushPromises()
+    expect(routerReplace).toHaveBeenCalled()
+    w.unmount()
+  })
+})
+
+// ── m4 + m5 + m6: the chip row and the sort trigger ───────────────────
+
+describe('m4/m5/m6: the registry controls', () => {
+  it('m4: the Muted badge is NEUTRAL (muted is never a status hue)', async () => {
+    const w = await mountDefects()
+    const muted = w.find('[data-testid="status-muted"] .chipbadge')
+    expect(muted.exists()).toBe(true)
+    const css = src('components/defects/RegistryLane.vue')
+    const i = css.indexOf('.chipbtn.muted .chipbadge {')
+    const block = css.slice(i, css.indexOf('}', i))
+    expect(block).toContain('var(--color-control-bg)')
+    expect(block).not.toContain('status-broken')
+    expect(block).not.toContain('status-failed')
+    w.unmount()
+  })
+
+  it('m5: Total drops only its WORD under the squeeze; the name survives (source law)', () => {
+    const css = src('components/defects/RegistryLane.vue')
+    // the drop lives INSIDE the squeezed-panes container query
+    const q = css.indexOf('@container (width < 430px)')
+    expect(q).toBeGreaterThan(-1)
+    const body = css.slice(q, css.indexOf('}', css.indexOf('.chipbtn.total .chip-word', q)))
+    expect(body).toContain('.chipbtn.total .chip-word')
+    expect(body).toContain('display: none')
+    // the button's accessible name never depended on the word
+    const tmpl = css.slice(css.indexOf('<template>'))
+    expect(tmpl).toContain('aria-label="Total (every row)"')
+  })
+
+  it('m6: the sort trigger always shows its label (never icon-only at wide viewports)', async () => {
+    const w = await mountDefects()
+    const btn = w.find('[data-testid="registry-sort"]')
+    expect(btn.text()).toContain('Sort: Updated')
+    expect(btn.attributes('aria-label')).toBe('Sort: Updated')
+    expect(btn.find('.sort-ico').exists()).toBe(true) // the direction cue stays visible
+    const css = src('components/defects/RegistryLane.vue')
+    // the collapse rule is gone: the label never display:nones
+    expect(css).not.toContain('.sortbtn .sort-text')
+    w.unmount()
+  })
+})
+
+// ── m7: the ? sheet's shared grid ─────────────────────────────────────
+
+describe('m7: the ? sheet aligns every section on one grid template', () => {
+  it('the dl grids share a FIXED first track (Everywhere no longer indents its own way)', () => {
+    const css = src('components/defects/KeyboardHelp.vue')
+    const i = css.indexOf('.khelp-sec dl {')
+    expect(i).toBeGreaterThan(-1)
+    const block = css.slice(i, css.indexOf('}', i))
+    expect(block).toContain('grid-template-columns: 3.75rem 1fr')
+    expect(block).not.toContain('auto 1fr')
+  })
+})
+
+// ── m9: the Closes-when placeholder ───────────────────────────────────
+
+describe('m9: the Closes-when select binds the project default option', () => {
+  it("a defect on the project default shows 'Use project default', never 'Please Select'", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const w = mount(OverviewTab, {
+      props: {
+        project: 'p1',
+        defect: defect('d1', 'login 500s', 'new'),
+        occurrences: [],
+        mutes: [],
+        resolutionPolicy: {
+          policy: { mode: 'occurrence', n: 3, withinDays: 0 },
+          source: 'default',
+          fields: { mode: 'occurrence', n: '3', withinDays: '0' },
+        },
+      },
+      global: { plugins: [pinia], components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await w.find('[data-testid="closes-when-edit"]').trigger('click')
+    const sel = w.findComponent(NSelect)
+    expect(sel.exists()).toBe(true)
+    // '' is a REAL option's value: the select shows "Use project
+    // default" instead of Naive's dead-end "Please Select" placeholder
+    expect(sel.props('value')).toBe('')
+    expect(sel.props('placeholder')).toBe('Pick a rule')
+    w.unmount()
+  })
+})
+
+// ── m10: one-column select scrolls the detail into view ───────────────
+
+describe('m10: one-column mode scrolls the detail into view on select', () => {
+  beforeEach(() => {
+    // jsdom has no scrollIntoView; the component feature-checks it
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  it('a fresh selection at <=980px scrolls the detail in, motion-safe', async () => {
+    const restore = stubMatchMedia({ '(max-width: 980px)': true })
+    const w = await mountDefects()
+    const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
+    scroll.mockClear()
+    await w.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' })
+    w.unmount()
+    restore()
+  })
+
+  it('reduced motion scrolls instantly; wide viewports never scroll', async () => {
+    const restore = stubMatchMedia({
+      '(max-width: 980px)': true,
+      '(prefers-reduced-motion: reduce)': true,
+    })
+    const w = await mountDefects()
+    const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
+    scroll.mockClear()
+    await w.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
+    // row-to-row switches do not re-scroll (the pane is already seen)
+    scroll.mockClear()
+    await w.find('[data-suggestion="sug-plain"] .dopen').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(scroll).not.toHaveBeenCalled()
+    w.unmount()
+    restore()
+
+    // wide viewport: the panes sit side by side; no scroll happens
+    const w2 = await mountDefects()
+    const scroll2 = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
+    scroll2.mockClear()
+    await w2.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(scroll2).not.toHaveBeenCalled()
+    w2.unmount()
+  })
+})
+
+// ── m11: the selected row's label stays neutral ───────────────────────
+
+describe('m11: selection stays neutral (a green label on a failed row reads passed)', () => {
+  it('the selected row pins its label to text-primary under hover and focus (both anatomies)', () => {
+    const css = src('components/defects/RegistryRow.vue')
+    expect(css).toContain('.row.on .dopen:hover .dname')
+    expect(css).toContain('.row.on .dopen:focus-visible .dname')
+    expect(css).toContain('.reg tbody tr.on .dopen:hover .dname')
+    // every one of those guards resolves to the neutral primary text
+    for (const sel of [
+      '.row.on .dopen:hover .dname',
+      '.row.on .dopen:focus-visible .dname',
+      '.reg tbody tr.on .dopen:hover .dname',
+    ]) {
+      const i = css.indexOf(sel)
+      expect(i, sel).toBeGreaterThan(-1)
+      const block = css.slice(i, css.indexOf('}', i))
+      expect(block, sel).toContain('color: var(--color-text-primary)')
+      expect(block, sel).not.toContain('link-text')
+    }
+  })
+})

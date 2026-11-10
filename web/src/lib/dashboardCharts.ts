@@ -294,7 +294,13 @@ function legendBlock(
   return natural
 }
 
-/** verdict-trend: native stacked bars per status over runs */
+/** verdict-trend: native stacked bars per status over runs. The
+ *  bars are RUN LINKS (owner round 3, item 9: "In the dashboard and
+ *  everywhere else where we have trends I want them linked to the
+ *  actual test run"): every point carries its run's id, the renderer
+ *  binds the echarts click to the run report route, and the cursor
+ *  says so (pointer) — aggregates (counts-bar, metric-line) render
+ *  cursor default instead, never a false affordance. */
 export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
   return {
@@ -308,6 +314,7 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
       name: s,
       type: 'bar' as const,
       stack: 'verdicts',
+      cursor: 'pointer' as const,
       itemStyle: { color: statusColor(s, ctx.scheme) },
       ...SERIES_EMPHASIS,
       data: points.map((p) => p.counts?.[s] ?? 0),
@@ -315,7 +322,8 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
   }
 }
 
-/** quality-stack: known/new/flaky per run */
+/** quality-stack: known/new/flaky per run — a run-linked trend like
+ *  verdict-trend (item 9): each x position is one run, clickable. */
 export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
   const fields = [
@@ -334,6 +342,7 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
       name: f.name,
       type: 'bar' as const,
       stack: 'quality',
+      cursor: 'pointer' as const,
       itemStyle: { color: f.color },
       ...SERIES_EMPHASIS,
       data: points.map((p) => p[f.key] ?? 0),
@@ -341,7 +350,10 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
   }
 }
 
-/** verdict-pie: the latest run's status mix */
+/** verdict-pie: the latest run's status mix. Not a trend, but it
+ *  plots ONE run's data — the whole chart links to that run's report
+ *  (any segment opens it; the renderer maps single-link charts to
+ *  link 0 regardless of dataIndex). */
 export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
   const c = run.counts ?? ({} as LatestRun['counts'])
   return {
@@ -351,6 +363,7 @@ export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
     series: [
       {
         type: 'pie' as const,
+        cursor: 'pointer' as const,
         radius: ['45%', '72%'],
         center: ['50%', '44%'],
         itemStyle: { borderColor: 'transparent', borderWidth: 1 },
@@ -367,7 +380,10 @@ export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
   }
 }
 
-/** counts-bar: run or result counts by a registry key / label kind */
+/** counts-bar: run or result counts by a registry key / label kind.
+ *  Buckets are AGGREGATES over many runs — no one run to open, so the
+ *  bars are not clickable and the cursor stays default (item 9's
+ *  honest-affordance half). */
 export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
   const buckets = data.buckets ?? []
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
@@ -385,6 +401,7 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
     series: [
       {
         type: 'bar' as const,
+        cursor: 'default' as const,
         itemStyle: { color: statusColor('unknown', ctx.scheme) },
         ...SERIES_EMPHASIS,
         data: buckets.map((b) => (b[valueKey] ?? 0) as number),
@@ -393,7 +410,9 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
   }
 }
 
-/** metric-line: the metric series surface (grouped numeric series) */
+/** metric-line: the metric series surface (grouped numeric series).
+ *  Points are metric captures, not runs — nothing to link (the
+ *  metric-history surfaces own per-point navigation). */
 export function metricLineOption(
   data: { series?: { group?: string; points?: { capturedAt: number; value?: number }[] }[] },
   ctx: ChartContext = {},
@@ -413,10 +432,46 @@ export function metricLineOption(
       name: s.group ?? '',
       type: 'line' as const,
       showSymbol: false,
+      cursor: 'default' as const,
       ...SERIES_EMPHASIS,
       data: (s.points ?? []).map((p) => [p.capturedAt, p.value]),
     })),
   }
+}
+
+// ── run links: the chart-to-run click map (owner round 3, item 9) ─────────
+
+/** one chart-to-run link: the id for the report route + the label for
+ *  the screen-reader fallback list (run title, else the short-id form
+ *  per the run-identity law; the full id rides the anchor's title) */
+export interface WidgetRunLink {
+  testrunId: string
+  label: string
+}
+
+/** the runs a widget's chart plots, in x-axis order — the renderer's
+ *  echarts-click index map AND the a11y fallback list's rows.
+ *  verdict-trend and quality-stack carry one run per point (dataIndex
+ *  IS the run index, every stacked series shares the axis); the
+ *  verdict pie is one run's mix (a single link: any segment opens the
+ *  run); the aggregate and metric families plot no run, and neither
+ *  does a malformed/absent payload — an empty list renders no links
+ *  and no pointer affordance. */
+export function widgetRunLinks(type: Widget['type'], data: unknown): WidgetRunLink[] {
+  const link = (p: unknown): WidgetRunLink | null => {
+    const r = p as { testrunId?: unknown; title?: unknown }
+    if (!r || typeof r.testrunId !== 'string' || !r.testrunId) return null
+    return { testrunId: r.testrunId, label: typeof r.title === 'string' && r.title ? r.title : shortRunId(r.testrunId) }
+  }
+  if (type === 'verdict-trend' || type === 'quality-stack') {
+    if (!Array.isArray(data)) return []
+    return data.map(link).filter((l): l is WidgetRunLink => l !== null)
+  }
+  if (type === 'verdict-pie') {
+    const l = link(data)
+    return l ? [l] : []
+  }
+  return [] // counts-bar buckets are aggregates; metric-line captures and kpis are not run-point charts
 }
 
 /** kpi: a big number tile (no chart) */

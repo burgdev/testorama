@@ -16,8 +16,21 @@
  * from across the room); `interactive` mounts the ⋯ menu (View larger /
  * Copy embed code) — view-mode chrome the parent gates (never in TV
  * mode, never on the solo embed).
+ *
+ * RUN LINKS (owner round 3, item 9: "In the dashboard and everywhere
+ * else where we have trends I want them linked to the actual test run"):
+ * a chart whose points plot runs navigates to the clicked point's run
+ * report on click (echarts click → router push to the testrun-report
+ * route, never a raw URL), shows the pointer cursor on linked series
+ * and default on aggregates (the builders own that), and carries a
+ * visually-hidden anchor list under the canvas as the keyboard/screen-
+ * reader path (canvas is opaque to both). Requires `project` (absent
+ * in the builder's preview cells — links simply stay off) and can be
+ * switched off wholesale (`run-links=false`, TV mode: a kiosk board
+ * must not navigate on a stray click).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { useTheme } from '@/composables/useTheme'
@@ -28,15 +41,19 @@ import {
   qualityStackOption,
   verdictPieOption,
   verdictTrendOption,
+  widgetRunLinks,
+  type WidgetRunLink,
 } from '@/lib/dashboardCharts'
+import { reportRoutePath } from '@/lib/reportUrls'
+import { safeHref } from '@/lib/safeUrl'
 import type { Widget, WidgetDataResult } from '@/api/types'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 import { scaleFontSizes } from './tvScale'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = withDefaults(
-  defineProps<{ widget: Widget; result?: WidgetDataResult; mark?: string; interactive?: boolean; scale?: number }>(),
-  { interactive: false, scale: 1 },
+  defineProps<{ widget: Widget; result?: WidgetDataResult; mark?: string; interactive?: boolean; scale?: number; project?: string; runLinks?: boolean }>(),
+  { interactive: false, scale: 1, runLinks: true },
 )
 
 const emit = defineEmits<{
@@ -105,6 +122,49 @@ const kpi = computed(() => {
   if (props.widget.type !== 'kpi' || !props.result || props.result.error) return null
   return kpiDisplay(props.result.data as never)
 })
+
+// --- run links (item 9): click a plotted point → its run's report -----
+
+const router = useRouter()
+
+/** the runs this widget's chart plots, in x-axis order — empty while
+ *  loading, in error state, for aggregate charts, when the parent
+ *  disabled links (TV), or without a project to route into (the
+ *  builder's preview cells) */
+const runLinks = computed<WidgetRunLink[]>(() => {
+  if (!props.project || !props.runLinks || !props.result || props.result.error) return []
+  return widgetRunLinks(props.widget.type, props.result.data)
+})
+
+/** the fallback list's rows: label + the route path (a same-origin
+ *  /projects/… path by construction; the TEMPLATE routes it through
+ *  safeHref at the href sink per the safe-url-binding law). Real
+ *  anchors: middle-click and open-in-new-tab work. */
+const runLinkItems = computed(() =>
+  runLinks.value.map((l) => ({
+    ...l,
+    path: props.project ? reportRoutePath(props.project, l.testrunId) : '',
+  })),
+)
+
+/** SPA navigation to the run report (named route + params — a route
+ *  object, never a raw URL string) */
+function openRun(testrunId: string) {
+  if (!props.project) return
+  void router.push({ name: 'testrun-report', params: { project: props.project, testrunId } })
+}
+
+/** the echarts click: `dataIndex` indexes the run axis for the trend
+ *  charts (every stacked series shares it); a single-link chart (the
+ *  pie is one run's mix) opens its one run from any segment. Points
+ *  without a run (aggregates) never reach here — their charts carry
+ *  no links and the handler no-ops. */
+function onChartClick(params: { dataIndex?: number }) {
+  const links = runLinks.value
+  if (!links.length) return
+  const target = links.length === 1 ? links[0] : links[params.dataIndex ?? -1]
+  if (target) openRun(target.testrunId)
+}
 
 /** the ⋯ menu options (§5.2): focus in place + the embed snippet */
 const widgetMenu = [
@@ -223,7 +283,32 @@ const finalOption = computed(() => {
         :option="finalOption"
         :theme="chartTheme"
         autoresize
+        @click="onChartClick"
       />
+      <!-- the keyboard/screen-reader path (item 9): canvas charts are
+           opaque to assistive tech and unreachable by keyboard, so a
+           linked chart carries its run links as REAL anchors — visually
+           clipped until focus (clip keeps them tabbable; hiding via
+           display/visibility would drop them from the tab order), then
+           a compact strip pinned over the chart's bottom edge (never
+           shifts the canvas) -->
+      <ul
+        v-if="runLinkItems.length"
+        class="wrunlinks"
+        :aria-label="`Open a run shown in ${widget.title || widget.type}`"
+        :data-testid="`widget-runlinks-${widget.id}`"
+      >
+        <li
+          v-for="l in runLinkItems"
+          :key="l.testrunId"
+        >
+          <a
+            :href="safeHref(l.path)"
+            :title="l.testrunId"
+            @click.prevent="openRun(l.testrunId)"
+          >{{ l.label }}</a>
+        </li>
+      </ul>
     </div>
   </div>
 </template>
@@ -311,6 +396,44 @@ const finalOption = computed(() => {
 .chart {
   width: 100%;
   height: 100%;
+}
+/* the run-link fallback strip (item 9): hidden by clip (focusable,
+ * unlike display/visibility hiding), revealed on focus-within as an
+ * overlay chip row pinned to the chart body's bottom-left corner */
+.wrunlinks {
+  position: absolute;
+  left: var(--tor-space-2);
+  bottom: var(--tor-space-2);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--tor-space-2);
+  margin: 0;
+  padding: 3px var(--tor-space-2);
+  list-style: none;
+  max-width: calc(100% - var(--tor-space-4));
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  box-shadow: var(--tor-shadow-md);
+  clip-path: inset(50%);
+}
+.wrunlinks:focus-within {
+  clip-path: none;
+}
+.wrunlinks a {
+  font-size: var(--tor-text-2xs);
+  color: var(--color-link-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.wrunlinks a:hover {
+  text-decoration: underline;
+}
+.wrunlinks a:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--tor-radius-control);
 }
 .wstate {
   margin: 0;

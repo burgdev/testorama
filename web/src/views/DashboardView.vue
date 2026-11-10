@@ -24,6 +24,8 @@ import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, VirtualProject } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
+import { reportRoutePath } from '@/lib/reportUrls'
+import { safeHref } from '@/lib/safeUrl'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -313,6 +315,20 @@ function open(id: string) {
   void router.push({ name: FIRST_SECTION, params: { project: id } })
 }
 
+/** the pass curve links to its LATEST run's report (owner round 3,
+ * item 9: "In the dashboard and everywhere else where we have trends I
+ * want them linked to the actual test run"). The whole sparkline is
+ * ONE link, not per-point hit areas: a 32px-tall decorative polyline
+ * offers no honest per-point hover grammar, and per-point anchors
+ * would add up to 12 tab stops per card (240 on a 20-project landing).
+ * The full per-run navigation lives on the project's boards, where the
+ * trend charts link every bar; the card's curve is the shortcut to
+ * the newest run. stopPropagation keeps the card's own open() from
+ * firing — the click means "this run", not "this project". */
+function openLatestRun(id: string, run: TestRunItem) {
+  void router.push({ name: 'testrun-report', params: { project: id, testrunId: run.id } })
+}
+
 function retry() {
   void projects.load(true)
 }
@@ -509,34 +525,47 @@ function retry() {
           >{{ c.p.description }}</span>
           <!-- the pass curve (owner: graph preferred, a lone dot when
                only one run plots); pure SVG polyline, stretched to the
-               card's width, non-scaling stroke -->
-          <svg
-            v-if="c.trend.polyline || c.trend.dot"
-            class="pc-trend"
-            viewBox="0 0 160 32"
-            preserveAspectRatio="none"
-            role="img"
-            :aria-label="`pass rate over the last ${c.n} run${c.n === 1 ? '' : 's'}${c.pct !== null ? `, latest ${c.pct}%` : ''}`"
-            data-testid="project-card-trend"
+               card's width, non-scaling stroke. The curve is a LINK to
+               the latest run's report (owner round 3, item 9) — real
+               anchor (middle-click works), click stopped so the card's
+               own project-open stays quiet, Enter stopped at the anchor
+               so the card's Enter handler does not fire too -->
+          <a
+            v-if="(c.trend.polyline || c.trend.dot) && c.run"
+            class="pc-trend-link"
+            :href="safeHref(reportRoutePath(c.p.id, c.run.id))"
+            :title="`Open the latest run's report: ${c.run.title || c.run.id}`"
+            :aria-label="`pass rate over the last ${c.n} run${c.n === 1 ? '' : 's'}${c.pct !== null ? `, latest ${c.pct}%` : ''}, opens the latest run's report`"
+            data-testid="project-card-trend-link"
+            @click.stop.prevent="openLatestRun(c.p.id, c.run)"
+            @keydown.enter.stop
           >
-            <polyline
-              v-if="c.trend.polyline"
-              :points="c.trend.polyline"
-              fill="none"
-              stroke="var(--color-intent-primary-bg)"
-              stroke-width="1.5"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-            />
-            <circle
-              v-if="c.trend.dot"
-              :cx="c.trend.dot.x"
-              :cy="c.trend.dot.y"
-              r="2.5"
-              fill="var(--color-intent-primary-bg)"
-            />
-          </svg>
+            <svg
+              class="pc-trend"
+              viewBox="0 0 160 32"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              data-testid="project-card-trend"
+            >
+              <polyline
+                v-if="c.trend.polyline"
+                :points="c.trend.polyline"
+                fill="none"
+                stroke="var(--color-intent-primary-bg)"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+              />
+              <circle
+                v-if="c.trend.dot"
+                :cx="c.trend.dot.x"
+                :cy="c.trend.dot.y"
+                r="2.5"
+                fill="var(--color-intent-primary-bg)"
+              />
+            </svg>
+          </a>
           <span
             v-else
             class="pc-notrend"
@@ -1145,12 +1174,31 @@ function retry() {
 }
 /* the pass curve (owner: "I prefer graph with pas courve"): a bare
  * polyline atom stretched to the card's width — the MetricSparkline
- * geometry, unboxed (no nested card) */
+ * geometry, unboxed (no nested card). The anchor (item 9) makes the
+ * curve a link to the latest run's report: pointer cursor, quiet
+ * hover lift of the stroke, visible focus ring (the card's own focus
+ * ring stays for the project-open affordance) */
+.pc-trend-link {
+  display: block;
+  margin-top: auto;
+  border-radius: var(--tor-radius-control);
+}
+.pc-trend-link:hover .pc-trend polyline,
+.pc-trend-link:hover .pc-trend circle {
+  stroke: var(--color-link-text);
+  fill: var(--color-link-text);
+}
+.pc-trend-link:hover .pc-trend polyline {
+  fill: none;
+}
+.pc-trend-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 .pc-trend {
   width: 100%;
   height: 32px;
   display: block;
-  margin-top: auto;
 }
 .pc-notrend {
   margin-top: auto;

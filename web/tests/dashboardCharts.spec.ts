@@ -1,0 +1,255 @@
+/**
+ * The dashboard charts' RUN LINKS (add-defect-view-refactoring owner
+ * round 3, item 9, verbatim: 'In the dashboard and everywhere else
+ * where we have trends I want them linked to the actual test run ..').
+ *
+ * What this spec pins:
+ *   1. widgetRunLinks — the pure chart-to-run map: per-run trend
+ *      charts carry one link per point (x-axis order, title > short-id
+ *      label), the verdict pie is one link for its one run, aggregates
+ *      (counts-bar, metric-line, kpi) link nothing, malformed payloads
+ *      degrade to no links
+ *   2. the cursor law — linked series render pointer, aggregate series
+ *      default (no false affordance on charts that navigate nowhere)
+ *   3. WidgetRenderer — the mounted click path: echarts click with
+ *      dataIndex pushes the testrun-report route for that run, the
+ *      visually-hidden anchor list carries real safeHref hrefs (the
+ *      keyboard/screen-reader path), and links stay off without a
+ *      project (the builder preview), on aggregate charts, and when the
+ *      parent disabled them (TV mode)
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+// jsdom has no canvas — VChart renders as a stub div that can EMIT
+// echarts events (the click handler is the thing under test)
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  return {
+    VChart: VChartStub,
+    REGISTERED: [],
+    CHART_TEXT_STYLE: { fontFamily: 'test-font' },
+    useChartTheme: () => ({ chartTheme: ref('tor-light') }),
+    chartVar: (_n: string, f: string) => f,
+    SERIES_EMPHASIS: { emphasis: { focus: 'series' }, blur: { itemStyle: { opacity: 0.55 } } },
+  }
+})
+
+const pushMock = vi.fn()
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
+}))
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue')).default
+const { VChart: VChartStub } = await import('@/lib/echartsCore')
+const {
+  countsBarOption,
+  metricLineOption,
+  qualityStackOption,
+  verdictPieOption,
+  verdictTrendOption,
+  widgetRunLinks,
+} = await import('@/lib/dashboardCharts')
+import type { Widget, WidgetDataResult } from '@/api/types'
+
+const ULID = (n: number) => `run_01M6VZA2NM02VB4BP69STV7QT${String(n).padStart(2, '0')}`
+
+const trendPoints = [
+  { testrunId: ULID(1), title: 'Nightly #25', createdAt: 1, counts: { passed: 8, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 10, flaky: 0 } },
+  { testrunId: ULID(2), createdAt: 2, counts: { passed: 9, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 10, flaky: 0 } },
+]
+
+const qualityPoints = trendPoints.map((p) => ({ testrunId: p.testrunId, title: p.title, createdAt: p.createdAt, knownFails: 1, newFails: 2, flaky: 3 }))
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+// ── widgetRunLinks: the pure chart-to-run map ─────────────────────────────
+
+describe('widgetRunLinks — which runs a chart plots, in x-axis order', () => {
+  it('verdict-trend carries one link per point (dataIndex = run index)', () => {
+    expect(widgetRunLinks('verdict-trend', trendPoints)).toEqual([
+      { testrunId: ULID(1), label: 'Nightly #25' },
+      { testrunId: ULID(2), label: 'RUN-TV7QT02' }, // no title → the short-id form
+    ])
+  })
+
+  it('quality-stack carries one link per point too', () => {
+    const links = widgetRunLinks('quality-stack', qualityPoints)
+    expect(links.map((l) => l.testrunId)).toEqual([ULID(1), ULID(2)])
+    expect(links[0].label).toBe('Nightly #25')
+  })
+
+  it('a point without a title falls back to the short-id form (title rides the anchor)', () => {
+    expect(widgetRunLinks('verdict-trend', trendPoints)[1].label).toBe('RUN-TV7QT02')
+  })
+
+  it('verdict-pie is ONE run\'s mix — a single link for the whole chart', () => {
+    const run = { testrunId: ULID(9), title: 'Latest nightly', createdAt: 3, counts: { passed: 1 } }
+    expect(widgetRunLinks('verdict-pie', run)).toEqual([{ testrunId: ULID(9), label: 'Latest nightly' }])
+  })
+
+  it('aggregate and metric charts plot no run — no links, no pointer', () => {
+    expect(widgetRunLinks('counts-bar', { buckets: [{ key: 'linux', testRuns: 5, results: 50 }] })).toEqual([])
+    expect(widgetRunLinks('metric-line', { series: [{ group: 'duration', points: [{ capturedAt: 1, value: 2 }] }] })).toEqual([])
+    expect(widgetRunLinks('kpi', { kpi: 'pass_rate', value: 0.9, unit: 'ratio', testrunId: ULID(1), createdAt: 1 })).toEqual([])
+  })
+
+  it('malformed payloads degrade to no links (an honest chart, never a dead click)', () => {
+    expect(widgetRunLinks('verdict-trend', null)).toEqual([])
+    expect(widgetRunLinks('verdict-trend', {})).toEqual([])
+    expect(widgetRunLinks('verdict-trend', [{ counts: {} }, { testrunId: ULID(3), createdAt: 1 }])).toEqual([{ testrunId: ULID(3), label: 'RUN-TV7QT03' }])
+    expect(widgetRunLinks('verdict-pie', { counts: {} })).toEqual([])
+  })
+})
+
+// ── the cursor law: linked series pointer, aggregates default ─────────────
+
+describe('the cursor affordance — pointer only where a click navigates', () => {
+  it('verdict-trend series render the pointer cursor', () => {
+    for (const s of verdictTrendOption(trendPoints as never).series as { cursor?: string }[])
+      expect(s.cursor).toBe('pointer')
+  })
+
+  it('quality-stack series render the pointer cursor', () => {
+    for (const s of qualityStackOption(qualityPoints as never).series as { cursor?: string }[])
+      expect(s.cursor).toBe('pointer')
+  })
+
+  it('verdict-pie renders the pointer cursor (the whole chart opens its run)', () => {
+    const opt = verdictPieOption({ testrunId: ULID(9), createdAt: 3, counts: { passed: 1, failed: 1 } } as never)
+    expect((opt.series[0] as { cursor?: string }).cursor).toBe('pointer')
+  })
+
+  it('counts-bar buckets are aggregates — default cursor, never a false affordance', () => {
+    const opt = countsBarOption({ source: 'testRuns', buckets: [{ key: 'linux', testRuns: 5 }] } as never)
+    expect((opt.series[0] as { cursor?: string }).cursor).toBe('default')
+  })
+
+  it('metric-line points are captures, not runs — default cursor', () => {
+    const opt = metricLineOption({ series: [{ group: 'duration', points: [{ capturedAt: 1, value: 2 }] }] })
+    expect((opt.series[0] as { cursor?: string }).cursor).toBe('default')
+  })
+})
+
+// ── WidgetRenderer: the mounted click + fallback-list path ────────────────
+
+describe('WidgetRenderer — clicking a plotted point opens its run report', () => {
+  const widget = (type: Widget['type']): Widget =>
+    ({ id: 'w1', type, title: 'Trend', gridPos: { x: 0, y: 0, w: 6, h: 4 }, query: { source: 'runs' } }) as Widget
+  const result = (type: Widget['type'], data: unknown): WidgetDataResult => ({ ref: 'w1', type, data }) as WidgetDataResult
+
+  function mountWidget(w: Widget, r: WidgetDataResult, opts: { project?: string; runLinks?: boolean } = {}) {
+    return mount(WidgetRenderer, {
+      props: { widget: w, result: r, project: opts.project, runLinks: opts.runLinks },
+      global: { stubs: { teleport: true } },
+    })
+  }
+
+  it('echarts click at dataIndex pushes the testrun-report route for THAT run', async () => {
+    const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo' })
+    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 1 })
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'testrun-report',
+      params: { project: 'demo', testrunId: ULID(2) },
+    })
+    w.unmount()
+  })
+
+  it('the pie (one run\'s mix) opens its run from ANY segment', async () => {
+    const data = { testrunId: ULID(9), createdAt: 3, counts: { passed: 1, failed: 1 } }
+    const w = mountWidget(widget('verdict-pie'), result('verdict-pie', data), { project: 'demo' })
+    // dataIndex 2 = the third STATUS segment, not a run index
+    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 2 })
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'testrun-report',
+      params: { project: 'demo', testrunId: ULID(9) },
+    })
+    w.unmount()
+  })
+
+  it('an out-of-bounds or missing dataIndex never navigates', async () => {
+    const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo' })
+    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 99 })
+    await w.findComponent(VChartStub).vm.$emit('click', {})
+    expect(pushMock).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('the keyboard/screen-reader fallback list carries real anchors (safeHref paths, one per run)', () => {
+    const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo' })
+    const list = w.find('[data-testid="widget-runlinks-w1"]')
+    expect(list.exists()).toBe(true)
+    const anchors = list.findAll('a')
+    expect(anchors.map((a) => a.attributes('href'))).toEqual([
+      `/projects/demo/testruns/${ULID(1)}/report`,
+      `/projects/demo/testruns/${ULID(2)}/report`,
+    ])
+    // the full id rides the title (the run-identity law); the label is the readable form
+    expect(anchors[0].attributes('title')).toBe(ULID(1))
+    expect(anchors[0].text()).toBe('Nightly #25')
+    w.unmount()
+  })
+
+  it('an anchor click navigates in-SPA (preventDefault + router push)', async () => {
+    const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo' })
+    await w.find('[data-testid="widget-runlinks-w1"]').findAll('a')[1].trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'testrun-report',
+      params: { project: 'demo', testrunId: ULID(2) },
+    })
+    w.unmount()
+  })
+
+  it('links stay OFF without a project (the builder preview cells)', () => {
+    const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints))
+    expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('links stay OFF when the parent disabled them (TV mode: no stray navigation)', async () => {
+    const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo', runLinks: false })
+    expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
+    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 0 })
+    expect(pushMock).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('aggregate charts render no fallback list and never navigate', async () => {
+    const data = { source: 'testRuns', buckets: [{ key: 'linux', testRuns: 5 }, { key: 'mac', testRuns: 2 }] }
+    const w = mountWidget(widget('counts-bar'), result('counts-bar', data), { project: 'demo' })
+    expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
+    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 0 })
+    expect(pushMock).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('a widget in error state renders no links', () => {
+    const r = { ref: 'w1', type: 'verdict-trend', error: { code: 'x', message: 'bad query' } } as unknown as WidgetDataResult
+    const w = mountWidget(widget('verdict-trend'), r, { project: 'demo' })
+    expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
+    w.unmount()
+  })
+})

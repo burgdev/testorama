@@ -105,6 +105,27 @@ full id.
 | `quality-stack` | `runs` | Known / new / flaky counts per run (defect-aware quality). |
 | `kpi` | `runs` | One number tile over the latest run: `pass_rate` (default), `new_fails`, `known_fails`, `flaky`, `total`, `passed`, `failed`. |
 
+## Trends link their runs
+
+Every chart that plots per-run data is clickable: click a bar (or a
+point) in a `verdict-trend` or `quality-stack` widget and Testorama
+opens that run's report. The `verdict-pie` stands for exactly one run
+(the latest), so any segment opens that run. Charts that plot
+aggregates (`counts-bar`) or metric captures (`metric-line`) are not
+linked and do not show the pointer cursor, so a click never promises
+a destination that does not exist. TV/kiosk boards render without
+the links, and the builder's preview cells do not navigate.
+
+Keyboard and screen-reader users reach the same links as a visually
+hidden anchor strip under each linked chart: Tab into a widget and
+the strip appears along the chart's bottom edge, one real link per
+run (middle-click and open-in-new-tab work there too).
+
+The project overview's pass-rate curve follows the same rule in
+miniature: the whole curve links to the latest run's report (clicking
+it opens the run, not the project; click the card elsewhere to open
+the project).
+
 ## Scoping: project vs personal
 
 Scoping follows the saved-filters pattern:
