@@ -45,6 +45,9 @@ You need three managed pieces:
    [Back up and restore](backup-restore.md) for why).
 2. **S3-compatible object storage** — attachments and raw results live
    there (`s3://bucket/prefix?region=…&endpoint=…&pathstyle=1`).
+   Credentials are env keys — `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`
+   (the flavor ships no ambient credential chain; see
+   [Configure the server](configure-server.md#store-files-in-s3-or-minio-r2-b2)).
 3. **The container** — the srv image with:
 
 | Variable | Value | Notes |

@@ -219,13 +219,29 @@ $ TESTORAMA_STORAGE='s3://testorama-bucket/prod?region=eu-central-1' \
     ./bin/testorama serve
 ```
 
-Credentials come from the standard AWS chain (env, config files, IAM role).
 For self-hosted S3-compatible stores add `endpoint` and usually
 `pathstyle=1`:
 
 ```console
 $ TESTORAMA_STORAGE='s3://testorama/minio?endpoint=http://minio.local:9000&pathstyle=1'
 ```
+
+Credentials come from env — `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`
+(plus `AWS_SESSION_TOKEN` for temporary credentials), the same place the
+rest of the product keeps its secrets. Region resolves from the URL's
+`region=` parameter, then `AWS_REGION`/`AWS_DEFAULT_REGION`. The SDK's
+full ambient chain — shared `~/.aws` files, IMDS instance profiles, web
+identity, ECS container credentials — is opt-in with `ambient=1`:
+
+```console
+$ TESTORAMA_STORAGE='s3://my-bucket?region=eu-central-1&ambient=1' \
+    ./bin/testorama serve
+```
+
+The ambient lane exists in the full `testorama` binary; the serverless
+`testo-server` flavor ships env-key credentials only (it fails at boot
+with a clear error naming the knob otherwise — the ambient chain is
+~3MB of credential machinery the flavor deliberately does not carry).
 
 One backend per install (no mixed mode). Note: with the S3 backend there is
 no local volume, so the disk-cap alarm is off (no `disk` block in

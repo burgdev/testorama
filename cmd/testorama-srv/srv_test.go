@@ -116,6 +116,15 @@ func TestSrvClosureGuard(t *testing.T) {
 		"internal/commands/full",
 		// the sqlite driver (PG-only flavor)
 		"modernc.org/sqlite",
+		// the AWS ambient credential chain (openspec reduce-srv-binary:
+		// the flavor builds the S3 client from env keys directly; the
+		// chain — config/imds/sts/sso/ssooidc/signin — is the fat binary's
+		// ?ambient=1 lane, registered from internal/commands/full)
+		"aws-sdk-go-v2/config",
+		"feature/ec2/imds",
+		"service/sts",
+		"service/sso",
+		"service/signin",
 		// the embedded SPA (the embed bridge is overlaid away; web itself
 		// stays linked by routes_ui — the not-built notice plane)
 	} {
@@ -154,6 +163,7 @@ func TestSrvClosureGuard(t *testing.T) {
 		"github.com/burgdev/testorama/internal/ingest",
 		"github.com/burgdev/testorama/internal/storage",
 		"github.com/burgdev/testorama/internal/mcp",
+		"github.com/aws/aws-sdk-go-v2/service/s3",
 		"github.com/jackc/pgx/v5",
 	} {
 		found := false
@@ -170,18 +180,21 @@ func TestSrvClosureGuard(t *testing.T) {
 }
 
 // TestSrvSizeBudget pins the flavor's size: the measured baseline with
-// the keep-list linked (aws-sdk, pgx, otel, tusd, mcp, prometheus) is
-// ~43MB stripped; the gate leaves room for dependency growth but trips
-// on any single dropped-family relink (+8-15MB each). The proposal's
-// original ≤20MB arithmetic predates the keep-list (aws-sdk alone is
-// ~16MB); the guard's job is the closure, not the absolute grams.
+// the keep-list linked (aws s3 client, pgx, otel, tusd, mcp, prometheus)
+// is ~41MB stripped after the env-key S3 construction (43.4MB before —
+// openspec reduce-srv-binary); the gate leaves room for dependency
+// growth but trips on any single dropped-family relink (+8-15MB each)
+// or a relink of the ambient credential chain (+2.4MB — also caught by
+// the closure guard). The proposal's original ≤20MB arithmetic predates
+// the keep-list (the s3 client alone is ~16MB); the guard's job is the
+// closure, not the absolute grams.
 func TestSrvSizeBudget(t *testing.T) {
 	bin := buildSrv(t)
 	st, err := os.Stat(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const budget = 50 << 20
+	const budget = 47 << 20
 	if st.Size() >= budget {
 		t.Errorf("srv binary is %.2f MB (budget %d MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?",
 			float64(st.Size())/(1<<20), budget>>20)

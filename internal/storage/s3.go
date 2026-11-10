@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -30,8 +30,30 @@ type S3 struct {
 	prefix string
 }
 
-// openS3 parses "bucket/prefix?region=…&endpoint=…&pathstyle=1" and builds the
-// client from the default AWS credential/config chain plus those overrides.
+// ambientConfigLoader, when installed, resolves an aws.Config through
+// the SDK's full ambient chain (config.LoadDefaultConfig: env, shared
+// config/credentials files, IMDS instance profiles, web identity, ECS
+// container credentials). It is registered by the fat binary's command
+// package (internal/commands/full) — NOT by the serverless flavor, whose
+// closure must stay free of the config/imds/sts/sso module family
+// (openspec reduce-srv-binary). storage itself never imports the chain.
+var ambientConfigLoader func(ctx context.Context, region string) (aws.Config, error)
+
+// SetAmbientConfigLoader installs the ?ambient=1 credential resolver.
+// Call once from package init; nil uninstalls (tests).
+func SetAmbientConfigLoader(f func(ctx context.Context, region string) (aws.Config, error)) {
+	ambientConfigLoader = f
+}
+
+// openS3 parses "bucket/prefix?region=…&endpoint=…&pathstyle=1[&ambient=1]"
+// and builds the client DIRECTLY: static credentials from
+// AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY(/AWS_SESSION_TOKEN) — the
+// product's "secrets stay in env" law — with the region resolved from
+// ?region= → AWS_REGION → AWS_DEFAULT_REGION. The SDK's ambient
+// discovery chain (shared files, IMDS, web identity, container creds) is
+// opt-in via ?ambient=1: it moves ~3MB of linked credential machinery
+// out of the serverless flavor while keeping every documented source
+// reachable through one knob (openspec reduce-srv-binary).
 func openS3(rest string) (*S3, error) {
 	raw := rest
 	if i := strings.IndexByte(rest, '?'); i >= 0 {
@@ -51,10 +73,9 @@ func openS3(rest string) (*S3, error) {
 			return nil, fmt.Errorf("storage: parse s3 query: %w", err)
 		}
 	}
-	cfg, err := awsconfig.LoadDefaultConfig(context.Background(),
-		awsconfig.WithRegion(q.Get("region")))
+	cfg, err := s3Config(q)
 	if err != nil {
-		return nil, fmt.Errorf("storage: aws config: %w", err)
+		return nil, err
 	}
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if ep := q.Get("endpoint"); ep != "" {
@@ -69,6 +90,40 @@ func openS3(rest string) (*S3, error) {
 		uploader: transfermanager.New(client),
 		bucket:   bucket,
 		prefix:   prefix,
+	}, nil
+}
+
+// s3Config resolves the client configuration for the default (env-key)
+// lane or the opt-in ambient lane.
+func s3Config(q url.Values) (aws.Config, error) {
+	if q.Get("ambient") == "1" {
+		if ambientConfigLoader == nil {
+			return aws.Config{}, fmt.Errorf("storage: s3 ambient=1 needs the full credential chain, which this build does not carry — set AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY instead (the serverless flavor ships env-key credentials only; the full testorama binary supports the ambient chain)")
+		}
+		cfg, err := ambientConfigLoader(context.Background(), q.Get("region"))
+		if err != nil {
+			return aws.Config{}, fmt.Errorf("storage: aws config: %w", err)
+		}
+		return cfg, nil
+	}
+
+	id, secret := os.Getenv("AWS_ACCESS_KEY_ID"), os.Getenv("AWS_SECRET_ACCESS_KEY")
+	if id == "" || secret == "" {
+		return aws.Config{}, fmt.Errorf("storage: s3 needs credentials — set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (env keys, the default), or add ?ambient=1 to use the SDK's full chain (shared files, IMDS, container creds; full binary only)")
+	}
+	region := q.Get("region")
+	if region == "" {
+		region = os.Getenv("AWS_REGION")
+	}
+	if region == "" {
+		region = os.Getenv("AWS_DEFAULT_REGION")
+	}
+	if region == "" {
+		return aws.Config{}, fmt.Errorf("storage: s3 needs a region — add ?region=us-east-1 to the storage URL or set AWS_REGION")
+	}
+	return aws.Config{
+		Region:      region,
+		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(id, secret, os.Getenv("AWS_SESSION_TOKEN"))),
 	}, nil
 }
 

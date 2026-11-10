@@ -46,6 +46,9 @@ check what="" *rest:
 # same binary path). thin = the CI client, release flags + nostyle tag;
 # srv = the serverless flavor (openspec add-serverless-deploy): the
 # testo-server binary — PG-only, no UI embed, no TUI/client commands.
+# (No srv-upx variant: measured in openspec reduce-srv-binary — upx
+# quarters the size but the cold-start decompression cost (741ms NRV /
+# 3.1s lzma to readyz vs the 500ms budget) breaks the fast-start law.)
 [group('build')]
 build what="":
     #!/usr/bin/env bash
@@ -150,11 +153,14 @@ _build-thin:
 # distembed file is gitignored and untagged; overlaying beats editing
 # the generator, which belongs to the web lane). Prints the measured
 # size + package count: the dep gate bans the dropped families from the
-# closure (TUI/charm, the client command surface, the sqlite driver);
-# the size gate is 50MB — the measured keep-list baseline is ~43MB
-# (aws-sdk alone is ~16MB; the proposal's original ≤20MB arithmetic
-# predated the keep-list) and any single dropped-family relink adds
-# 8-15MB and trips it. The EMBED gate (web embeds 0 files under the
+# closure (TUI/charm, the client command surface, the sqlite driver,
+# and — openspec reduce-srv-binary — the AWS ambient credential chain
+# config/imds/sts/sso/signin that the env-key S3 construction sheds);
+# the size gate is 47MB — the measured keep-list baseline is ~41MB
+# after reduce-srv-binary (the s3 client itself is ~16MB; the
+# proposal's original ≤20MB arithmetic predated the keep-list) and any
+# single dropped-family relink adds 8-15MB and trips it. The EMBED
+# gate (web embeds 0 files under the
 # overlay) catches an SPA-embed regression the size gate alone would
 # miss (the dist adds only ~4MB against the headroom). cmd/testorama-srv/srv_test.go is the in-repo
 # twin of both gates.
@@ -171,16 +177,16 @@ _build-srv:
         -o bin/testo-server ./cmd/testorama-srv
     size=$(stat -c%s bin/testo-server)
     deps=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | wc -l)
-    heavy=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | grep -cE 'charmbracelet|bubbletea|lipgloss|modernc.org/sqlite|internal/tui|internal/commands/full' || true)
+    heavy=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | grep -cE 'charmbracelet|bubbletea|lipgloss|modernc.org/sqlite|internal/tui|internal/commands/full|aws-sdk-go-v2/config|feature/ec2/imds|service/sts|service/sso|service/signin' || true)
     emb=$(go list -overlay "$TMPDIR/srv-overlay.json" -tags "srv nostyle" -f '{{"{{"}}len .EmbedFiles{{"}}"}}' ./web)
     printf 'srv: testo-server %.2f MB / %d packages (tui/client/sqlite hits: %s; web embeds: %s)\n' \
         "$(echo "scale=2; $size/1048576" | bc)" "$deps" "${heavy:-0}" "$emb"
-    if [ "$size" -ge 52428800 ]; then
-        echo "srv: SIZE GATE FAILED (>= 50MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?" >&2
+    if [ "$size" -ge 49283072 ]; then
+        echo "srv: SIZE GATE FAILED (>= 47MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?" >&2
         exit 1
     fi
     if [ "${heavy:-0}" != "0" ]; then
-        echo "srv: DEP GATE FAILED — tui/client-surface/sqlite packages in the closure" >&2
+        echo "srv: DEP GATE FAILED — tui/client-surface/sqlite/aws-credential-chain packages in the closure" >&2
         exit 1
     fi
     if [ "$emb" != "0" ]; then

@@ -111,7 +111,11 @@ func AsFS(s Storage) *FS {
 	return nil
 }
 
-// Open resolves a backend URL: fs://dir or s3://bucket/prefix?region=…&endpoint=…&pathstyle=1.
+// Open resolves a backend URL: fs://dir or
+// s3://bucket/prefix?region=…&endpoint=…&pathstyle=1[&ambient=1]. S3
+// credentials come from env keys by default (AWS_ACCESS_KEY_ID/
+// AWS_SECRET_ACCESS_KEY; openspec reduce-srv-binary) — ?ambient=1 opts
+// into the SDK's full chain, installed by the fat binary.
 // The resolved backend is wrapped with the transparent zstd layer (spec 03:
 // compression ON by default; TESTORAMA_ZSTD=off disables, TESTORAMA_ZSTD_LEVEL
 // and TESTORAMA_ZSTD_SKIP tune it). Hashing/dedup stays over uncompressed
