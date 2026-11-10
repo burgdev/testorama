@@ -31,6 +31,12 @@ type memListing struct {
 	mu       sync.Mutex
 	inflight int
 	maxSeen  int
+	// serviceNS accumulates the ACTUAL handler-resident time of every
+	// file fetch (entry → response written). Under scheduler pressure the
+	// latency sleep overshoots (the goroutine wakes late); the perf smoke
+	// budgets against this DELIVERED service time, so a loaded box's
+	// inflated sleeps grow the budget with the work it genuinely did.
+	serviceNS atomic.Int64
 }
 
 func newMemListing(n int, latency func(path string) time.Duration) *memListing {
@@ -48,6 +54,12 @@ func (m *memListing) maxInflight() int {
 	return m.maxSeen
 }
 
+// deliveredService reports the total handler-resident time across all
+// file fetches (see serviceNS).
+func (m *memListing) deliveredService() time.Duration {
+	return time.Duration(m.serviceNS.Load())
+}
+
 func (m *memListing) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := strings.Trim(r.URL.Path, "/")
@@ -58,12 +70,14 @@ func (m *memListing) handler(t *testing.T) http.Handler {
 				m.maxSeen = m.inflight
 			}
 			m.mu.Unlock()
+			started := time.Now()
 			time.Sleep(m.latency(p))
 			m.mu.Lock()
 			m.inflight--
 			m.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(body)
+			m.serviceNS.Add(int64(time.Since(started)))
 			return
 		}
 		if p == "" {

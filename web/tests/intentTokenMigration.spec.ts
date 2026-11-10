@@ -137,6 +137,15 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.hist-status-failed': 'hit/miss dots: the dot hue names the run outcome (a failure of this defect)',
     '.hist-status-passed': 'hit/miss dots: the dot hue names the run outcome (no failure, linked cases passed)',
   },
+  // the owner round 2026-11-10 (item 3): the runs tab's match badge —
+  // the hue IS the row's match state (matched = this defect's failure
+  // family, passed = the case passed), paired with SHAPE (filled /
+  // hollow / check) so it is never color alone; 'ran' is the hollow
+  // NEUTRAL chip (no status hue, no ledger entry needed)
+  'src/components/defects/tabs/RunsTab.vue': {
+    '.r-match.matched': "match badge: the fill names the row's match state (this defect matched the failure)",
+    '.r-match.passed': "match badge: the fill names the row's match state (the case passed in this run)",
+  },
   // V3-D (DESIGN-DETAIL-V3 §5.2): the compare picker's quick-pick dots
   // ride the same history-dots grammar (DefectHeader's twin selectors)
   'src/components/defects/compare/DefectComparePicker.vue': {

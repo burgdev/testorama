@@ -220,7 +220,7 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
 })
 
 describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', () => {
-  it('mini DOM keeps label-first rows (owner round: everything right-anchored) while the labels clip; the head stays [brand, toggle]', async () => {
+  it('mini DOM keeps icon-first rows (owner round 2026-11-10: reading from the left) while the labels clip; the head stays [brand, toggle]', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
@@ -229,13 +229,14 @@ describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', (
     await flushPromises()
     expect(w.find('nav.sidenav').classes()).toContain('mini')
     const after = w.findAll('ul li .nav-item')
-    // every row keeps the label FIRST and the icon slot LAST (the
-    // owner-round right anchor: [label][chip][icon] — the badge dot
-    // anchors inside the icon slot; the chip unmounts in mini)
+    // every row keeps the icon slot FIRST with the label following
+    // (the owner-round left-reading anchor: [icon][label][chip] — the
+    // badge dot anchors inside the icon slot; the chip unmounts in
+    // mini, so the clipped label is the row's last child)
     expect(before.length).toBe(after.length)
     for (const it of after) {
-      expect(it.element.firstElementChild?.classList.contains('nav-label')).toBe(true)
-      expect(it.element.lastElementChild?.classList.contains('nav-icon')).toBe(true)
+      expect(it.element.firstElementChild?.classList.contains('nav-icon')).toBe(true)
+      expect(it.element.lastElementChild?.classList.contains('nav-label')).toBe(true)
     }
     // the head row keeps [brand, toggle] — the toggle is the straddle
     const headOrder = [...w.find('.nav-head').element.children].map((c) => c.className.split(' ')[0])
@@ -276,12 +277,15 @@ describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', (
       expect(rule).not.toMatch(/overflow[^;]*auto/)
     }
     expect(src).toMatch(/\.sidenav\s+\.nav-main\s*\{[^}]*overflow-y:\s*auto/)
-    // the toggle STRADDLES the divider: absolutely positioned, centered
-    // on the border, circular, bordered
+    // the toggle rides the divider: absolutely positioned, centered on
+    // the border in EXPANDED view; a SQUARE with the control radius
+    // (owner round 2026-11-10), stepping off the line in mini view
     const toggle = src.match(/\.collapse-toggle\s*\{[^}]*\}/)?.[0] ?? ''
     expect(toggle).toMatch(/position:\s*absolute/)
     expect(toggle).toMatch(/left:\s*calc\(100%\s*-\s*14px\)/)
-    expect(toggle).toMatch(/border-radius:\s*50%/)
+    expect(toggle).toMatch(/border-radius:\s*var\(--tor-radius-control\)/)
     expect(toggle).toMatch(/border:\s*1px solid/)
+    const miniToggle = src.match(/\.sidenav\.mini\s+\.collapse-toggle\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(miniToggle, 'the mini-view offset exists (off the line, clear of the logo)').toMatch(/left:\s*calc\(100%\s*-\s*8px\)/)
   })
 })
