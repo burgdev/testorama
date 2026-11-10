@@ -38,8 +38,25 @@
  *
  * V3 §2: an EXPANDED failure renders through the report's ONE error
  * renderer (ResultErrorBlock), fetched once per row on first expand.
+ *
+ * OWNER ROUND 3 (2026-11-10, items 7+8): the tab gains a GROUP-BY
+ * toggle — Test runs (the landing grouping) or TESTS (the same rows
+ * regrouped by test case: the group carries the case's full name and
+ * its match summary, the runs listed under it with their per-run
+ * match badges) — remembered in sessionStorage
+ * (tor.defects.runsGroupBy). The RUN GROUP HEADERS carry the run's
+ * PROPERTIES ("similar to the history"): the wire's runProperties
+ * (the run detail's own fold: last source wins, _-prefixed internal
+ * keys stripped) render as a compact props line under the run title
+ * — the history view's chosen property subset first (the
+ * settings-defined set, historyPrefs), the ad-hoc keys after — with
+ * the FULL set one popover away (values are never tooltip-only; the
+ * line shows the top properties, the popover shows all, branch
+ * included). Under the Tests grouping each row carries its run's
+ * CHOSEN prop chips (the history row grammar) and the run identity as
+ * its context label — no new wire: the same rows, regrouped.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
@@ -49,6 +66,7 @@ import { errorText } from '@/lib/errorText'
 import { humanDuration, relTime } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { useHistoryPrefs, parseHistoryColumnKey } from '@/stores/historyPrefs'
 import TorIcon from '@/components/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import { fetchResultDoc } from '@/components/report/resultDoc'
@@ -84,6 +102,10 @@ interface RunsRow extends DefectOccurrenceView {
   resultFullName?: string
   retries?: number
   attempts?: AttemptRow[]
+  /** the row's testrun's public properties (owner round 3, item 8):
+   *  every row of one run carries the same map — the group header's
+   *  props line + popover, and the tests-mode row chips */
+  runProperties?: Record<string, string>
 }
 
 type MatchState = 'matched' | 'ran' | 'passed' | 'skipped'
@@ -123,6 +145,9 @@ interface RunGroup {
   lastAt: number
   /** the run's total result count when D0's field is present */
   runTotal: number | null
+  /** the run's public properties (item 8; first row's map — every row
+   *  of the run carries the same one by construction) */
+  runProperties: Record<string, string> | null
   rows: RunsRow[]
 }
 
@@ -131,16 +156,62 @@ const cursor = ref('')
 const loading = ref(false)
 const error = ref('')
 
+// --- OWNER ROUND 3, item 7: the Group-by toggle (runs | tests) -----------
+// Session-remembered like the registry's Group by (the dispatch's own
+// key, tor.defects.runsGroupBy); the choice survives defect switches —
+// it is the triager's posture for this tab, not a per-defect pick.
+type RunsGroupBy = 'runs' | 'tests'
+const RUNS_GROUP_SESSION_KEY = 'tor.defects.runsGroupBy'
+
+function loadRunsGroupBy(): RunsGroupBy {
+  try {
+    return sessionStorage.getItem(RUNS_GROUP_SESSION_KEY) === 'tests' ? 'tests' : 'runs'
+  } catch {
+    return 'runs' // no storage: the landing grouping stands
+  }
+}
+
+const groupBy = ref<RunsGroupBy>(loadRunsGroupBy())
+
+function pickGroupBy(v: RunsGroupBy) {
+  if (groupBy.value === v) return
+  groupBy.value = v
+  try {
+    sessionStorage.setItem(RUNS_GROUP_SESSION_KEY, v)
+  } catch {
+    /* no storage: the choice still holds for this session */
+  }
+  reseedExpanded()
+}
+
+/** the expansion seed keys of the ACTIVE grouping: the first three
+ *  groups of the UNFILTERED feed (a filter never decides expansion) */
+function seedKeys(): string[] {
+  if (groupBy.value === 'runs') return groups.value.slice(0, 3).map((g) => g.testrunId)
+  const seen = new Set<string>()
+  const keys: string[] = []
+  for (const g of groups.value)
+    for (const r of g.rows) {
+      if (!seen.has(r.caseId)) {
+        seen.add(r.caseId)
+        keys.push(r.caseId)
+      }
+    }
+  return keys.slice(0, 3)
+}
+
 /** resultIds already placed: a keyset page overlap (the feed shifted
  *  between fetches) must not duplicate rows — a result belongs to
  *  exactly one run, so one per-defect set covers every group */
 const placed = new Set<string>()
 
-/** which groups are expanded (the first three by default, A7) */
+/** which groups are expanded (the first three by default, A7); the
+ *  keys are the ACTIVE grouping's (testrunId under runs, caseId under
+ *  tests) */
 const expanded = ref<ReadonlySet<string>>(new Set())
 
-function reseedExpanded(list: RunGroup[]) {
-  expanded.value = new Set(list.slice(0, 3).map((g) => g.testrunId))
+function reseedExpanded() {
+  expanded.value = new Set(seedKeys())
 }
 
 let seq = 0
@@ -185,12 +256,13 @@ async function load(reset: boolean) {
           branch: r.branch,
           lastAt: r.createdAt,
           runTotal: r.runTotal ?? null,
+          runProperties: r.runProperties ?? null,
           rows: [r],
         })
       }
     }
     groups.value = merged
-    if (reset) reseedExpanded(merged)
+    if (reset) reseedExpanded()
     cursor.value = res.links?.next ?? ''
   } catch (err) {
     // guidance rides along (errorText): the tab's inline error line
@@ -209,17 +281,15 @@ watch(
   { immediate: true },
 )
 
-function isExpanded(g: RunGroup): boolean {
-  return expanded.value.has(g.testrunId)
-}
-
-function toggle(g: RunGroup) {
+/** the disclosure toggle of EITHER grouping's group (the key is the
+ *  testrunId under runs, the caseId under tests); the template reads
+ *  expanded.has(key) for the aria state */
+function toggleKey(key: string) {
   const next = new Set(expanded.value)
-  if (next.has(g.testrunId)) next.delete(g.testrunId)
-  else next.add(g.testrunId)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
   expanded.value = next
 }
-
 function groupTail(g: RunGroup): string {
   return runNameTail(g.runTitle) ?? g.runTitle ?? ''
 }
@@ -233,6 +303,110 @@ function groupCount(g: RunGroup): string {
     return `${n} of ${g.runTotal} failed with this defect`
   return `${n} failed with this defect`
 }
+
+// --- OWNER ROUND 3, item 8: the run properties surface ----------------------
+//
+// The history view's law, applied to the run group headers: the CHOSEN
+// property subset first (historyPrefs' prop.* tokens — the
+// settings-defined set, per user per project), then the remaining
+// ad-hoc keys in key order. The popover carries the FULL set (branch
+// included); the header line and the tests-mode row chips never
+// duplicate the branch chip that already rides beside them.
+
+const historyPrefs = useHistoryPrefs()
+// the prefs load is fire-and-forget: until it lands (or when prefs are
+// unreadable — no auth/embed) the honest fallback is the plain
+// chosen-less order (ad-hoc keys, key ASC)
+onMounted(() => void historyPrefs.load())
+
+/** the user's chosen property keys for this project, chosen order */
+const chosenPropKeys = computed(() =>
+  historyPrefs
+    .columnsFor(props.project)
+    .map(parseHistoryColumnKey)
+    .filter((p): p is { lane: 'prop'; key: string } => p !== null && p.lane === 'prop')
+    .map((p) => p.key),
+)
+
+/** one run's properties in display order: chosen-first (the
+ *  settings-defined subset, this run's values only — absent keys
+ *  render nothing, the history law), then the ad-hoc rest key-ASC.
+ *  withBranch=false drops `branch` from the answer (the surface beside
+ *  the line already carries it as its own chip) */
+function orderedRunProps(
+  p: Record<string, string> | null | undefined,
+  withBranch: boolean,
+): [string, string][] {
+  if (!p) return []
+  const out: [string, string][] = []
+  const seen = new Set<string>()
+  for (const k of chosenPropKeys.value) {
+    if (k === 'branch') {
+      seen.add(k)
+      continue
+    }
+    if (k in p) {
+      out.push([k, p[k]!])
+      seen.add(k)
+    }
+  }
+  for (const k of Object.keys(p).sort()) {
+    if (seen.has(k) || k === 'branch') continue
+    out.push([k, p[k]!])
+  }
+  if (withBranch && 'branch' in p) out.push(['branch', p['branch']!])
+  return out
+}
+
+/** the header line's cap: the top properties stay visible, the rest
+ *  ride the popover (the popover law: values never tooltip-only) */
+const PROP_LINE_CAP = 4
+/** the tests-mode row chips carry fewer (the row is dense; the full
+ *  set stays one popover away in the runs grouping) */
+const PROP_ROW_CAP = 2
+
+function lineProps(g: RunGroup): [string, string][] {
+  return orderedRunProps(g.runProperties, false).slice(0, PROP_LINE_CAP)
+}
+
+/** the properties the line hides (branch excluded — it is deliberately
+ *  not duplicated, so it never earns a "+N" button alone) */
+function hiddenProps(g: RunGroup): [string, string][] {
+  const line = new Set(lineProps(g).map(([k]) => k))
+  return orderedRunProps(g.runProperties, false).filter(([k]) => !line.has(k))
+}
+
+function rowPropChips(r: RunsRow): [string, string][] {
+  return orderedRunProps(r.runProperties, false).slice(0, PROP_ROW_CAP)
+}
+
+/** which run's property popover is open ('' = none; opening one closes
+ *  the previous — one popover at a time) */
+const propsOpenRun = ref('')
+
+function toggleProps(runId: string) {
+  propsOpenRun.value = propsOpenRun.value === runId ? '' : runId
+}
+
+function onDocClick(e: MouseEvent) {
+  if (!propsOpenRun.value) return
+  const t = e.target as HTMLElement | null
+  if (t?.closest?.('.r-propwrap')) return
+  propsOpenRun.value = ''
+}
+
+function onDocKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && propsOpenRun.value) propsOpenRun.value = ''
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  document.addEventListener('keydown', onDocKeydown)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClick)
+  document.removeEventListener('keydown', onDocKeydown)
+})
 
 const loadedAll = computed(() => !cursor.value)
 
@@ -475,6 +649,92 @@ const visibleGroups = computed(() => {
   return out
 })
 
+// --- OWNER ROUND 3, item 7: the tests grouping -------------------------------
+//
+// The SAME visible rows regrouped by test case — no new wire, no
+// refetch: the groups arrive by walking the run groups (newest run
+// first), so a case group first appears at its newest run and its rows
+// stay newest-run-first inside it.
+
+interface CaseGroup {
+  caseId: string
+  /** the case's FULL NAME (the owner's item-2 law, now the group
+   *  header's label under the tests grouping) */
+  label: string
+  /** the case's newest row time (the group's when) */
+  lastAt: number
+  rows: VisibleRow[]
+}
+
+const visibleCaseGroups = computed<CaseGroup[]>(() => {
+  if (groupBy.value !== 'tests') return []
+  const byCase = new Map<string, CaseGroup>()
+  for (const g of visibleGroups.value) {
+    for (const r of g.rows) {
+      let c = byCase.get(r.caseId)
+      if (!c) {
+        c = { caseId: r.caseId, label: primaryLabel(r), lastAt: r.createdAt, rows: [] }
+        byCase.set(r.caseId, c)
+      }
+      c.rows.push(r)
+      c.lastAt = Math.max(c.lastAt, r.createdAt)
+    }
+  }
+  return [...byCase.values()]
+})
+
+/** the case group's match summary ("2 of 3 runs matched" — the group
+ *  header's count sentence under the tests grouping; a case the defect
+ *  never matched honestly reads 0) */
+function caseCount(c: CaseGroup): string {
+  const n = c.rows.filter((r) => stateOf(r) === 'matched').length
+  return `${n} of ${c.rows.length} runs matched`
+}
+
+/** the ONE header shape both groupings render: the disclosure, the
+ *  label cluster, the count sentence and the rows list are shared; the
+ *  run-only facts (the run link, the branch chip, the props line +
+ *  popover) render under kind 'run' alone */
+interface DisplayGroup {
+  kind: 'run' | 'case'
+  /** the expansion key: testrunId under runs, caseId under tests */
+  key: string
+  summary: string
+  lastAt: number
+  rows: VisibleRow[]
+  /** kind 'run': the run header's facts */
+  run?: RunGroup & { rows: VisibleRow[] }
+  /** kind 'case': the case's full-name label */
+  label?: string
+}
+
+const displayGroups = computed<DisplayGroup[]>(() => {
+  if (groupBy.value === 'tests')
+    return visibleCaseGroups.value.map((c) => ({
+      kind: 'case' as const,
+      key: c.caseId,
+      label: c.label,
+      summary: caseCount(c),
+      lastAt: c.lastAt,
+      rows: c.rows,
+    }))
+  return visibleGroups.value.map((g) => ({
+    kind: 'run' as const,
+    key: g.testrunId,
+    summary: groupCount(g),
+    lastAt: g.lastAt,
+    rows: g.rows,
+    run: g,
+  }))
+})
+
+/** the row's disclosure/aria label (the run context under tests, the
+ *  case's full name under runs) */
+function rowLabel(r: RunsRow): string {
+  if (groupBy.value !== 'tests') return primaryLabel(r)
+  return `${shortRunId(r.testrunId)} ${runNameTail(r.runTitle) ?? r.runTitle ?? ''}`.trim()
+}
+
 // --- the row's disclosure: the attempt list + the ONE failure renderer ---------------
 
 /** one failure's text, once fetched */
@@ -497,6 +757,7 @@ watch(
     rowDocs.value = new Map()
     filterText.value = ''
     pressedChips.value = new Set()
+    propsOpenRun.value = ''
   },
 )
 
@@ -585,19 +846,54 @@ function carriesAttached(r: RunsRow): boolean {
       No retained runs exercised this defect's test cases.
     </p>
     <template v-else>
-      <!-- the shared compare filter bar: the match dimension's chips
-           (the owner's list) join the M8 status/changed/branch chips;
-           a consumer mount of the landed bar, never a second style -->
-      <CompareFilterBar
-        v-model:filter="filterText"
-        :chips="chips"
-        filter-placeholder="Filter tests, runs, branches…"
-        filter-label="Filter rows by test, run or branch"
-        aria-label="Filter the defect's test runs"
-        @chip="onChip"
-      />
+      <!-- the tab's tool row: the shared compare filter bar (a consumer
+           mount, never a second style) + the owner round 3 Group-by
+           toggle (runs | tests; session-remembered) -->
+      <div class="r-tools">
+        <CompareFilterBar
+          v-model:filter="filterText"
+          :chips="chips"
+          filter-placeholder="Filter tests, runs, branches…"
+          filter-label="Filter rows by test, run or branch"
+          aria-label="Filter the defect's test runs"
+          @chip="onChip"
+        />
+        <div
+          class="r-groupby"
+          data-testid="runs-groupby"
+        >
+          <span
+            id="runs-groupby-label"
+            class="r-groupby-word"
+          >Group by</span>
+          <div
+            class="r-seg"
+            role="group"
+            aria-labelledby="runs-groupby-label"
+          >
+            <button
+              type="button"
+              class="r-seg-btn"
+              :class="{ on: groupBy === 'runs' }"
+              :aria-pressed="groupBy === 'runs'"
+              data-testid="runs-groupby-runs"
+              title="One group per test run, its tests listed under it"
+              @click="pickGroupBy('runs')"
+            >Test runs</button>
+            <button
+              type="button"
+              class="r-seg-btn"
+              :class="{ on: groupBy === 'tests' }"
+              :aria-pressed="groupBy === 'tests'"
+              data-testid="runs-groupby-tests"
+              title="One group per test case, its runs listed under it"
+              @click="pickGroupBy('tests')"
+            >Tests</button>
+          </div>
+        </div>
+      </div>
       <p
-        v-if="!visibleGroups.length"
+        v-if="!displayGroups.length"
         class="r-note"
         data-testid="runs-filter-empty"
       >
@@ -613,71 +909,139 @@ function carriesAttached(r: RunsRow): boolean {
       </p>
       <template v-else>
         <section
-          v-for="g in visibleGroups"
-          :key="g.testrunId"
+          v-for="g in displayGroups"
+          :key="g.key"
           class="r-group"
+          :data-testid="g.kind === 'run' ? `runs-group-${g.key}` : `runs-case-${g.key}`"
         >
-          <!-- the run header: a disclosure button with the run link as
-               its SIBLING (the M8 nesting law: no interactive element
-               ever nests inside another, never a link inside a button) -->
-          <div
-            class="r-group-row"
-            :data-testid="`runs-group-${g.testrunId}`"
-          >
+          <!-- the group header: a disclosure button with the label
+               cluster as its SIBLINGS (the M8 nesting law: no
+               interactive element ever nests inside another, never a
+               link inside a button). Under the tests grouping the label
+               is the case's full name (plain text, its own group); under
+               runs it is the run identity: the mono RUN- link + tail +
+               branch chip -->
+          <div class="r-group-row">
             <button
               class="r-gtoggle"
               type="button"
-              :aria-expanded="isExpanded(g)"
-              :aria-controls="`runs-group-rows-${g.testrunId}`"
-              :data-testid="`runs-toggle-${g.testrunId}`"
+              :aria-expanded="expanded.has(g.key)"
+              :aria-controls="`runs-group-rows-${g.key}`"
+              :data-testid="g.kind === 'run' ? `runs-toggle-${g.key}` : `runs-case-toggle-${g.key}`"
               :title="
-                isExpanded(g)
-                  ? `Hide the tests in run ${g.testrunId}`
-                  : `Show the tests in run ${g.testrunId}`
+                expanded.has(g.key)
+                  ? g.kind === 'run'
+                    ? `Hide the tests in run ${g.key}`
+                    : `Hide the runs of ${g.label}`
+                  : g.kind === 'run'
+                    ? `Show the tests in run ${g.key}`
+                    : `Show the runs of ${g.label}`
               "
               :aria-label="
-                isExpanded(g)
-                  ? `Hide the tests in run ${g.testrunId}`
-                  : `Show the tests in run ${g.testrunId}`
+                expanded.has(g.key)
+                  ? g.kind === 'run'
+                    ? `Hide the tests in run ${g.key}`
+                    : `Hide the runs of ${g.label}`
+                  : g.kind === 'run'
+                    ? `Show the tests in run ${g.key}`
+                    : `Show the runs of ${g.label}`
               "
-              @click="toggle(g)"
+              @click="toggleKey(g.key)"
             >
               <span
                 class="r-caret"
-                :class="{ open: isExpanded(g) }"
+                :class="{ open: expanded.has(g.key) }"
                 aria-hidden="true"
               ><TorIcon
                 name="chevron-down"
                 :size="12"
               /></span>
             </button>
-            <router-link
-              class="r-run tor-mono"
-              :to="{
-                name: 'testrun-report',
-                params: { project: project, testrunId: g.testrunId },
-              }"
-              :title="`open test run ${g.testrunId}`"
-            >{{ shortRunId(g.testrunId) }}</router-link>
+            <template v-if="g.kind === 'run'">
+              <router-link
+                class="r-run tor-mono"
+                :to="{
+                  name: 'testrun-report',
+                  params: { project: project, testrunId: g.key },
+                }"
+                :title="`open test run ${g.key}`"
+              >{{ shortRunId(g.key) }}</router-link>
+              <span
+                class="r-title"
+                :title="g.run!.runTitle"
+              >{{ groupTail(g.run!) }}</span>
+              <span
+                v-if="g.run!.branch"
+                class="r-branch"
+                :title="`branch ${g.run!.branch}`"
+              >{{ g.run!.branch }}</span>
+            </template>
             <span
-              class="r-title"
-              :title="g.runTitle"
-            >{{ groupTail(g) }}</span>
-            <span
-              v-if="g.branch"
-              class="r-branch"
-              :title="`branch ${g.branch}`"
-            >{{ g.branch }}</span>
+              v-else
+              class="r-case-name"
+              :title="g.label"
+            >{{ g.label }}</span>
             <span class="r-fill" />
-            <span class="r-count tor-nums">{{ groupCount(g) }}</span>
+            <span class="r-count tor-nums">{{ g.summary }}</span>
             <span
               class="r-when"
               :title="String(g.lastAt)"
             >{{ relTime(g.lastAt) }}</span>
           </div>
+          <!-- OWNER ROUND 3, item 8: the run's properties — a compact
+               line under the run title (the history view's chosen subset
+               first, the ad-hoc keys after; branch rides its own chip
+               above, never duplicated here), the FULL set one popover
+               away (values are never tooltip-only). The line stays
+               visible when the group's rows are collapsed: it is header
+               metadata, not row content -->
           <div
-            v-if="isExpanded(g)"
-            :id="`runs-group-rows-${g.testrunId}`"
+            v-if="g.kind === 'run' && lineProps(g.run!).length"
+            class="r-propwrap"
+          >
+            <div
+              class="r-propline"
+              :data-testid="`runs-props-${g.key}`"
+            >
+              <span
+                v-for="[k, v] in lineProps(g.run!)"
+                :key="k"
+                class="r-prop"
+                :title="`${k} = ${v}`"
+              >{{ k }}={{ v }}</span>
+              <button
+                v-if="hiddenProps(g.run!).length"
+                class="r-props-more"
+                type="button"
+                :aria-expanded="propsOpenRun === g.key"
+                :aria-controls="`runs-propop-${g.key}`"
+                :data-testid="`runs-props-more-${g.key}`"
+                :title="`Show every property of run ${g.key}`"
+                @click="toggleProps(g.key)"
+              >+{{ hiddenProps(g.run!).length }}</button>
+            </div>
+            <div
+              v-if="propsOpenRun === g.key"
+              class="r-propop"
+              :id="`runs-propop-${g.key}`"
+              role="dialog"
+              :aria-label="`Properties of test run ${g.run!.runTitle || g.key}`"
+              :data-testid="`runs-propop-${g.key}`"
+            >
+              <dl class="r-propop-grid">
+                <template
+                  v-for="[k, v] in orderedRunProps(g.run!.runProperties, true)"
+                  :key="k"
+                >
+                  <dt class="tor-mono">{{ k }}</dt>
+                  <dd>{{ v }}</dd>
+                </template>
+              </dl>
+            </div>
+          </div>
+          <div
+            v-if="expanded.has(g.key)"
+            :id="`runs-group-rows-${g.key}`"
           >
             <div
               v-for="r in g.rows"
@@ -695,13 +1059,13 @@ function carriesAttached(r: RunsRow): boolean {
                   :data-testid="`runs-expand-${r.resultId}`"
                   :title="
                     isRowExpanded(r)
-                      ? `Hide ${primaryLabel(r)}'s attempts and failure`
-                      : `Show ${primaryLabel(r)}'s attempts and failure`
+                      ? `Hide ${rowLabel(r)}'s attempts and failure`
+                      : `Show ${rowLabel(r)}'s attempts and failure`
                   "
                   :aria-label="
                     isRowExpanded(r)
-                      ? `Hide the attempts and failure of ${primaryLabel(r)}`
-                      : `Show the attempts and failure of ${primaryLabel(r)}`
+                      ? `Hide the attempts and failure of ${rowLabel(r)}`
+                      : `Show the attempts and failure of ${rowLabel(r)}`
                   "
                   @click="toggleRow(r)"
                 >
@@ -724,9 +1088,24 @@ function carriesAttached(r: RunsRow): boolean {
                     :comp="TreeItemIcon"
                     :island-props="{ status: r.status || 'unknown' }"
                   />
-                  <!-- the owner's item 2: the test's FULL NAME is the
-                       primary label, the res_ id rides auxiliary mono -->
-                  <span class="r-case">{{ primaryLabel(r) }}</span>
+                  <!-- the context label: under runs the test's FULL NAME
+                       (owner item 2, the res_ id rides auxiliary mono);
+                       under tests the case IS the group — the row's label
+                       becomes its RUN identity (mono short id + tail) -->
+                  <template v-if="groupBy === 'tests'">
+                    <span
+                      class="r-runctx tor-mono"
+                      :title="r.testrunId"
+                    >{{ shortRunId(r.testrunId) }}</span>
+                    <span
+                      class="r-case"
+                      :title="r.runTitle"
+                    >{{ runNameTail(r.runTitle) ?? r.runTitle }}</span>
+                  </template>
+                  <span
+                    v-else
+                    class="r-case"
+                  >{{ primaryLabel(r) }}</span>
                   <span
                     class="r-rid tor-mono"
                     :title="r.resultId"
@@ -759,6 +1138,16 @@ function carriesAttached(r: RunsRow): boolean {
                   <span class="r-dur tor-nums">{{
                     humanDuration(r.durationMs)
                   }}</span>
+                  <!-- item 8 under the tests grouping: the row's run's
+                       CHOSEN property chips (the history row grammar;
+                       branch rides its own chip in the runs grouping's
+                       header, never duplicated here) -->
+                  <span
+                    v-for="[k, v] in groupBy === 'tests' ? rowPropChips(r) : []"
+                    :key="`p-${k}`"
+                    class="r-prop"
+                    :title="`${k} = ${v}`"
+                  >{{ k }}={{ v }}</span>
                   <span
                     v-if="r.messageFirstLine"
                     class="r-msg tor-mono"
@@ -1299,6 +1688,171 @@ function carriesAttached(r: RunsRow): boolean {
  * first group row (the bar's own presentation is the component's) */
 .cfb {
   margin: 0 0 var(--tor-space-2);
+}
+/* the tab's tool row: the filter bar + the Group-by toggle (owner
+ * round 3, item 7), wrapping under the bar on narrow panes */
+.r-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+  margin: 0 0 var(--tor-space-2);
+}
+.r-tools .cfb {
+  margin: 0;
+}
+.r-groupby {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.r-groupby-word {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* the segmented two-option toggle: the chip grammar (the compare
+ * bar's own .cfb-chip anatomy), one pressed value at a time */
+.r-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.r-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  line-height: 20px;
+  cursor: pointer;
+}
+.r-seg-btn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.r-seg-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.r-seg-btn[aria-pressed='true'] {
+  background: var(--color-accent-bg-subtle);
+  border-color: var(--color-accent-border, var(--color-border-default));
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+/* the tests grouping's group label: the case's full name, the primary
+ * text color like the run title's slot (a plain label, never a link:
+ * the group is a disclosure, the M8 nesting law) */
+.r-case-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+/* OWNER ROUND 3, item 8: the run properties line under the run title.
+ * The wrap anchors the popover; the line stays visible when the
+ * group's rows are collapsed (header metadata, not row content) */
+.r-propwrap {
+  position: relative;
+  min-width: 0;
+}
+.r-propline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 2px var(--tor-space-1) 2px 26px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+/* the quiet prop chip: the history view's key=value grammar, mono,
+ * never below the 12px content floor */
+.r-prop {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  height: 18px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+}
+.r-props-more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 18px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-min);
+  cursor: pointer;
+}
+.r-props-more:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.r-props-more:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* the full-set popover: the Labels grid grammar (key 140px left,
+ * value right), raised surface, anchored under the line's end */
+.r-propop {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: var(--tor-space-1);
+  z-index: 30;
+  min-width: 280px;
+  max-width: min(420px, 100%);
+  padding: var(--tor-space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-pane, var(--tor-radius-control));
+  background: var(--color-bg-raised);
+  box-shadow: var(--tor-shadow-sm, 0 2px 8px rgb(0 0 0 / 0.18));
+}
+.r-propop-grid {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 4px var(--tor-space-2);
+  margin: 0;
+  font-size: var(--tor-text-sm);
+}
+.r-propop-grid dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+}
+.r-propop-grid dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+}
+/* the tests grouping's row label: the run's mono short id + tail
+ * (the case is the group; the row anchors to its result) */
+.r-runctx {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
 }
 .r-more {
   margin: var(--tor-space-2) 0 0;

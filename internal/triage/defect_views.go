@@ -63,24 +63,32 @@ type AttemptView struct {
 // occurrences to the defect's case×run exercise universe and adds the
 // match dimension: matchState, the case's full name, the result's own
 // full name, and the attempt set behind the row.
+//
+// Owner round 3 (2026-11-10, item 8) adds runProperties on the runs
+// scope: the row's testrun's PUBLIC properties (key→value, last source
+// wins, _-prefixed internal keys stripped - the same fold the run
+// detail serves), the run group header's props line + popover source.
+// Every row of one run carries the same map (the client groups by run
+// or by case; a tests-side row still knows its run's properties).
 type OccurrenceView struct {
-	ResultID         string        `json:"resultId"`
-	CaseID           string        `json:"caseId"`
-	CaseName         string        `json:"caseName"`
-	TestRunID        string        `json:"testrunId"`
-	RunTitle         string        `json:"runTitle"`
-	Branch           string        `json:"branch"`
-	Status           string        `json:"status"`
-	DurationMS       int64         `json:"durationMs"`
-	MessageFirstLine string        `json:"messageFirstLine"`
-	BodyDiffers      bool          `json:"bodyDiffers"`
-	CreatedAt        int64         `json:"createdAt"`
-	RunTotal         int64         `json:"runTotal"`                 // the run's total result count (testruns counters) — the group row's "3 of 412 failed", one join instead of the old per-run fetches
-	MatchState       string        `json:"matchState,omitempty"`     // matched | ran | passed | skipped (runs scope; plain occurrence rows are always matched)
-	CaseFullName     string        `json:"caseFullName,omitempty"`   // the case join's full name (the primary label, owner item 2)
-	ResultFullName   string        `json:"resultFullName,omitempty"` // the attempt's own full name (parameters ride it)
-	Retries          int           `json:"retries,omitempty"`        // attempts behind this row - 1 (runs scope)
-	Attempts         []AttemptView `json:"attempts,omitempty"`       // every attempt of the pair, ingest order, latest last (runs scope)
+	ResultID         string            `json:"resultId"`
+	CaseID           string            `json:"caseId"`
+	CaseName         string            `json:"caseName"`
+	TestRunID        string            `json:"testrunId"`
+	RunTitle         string            `json:"runTitle"`
+	Branch           string            `json:"branch"`
+	Status           string            `json:"status"`
+	DurationMS       int64             `json:"durationMs"`
+	MessageFirstLine string            `json:"messageFirstLine"`
+	BodyDiffers      bool              `json:"bodyDiffers"`
+	CreatedAt        int64             `json:"createdAt"`
+	RunTotal         int64             `json:"runTotal"`                 // the run's total result count (testruns counters) — the group row's "3 of 412 failed", one join instead of the old per-run fetches
+	MatchState       string            `json:"matchState,omitempty"`     // matched | ran | passed | skipped (runs scope; plain occurrence rows are always matched)
+	CaseFullName     string            `json:"caseFullName,omitempty"`   // the case join's full name (the primary label, owner item 2)
+	ResultFullName   string            `json:"resultFullName,omitempty"` // the attempt's own full name (parameters ride it)
+	Retries          int               `json:"retries,omitempty"`        // attempts behind this row - 1 (runs scope)
+	Attempts         []AttemptView     `json:"attempts,omitempty"`       // every attempt of the pair, ingest order, latest last (runs scope)
+	RunProperties    map[string]string `json:"runProperties,omitempty"`  // the run's public properties, last source wins, _-prefixed stripped (runs scope, owner round 3 item 8)
 }
 
 // OccurrencePage is the paged answer: rows newest-first (order=asc
@@ -382,6 +390,15 @@ func (s *Service) listDefectRuns(ctx context.Context, defectID, cursor string, l
 		return page, nil
 	}
 
+	// The runs' public properties (owner round 3, item 8): one batched
+	// read over the page's DISTINCT runs, folded with the run detail's
+	// own law (last source wins per key, _-prefixed internal keys
+	// stripped). Every row of a run shares the folded map.
+	runProps, err := s.runsProperties(ctx, listed)
+	if err != nil {
+		return nil, err
+	}
+
 	// Which of the page's latest attempts are occurrences (the match
 	// join; rids only — the pair's match fact never loads bodies).
 	ridArgs := make([]any, len(listed))
@@ -405,6 +422,7 @@ func (s *Service) listDefectRuns(ctx context.Context, defectID, cursor string, l
 	for i := range listed {
 		row := &listed[i]
 		key := row.view.CaseID + "\x00" + row.view.TestRunID
+		row.view.RunProperties = runProps[row.view.TestRunID]
 		if occRIDs[row.view.ResultID] {
 			row.view.MatchState = MatchStateMatched
 			if ref != nil {
@@ -433,6 +451,54 @@ func (s *Service) listDefectRuns(ctx context.Context, defectID, cursor string, l
 type runsRowT struct {
 	view OccurrenceView
 	dig  [32]byte
+}
+
+// runsProperties folds the page's runs' PUBLIC properties (owner
+// round 3, item 8): one IN-batched read (page size bounds the run
+// count), ORDER BY testrun_id, key, source so the LAST write per key
+// wins - exactly GetTestRunDetailForView's fold - with _-prefixed
+// internal keys stripped and the per-run key count capped (first 100
+// by key order; a run past the cap is pathological, and the cap keeps
+// a hostile property flood off the wire, never an error).
+func (s *Service) runsProperties(ctx context.Context, listed []runsRowT) (map[string]map[string]string, error) {
+	seen := map[string]bool{}
+	var ids []any
+	for _, row := range listed {
+		if !seen[row.view.TestRunID] {
+			seen[row.view.TestRunID] = true
+			ids = append(ids, row.view.TestRunID)
+		}
+	}
+	out := map[string]map[string]string{}
+	q := `SELECT testrun_id, key, value FROM testrun_properties
+		WHERE testrun_id IN (` + placeholders(len(ids)) + `)
+		ORDER BY testrun_id, key, source`
+	args := ids
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
+	if err != nil {
+		return nil, fmt.Errorf("run properties: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var runID, k, v string
+		if err := rows.Scan(&runID, &k, &v); err != nil {
+			return nil, err
+		}
+		if strings.HasPrefix(k, "_") {
+			continue // internal keys never leave the server
+		}
+		m := out[runID]
+		if m == nil {
+			m = map[string]string{}
+			out[runID] = m
+		}
+		if len(m) < 100 {
+			m[k] = v // last source wins (the ORDER BY walks sources ascending)
+		} else if _, ok := m[k]; ok {
+			m[k] = v // an existing key always takes its last source
+		}
+	}
+	return out, rows.Err()
 }
 
 // decodeCursorRuns validates the runs walk's 4-value keyset cursor

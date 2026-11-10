@@ -199,7 +199,7 @@ describe('DefectsView badges + registry', () => {
     wrapper.unmount()
   })
 
-  it('the Closed chip selects the closed set; Open restores the open set', async () => {
+  it('the Closed chip selects the closed set; Open replaces it with the open set (single-select, owner round 3)', async () => {
     const wrapper = await mountDefects()
     // the default is TOTAL: open and closed defects, suggestions, all
     expect(wrapper.text()).toContain('login 500s')
@@ -210,12 +210,14 @@ describe('DefectsView badges + registry', () => {
     expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(0)
     expect(wrapper.text()).toContain('old ssl issue')
     expect(wrapper.find('[data-testid="registry-list"]').text()).not.toContain('login 500s')
-    // adding Open composes the pure state view: EVERY defect (the union)
+    // the chips are SINGLE-SELECT (owner round 3, item 6): Open
+    // REPLACES Closed — one status at a time from the chip row (the
+    // open ∪ closed union is the ?status=open,closed URL grammar)
     await wrapper.find('[data-testid="status-open"]').trigger('click')
     await flushPromises()
-    expect(wrapper.findAll('li[data-defect]')).toHaveLength(5)
+    expect(wrapper.findAll('li[data-defect]')).toHaveLength(2)
     expect(wrapper.text()).toContain('login 500s')
-    expect(wrapper.text()).toContain('old ssl issue')
+    expect(wrapper.find('[data-testid="registry-list"]').text()).not.toContain('old ssl issue')
     // Total resets to the empty set (everything again)
     await wrapper.find('[data-testid="status-total"]').trigger('click')
     await flushPromises()

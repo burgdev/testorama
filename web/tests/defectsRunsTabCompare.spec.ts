@@ -20,6 +20,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import RunsTab from '@/components/defects/tabs/RunsTab.vue'
 
 const apiMock = vi.fn()
@@ -82,9 +83,12 @@ const PAGE = {
 function mountTab(page: unknown = PAGE) {
   apiMock.mockReset()
   apiMock.mockImplementation(() => Promise.resolve(page))
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const wrapper = mount(RunsTab, {
     props: { project: 'p1', defectId: 'd1' },
     global: {
+      plugins: [pinia],
       components: {
         RouterLink: {
           props: ['to'],

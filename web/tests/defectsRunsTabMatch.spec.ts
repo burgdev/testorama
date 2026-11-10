@@ -183,9 +183,12 @@ const PAGE = {
 function mountTab(page: unknown = PAGE) {
   apiMock.mockReset()
   apiMock.mockImplementation(() => Promise.resolve(page))
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const wrapper = mount(RunsTab, {
     props: { project: 'p1', defectId: 'd1' },
     global: {
+      plugins: [pinia],
       components: {
         RouterLink: {
           props: ['to'],

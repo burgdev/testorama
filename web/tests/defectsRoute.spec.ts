@@ -202,7 +202,7 @@ describe('the defects routes (§2.2, S1)', () => {
     w.unmount()
   })
 
-  it('chip and filter changes REPLACE (Back skips them, never history spam)', async () => {
+  it('chip and filter changes REPLACE (Back skips them, never history spam); the chips are single-select (owner round 3, item 6)', async () => {
     const { router, w } = await boot('/projects/p1/defects/d1')
     // an explicit push creates the entry Back must land on
     await router.push('/projects/p1/defects')
@@ -213,10 +213,11 @@ describe('the defects routes (§2.2, S1)', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.status).toBe('open')
     expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
-    // a second chip composes on the same route, same replace law
+    // a second chip REPLACES the first (single-select: clicking a chip
+    // sets its one status; the comma list is the URL grammar only)
     await w.find('[data-testid="status-queue"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query.status).toBe('open,queue') // canonical order
+    expect(router.currentRoute.value.query.status).toBe('queue')
     // Back lands on the deep link, skipping BOTH replace changes
     await router.back()
     await flushPromises()
@@ -374,22 +375,26 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
   })
 })
 
-describe('useDefectsRoute: the ?status= chip law (U1)', () => {
-  it('a deep link initializes the set; toggles REPLACE-write canonical order; Total drops the key', async () => {
+describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: single-select chips, OR-set URL)', () => {
+  it('a deep link initializes the set (a comma list is the OR grammar); chips REPLACE-write one status; Total drops the key', async () => {
     const { router, w, r, replaceSpy } = await bootHarness('/projects/p1/defects?status=closed')
     expect([...r.chips.value]).toEqual(['closed'])
     replaceSpy.mockClear()
-    // toggling queue composes: canonical order open,closed,queue,muted
+    // the chips are SINGLE-SELECT: clicking queue SETS queue (the
+    // multi-chip set stays reachable only as a deep link)
     r.toggleChip('queue')
     await flushPromises()
-    expect(router.currentRoute.value.query.status).toBe('closed,queue')
-    // a duplicate toggle is idempotent, Total clears to the empty set
-    r.setChips(new Set())
+    expect(router.currentRoute.value.query.status).toBe('queue')
+    // clicking the SOLE active chip untoggles back to Total
+    r.toggleChip('queue')
     await flushPromises()
     expect(router.currentRoute.value.query.status).toBeUndefined()
-    // and the retired keys never come back
-    expect(router.currentRoute.value.query.life).toBeUndefined()
-    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    // a deep-link LIST holds both (the OR grammar parses at setup —
+    // the composable is state-first, initialized from the URL once)
+    const b = await bootHarness('/projects/p1/defects?status=open,queue')
+    expect([...b.r.chips.value]).toEqual(['open', 'queue'])
+    expect(b.router.currentRoute.value.query.life).toBeUndefined()
+    b.w.unmount()
     w.unmount()
   })
 
@@ -463,7 +468,7 @@ describe('useDefectsRoute: the ?status= chip law (U1)', () => {
     expect([...r.chips.value]).toEqual(['closed'])
     r.toggleChip('open')
     await flushPromises()
-    expect(router.currentRoute.value.query.status).toBe('open,closed')
+    expect(router.currentRoute.value.query.status).toBe('open')
     expect(router.currentRoute.value.query.life).toBeUndefined()
     expect(router.currentRoute.value.query.tab).toBeUndefined()
     w.unmount()

@@ -32,11 +32,14 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
+/** the mocked route's query (settable per test — the deep-link law
+ *  tests seed ?status= here before mounting) */
+const routeQuery: Record<string, string> = {}
 vi.mock('vue-router', async (importOriginal) => {
   const real = await importOriginal<typeof import('vue-router')>()
   return {
     ...real,
-    useRoute: () => ({ params: { project: 'p1' }, query: {} }),
+    useRoute: () => ({ params: { project: 'p1' }, query: routeQuery }),
     useRouter: () => ({ push: routerPush, replace: routerReplace }),
   }
 })
@@ -50,11 +53,9 @@ import {
   countForChip,
   defectBucket,
   matchesChips,
-  muteDefectState,
   queueVerb,
   rowStatus,
   sortValueOf,
-  suggestionCandidateState,
   type RegistryChip,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
@@ -114,6 +115,7 @@ function env<T>(data: T[], total = data.length) {
 
 beforeEach(() => {
   Element.prototype.scrollTo = () => {}
+  for (const k of Object.keys(routeQuery)) delete routeQuery[k]
   apiMock.mockReset()
   routerPush.mockReset()
   routerReplace.mockReset()
@@ -180,24 +182,12 @@ describe('the chip composition matrix (registryRows.ts)', () => {
     expect(defectBucket('invalid')).toBe('closed')
   })
 
-  it('a suggestion carries its candidate state only where the wire pins it', () => {
-    expect(suggestionCandidateState(suggestions[3]!)).toBe('closed') // verify → fixed
-    expect(suggestionCandidateState(suggestions[2]!)).toBe('open') // scope → new/known
-    expect(suggestionCandidateState(suggestions[1]!)).toBeNull() // medium merge: unknown
-    expect(suggestionCandidateState(suggestions[0]!)).toBeNull() // plain: no candidate
-  })
-
-  it('a driven mute is open by the lift-on-close law; manual mutes carry no state', () => {
-    expect(muteDefectState(mutes[0]!)).toBe('open')
-    expect(muteDefectState(mutes[1]!)).toBeNull()
-  })
-
-  it('the full matrix: every chip set over the mixed universe', () => {
+  it('the full matrix: every chip set over the mixed universe ORs (owner round 3, item 6)', () => {
     const defects = UNIVERSE.filter((r) => r.kind === 'defect')
     const rows = (set: RegistryChip[]) => UNIVERSE.filter((r) => matchesChips(r, S(set)))
     // Total (the empty set): everything
     expect(rows([])).toHaveLength(11)
-    // single chips
+    // single chips: the whole-set selections (countForChip's own law)
     expect(rows(['open'])).toHaveLength(2) // the two open defects
     expect(rows(['closed'])).toHaveLength(3) // the three closed defects
     expect(rows(['queue'])).toHaveLength(4)
@@ -207,25 +197,39 @@ describe('the chip composition matrix (registryRows.ts)', () => {
     expect(defects.every((d) => matchesChips(d, S(['open', 'closed'])))).toBe(true)
     // Queue+Muted = every suggestion and mute (kind chips union)
     expect(rows(['queue', 'muted'])).toHaveLength(6)
-    // Queue+Open: ONLY the scope suggestions (the ruling's example,
-    // pinned: "Open+Queue = queue rows whose candidate defect is open" —
-    // the medium candidate's state is not on the wire, excluded, never
-    // guessed; a kind chip scopes the list, defect rows wait outside)
-    expect(rows(['open', 'queue'])).toHaveLength(1)
-    expect(rows(['open', 'queue']).map((r) => r.id)).toEqual(['sug-scope'])
-    // Queue+Closed: verify rows only
-    expect(rows(['closed', 'queue']).map((r) => r.id)).toEqual(['sug-verify'])
-    // Muted+Open: driven mutes only (manual carries no state)
-    expect(rows(['open', 'muted']).map((r) => r.id)).toEqual(['mu-driven'])
-    // Muted+Closed: PROVABLY EMPTY (mutes lift when their defect closes)
-    expect(rows(['closed', 'muted'])).toHaveLength(0)
-    // both kinds + both states: every candidate-pinned kind row
-    expect(rows(['open', 'closed', 'queue', 'muted'])).toHaveLength(3) // scope + verify + driven
+    // THE OWNER'S ASK (item 6, verbatim): "?status=open,queue should be
+    // OR, show both" — open defects ∪ EVERY suggestion (the candidate
+    // state never narrows a kind: the URL set unions, it never composes)
+    expect(rows(['open', 'queue'])).toHaveLength(6)
+    expect(
+      rows(['open', 'queue']).map((r) => r.kind),
+    ).toEqual(['defect', 'defect', 'queue', 'queue', 'queue', 'queue'])
+    // Queue+Closed: closed defects ∪ every suggestion
+    expect(rows(['closed', 'queue'])).toHaveLength(7)
+    // Muted+Open: open defects ∪ every mute (driven AND manual — the
+    // candidate-state narrowing is retired with the AND-composition)
+    expect(rows(['open', 'muted'])).toHaveLength(4)
+    // Muted+Closed: closed defects ∪ every mute — the old "provably
+    // empty" composition is exactly what the owner's OR fixes
+    expect(rows(['closed', 'muted'])).toHaveLength(5)
+    // everything on: the union of all four whole sets = the universe
+    expect(rows(['open', 'closed', 'queue', 'muted'])).toHaveLength(11)
+  })
+
+  it('an OR set never exceeds the sum of its whole-set badges (the union reads one truth)', () => {
+    const rows = (set: RegistryChip[]) => UNIVERSE.filter((r) => matchesChips(r, S(set)))
+    const badgeSum = (set: RegistryChip[]) =>
+      set.reduce((n, c) => n + countForChip(UNIVERSE, c), 0)
+    for (const set of ([['open', 'queue'], ['closed', 'muted'], ['open', 'closed', 'queue', 'muted']] as RegistryChip[][])) {
+      expect(rows(set).length).toBeLessThanOrEqual(badgeSum(set))
+    }
   })
 
   it('countForChip answers the chip\'s WHOLE-SET count (the badge + disable law, owner round 2026-11-10)', () => {
     const rows = UNIVERSE
-    // the whole-set counts: the rows each chip ALONE selects
+    // the whole-set counts: the rows each chip ALONE selects — since
+    // owner round 3 literally the OR unit (matchesChips({a,b}) selects
+    // the union these counts measure)
     expect(countForChip(rows, 'open')).toBe(2)
     expect(countForChip(rows, 'closed')).toBe(3)
     expect(countForChip(rows, 'queue')).toBe(4)
@@ -238,12 +242,9 @@ describe('the chip composition matrix (registryRows.ts)', () => {
     expect(countForChip(rows, 'queue')).toBe(4)
     expect(countForChip(rows, 'open')).toBe(2)
     // a whole-set zero is the one honest disable (an empty universe
-    // leg): with Closed active, Muted still counts its whole set — a
-    // nonzero chip stays clickable under any filter, and the provably
-    // empty Muted+Closed composition shows in the LIST, never in the
-    // badge (matchesChips pins that composition at 0 rows)
+    // leg); an OR set selecting zero rows shows in the LIST, never in
+    // the badges
     expect(countForChip(rows, 'muted')).toBe(2)
-    expect(UNIVERSE.filter((r) => matchesChips(r, S(['muted', 'closed'])))).toHaveLength(0)
   })
 })
 
@@ -295,22 +296,47 @@ describe('the unified registry (mounted)', () => {
     w.unmount()
   })
 
-  it('Muted+Closed: the badges keep their whole-set counts; the composition empties the LIST, never the chip', async () => {
+  it('Muted+Closed under the OR law: both sets show (the old provably-empty composition is item 6\'s fix); the badges keep their whole-set counts', async () => {
     const w = await mountDefects()
     await w.find('[data-testid="status-muted"]').trigger('click')
     await flushPromises()
     // the owner's law (2026-11-10, item 4): a nonzero chip stays
     // clickable under any filter and its badge never narrows — Closed
-    // reads its whole-set 3, not the composition's 0
+    // reads its whole-set 3
     expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
     expect(w.find('[data-testid="status-closed"]').attributes('disabled')).toBeUndefined()
-    // pressing it selects the provably empty composition: the honest
-    // empty state names it, the badge stays 3
+    // the chips are SINGLE-SELECT (owner round 3, item 6): pressing
+    // Closed REPLACES Muted — the URL holds one status, never a
+    // compose. The deep-link list below carries the OR grammar.
     await w.find('[data-testid="status-closed"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
-    expect(w.find('[data-testid="status-closed"]').attributes('disabled')).toBeUndefined()
-    expect(w.text()).toContain('a mute can never be closed')
+    expect(w.find('[data-testid="status-closed"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-muted"]').attributes('aria-pressed')).toBe('false')
+    // closed defects only (the single-selection's whole set)
+    expect(w.findAll('li[data-defect]')).toHaveLength(3)
+    expect(w.findAll('li[data-mute]')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('OWNER ROUND 3 item 6, verbatim: ?status=open,queue ORs — open defects AND every suggestion show, and every named chip renders pressed', async () => {
+    routeQuery.status = 'open,queue'
+    const w = await mountDefects()
+    await flushPromises()
+    // BOTH sets show: the two open defects + all four suggestions
+    expect(w.findAll('li[data-defect]')).toHaveLength(2)
+    expect(w.findAll('li[data-suggestion]')).toHaveLength(4)
+    expect(w.findAll('li[data-mute]')).toHaveLength(0)
+    // every chip the URL names renders pressed (the honest mirror of
+    // the URL truth — "none pressed" would read Total over a filtered
+    // list); Total renders unpressed
+    expect(w.find('[data-testid="status-open"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-queue"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-total"]').attributes('aria-pressed')).toBe('false')
+    // the first chip click COLLAPSES the list to that one status
+    await w.find('[data-testid="status-open"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('li[data-defect]')).toHaveLength(2)
+    expect(w.findAll('li[data-suggestion]')).toHaveLength(0)
     w.unmount()
   })
 

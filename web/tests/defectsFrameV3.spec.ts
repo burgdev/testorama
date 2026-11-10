@@ -765,12 +765,12 @@ describe('R7 fix round: an active chip never goes invisible under Status groupin
     w.unmount()
   })
 
-  it('composed chips name every dimension: "Filtered: open + suggested."', async () => {
+  it('a composed deep link names every dimension: "Filtered: open + suggested." (the OR-set URL grammar)', async () => {
+    // owner round 3, item 6: a multi-chip set is the URL/deep-link
+    // grammar (the chips are single-select) — under Status grouping
+    // the note still names every dimension the set carries
+    routeQuery.value = { status: 'open,queue' }
     const w = await mountDefects()
-    await w.find('[data-testid="status-open"]').trigger('click')
-    await flushPromises()
-    await w.find('[data-testid="status-queue"]').trigger('click')
-    await flushPromises()
     await pickGroup(w, 'status')
     expect(w.find('[data-testid="registry-filter-note"]').text()).toContain('Filtered: open + suggested.')
     w.unmount()

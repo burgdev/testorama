@@ -149,7 +149,11 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/tabs/CasesTab.vue': [0, 1],
   'components/defects/tabs/IssuesTab.vue': [1, 0],
   'components/defects/tabs/OverviewTab.vue': [1, 0],
-  'components/defects/tabs/RunsTab.vue': [5, 7],
+  // owner round 3 items 7+8 grew the tab: .r-runctx joins the aux
+  // 2xs ids (the RUN- short id context, the .r-rid precedent); the
+  // props line chips (.r-prop), the +N overflow (.r-props-more) and
+  // the popover's keys/values ride min as content
+  'components/defects/tabs/RunsTab.vue': [6, 10],
   'components/defects/tabs/SignatureTab.vue': [4, 6],
 }
 

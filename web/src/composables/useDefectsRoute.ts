@@ -20,6 +20,15 @@
  * ?life=closed reads as status=closed, ?tab=queue|mutes as the
  * matching chip, and are replaced by ?status= on the next write.
  *
+ * OWNER ROUND 3 (2026-11-10, item 6): the comma set is the OR
+ * grammar of the URL — ?status=open,queue shows BOTH sets (the
+ * chip-alone rows union; see registryRows.matchesChips). The CHIPS
+ * stay single-select (clicking a chip sets its one status; clicking
+ * the sole active chip untoggles back to Total), so a multi-chip
+ * state is reachable only as a deep link — where every chip the list
+ * names renders pressed (the honest mirror of the URL truth; "none
+ * pressed" would read Total over a filtered list).
+ *
  * State is the source the view reads (refs, initialized from a deep
  * link once at setup); every write mirrors into the query, keeping the
  * other non-empty keys and dropping empties. The route's :defectId
@@ -97,7 +106,9 @@ function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir }
   return { key: key as RegistrySortKey, dir }
 }
 
-/** `?status=open,queue` — canonical order, unknown values dropped */
+/** `?status=open,queue` — canonical order, unknown values dropped;
+ *  the set is the deep-link OR grammar (owner round 3, item 6): every
+ *  named status' rows union, one value or many */
 function parseStatus(raw: unknown): Set<StatusChip> {
   const out = new Set<StatusChip>()
   if (typeof raw !== 'string') return out
@@ -257,11 +268,14 @@ export function useDefectsRoute() {
     })
   }
 
+  /** OWNER ROUND 3, item 6: the chips are SINGLE-SELECT — clicking a
+   *  chip sets its one status (a multi-chip set is the URL/deep-link
+   *  grammar, never a click away); clicking the SOLE active chip
+   *  untoggles back to Total, the report's chip law. A deep-link list
+   *  collapses to the clicked chip on the first interaction. */
   function toggleChip(chip: StatusChip) {
-    const next = new Set(chips.value)
-    if (next.has(chip)) next.delete(chip)
-    else next.add(chip)
-    setChips(next)
+    if (chips.value.size === 1 && chips.value.has(chip)) setChips(new Set())
+    else setChips(new Set([chip]))
   }
 
   /** the detail pane's tab: a selection change, REPLACE-written into

@@ -4776,6 +4776,16 @@
                   "format": "int64",
                   "type": "integer"
                 },
+                "runProperties": {
+                  "description": "the run's public properties (scope=runs): key→value, last source wins, _-prefixed internal keys stripped — the run group header's props line + popover (owner round 3, item 8)",
+                  "properties": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "object"
+                },
                 "runTitle": {
                   "description": "",
                   "type": "string"
@@ -17587,7 +17597,7 @@
             }
           },
           {
-            "description": "asc (oldest first) | desc (default, newest first)",
+            "description": "asc (oldest first) | desc (default, newest first); the occurrence walk only",
             "in": "query",
             "name": "order",
             "schema": {
@@ -17598,6 +17608,14 @@
             "description": "page size (default 50, cap 200)",
             "in": "query",
             "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "occurrences (default, the defect's own rows) | runs (the exercise universe: linked ∪ affected cases × latest attempt per run, matchState + attempts + runProperties)",
+            "in": "query",
+            "name": "scope",
             "schema": {
               "type": "string"
             }
@@ -17635,7 +17653,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Paged occurrences (keyset): run title/branch, case name, duration, message first line, and the differs mark vs the first occurrence",
+        "summary": "Paged occurrences (keyset): run title/branch, case name, duration, message first line, and the differs mark vs the first occurrence; scope=runs answers the runs tab's universe with matchState, full names, the attempt set and the run's public properties",
         "tags": [
           "triage"
         ]

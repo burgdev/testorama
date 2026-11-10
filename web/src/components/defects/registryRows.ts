@@ -18,41 +18,29 @@
  *   population, so the counts do not change when another chip, the
  *   search, Category or Override activates, and a chip disables only
  *   at whole-set zero — an honest empty, never a filter artifact. A
- *   nonzero chip stays clickable under any filter (a composition can
- *   still select zero rows; the list then shows its honest empty
- *   state, e.g. Muted+Closed: a driven mute lifts when its defect
- *   closes, so the composition is provably empty while both badges
- *   keep their whole-set counts).
+ *   nonzero chip stays clickable under any filter (an OR set can
+ *   still select zero rows when every named set is itself empty; the
+ *   list then shows its honest empty state while the badges keep
+ *   their whole-set counts).
  *
- * THE COMPOSITION LAW (which rows a chip set selects — unchanged):
- *   Open / Closed are DEFECT-STATE filters; Queue / Muted are row-KIND
- *   filters. The run-view grammar is a multi-select set where Total IS
- *   the empty set. Composition:
+ * THE COMPOSITION LAW (OWNER ROUND 3, 2026-11-10, item 6 — the set
+ *   ORs): a row matches a chip set iff ANY active chip ALONE selects
+ *   it — ?status=open,queue shows BOTH sets (open defects ∪ every
+ *   suggestion). The per-chip-alone law is exactly countForChip's
+ *   predicate, so the badges, the disabled law and the filtered list
+ *   read one truth:
  *
- *   - a DEFECT row matches iff its state's bucket chip (open: new|
- *     known; closed: fixed|verified|invalid) is active.
- *   - a SUGGESTION row matches iff Queue is active, and when a state
- *     chip is also active, only through its CANDIDATE's state — which
- *     the wire honestly carries only for the kinds whose candidate is
- *     pinned by construction:
- *       kind 'verify'  → the candidate is FIXED (the row surfaces only
- *                        after fixed_at passed without N greens) → closed
- *       kind 'scope'   → scopedDefectsTx only loads state IN
- *                        ('new','known') → open
- *       fingerprint+medium (merge candidate) → the candidate's state is
- *                        NOT on the wire (new/known/fixed/verified are
- *                        all possible server-side) → matches no state
- *       fingerprint plain → creates a defect, there is no candidate →
- *                        matches no state
- *   - a MUTE row matches iff Muted is active, and when a state chip is
- *     also active, only when defect-driven: a mute carrying defectId
- *     lifts automatically when its defect closes (fixed|verified|
- *     invalid all lift it), so a live driven mute's defect is OPEN by
- *     construction. Manual mutes (no defectId) carry no defect state.
- *     => Muted+Closed is provably EMPTY: the list shows its honest
- *        empty state, but the Closed badge keeps its whole-set count
- *        and stays clickable (the owner's law; the old count-0 disable
- *        was the filter artifact the owner rejected).
+ *   - open   → defect rows whose state bucket is open (new|known)
+ *   - closed → defect rows whose state bucket is closed
+ *              (fixed|verified|invalid)
+ *   - queue  → every suggestion row (any kind, any candidate state;
+ *              the old candidate-state narrowing rode the retired
+ *              AND-composition and is gone with it)
+ *   - muted  → every mute row (driven or manual)
+ *
+ *   The chips are SINGLE-SELECT in the UI (clicking a chip sets its
+ *   one status, useDefectsRoute.toggleChip); a multi-chip set is the
+ *   URL/deep-link grammar, where every named chip renders pressed.
  *
  * Badge source (U3, one source kept): the SHELL feeds every badge from
  * the server envelopes' whole-set totals — fetched WITHOUT the search
@@ -109,48 +97,36 @@ export function defectBucket(state: string): 'open' | 'closed' {
   return CLOSED_DEFECT_STATES.includes(state) ? 'closed' : 'open'
 }
 
-/** a suggestion's candidate-defect state, when the wire pins it by
- *  construction (verify suggestions mint only after fixed_at, scope
- *  candidates load as new|known). MINT-TIME truth, not live: a
- *  suggestion can outlive its defect closing (or moving on) — the
- *  bucket then reflects where the candidate WAS, never a guess about
- *  where it is now (else unknown/absent) */
-export function suggestionCandidateState(s: SignatureSuggestion): 'open' | 'closed' | null {
-  if (s.kind === 'verify') return 'closed'
-  if (s.kind === 'scope') return 'open'
-  return null
+/** ONE chip ALONE (the OR unit, owner round 3 item 6 — the same
+ *  predicate countForChip answers its whole-set count with): open and
+ *  closed select their state-bucket DEFECT rows; queue and muted scope
+ *  the list to their row KIND, unconditionally (the candidate-state
+ *  narrowing of the retired AND-composition is gone: a URL list ORs,
+ *  it never narrows a kind by a state) */
+function matchesChipAlone(row: UnifiedRow, chip: RegistryChip): boolean {
+  switch (chip) {
+    case 'open':
+      return row.kind === 'defect' && defectBucket(row.defect!.state) === 'open'
+    case 'closed':
+      return row.kind === 'defect' && defectBucket(row.defect!.state) === 'closed'
+    case 'queue':
+      return row.kind === 'queue'
+    case 'muted':
+      return row.kind === 'mute'
+    default:
+      // unreachable while RegistryChip stays closed (TS pins the
+      // four values); an unknown chip can never select rows
+      return false
+  }
 }
 
-/** a mute's driving-defect state: driven mutes lift when the defect
- *  closes (fixed/verified/invalid) and a mute against a closed defect
- *  is refused (409), so a live driven mute's defect is open by
- *  construction — unlike suggestions above, this one holds live */
-export function muteDefectState(m: Mute): 'open' | null {
-  return m.defectId ? 'open' : null
-}
-
-/** the honest match law (see the module doc): a kind chip scopes the
- *  list to that kind (state chips then narrow through the candidate
- *  relation); with no kind chip the state chips select defect rows */
+/** the honest match law (see the module doc): the set ORs — a row
+ *  matches iff any active chip alone selects it; Total = the empty
+ *  set matches everything */
 export function matchesChips(row: UnifiedRow, active: ReadonlySet<RegistryChip>): boolean {
   if (active.size === 0) return true // Total: the empty set
-  const states = (['open', 'closed'] as const).filter((c) => active.has(c))
-  const kindScoped = active.has('queue') || active.has('muted')
-  if (row.kind === 'defect') {
-    // defect rows live in the PURE state views: a kind chip on means
-    // the triager asked for suggestions/mutes, narrowed by candidate
-    return !kindScoped && states.includes(defectBucket(row.defect!.state))
-  }
-  if (row.kind === 'queue') {
-    if (!active.has('queue')) return false
-    if (!states.length) return true
-    const cs = suggestionCandidateState(row.suggestion!)
-    return cs !== null && states.includes(cs)
-  }
-  // mute
-  if (!active.has('muted')) return false
-  if (!states.length) return true
-  return states.includes('open') && muteDefectState(row.mute!) === 'open'
+  for (const c of active) if (matchesChipAlone(row, c)) return true
+  return false
 }
 
 /** the quick filters (R6's row: Category ▾ · Override · Sort) — pure
@@ -300,12 +276,14 @@ export function defaultExpandedKeys(by: RegistryGroupBy, groups: RegistryGroup[]
  *  2026-11-10): the rows the chip ALONE would select over the given
  *  population — the active set never enters (counts do not move when
  *  another chip, the search, Category or Override activates; 0 = the
- *  chip's honest empty and its disable) */
+ *  chip's honest empty and its disable). Since owner round 3 this is
+ *  literally the OR unit: matchesChips({a,b}) selects the union these
+ *  counts measure */
 export function countForChip(
   rows: UnifiedRow[],
   chip: RegistryChip,
 ): number {
-  return rows.filter((r) => matchesChips(r, new Set([chip]))).length
+  return rows.filter((r) => matchesChipAlone(r, chip)).length
 }
 
 /** the search's client-side pass (defects filter server-side via ?q=;

@@ -178,6 +178,97 @@ func TestDefectRunsScope(t *testing.T) {
 	}
 }
 
+// s0RunProps stamps one run property row (the s0Branch pattern,
+// generalized) — the runs scope's runProperties fold reads the same
+// table with the same last-source-wins law.
+func (e *triageEnv) s0RunProp(t *testing.T, runID, key, value, source string) {
+	t.Helper()
+	var orgID string
+	if err := e.dbh.Read.QueryRow(`SELECT org_id FROM testruns WHERE id = ?`, runID).Scan(&orgID); err != nil {
+		t.Fatalf("org of run %s: %v", runID, err)
+	}
+	if _, err := e.dbh.Write.Exec(e.dbh.Rebind(
+		`INSERT INTO testrun_properties (org_id, testrun_id, key, value, source) VALUES (?, ?, ?, ?, ?)`),
+		orgID, runID, key, value, source); err != nil {
+		t.Fatalf("prop stamp %s=%s: %v", key, value, err)
+	}
+}
+
+// TestDefectRunsScopeRunProperties pins owner round 3 item 8's wire:
+// every runs-scope row carries its run's PUBLIC properties, folded
+// with the run detail's own law (last source wins per key, _-prefixed
+// internal keys stripped) — the run group header's props line +
+// popover source. The plain occurrence scope carries nothing.
+func TestDefectRunsScopeRunProperties(t *testing.T) {
+	e := newTriageEnv(t, nil, nil)
+
+	// Run 1: the seed failure (matched; no properties stamped).
+	defectID, _ := e.s0SeedDefect(t, "74000000-0000-0000-0000-000000000001", "hist-props",
+		"PropsTests.login", msgDeclined, traceDeclined(21), nil)
+	e.s0WaitOcc(t, defectID, 1)
+	var run1 string
+	if err := e.dbh.Read.QueryRow(e.dbh.Rebind(
+		`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ? LIMIT 1`), defectID).Scan(&run1); err != nil {
+		t.Fatalf("run 1 id: %v", err)
+	}
+	// Run 2: the case passes (the linked universe gains the run).
+	_, up2 := e.upload(t, passedResult("74000000-0000-0000-0000-000000000002", "hist-props",
+		"PropsTests.login"))
+	run2 := mstr(t, up2, "testrunId")
+	if run2 == "" || run2 == run1 {
+		t.Fatalf("run 2 id: %q (run1 %q)", run2, run1)
+	}
+
+	// Run 2's properties: two sources fight over env.stage (the file
+	// source wins — the fold walks sources ascending, last write wins,
+	// the run detail's own law), an internal key never leaves the
+	// server, branch and build.order ride like any public property.
+	e.s0RunProp(t, run2, "env.stage", "staging", "executor")
+	e.s0RunProp(t, run2, "env.stage", "production", "file")
+	e.s0RunProp(t, run2, "_internal", "never-on-the-wire", "file")
+	e.s0RunProp(t, run2, "build.order", "31", "executor")
+	e.s0RunProp(t, run2, "branch", "feature-x", "file")
+
+	code, body := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences?scope=runs", nil)
+	if code != 200 {
+		t.Fatalf("runs scope: %d %v", code, body)
+	}
+	for _, r := range body["data"].([]any) {
+		row := r.(map[string]any)
+		runID := mstr(t, row, "testrunId")
+		props, _ := row["runProperties"].(map[string]any)
+		switch runID {
+		case run2:
+			if len(props) != 3 {
+				t.Fatalf("run 2 runProperties: %v", props)
+			}
+			if props["env.stage"] != "production" || props["build.order"] != "31" || props["branch"] != "feature-x" {
+				t.Fatalf("run 2 runProperties fold: %v", props)
+			}
+			if _, ok := props["_internal"]; ok {
+				t.Fatalf("internal key leaked: %v", props)
+			}
+		case run1:
+			// a property-less run carries NO map (omitempty), never {}
+			if props != nil {
+				t.Fatalf("run 1 must carry no runProperties: %v", props)
+			}
+		default:
+			t.Fatalf("unexpected run %s in the universe: %v", runID, row)
+		}
+	}
+
+	// The default scope is unchanged: the occurrence walk carries no
+	// runProperties (the field is the runs scope's).
+	code, occBody := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/occurrences", nil)
+	if code != 200 || len(occBody["data"].([]any)) != 1 {
+		t.Fatalf("default scope: %d %v", code, occBody)
+	}
+	if _, ok := occBody["data"].([]any)[0].(map[string]any)["runProperties"]; ok {
+		t.Fatalf("plain occurrence rows carry no runProperties: %v", occBody["data"])
+	}
+}
+
 func TestDefectRunsScopeRetries(t *testing.T) {
 	e := newTriageEnv(t, nil, nil)
 	ref := "72000000-0000-0000-0000-00000000000a"
