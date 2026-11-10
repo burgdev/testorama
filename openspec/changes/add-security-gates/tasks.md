@@ -22,6 +22,18 @@ plane), 8.15 (docs zone — dependency lifted, ready for the next
 slice), the 9.x skill set (owner approval), 10.3/10.4 (archive-time),
 plus two one-line security.yml stub-body swaps flagged to the
 orchestrator.
+      **FIX PASS (the security-batch-3 review verdict — FIX-FIRST,
+      3 musts, all closed):** (1) ConfirmSuggestion's defect mint was
+      the LAST ids.New() into defects.id VARCHAR(30) — 500 on PG;
+      fixed to model.NewID (service.go) + the PG-matrix confirm test
+      (4.2). (2) the query-strip law was untestable (the old probe
+      400s before the 403); the REAL-403 probe with a secret in the
+      query is red/green-verified against the routeTarget mutation
+      (6.5). (3) the tenancyguard arm gate is split (armAllowed takes
+      the lookup) and unit-tested from BOTH shapes — nil-lookup panics
+      (the production shape), flag.Lookup arms (4.6). Folds:
+      _sec-dast honors SEC_REQUIRE_DAST=1 (5.5); stepAuthClock's
+      global-swap race note ledgered at 6.3.
 
 ## 1. Entry point + fast gates
 
@@ -162,7 +174,15 @@ orchestrator.
       ambiguous on PG (SQLSTATE 42702 — the suggestion engine NEVER
       ran on Postgres); qualified (matcher.go, both upserts);
       (3) tracker plane persistCursor missed Rebind (? placeholders on
-      PG, plane.go). **LEDGERED NOT-FIXED:** the analytics day-slice
+      PG, plane.go). **FIX PASS (review must 1):** the same overflow
+      class survived in ConfirmSuggestion's NEW-defect mint
+      (service.go: `ids.New()` = 32 hex chars — the review's PG 500);
+      fixed to model.NewID(model.PrefixDefect) and pinned by
+      TestSecurityTenancySuggestionConfirmPostgres
+      (it_security_tenancy_postgres_test.go: confirm a suggestion on
+      PG, read the defect back, dfc_ grammar ≤ 30 chars; RED under the
+      old mint — SQLSTATE 22001 value too long — GREEN fixed).
+      **LEDGERED NOT-FIXED:** the analytics day-slice
       rollup's GROUP BY constant (SQLSTATE 42601, ops plane — logged
       ERROR + skipped, does not block the matrix; flagged to the
       orchestrator for the analytics owner).
@@ -210,6 +230,14 @@ orchestrator.
       the 404. The original "seam must live in internal/query"
       assessment was superseded: the org stamp (internal/auth) is the
       one predicate every org-scoped query and orgScope ride.
+      **FIX PASS (review must 3):** the arm gate was untestable
+      inside go-test (flag.Lookup("test.v") is never nil there, so
+      the panic path could never run); split into
+      armAllowed(lookup func(string) *flag.Flag) bool + armBypass —
+      ArmTenancyBypassForTest delegates with flag.Lookup — and pinned
+      from both shapes in tenancyguard_test.go: a nil-answering
+      lookup (the production shape) is refused WITH the panic, the
+      test-binary lookup arms/disarms.
 - [x] 4.7 `scripts/check-org-scope.sh` + `_sec-orgscope`: tenant
       tables derived from the schema, `-- tenancy: global — <reason>`
       marker, and a summary of global queries
@@ -304,7 +332,12 @@ orchestrator.
       scratch server runs the journey-tier rate caps). The
       docker-unavailable and pull-denied branches SKIP loudly with
       exit 0 (the srv-size lane's denied-pull case) — ledgered here
-      as the environmental skip. The zap job stub (security.yml,
+      as the environmental skip. **FIX PASS (fold):** both skips now
+      honor SEC_REQUIRE_DAST=1 — one env check (the dast_skip helper):
+      unset/0 keeps the loud exit-0 skip, 1 (the nightly CI job,
+      where docker IS part of the contract) turns the skip into a
+      FAILURE; verified live both ways with a broken-docker PATH.
+      The zap job stub (security.yml,
       NIGHTLY_ZAP) needs the same one-line body swap as fuzz —
       flagged to the orchestrator (outside this lane's zone).
 
@@ -356,7 +389,14 @@ orchestrator.
       org-role ladder; the 403s never name the target's stored role —
       no oracle); the limiter battery (per-IP/per-account/per-org,
       reset-on-success) landed in batch 2's
-      it_security_ratelimit_test.go.
+      it_security_ratelimit_test.go. **LEDGER (fix pass, fold b,
+      not-fixed-by-design):** the battery's determinism rides the
+      stepAuthClock global swap — a package-level clock under test
+      mutation. Safe as written (each case re-steps the clock from a
+      fixed epoch and the -race suite is green), but a future test
+      that runs the battery's cases in PARALLEL t.Run's would race
+      the swap; if that day comes, key the clock per-test (a map
+      guarded by the existing mutex) rather than a bare global.
 - [x] 6.4 Web headers: nosniff, frame-ancestors, Referrer-Policy on the
       UI and API; attachments served with `Content-Disposition:
       attachment` + sandbox CSP; Origin check on cookie-authenticated
@@ -389,6 +429,18 @@ orchestrator.
       them) + it_security_deny_audit_test.go (server wiring: key-lane
       + session-lane denials name the refused principal, the origin
       gate's row names the origin, no token/cookie ever echoes).
+      **FIX PASS (review must 2):** the query-strip half was
+      UNTESTED — the old key-in-query probe answers the 400 guidance
+      prose during authn, BEFORE the middleware 403s, so no deny row
+      ever carried a query (mutating routeTarget to
+      r.URL.RequestURI() stayed green). The new
+      TestSecurityDenyAuditQueryStripped drives a REAL missing-scope
+      403 with a secret riding a NEUTRAL query param (?x=…; an
+      api_key-named param is caught by the 400 gate first) and
+      asserts the row's target is method + path EXACTLY, with the
+      secret nowhere in any deny row. Red/green-verified: RED under
+      the RequestURI mutation (the row carried ?x=<secret> and the
+      exact-target lookup missed), GREEN restored.
 
 ## 7. Dependency policy
 
