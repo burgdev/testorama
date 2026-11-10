@@ -305,4 +305,38 @@ describe('the Signature compaction: four sections + a disclosure', () => {
     expect(w2.find('[data-testid="pattern-disclosure-toggle"]').attributes('aria-expanded')).toBe('true')
     w2.unmount()
   })
+
+  it('the `m` and `e` keys WORK from the closed disclosure: the picker mounts open, the editor mounts focused (V3-C review must)', async () => {
+    // `m` from closed: the disclosure opens AND the merge picker is
+    // actually open (the hint arrived before the v-if mounted it)
+    const w = await mountView()
+    await w.find('[data-testid="detail-tab-signature"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="pattern-disclosure-toggle"]').attributes('aria-expanded')).toBe('false')
+    ;(w.vm as unknown as { detailKey(e: KeyboardEvent): boolean }).detailKey(new KeyboardEvent('keydown', { key: 'm' }))
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-testid="pattern-disclosure-toggle"]').attributes('aria-expanded')).toBe('true')
+    // the picker reached its OPEN state: the quiet "Merge into another
+    // defect..." affordance is gone (this fixture has no other open defect,
+    // so the open state is the honest no-candidates surface)
+    expect(w.find('[data-testid="merge-open"]').exists()).toBe(false)
+    expect(w.find('.dmerge-hint').exists()).toBe(true)
+    w.unmount()
+    sessionStorage.clear()
+
+    // `e` from closed: the disclosure opens AND the message field took focus
+    const w2 = await mountView()
+    await w2.find('[data-testid="detail-tab-signature"]').trigger('click')
+    await flushPromises()
+    ;(w2.vm as unknown as { detailKey(e: KeyboardEvent): boolean }).detailKey(new KeyboardEvent('keydown', { key: 'e' }))
+    await flushPromises()
+    await flushPromises()
+    expect(w2.find('[data-testid="pattern-disclosure-toggle"]').attributes('aria-expanded')).toBe('true')
+    const input = w2.find('[data-testid="pattern-msg-input"]')
+    expect(input.exists()).toBe(true)
+    expect(input.element).toBe(document.activeElement)
+    w2.unmount()
+    sessionStorage.clear()
+  })
 })

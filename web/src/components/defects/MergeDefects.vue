@@ -12,7 +12,7 @@
  * non-atomic warning stays while S0 is pending, and a step-2 failure
  * toasts the exact state left behind (finding 8).
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
@@ -46,6 +46,13 @@ watch(
     open.value = true
   },
 )
+
+// the `m` key can arrive BEFORE this picker mounts (the pattern disclosure
+// closed, the hint bumped, the v-if mounts us afterwards) - honor a hint
+// that is already non-zero at mount, not just later bumps (V3-C review must)
+onMounted(() => {
+  if (props.openHint) open.value = true
+})
 
 const target = computed(() => props.candidates.find((c) => c.id === targetId.value) ?? null)
 const mergeVerb = computed(() =>

@@ -586,3 +586,14 @@ Minors ledger (non-blocking):
       mark" on the same-root-cause rows — RootCauseMember carries no
       message/signature (would need N+1 fetches or a backend field);
       the row shows state icon + title + Nx + case count today
+
+### V3-C review verdict (claude-sonnet, FIX-FIRST 1 must 2026-11-10) - FIXED
+
+Must: the m/e keys were dead while the pattern disclosure was closed (the
+children mount AFTER the hint bumps; their watchers lack mount-time
+handling). Fix: MergeDefects + PatternEditor honor a non-zero hint at
+mount (onMounted); spec pins m -> picker open + e -> field focused from
+the closed state. 2/2 mutations caught (default-open disclosure, the
+in-house line list). Minors ledgered: aria-disabled instead of disabled
+for keyboard-reachable reasons; the FOUR/five comment; a stray em-dash
+in a comment.

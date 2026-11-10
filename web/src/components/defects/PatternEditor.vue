@@ -337,6 +337,13 @@ watch(
   },
 )
 
+// the `e` key can arrive BEFORE the editor mounts (the pattern disclosure
+// was closed when the hint bumped; the v-if mounts us afterwards) - focus a
+// hint that is already non-zero at mount, not just later bumps (V3-C must)
+onMounted(() => {
+  if (props.openHint) msgField.value?.focus()
+})
+
 // --- the helper chips: routed to the focused field ------------------------------
 
 /** the field's own selection report: feeds the helper's chips */
