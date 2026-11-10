@@ -59,11 +59,11 @@ var systemCatalogs = map[string]bool{
 	// counts org-stamped tables via the ENGINE's own catalogs at runtime -
 	// SQLite reads sqlite_master, Postgres information_schema + the
 	// pragma views. Never a migration CREATE TABLE.
-	"sqlite_master":       true,
-	"information_schema":   true,
-	"table_constraints":    true,
-	"key_column_usage":     true,
-	"table_privileges":     true,
+	"sqlite_master":           true,
+	"information_schema":      true,
+	"table_constraints":       true,
+	"key_column_usage":        true,
+	"table_privileges":        true,
 	"referential_constraints": true,
 }
 
