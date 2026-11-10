@@ -136,3 +136,14 @@ match state + the case FULL NAME (the res_ id becomes auxiliary);
 filter chips over the match dimension per the owner's list (match /
 no match / no passed - the wire's honest derivations; "bottom match"
 collapses into match unless the anchor distinguishes it).
+5. "I think often in history and other stuff retries are shown as
+   well. I often just want to see the last and maybe that retries
+   where run (icon with a number), or a collapsable list with all
+   retries. But retries should not look like normal runs .."
+
+DECISION (c): retries (same case, same run, multiple attempts) never
+render as peer rows. The LAST attempt is the row; the retry count
+rides as an icon+number affordance; the full attempt list lives in a
+collapsible under the row. Applies to the runs tab rows AND the
+header history dots (a retried case's run is ONE dot - the newest
+attempt's outcome).
