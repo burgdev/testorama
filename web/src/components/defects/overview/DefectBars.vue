@@ -29,8 +29,13 @@ const props = withDefaults(
     aria: string
     /** focusable per-bar links (the overview's run links) */
     interactive?: boolean
+    /** m1 (the Opus sweep): cap a rendered bar's width in px — the
+     *  overview's aggregate plot stretched 2 bars into ~350px red
+     *  slabs (a chroma wall); the cap keeps every bar a modest tick
+     *  by capping the STRIP's rendered width at n × (cap + gap) */
+    maxBarWidth?: number
   }>(),
-  { width: 60, height: 14, interactive: false },
+  { width: 60, height: 14, interactive: false, maxBarWidth: 0 },
 )
 
 const emit = defineEmits<{ pick: [index: number] }>()
@@ -63,13 +68,24 @@ function onBar(e: KeyboardEvent, i: number) {
     emit('pick', i)
   }
 }
+
+/** the rendered width: fixed px in the sparkline anatomy; the plot
+ *  stretches with its pane but never past the bar cap (m1) — a
+ *  24px-capped bar keeps the plot readable at any pane width, and
+ *  the +2 headroom per slot covers the gap */
+const widthStyle = computed(() => {
+  if (!props.interactive) return `${props.width}px`
+  if (props.maxBarWidth > 0 && props.points.length)
+    return `min(100%, ${props.points.length * (props.maxBarWidth + 2)}px)`
+  return '100%'
+})
 </script>
 
 <template>
   <svg
     class="bars"
     :viewBox="`0 0 ${width} ${height}`"
-    :style="{ width: interactive ? '100%' : `${width}px`, height: `${height}px` }"
+    :style="{ width: widthStyle, height: `${height}px` }"
     preserveAspectRatio="none"
     role="img"
     :aria-label="aria"

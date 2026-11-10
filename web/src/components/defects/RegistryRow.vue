@@ -6,13 +6,29 @@
  *   LIST (R5, the TreeNodeRow anatomy): a 36px SINGLE-LINE tree row —
  *   [checkbox slot] [state icon, 20px slot, icon-only + accessible
  *   name] [title: one line, ellipsis, full text + kind summary in the
- *   title attribute] [occurrence count N×, xs muted tabular] [the
- *   60×14 sparkline, hidden below a 420px pane (the advisor's fit
- *   ruling)]. No per-row verbs (the report has none): confirm lives on
- *   the c key, the bulk bar and the detail. The kind line (the V2
- *   second line) moved into the title attribute and the detail's info
- *   line. The state icon DROPS when Group by Status is on (the group
- *   header carries the state — the advisor's one-control-per-dimension).
+ *   title attribute] [kind chip, suggestions only] [occurrence count
+ *   N×, xs muted tabular] [the 60×14 sparkline, hidden below a 420px
+ *   pane (the advisor's fit ruling)]. No per-row verbs (the report
+ *   has none): confirm lives on the c key, the bulk bar and the
+ *   detail. The kind line (the V2 second line) moved into the title
+ *   attribute and the detail's info line. The state icon DROPS when
+ *   Group by Status is on (the group header carries the state — the
+ *   advisor's one-control-per-dimension).
+ *
+ *   M10 (the Opus sweep): flat-mode rows that share a title prefix
+ *   (a 9× suggestion next to the defect twin) differ only by the
+ *   glyph and the count — the kind ("fingerprint suggestion",
+ *   "merge candidate") lived only in title + aria. It now renders as
+ *   an AUXILIARY SUFFIX CHIP on every SUGGESTION row, always. The
+ *   ruling picks ALWAYS-for-suggestions over the sweep's
+ *   collision-only alternative: a collision detector on a title
+ *   prefix is heuristic (the twin can sit on the next page, arrive
+ *   with the next reload, or hide behind a different prefix cut), so
+ *   the chip would flicker between states for the same list — and
+ *   suggestions are exactly the rows whose kind a triager must know
+ *   before confirming. Defect and mute rows keep the glyph + pill as
+ *   their kind mark (a defect's kind IS its state; a mute's is its
+ *   glyph word).
  *
  *   TABLE (A1): the full-width sortable table's row, unchanged anatomy
  *   (every column, header sorting, the row verbs kept).
@@ -26,6 +42,7 @@ import DefectBars from '@/components/defects/overview/DefectBars.vue'
 import { sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import { relTime } from '@/lib/format'
+import { stateLabel } from '@/components/defects/workflow'
 import {
   queueVerb,
   rowSelectable,
@@ -82,6 +99,16 @@ const count = computed(() => {
   return n == null ? '' : `${n}×`
 })
 
+/** the suggestion's kind word (the M10 suffix chip): the same tier
+ *  vocabulary the V2 second line carried, one source with summary() */
+const kindChip = computed(() => {
+  const s = props.row.suggestion
+  if (!s) return ''
+  if (s.kind === 'verify') return 'verify suggestion'
+  if (s.confidence === 'medium' && s.defectId) return 'merge candidate'
+  return `${s.kind} suggestion`
+})
+
 /** the kind + counts summary (the V2 second line) — one line, riding
  *  the title attribute and the detail's info line now */
 const summary = computed(() => {
@@ -103,8 +130,7 @@ const summary = computed(() => {
           ? 'merge candidate'
           : `${s.kind} suggestion`
     return `${tier} · ${s.occurrences}× · seen ${relTime(s.lastSeenAt)}`
-  }
-  // mute
+  }  // mute
   const driven = m!.defectId ? 'defect-driven' : 'manual'
   const until = m!.until ? ` · until ${relTime(m!.until)}` : ''
   return `${driven} mute · ${m!.reason}${until}`
@@ -113,6 +139,18 @@ const summary = computed(() => {
 /** the accessible, hoverable full story: title · summary (one line in
  *  the row, everything in the tooltip) */
 const titleAttr = computed(() => `${title.value} · ${summary.value}`)
+
+/** the treeitem's own accessible name (M10): the computed contents
+ *  run together ("SuggestedFailed: … 9×"), so the li carries an
+ *  explicit comma-separated name over the same parts it renders.
+ *  The kind chip rides it for suggestions (the visible mark's twin),
+ *  and the count keeps its × so the name reads like the row */
+const rowAria = computed(() => {
+  const parts = [stateLabel(status.value), title.value]
+  if (kindChip.value) parts.push(kindChip.value)
+  if (count.value) parts.push(count.value)
+  return parts.join(', ')
+})
 
 /** U2: the row-level primary verb, by kind (TABLE anatomy only since
  *  R5 — the list rows carry no verbs). Defects: none (the state
@@ -227,6 +265,7 @@ defineExpose({
     :style="{ paddingLeft: `${(depth ?? 0) * 30 + 8}px` }"
     role="treeitem"
     :aria-selected="current || undefined"
+    :aria-label="rowAria"
     :aria-level="(depth ?? 0) + 1"
     :data-row-id="row.id"
     :data-defect="row.defect ? row.id : undefined"
@@ -274,6 +313,10 @@ defineExpose({
     >
       <span class="dname">{{ title }}</span>
       <span
+        v-if="kindChip"
+        class="kind"
+      >{{ kindChip }}</span>
+      <span
         v-if="row.defect?.matchSource === 'override'"
         class="ovr"
         title="Human pattern override: overrides match first, computed fingerprints after"
@@ -311,6 +354,11 @@ defineExpose({
 }
 .reg tbody tr.on td {
   background: var(--tor-row-selected);
+}
+/* m11 (the sweep's dark-selection law) holds in the table anatomy
+ * too: a selected row's label never takes the link hue */
+.reg tbody tr.on .dopen:hover .dname {
+  color: var(--color-text-primary);
 }
 /* the j/k cursor: a quiet focus-adjacent mark (never a selection) */
 .reg tbody tr.cursor td {
@@ -513,6 +561,31 @@ defineExpose({
 }
 .dopen:hover .dname {
   color: var(--color-link-text);
+}
+/* m11 (the Opus sweep, dark selection): a SELECTED row's label stays
+ * neutral under hover and focus — the link hue is spring green on
+ * dark, and a green label on a selected failed row reads "passed"
+ * (DESIGN.md: selection is a UI state, never a verdict). The report's
+ * tree rows never paint their labels at all; ours keep the hover
+ * affordance on UNSELECTED rows only. The three-selection grammar
+ * (band + inset ring + 600 weight) already marks the row */
+.row.on .dopen:hover .dname,
+.row.on .dopen:focus-visible .dname,
+.row.on .dname {
+  color: var(--color-text-primary);
+}
+/* the M10 kind suffix chip: an AUXILIARY mark at the licensed 11px
+ * step (the sweep's own license: ids and auxiliary chips), a quiet
+ * hairline chip so a suggestion reads as its kind at a glance */
+.kind {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-2xs);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .ovr {
   flex: none;

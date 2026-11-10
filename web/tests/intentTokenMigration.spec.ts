@@ -156,8 +156,7 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   },
   'src/components/defects/RegistryLane.vue': {
     '.chipbtn.open .chipbadge':
-      'registry state badges — "the badge IS the color" (open=failed; closed/queue ride skipped/unknown, outside this gate)',
-    '.chipbtn.muted .chipbadge': 'registry state badges — muted=broken',
+      'registry state badges — "the badge IS the color" (open=failed; closed/queue ride skipped/unknown, outside this gate; muted went NEUTRAL in the Opus polish wave, no status hue)',
   },
   'src/components/defects/overview/DefectBars.vue': {
     'rect.link:focus-visible':

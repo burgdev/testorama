@@ -317,7 +317,7 @@ describe('M4: no wire words, every surface has a visible entry', () => {
     expect(sheet).not.toMatch(/\binvalidate\b/)
   })
 
-  it('the registry Overview chip reads stateLabel and the stat tile reads Suggested', () => {
+  it('the registry Overview chip reads stateLabel and the facts line reads Suggested', () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const w = mount(DefectsOverview, {
@@ -333,8 +333,8 @@ describe('M4: no wire words, every surface has a visible entry', () => {
       },
       global: { plugins: [pinia] },
     })
-    expect(w.find('[data-testid="ov-queue"] .ov-k').text()).toBe('Suggested')
-    expect(w.find('[data-testid="ov-queue"] .ov-k').text()).not.toBe('Queue')
+    expect(w.find('[data-testid="ov-queue"] .fk').text()).toBe('Suggested')
+    expect(w.find('[data-testid="ov-queue"] .fk').text()).not.toBe('Queue')
     // the chip carries the plain-language state, never the wire word
     const chip = w.find('[data-testid="ov-defect-da"] .state-chip')
     expect(chip.text()).toBe(stateLabel('known'))

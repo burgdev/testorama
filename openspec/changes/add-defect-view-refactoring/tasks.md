@@ -998,3 +998,150 @@ next-step sentence, action row, tab icons, focus rings, light theme.
       (stateOf !== 'passed') still offers a vs control on them; the
       wire underneath is honest, the component grammar catches up when
       that zone next opens.
+
+## POLISH WAVE: M10 + the m-items (the Opus sweep minors; owner ruled DO, 2026-11-11)
+All delivered in the defect-view zone (the sweep's verdict list at
+the top of this file). Per item:
+- [x] M10 (duplicate rows indistinguishable): RegistryRow's LIST
+      anatomy renders the kind as an auxiliary suffix chip (11px, the
+      sweep's own license) ALWAYS on suggestions — the dispatch's
+      ruling over the sweep's collision-only alternative, with the
+      honest reason recorded in the component + spec (a title-prefix
+      twin can sit on the next page or arrive with the next reload,
+      and suggestions are exactly the rows whose kind must be known
+      before confirming). Defect/mute rows carry no chip (their kind
+      mark is the glyph + its word). The treeitem carries an explicit
+      comma-separated aria-label (state word, title, kind, count) —
+      it read "SuggestedFailed: ... 9×" run together.
+- [x] m1 (the overview chart slabs): DefectBars gains maxBarWidth
+      (the overview passes 24): the strip's rendered width composes
+      min(100%, n x (cap + gap)px) so two 1× runs render two ~24px
+      ticks, never ~350px slabs; the fill stays the theme-damped
+      --tor-seg-failed (already bound); the caption is ONE sentence
+      ("Occurrences in the N most recent runs that fired, across
+      <set>.") — the run-on parenthetical + "Open a bar" tail are
+      gone ("runs that fired" carries the exclusion rule).
+- [x] m2 (the orphaned sparkline): the latest-defect sparkline moved
+      INSIDE the row button, on the meta line, one right-aligned
+      cluster with the facts (the registry row's grammar) — no more
+      lone glyph ~160px right of the text.
+- [x] m3 (the stat-tile card grid): the overview's five stat cards
+      became ONE inline facts line (facts separated by quiet dots,
+      each fact its own click target + testid, values tabular 600) —
+      the banned identical-card-grid pattern is gone.
+- [x] m4 (the salmon Muted badge): the Muted chip's badge is
+      NEUTRAL (control-bg / text-secondary, the Total pair); a
+      whole-set 0 dims with its disabled chip. Muted is never a
+      status hue (DefectStatusGlyph's own law); the broken-hue reader
+      left the file and the intentTokenMigration STATUS_TRUE ledger
+      entry with it.
+- [x] m5 (the lone "Muted 0" wrap): under the squeezed filter
+      cluster (<430px container, the report's own N2 law) the Total
+      chip drops its WORD (badge only; aria-label="Total (every
+      row)" keeps the name) so the chip row never orphans the last
+      chip onto a second line.
+- [x] m6 (the icon-only Sort trigger): the trigger always shows its
+      label, shortened to "Sort: <key>" (aria/title match), and the
+      direction icon is now visible at EVERY width (the report hides
+      its icon at full width; keeping it exceeds parity honestly).
+      The <430px label collapse is deleted — wide viewports have
+      narrow split panes exactly where the label was needed; only the
+      quick-row padding squeeze survives.
+- [x] m7 (the ? sheet's misaligned EVERYWHERE grid): every section's
+      dl shares ONE fixed-first-track grid template (3.75rem 1fr,
+      sized for the widest keycap "Shift+X"), so all description
+      columns align (Everywhere's started ~50px left of the rest).
+- [x] m9 (the hidden "Please Select"): VERIFIED real — OverviewTab
+      bound :value="ovMode || null", so a defect on the project
+      default ('') rendered Naive's dead-end placeholder on Edit.
+      Fixed at the root: the select binds ovMode directly ('' matches
+      its own "Use project default" option) and carries the real
+      placeholder "Pick a rule" as the honest fallback.
+- [x] m10 (one-column select does nothing visible): a FRESH
+      selection at ≤980px scrolls the detail pane into view,
+      motion-safe (instant under reduced motion), row-to-row switches
+      do not re-scroll. PICK: the report's own narrow precedent hides
+      the detail pane entirely and serves details from the external
+      route (a page swap); the defect registry has no standalone
+      detail route and the stacked posture is FX-3's landed design, so
+      the pane scrolls itself into view instead.
+- [x] m11 (dark selection green label): root cause found in source —
+      `.dopen:hover .dname` paints the label the LINK hue (spring
+      green on dark), so a hovered/focused SELECTED failed row read
+      "passed-ish" (the sweep's first shot; neutral after reload
+      because the hover was gone). The selected row's label now pins
+      to the neutral primary text under hover AND focus-visible, in
+      both anatomies (list + table); unselected rows keep the hover
+      affordance.
+- [x] m8 (em-dashes): verified ZERO via defectsFloorsFx's
+      comment-stripped zone scan (landed at e49079b, still clean); no
+      new em-dash copy added by this wave.
+Spec delta: the "Registry polish (the Opus sweep's M10 + m1-m11
+wave)" requirement + 2 scenarios in specs/defect-view/spec.md. Tests:
+defectsPolish.spec.ts NEW (16: the kind chip per suggestion kind +
+the aria name with separators + the twin without a chip, the bar-cap
+law at its source + the one-sentence caption + the damped fill, the
+spark-in-row cluster, the facts line, the neutral muted badge, the
+Total-word squeeze law, the always-labeled sort trigger, the shared
+sheet grid, the Closes-when ''-binding + placeholder, the ≤980
+select-scroll incl. reduced-motion + no-re-scroll + wide-no-scroll,
+the selected-label neutrality guards) + the family ADAPTED
+(ShellRedesign sort aria + caption, FactsFx/UnifiedRegistry the
+facts-line classes, FloorsFx the RegistryRow [2,1] ledger entry with
+the .kind reason, intentTokenMigration the dead muted entry
+removed). Vision-critic screenshot round owed to the orchestrator
+(the FX precedent: light+dark at 1440/1180/980, the registry rows
+with twins, the overview, the ? sheet, a narrow-viewport select).
+
+## OWNER ROUND 3, ITEM 9: trends linked to the actual test run (dashboards lane, 2026-11-10)
+- [x] widgetRunLinks (web/src/lib/dashboardCharts.ts): the pure
+      chart-to-run map — verdict-trend/quality-stack carry one link per
+      plotted point (x-axis order; label = run title, else the short-id
+      form), verdict-pie is ONE link for its one run, counts-bar /
+      metric-line / kpi link nothing, malformed payloads degrade to no
+      links. Cursor law in the same builders: linked series render
+      cursor pointer (explicit), aggregate series cursor default (no
+      false affordance).
+- [x] WidgetRenderer.vue: echarts click (vue-echarts event binding) →
+      router.push to the NAMED testrun-report route (never a raw URL);
+      out-of-bounds dataIndex no-ops. New optional props project (the
+      builder preview passes none, so links stay off there) and
+      run-links=false (TV mode: DashboardRuntime passes !tv — a kiosk
+      board must not navigate on a stray click). The keyboard/SR
+      fallback: a visually-hidden anchor strip under the canvas, one
+      real anchor per run (href through safeHref at the sink per
+      tor/safe-url-binding, full id on title), clip-hidden until
+      focus-within reveals it as an overlay strip (clip keeps the
+      links tabbable; display/visibility hiding would drop them from
+      the tab order).
+- [x] DashboardView.vue (project overview cards): the pass-rate
+      polyline is ONE link to the project's LATEST run report — the
+      sanctioned fallback shape (per-point hit areas on a 32px
+      decorative polyline have no honest hover grammar and would add
+      up to 12 tab stops per card; the boards' charts own per-point
+      navigation). Click stopped from the card's own open(); Enter
+      stopped at the anchor; accessible name states trend fact +
+      destination; hover tints the stroke link-colored, visible focus
+      ring; no-run cards render no link.
+- [x] Verified, not redone: the defect header's history dots already
+      route to testrun-report (FX-2, DefectHeader.vue dots computed).
+      NOT touched, noted for the follow-up: the defects registry
+      overview occurrence chart (DefectBars.vue — the defects-polish
+      lane is LIVE in components/defects/**).
+- [x] Specs: specs/dashboards/spec.md delta in this change (ADDED:
+      "Trend charts link their runs" 5 scenarios, "The project
+      overview's pass curve links the latest run" 2 scenarios, "Other
+      trend surfaces follow the same law" coverage note). Docs:
+      docs/how-to/dashboards.md gained the "Trends link their runs"
+      section (no nav change: page exists).
+- [x] Tests: tests/dashboardCharts.spec.ts NEW (17: widgetRunLinks
+      order/labels/pie-single/aggregate-empty/malformed-degrade, the
+      cursor law across all five builders, the mounted click path —
+      dataIndex → testrun-report push, pie any-segment, out-of-bounds
+      no-op, the fallback anchors' safeHref hrefs + title + SPA click,
+      links off without project / with run-links=false / on aggregate
+      charts / in error state); tests/projectOverviewOwnerRound.spec.ts
+      EXTENDED (3: the curve anchor's href + aria + title, curve click
+      → run report while the card click still opens the project,
+      no-run card renders no link; the svg aria assertion updated to
+      the anchor-carries-the-name shape).

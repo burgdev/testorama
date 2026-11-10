@@ -239,7 +239,7 @@ describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
     expect(routerReplace).toHaveBeenCalled()
     const sortCall = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(sortCall.query.sort).toBe('occurrences:desc')
-    expect(w.find('[data-testid="registry-sort"]').attributes('aria-label')).toBe('Sort by Occurrences')
+    expect(w.find('[data-testid="registry-sort"]').attributes('aria-label')).toBe('Sort: Occurrences')
     // clicking the SAME key flips the direction
     await w.find('[data-testid="registry-sort"]').trigger('click')
     await nextTick()
@@ -293,9 +293,9 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     const title = bars[1]!.find('title').text()
     expect(title).toContain('nightly #22')
     expect(title).toContain('8×')
-    // the caption states the evidence exclusion: quiet (all-green)
-    // runs never appear in the plot
-    expect(w.find('[data-testid="ov-plot-cap"]').text()).toContain('runs where nothing fired never appear')
+    // the caption is ONE short sentence (m1, the sweep's polish wave):
+    // "runs that fired" carries the evidence exclusion
+    expect(w.find('[data-testid="ov-plot-cap"]').text()).toContain('most recent runs that fired')
     await bars[1]!.trigger('click')
     await flushPromises()
     expect(routerPush).toHaveBeenCalledWith(

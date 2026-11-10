@@ -157,9 +157,14 @@ watch(
   font-weight: 600;
   color: var(--color-text-muted);
 }
+/* m7 (the Opus sweep): ONE shared grid template for every section —
+ * the old auto column measured each section's own keys, so
+ * Everywhere's descriptions started ~50px left of Registry's and
+ * Detail's. The fixed first track fits the widest key in the map
+ * (Shift+X / Shift+C keycaps) so all three dl grids align */
 .khelp-sec dl {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 3.75rem 1fr;
   gap: 2px var(--tor-space-2);
   margin: 0;
 }

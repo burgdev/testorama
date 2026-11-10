@@ -33,7 +33,7 @@
  *   — not the full table; the full-width sortable table stays one
  *   toggle away, because the ruling replaced only the default).
  */
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
@@ -1065,6 +1065,29 @@ const overviewDefectRows = computed(() => {
     .map((r) => r.defect!)
 })
 
+/** the right pane element: m10 (the Opus sweep) — in one-column mode
+ *  (≤980px) the detail stacks BELOW the list, so a selection from
+ *  the list must bring it into view or the tap reads as dead (the
+ *  sweep's finding). The report's own narrow precedent hands details
+ *  to a dedicated page (the external route serves chrome-free
+ *  details); the defect registry has no standalone detail route and
+ *  the stacked posture is the landed FX-3 design, so the pane
+ *  scrolls itself into view instead. Motion-safe: instant under
+ *  prefers-reduced-motion; row-to-row switches (prev/next, ←/→) do
+ *  not re-scroll — the pane is already on screen */
+const rightEl = ref<HTMLElement | null>(null)
+watch(selectionId, (id, prev) => {
+  if (!id || prev) return
+  if (!window.matchMedia('(max-width: 980px)').matches) return
+  void nextTick(() => {
+    const el = rightEl.value
+    if (el && typeof el.scrollIntoView === 'function') {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+    }
+  })
+})
+
 onMounted(() => {
   void load()
   splitWidth.value = splitEl.value?.clientWidth ?? 0
@@ -1182,6 +1205,7 @@ onBeforeUnmount(() => {
          content area — the list hides, the shell stays ══ -->
     <section
       v-if="splitLayout"
+      ref="rightEl"
       class="def-right"
       :class="{ 'def-right-full': fullLayout }"
       aria-label="Defect details"

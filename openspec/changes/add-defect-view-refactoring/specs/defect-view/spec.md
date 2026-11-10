@@ -515,6 +515,78 @@ whole-set numbers.
   Muted + Closed composition shows the empty state, never a disabled
   chip whose count lied
 
+### Requirement: Registry polish (the Opus sweep's M10 + m1-m11 wave)
+The registry and overview surfaces SHALL teach row kind, stay honest
+under polish, and keep selection neutral:
+
+- **Kind suffix chip (M10).** Every SUGGESTION row in the list
+  anatomy SHALL render its kind ("fingerprint suggestion", "merge
+  candidate", "scope suggestion", "verify suggestion") as an
+  auxiliary suffix chip at the licensed 11px step, ALWAYS rendered
+  (never a collision-only heuristic: a title-prefix twin can sit on
+  the next page or arrive with the next reload, and suggestions are
+  exactly the rows whose kind must be known before confirming).
+  Defect and mute rows SHALL NOT carry the chip (their kind mark is
+  the state glyph and its word). The list row's treeitem accessible
+  name SHALL separate its parts (state word, title, kind, count) so
+  it never reads as one run-together string.
+- **The overview plot (m1).** The aggregate occurrences-per-run plot
+  SHALL cap each rendered bar at ~24px (the strip's width composes
+  min(100%, n x (cap + gap)px)), keep the theme-damped failed token
+  for fills, and carry exactly ONE short caption sentence naming the
+  counted set and the runs-that-fired evidence rule.
+- **The latest rows (m2).** A latest-defect row's sparkline SHALL sit
+  inside the row, right-aligned next to its meta line (one cluster
+  with the occurrence/case/seen facts), never detached at the pane's
+  far edge.
+- **The facts line (m3).** The overview's counts SHALL render as ONE
+  inline facts line (each fact still its own click target selecting
+  the chip it counts), never a grid of identical stat cards.
+- **The Muted badge (m4).** The Muted chip's badge SHALL be neutral
+  (control surface tokens); muted is a suppression, never a status
+  hue, and a whole-set 0 dims with its disabled chip.
+- **The chip row (m5).** Under the squeezed filter cluster the Total
+  chip SHALL drop its word (badge only) so the chip row never wraps
+  a lone "Muted 0" onto a second line; the button's accessible name
+  SHALL keep the word.
+- **The Sort trigger (m6).** The sort trigger SHALL always show its
+  "Sort: <key>" text (with the direction icon) at every pane width;
+  it SHALL NOT collapse to an icon-only trigger (wide viewports have
+  narrow split panes exactly where the label is needed).
+- **The ? sheet grid (m7).** The keyboard sheet's sections SHALL
+  share ONE fixed-first-track grid template so every section's
+  description column aligns.
+- **Closes-when select (m9).** The Closes-when override select SHALL
+  bind the empty string to its own "Use project default" option (a
+  defect on the project default never shows a placeholder) and SHALL
+  carry a real "Pick a rule" placeholder, never the component
+  library's default.
+- **One-column select (m10).** In one-column mode (viewport at most
+  980px) a FRESH selection from the registry SHALL scroll the detail
+  pane into view, motion-safe (instant under reduced motion);
+  row-to-row switches SHALL NOT re-scroll.
+- **Selection neutrality (m11).** A selected row's label SHALL stay
+  the neutral primary text under hover and focus in both anatomies
+  (the link hue is a spring green on dark, and a green label on a
+  selected failed row reads "passed"); the band + inset ring + 600
+  weight remain the selection's only marks.
+
+#### Scenario: the suggestion twin is distinguishable at a glance
+- **WHEN** a suggestion and a defect share a title prefix in flat
+  mode
+- **THEN** the suggestion row shows its kind chip ("fingerprint
+  suggestion") beside the title while the defect row shows its state
+  glyph alone, and both rows' treeitem names read separated
+  ("Suggested, <title>, fingerprint suggestion, 9x" vs "New, <title>,
+  2x")
+
+#### Scenario: selecting a row on a narrow viewport
+- **WHEN** the viewport is at most 980px and a registry row is
+  selected (no prior selection)
+- **THEN** the detail pane scrolls into view smoothly (instantly
+  under prefers-reduced-motion); a later row-to-row switch keeps the
+  scroll position, and at wider viewports no scroll fires
+
 ## MODIFIED Requirements
 
 ### Requirement: Entry points consistent (was: right-pane detail)

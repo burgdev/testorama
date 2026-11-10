@@ -562,8 +562,16 @@ const mutesSummary = computed(() => {
             <p class="ov-pop-label">
               This defect
             </p>
+            <!-- m9 (the Opus sweep): the value binds ovMode DIRECTLY — a
+                 defect on the project default ('') used to render as
+                 null and Naive answered with its "Please Select"
+                 placeholder, a dead-end label over a live option. ''
+                 now matches its own option ("Use project default"),
+                 and the placeholder names the act ("Pick a rule") as
+                 the unreachable-but-honest fallback -->
             <NSelect
-              :value="ovMode || null"
+              :value="ovMode"
+              placeholder="Pick a rule"
               :options="[
                 { label: 'Use project default', value: '' },
                 { label: 'Occurrence', value: 'occurrence' },

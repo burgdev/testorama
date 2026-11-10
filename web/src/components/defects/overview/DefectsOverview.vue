@@ -8,11 +8,11 @@
  * overview-when-unselected (TestRunReportView's right pane), content
  * is defect truth:
  *
- *   - a clickable stat strip (Open / Closed / Suggested / Mutes /
- *     oldest open) — since U1 every number selects the STATUS CHIP
- *     that counts it and opens the full-width table (one source: the
- *     same totals the chips' badges read), no vanity metrics, no dead
- *     figures
+ *   - ONE clickable facts line (m3: the banned identical-card grid
+ *     went away) — Open / Closed / Suggested / Mutes / oldest open:
+ *     since U1 every number selects the STATUS CHIP that counts it
+ *     and opens the full-width table (one source: the same totals the
+ *     chips' badges read), no vanity metrics, no dead figures
  *   - "Occurrences per run": the aggregate how-often-they-fire strip
  *     (one batched timeline feed), bars link to their runs
  *   - "Latest open defects" (or recently closed, following the chip
@@ -92,18 +92,16 @@ const cappedNote = computed(() => {
   return total > shown ? `showing the ${shown} most recent of ${total} ${props.lifecycle} defects` : ''
 })
 
-/** the plot caption's counted set: the shell feeds the timeline
- *  endpoint only the FIRST TIMELINE_IDS_CAP ids in the current sort —
- *  when the loaded page exceeds the cap the caption says the capped
- *  set, never rows.length (60 closed rows would claim 60 while the
- *  feed carries 50). The tail also states the evidence exclusion:
- *  runs where nothing fired (all green) never appear. */
+/** the plot caption (m1, the sweep): ONE short sentence. The old
+ *  2-line run-on restated the feed cap, the exclusion rule and a
+ *  teaching tail; the counted set survives (the honest cap note) and
+ *  "runs that fired" carries the exclusion rule in three words. */
 const plotCaption = computed(() => {
   const set =
     props.rows.length > TIMELINE_IDS_CAP
-      ? `the first ${TIMELINE_IDS_CAP} defects in the current sort (${props.rows.length} loaded, the feed caps at ${TIMELINE_IDS_CAP})`
+      ? `the first ${TIMELINE_IDS_CAP} defects in the current sort`
       : `${props.rows.length} ${props.lifecycle} defect${props.rows.length === 1 ? '' : 's'}`
-  return `across ${set}, the ${freq.value.length} most recent runs that fired (runs where nothing fired never appear). Open a bar to see its run.`
+  return `Occurrences in the ${freq.value.length} most recent runs that fired, across ${set}.`
 })
 
 /** no defects anywhere: the teaching empty state (the one watermark) */
@@ -125,56 +123,67 @@ const virgin = computed(
     </p>
 
     <div
-      class="ov-stats"
+      class="ov-facts"
       role="group"
       aria-label="Defect counts"
     >
       <button
         type="button"
-        class="ov-stat"
+        class="fact"
         data-testid="ov-open"
         @click="emit('filter', 'open'); emit('table')"
       >
-        <span class="ov-k">Open</span>
-        <span class="ov-v tor-nums">{{ openTotal }}</span>
+        <span class="fk">Open</span> <span class="fv tor-nums">{{ openTotal }}</span>
       </button>
+      <span
+        class="fsep"
+        aria-hidden="true"
+      >·</span>
       <button
         type="button"
-        class="ov-stat"
+        class="fact"
         data-testid="ov-closed"
         @click="emit('filter', 'closed'); emit('table')"
       >
-        <span class="ov-k">Closed</span>
-        <span class="ov-v tor-nums">{{ closedTotal }}</span>
+        <span class="fk">Closed</span> <span class="fv tor-nums">{{ closedTotal }}</span>
       </button>
+      <span
+        class="fsep"
+        aria-hidden="true"
+      >·</span>
       <button
         type="button"
-        class="ov-stat"
+        class="fact"
         data-testid="ov-queue"
         @click="emit('filter', 'queue'); emit('table')"
       >
-        <span class="ov-k">Suggested</span>
-        <span class="ov-v tor-nums">{{ queueTotal }}</span>
+        <span class="fk">Suggested</span> <span class="fv tor-nums">{{ queueTotal }}</span>
       </button>
+      <span
+        class="fsep"
+        aria-hidden="true"
+      >·</span>
       <button
         type="button"
-        class="ov-stat"
+        class="fact"
         data-testid="ov-mutes"
         @click="emit('filter', 'muted'); emit('table')"
       >
-        <span class="ov-k">Mutes</span>
-        <span class="ov-v tor-nums">{{ mutesTotal }}</span>
+        <span class="fk">Mutes</span> <span class="fv tor-nums">{{ mutesTotal }}</span>
       </button>
+      <span
+        class="fsep"
+        aria-hidden="true"
+      >·</span>
       <button
         type="button"
-        class="ov-stat"
+        class="fact"
         data-testid="ov-oldest"
         :disabled="!oldest"
         :title="oldest ? `Open ${oldest.title}, open since ${relTime(oldest.createdAt)}` : 'No open defects'"
         @click="oldest && emit('open', oldest.id)"
       >
-        <span class="ov-k">Oldest open</span>
-        <span class="ov-v tor-nums">{{ oldest ? relTime(oldest.createdAt).replace(' ago', '') : '-' }}</span>
+        <span class="fk">Oldest open</span> <span class="fv tor-nums">{{ oldest ? relTime(oldest.createdAt).replace(' ago', '') : '-' }}</span>
       </button>
     </div>
 
@@ -196,6 +205,7 @@ const virgin = computed(
           interactive
           :points="plotPoints"
           :height="56"
+          :max-bar-width="24"
           :aria="`Total defect occurrences in each of the ${freq.length} most recent runs that fired`"
           @pick="(i) => freq[i] && emit('run', freq[i]!.testrunId)"
         />
@@ -260,24 +270,30 @@ const virgin = computed(
                 >{{ stateLabel(d.state) }}</span>
                 <span class="dname">{{ d.title }}</span>
               </span>
-              <span class="l2 tor-nums">
-                {{ d.occurrences }}×<template v-if="d.caseCount != null">
-                  · {{ d.caseCount }} case{{ d.caseCount === 1 ? '' : 's' }}
-                </template>
-                · {{ lastSeen(d) }}<template v-if="d.matchSource === 'override'">
-                  · <span class="ovr">pattern override</span>
-                </template>
+              <span class="l2">
+                <span class="l2-meta tor-nums">
+                  {{ d.occurrences }}×<template v-if="d.caseCount != null">
+                    · {{ d.caseCount }} case{{ d.caseCount === 1 ? '' : 's' }}
+                  </template>
+                  · {{ lastSeen(d) }}<template v-if="d.matchSource === 'override'">
+                    · <span class="ovr">pattern override</span>
+                  </template>
+                </span>
+                <!-- m2 (the sweep): the sparkline sits IN the row's own
+                     grid, right-aligned next to the meta — it used to
+                     float at the pane's far edge, ~160px from the
+                     text, reading as a lone orphan glyph -->
+                <span
+                  v-if="rowBars(d).length"
+                  class="ov-spark"
+                >
+                  <DefectBars
+                    :points="rowBars(d).map((v) => ({ v }))"
+                    :aria="`${d.title}: occurrences across the last ${rowBars(d).length} runs`"
+                  />
+                </span>
               </span>
             </button>
-            <span
-              v-if="rowBars(d).length"
-              class="ov-spark"
-            >
-              <DefectBars
-                :points="rowBars(d).map((v) => ({ v }))"
-                :aria="`${d.title}: occurrences across the last ${rowBars(d).length} runs`"
-              />
-            </span>
           </li>
         </ul>
         <p
@@ -313,47 +329,56 @@ const virgin = computed(
   font-size: var(--tor-text-sm);
 }
 
-/* the stat strip: label-over-value link chips, one quiet row — facts,
- * not KPI tiles; the whole chip is the click target */
-.ov-stats {
+/* the facts line (m3, the sweep): ONE inline line, the header's
+ * grammar — five identical stat cards are the banned card-grid
+ * pattern. Each fact stays its own click target (whole facts wrap,
+ * words never), values tabular 600, separators quiet dots */
+.ov-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--tor-space-2);
+  align-items: baseline;
+  row-gap: 4px;
+  column-gap: 2px;
 }
-.ov-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 88px;
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-raised);
+.fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  border: 0;
+  background: none;
+  padding: 0;
   font: inherit;
-  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
-.ov-stat:hover:not(:disabled) {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
+.fact:hover:not(:disabled) .fk {
+  color: var(--color-link-text);
 }
-.ov-stat:focus-visible {
+.fact:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.ov-stat:disabled {
-  opacity: 0.55;
+.fact:disabled {
   cursor: default;
 }
-.ov-k {
+.fact:disabled .fk,
+.fact:disabled .fv {
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+.fk {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
 }
-.ov-v {
+.fv {
   color: var(--color-text-primary);
-  font-size: var(--tor-text-md);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
+}
+.fsep {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  padding: 0 4px;
 }
 
 .ov-plot {
@@ -392,7 +417,10 @@ const virgin = computed(
   text-decoration: underline;
 }
 
-/* latest rows: the registry's two-line anatomy, single-line clamp */
+/* latest rows: the registry's two-line anatomy, single-line clamp.
+ * m2: the meta + sparkline form ONE right-aligned cluster on line 2
+ * (the registry row's grammar: the count cluster sits at the row's
+ * right edge, the sparkline glued to the meta it belongs to) */
 .ov-rows {
   list-style: none;
   margin: 0;
@@ -401,16 +429,17 @@ const virgin = computed(
   flex-direction: column;
 }
 .ov-item {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .ov-item:last-child {
   border-bottom: 0;
 }
 .ov-row {
-  flex: 1;
+  /* m2: the item is no longer a flex pair (the spark moved inside
+   * the row), so the button owns the full width itself — the click
+   * target and the ellipsis stay honest */
+  width: 100%;
+  box-sizing: border-box;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -446,6 +475,17 @@ const virgin = computed(
   white-space: nowrap;
 }
 .l2 {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--tor-space-2);
+  min-width: 0;
+}
+.l2-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
 }

@@ -75,7 +75,10 @@ function stripComments(text: string): string {
  *                      chip — sentence case since FX-4)
  *   ServerPreview      .svp-rids (mono run ids)
  *   RegistryLane       .rl-caret + .rl-group-caret (chevron glyphs)
- *   RegistryRow        .ovr ("override" pattern-source mark)
+ *   RegistryRow        .ovr ("override" pattern-source mark) + .kind
+ *                      (the M10 kind suffix chip, the sweep's own
+ *                      11px license: an auxiliary mark chip on
+ *                      SUGGESTION rows only, always rendered)
  *   ActivityTab        .a-dot (actor initials) + .a-meta (actor · time
  *                      attribution, lane E's attribution category)
  *   CaseResultsTab     .c-meta (duration · time attribution bundle)
@@ -140,7 +143,7 @@ const LEDGER: Record<string, [number, number]> = {
   // NEVER-TOUCH file (FX-3 frame): carets aux + FX-3's own min badges;
   // the M6 .reg th exception rides the uppercase gate below
   'components/defects/RegistryLane.vue': [2, 2],
-  'components/defects/RegistryRow.vue': [1, 1],
+  'components/defects/RegistryRow.vue': [2, 1],
   'components/defects/tabs/ActivityTab.vue': [2, 0],
   'components/defects/tabs/CaseResultsTab.vue': [1, 2],
   'components/defects/tabs/CasesTab.vue': [0, 1],

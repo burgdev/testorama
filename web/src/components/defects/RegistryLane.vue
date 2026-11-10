@@ -883,8 +883,8 @@ const showExplainer = computed(
             class="sortbtn"
             :aria-expanded="sortMenuOpen"
             aria-haspopup="menu"
-            :aria-label="`Sort by ${SORT_LABELS[sortKey]}`"
-            :title="`Sort by ${SORT_LABELS[sortKey]}`"
+            :aria-label="`Sort: ${SORT_LABELS[sortKey]}`"
+            :title="`Sort: ${SORT_LABELS[sortKey]}`"
             data-testid="registry-sort"
             @click="toggleSortMenu()"
           >
@@ -893,7 +893,7 @@ const showExplainer = computed(
               :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
               :size="11"
             />
-            <span class="sort-text"><span class="sort-dim">Sort by</span> {{ SORT_LABELS[sortKey] }}</span>
+            <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
             <span class="rl-caret">▾</span>
           </button>
           <div
@@ -944,11 +944,16 @@ const showExplainer = computed(
           class="chipbtn"
           :class="{ on: !chips.size }"
           :aria-pressed="!chips.size"
+          aria-label="Total (every row)"
           data-testid="status-total"
           title="Every row: defects, suggestions and mutes in one list"
           @click="emit('chip-clear')"
         >
-          Total <b class="chipbadge tor-nums total">{{ totalCount }}</b>
+          <!-- m5 (the sweep): under a narrow filter cluster the word
+               drops (badge only, the report's own N2 collapse law for
+               triggers that stop fitting) so "Muted 0" never wraps
+               alone onto a second line; aria-label keeps the name -->
+          <span class="chip-word">Total</span> <b class="chipbadge tor-nums total">{{ totalCount }}</b>
         </button>
         <button
           v-for="c in REGISTRY_CHIPS"
@@ -1816,7 +1821,12 @@ const showExplainer = computed(
   display: inline-flex;
 }
 
-/* the sort trigger: the report's link-style rp-sortbtn */
+/* the sort trigger: the report's link-style rp-sortbtn. m6 (the
+ * sweep): the label NEVER collapses away — the trigger read icon-only
+ * at common split widths (the pane is narrow exactly when the
+ * viewport is wide), while the report shows its text. The shorter
+ * "Sort:" prefix + the direction icon both stay visible at every
+ * width; only the squeeze law for the QUICK ROW's paddings remains */
 .sortwrap {
   position: relative;
   flex: none;
@@ -1848,15 +1858,15 @@ const showExplainer = computed(
   color: var(--color-text-muted);
 }
 .sort-ico {
-  display: none;
+  display: inline-flex;
+  color: var(--color-text-muted);
 }
 .rl-sort-pop {
   top: calc(100% + 4px);
 }
 /* SQUEEZED PANES (the report's N2 law): under a 430px filter cluster
- * the full "Sort by Last seen ▾" trigger no longer fits beside
- * Category/Override — collapse it to icon + caret (the label rides
- * title/aria-label) */
+ * the quick row tightens its paddings so Category/Override/Sort keep
+ * fitting; the Sort label itself stays (m6) */
 @container (width < 430px) {
   .rl-quick {
     gap: 4px;
@@ -1864,11 +1874,11 @@ const showExplainer = computed(
   .rl-qbtn {
     padding-inline: 8px;
   }
-  .sortbtn .sort-text {
+  /* m5: the Total chip's word drops under the same squeeze (badge +
+   * aria-label carry it) so the chip row never orphans "Muted 0" on
+   * a second line */
+  .chipbtn.total .chip-word {
     display: none;
-  }
-  .sortbtn .sort-ico {
-    display: inline-flex;
   }
 }
 
@@ -1951,8 +1961,12 @@ const showExplainer = computed(
 }
 .chipbadge.muted,
 .chipbtn.muted .chipbadge {
-  background: var(--color-status-broken-bg);
-  color: var(--color-status-broken-on-bg);
+  /* m4 (the Opus sweep): muted is a suppression, never a status hue
+   * (DefectStatusGlyph's own law) — the badge reads the NEUTRAL pair
+   * the Total badge wears; a whole-set 0 dims with its chip (the
+   * disabled opacity), never a salmon alarm */
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
 }
 
 /* MUST 3: the hidden-filter note — the quiet line that names a chip

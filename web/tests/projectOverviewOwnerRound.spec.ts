@@ -149,7 +149,11 @@ describe('the card: name hero + pass curve + the circle with the latest number',
     const w = await mountLanding()
     const trend = w.findAll('.pcard')[0].find('[data-testid="project-card-trend"]')
     expect(trend.exists()).toBe(true)
-    expect(trend.attributes('aria-label')).toBe('pass rate over the last 5 runs, latest 90%')
+    // the trend svg is the LINK's visual now (owner round 3, item 9):
+    // aria-hidden inside the anchor, whose own aria-label carries the
+    // trend fact + the destination
+    expect(trend.attributes('aria-label')).toBeUndefined()
+    expect(trend.attributes('aria-hidden')).toBe('true')
     const pts = (trend.find('polyline')?.attributes('points') ?? '').split(' ')
     expect(pts.length).toBe(5)
     // 50 → 90 rises: the first point sits LOWER (bigger y) than the last
@@ -175,6 +179,44 @@ describe('the card: name hero + pass curve + the circle with the latest number',
     expect(cards[1].find('[data-testid="project-card-trend"]').exists()).toBe(false)
     expect(cards[1].find('.pc-notrend').text()).toBe('no runs yet')
     expect(cards[1].find('.pc-meta').text()).toContain('no runs')
+    w.unmount()
+  })
+})
+
+describe('the pass curve links to the latest run (owner round 3, item 9: trends linked to the actual test run)', () => {
+  it('the curve is one anchor to the latest run\'s report: safe href, honest aria, title names the run', async () => {
+    stubApi()
+    const w = await mountLanding()
+    const link = w.findAll('.pcard')[0].find('[data-testid="project-card-trend-link"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('/projects/alpha/testruns/r5/report')
+    // the accessible name carries BOTH the trend fact and the destination
+    expect(link.attributes('aria-label')).toBe('pass rate over the last 5 runs, latest 90%, opens the latest run\'s report')
+    expect(link.attributes('title')).toContain("Open the latest run's report")
+    w.unmount()
+  })
+
+  it('clicking the curve opens the run report (not the project); the card click still opens the project', async () => {
+    stubApi()
+    const w = await mountLanding()
+    const card = w.findAll('.pcard')[0]
+    await card.find('[data-testid="project-card-trend-link"]').trigger('click')
+    expect(routerMock.push).toHaveBeenCalledWith({
+      name: 'testrun-report',
+      params: { project: 'alpha', testrunId: 'r5' },
+    })
+    routerMock.push.mockClear()
+    // the card's own affordance is unchanged: click anywhere else opens
+    // the project (its opening section)
+    await card.trigger('click')
+    expect(routerMock.push).toHaveBeenCalledWith(expect.objectContaining({ params: { project: 'alpha' } }))
+    w.unmount()
+  })
+
+  it('a card with no runs renders no curve link (nothing to link)', async () => {
+    stubApi()
+    const w = await mountLanding()
+    expect(w.findAll('.pcard')[1].find('[data-testid="project-card-trend-link"]').exists()).toBe(false)
     w.unmount()
   })
 })

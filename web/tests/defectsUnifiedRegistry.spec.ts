@@ -418,13 +418,13 @@ describe('the unified registry (mounted)', () => {
     w.unmount()
   })
 
-  it('U3: the overview stat strip and the chips read the SAME totals', async () => {
+  it('U3: the overview facts line and the chips read the SAME totals', async () => {
     const w = await mountDefects()
     // same numbers, two surfaces (no double sources)
-    expect(w.find('[data-testid="ov-open"] .ov-v').text()).toBe(w.find('[data-testid="status-open"] .chipbadge').text())
-    expect(w.find('[data-testid="ov-closed"] .ov-v').text()).toBe(w.find('[data-testid="status-closed"] .chipbadge').text())
-    expect(w.find('[data-testid="ov-queue"] .ov-v').text()).toBe(w.find('[data-testid="status-queue"] .chipbadge').text())
-    expect(w.find('[data-testid="ov-mutes"] .ov-v').text()).toBe(w.find('[data-testid="status-muted"] .chipbadge').text())
+    expect(w.find('[data-testid="ov-open"] .fv').text()).toBe(w.find('[data-testid="status-open"] .chipbadge').text())
+    expect(w.find('[data-testid="ov-closed"] .fv').text()).toBe(w.find('[data-testid="status-closed"] .chipbadge').text())
+    expect(w.find('[data-testid="ov-queue"] .fv').text()).toBe(w.find('[data-testid="status-queue"] .chipbadge').text())
+    expect(w.find('[data-testid="ov-mutes"] .fv').text()).toBe(w.find('[data-testid="status-muted"] .chipbadge').text())
     // and a stat click selects the chip it counts
     await w.find('[data-testid="ov-queue"]').trigger('click')
     await flushPromises()
