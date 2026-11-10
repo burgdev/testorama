@@ -103,9 +103,10 @@ DeleteOrg 8-of-~100 tables (FK raw 400 not 409); non-atomic PUT settings
 (partial writes + skipped audit on failure).
 
 Owner-attention minors (ledgered, non-blocking):
-- [ ] Any org-bound key holding orgs:read can LIST all orgs while PUT/DELETE
-      on foreign orgs still 404 - intended? (decide)
-- [ ] DeleteOrg deletes the org's audit rows (documented - owner awareness)
+- [x] OWNER DECIDED 2026-11-10: the listing stays (metadata-only discoverability;
+      foreign mutations keep the ghost 404s) - "sounds okay"
+- [x] OWNER DECIDED 2026-11-10: audit rows die with the org (documented behavior
+      stands) - "sounds okay"
 - [ ] ui.* org settings lack theme/density validation
 
 ### Slice 3 fix round (landed 2026-11-10)

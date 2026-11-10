@@ -303,3 +303,15 @@ delta: specs/ui-refactor/spec.md (ADDED requirements).
       dashboards verdict-trend surface lacks the run verdict); the list
       view keeps its columns. Vision-critic rounds on light+dark
       screenshots passed (rails + popover + overview).
+
+### OWNER RULING 2026-11-10: the change closes
+
+- D1-D4 are SUPERSEDED by add-defect-view-refactoring (the V3 waves the
+  owner drove: undo-nav, deferred handling, bulk confirm, and the defect
+  keymap which landed as its own lane at 2f64205) - recorded, never
+  double-worked ("yes archive").
+- A5/B5/C6/F5 (the per-slice review rituals): satisfied by the wave
+  reviews that shipped those slices (the E-round reviews, the F-review
+  with its contested-cases fix lane, the shell/nav reviews at
+  5ddb8cd/fd07ce0/18cd767) - the Opus full-UI audit ran as the v2.1
+  sweep with its four fix waves landed.
