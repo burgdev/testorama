@@ -148,7 +148,6 @@ function actorLabel(actor: string): string {
 
 <style scoped>
 .act {
-  padding-bottom: var(--tor-space-4);
   min-width: 0;
 }
 .a-note {

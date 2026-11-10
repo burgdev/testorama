@@ -220,6 +220,9 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = ''
+  // the pattern disclosure persists per session (Q4): never leak the
+  // open state into the next test
+  sessionStorage.clear()
 })
 
 async function mountDefects() {
@@ -237,6 +240,15 @@ async function mountDefects() {
 }
 
 describe('the signature popover (fingerprint explained in plain sight)', () => {
+  /** V3 §4.4 (Q4): the pattern override is a DISCLOSURE, closed by
+   * default — the generated regexes live inside it (the editor's
+   * starting point), so defect-variant assertions open it first */
+  async function openDisclosure(wrapper: Awaited<ReturnType<typeof mountDefects>>) {
+    const toggle = wrapper.find('[data-testid="pattern-disclosure-toggle"]')
+    if (toggle.attributes('aria-expanded') !== 'true') await toggle.trigger('click')
+    await flushPromises()
+  }
+
   it('defect variant: stored signature lines, payload regexes, recent examples', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
@@ -244,14 +256,17 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
     // v2 F4: the popover retired INTO the tab — its content renders in
-    // place (sections B and C), never behind a trigger
+    // place (the Matching key grid), never behind a trigger
     const text = wrapper.find('[data-testid="signature-tab"]').text()
     expect(text).toContain('expected ok got card_declined') // the normalized message line
     expect(text).toContain('at shoptests.checkout (shop.spec.ts:<n>)') // the trace frame
-    expect(text).toContain('(?i)expected\\s+ok\\s+got\\s+card_declined') // generated message regex (C, with Copy)
-    expect(wrapper.find('[data-testid="signature-copy-message-re"]').exists()).toBe(true)
-    expect(text).toContain('status') // the status input line
+    expect(text).toContain('Status') // the status grid row (sentence case, R12)
     expect(wrapper.find('[data-testid="signature-window-tag-entry"]').text()).toContain('matching key')
+    // the generated regexes sit inside the disclosure with Copy
+    await openDisclosure(wrapper)
+    const patText = wrapper.find('[data-testid="defect-pattern"]').text()
+    expect(patText).toContain('(?i)expected\\s+ok\\s+got\\s+card_declined')
+    expect(wrapper.find('[data-testid="signature-copy-message-re"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -292,7 +307,7 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
   })
 })
 
-describe('the pattern editor (always-on, A8: highlighter, helper, two preview layers, server-gated save)', () => {
+describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens on e, a broaden prefill or a split handoff; the editor itself unchanged, A8/A9: highlighter, helper, two preview layers, server-gated save)', () => {
   /** the live preview evaluates on a 250ms debounce: let it fire */
   const settleDebounce = () => new Promise((r) => setTimeout(r, 320))
 
@@ -300,6 +315,11 @@ describe('the pattern editor (always-on, A8: highlighter, helper, two preview la
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
+    await flushPromises()
+    // Q4: open the disclosure (idempotent — a prior test may have left
+    // the session state open)
+    const toggle = wrapper.find('[data-testid="pattern-disclosure-toggle"]')
+    if (toggle.attributes('aria-expanded') !== 'true') await toggle.trigger('click')
     await flushPromises()
   }
 
@@ -655,6 +675,9 @@ describe('merge affordances', () => {
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
+    // Q4: the merge picker lives inside the pattern disclosure
+    await wrapper.find('[data-testid="pattern-disclosure-toggle"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     await flushPromises()
     // the strip is open but NO target is picked: the verb is disabled,
@@ -671,6 +694,8 @@ describe('merge affordances', () => {
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="pattern-disclosure-toggle"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     // pick d2 as the target through the merge section's select
@@ -718,6 +743,8 @@ describe('merge affordances', () => {
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
+    await wrapper.find('[data-testid="pattern-disclosure-toggle"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     const mergeBox = wrapper.find('[data-testid="merge-defects"]')
     mergeBox.findComponent(NSelect).vm.$emit('update:value', 'd4') // trace-only target
@@ -747,6 +774,8 @@ describe('merge affordances', () => {
     await wrapper.find('[data-defect="d5"] .dopen').trigger('click') // message-only source
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="pattern-disclosure-toggle"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="merge-open"]').trigger('click')
     const mergeBox = wrapper.find('[data-testid="merge-defects"]')

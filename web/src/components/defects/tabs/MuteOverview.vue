@@ -90,22 +90,24 @@ const law = computed(() =>
 </template>
 
 <style scoped>
+/* R12: the .tabpanel rhythm — 12px between sections, 6px head to
+ * content; sentence-case sm/600 heads, no uppercase small caps */
 .mov {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
-  padding-bottom: var(--tor-space-4);
+  gap: var(--tor-space-3);
 }
 .m-sec {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .m-h {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-xs);
+  margin: 0;
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 .m-sentence {
   margin: 0;

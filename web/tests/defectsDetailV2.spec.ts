@@ -228,25 +228,31 @@ async function mountView(props: Partial<InstanceType<typeof DefectView>['$props'
 // ══ F1: the subject union ═════════════════════════════════════════════
 
 describe('F1: ONE view for every subject kind', () => {
-  it('a defect renders the view with data-kind=defect, the defect title and stepper', async () => {
+  it('a defect renders the view with data-kind=defect, the defect title and state pill', async () => {
     const w = await mountView()
     const root = w.find('[data-testid="defect-view"]')
     expect(root.exists()).toBe(true)
     expect(root.attributes('data-kind')).toBe('defect')
     expect(w.find('[data-testid="defect-title"]').text()).toBe('login 500s')
-    expect(w.find('[data-testid="state-stepper"]').exists()).toBe(true)
+    // V3 §3.2: the pill carries the plain word, the wire word rides
+    // data-state only; the stepper is gone
+    const pill = w.find('[data-testid="state-pill"]')
+    expect(pill.attributes('data-state')).toBe('known')
+    expect(pill.text()).toBe('Open')
+    expect(w.find('[data-testid="lifecycle-track"]').exists()).toBe(true)
     w.unmount()
   })
 
-  it('a suggestion renders the SAME view, kind=suggestion, the sample line, the Queue stepper, the verbs', async () => {
+  it('a suggestion renders the SAME view, kind=suggestion, the sample line, the Suggested pill, the verbs', async () => {
     const w = await mountView({ defectId: '', suggestion: SUG_MERGE })
     const root = w.find('[data-testid="defect-view"]')
     expect(root.attributes('data-kind')).toBe('suggestion')
     // the title is the sample message's first line (never clipped)
     expect(w.find('[data-testid="defect-title"]').text()).toBe("expected 'OK' got 'CARD_DECLINED'")
-    // the Queue lead step + dimmed five states
-    expect(w.find('[data-testid="stepper-queue"]').exists()).toBe(true)
-    expect(w.find('[data-testid="stepper-known"]').classes()).not.toContain('current')
+    // the Suggested pill (the queue lead step retired with the stepper)
+    const pill = w.find('[data-testid="state-pill"]')
+    expect(pill.attributes('data-state')).toBe('queue')
+    expect(pill.text()).toBe('Suggested')
     // the verbs (QueueDetail's tier logic moved in): a medium merge row
     // arms the merge strip, never fires blind
     expect(w.find('[data-testid="triage-confirm"]').text()).toBe('Merge')
@@ -257,12 +263,12 @@ describe('F1: ONE view for every subject kind', () => {
     w.unmount()
   })
 
-  it('a mute renders the SAME view, kind=mute, the law sentence instead of a stepper, Demute', async () => {
+  it('a mute renders the SAME view, kind=mute, the law sentence instead of a pill path, Demute', async () => {
     const w = await mountView({ defectId: '', mute: MUTE_MANUAL })
     const root = w.find('[data-testid="defect-view"]')
     expect(root.attributes('data-kind')).toBe('mute')
     expect(w.find('[data-testid="defect-title"]').text()).toBe('Login flow')
-    expect(w.find('[data-testid="state-stepper"]').exists()).toBe(false)
+    expect(w.find('[data-testid="lifecycle-track"]').exists()).toBe(false)
     expect(w.find('.law').text()).toContain('stops failing test run verdicts')
     expect(w.find('[data-testid="mute-demute"]').exists()).toBe(true)
     w.unmount()
@@ -454,17 +460,30 @@ describe('F4: the Signature tab (ask 3: readable, tagged, copyable)', () => {
     const fp = 'fp_abcdef0123456789abcdef0123456789'
     expect(tab.text()).toContain(fp)
     expect(tab.find('[data-testid="signature-copy-fingerprint"]').exists()).toBe(true)
-    // the generated regexes carry Copy too
+    // the generated regexes carry Copy inside the pattern disclosure
+    // (V3 §4.2: they are the editor's starting point)
+    expect(tab.find('[data-testid="signature-copy-message-re"]').exists()).toBe(false)
+    await tab.find('[data-testid="pattern-disclosure-toggle"]').trigger('click')
+    await flushPromises()
     expect(tab.find('[data-testid="signature-copy-message-re"]').exists()).toBe(true)
     expect(tab.find('[data-testid="signature-copy-trace-re"]').exists()).toBe(true)
     w.unmount()
   })
 
-  it('the raw sample renders (message + trace rows) with the collapse law', async () => {
+  it('the sample renders through the report error block (the ONE renderer, V3 §2)', async () => {
     const w = await mountView()
     const tab = await openSignature(w)
-    expect(tab.find('[data-testid="signature-raw-message"]').exists()).toBe(true)
-    expect(tab.find('[data-testid="signature-raw-trace"]').exists()).toBe(true)
+    const block = tab.find('[data-testid="signature-raw"] [data-testid="composed-error-block"]')
+    expect(block.exists()).toBe(true)
+    expect(block.text()).toContain('expected 200, got 500')
+    // the trace opens on the message click (the report's own TrError
+    // interaction — collapsed first, same anatomy by construction)
+    await block.find('[data-testid="err-message"]').trigger('click')
+    await flushPromises()
+    expect(block.find('[data-testid="err-body"]').text()).toContain('at shoptests.test_login')
+    // the in-house line list is gone by design (the single-renderer gate)
+    expect(tab.find('[data-testid="signature-raw-show-all"]').exists()).toBe(false)
+    expect(tab.find('.s-raw-block').exists()).toBe(false)
     w.unmount()
   })
 
@@ -491,20 +510,33 @@ describe('F4: the Signature tab (ask 3: readable, tagged, copyable)', () => {
     const failToast = useToastStore().toasts.find((t) => t.text.startsWith('Nothing merged'))
     expect(failToast?.text).toContain('"login 502s"')
     expect(useToastStore().toasts.some((t) => /^Merged 0/.test(t.text))).toBe(false)
-    // the merge-all verb is reachable WITHOUT a prior selection
-    expect(tab.find('[data-testid="root-cause-fast-merge"]').attributes('disabled')).toBeUndefined()
-    // checkbox selection composes: both rows, one Merge selected here
+    // checkbox selection composes: checking rows REVEALS the selection
+    // bar (§4.3: the bar appears only once a row is checked)
     await tab.findAll('input[type="checkbox"]').forEach((c) => c.setValue(true))
+    const bar = tab.find('[data-testid="root-cause-fast-merge"]')
+    expect(bar.exists()).toBe(true)
+    expect(bar.attributes('disabled')).toBeUndefined()
     await tab.find('[data-testid="root-cause-merge-selected"]').trigger('click')
     expect(tab.find('[data-testid="root-cause-fast-merge-confirm"]').text()).toContain('2 defects')
     w.unmount()
   })
 
-  it('the pattern editor sits BELOW the signature it edits (section F)', async () => {
+  it('the pattern override is a DISCLOSURE, closed by default, carrying the editor (Q4)', async () => {
     const w = await mountView()
     const tab = await openSignature(w)
     expect(tab.find('[data-testid="defect-pattern"]').exists()).toBe(true)
     expect(tab.find('[data-testid="pattern-source-chip"]').text()).toBe('computed')
+    // closed by default (the owner's scroll complaint outranks A8)
+    const toggle = tab.find('[data-testid="pattern-disclosure-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(tab.find('[data-testid="pattern-msg-input"]').exists()).toBe(false)
+    // the byline states the source; the hint names the `e` key
+    expect(toggle.text()).toContain('computed (no override)')
+    expect(toggle.text()).toContain('Edit pattern (e)')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(tab.find('[data-testid="pattern-msg-input"]').exists()).toBe(true)
     w.unmount()
   })
 })
@@ -676,16 +708,17 @@ describe('Q9: confirming transforms the open view in place (mounted DefectsView)
     return w
   }
 
-  it('a T0 confirm from the row: the view transforms in place, no Open toast, the tab is kept', async () => {
+  it('a tiered confirm from the detail: the view transforms in place, no Open toast, the tab is kept', async () => {
     const w = await mountShell()
     // land on Signature first: the tab must SURVIVE the transform
     await w.find('[data-suggestion="sug-new"] .dopen').trigger('click')
     await flushPromises()
     await w.find('[data-testid="detail-tab-signature"]').trigger('click')
     expect(w.find('[data-testid="defect-view"]').attributes('data-kind')).toBe('suggestion')
-    // 14 occurrences = tiered: the row verb opens the view with the
-    // strip armed (the consequence first), the strip's verb confirms
-    await w.find('[data-suggestion="sug-new"] [data-testid="queue-row-confirm"]').trigger('click')
+    // 14 occurrences = tiered: the detail's Confirm verb opens the
+    // strip armed (the consequence first; the row verbs retired with
+    // the R5 rows), the strip's verb confirms
+    await w.find('[data-testid="triage-confirm"]').trigger('click')
     await flushPromises()
     await flushPromises()
     const armed = w.find('[data-testid="queue-confirm-strip"]')

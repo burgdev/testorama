@@ -5,6 +5,86 @@ here). Owner rulings 2026-11-09 recorded verbatim in proposal.md.
 
 ## ADDED Requirements
 
+### Requirement: The registry split width model
+The registry list pane width SHALL default to clamp(340px, 30% of the
+split body, 460px). While no user pick exists (fresh visit, or after a
+reset forgets the pick) the default SHALL follow the pane: recomputed
+on mount and on every resize, in both directions. A user pick (a
+released drag, an arrow step, a bound jump) SHALL replace the default
+and only re-clamp into the current bounds on load and resize. A drag
+position SHALL persist on release only, never per pointer move;
+discrete keystrokes (arrow step 32px, Home/End bounds) SHALL persist
+per press. Bounds SHALL be 240px minimum and 560px maximum with a
+280px right-pane floor. A reset (double-click or Enter on the divider)
+SHALL remove the stored pick (key `tor.defects.listWidth`) so the
+default follows the pane again.
+
+#### Scenario: the default follows the pane
+- **WHEN** no pick is stored and the window resizes
+- **THEN** the list width recomputes as clamp(340px, 30%, 460px) of
+  the new pane, growing and shrinking, without writing a pick
+
+#### Scenario: a drag persists on release only
+- **WHEN** the divider is dragged through several positions
+- **THEN** no width is written during the moves, and exactly one write
+  lands on release (the last position)
+
+#### Scenario: a stored pick obeys today's bounds
+- **WHEN** a pick saved at a wider pane is loaded onto a narrower one
+- **THEN** it clamps to min(560, pane - 280) and the pick survives the
+  big window again
+
+#### Scenario: reset forgets the pick
+- **WHEN** the divider is double-clicked or Enter is pressed on it
+- **THEN** the stored pick is removed and the default split returns
+  and follows the pane again
+
+### Requirement: Status grouping never hides an active chip filter
+Under Group by Status the status chip row SHALL drop (one control per
+dimension), but any active chip set (picked before grouping, or
+carried by a `?status=` deep link) SHALL remain visible as a one-line
+affordance naming the active filter, with a Clear control that empties
+the chip set. The affordance SHALL disappear when the set is empty.
+
+#### Scenario: deep link into a grouped session
+- **WHEN** the URL carries `?status=` and the session's grouping is
+  Status
+- **THEN** the registry shows the filter affordance on arrival and
+  Clear restores every group
+
+### Requirement: The registry tree ARIA structure
+The registry list SHALL be a `role="tree"`. A group header list item
+SHALL be `role="treeitem"` carrying `aria-level="1"` and
+`aria-expanded` (true or false, never absent); its inner button SHALL
+be the activation target without its own expanded state. A registry
+row SHALL be `role="treeitem"` with `aria-level` = depth + 1 (level 2
+under a group, level 1 at the root).
+
+#### Scenario: the group treeitem exposes its expanded state
+- **WHEN** a group's toggle button is activated
+- **THEN** the group's treeitem li flips aria-expanded and the row
+treeitems beneath it render at level 2
+
+### Requirement: Group expansion defaults and j/k roving focus
+The default expansion law (Suggested and Open under Group by Status;
+every group under the other groupings) SHALL also apply to groups that
+first appear after mount (an async feed landing or a reload), while a
+group the user collapsed themselves stays collapsed through data
+reloads. The j/k cursor SHALL move roving focus to the target row's
+open button; when the target sits inside a collapsed group, the group
+SHALL expand (never toggle) and the row SHALL take focus.
+
+#### Scenario: the feed lands after mount
+- **WHEN** the session remembers Status grouping and the rows load
+  asynchronously after mount
+- **THEN** the Suggested and Open groups stand expanded without any
+  user interaction
+
+#### Scenario: j crosses into a collapsed group
+- **WHEN** j moves the cursor onto a row inside a collapsed group
+- **THEN** the group expands, the row takes focus, and k moving back
+  into an expanded group never collapses it
+
 ### Requirement: One defect view for every subject kind
 The detail surface for registry rows SHALL be a single view component
 rendering a subject of kind defect, suggestion, or mute. All kinds

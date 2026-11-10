@@ -6,6 +6,11 @@
  * by test run for the v2 grammar. A mute's failures carry the muted
  * tag (bell-off glyph + word, never color alone).
  *
+ * V3-C: rows are 36px tree rows and an EXPANDED failure renders
+ * through the report's ONE error renderer (ResultErrorBlock, fetched
+ * once per row on first expand — same anatomy as the report by
+ * construction).
+ *
  * The suggestion-scoped occurrences endpoint (V2-B2) will replace this
  * feed; until then the case history is the honest source.
  */
@@ -13,10 +18,13 @@ import { computed, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
-import type { HistoryItem, ListEnvelope } from '@/api/types'
+import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { shortRunId } from '@/lib/runIdentity'
+import TorIcon from '@/components/TorIcon.vue'
+import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
+import { fetchResultDoc } from '@/components/report/resultDoc'
 
 const props = defineProps<{
   project: string
@@ -66,6 +74,62 @@ const groups = computed(() => {
 function isMutedFailure(h: HistoryItem): boolean {
   return !!props.muted && (h.status === 'failed' || h.status === 'broken')
 }
+
+// --- the expanded failure: the ONE renderer (V3 §2) -------------------------------
+
+/** one result's failure text, once fetched */
+interface RowDoc {
+  status: string
+  message: string
+  trace: string
+}
+
+const expandedRows = ref<ReadonlySet<string>>(new Set())
+const rowDocs = ref<Map<string, RowDoc | 'loading'>>(new Map())
+
+watch(
+  () => [props.project, props.caseId] as const,
+  () => {
+    expandedRows.value = new Set()
+    rowDocs.value = new Map()
+  },
+)
+
+function isRowExpanded(h: HistoryItem): boolean {
+  return expandedRows.value.has(h.id)
+}
+
+function toggleRow(h: HistoryItem, testrunId: string) {
+  const next = new Set(expandedRows.value)
+  if (next.has(h.id)) {
+    next.delete(h.id)
+    expandedRows.value = next
+    return
+  }
+  next.add(h.id)
+  expandedRows.value = next
+  void ensureRowDoc(h, testrunId)
+}
+
+async function ensureRowDoc(h: HistoryItem, testrunId: string) {
+  if (rowDocs.value.has(h.id)) return
+  rowDocs.value.set(h.id, 'loading')
+  try {
+    const doc: ResultDetail = await fetchResultDoc(props.project, testrunId, h.id)
+    rowDocs.value.set(h.id, {
+      status: doc.status || h.status || 'failed',
+      message: doc.error?.message ?? h.message ?? '',
+      trace: doc.error?.trace ?? '',
+    })
+  } catch {
+    // retention-pruned or hidden: the feed's own line rides the SAME block
+    rowDocs.value.set(h.id, {
+      status: h.status || 'failed',
+      message: h.message ?? '',
+      trace: '',
+    })
+  }
+}
 </script>
 
 <template>
@@ -103,30 +167,76 @@ function isMutedFailure(h: HistoryItem): boolean {
         <div
           v-for="h in g.rows"
           :key="h.id"
-          class="c-row"
+          class="c-rowwrap"
         >
-          <PreactIsland
-            class="c-status"
-            :comp="TreeItemIcon"
-            :island-props="{ status: h.status || 'unknown' }"
-          />
-          <router-link
-            class="c-case"
-            :to="resultReportPath(project, g.testrunId, h.id)"
-            :title="`open this exact test (${h.id})`"
-          >{{ h.id.slice(0, 14) }}</router-link>
-          <span
-            v-if="isMutedFailure(h)"
-            class="c-muted-tag"
-            title="This failure is muted: recorded, but it does not fail the verdict"
-          >muted</span>
-          <span
-            v-if="h.message"
-            class="c-msg tor-mono"
-            :title="h.message"
-          >{{ h.message }}</span>
-          <span class="c-fill" />
-          <span class="c-meta tor-nums">{{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}</span>
+          <div class="c-row">
+            <button
+              class="c-expand"
+              type="button"
+              :aria-expanded="isRowExpanded(h)"
+              :aria-controls="`c-row-doc-${h.id}`"
+              :data-testid="`c-expand-${h.id}`"
+              :title="isRowExpanded(h) ? 'Hide this failure' : 'Show this failure'"
+              :aria-label="isRowExpanded(h) ? `Hide the failure of ${h.id.slice(0, 14)}` : `Show the failure of ${h.id.slice(0, 14)}`"
+              @click="toggleRow(h, g.testrunId)"
+            >
+              <span
+                class="c-caret"
+                :class="{ open: isRowExpanded(h) }"
+                aria-hidden="true"
+              ><TorIcon
+                name="chevron-down"
+                :size="12"
+              /></span>
+            </button>
+            <PreactIsland
+              class="c-status"
+              :comp="TreeItemIcon"
+              :island-props="{ status: h.status || 'unknown' }"
+            />
+            <router-link
+              class="c-case"
+              :to="resultReportPath(project, g.testrunId, h.id)"
+              :title="`open this exact test (${h.id})`"
+            >{{ h.id.slice(0, 14) }}</router-link>
+            <span
+              v-if="isMutedFailure(h)"
+              class="c-muted-tag"
+              title="This failure is muted: recorded, but it does not fail the verdict"
+            >muted</span>
+            <span
+              v-if="h.message"
+              class="c-msg tor-mono"
+              :title="h.message"
+            >{{ h.message }}</span>
+            <span class="c-fill" />
+            <span class="c-meta tor-nums">{{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}</span>
+          </div>
+          <!-- the expanded failure: the report's ONE error renderer -->
+          <div
+            v-if="isRowExpanded(h)"
+            :id="`c-row-doc-${h.id}`"
+            class="c-doc"
+          >
+            <p
+              v-if="rowDocs.get(h.id) === 'loading'"
+              class="c-note"
+            >
+              loading the failure text…
+            </p>
+            <ResultErrorBlock
+              v-else-if="rowDocs.get(h.id)"
+              :status="(rowDocs.get(h.id) as RowDoc).status"
+              :message="(rowDocs.get(h.id) as RowDoc).message"
+              :trace="(rowDocs.get(h.id) as RowDoc).trace"
+            />
+            <p
+              v-else
+              class="c-note"
+            >
+              No failure text retained for this result.
+            </p>
+          </div>
         </div>
       </li>
     </ul>
@@ -135,7 +245,6 @@ function isMutedFailure(h: HistoryItem): boolean {
 
 <style scoped>
 .crt {
-  padding-bottom: var(--tor-space-4);
   min-width: 0;
 }
 .c-note {
@@ -157,7 +266,10 @@ function isMutedFailure(h: HistoryItem): boolean {
   padding-bottom: 2px;
 }
 .c-run {
-  padding: var(--tor-space-1) 0;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 var(--tor-space-1);
   color: var(--color-link-text);
   text-decoration: none;
   font-size: var(--tor-text-sm);
@@ -165,17 +277,58 @@ function isMutedFailure(h: HistoryItem): boolean {
 .c-run:hover {
   text-decoration: underline;
 }
+.c-rowwrap {
+  min-width: 0;
+}
+/* 36px tree rows (V3-C); the chevron sits outside the case link */
 .c-row {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
-  height: 34px;
-  padding: 0 var(--tor-space-1) 0 var(--tor-space-3);
+  height: 36px;
+  padding: 0 var(--tor-space-1) 0 2px;
   font-size: var(--tor-text-sm);
   line-height: var(--tor-lh-table);
 }
 .c-row:hover {
   background: var(--color-control-bg-hover);
+}
+.c-expand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  align-self: stretch;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.c-expand:hover {
+  color: var(--color-text-primary);
+}
+.c-expand:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--tor-radius-control);
+}
+.c-caret {
+  transition: transform var(--tor-motion-fast) cubic-bezier(0.25, 1, 0.5, 1);
+}
+.c-caret:not(.open) {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .c-caret {
+    transition: none;
+  }
+}
+/* the expanded failure's block */
+.c-doc {
+  padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-2) 26px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
 }
 .c-status {
   flex: none;

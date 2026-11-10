@@ -124,6 +124,18 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.glyph.failed': "the defect's worst-status glyph",
     '.glyph.broken': "the defect's worst-status glyph",
     '.glyph.passed': "the defect's worst-status glyph",
+    // V3-B (DESIGN-DETAIL-V3 §3.2): the state pill — the fill IS the
+    // state's tone, the report's StatusLabel grammar
+    '.statepill.tone-failed': 'V3 state pill: the fill names the defect state (New rides the failed tone)',
+    '.statepill.tone-broken': 'V3 state pill: the fill names the defect state (Open rides the broken tone)',
+    '.statepill.tone-passed': 'V3 state pill: the fill names the defect state (Closed: fixed rides the passed tone)',
+  },
+  // V3-B (DESIGN-DETAIL-V3 §3.3): the info line's hit/miss dots ride
+  // the report's history-dots grammar verbatim — the dot hue IS the
+  // run's outcome for this defect
+  'src/components/defects/DefectHeader.vue': {
+    '.hist-status-failed': 'hit/miss dots: the dot hue names the run outcome (a failure of this defect)',
+    '.hist-status-passed': 'hit/miss dots: the dot hue names the run outcome (no failure, linked cases passed)',
   },
   'src/components/defects/RegistryLane.vue': {
     '.chipbtn.open .chipbadge':
@@ -155,12 +167,17 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.hist-status-passed': 'retry-history statuses',
     '.hist-status-failed': 'retry-history statuses',
     '.hist-status-broken': 'retry-history statuses',
+    '.body-error.err-failed': 'error-panel body by failure status',
+    '.body-error.err-broken': 'error-panel body by failure status',
+  },
+  // V3-0 (add-defect-view-refactoring): the .err-* entries followed
+  // the extraction — the top error block moved VERBATIM into
+  // ResultErrorBlock.vue, and the ledger pins per-file selectors
+  'src/components/report/ResultErrorBlock.vue': {
     '.err-failed': 'error PANEL colored by the result failure status (documented legit)',
     '.err-broken': 'error PANEL colored by the result failure status (documented legit)',
     '.err-title-failed': 'error-panel title by failure status',
     '.err-title-broken': 'error-panel title by failure status',
-    '.body-error.err-failed': 'error-panel body by failure status',
-    '.body-error.err-broken': 'error-panel body by failure status',
   },
   'src/components/report/RunOverviewView.vue': {
     '.ov-verdict.passed': 'review-verified .ov-verdict: run verdict pill',
@@ -218,10 +235,15 @@ const ZONE_CONFLICT: Record<string, number> = {
   'src/components/dashboards/DashboardRuntime.vue': 3,
   'src/components/dashboards/DashboardSettingsPanel.vue': 10,
   'src/components/dashboards/WidgetRenderer.vue': 1,
-  // read-only report view: its status-TRUE surfaces (.rp-badge.failed/
-  // .broken/.passed, .rp-btn.danger — review-verified) ride the same
-  // file-level exemption as its ledgered intent sites
-  'src/views/TestRunReportView.vue': 20,
+  // read-only report view: its status-TRUE surfaces (.rp-btn.danger
+  // — review-verified) ride the same file-level exemption as its
+  // ledgered intent sites. The .rp-badge.failed/.broken/.passed
+  // variants (6 hits) moved to src/styles/detail-chrome.css (the
+  // shared scoped chrome, V3-0 follow-up micro-lane) — styles/*.css
+  // sits outside this .vue scan by design (that dir is token
+  // definitions; detail-chrome.css is the one consumer rules file
+  // there, flagged in the follow-up lane report)
+  'src/views/TestRunReportView.vue': 14,
   'src/views/CasesView.vue': 3, // .badge.stale ledger + .flakebar-fill.zero
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,

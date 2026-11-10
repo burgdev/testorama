@@ -125,7 +125,7 @@ const filterable = computed(() => route.meta.filterable === true)
  *  ends in the run switcher, which the topbar cannot offer. Route meta
  *  `hideCrumbs` stays the general hook; these names are pinned here so
  *  the router file keeps its single owner. */
-const CRUMB_OWNERS = new Set(['testrun-compare', 'testrun-report'])
+const CRUMB_OWNERS = new Set(['testrun-compare', 'testrun-report', 'defects', 'defect-detail'])
 const hideCrumbs = computed(() => route.meta.hideCrumbs === true || CRUMB_OWNERS.has(String(route.name)))
 
 /** embed mode (add-metric-history slice 2): ?embed=1 renders bare content

@@ -175,8 +175,8 @@ async function mountDefects() {
   return wrapper
 }
 
-describe('the two-line list rows (A2)', () => {
-  it('renders li rows with the meta line; the full title rides title=; nothing is a table', async () => {
+describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
+  it('renders single-line li rows; the title + kind summary ride title=; nothing is a table', async () => {
     const w = await mountDefects()
     // U1: the default is TOTAL — the merged list shows every loaded row
     // (3 defects + the closed page's d9 in this mock's universe)
@@ -184,26 +184,30 @@ describe('the two-line list rows (A2)', () => {
     expect(rows).toHaveLength(4)
     expect(w.find('[data-testid="registry-list"] table').exists()).toBe(false)
     const first = w.find('[data-defect="d1"]')
-    expect(first.find('.dopen').attributes('title')).toBe('login 500s')
-    expect(first.find('.l2').text()).toContain('4×')
-    expect(first.find('.l2').text()).toContain('2 cases')
-    expect(first.find('.l2').text()).toContain('last seen')
-    // text-secondary (AA), not the muted the monolith used: the class
-    // pair is asserted in RegistryRow's own styles via the l2 element
-    expect(first.find('.l2').exists()).toBe(true)
+    // R5: ONE line — the row has no second line element; the counts
+    // and the kind ride the title attribute instead
+    expect(first.find('.l2').exists()).toBe(false)
+    const title = first.find('.dopen').attributes('title') ?? ''
+    expect(title).toContain('login 500s')
+    expect(title).toContain('4×')
+    expect(title).toContain('2 cases')
+    expect(title).toContain('last seen')
+    // the occurrence count renders in its own slot (the duration
+    // slot's grammar: xs, muted, right-aligned)
+    expect(first.find('.cnt').text()).toBe('4×')
     w.unmount()
   })
 
-  it('clamp law: unselected titles clamp to 2 lines; the SELECTED row never clamps', async () => {
+  it('one-line law: titles ellipsize on EVERY row (the selected row is no longer unclamped — the detail h1 carries the full title)', async () => {
     const w = await mountDefects()
-    // nothing selected: every title clamps
-    expect(w.find('[data-defect="d1"] .dname').classes()).toContain('clamp')
+    // no clamp class exists anywhere: single-line ellipsis is the law
+    expect(w.find('[data-testid="registry-list"] .clamp').exists()).toBe(false)
     await w.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    // selected: full title, no clamp
+    // selected: still one line, still ellipsized (R13's band + ring
+    // mark the selection; the full title always lives in the detail)
     expect(w.find('[data-defect="d1"] .dname').classes()).not.toContain('clamp')
-    // the OTHER rows stay clamped
-    expect(w.find('[data-defect="d2"] .dname').classes()).toContain('clamp')
+    expect(w.find('[data-defect="d1"] .l2').exists()).toBe(false)
     w.unmount()
   })
 
@@ -309,20 +313,23 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     expect(w.find('[data-testid="status-closed"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(true)
     expect(w.text()).toContain('old ssl issue')
+    // back to the list: the toggle lives in the ⋯ menu since R8
+    await w.find('[data-testid="registry-menu"]').trigger('click')
+    await nextTick()
     await w.find('[data-testid="view-list"]').trigger('click')
     await nextTick()
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(false)
-    // the Queue stat selects the queue chip — this mock's queue is
-    // empty, so the honest empty state names the composition (the
+    // the Suggested stat selects the suggested chip — this mock's queue
+    // is empty, so the honest empty state names the composition (the
     // suggestions live in defectsUnifiedRegistry.spec's fixtures)
     await w.find('[data-testid="ov-queue"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="status-queue"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-testid="defect-lane-empty"]').text()).toContain('No queue rows match')
+    expect(w.find('[data-testid="defect-lane-empty"]').text()).toContain('No suggested rows match')
     w.unmount()
   })
 
-  it('the Mutes stat selects the muted chip; mute rows carry the Demute verb (U2)', async () => {
+  it('the Mutes stat selects the muted chip; the mute detail carries the Demute verb (U2)', async () => {
     mockApi({
       mutes: [{ id: 'mu1', projectId: 'p1', caseId: 'case-1', caseName: 'Login flow', reason: 'policy', createdBy: 'tester', createdAt: now, defectId: 'd1' }],
     })
@@ -330,13 +337,14 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     await w.find('[data-testid="ov-mutes"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="status-muted"]').attributes('aria-pressed')).toBe('true')
-    // the merged registry lists the mute row with its primary verb
+    // the merged registry lists the mute row; selecting it opens the
+    // mute's detail, which carries Demute (the row itself is quiet
+    // since R5: the report's rows carry no per-row verbs)
     expect(w.find('[data-mute="mu1"]').exists()).toBe(true)
-    expect(w.find('[data-testid="mute-row-demute"]').text()).toBe('Demute')
-    // selecting it opens the mute's detail (U2)
     await w.find('[data-mute="mu1"] .dopen').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="defect-view"][data-kind="mute"]').exists()).toBe(true)
+    expect(w.find('[data-testid="mute-demute"]').text()).toBe('Demute')
     w.unmount()
   })
 
@@ -390,9 +398,11 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
   })
 })
 
-describe('the table behind the toggle (A1: the full sortable table)', () => {
+describe('the table behind the ⋯ menu (A1 + R8: the full sortable table)', () => {
   it('Table view: all columns (Category, Age included) with sortable headers', async () => {
     const w = await mountDefects()
+    await w.find('[data-testid="registry-menu"]').trigger('click')
+    await nextTick()
     await w.find('[data-testid="view-table"]').trigger('click')
     await nextTick()
     const table = w.find('[data-testid="registry-table"]')
@@ -417,6 +427,8 @@ describe('the table behind the toggle (A1: the full sortable table)', () => {
 
   it('a selection from the table forces the split with the LIST anatomy; Back-sized toggle persists', async () => {
     const w = await mountDefects()
+    await w.find('[data-testid="registry-menu"]').trigger('click')
+    await nextTick()
     await w.find('[data-testid="view-table"]').trigger('click')
     await nextTick()
     await w.find('[data-defect="d2"] .dopen').trigger('click')
@@ -572,18 +584,26 @@ describe('the bulk bar from select-all (§1.3: T1 below the threshold)', () => {
   })
 })
 
-describe('the split ratio on load (the saved ratio obeys TODAY’s bounds)', () => {
+describe('the split width on load (V3-A R3: the report px model, key tor.defects.listWidth)', () => {
   // live-only states noted for the record: the 240px/560px list bounds
-  // and the container-query sparkline drop (<300px pane) need a real
+  // and the container-query sparkline drop (<420px pane) need a real
   // layout engine — jsdom can only pin the clamp math itself
-  it('clamps a saved out-of-bounds ratio on mount, exactly as a resize would', async () => {
-    // 0.8 was savable at a narrower window; in jsdom clientWidth is 0,
-    // so the bounds fall back to the 1200px model: max = 560/1200 ≈ 0.4667.
-    // The divider's aria-valuenow carries the clamped percent (the
+  it('clamps a saved out-of-bounds width on mount, exactly as a resize would', async () => {
+    // 900px was savable at a wider window; in jsdom clientWidth is 0,
+    // so the bounds fall back to the 1200px model: max = 560.
+    // The divider's aria-valuenow carries the clamped PX width (the
     // v-bind CSS var itself needs a real style engine — live-only)
-    localStorage.setItem('tor.defects-split', '0.8')
+    localStorage.setItem('tor.defects.listWidth', '900')
     const w = await mountDefects()
-    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('47')
+    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('560')
+    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuemin')).toBe('240')
+    w.unmount()
+  })
+
+  it('the default is the report law: clamp(340px, 30% of the pane, 460px)', async () => {
+    const w = await mountDefects()
+    // the 1200px fallback model: 30% = 360, inside 340..460
+    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('360')
     w.unmount()
   })
 })

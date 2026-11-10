@@ -1,18 +1,25 @@
 <script setup lang="ts">
 /**
- * RegistryRow (OWNER RULING 2 / U1): ONE row of the unified registry —
- * defects, triage suggestions AND mutes render here, in EITHER anatomy
- * (design A2 list / A1 table). The kind is never color alone: the
- * status glyph (DefectStatusGlyph: icon + color + label) leads line 1
- * and a line-2 token names the kind ("fingerprint suggestion", "policy
- * mute", …). U2: queue rows carry their primary verb (Confirm / Merge /
- * Verify — a T0 row fires straight from the row; a tiered row opens
- * its detail with the strip armed), mute rows carry Demute; open
- * defects' state actions stay in the detail's action bar (the tabbed
- * detail is unchanged per the ruling).
+ * RegistryRow (OWNER RULING 2 / U1; V3-A R5/R13): ONE row of the
+ * unified registry, in EITHER anatomy:
  *
- * The monolith's free state NSelect stays GONE: transitions live in the
- * detail (only allowed moves render, §1.1) and the bulk bar.
+ *   LIST (R5, the TreeNodeRow anatomy): a 36px SINGLE-LINE tree row —
+ *   [checkbox slot] [state icon, 20px slot, icon-only + accessible
+ *   name] [title: one line, ellipsis, full text + kind summary in the
+ *   title attribute] [occurrence count N×, xs muted tabular] [the
+ *   60×14 sparkline, hidden below a 420px pane (the advisor's fit
+ *   ruling)]. No per-row verbs (the report has none): confirm lives on
+ *   the c key, the bulk bar and the detail. The kind line (the V2
+ *   second line) moved into the title attribute and the detail's info
+ *   line. The state icon DROPS when Group by Status is on (the group
+ *   header carries the state — the advisor's one-control-per-dimension).
+ *
+ *   TABLE (A1): the full-width sortable table's row, unchanged anatomy
+ *   (every column, header sorting, the row verbs kept).
+ *
+ * R13: the selected row is the report's law — --tor-row-selected band
+ * + inset 1.5px accent ring + 600 label (TreeNodeRow.selected), never
+ * the V2 green outline card.
  */
 import { computed, ref } from 'vue'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
@@ -29,7 +36,7 @@ import {
 
 const props = defineProps<{
   row: UnifiedRow
-  /** 'list' = the split pane's two-line row; 'table' = the full table row */
+  /** 'list' = the split pane's 36px tree row; 'table' = the full table row */
   mode: 'list' | 'table'
   /** the bulk-selection checkbox state (selectable rows only) */
   selected: boolean
@@ -41,13 +48,19 @@ const props = defineProps<{
   acting: string
   /** the batched timeline feed (S0) — absent ids render no sparkline */
   timelines: DefectTimelines
+  /** R5: once any row is checked, every row shows its checkbox */
+  anySelected?: boolean
+  /** R5 + advisor: the state icon drops when Group by Status is on */
+  showStateIcon?: boolean
+  /** R5: the tree indentation level (0 = root; 1 = under a group) */
+  depth?: number
 }>()
 
 const emit = defineEmits<{
   toggle: [row: UnifiedRow, on: boolean]
   open: [row: UnifiedRow]
   'set-cursor': [id: string]
-  /** U2: the row's primary verb (queue confirm path / mute demute) */
+  /** U2 (table anatomy): the row's primary verb (queue confirm / mute demute) */
   primary: [row: UnifiedRow]
 }>()
 
@@ -61,9 +74,17 @@ const bars = computed(() => {
 })
 const sparkAria = computed(() => `${title.value}: occurrences across the last ${bars.value.length} runs`)
 
-/** line 2, per kind — the honest token the ruling asked for ("the kind
- *  shows in the glyph + a line-2 token") */
-const line2 = computed(() => {
+/** the occurrence count in the slot the report gives the duration:
+ *  right-aligned, xs, muted, tabular — and NO minimum width (the
+ *  advisor's fit ruling: a min-width steals title room) */
+const count = computed(() => {
+  const n = props.row.defect?.occurrences ?? props.row.suggestion?.occurrences
+  return n == null ? '' : `${n}×`
+})
+
+/** the kind + counts summary (the V2 second line) — one line, riding
+ *  the title attribute and the detail's info line now */
+const summary = computed(() => {
   const d = props.row.defect
   const s = props.row.suggestion
   const m = props.row.mute
@@ -81,15 +102,20 @@ const line2 = computed(() => {
         : s.confidence === 'medium' && s.defectId
           ? 'merge candidate'
           : `${s.kind} suggestion`
-    return `${s.occurrences}× · ${tier} · seen ${relTime(s.lastSeenAt)}`
+    return `${tier} · ${s.occurrences}× · seen ${relTime(s.lastSeenAt)}`
   }
   // mute
   const driven = m!.defectId ? 'defect-driven' : 'manual'
   const until = m!.until ? ` · until ${relTime(m!.until)}` : ''
-  return `muted ${driven} · ${m!.reason}${until}`
+  return `${driven} mute · ${m!.reason}${until}`
 })
 
-/** U2: the row-level primary verb, by kind. Defects: none (the state
+/** the accessible, hoverable full story: title · summary (one line in
+ *  the row, everything in the tooltip) */
+const titleAttr = computed(() => `${title.value} · ${summary.value}`)
+
+/** U2: the row-level primary verb, by kind (TABLE anatomy only since
+ *  R5 — the list rows carry no verbs). Defects: none (the state
  *  actions live in the detail's action bar). */
 const primaryVerb = computed(() => {
   if (props.row.suggestion) return queueVerb(props.row.suggestion)
@@ -110,6 +136,7 @@ defineExpose({
   <tr
     v-if="mode === 'table'"
     :class="{ on: current, cursor }"
+    :data-row-id="row.id"
     :data-defect="row.defect ? row.id : undefined"
     :data-suggestion="row.suggestion ? row.id : undefined"
     :data-mute="row.mute ? row.id : undefined"
@@ -184,59 +211,69 @@ defineExpose({
     </td>
   </tr>
 
-  <!-- LIST anatomy: the split pane's two-line row (A2) -->
+  <!-- LIST anatomy (R5): the 36px single-line TreeNodeRow anatomy -->
   <li
     v-else
     class="row"
     :class="{ on: current, cursor }"
+    :style="{ paddingLeft: `${(depth ?? 0) * 30 + 8}px` }"
+    role="treeitem"
+    :aria-selected="current || undefined"
+    :aria-level="(depth ?? 0) + 1"
+    :data-row-id="row.id"
     :data-defect="row.defect ? row.id : undefined"
     :data-suggestion="row.suggestion ? row.id : undefined"
     :data-mute="row.mute ? row.id : undefined"
   >
-    <input
-      v-if="selectable"
-      type="checkbox"
-      class="checkbox"
-      :checked="selected"
-      :aria-label="`Select ${title}`"
-      aria-keyshortcuts="x Shift+X"
-      @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+    <!-- the bulk checkbox slot: revealed on hover/focus-within and once
+         any row is checked; the slot ALWAYS holds its space so the
+         titles align (the bulk-select pattern) -->
+    <span class="mark">
+      <input
+        v-if="selectable"
+        type="checkbox"
+        class="checkbox"
+        :class="{ revealed: anySelected }"
+        :checked="selected"
+        :aria-label="`Select ${title}`"
+        aria-keyshortcuts="x Shift+X"
+        @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+      >
+    </span>
+    <!-- the state icon: 20px slot (TreeItemIcon-sized), the glyph's own
+         icon; the word rides the accessible name (clipped label), the
+         group header and the detail pill. DROPS under Group by Status -->
+    <span
+      v-if="showStateIcon !== false"
+      class="sicon"
     >
+      <DefectStatusGlyph :status="status" />
+    </span>
+    <span
+      v-else
+      class="sicon"
+      aria-hidden="true"
+    />
     <button
       ref="openBtn"
       class="dopen"
       type="button"
-      :title="title"
+      :title="titleAttr"
       aria-keyshortcuts="Enter"
       @click.stop="emit('open', row)"
       @focus="emit('set-cursor', row.id)"
     >
-      <span class="l1">
-        <DefectStatusGlyph :status="status" />
-        <span
-          class="dname"
-          :class="{ clamp: !current }"
-        >{{ title }}</span>
-        <span
-          v-if="row.defect?.matchSource === 'override'"
-          class="ovr"
-          title="Human pattern override: overrides match first, computed fingerprints after"
-        >override</span>
-      </span>
-      <span class="l2 tor-nums">{{ line2 }}</span>
+      <span class="dname">{{ title }}</span>
+      <span
+        v-if="row.defect?.matchSource === 'override'"
+        class="ovr"
+        title="Human pattern override: overrides match first, computed fingerprints after"
+      >override</span>
     </button>
-    <!-- U2: the row's primary verb, right of the title block -->
-    <button
-      v-if="primaryVerb"
-      class="verb"
-      type="button"
-      :disabled="acting === row.id"
-      :data-testid="row.suggestion ? 'queue-row-confirm' : 'mute-row-demute'"
-      :title="row.suggestion ? 'Confirm this suggestion (opens the consequence first when a tier applies)' : 'Lift this mute now'"
-      @click.stop="emit('primary', row)"
-    >
-      {{ primaryVerb }}
-    </button>
+    <span
+      v-if="count"
+      class="cnt tor-nums"
+    >{{ count }}</span>
     <span
       v-if="bars.length"
       class="spark"
@@ -307,8 +344,9 @@ defineExpose({
   width: 1%;
 }
 
-/* the U2 primary verb: a compact quiet button — the ACCENT never fires
- * from a row (the tiered confirm must state its consequence first) */
+/* the U2 primary verb (TABLE rows): a compact quiet button — the
+ * ACCENT never fires from a row (the tiered confirm must state its
+ * consequence first) */
 .verb {
   flex: none;
   height: 24px;
@@ -332,34 +370,98 @@ defineExpose({
   cursor: default;
 }
 
-/* ── the LIST row (A2): ~52px, two lines, no dividers, full-width band
- *    when selected; nothing may exceed the pane — no horizontal scroll
- *    exists to rescue an overflow, so every child yields (min-width: 0,
- *    clamp, sparkline drops under 300px via the lane's container) ── */
+/* ── the LIST row (R5): the TreeNodeRow anatomy — 36px, ONE line, no
+ *    dividers, hierarchy by indentation only (30px/level + 8px). The
+ *    title slot is the flex-growing element with min-width: 0 (the
+ *    advisor's title-room ruling: nothing else claims a min-width —
+ *    the count has none, the sparkline drops below a 420px pane) ── */
 .row {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-2);
-  border-radius: var(--tor-radius-control);
+  gap: 6px;
+  min-height: 36px;
+  padding-right: 12px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
 }
+.row:hover {
+  background: var(--color-row-bg-hover);
+}
+/* R13: the report's selected row — the neutral band + the inset 1.5px
+ * accent ring + the 600 label (TreeNodeRow.selected, three signals,
+ * no side-stripe) */
 .row.on {
   background: var(--tor-row-selected);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
 }
+.row.on .dname {
+  font-weight: 600;
+}
+/* the j/k cursor: a quiet focus-adjacent mark (never a selection) */
 .row.cursor {
   box-shadow: inset 0 0 0 1px var(--color-focus-ring);
 }
-.row .checkbox {
-  flex: none;
-  accent-color: var(--color-intent-primary-bg);
+.row.on.cursor {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-accent-border),
+    inset 0 0 0 3px color-mix(in oklab, var(--color-focus-ring) 55%, transparent);
 }
+/* the checkbox slot: fixed width so the titles align whether or not a
+ * checkbox renders; revealed on hover/focus-within and once any row
+ * is checked (the bulk-select pattern) */
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  flex: none;
+}
+.mark .checkbox {
+  accent-color: var(--color-intent-primary-bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.row:hover .mark .checkbox,
+.row:focus-within .mark .checkbox,
+.mark .checkbox.revealed,
+.mark .checkbox:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* the state icon slot: TreeItemIcon-sized (20px); the glyph renders
+ * its icon with the label CLIPPED to a visually-hidden strip — the
+ * word stays the accessible name, never color alone. position:
+ * relative anchors the label's absolute clip INSIDE the slot (no
+ * positioned ancestor means the label escapes to the page) */
+.sicon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+}
+.sicon :deep(.glabel) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* the title slot: the one flexible element, min-width 0 so the
+ * ellipsis lives here and nowhere else */
 .dopen {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   border: 0;
   background: none;
   padding: 0;
@@ -371,49 +473,46 @@ defineExpose({
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
-.l1 {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-width: 0;
-  align-self: stretch;
-}
 .dname {
   color: var(--color-text-primary);
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dopen:hover .dname {
   color: var(--color-link-text);
-}
-/* at most two lines — EXCEPT the selected row, whose full title always
- * shows (A2: the truncated-selection complaint dies here) */
-.dname.clamp {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-/* the meta line: AA text-secondary (the muted 2xs complaint died with
- * the monolith), tabular numbers */
-.l2 {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
 }
 .ovr {
   flex: none;
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-2xs);
 }
+/* the occurrence count: the duration slot's grammar (xs, muted,
+ * tabular, right-aligned) — and NO minimum width */
+.cnt {
+  flex: none;
+  margin-left: 8px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  text-align: right;
+}
 .spark {
   flex: none;
   display: inline-flex;
+  margin-left: 4px;
 }
-/* under a 300px pane the sparkline reads as noise, not signal (A2);
-   the lane carries container-type: inline-size */
-@container (width < 300px) {
+/* the advisor's fit ruling (V3 advisor round #2): below a 420px PANE
+ * the sparkline reads as noise, not signal — the count keeps the slot.
+ * The lane carries container-type: inline-size */
+@container (width < 420px) {
   .spark {
     display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark .checkbox {
+    transition: none;
   }
 }
 </style>

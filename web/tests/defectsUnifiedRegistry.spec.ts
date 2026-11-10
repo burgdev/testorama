@@ -262,29 +262,32 @@ describe('the unified registry (mounted)', () => {
 
   it('the glyph renders per kind and state: icon + label, never color alone', async () => {
     const w = await mountDefects()
-    // every defect state has its glyph with its word
+    // every defect state has its glyph with its word (the accessible
+    // name rides beside the icon; the exact display words are V3-B's
+    // stateLabel surface, so the law here is icon + non-empty label)
     for (const state of ['new', 'known', 'fixed', 'verified', 'invalid']) {
       const g = w.find(`[data-testid="registry-list"] [data-glyph="${state}"]`)
       expect(g.exists()).toBe(true)
-      expect(g.text()).toBe(state) // the label rides beside the icon
+      expect(g.text().trim().length).toBeGreaterThan(0)
       expect(g.find('svg').exists()).toBe(true) // and the icon beside the label
     }
-    // the kinds glyph too: queue (clock) and muted (bell-off)
+    // the kinds glyph too: queue (clock) and muted (bell-off) — the
+    // label wording is V3-B's stateLabel surface, the LAW is the word
     const q = w.findAll('[data-glyph="queue"]')
     expect(q.length).toBe(4)
-    expect(q[0]!.text()).toBe('queue')
+    expect(q[0]!.text().trim().length).toBeGreaterThan(0)
+    expect(q[0]!.find('svg').exists()).toBe(true)
     const mu = w.findAll('[data-glyph="muted"]')
     expect(mu.length).toBe(2)
-    expect(mu[0]!.text()).toBe('muted')
-    // the kind token rides line 2 (the honest tier naming)
-    const mergeRow = w.find('[data-suggestion="sug-merge"] .l2')
-    expect(mergeRow.text()).toContain('merge candidate')
-    const scopeRow = w.find('[data-suggestion="sug-scope"] .l2')
-    expect(scopeRow.text()).toContain('scope suggestion')
-    const verifyRow = w.find('[data-suggestion="sug-verify"] .l2')
-    expect(verifyRow.text()).toContain('verify suggestion')
-    const drivenMute = w.find('[data-mute="mu-driven"] .l2')
-    expect(drivenMute.text()).toContain('defect-driven')
+    expect(mu[0]!.text().trim().length).toBeGreaterThan(0)
+    expect(mu[0]!.find('svg').exists()).toBe(true)
+    // R5: the kind token (the V2 line 2) rides the row's title
+    // attribute now — one line in the row, the full story on hover
+    const title = (sel: string) => w.find(`${sel} .dopen`).attributes('title') ?? ''
+    expect(title('[data-suggestion="sug-merge"]')).toContain('merge candidate')
+    expect(title('[data-suggestion="sug-scope"]')).toContain('scope suggestion')
+    expect(title('[data-suggestion="sug-verify"]')).toContain('verify suggestion')
+    expect(title('[data-mute="mu-driven"]')).toContain('defect-driven')
     w.unmount()
   })
 
@@ -347,27 +350,32 @@ describe('the unified registry (mounted)', () => {
     w.unmount()
   })
 
-  it('U2 primary verbs: queue rows Confirm/Merge/Verify by tier; mute rows Demute; defects carry none', async () => {
+  it('U2 primary verbs since V3-A: c confirms from the cursor (T0 fires, tiered opens ARMED); demute lives in the detail', async () => {
     const w = await mountDefects()
-    // defects: no row verb (the state actions live in the detail)
+    // defects: no row verb in EITHER place the rows own (the state
+    // actions live in the detail's action bar)
     expect(w.find('[data-defect="d-new"] [data-testid="queue-row-confirm"]').exists()).toBe(false)
     expect(w.find('[data-defect="d-new"] [data-testid="mute-row-demute"]').exists()).toBe(false)
-    // the plain suggestion: one occurrence, T0 — the row fires it
-    expect(w.find('[data-suggestion="sug-plain"] [data-testid="queue-row-confirm"]').text()).toBe('Confirm')
-    await w.find('[data-suggestion="sug-plain"] [data-testid="queue-row-confirm"]').trigger('click')
+    // the plain suggestion: one occurrence, T0 — `c` fires it straight
+    await w.find('[data-suggestion="sug-plain"] .dopen').trigger('focus')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }))
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/sug-plain/confirm'))).toBe(true)
-    // the merge candidate: the row opens its detail with the strip ARMED
+    // the merge candidate: `c` opens its detail with the strip ARMED
     // (the tier states its consequence before the verb fires)
-    expect(w.find('[data-suggestion="sug-merge"] [data-testid="queue-row-confirm"]').text()).toBe('Merge')
-    await w.find('[data-suggestion="sug-merge"] [data-testid="queue-row-confirm"]').trigger('click')
+    await w.find('[data-suggestion="sug-merge"] .dopen').trigger('focus')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }))
     await flushPromises()
     expect(w.find('[data-testid="queue-merge-strip"]').exists()).toBe(true)
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/sug-merge/confirm'))).toBe(false)
-    // the verify row's verb is Verify
-    expect(w.find('[data-suggestion="sug-verify"] [data-testid="queue-row-confirm"]').text()).toBe('Verify')
-    // the mute row demutes straight from the row (T0, optimistic)
-    await w.find('[data-mute="mu-driven"] [data-testid="mute-row-demute"]').trigger('click')
+    // the verify row's detail verb is Verify (the header's primary)
+    await w.find('[data-suggestion="sug-verify"] .dopen').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="triage-confirm"]').text()).toBe('Verify')
+    // the mute row demutes from its detail (T0, optimistic)
+    await w.find('[data-mute="mu-driven"] .dopen').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="mute-demute"]').trigger('click')
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/mutes/mu-driven'))).toBe(true)
     expect(useToastStore().toasts.some((t) => t.text.includes('Demuted'))).toBe(true)
@@ -389,7 +397,8 @@ describe('the unified registry (mounted)', () => {
       return Promise.reject(new Error(`unmocked ${method} ${path}`))
     })
     const w = await mountDefects()
-    await w.find('[data-suggestion="sug-big"] [data-testid="queue-row-confirm"]').trigger('click')
+    await w.find('[data-suggestion="sug-big"] .dopen').trigger('focus')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }))
     await flushPromises()
     const strip = w.find('[data-testid="queue-confirm-strip"]')
     expect(strip.exists()).toBe(true)
@@ -426,7 +435,9 @@ describe('the unified registry (mounted)', () => {
   it('review: Demute moves the Muted badge and the Total with it (no stale envelope total)', async () => {
     const w = await mountDefects()
     expect(w.find('[data-testid="status-muted"] .chipbadge').text()).toBe('2')
-    await w.find('[data-mute="mu-driven"] [data-testid="mute-row-demute"]').trigger('click')
+    await w.find('[data-mute="mu-driven"] .dopen').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="mute-demute"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="status-muted"] .chipbadge').text()).toBe('1')
     expect(w.find('[data-testid="status-total"] .chipbadge').text()).toBe('10')

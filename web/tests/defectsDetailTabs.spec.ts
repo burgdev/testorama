@@ -248,7 +248,12 @@ describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
       const el = wrapper.find(`[data-testid="detail-tab-${t}"]`)
       expect(el.exists()).toBe(true)
       expect(el.attributes('role')).toBe('tab')
+      // R11: every tab carries its icon — the report's strip grammar
+      expect(el.find('.tab-icon').exists(), t).toBe(true)
     }
+    // R12: the body wears the SHARED tabpanel class (the chrome both
+    // surfaces compile from one sheet)
+    expect(wrapper.find('[data-testid="detail-tab-panel-overview"]').classes()).toContain('tabpanel')
     expect(wrapper.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="detail-tab-panel-overview"]').exists()).toBe(true)
     // switch to Runs: replace-written, panel swaps
@@ -436,9 +441,9 @@ describe('Activity availability is per defect (no stale totals across selection)
     await tab.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="activity-row-a1"]').exists()).toBe(true)
-    // the badge carries B's own total
-    expect(tab.find('.preact-island').exists()).toBe(true)
-    expect(tab.find('.preact-island').text()).toContain('2')
+    // the badge carries B's own total (the Counter island's text; the
+    // tab's icon island renders no numerals)
+    expect(tab.findAll('.preact-island').some((i) => i.text().includes('2'))).toBe(true)
     wrapper.unmount()
   })
 
@@ -449,7 +454,9 @@ describe('Activity availability is per defect (no stale totals across selection)
     // stale-badge path)
     await wrapper.find('[data-testid="detail-tab-activity"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="detail-tab-activity"] .preact-island').exists()).toBe(true)
+    expect(
+      wrapper.find('[data-testid="detail-tab-activity"]').findAll('.preact-island').some((i) => i.text().includes('2')),
+    ).toBe(true)
     await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('click')
     await flushPromises()
     // switch to the empty defect: no stale non-zero badge may render,
@@ -458,7 +465,9 @@ describe('Activity availability is per defect (no stale totals across selection)
     await flushPromises()
     await flushPromises()
     const tab = wrapper.find('[data-testid="detail-tab-activity"]')
-    expect(tab.find('.preact-island').exists()).toBe(false)
+    // no stale non-zero COUNTER may render (the icon island always
+    // renders; only the Counter carries numerals)
+    expect(tab.findAll('.preact-island').some((i) => /\d/.test(i.text()))).toBe(false)
     expect(tab.attributes('disabled')).toBeUndefined()
     // opening it loads B's own empty feed: the honest empty state, the
     // tab STAYS selected (Q8: never a disabled tab)
@@ -598,14 +607,14 @@ describe('the Closes-when sentence (A5: plain sentences, renamed from Verificati
   })
 })
 
-describe('the action bar per state (A4: one primary + the Change-state menu)', () => {
+describe('the action row per state (V3 §3.2/§3.3: one primary + the path popover)', () => {
   // [state, id, primary verb, menu verbs, the full rendered action set]
   const CASES: [string, string, string, string[], string[]][] = [
-    ['new', 'd1', 'Acknowledge', ['Verify', 'Invalidate'], ['known', 'verified', 'invalid']],
-    ['known', 'd2', 'Mark fixed', ['Verify', 'Invalidate'], ['fixed', 'verified', 'invalid']],
-    ['fixed', 'd3', 'Verify', ['Reopen', 'Invalidate'], ['verified', 'known', 'invalid']],
-    ['verified', 'd4', 'Reopen', ['Invalidate'], ['known', 'invalid']],
-    ['invalid', 'd5', 'Restore', ['Verify'], ['new', 'verified']],
+    ['new', 'd1', 'Acknowledge', ['Close as fixed now', 'Close as not a defect'], ['known', 'verified', 'invalid']],
+    ['known', 'd2', 'Mark fixed', ['Close as fixed now', 'Close as not a defect'], ['fixed', 'verified', 'invalid']],
+    ['fixed', 'd3', 'Close as fixed', ['Reopen', 'Close as not a defect'], ['verified', 'known', 'invalid']],
+    ['verified', 'd4', 'Reopen', ['Close as not a defect'], ['known', 'invalid']],
+    ['invalid', 'd5', 'Reopen', ['Close as fixed now'], ['new', 'verified']],
   ]
   for (const [state, id, primary, menu, rendered] of CASES) {
     it(`${state}: primary "${primary}" + menu [${menu.join(', ')}]; unreachable moves absent`, async () => {
@@ -614,7 +623,14 @@ describe('the action bar per state (A4: one primary + the Change-state menu)', (
       const primaryBtn = bar.find('button[data-testid^="action-"].primary')
       expect(primaryBtn.text()).toBe(primary)
       const items = bar.findAll('[data-testid="change-state-menu"] button[data-testid^="action-"]')
-      expect(items.map((x) => x.text())).toEqual(menu)
+      // the popover items carry their consequence line too: the VERB is
+      // the head (a menuitem reads verb + consequence via describedby)
+      expect(items.map((x) => x.find('.state-item-verb').text())).toEqual(menu)
+      // every T2 destination carries its confirming tag (§3.4)
+      expect(items.every((x) => x.attributes('role') === 'menuitem')).toBe(true)
+      expect(
+        items.every((x) => x.find('.state-item-why').text().length > 0),
+      ).toBe(true)
       // the old stepper honesty law, relocated to the bar: every
       // UNREACHABLE move is absent everywhere (never greyed) — the
       // rendered set is exactly primary ∪ menu
@@ -660,12 +676,15 @@ describe('the Overview (A6 result links + the latest failure)', () => {
     wrapper.unmount()
   })
 
-  it('the latest failure renders through TracebackView (the report surface)', async () => {
+  it('the latest failure renders through the report error block (the ONE renderer, V3 §2)', async () => {
     const wrapper = await mountDetail()
     const failure = wrapper.find('[data-testid="overview-latest-failure"]')
     expect(failure.exists()).toBe(true)
     expect(failure.text()).toContain('expected 200, got 500')
-    expect(failure.find('[data-testid="overview-failure"]').exists()).toBe(true)
+    // the report's own anatomy by construction — never a bare
+    // TracebackView again (the single-renderer gate)
+    expect(failure.find('[data-testid="composed-error-block"]').exists()).toBe(true)
+    expect(failure.find('[data-testid="err"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -701,9 +720,47 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
     expect(row.text()).toContain('test_login_fails')
     expect(row.text()).toContain('expected 200, got 500')
     expect(row.find('.r-changed').exists()).toBe(true)
-    expect(row.attributes('href')).toBe(
+    // the row keeps its 36px anatomy: the expand chevron sits OUTSIDE
+    // the result link (never a nested control inside the anchor)
+    expect(row.find('[data-testid="runs-expand-rid-new"]').exists()).toBe(true)
+    expect(row.find('a.r-main').attributes('href')).toBe(
       '/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new',
     )
+    wrapper.unmount()
+  })
+
+  it('an EXPANDED occurrence renders its failure through the report error block (V3 §2)', async () => {
+    const wrapper = await mountDetail()
+    await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
+    await flushPromises()
+    const row = wrapper.find('[data-testid="runs-row-rid-new"]')
+    // closed by default: the row stays 36px, no error block
+    expect(row.find('[data-testid="composed-error-block"]').exists()).toBe(false)
+    // count from a clean slate: the Overview tab also fetches this
+    // document for the latest failure — only THIS expand counts
+    apiMock.mockClear()
+    await row.find('[data-testid="runs-expand-rid-new"]').trigger('click')
+    await flushPromises()
+    // the document is fetched ONCE for the expanded row
+    expect(
+      apiMock.mock.calls.filter((c) => String(c[0]).endsWith('/results/rid-new/document')),
+    ).toHaveLength(1)
+    const block = row.find('[data-testid="composed-error-block"]')
+    expect(block.exists()).toBe(true)
+    expect(block.text()).toContain('expected 200, got 500')
+    // the trace opens on the message click (the report's own TrError
+    // interaction — collapsed first)
+    await block.find('[data-testid="err-message"]').trigger('click')
+    await flushPromises()
+    expect(block.find('[data-testid="err-body"]').text()).toContain('at app.ts:42')
+    // collapse hides it again; a re-expand does NOT re-fetch
+    await row.find('[data-testid="runs-expand-rid-new"]').trigger('click')
+    expect(row.find('[data-testid="composed-error-block"]').exists()).toBe(false)
+    await row.find('[data-testid="runs-expand-rid-new"]').trigger('click')
+    await flushPromises()
+    expect(
+      apiMock.mock.calls.filter((c) => String(c[0]).endsWith('/results/rid-new/document')),
+    ).toHaveLength(1)
     wrapper.unmount()
   })
 

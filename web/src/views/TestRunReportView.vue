@@ -2981,6 +2981,8 @@ const durationText = computed(() => {
   </div>
 </template>
 
+<style scoped src="../styles/detail-chrome.css"></style>
+
 <style scoped>
 /* ── the two-panel grid: left owns the header; the right pane is
  * ── full-height details. The page NEVER scrolls (per-pane law).
@@ -3154,31 +3156,14 @@ const durationText = computed(() => {
   outline: 2px solid var(--color-border-focus, var(--color-border-strong));
   outline-offset: 1px;
 }
-.rp-back:focus-visible,
-.rp-iconbtn:focus-visible {
+.rp-back:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.rp-iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid transparent;
-  border-radius: var(--tor-radius-control);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.rp-iconbtn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.rp-iconbtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+/* [V3-0 follow-up] the .rp-iconbtn family (base + hover + disabled +
+ * focus-visible, the latter split out of the combined rule above)
+ * moved VERBATIM into ../styles/detail-chrome.css — the shared
+ * list-pane chrome (same scoped-src pattern as the detail tabs). */
 
 .rp-titleblock {
   padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
@@ -3855,77 +3840,9 @@ const durationText = computed(() => {
   gap: 2px;
   flex-wrap: wrap;
 }
-.rp-sbtn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  cursor: pointer;
-}
-.rp-sbtn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.rp-sbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.rp-sbtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-/* the ON state is per-button now (the accent band lives ON the chip,
- * same tokens as the quick-filter buttons — one visual language for
- * “this filter is active”) */
-.rp-sbtn.on {
-  color: var(--color-intent-primary-text);
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
-}
-/* the filled count badge: the tree-row pill vocabulary (stadium, filled
- * status pair, bold numeral — the dot next to the label is gone; the
- * badge IS the color) */
-.rp-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 17px;
-  padding: 0 5px;
-  border-radius: 999px;
-  font-size: var(--tor-text-min);
-  font-weight: 600;
-  line-height: 1;
-}
-.rp-badge.total {
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-}
-.rp-badge.failed {
-  background: var(--color-status-failed-bg);
-  color: var(--color-status-failed-on-bg);
-}
-.rp-badge.broken {
-  background: var(--color-status-broken-bg);
-  color: var(--color-status-broken-on-bg);
-}
-.rp-badge.passed {
-  background: var(--color-status-passed-bg);
-  color: var(--color-status-passed-on-bg);
-}
-.rp-badge.skipped {
-  background: var(--color-status-skipped-bg);
-  color: var(--color-status-skipped-on-bg);
-}
+/* [V3-0 follow-up] the .rp-sbtn/.rp-badge family (the status filter
+ * chips + their filled count badges, every variant) moved VERBATIM
+ * into ../styles/detail-chrome.css (the shared list-pane chrome). */
 
 /* inline Sort-by trigger (awesome's “Sort by: Order ⌄” link at the row's
  * right end) + its menu (the rp-pop vocabulary) */
@@ -4018,16 +3935,8 @@ const durationText = computed(() => {
   min-height: 0;
   background: var(--color-bg-primary);
 }
-.rp-rightbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 40px;
-  padding: var(--tor-space-1) var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-primary);
-}
+/* [V3-0 follow-up] the .rp-rightbar rule moved VERBATIM into
+ * ../styles/detail-chrome.css (the shared list-pane chrome). */
 .rp-pager-pos {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);

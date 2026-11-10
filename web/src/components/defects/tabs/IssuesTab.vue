@@ -262,7 +262,6 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-  padding-bottom: var(--tor-space-4);
   min-width: 0;
 }
 .iss-bar {

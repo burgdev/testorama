@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * SuggestionOverview (DETAIL V2 §4, the suggestion Overview body): the
- * sample failure (TracebackView over the stored sample), first/last
+ * sample failure (the report's ONE error block, V3 §2), first/last
  * seen, the candidate-defect card (the merge tier), the "Confirming
  * creates…" consequence preview, and the signature summary that opens
  * the Signature tab.
  */
 import { computed } from 'vue'
 import { relTime } from '@/lib/format'
-import TracebackView from '@/components/report/TracebackView.vue'
+import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { SignatureSuggestion } from '@/components/defects/signature'
 
 const props = defineProps<{
@@ -60,12 +60,13 @@ const sigLine = computed(() => props.suggestion.signature?.message?.[0] ?? '')
       >
         No sample retained for this suggestion.
       </p>
-      <TracebackView
+      <!-- V3 §2: ONE error renderer — the report's own block (the
+           sample's status drives the tint) -->
+      <ResultErrorBlock
         v-else
+        :status="suggestion.sampleStatus || suggestion.signature?.status || 'failed'"
         :message="suggestion.sampleMessage || ''"
         :trace="suggestion.sampleTrace || ''"
-        variant="block"
-        testid="overview-failure"
       />
     </section>
 
@@ -139,22 +140,24 @@ const sigLine = computed(() => props.suggestion.signature?.message?.[0] ?? '')
 </template>
 
 <style scoped>
+/* R12: the .tabpanel rhythm — 12px between sections, 6px head to
+ * content; sentence-case sm/600 heads, no uppercase small caps */
 .sov {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
-  padding-bottom: var(--tor-space-4);
+  gap: var(--tor-space-3);
 }
 .s-sec {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .s-h {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-xs);
+  margin: 0;
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 .s-note {
   margin: 0;

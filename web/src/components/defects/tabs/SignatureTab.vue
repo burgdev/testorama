@@ -1,38 +1,52 @@
 <script setup lang="ts">
 /**
- * SignatureTab (DETAIL V2 §3.2, F4): the Signature surface, a tab —
- * never a dialog (Q10: the owner's word). Read first, then compare,
- * then change:
+ * SignatureTab (DETAIL V2 §3.2 F4 → V3-C, DESIGN-DETAIL-V3 §4): the
+ * compacted Signature surface. Read first, then compare, then change —
+ * in FOUR sections plus a disclosure (the ~1400px scroll the owner hit
+ * folds to about 420px; nothing is lost, it is folded):
  *
- *   A. Matching on — the precedence law in one sentence
- *   B. the signature lines — status, message, BOTH trace windows
- *      (entry + root-cause), each tagged [matching key] / [info only]
- *      in text plus glyph; the "⋯ N frames between" gap note when
- *      computable from the raw sample; hover/focus a window line
- *      highlights its raw line in D
- *   C. the fingerprint inputs — every input of the hash, the FULL
- *      hash with Copy (never a tooltip), the generated regexes
- *   D. the raw sample — the message via the report's TracebackView
- *      (assertOnly) plus the trace as line-addressable mono rows,
- *      collapsed, "Show all"
- *   E. same root cause — the fast-merge surface; until the
- *      fingerprint round's backend lands (V2-B1) it renders its honest
- *      placeholder, and a suggestion's candidate defect renders as the
- *      one real row (Merge into this defect = confirm as merge)
- *   F. the pattern override — the moved Pattern tab (A8/A9 unchanged:
- *      the always-on editor, the split pin, MergeDefects)
+ *   1. Matching on   the precedence law in ONE sentence + the source
+ *                    chip (computed / override) and the anchor words
+ *   2. Matching key  the ONE Labels grid (key column 140px, value
+ *                    right, 4px row gaps — R12): status, message, the
+ *                    entry frames (the [matching key] tag sits in the
+ *                    KEY column under the key word), the root-cause
+ *                    window ([info only] tag, its title carries the
+ *                    law sentence), the full fingerprint with Copy,
+ *                    and the noise-removed row. The old "signature
+ *                    lines" + "fingerprint inputs" sections merged
+ *                    here; formula/message-lines/trace-frames counts
+ *                    folded into the Matching-on sentence.
+ *   3. Sample        ONE error renderer: the report's ResultErrorBlock
+ *                    (V3 §2, ask 2: "exactly the same traceback
+ *                    component, no different style"). The in-house
+ *                    line list, its collapse law and the hover-link
+ *                    are deleted by design.
+ *   4. Same root cause  36px tree rows (state icon, title, N×, Merge
+ *                    here revealed on hover/focus); the checkbox bar
+ *                    appears only once a row is checked.
+ *   5. Pattern override  a DISCLOSURE, closed by default (Q4, the
+ *                    owner's scroll complaint outranks ratified A8
+ *                    "always-on"): opens on `e`, a Broaden-pattern
+ *                    prefill, a compare split handoff, or the merge
+ *                    picker; the open state persists per session.
+ *                    When open, the full A8/A9 editor renders
+ *                    unchanged, with the generated regexes (the
+ *                    editor's starting point) above it.
  *
- * SignaturePopover retires into this tab; nothing here is readable
- * only in a tooltip (the v2 copy law).
+ * Nothing here is readable only in a tooltip (the v2 copy law): the
+ * fingerprint and both windows render in full.
  */
 import { computed, ref, watch } from 'vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { Counter } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
 import type { DefectOccurrenceView, ResultDetail } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
-import TracebackView from '@/components/report/TracebackView.vue'
+import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import MergeDefects from '@/components/defects/MergeDefects.vue'
@@ -59,7 +73,7 @@ const props = defineProps<{
   /** the pre-merged pattern a "Broaden pattern" toast handed over */
   prefill?: SignaturePattern | null
   /** the shared-by-root-cause group (the fingerprint-scope lane's
-   *  feed): the section E rows + the fast-merge verb */
+   *  feed): the section 4 rows + the fast-merge verb */
   rootCauseGroup?: RootCauseGroupView | null
   /** a root-cause fast merge is in flight */
   fastMerging?: boolean
@@ -91,25 +105,36 @@ const generated = computed(
     (props.suggestion?.signature ? generatePatterns(props.suggestion.signature) : null),
 )
 
-// --- A. the matching-on sentence -------------------------------------------
+/** the root-cause law, stated once here and carried as the [info only]
+ *  tag's title (V3 §4.2: the explainer sentence folds, never dies) */
+const ROOT_CAUSE_LAW =
+  'Root-cause window (the raise chain, bottom-anchored): info only, not the matching key.'
+
+// --- 1. Matching on: one sentence + the source chip -----------------------------
+
+/** the source chip: computed / override (the precedence at a glance) */
+const matchSource = computed(() =>
+  props.defect && props.defect.matchSource === 'override' ? 'override' : 'computed',
+)
 
 const matchingSentence = computed(() => {
+  const n = entryFrames.value.length
+  const frames = n ? `the top ${n} trace frame${n === 1 ? '' : 's'}` : 'no trace frames'
   const ov = props.defect?.patternOverride
   if (props.defect && props.defect.matchSource === 'override')
     return `Matches on a pattern override${ov?.updatedBy ? ` by ${ov.updatedBy}` : ''}${ov?.updatedAt ? `, ${relTime(ov.updatedAt)}` : ''}. Overrides match first; the computed fingerprint below is unclaimed.`
   const subject = props.defect ? 'defect' : 'suggestion'
-  return `Matches on its computed fingerprint: status, the first message line, and the top ${sig.value?.trace?.length ?? 0} trace frames. Anchor: top (the project default). Confirming this ${subject} keeps that claim.`
+  return `Status, the first message line and ${frames}. Anchor: top (the project default). Test case not included. Confirming this ${subject} keeps that claim.`
 })
 
-// --- B. the signature lines + both windows -----------------------------------
+// --- 2. Matching key: the ONE Labels grid (R12) ----------------------------------
 
-/** normalized lines shown in the mono block (the hashed truth) */
+/** the stored, normalized lines (the hashed truth) */
 const messageLines = computed(() => sig.value?.message ?? [])
 const entryFrames = computed(() => sig.value?.trace ?? [])
 
-/** raw frames parsed from the raw sample's trace (loose heuristic:
- *  a line carrying a file:line shape; never a guess when the trace is
- *  absent) */
+/** raw frames parsed from the sample's trace (loose heuristic: a line
+ *  carrying a file:line shape; never a guess when the trace is absent) */
 function parseFrames(trace: string): string[] {
   return trace
     .split('\n')
@@ -118,8 +143,8 @@ function parseFrames(trace: string): string[] {
 }
 
 /** the root-cause window: the STORED bottom-anchored raise chain when
- *  the wire carries it (the fingerprint-scope round), else the raw
- *  sample's last 3 frame-shaped lines (the honest degrade for subjects
+ *  the wire carries it (the fingerprint-scope round), else the sample's
+ *  last 3 frame-shaped lines (the honest degrade for subjects
  *  predating the column) */
 const rootCauseFrames = computed(() => {
   const stored = sig.value?.rootCause
@@ -128,8 +153,9 @@ const rootCauseFrames = computed(() => {
   return frames.slice(-3)
 })
 
-/** the frames-between count, computable only when both windows sit in
- *  the same raw frame list (the v2 law: omitted, never guessed) */
+/** the frames-between count, computable only when the entry window
+ *  sits in the same raw frame list (the v2 law: omitted, never
+ *  guessed) — kept inline after the last entry frame */
 const framesBetween = computed(() => {
   const frames = parseFrames(rawTrace.value)
   const entry = entryFrames.value.length
@@ -139,42 +165,10 @@ const framesBetween = computed(() => {
   return gap > 0 ? gap : null
 })
 
-/** hover/focus link (B → D): the hovered window line's file:line
- *  prefix locates its raw line (matched by substring, never guessed) */
-const hoveredFrame = ref('')
-
-function frameKey(line: string): string {
-  const m = /^(\S+:\d+)/.exec(line.trim())
-  return m ? m[1]! : ''
-}
-
-function rawIndexOf(frame: string): number {
-  const key = frameKey(frame)
-  if (!key) return -1
-  return rawTraceLines.value.findIndex((l) => l.includes(key))
-}
-
-function onFrameHover(line: string, on: boolean) {
-  hoveredFrame.value = on ? line : hoveredFrame.value === line ? '' : ''
-}
-
-function rawLineHighlighted(i: number, line: string): boolean {
-  if (!hoveredFrame.value) return false
-  const key = frameKey(hoveredFrame.value)
-  return !!key && i === rawIndexOf(hoveredFrame.value) && line.includes(key)
-}
-
-// --- C. the fingerprint inputs ------------------------------------------------
-
 const fingerprint = computed(() => props.defect?.fingerprint ?? props.suggestion?.fingerprint ?? '')
 
-const anchorLabel = computed(() => {
-  const n = entryFrames.value.length
-  return `top ${n} frame${n === 1 ? '' : 's'} (the project default)`
-})
-
-/** the maintainer note (v2 §3.2 C footer): shown to project maintainers
- *  only — the auth profile's whoami rows carry the roles */
+/** the maintainer tail (v2 §3.2): shown to project maintainers only —
+ *  the auth profile's whoami rows carry the roles */
 const isMaintainer = computed(() => {
   const p = auth.profile?.projects?.find((x) => x.project === props.project)
   return !!p?.roles?.some((r) => r === 'maintainer' || r === 'admin')
@@ -189,23 +183,15 @@ async function copy(value: string, what: string) {
   }
 }
 
-// --- D. the raw sample ----------------------------------------------------------
+// --- 3. Sample: the report's ONE error renderer (V3 §2) --------------------------
 
-const rawMessage = computed(
-  () => props.defect?.message ?? props.suggestion?.sampleMessage ?? '',
-)
+const rawMessage = computed(() => props.defect?.message ?? props.suggestion?.sampleMessage ?? '')
 const rawTrace = computed(() => {
   const fromDoc = doc.value?.error?.trace
   return props.suggestion?.sampleTrace ?? (isDefect.value ? (fromDoc ?? '') : '')
 })
-const rawTraceLines = computed(() =>
-  rawTrace.value
-    .split('\n')
-    .map((l) => l)
-    .filter((l, i, arr) => l.trim().length > 0 || (i > 0 && i < arr.length - 1)),
-)
 
-/** the newest occurrence's document feeds the defect's raw sample */
+/** the newest occurrence's document feeds the defect's sample */
 const doc = ref<ResultDetail | null>(null)
 const docLoading = ref(false)
 let dseq = 0
@@ -227,7 +213,7 @@ watch(
       const loaded = await fetchResultDoc(props.project, r.testrunId, r.resultId)
       if (mySeq === dseq) doc.value = loaded
     } catch {
-      /* the raw sample degrades to the stored message */
+      /* the sample degrades to the stored message */
     } finally {
       if (mySeq === dseq) docLoading.value = false
     }
@@ -235,21 +221,16 @@ watch(
   { immediate: true },
 )
 
-const showAllRaw = ref(false)
-const RAW_COLLAPSE = 12
-const rawShown = computed(() =>
-  showAllRaw.value ? rawTraceLines.value : rawTraceLines.value.slice(0, RAW_COLLAPSE),
-)
-
-// --- E. same root cause: the REAL sibling feed (the fingerprint-scope
-//     lane's rootCauseGroup) + the fast merge (T2, consequence first) --------
+// --- 4. Same root cause: compact 36px rows + the fast merge (T2) -----------------
 
 const rootCauseTwins = computed(() => props.rootCauseGroup?.defects ?? [])
 
-/** the armed merge set ('' = unarmed): row picks, checkbox selections,
- *  or the whole list — all through the same two-step confirm */
+/** the armed merge set ('' = unarmed): row picks or checkbox
+ *  selections — all through the same two-step confirm */
 const armMergeIds = ref<string[]>([])
 const selectedSiblings = ref<Set<string>>(new Set())
+
+const anySiblingChecked = computed(() => selectedSiblings.value.size > 0)
 
 function armMergeRow(id: string) {
   armMergeIds.value = [id]
@@ -299,7 +280,27 @@ const candidate = computed(() => {
   return { id: s.defectId }
 })
 
-// --- F. the pattern override (the moved Pattern tab, defects only) -----------------
+// --- 5. Pattern override: the disclosure (Q4) ------------------------------------
+
+const PATTERN_OPEN_KEY = 'testorama.defects.patternOpen'
+
+/** closed by default (Q4); the open state persists per session */
+const patternOpen = ref((() => {
+  try {
+    return sessionStorage.getItem(PATTERN_OPEN_KEY) === '1'
+  } catch {
+    return false
+  }
+})())
+
+function setPatternOpen(open: boolean) {
+  patternOpen.value = open
+  try {
+    sessionStorage.setItem(PATTERN_OPEN_KEY, open ? '1' : '0')
+  } catch {
+    /* private mode: the state simply does not persist */
+  }
+}
 
 const nudgeMerge = ref(0)
 
@@ -314,8 +315,40 @@ watch(
     }
     const h = takeSplitHandoff(id)
     splitPins.value = h ? [...h.occurrences] : []
+    // Q4: a compare split handoff OPENS the disclosure (the pins are
+    // addressed to the editor behind it)
+    if (splitPins.value.length) setPatternOpen(true)
   },
   { immediate: true },
+)
+
+/** the summary line's byline: whose pattern this is */
+const patternByline = computed(() => {
+  const ov = props.defect?.patternOverride
+  if (props.defect?.matchSource === 'override' && ov)
+    return `override by ${ov.updatedBy || 'someone'}${ov.updatedAt ? `, ${relTime(ov.updatedAt)}` : ''}`
+  return 'computed (no override)'
+})
+
+// the auto-opens: `e`, a Broaden-pattern prefill, the merge picker
+watch(
+  () => props.prefill,
+  (p) => {
+    if (p) setPatternOpen(true)
+  },
+  { immediate: true },
+)
+watch(
+  () => props.openHint,
+  (h) => {
+    if (h) setPatternOpen(true)
+  },
+)
+watch(
+  () => props.mergeHint + nudgeMerge.value,
+  (h) => {
+    if (h) setPatternOpen(true)
+  },
 )
 
 function removeSplitPin(rid: string) {
@@ -332,171 +365,136 @@ const splitPhrase = computed(
     class="sig"
     data-testid="signature-tab"
   >
-    <!-- ══ A. Matching on ══ -->
+    <!-- ══ 1. Matching on ══ -->
     <section
-      class="s-sec"
+      class="sec"
       aria-label="Matching on"
       data-testid="signature-matching"
     >
-      <h3 class="s-h">
+      <h3 class="sec-h">
         Matching on
+        <span
+          class="src-chip"
+          :class="{ ovr: matchSource === 'override' }"
+          data-testid="pattern-source-chip"
+          :title="matchSource === 'override'
+            ? 'Human pattern override: overrides match first, computed fingerprints after; the abandoned fingerprint is unclaimed'
+            : 'Computed fingerprint matching: message + trace normalized-identical'"
+        >{{ matchSource }}</span>
       </h3>
-      <p class="s-sentence">
+      <p class="sec-sentence">
         {{ matchingSentence }}
       </p>
     </section>
 
     <template v-if="sig">
-      <!-- ══ B. the signature lines: both windows, both tags ══ -->
+      <!-- ══ 2. Matching key: the ONE Labels grid ══ -->
       <section
-        class="s-sec"
-        aria-label="The signature lines"
-        data-testid="signature-lines"
+        class="sec"
+        aria-label="Matching key"
+        data-testid="signature-matching-key"
       >
-        <h3 class="s-h">
-          The signature lines
+        <h3 class="sec-h">
+          Matching key
         </h3>
-        <div class="s-mono-block">
-          <div class="s-line">
-            <span class="s-num" />
-            <span class="s-key">status</span>
-            <span class="s-val">{{ sig.status || '(none)' }}</span>
-          </div>
-          <div
-            v-for="(l, i) in messageLines"
-            :key="'m' + i"
-            class="s-line"
-          >
-            <span class="s-num tor-nums">{{ i + 1 }}</span>
-            <span class="s-key">{{ i === 0 ? 'message' : ' ' }}</span>
-            <span class="s-val">{{ l }}</span>
-          </div>
-
-          <!-- the ENTRY window: what the fingerprint hashes (top-anchored
-               today) -->
-          <div class="s-window">
-            <div class="s-window-head">
-              <span class="s-window-label">Entry window · top {{ entryFrames.length }} frames</span>
-              <span
-                class="s-tag key"
-                data-testid="signature-window-tag-entry"
-              ><TorIcon
-                name="key"
-                :size="11"
-              /> matching key</span>
-            </div>
-            <div
-              v-for="(l, i) in entryFrames"
-              :key="'e' + i"
-              class="s-line frame"
-              :class="{ lit: hoveredFrame === l }"
-              tabindex="0"
-              @mouseenter="onFrameHover(l, true)"
-              @mouseleave="onFrameHover(l, false)"
-              @focus="onFrameHover(l, true)"
-              @blur="onFrameHover(l, false)"
-            >
-              <span class="s-num tor-nums">{{ i + 1 }}</span>
-              <span class="s-val">{{ l }}</span>
-            </div>
-            <p
-              v-if="framesBetween !== null"
-              class="s-gap tor-nums"
-            >
-              ⋯ {{ framesBetween }} frame{{ framesBetween === 1 ? '' : 's' }} between (in the raw trace below)
-            </p>
-          </div>
-
-          <!-- the ROOT-CAUSE window: shown, never the matching key -->
-          <div
-            v-if="rootCauseFrames.length"
-            class="s-window"
-          >
-            <div class="s-window-head">
-              <span class="s-window-label">Root-cause window · bottom {{ rootCauseFrames.length }} frames</span>
-              <span
-                class="s-tag info"
-                data-testid="signature-window-tag-root"
-              ><TorIcon
-                name="info"
-                :size="11"
-              /> info only</span>
-            </div>
-            <div
-              v-for="(l, i) in rootCauseFrames"
-              :key="'r' + i"
-              class="s-line frame"
-              :class="{ lit: hoveredFrame === l }"
-              tabindex="0"
-              @mouseenter="onFrameHover(l, true)"
-              @mouseleave="onFrameHover(l, false)"
-              @focus="onFrameHover(l, true)"
-              @blur="onFrameHover(l, false)"
-            >
-              <span class="s-num tor-nums">{{ i + 1 }}</span>
-              <span class="s-val">{{ l }}</span>
-            </div>
-            <p class="s-note">
-              Root-cause window (the raise chain, bottom-anchored): info only, not the matching key.
-            </p>
-          </div>
-          <p
-            v-else
-            class="s-note"
-          >
-            No raw trace to derive a root-cause window from: it arrives with the raw sample below.
-          </p>
-        </div>
-      </section>
-
-      <!-- ══ C. the fingerprint inputs ══ -->
-      <section
-        class="s-sec"
-        aria-label="Fingerprint inputs"
-        data-testid="signature-inputs"
-      >
-        <h3 class="s-h">
-          Fingerprint inputs
-        </h3>
-        <dl class="s-dl">
-          <div>
-            <dt>Formula</dt>
-            <dd>status + message + trace window (test case not included)</dd>
-          </div>
-          <div>
+        <dl class="kgrid">
+          <div class="krow">
             <dt>Status</dt>
             <dd class="tor-mono">
               {{ sig.status || '(none)' }}
             </dd>
           </div>
-          <div>
-            <dt>Message lines</dt>
-            <dd class="tor-nums">
-              {{ messageLines.length }}
+          <div
+            v-if="messageLines.length"
+            class="krow"
+          >
+            <dt>Message</dt>
+            <dd class="kmono">
+              <div
+                v-for="(l, i) in messageLines"
+                :key="'m' + i"
+                class="kline"
+              >
+                {{ l }}
+              </div>
             </dd>
           </div>
-          <div>
-            <dt>Trace frames</dt>
-            <dd class="tor-nums">
-              {{ entryFrames.length }}, deduped surviving frames, vendor frames excluded
+          <div
+            v-if="entryFrames.length"
+            class="krow"
+          >
+            <!-- the [matching key] tag sits in the KEY column, under the
+                 key word (V3 §4.2), never on its own line -->
+            <dt>
+              Entry frames
+              <span
+                class="ktag key"
+                data-testid="signature-window-tag-entry"
+                title="What the fingerprint hashes: the top-anchored trace window"
+              ><TorIcon
+                name="key"
+                :size="11"
+              /> matching key</span>
+            </dt>
+            <dd class="kmono">
+              <div
+                v-for="(l, i) in entryFrames"
+                :key="'e' + i"
+                class="kline"
+              >
+                <span class="knum tor-nums">{{ i + 1 }}</span>{{ l }}
+              </div>
+              <p
+                v-if="framesBetween !== null"
+                class="kgap tor-nums"
+              >
+                ⋯ {{ framesBetween }} frame{{ framesBetween === 1 ? '' : 's' }} between (in the sample below)
+              </p>
+              <p class="knote tor-nums">
+                {{ entryFrames.length }} deduped surviving frame{{ entryFrames.length === 1 ? '' : 's' }}, vendor frames excluded
+              </p>
             </dd>
           </div>
-          <div>
-            <dt>Anchor</dt>
-            <dd>{{ anchorLabel }}</dd>
-          </div>
-          <div>
-            <dt>Normalization</dt>
-            <dd class="tor-mono s-wrap">
-              &lt;n&gt; &lt;uuid&gt; &lt;ts&gt; &lt;hex&gt; &lt;dur&gt; collapse before hashing, so the same failure matches under fresh noise
+          <div
+            v-if="rootCauseFrames.length"
+            class="krow"
+          >
+            <dt>
+              Root-cause
+              <span
+                class="ktag info"
+                data-testid="signature-window-tag-root"
+                :title="ROOT_CAUSE_LAW"
+              ><TorIcon
+                name="info"
+                :size="11"
+              /> info only</span>
+            </dt>
+            <dd class="kmono">
+              <div
+                v-for="(l, i) in rootCauseFrames"
+                :key="'r' + i"
+                class="kline"
+              >
+                <span class="knum tor-nums">{{ i + 1 }}</span>{{ l }}
+              </div>
             </dd>
           </div>
-          <div v-if="fingerprint">
+          <p
+            v-else
+            class="sec-note"
+          >
+            No raw trace to derive a root-cause window from.
+          </p>
+          <div
+            v-if="fingerprint"
+            class="krow"
+          >
             <dt>Fingerprint</dt>
-            <dd class="s-hash-row">
-              <code class="tor-mono s-wrap">{{ fingerprint }}</code>
+            <dd class="kcopy-row">
+              <code class="tor-mono kwrap">{{ fingerprint }}</code>
               <button
-                class="s-copy"
+                class="kcopy"
                 type="button"
                 data-testid="signature-copy-fingerprint"
                 @click="copy(fingerprint, 'Fingerprint')"
@@ -505,13 +503,28 @@ const splitPhrase = computed(
               </button>
             </dd>
           </div>
-          <template v-if="generated">
-            <div v-if="generated.message">
+          <div class="krow">
+            <dt>Noise removed</dt>
+            <dd>
+              <span class="kmono kwrap">&lt;n&gt; &lt;uuid&gt; &lt;ts&gt; &lt;hex&gt; &lt;dur&gt; before hashing, so the same failure matches under fresh noise.</span>
+              <span
+                v-if="isMaintainer"
+                class="knote"
+              >Maintainers: Project settings › Triage. A change needs testorama admin fingerprint-recompute.</span>
+            </dd>
+          </div>
+          <!-- a suggestion has no pattern editor: its client-generated
+               regexes (what a confirm would claim) stay in the grid -->
+          <template v-if="!isDefect && generated">
+            <div
+              v-if="generated.message"
+              class="krow"
+            >
               <dt>Message regex</dt>
-              <dd class="s-hash-row">
-                <code class="tor-mono s-wrap">{{ generated.message }}</code>
+              <dd class="kcopy-row">
+                <code class="tor-mono kwrap">{{ generated.message }}</code>
                 <button
-                  class="s-copy"
+                  class="kcopy"
                   type="button"
                   data-testid="signature-copy-message-re"
                   @click="copy(generated.message, 'Message regex')"
@@ -520,12 +533,15 @@ const splitPhrase = computed(
                 </button>
               </dd>
             </div>
-            <div v-if="generated.trace">
+            <div
+              v-if="generated.trace"
+              class="krow"
+            >
               <dt>Trace regex</dt>
-              <dd class="s-hash-row">
-                <code class="tor-mono s-wrap">{{ generated.trace }}</code>
+              <dd class="kcopy-row">
+                <code class="tor-mono kwrap">{{ generated.trace }}</code>
                 <button
-                  class="s-copy"
+                  class="kcopy"
                   type="button"
                   data-testid="signature-copy-trace-re"
                   @click="copy(generated.trace, 'Trace regex')"
@@ -536,134 +552,112 @@ const splitPhrase = computed(
             </div>
           </template>
         </dl>
-        <p
-          v-if="isMaintainer"
-          class="s-note"
-        >
-          Change the anchor or test case scoping in Project settings › Triage. A change needs
-          testorama admin fingerprint-recompute.
-        </p>
       </section>
 
-      <!-- ══ D. the raw sample ══ -->
+      <!-- ══ 3. Sample: the report's one error renderer ══ -->
       <section
-        class="s-sec"
-        aria-label="Raw sample"
+        class="sec"
+        aria-label="Sample"
         data-testid="signature-raw"
       >
-        <h3 class="s-h">
-          Raw sample
+        <h3 class="sec-h">
+          Sample
         </h3>
         <p
-          v-if="!rawMessage && !rawTraceLines.length"
-          class="s-note"
+          v-if="!rawMessage && !rawTrace"
+          class="sec-note"
         >
           No sample retained: this subject predates signature transparency.
         </p>
-        <template v-else>
-          <TracebackView
-            v-if="rawMessage"
-            :message="rawMessage"
-            variant="block"
-            assert-only
-            testid="signature-raw-message"
-          />
-          <div
-            v-if="rawTraceLines.length"
-            class="s-raw-block"
-            data-testid="signature-raw-trace"
-          >
-            <div
-              v-for="(l, i) in rawShown"
-              :key="i"
-              class="s-line raw"
-              :class="{ lit: rawLineHighlighted(i, l) }"
-            >
-              <span class="s-num tor-nums">{{ i + 1 }}</span>
-              <span class="s-val">{{ l }}</span>
-            </div>
-            <button
-              v-if="rawTraceLines.length > RAW_COLLAPSE"
-              class="s-copy"
-              type="button"
-              data-testid="signature-raw-show-all"
-              @click="showAllRaw = !showAllRaw"
-            >
-              {{ showAllRaw ? 'Show less' : `Show all (${rawTraceLines.length} lines)` }}
-            </button>
-          </div>
-        </template>
+        <ResultErrorBlock
+          v-else
+          :status="sig.status || 'failed'"
+          :message="rawMessage"
+          :trace="rawTrace"
+        />
       </section>
     </template>
     <p
       v-else
-      class="s-note"
+      class="sec-note"
     >
       No stored signature: this subject was recorded before signature
       transparency, or carries no failure text.
     </p>
 
-    <!-- ══ E. same root cause: the REAL sibling feed when the wire has
-         it, the honest placeholder when it does not ══ -->
-    <section
-      class="s-sec"
-      aria-label="Same root cause"
-      data-testid="signature-root-cause"
-    >
-      <h3 class="s-h">
-        Same root cause<template v-if="rootCauseTwins.length">
-          ({{ rootCauseGroup?.defectTotal ?? rootCauseTwins.length }})
-        </template>
-      </h3>
-      <template v-if="isDefect && rootCauseTwins.length">
-        <p class="s-note">
+    <!-- ══ 4. Same root cause: compact rows ══ -->
+    <template v-if="isDefect && rootCauseTwins.length">
+      <section
+        class="sec"
+        aria-label="Same root cause"
+        data-testid="signature-root-cause"
+      >
+        <h3 class="sec-h">
+          Same root cause
+          <PreactIsland
+            :comp="Counter"
+            :island-props="{ count: rootCauseGroup?.defectTotal ?? rootCauseTwins.length, size: 's' }"
+          />
+        </h3>
+        <p class="sec-note">
           These failures share the root-cause window but differ in the entry window or message,
-          so they matched as separate defects.
+          so they matched as separate defects. {{ ROOT_CAUSE_LAW }}
         </p>
         <p
           v-if="rootCauseGroup?.openSuggestions"
-          class="s-note tor-nums"
+          class="sec-note tor-nums"
           data-testid="root-cause-twins"
         >
           {{ rootCauseGroup.openSuggestions }} open suggestion{{ rootCauseGroup.openSuggestions === 1 ? '' : 's' }}
           {{ rootCauseGroup.openSuggestions === 1 ? 'rides' : 'ride' }} the same chain
           ({{ rootCauseGroup.openSuggestionOccurrences }} occurrence{{ rootCauseGroup.openSuggestionOccurrences === 1 ? '' : 's' }}).
         </p>
-        <ul class="s-twins">
+        <ul class="trows">
           <li
             v-for="m in rootCauseTwins"
             :key="m.id"
-            class="s-twin"
+            class="trow"
+            :class="{ picked: selectedSiblings.has(m.id) }"
             :data-testid="`root-cause-row-${m.id}`"
           >
-            <input
-              type="checkbox"
-              class="s-twin-check"
-              :checked="selectedSiblings.has(m.id)"
-              :aria-label="`Select ${m.title} for merge`"
-              @change="toggleSibling(m.id)"
-            >
-            <span class="s-twin-main">
-              <span class="s-twin-line1">
-                <DefectStatusGlyph :status="m.state" />
-                <span class="s-twin-title">{{ m.title }}</span>
-              </span>
-              <span class="s-twin-line2 tor-nums">{{ m.occurrences }}× · {{ m.caseCount }} test case{{ m.caseCount === 1 ? '' : 's' }}</span>
+            <span class="tcheck">
+              <input
+                type="checkbox"
+                :checked="selectedSiblings.has(m.id)"
+                :aria-label="`Select ${m.title} for merge`"
+                @change="toggleSibling(m.id)"
+              >
             </span>
-            <button
-              class="s-verb"
-              type="button"
-              :disabled="fastMerging"
-              :data-testid="`root-cause-merge-here-${m.id}`"
-              @click="armMergeRow(m.id)"
-            >
-              Merge here
-            </button>
+            <DefectStatusGlyph
+              :status="m.state"
+              :show-label="false"
+            />
+            <span
+              class="ttitle"
+              :title="m.title"
+            >{{ m.title }}</span>
+            <span class="tcount tor-nums">{{ m.occurrences }}×</span>
+            <span class="tcases tor-nums">{{ m.caseCount }} test case{{ m.caseCount === 1 ? '' : 's' }}</span>
+            <span class="tverbs">
+              <button
+                class="tverb"
+                type="button"
+                :disabled="fastMerging"
+                :data-testid="`root-cause-merge-here-${m.id}`"
+                @click="armMergeRow(m.id)"
+              >
+                Merge here
+              </button>
+            </span>
           </li>
         </ul>
-        <div class="s-twin-bar">
+        <!-- the selection bar: only once a row is checked (§4.3) -->
+        <div
+          v-if="anySiblingChecked"
+          class="tbar"
+        >
           <button
-            class="s-verb"
+            class="tverb"
             type="button"
             :disabled="fastMerging"
             data-testid="root-cause-fast-merge"
@@ -672,8 +666,7 @@ const splitPhrase = computed(
             Merge {{ rootCauseTwins.length }} into this defect
           </button>
           <button
-            v-if="selectedSiblings.size"
-            class="s-verb"
+            class="tverb"
             type="button"
             :disabled="fastMerging"
             data-testid="root-cause-merge-selected"
@@ -685,19 +678,19 @@ const splitPhrase = computed(
         <!-- the T2 confirm: consequence first, one verb, no undo -->
         <div
           v-if="armMergeIds.length"
-          class="s-confirm"
+          class="tconfirm"
           data-testid="root-cause-fast-merge-confirm"
         >
           <p
             v-for="(line, i) in mergeConsequence"
             :key="i"
-            class="s-confirm-line"
+            class="tconfirm-line"
           >
             {{ line }}
           </p>
-          <div class="s-confirm-row">
+          <div class="tconfirm-row">
             <button
-              class="s-verb primary"
+              class="tverb primary"
               type="button"
               :disabled="fastMerging"
               data-testid="root-cause-fast-merge-go"
@@ -706,7 +699,7 @@ const splitPhrase = computed(
               {{ fastMerging ? 'Merging…' : 'Merge them' }}
             </button>
             <button
-              class="s-verb"
+              class="tverb"
               type="button"
               data-testid="root-cause-fast-merge-cancel"
               @click="armMergeIds = []"
@@ -715,222 +708,311 @@ const splitPhrase = computed(
             </button>
           </div>
         </div>
-      </template>
-      <template v-else-if="!isDefect && candidate">
-        <p class="s-note">
-          These failures share the root-cause window but differ in the entry window or message,
-          so they matched as separate defects.
-        </p>
-        <ul class="s-rows">
-          <li data-testid="signature-root-candidate">
-            <span class="s-row-main">
-              <span class="tor-mono">{{ candidate.id.slice(0, 14) }}</span>
-              <span class="s-row-meta tor-nums">the pinned merge candidate</span>
-            </span>
+      </section>
+    </template>
+    <section
+      v-else-if="!isDefect && candidate"
+      class="sec"
+      aria-label="Same root cause"
+      data-testid="signature-root-cause"
+    >
+      <h3 class="sec-h">
+        Same root cause
+      </h3>
+      <p class="sec-note">
+        These failures share the root-cause window but differ in the entry window or message,
+        so they matched as separate defects.
+      </p>
+      <ul class="trows">
+        <li
+          class="trow"
+          data-testid="signature-root-candidate"
+        >
+          <span class="ttitle tor-mono">{{ candidate.id.slice(0, 14) }}</span>
+          <span class="tmeta tor-nums">the pinned merge candidate</span>
+          <span class="tverbs">
             <button
-              class="s-verb"
+              class="tverb"
               type="button"
               data-testid="signature-merge-into-candidate"
               @click="emit('confirm-merge')"
             >
               Merge into this defect
             </button>
-          </li>
-        </ul>
-      </template>
-      <p
-        v-else
-        class="s-note"
-        data-testid="signature-root-placeholder"
-      >
-        Root-cause matching arrives with the fingerprint round.
-      </p>
+          </span>
+        </li>
+      </ul>
     </section>
+    <!-- the one-line placeholder: no heading of its own (§4.3) -->
+    <p
+      v-else
+      class="sec-note"
+      data-testid="signature-root-placeholder"
+    >
+      Same root cause: arrives with the fingerprint round.
+    </p>
 
-    <!-- ══ F. the pattern override (defects only; the moved Pattern tab) ══ -->
+    <!-- ══ 5. Pattern override: a disclosure, closed by default (Q4) ══ -->
     <div
       v-if="isDefect && defect"
-      class="s-sec"
+      class="sec"
       data-testid="defect-pattern"
     >
-      <h3 class="s-h">
-        <span
-          class="s-chip"
-          :class="{ ovr: defect.matchSource === 'override' }"
-          data-testid="pattern-source-chip"
-          :title="defect.matchSource === 'override'
-            ? 'Human pattern override: overrides match first, computed fingerprints after; the abandoned fingerprint is unclaimed'
-            : 'Computed fingerprint matching: message + trace normalized-identical'"
-        >{{ defect.matchSource === 'override' ? 'override' : 'computed' }}</span>
-        Pattern override
-      </h3>
-      <!-- the compare rail's split handoff, taken on mount: the
-           occurrences the triager wants SPLIT OFF, in sight until saved
-           or removed — never a silent prefill -->
-      <div
-        v-if="splitPins.length"
-        class="s-split"
-        data-testid="split-pin-strip"
+      <button
+        type="button"
+        class="pat-toggle"
+        :aria-expanded="patternOpen"
+        :aria-controls="'pattern-body'"
+        data-testid="pattern-disclosure-toggle"
+        @click="setPatternOpen(!patternOpen)"
       >
-        <div class="s-split-head">
-          <span
-            class="s-split-n tor-nums"
-            data-testid="split-pin-count"
-          >{{ splitPhrase }}</span>
-          <span class="s-split-sub">from the compare view</span>
-        </div>
-        <ul class="s-split-rows">
-          <li
-            v-for="o in splitPins"
-            :key="o.resultId"
-            :data-testid="`split-pin-rid-${o.resultId}`"
-            :title="o.resultId"
+        <span
+          class="pat-caret"
+          :class="{ open: patternOpen }"
+          aria-hidden="true"
+        ><TorIcon
+          name="chevron-down"
+          :size="12"
+        /></span>
+        <span class="pat-title">Pattern override</span>
+        <span class="pat-byline">{{ patternByline }}</span>
+        <span class="pat-hint">Edit pattern (e)</span>
+      </button>
+      <div
+        v-if="patternOpen"
+        id="pattern-body"
+        class="pat-body"
+      >
+        <!-- the generated regexes: the editor's starting point (V3 §4.2
+             moves them here from the old inputs section; Copy stays) -->
+        <div
+          v-if="generated"
+          class="pat-gen"
+        >
+          <p class="pat-gen-h">
+            Generated from this signature (the editor's starting point)
+          </p>
+          <div
+            v-if="generated.message"
+            class="kcopy-row"
           >
-            <span class="s-split-rid tor-mono">{{ o.resultId.slice(0, 8) }}</span>
+            <code class="tor-mono kwrap">{{ generated.message }}</code>
             <button
-              class="s-split-x"
+              class="kcopy"
               type="button"
-              :data-testid="`split-pin-remove-${o.resultId}`"
-              :aria-label="`Remove ${o.resultId.slice(0, 8)} from the split set`"
-              title="Remove from the split set"
-              @click="removeSplitPin(o.resultId)"
+              data-testid="signature-copy-message-re"
+              @click="copy(generated.message, 'Message regex')"
             >
-              <TorIcon
-                name="x"
-                :size="12"
-              />
+              Copy
             </button>
-          </li>
-        </ul>
-        <p class="s-split-hint">
-          Narrow the pattern until these stop matching: they lead the
-          preview below, and each goes back to the Queue on save.
-        </p>
+          </div>
+          <div
+            v-if="generated.trace"
+            class="kcopy-row"
+          >
+            <code class="tor-mono kwrap">{{ generated.trace }}</code>
+            <button
+              class="kcopy"
+              type="button"
+              data-testid="signature-copy-trace-re"
+              @click="copy(generated.trace, 'Trace regex')"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+        <!-- the compare rail's split handoff, taken on mount: the
+             occurrences the triager wants SPLIT OFF, in sight until saved
+             or removed — never a silent prefill -->
+        <div
+          v-if="splitPins.length"
+          class="split"
+          data-testid="split-pin-strip"
+        >
+          <div class="split-head">
+            <span
+              class="split-n tor-nums"
+              data-testid="split-pin-count"
+            >{{ splitPhrase }}</span>
+            <span class="split-sub">from the compare view</span>
+          </div>
+          <ul class="split-rows">
+            <li
+              v-for="o in splitPins"
+              :key="o.resultId"
+              :data-testid="`split-pin-rid-${o.resultId}`"
+              :title="o.resultId"
+            >
+              <span class="split-rid tor-mono">{{ o.resultId.slice(0, 8) }}</span>
+              <button
+                class="split-x"
+                type="button"
+                :data-testid="`split-pin-remove-${o.resultId}`"
+                :aria-label="`Remove ${o.resultId.slice(0, 8)} from the split set`"
+                title="Remove from the split set"
+                @click="removeSplitPin(o.resultId)"
+              >
+                <TorIcon
+                  name="x"
+                  :size="12"
+                />
+              </button>
+            </li>
+          </ul>
+          <p class="split-hint">
+            Narrow the pattern until these stop matching: they lead the
+            preview below, and each goes back to the Queue on save.
+          </p>
+        </div>
+        <PatternEditor
+          :project="project"
+          :defect="defect"
+          :occurrences="occurrences"
+          :open-suggestions="openSuggestions"
+          :prefill="prefill"
+          :split-occurrences="splitPins"
+          :open-hint="openHint"
+          @changed="emit('changed')"
+          @prefill-consumed="emit('prefill-consumed')"
+          @review-queue="emit('review-queue')"
+          @open-merge="nudgeMerge++"
+        />
+        <MergeDefects
+          :project="project"
+          :defect="defect"
+          :candidates="mergeCandidates"
+          :open-hint="mergeHint + nudgeMerge"
+          @merged="emit('changed')"
+        />
       </div>
-      <PatternEditor
-        :project="project"
-        :defect="defect"
-        :occurrences="occurrences"
-        :open-suggestions="openSuggestions"
-        :prefill="prefill"
-        :split-occurrences="splitPins"
-        :open-hint="openHint"
-        @changed="emit('changed')"
-        @prefill-consumed="emit('prefill-consumed')"
-        @review-queue="emit('review-queue')"
-        @open-merge="nudgeMerge++"
-      />
-      <MergeDefects
-        :project="project"
-        :defect="defect"
-        :candidates="mergeCandidates"
-        :open-hint="mergeHint + nudgeMerge"
-        @merged="emit('changed')"
-      />
     </div>
   </div>
 </template>
 
 <style scoped>
+/* the .tabpanel rhythm (R12): 12px between sections, 6px head to
+ * content; the panel's own padding lives on the shared .tabpanel */
 .sig {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
-  padding-bottom: var(--tor-space-4);
+  gap: var(--tor-space-3);
   min-width: 0;
 }
-.s-sec {
+.sec {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
+  gap: 6px;
   min-width: 0;
 }
-.s-h {
+/* section heads: sentence case, sm/600 (R12) — NO uppercase small caps
+ * anywhere in the defect view */
+.sec-h {
   margin: 0;
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.s-sentence {
+.sec-sentence {
   margin: 0;
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
   line-height: var(--tor-lh-body);
   max-width: 78ch;
 }
-.s-note {
+.sec-note {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-sm);
   line-height: var(--tor-lh-body);
   max-width: 78ch;
 }
-/* the mono block: line-numbered gutter, wrapping, never clipped */
-.s-mono-block,
-.s-raw-block {
+/* the source chip (computed / override) */
+.src-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-2xs);
+  font-family: var(--tor-font-mono);
+  white-space: nowrap;
+}
+.src-chip.ovr {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+/* the ONE Labels grid (R12): key 140px left, value right, 4px row
+ * gaps; dt is never stacked over dd */
+.kgrid {
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-canvas);
-  overflow-x: auto;
+  gap: 4px;
 }
-.s-line {
-  display: flex;
-  align-items: baseline;
-  gap: var(--tor-space-2);
-  font-family: var(--tor-font-mono);
+.krow {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 0 var(--tor-space-3);
+  min-width: 0;
+  align-items: start;
+}
+.kgrid dt {
   font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  min-width: 0;
-}
-.s-line .s-val {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.s-num {
-  flex: none;
-  width: 3ch;
-  text-align: right;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
-  user-select: none;
-}
-.s-key {
-  flex: none;
   color: var(--color-text-secondary);
+  padding-top: 1px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
 }
-/* the windows: tags are text + glyph, never color alone */
-.s-window {
+.kgrid dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  min-width: 0;
+}
+/* frame lines: mono xs, plain, numbered 1..N, no gutter rule; nothing
+ * focusable or hoverable (V3 §4.2) */
+.kmono {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: var(--tor-space-2);
-  padding-top: var(--tor-space-2);
-  border-top: 1px dashed var(--color-border-default);
+  min-width: 0;
 }
-.s-window-head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  flex-wrap: wrap;
+.kline {
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
-.s-window-label {
-  color: var(--color-text-secondary);
+.knum {
+  display: inline-block;
+  width: 3ch;
+  margin-right: var(--tor-space-1);
+  text-align: right;
+  color: var(--color-text-muted);
+  user-select: none;
+}
+.kgap {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: none;
+  font-family: var(--tor-font-mono);
 }
-.s-tag {
+.knote {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+/* the window tags: in the KEY column, under the key word; text plus
+ * glyph, never color alone */
+.ktag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -938,74 +1020,35 @@ const splitPhrase = computed(
   border-radius: var(--tor-radius-control);
   font-family: var(--tor-font-mono);
   font-size: var(--tor-text-2xs);
+  white-space: nowrap;
+  cursor: help;
 }
-.s-tag.key {
+.ktag.key {
   border: 1px solid var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
 }
-.s-tag.info {
+.ktag.info {
   border: 1px solid var(--tor-chip-border);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
 }
-/* a window line: focusable (the hover/focus link into D), the lit
-   state is an opacity tint, 120ms, never a layout change */
-.s-line.frame {
-  border-radius: var(--tor-radius-control);
-  padding: 0 var(--tor-space-1);
-  cursor: default;
-}
-.s-line.frame.lit,
-.s-line.raw.lit {
-  background: var(--color-accent-bg-subtle);
-  transition: background-color 120ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-.s-line.frame:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.s-gap {
-  margin: 2px 0 0 calc(3ch + var(--tor-space-2));
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
-  font-family: var(--tor-font-mono);
-}
-/* the inputs dl */
-.s-dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
-  gap: var(--tor-space-1) var(--tor-space-3);
-}
-.s-dl dt {
-  font-size: var(--tor-text-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  padding-top: 2px;
-}
-.s-dl dd {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--tor-text-sm);
-  min-width: 0;
-}
-.s-wrap {
+.kwrap {
   overflow-wrap: anywhere;
 }
-.s-hash-row {
+.kcopy-row {
   display: flex;
   align-items: flex-start;
   gap: var(--tor-space-2);
   min-width: 0;
 }
-.s-hash-row code {
+.kcopy-row code {
   flex: 1;
   min-width: 0;
   color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
 }
-.s-copy {
+.kcopy {
   flex: none;
   height: 22px;
   padding: 0 10px;
@@ -1018,83 +1061,135 @@ const splitPhrase = computed(
   cursor: pointer;
   white-space: nowrap;
 }
-.s-copy:hover {
+.kcopy:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.s-copy:focus-visible {
+.kcopy:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-/* section E rows */
-.s-rows {
+/* ── 4. the 36px twin rows ── */
+.trows {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
 }
-.s-rows li {
+.trow {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
-  padding: var(--tor-space-2) 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-  flex-wrap: wrap;
-}
-.s-rows li:last-child {
-  border-bottom: 0;
-}
-/* the sibling list: the two-line registry grammar */
-.s-twins {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.s-twin {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-1);
+  height: 36px;
+  padding: 0 var(--tor-space-1);
   border-bottom: 1px solid var(--color-border-subtle);
   min-width: 0;
 }
-.s-twin:hover {
+.trow:hover {
   background: var(--color-control-bg-hover);
 }
-.s-twin-check {
+/* the checkbox slot: shown on row hover/focus, and on every row once
+ * one is checked (the bulk-select law, R5); the slot keeps its width
+ * so rows align */
+.tcheck {
   flex: none;
-  accent-color: var(--color-intent-primary-bg);
-}
-.s-twin-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-.s-twin-line1 {
+  width: 16px;
   display: inline-flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-width: 0;
+  justify-content: center;
 }
-.s-twin-title {
-  color: var(--color-text-primary);
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
+.tcheck input {
+  accent-color: var(--color-intent-primary-bg);
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+}
+.trow:hover .tcheck input,
+.trow:focus-within .tcheck input,
+.trow.picked .tcheck input {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ttitle {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
 }
-.s-twin-line2 {
+.tcount {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  min-width: 4ch;
+  text-align: right;
+}
+.tcases {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+  white-space: nowrap;
+}
+.tmeta {
+  flex: 1;
+  min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
 }
-.s-twin-bar {
+/* Merge here: a ghost verb revealed on hover/focus — always in the
+ * accessibility tree (X8), never clipped away */
+.tverbs {
+  flex: none;
+  display: inline-flex;
+}
+.tverb {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) cubic-bezier(0.25, 1, 0.5, 1);
+}
+.trow:hover .tverb,
+.trow:focus-within .tverb,
+.tbar .tverb,
+.tconfirm .tverb {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tverb {
+    transition: none;
+  }
+}
+.tverb:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.tverb:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tverb:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tverb.primary {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+/* the selection bar (only once a row is checked) */
+.tbar {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
@@ -1102,7 +1197,7 @@ const splitPhrase = computed(
   padding-top: var(--tor-space-2);
 }
 /* the T2 inline confirm: consequence first, amber data-mark frame */
-.s-confirm {
+.tconfirm {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
@@ -1111,76 +1206,113 @@ const splitPhrase = computed(
   border-radius: var(--tor-radius-control);
   background: var(--tor-diff-bg-subtle);
 }
-.s-confirm-line {
+.tconfirm-line {
   margin: 0;
   color: var(--tor-diff-text);
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
 }
-.s-confirm-row {
+.tconfirm-row {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
 }
-.s-verb.primary {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
-}
-.s-row-main {
-  display: inline-flex;
-  align-items: baseline;
+/* ── 5. the pattern disclosure (Q4) ── */
+.pat-toggle {
+  display: flex;
+  align-items: center;
   gap: var(--tor-space-2);
+  width: 100%;
+  padding: 6px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   min-width: 0;
-  flex: 1;
+}
+.pat-toggle:hover {
+  background: var(--tor-chip-bg);
+}
+.pat-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.pat-caret {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.pat-caret:not(.open) {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pat-caret {
+    transition: none;
+  }
+}
+.pat-title {
+  flex: none;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
   color: var(--color-text-primary);
+}
+.pat-byline {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
 }
-.s-row-meta {
+.pat-hint {
+  flex: none;
+  margin-left: auto;
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
 }
-.s-verb {
-  flex: none;
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-  white-space: nowrap;
+/* the reveal: opacity + 4px translate over 200ms, never height;
+ * instant under reduced motion (X10) */
+.pat-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+  min-width: 0;
+  animation: patopen 200ms cubic-bezier(0.25, 1, 0.5, 1);
 }
-.s-verb:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+@keyframes patopen {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
-.s-verb:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+@media (prefers-reduced-motion: reduce) {
+  .pat-body {
+    animation: none;
+  }
 }
-/* section F */
-.s-chip {
-  padding: 1px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
-  font-family: var(--tor-font-mono);
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: nowrap;
+/* the generated regexes (the editor's starting point) */
+.pat-gen {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
-.s-chip.ovr {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
+.pat-gen-h {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
 }
 /* the pinned-for-split strip (the seam's consume side) */
-.s-split {
+.split {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
@@ -1189,22 +1321,22 @@ const splitPhrase = computed(
   border-radius: var(--tor-radius-control);
   background: var(--color-accent-bg-subtle);
 }
-.s-split-head {
+.split-head {
   display: flex;
   align-items: baseline;
   gap: var(--tor-space-2);
   flex-wrap: wrap;
 }
-.s-split-n {
+.split-n {
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-xs);
   font-weight: 600;
 }
-.s-split-sub {
+.split-sub {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
 }
-.s-split-rows {
+.split-rows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1212,7 +1344,7 @@ const splitPhrase = computed(
   flex-wrap: wrap;
   gap: var(--tor-space-2);
 }
-.s-split-rows li {
+.split-rows li {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1222,11 +1354,11 @@ const splitPhrase = computed(
   background: var(--color-bg-primary);
   font-size: var(--tor-text-2xs);
 }
-.s-split-rid {
+.split-rid {
   color: var(--color-text-secondary);
   letter-spacing: 0.02em;
 }
-.s-split-x {
+.split-x {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1239,15 +1371,15 @@ const splitPhrase = computed(
   font-size: var(--tor-text-2xs);
   cursor: pointer;
 }
-.s-split-x:hover {
+.split-x:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.s-split-x:focus-visible {
+.split-x:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.s-split-hint {
+.split-hint {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);

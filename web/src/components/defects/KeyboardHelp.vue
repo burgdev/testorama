@@ -70,6 +70,14 @@ watch(
         />
       </button>
     </div>
+    <!-- X11 (DESIGN-DETAIL-V3 §7): the cheat sheet is the new home of
+         the explainer the canvas subtitle used to carry (R1 removed it
+         from the page): one quiet intro, same copy, no em dash -->
+    <p class="khelp-intro">
+      One registry: defects, triage suggestions and mutes, filtered by status.
+      Confirm suggestions, move defects through their states, demute cases:
+      every action states its consequence first.
+    </p>
     <div
       v-for="s in DEFECTS_KEYMAP"
       :key="s.title"
@@ -114,6 +122,11 @@ watch(
   align-items: center;
   justify-content: space-between;
   margin-bottom: var(--tor-space-2);
+}
+.khelp-intro {
+  margin: 0 0 var(--tor-space-2);
+  color: var(--color-text-secondary);
+  line-height: var(--tor-lh-body);
 }
 .khelp-head h3 {
   margin: 0;

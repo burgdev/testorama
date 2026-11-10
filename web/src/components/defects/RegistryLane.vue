@@ -1,25 +1,38 @@
 <script setup lang="ts">
 /**
- * RegistryLane (OWNER RULING 2 / U1): the ONE list pane — the former
- * Defects / Queue / Mutes lanes collapsed into a single registry. The
- * toolbar's two rows follow the report anatomy:
+ * RegistryLane (OWNER RULING 2 / U1; V3-A R1/R6/R7/R8): the ONE list
+ * pane — the former Defects / Queue / Mutes lanes collapsed into a
+ * single registry, now wearing the report's left-pane anatomy:
  *
- *   1. the STATUS CHIP row (the run view's rp-statusrow grammar,
- *      verbatim): Total + Open / Closed / Queue / Muted, label + filled
- *      count badge, the ON state = the accent band, multi-select with
- *      Total AS the empty set, a chip that would select nothing
- *      DISABLES (Muted+Closed is empty by the mute-lift law). This
- *      replaced the Defects·Queue·Mutes tabs AND the Open|Closed pill.
- *   2. the controls row: select-all (list mode), title search, the
- *      split-mode sort menu, the List|Table view toggle.
+ *   R1  the PANE OWNS THE HEADER (the canvas h1 + subtitle went away):
+ *       the rp-head grammar — crumb row, the "Defects" title block
+ *       (--tor-text-md 600, like .rp-title), ONE count line
+ *       ("3 open · 1 closed · 4 suggested · 2 muted").
+ *   R6  the report's FILTER ORDER: search, then the quick row
+ *       (Category ▾ · Override · Sort by), then the status chips (the
+ *       ratified rp-statusrow grammar, kept in place — the Queue chip
+ *       reads "Suggested" per X2).
+ *   R7  Group by ▾ at the head of the rows (the report's
+ *       .tree-menu-btn grammar): None (default, flat with the chips —
+ *       the advisor's Q3 ruling) · Status · Category · Test case.
+ *       Under Status grouping the CHIPS DROP (one control per
+ *       dimension) and the rows drop their state icon (the group
+ *       header carries the state). Remembered per project in
+ *       sessionStorage, the report's law.
+ *   R8  the List|Table toggle left the toolbar: "Show as table" lives
+ *       in the pane's ⋯ menu, where the report keeps Full size and
+ *       Open in Allure.
  *
  * The bulk bar adapts to the SELECTED rows' kinds (U1): defect rows
  * keep the §1.3 defect verbs, queue rows keep Confirm/Dismiss, a mixed
  * selection honestly refuses. The lane renders, arms and emits; the
  * shell owns data + actions.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
+import { projectLabel } from '@/lib/nav'
+import { useProjectsStore } from '@/stores/projects'
 import RegistryRow from '@/components/defects/RegistryRow.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import MuteDefectCases, { type MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
@@ -34,10 +47,14 @@ import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import type { DefectTimelines } from '@/components/defects/overview/defectOverview'
 import {
   CHIP_LABELS,
+  GROUP_BY_OPTIONS,
   REGISTRY_CHIPS,
+  defaultExpandedKeys,
   describeChips,
+  groupRegistryRows,
   rowSelectable,
   type RegistryChip,
+  type RegistryGroupBy,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
 
@@ -62,6 +79,10 @@ const props = defineProps<{
     shownMuted: number
   }
   search: string
+  /** R6: the Category quick filter ('' = all) */
+  cat: string
+  /** R6: the Override quick filter (on = only override-matched rows) */
+  override: boolean
   sortKey: RegistrySortKey
   sortDir: 'asc' | 'desc'
   selectedIds: Set<string>
@@ -87,6 +108,10 @@ const emit = defineEmits<{
   /** Total clicked: clear the set back to the empty selection */
   'chip-clear': []
   'update:search': [v: string]
+  /** R6: the Category quick filter ('' clears) */
+  'update:cat': [v: string]
+  /** R6: the Override quick filter toggled */
+  'toggle-override': []
   /** the visible `?` trigger: the shell owns the sheet's state */
   'toggle-help': []
   sort: [k: RegistrySortKey]
@@ -111,35 +136,122 @@ const emit = defineEmits<{
   clear: []
   open: [row: UnifiedRow]
   'set-cursor': [id: string]
-  /** U2: a row's primary verb fired */
+  /** U2 (table anatomy): a row's primary verb fired */
   primary: [row: UnifiedRow]
   view: [v: 'list' | 'table']
 }>()
 
-const searchModel = computed({
-  get: () => props.search,
-  set: (v: string) => emit('update:search', v),
+// --- R1: the pane head — the report's rp-head grammar -----------------------
+
+const projectsStore = useProjectsStore()
+const projectName = computed(() => projectLabel(props.project, projectsStore.items))
+const crumbSegments = computed<CrumbSegment[]>(() => [
+  { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
+  {
+    label: projectName.value,
+    to: { name: 'testruns', params: { project: props.project } },
+    title: `Test runs of ${projectName.value}`,
+  },
+  { label: 'Defects' },
+])
+
+/** the count line: one honest sentence over the chip counts (the
+ *  non-zero segments in lifecycle order; zeros stay unsaid) */
+const countLine = computed(() => {
+  const parts: string[] = []
+  if (props.chipCounts.open) parts.push(`${props.chipCounts.open} open`)
+  if (props.chipCounts.closed) parts.push(`${props.chipCounts.closed} closed`)
+  if (props.chipCounts.queue) parts.push(`${props.chipCounts.queue} suggested`)
+  if (props.chipCounts.muted) parts.push(`${props.chipCounts.muted} muted`)
+  return parts.join(' · ') || 'no rows yet'
 })
 
-const searchEl = ref<HTMLInputElement | null>(null)
-/** the v-for row component refs (j/k focus targets) */
-const rowRefs = useTemplateRef<InstanceType<typeof RegistryRow>[]>('rowRefs')
-/** `/` focuses the search box; j/k focus a row's open button (§2.5);
- *  the keymap hooks (overlayOpen/escClose) answer the shell's ONE
- *  dispatcher */
-defineExpose({
-  focusSearch: () => searchEl.value?.focus(),
-  focusRow: (i: number) => rowRefs.value?.[i]?.focusOpen(),
-  overlayOpen,
-  escClose,
-})
+// --- R8: the ⋯ menu (the List|Table toggle's new home) -----------------------
 
-function sortAria(k: RegistrySortKey): 'ascending' | 'descending' | undefined {
-  return props.sortKey === k ? (props.sortDir === 'desc' ? 'descending' : 'ascending') : undefined
+const moreMenuOpen = ref(false)
+const moreBtnEl = ref<HTMLButtonElement | null>(null)
+const moreItemEls = useTemplateRef<HTMLButtonElement[]>('moreItemEls')
+
+function toggleMoreMenu() {
+  moreMenuOpen.value = !moreMenuOpen.value
+  if (moreMenuOpen.value) void nextTick(() => (moreItemEls.value?.[0] ?? moreBtnEl.value)?.focus())
 }
 
-// --- the sort menu (A2): the columns go away in split mode, so the
-//     toolbar owns the choice; the report's link-style menu vocabulary --
+function onMorePick(v: 'list' | 'table') {
+  moreMenuOpen.value = false
+  emit('view', v)
+  moreBtnEl.value?.focus()
+}
+
+// --- the shared popover-key law (arrows rove, Esc closes + returns focus) ----
+
+function popoverKey(items: () => HTMLButtonElement[], close: () => void, restore: () => void) {
+  return (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      close()
+      restore()
+      e.preventDefault()
+      e.stopPropagation() // this Escape closes the menu, not the detail
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const list = items()
+      if (!list.length) return
+      e.preventDefault()
+      e.stopPropagation() // the pane's own arrows stay free
+      const i = list.findIndex((b) => b === document.activeElement)
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      list[i < 0 ? 0 : (i + step + list.length) % list.length]?.focus()
+    }
+  }
+}
+
+const onMoreKey = popoverKey(
+  () => moreItemEls.value ?? [],
+  () => (moreMenuOpen.value = false),
+  () => moreBtnEl.value?.focus(),
+)
+function onMoreFocusOut(e: FocusEvent) {
+  if (!moreMenuOpen.value) return
+  const to = e.relatedTarget as HTMLElement | null
+  if (!to || !to.closest?.('.rl-menuwrap')) moreMenuOpen.value = false
+}
+
+// --- R6: the quick row — Category ▾ · Override · Sort ------------------------
+
+const catMenuOpen = ref(false)
+const catBtnEl = ref<HTMLButtonElement | null>(null)
+const catItemEls = useTemplateRef<HTMLButtonElement[]>('catItemEls')
+
+const onCatKey = popoverKey(
+  () => catItemEls.value ?? [],
+  () => (catMenuOpen.value = false),
+  () => catBtnEl.value?.focus(),
+)
+function onCatFocusOut(e: FocusEvent) {
+  if (!catMenuOpen.value) return
+  const to = e.relatedTarget as HTMLElement | null
+  if (!to || !to.closest?.('.rl-catwrap')) catMenuOpen.value = false
+}
+
+/** the menu's categories: the known vocabulary plus whatever the
+ *  loaded rows actually carry (never a category no row owns) */
+const categories = computed(() => {
+  const set = new Set<string>(DEFECT_CATEGORIES)
+  for (const r of props.rows) {
+    const c = r.defect?.category ?? r.suggestion?.category
+    if (c) set.add(c)
+  }
+  return [...set].sort()
+})
+
+function pickCategory(c: string) {
+  catMenuOpen.value = false
+  emit('update:cat', c)
+  catBtnEl.value?.focus()
+}
+
+const catLabel = computed(() => (props.cat ? props.cat.charAt(0).toUpperCase() + props.cat.slice(1) : 'Category'))
+
+// --- the sort menu (A2, the report's link-style trigger) ---------------------
 
 const SORT_LABELS: Record<RegistrySortKey, string> = {
   title: 'Title',
@@ -160,16 +272,24 @@ const sortBtnEl = ref<HTMLButtonElement | null>(null)
 const sortItemEls = useTemplateRef<HTMLButtonElement[]>('sortItemEls')
 
 function onDocClick(e: MouseEvent) {
-  if (!(e.target as HTMLElement)?.closest?.('.sortwrap')) sortMenuOpen.value = false
+  const t = e.target as HTMLElement
+  if (!t?.closest?.('.sortwrap')) sortMenuOpen.value = false
+  if (!t?.closest?.('.rl-menuwrap')) moreMenuOpen.value = false
+  if (!t?.closest?.('.rl-catwrap')) catMenuOpen.value = false
+  if (!t?.closest?.('.rl-groupwrap')) groupMenuOpen.value = false
 }
 
 function focusSortBtn() {
   sortBtnEl.value?.focus()
 }
 
-/** opening the menu moves focus in (the checked item when set); the
- *  ARIA menu pattern: arrows rove, Escape closes AND returns focus to
- *  the button, Tab-away closes (focusout leaves the sortwrap) */
+const onSortKey = popoverKey(
+  () => sortItemEls.value ?? [],
+  () => (sortMenuOpen.value = false),
+  focusSortBtn,
+)
+
+/** opening the menu moves focus in (the checked item when set) */
 function toggleSortMenu() {
   sortMenuOpen.value = !sortMenuOpen.value
   if (sortMenuOpen.value)
@@ -180,45 +300,157 @@ function toggleSortMenu() {
     })
 }
 
-function onMenuKey(e: KeyboardEvent) {
-  if (!sortMenuOpen.value) return
-  const items = sortItemEls.value ?? []
-  const i = items.findIndex((b) => b === document.activeElement)
-  if (e.key === 'Escape') {
-    sortMenuOpen.value = false
-    focusSortBtn()
-    e.preventDefault()
-    e.stopPropagation() // this Escape closes the menu, not the detail
-  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    e.stopPropagation() // the report's pane arrows stay free
-    if (!items.length) return
-    const step = e.key === 'ArrowDown' ? 1 : -1
-    const next = i < 0 ? 0 : (i + step + items.length) % items.length
-    items[next]?.focus()
-  }
-}
-
-/** focus leaving the whole sortwrap (Tab past the last item) closes —
- *  a menu left open with focus elsewhere is a lie */
 function onSortFocusOut(e: FocusEvent) {
   if (!sortMenuOpen.value) return
   const to = e.relatedTarget as HTMLElement | null
   if (!to || !to.closest?.('.sortwrap')) sortMenuOpen.value = false
 }
+
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
-// --- the ONE keymap's lane hooks (keymap.ts): the shell's dispatcher
-//     asks the lane what it has open before any key acts or Esc walks
-//     its ladder past it -------------------------------------------------
+// --- R7: Group by — the tree-menu-btn grammar at the head of the rows --------
 
-/** the overlay guard's lane half: the sort menu, an armed T2 strip,
- *  the category row or the bulk mute surface — while one is open the
+const GROUP_SESSION_KEY = (p: string) => `tor.defects.groupBy:${p}`
+
+function loadGroupBy(): RegistryGroupBy {
+  try {
+    const v = sessionStorage.getItem(GROUP_SESSION_KEY(props.project))
+    return GROUP_BY_OPTIONS.some((o) => o.value === v) ? (v as RegistryGroupBy) : 'none'
+  } catch {
+    return 'none' // no storage: the session default (flat) stands
+  }
+}
+
+/** default FLAT with the chips (the advisor's Q3 ruling: Status is
+ *  opt-in, never the resting posture) */
+const groupBy = ref<RegistryGroupBy>(loadGroupBy())
+const groupMenuOpen = ref(false)
+const groupBtnEl = ref<HTMLButtonElement | null>(null)
+const groupItemEls = useTemplateRef<HTMLButtonElement[]>('groupItemEls')
+
+const groupLabel = computed(
+  () => GROUP_BY_OPTIONS.find((o) => o.value === groupBy.value)?.label ?? 'None',
+)
+
+const onGroupKey = popoverKey(
+  () => groupItemEls.value ?? [],
+  () => (groupMenuOpen.value = false),
+  () => groupBtnEl.value?.focus(),
+)
+function onGroupFocusOut(e: FocusEvent) {
+  if (!groupMenuOpen.value) return
+  const to = e.relatedTarget as HTMLElement | null
+  if (!to || !to.closest?.('.rl-groupwrap')) groupMenuOpen.value = false
+}
+
+function pickGroup(v: RegistryGroupBy) {
+  groupMenuOpen.value = false
+  groupBy.value = v
+  try {
+    sessionStorage.setItem(GROUP_SESSION_KEY(props.project), v)
+  } catch {
+    /* no storage: the choice still holds for this session */
+  }
+  groupBtnEl.value?.focus()
+}
+
+/** the rows, grouped client-side (no backend); root rows (rows with no
+ *  group key on the wire) render AFTER the groups as flat leaves —
+ *  never an "Unknown" group (the parity law) */
+const grouped = computed(() => groupRegistryRows(props.rows, groupBy.value))
+
+/** the expanded group keys: Suggested + Open by default under Status
+ *  (R7), every group under the other groupings; collapses are the
+ *  user's own and survive data reloads */
+const expanded = ref<Set<string>>(defaultExpandedKeys(groupBy.value, grouped.value.groups))
+/** keys the user collapsed THEMSELVES: their collapse survives a
+ *  data reload (a group emptying and returning), so a late-landing
+ *  reload never re-opens what they closed */
+const userCollapsed = new Set<string>()
+watch(groupBy, () => {
+  userCollapsed.clear()
+  expanded.value = defaultExpandedKeys(groupBy.value, grouped.value.groups)
+})
+// the review round's minor: the defaults must also apply to groups
+// that FIRST APPEAR after mount (the async feed landing, a reload,
+// a state materializing mid-session) — not only when the grouping
+// menu is used. A NEW key follows the default law unless the user
+// collapsed it themselves; an EXISTING key keeps its current state.
+watch(grouped, (g, prev) => {
+  const known = new Set((prev?.groups ?? []).map((x) => x.key))
+  let changed = false
+  const next = new Set(expanded.value)
+  for (const key of defaultExpandedKeys(groupBy.value, g.groups)) {
+    if (!known.has(key) && !userCollapsed.has(key) && !next.has(key)) {
+      next.add(key)
+      changed = true
+    }
+  }
+  if (changed) expanded.value = next
+})
+
+function toggleGroup(key: string) {
+  const next = new Set(expanded.value)
+  if (next.has(key)) {
+    next.delete(key)
+    userCollapsed.add(key)
+  } else {
+    next.add(key)
+    userCollapsed.delete(key)
+  }
+  expanded.value = next
+}
+
+/** grouping + collapsing reorder the RENDER; the j/k cursor and the
+ *  pager walk the shell's flat list, so focus targets by id */
+const rootEl = ref<HTMLElement | null>(null)
+
+/** attribute-selector-safe id (CSS.escape is unavailable under jsdom;
+ *  ids are server tokens — quoting the two selector-significant chars
+ *  is sufficient and dependency-free) */
+function attrSel(v: string): string {
+  return v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+function focusRow(id: string) {
+  const q = `[data-row-id="${attrSel(id)}"]`
+  const el = rootEl.value?.querySelector(`${q} .dopen`)
+  if (el) {
+    ;(el as HTMLElement).focus()
+    return
+  }
+  // the row may sit inside a collapsed group: expand its group (never
+  // toggle — an expanded group must never collapse under j/k), focus
+  const holder = grouped.value.groups.find((g) => g.rows.some((r) => r.id === id))
+  if (holder && !expanded.value.has(holder.key)) {
+    const next = new Set(expanded.value)
+    next.add(holder.key)
+    expanded.value = next
+    void nextTick(() =>
+      (rootEl.value?.querySelector(`${q} .dopen`) as HTMLElement | null)?.focus(),
+    )
+  }
+}
+
+// --- the ONE keymap's lane hooks (keymap.ts) ----------------------------------
+
+const searchModel = computed({
+  get: () => props.search,
+  set: (v: string) => emit('update:search', v),
+})
+
+const searchEl = ref<HTMLInputElement | null>(null)
+
+/** the overlay guard's lane half: the menus, an armed T2 strip, the
+ *  category row or the bulk mute surface — while one is open the
  *  shell's keymap yields (only '?' and Esc stay live) */
 function overlayOpen(): boolean {
   return (
     sortMenuOpen.value ||
+    moreMenuOpen.value ||
+    catMenuOpen.value ||
+    groupMenuOpen.value ||
     !!stripTo.value ||
     !!queueBulkStrip.value ||
     !!queueMergeStrip.value ||
@@ -228,38 +460,30 @@ function overlayOpen(): boolean {
   )
 }
 
+defineExpose({
+  focusSearch: () => searchEl.value?.focus(),
+  focusRow,
+  overlayOpen,
+  escClose,
+})
+
 /** the Esc ladder's lane rung: close this pane's own open things
- *  (every strip and menu at once — they are mutually exclusive by
- *  construction), never the detail under them */
+ *  (every strip and menu at once), never the detail under them */
 function escClose(): boolean {
   let closed = false
-  if (sortMenuOpen.value) {
-    sortMenuOpen.value = false
-    closed = true
-  }
-  if (stripTo.value) {
-    stripTo.value = ''
-    closed = true
-  }
-  if (queueBulkStrip.value) {
-    queueBulkStrip.value = ''
-    closed = true
-  }
-  if (queueMergeStrip.value) {
-    queueMergeStrip.value = ''
-    closed = true
-  }
-  if (mergeOpen.value) {
-    mergeOpen.value = false
-    closed = true
-  }
-  if (catOpen.value) {
-    catOpen.value = false
-    closed = true
-  }
-  if (props.bulkMuteCases) {
-    emit('bulk-mute-done')
-    closed = true
+  for (const close of [
+    () => (sortMenuOpen.value ? ((sortMenuOpen.value = false), true) : false),
+    () => (moreMenuOpen.value ? ((moreMenuOpen.value = false), true) : false),
+    () => (catMenuOpen.value ? ((catMenuOpen.value = false), true) : false),
+    () => (groupMenuOpen.value ? ((groupMenuOpen.value = false), true) : false),
+    () => (stripTo.value ? ((stripTo.value = ''), true) : false),
+    () => (queueBulkStrip.value ? ((queueBulkStrip.value = ''), true) : false),
+    () => (queueMergeStrip.value ? ((queueMergeStrip.value = ''), true) : false),
+    () => (mergeOpen.value ? ((mergeOpen.value = false), true) : false),
+    () => (catOpen.value ? ((catOpen.value = false), true) : false),
+    () => (props.bulkMuteCases ? (emit('bulk-mute-done'), true) : false),
+  ]) {
+    if (close()) closed = true
   }
   return closed
 }
@@ -349,9 +573,7 @@ function confirmBulkMerge() {
   emit('bulk-merge', tgt.id, sources)
 }
 
-// --- queue Merge (add-triage-fingerprint-scope): the medium-tier
-//     candidates only — plain misses and verify rows have nothing to
-//     merge into and keep Confirm/Verify -----------------------------------------
+// --- queue Merge (add-triage-fingerprint-scope) ---------------------------
 
 const queueMergeable = computed(() =>
   selectedSuggestions.value.filter(
@@ -400,6 +622,10 @@ function confirmBulkStrip() {
   emit('bulk-transition-now', to)
 }
 
+function sortAria(k: RegistrySortKey): 'ascending' | 'descending' | undefined {
+  return props.sortKey === k ? (props.sortDir === 'desc' ? 'descending' : 'ascending') : undefined
+}
+
 // --- honesty: what the loaded page is, per source --------------------------
 
 /** every chip but Total caps its source page (queue 25, mutes 10,
@@ -430,168 +656,330 @@ const emptyText = computed(() => {
     return 'No rows: a defect-driven mute lifts the moment its defect closes, so a mute can never be closed.'
   return `No ${set} rows match${props.search ? ' the search' : ''}.`
 })
+
+/** R1: with no filters active, the empty state also carries the
+ *  explainer the canvas subtitle used to hold */
+const showExplainer = computed(
+  () => !props.rows.length && !props.chips.size && !props.search && !props.cat && !props.override,
+)
 </script>
 
 <template>
-  <div class="lane">
-    <!-- the STATUS CHIP row (U1): the run view's grammar — label + filled
-         count badge, the accent band ON, Total IS the empty set -->
-    <div
-      class="chiprow"
-      role="group"
-      aria-label="Filter by status"
-      data-testid="registry-chips"
-    >
-      <button
-        type="button"
-        class="chipbtn"
-        :class="{ on: !chips.size }"
-        :aria-pressed="!chips.size"
-        data-testid="status-total"
-        title="Every row: defects, suggestions and mutes in one list"
-        @click="emit('chip-clear')"
-      >
-        Total <b class="chipbadge tor-nums total">{{ totalCount }}</b>
-      </button>
-      <button
-        v-for="c in REGISTRY_CHIPS"
-        :key="c"
-        type="button"
-        class="chipbtn"
-        :class="[c, { on: chips.has(c) }]"
-        :aria-pressed="chips.has(c)"
-        :disabled="!chipCounts[c] && !chips.has(c)"
-        :data-testid="`status-${c}`"
-        @click="emit('chip', c)"
-      >
-        {{ CHIP_LABELS[c] }} <b class="chipbadge tor-nums">{{ chipCounts[c] }}</b>
-      </button>
-    </div>
-
-    <div class="reg-toolbar">
-      <!-- list mode has no header row: select-all lives here (the
-           table mode thead keeps its own) -->
-      <input
-        v-if="view === 'list' && rows.length"
-        type="checkbox"
-        class="checkbox"
-        :checked="allShownSelected"
-        aria-label="Select all shown rows"
-        data-testid="bulk-all"
-        @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
-      >
-      <input
-        ref="searchEl"
-        v-model="searchModel"
-        class="find"
-        type="search"
-        placeholder="Find defect, suggestion or mute…"
-        aria-keyshortcuts="/"
-        aria-label="Find by title, message or case"
-        data-testid="defect-search"
-      >
-      <span class="tb-spacer" />
-      <!-- the split-mode sort menu (A2): columns are gone, the toolbar
-           owns the choice; same key re-clicked flips the direction -->
-      <span
-        v-if="view === 'list'"
-        class="sortwrap"
-        @keydown="onMenuKey"
-        @focusout="onSortFocusOut"
-      >
+  <div
+    ref="rootEl"
+    class="lane"
+  >
+    <!-- R1: the PANE HEAD, the report's rp-head grammar — the canvas h1
+         and its 3-line subtitle are gone (the left pane owns the
+         header; the explainer moved to the empty state and the ?
+         sheet) -->
+    <header class="rl-head">
+      <div class="rl-crumbbar">
+        <Breadcrumbs
+          testid="defects-breadcrumb"
+          :segments="crumbSegments"
+        />
+      </div>
+      <div class="rl-headrow">
+        <h1
+          class="rl-title"
+          title="Defects"
+        >
+          Defects
+        </h1>
+        <span class="rl-head-spacer" />
+        <!-- the cheat sheet's visible trigger (X11: the sheet is the
+             explainer's other home); `?` stays the keyboard path -->
         <button
-          ref="sortBtnEl"
+          class="rl-iconbtn"
           type="button"
-          class="sortbtn"
-          :aria-expanded="sortMenuOpen"
-          aria-haspopup="menu"
-          :aria-label="`Sort by ${SORT_LABELS[sortKey]}`"
-          :title="`Sort by ${SORT_LABELS[sortKey]}`"
-          data-testid="registry-sort"
-          @click="toggleSortMenu()"
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          aria-keyshortcuts="?"
+          data-testid="registry-help"
+          @click="emit('toggle-help')"
         >
           <TorIcon
-            :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
-            :size="11"
-          />
-          <span class="sort-text"><span class="sort-dim">Sort</span> {{ SORT_LABELS[sortKey] }}</span>
-          <TorIcon
-            class="caret"
-            name="chevron-down"
-            :size="11"
+            name="help"
+            :size="14"
           />
         </button>
-        <div
-          v-if="sortMenuOpen"
-          class="sortpop"
-          role="menu"
-          aria-label="Sort the registry"
+        <!-- R8: the ⋯ menu — the List|Table toggle's new home -->
+        <span
+          class="rl-menuwrap"
+          @keydown="onMoreKey"
+          @focusout="onMoreFocusOut"
         >
           <button
-            v-for="k in SORT_MENU"
-            :key="k"
-            ref="sortItemEls"
+            ref="moreBtnEl"
             type="button"
-            class="sortitem"
-            role="menuitemradio"
-            :aria-checked="sortKey === k"
-            :data-testid="`registry-sort-${k}`"
-            @click="emit('sort', k); sortMenuOpen = false; focusSortBtn()"
+            class="rl-iconbtn"
+            data-testid="registry-menu"
+            aria-label="Registry menu"
+            title="More actions"
+            aria-haspopup="menu"
+            :aria-expanded="moreMenuOpen"
+            @click="toggleMoreMenu()"
           >
-            <span>{{ SORT_LABELS[k] }}</span>
             <TorIcon
-              v-if="sortKey === k"
-              class="sortcheck"
-              name="check"
-              :size="11"
+              name="more"
+              :size="16"
             />
           </button>
-        </div>
-      </span>
-      <!-- the anatomy toggle (the owner's ruling made the overview the
-           default; the full-width table stays one click away) -->
-      <div
-        class="segmented"
-        role="group"
-        aria-label="Registry view"
+          <div
+            v-if="moreMenuOpen"
+            class="rl-pop rl-pop-right rl-menu"
+            role="menu"
+            aria-label="Registry actions"
+          >
+            <button
+              v-if="view === 'list'"
+              ref="moreItemEls"
+              type="button"
+              class="rl-menu-item"
+              role="menuitem"
+              data-testid="view-table"
+              title="The full-width sortable table"
+              @click="onMorePick('table')"
+            >
+              Show as table
+            </button>
+            <button
+              v-else
+              ref="moreItemEls"
+              type="button"
+              class="rl-menu-item"
+              role="menuitem"
+              data-testid="view-list"
+              title="Two-line rows beside the detail or overview"
+              @click="onMorePick('list')"
+            >
+              Show as list
+            </button>
+          </div>
+        </span>
+      </div>
+      <p
+        class="rl-count tor-nums"
+        data-testid="registry-count-line"
       >
-        <button
-          class="seg"
-          type="button"
-          :aria-pressed="view === 'list'"
-          data-testid="view-list"
-          title="Two-line rows beside the detail or overview"
-          @click="emit('view', 'list')"
+        {{ countLine }}
+      </p>
+    </header>
+
+    <!-- R6: the FILTER CLUSTER in the report's order — search, quick
+         row, then the status chips (all fixed; the rows scroll) -->
+    <div class="rl-controls">
+      <!-- 1. the search (the report's rp-search grammar) -->
+      <div class="rl-search">
+        <TorIcon
+          name="search"
+          :size="14"
+        />
+        <input
+          ref="searchEl"
+          v-model="searchModel"
+          class="rl-search-input"
+          type="search"
+          placeholder="Search defects, messages, test cases…"
+          aria-keyshortcuts="/"
+          aria-label="Find by title, message or case"
+          data-testid="defect-search"
+          spellcheck="false"
         >
-          List
-        </button>
         <button
-          class="seg"
+          v-if="searchModel"
           type="button"
-          :aria-pressed="view === 'table'"
-          data-testid="view-table"
-          title="The full-width sortable table"
-          @click="emit('view', 'table')"
+          class="rl-search-x"
+          aria-label="Clear search"
+          data-testid="defect-search-clear"
+          @click="searchModel = ''"
         >
-          Table
+          <TorIcon
+            name="x"
+            :size="13"
+          />
         </button>
       </div>
-      <!-- the cheat sheet's visible trigger (the audit: the sheet had
-           none); `?` stays the keyboard path -->
-      <button
-        class="helpbtn"
-        type="button"
-        title="Keyboard shortcuts (?)"
-        aria-label="Keyboard shortcuts"
-        aria-keyshortcuts="?"
-        data-testid="registry-help"
-        @click="emit('toggle-help')"
+
+      <!-- 2. the quick row: select-all · Category ▾ · Override · Sort -->
+      <div class="rl-quick">
+        <input
+          v-if="view === 'list' && rows.length"
+          type="checkbox"
+          class="checkbox"
+          :checked="allShownSelected"
+          aria-label="Select all shown rows"
+          data-testid="bulk-all"
+          @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+        >
+        <span
+          class="rl-catwrap"
+          @keydown="onCatKey"
+          @focusout="onCatFocusOut"
+        >
+          <button
+            ref="catBtnEl"
+            type="button"
+            class="rl-qbtn"
+            :class="{ on: !!cat }"
+            :aria-expanded="catMenuOpen"
+            aria-haspopup="menu"
+            :title="cat ? `Category: ${cat}` : 'Filter by category'"
+            data-testid="registry-category"
+            @click="catMenuOpen = !catMenuOpen"
+          >
+            {{ catLabel }}
+            <span class="rl-caret">▾</span>
+          </button>
+          <div
+            v-if="catMenuOpen"
+            class="rl-pop rl-pop-right"
+            role="menu"
+            aria-label="Filter by category"
+          >
+            <button
+              v-for="c in [''].concat(categories)"
+              :key="c || 'all'"
+              ref="catItemEls"
+              type="button"
+              class="rl-pop-item"
+              role="menuitemradio"
+              :aria-checked="cat === c"
+              :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
+              @click="pickCategory(c)"
+            >
+              <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
+              <span
+                v-if="cat === c"
+                class="rl-pop-check"
+                aria-hidden="true"
+              >✓</span>
+            </button>
+          </div>
+        </span>
+        <button
+          type="button"
+          class="rl-qbtn"
+          :class="{ on: override }"
+          :aria-pressed="override"
+          title="Only defects matching through a human pattern override"
+          data-testid="registry-override"
+          @click="emit('toggle-override')"
+        >
+          Override
+        </button>
+        <span class="rl-quick-spacer" />
+        <!-- the split-mode sort menu (A2): the report's link-style
+             trigger; same key re-clicked flips the direction -->
+        <span
+          class="sortwrap"
+          @keydown="onSortKey"
+          @focusout="onSortFocusOut"
+        >
+          <button
+            ref="sortBtnEl"
+            type="button"
+            class="sortbtn"
+            :aria-expanded="sortMenuOpen"
+            aria-haspopup="menu"
+            :aria-label="`Sort by ${SORT_LABELS[sortKey]}`"
+            :title="`Sort by ${SORT_LABELS[sortKey]}`"
+            data-testid="registry-sort"
+            @click="toggleSortMenu()"
+          >
+            <TorIcon
+              class="sort-ico"
+              :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
+              :size="11"
+            />
+            <span class="sort-text"><span class="sort-dim">Sort by</span> {{ SORT_LABELS[sortKey] }}</span>
+            <span class="rl-caret">▾</span>
+          </button>
+          <div
+            v-if="sortMenuOpen"
+            class="rl-pop rl-pop-right rl-sort-pop"
+            role="menu"
+            aria-label="Sort the registry"
+          >
+            <button
+              v-for="k in SORT_MENU"
+              :key="k"
+              ref="sortItemEls"
+              type="button"
+              class="rl-pop-item"
+              role="menuitemradio"
+              :aria-checked="sortKey === k"
+              :data-testid="`registry-sort-${k}`"
+              @click="emit('sort', k); sortMenuOpen = false; focusSortBtn()"
+            >
+              <span class="rl-pop-label">{{ SORT_LABELS[k] }}</span>
+              <span
+                v-if="sortKey === k"
+                class="rl-pop-check"
+                aria-hidden="true"
+              >✓</span>
+            </button>
+          </div>
+        </span>
+      </div>
+
+      <!-- 3. the STATUS CHIP row (U1): the ratified rp-statusrow
+           grammar — label + filled count badge, the accent band ON,
+           Total IS the empty set. DROPS under Group by Status (R7 +
+           advisor Q3: one control per dimension) -->
+      <div
+        v-if="groupBy !== 'status'"
+        class="chiprow"
+        role="group"
+        aria-label="Filter by status"
+        data-testid="registry-chips"
       >
-        <TorIcon
-          name="help"
-          :size="13"
-        />
-      </button>
+        <button
+          type="button"
+          class="chipbtn"
+          :class="{ on: !chips.size }"
+          :aria-pressed="!chips.size"
+          data-testid="status-total"
+          title="Every row: defects, suggestions and mutes in one list"
+          @click="emit('chip-clear')"
+        >
+          Total <b class="chipbadge tor-nums total">{{ totalCount }}</b>
+        </button>
+        <button
+          v-for="c in REGISTRY_CHIPS"
+          :key="c"
+          type="button"
+          class="chipbtn"
+          :class="[c, { on: chips.has(c) }]"
+          :aria-pressed="chips.has(c)"
+          :disabled="!chipCounts[c] && !chips.has(c)"
+          :data-testid="`status-${c}`"
+          @click="emit('chip', c)"
+        >
+          {{ CHIP_LABELS[c] }} <b class="chipbadge tor-nums">{{ chipCounts[c] }}</b>
+        </button>
+      </div>
+      <!-- the review round's MUST 3: under Status grouping the chips
+           drop, but an active chip set (picked before grouping, or a
+           ?status= deep link) still filters the rows. The filter never
+           goes invisible: one quiet line names it, Clear is the way
+           out (the shell owns the chip set) -->
+      <div
+        v-if="groupBy === 'status' && chips.size"
+        class="rl-fnote"
+        data-testid="registry-filter-note"
+      >
+        <span class="rl-fnote-text">Filtered: {{ describeChips(chips) }}.</span>
+        <button
+          type="button"
+          class="rl-fnote-x"
+          data-testid="registry-filter-clear"
+          @click="emit('chip-clear')"
+        >
+          Clear
+        </button>
+      </div>
     </div>
 
     <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs /
@@ -839,11 +1227,66 @@ const emptyText = computed(() => {
       @close="emit('bulk-mute-done')"
     />
 
-    <!-- the self-scrolling rows area: the chip row, toolbar and strips
-         stay put, the rows scroll under them (the report's per-pane law) -->
+    <!-- the self-scrolling rows area: the head, the filter cluster and
+         the strips stay put, the rows scroll under them (the report's
+         per-pane law) -->
     <div class="lane-scroll">
+      <!-- R7: Group by ▾ at the head of the rows (the report's
+           tree-menu-btn grammar); the control stays in flat mode too —
+           it IS the mode selector -->
+      <div
+        v-if="view === 'list' && rows.length"
+        class="rl-groupwrap"
+        @keydown="onGroupKey"
+        @focusout="onGroupFocusOut"
+      >
+        <div class="rl-group-menu">
+          <button
+            ref="groupBtnEl"
+            type="button"
+            class="rl-group-btn"
+            aria-haspopup="menu"
+            :aria-expanded="groupMenuOpen"
+            data-testid="registry-group-by"
+            @click="groupMenuOpen = !groupMenuOpen"
+          >
+            <span class="rl-group-label">Group by: {{ groupLabel }}</span>
+            <span
+              class="rl-group-caret"
+              :class="{ open: groupMenuOpen }"
+              aria-hidden="true"
+            >▾</span>
+          </button>
+          <div
+            v-if="groupMenuOpen"
+            class="rl-pop rl-group-pop"
+            role="menu"
+            aria-label="Group the registry by"
+          >
+            <button
+              v-for="o in GROUP_BY_OPTIONS"
+              :key="o.value"
+              ref="groupItemEls"
+              type="button"
+              class="rl-pop-item"
+              role="menuitemradio"
+              :aria-checked="groupBy === o.value"
+              :data-testid="`registry-group-${o.value}`"
+              @click="pickGroup(o.value)"
+            >
+              <span class="rl-pop-label">{{ o.label }}</span>
+              <span
+                v-if="groupBy === o.value"
+                class="rl-pop-check"
+                aria-hidden="true"
+              >✓</span>
+            </button>
+          </div>
+        </div>
+      </div>
       <!-- quiet lane empty (ux-overhaul P2): NO second watermark —
-           the right pane's overview/empty state is the one illustration -->
+           the right pane's overview/empty state is the one illustration;
+           R1: the explainer lives here now (with no filters active) -->
       <p
         v-if="!rows.length"
         class="lane-empty"
@@ -851,22 +1294,86 @@ const emptyText = computed(() => {
       >
         {{ emptyText }}
       </p>
+      <p
+        v-if="showExplainer"
+        class="lane-explainer"
+        data-testid="defect-lane-explainer"
+      >
+        One registry: defects, triage suggestions and mutes, filtered by status.
+        Confirm suggestions, move defects through their states, demute cases:
+        every action states its consequence first.
+      </p>
       <ul
         v-else-if="view === 'list'"
         class="reg-list"
+        role="tree"
+        aria-label="The defect registry"
         data-testid="registry-list"
       >
+        <template v-if="grouped.groups.length">
+          <template
+            v-for="g in grouped.groups"
+            :key="g.key"
+          >
+            <li
+              class="group"
+              role="treeitem"
+              :aria-level="1"
+              :aria-expanded="expanded.has(g.key)"
+              :data-group="g.key"
+            >
+              <!-- the review round's MUST 4: the TREEITEM (the li)
+                   carries aria-level + aria-expanded — the inner button
+                   is only its activation target, so the tree structure
+                   reads flat-with-levels: group at 1, its rows at 2,
+                   root rows at 1 (the row renders depth + 1) -->
+              <button
+                type="button"
+                class="group-btn"
+                :data-testid="`registry-group-row-${g.key}`"
+                @click="toggleGroup(g.key)"
+              >
+                <span class="chev"><TorIcon
+                  name="chevron-right"
+                  :size="14"
+                /></span>
+                <span class="group-label">{{ g.label }}</span>
+                <span class="group-pill tor-nums">({{ g.rows.length }})</span>
+              </button>
+            </li>
+            <RegistryRow
+              v-for="r in expanded.has(g.key) ? g.rows : []"
+              :key="r.id"
+              mode="list"
+              :row="r"
+              :depth="1"
+              :selected="selectedIds.has(r.id) && rowSelectable(r)"
+              :current="r.id === selectedRowId"
+              :cursor="r.id === cursorId"
+              :acting="acting"
+              :timelines="timelines"
+              :any-selected="selectedIds.size > 0"
+              :show-state-icon="groupBy !== 'status'"
+              @toggle="(row, on) => emit('toggle-row', row, on)"
+              @open="(row) => emit('open', row)"
+              @set-cursor="(id) => emit('set-cursor', id)"
+              @primary="(row) => emit('primary', row)"
+            />
+          </template>
+        </template>
         <RegistryRow
-          v-for="r in rows"
+          v-for="r in grouped.rootRows"
           :key="r.id"
-          ref="rowRefs"
           mode="list"
           :row="r"
+          :depth="0"
           :selected="selectedIds.has(r.id) && rowSelectable(r)"
           :current="r.id === selectedRowId"
           :cursor="r.id === cursorId"
           :acting="acting"
           :timelines="timelines"
+          :any-selected="selectedIds.size > 0"
+          :show-state-icon="groupBy !== 'status'"
           @toggle="(row, on) => emit('toggle-row', row, on)"
           @open="(row) => emit('open', row)"
           @set-cursor="(id) => emit('set-cursor', id)"
@@ -1007,7 +1514,6 @@ const emptyText = computed(() => {
           <RegistryRow
             v-for="r in rows"
             :key="r.id"
-            ref="rowRefs"
             mode="table"
             :row="r"
             :selected="selectedIds.has(r.id) && rowSelectable(r)"
@@ -1034,23 +1540,332 @@ const emptyText = computed(() => {
 </template>
 
 <style scoped>
-/* the LIST PANE (R2/D1): a self-contained surface — the chip row,
- * toolbar and strips stay put, the rows scroll under them;
- * container-type lets the rows hide their sparklines under 300px (A2).
- * No horizontal scroll exists: nothing may exceed the pane. */
+/* the LIST PANE (R2): a FLUSH full-height surface, the report's
+ * rp-left anatomy — no border, no radius, no shadow, bg-raised; the
+ * head, the filter cluster and the strips stay put, the rows scroll
+ * under them. container-type lets the rows hide their sparklines
+ * below a 420px pane (the advisor's ruling). No horizontal scroll
+ * exists: nothing may exceed the pane. */
 .lane {
   flex: 1;
   min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-pane);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-3) var(--tor-space-4) 0;
-  box-shadow: var(--tor-shadow-sm);
+  background: var(--color-bg-raised);
   container-type: inline-size;
   overflow: hidden;
+}
+
+/* ── R1: the pane head (the report's rp-head grammar) ───────────── */
+.rl-head {
+  flex: none;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+.rl-crumbbar {
+  min-height: 28px;
+  padding: 0 var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  overflow: hidden;
+}
+.rl-headrow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-height: 44px;
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-3);
+}
+.rl-head-spacer,
+.rl-quick-spacer {
+  flex: 1;
+}
+.rl-title {
+  margin: 0;
+  font-size: var(--tor-text-md);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rl-count {
+  margin: 0;
+  padding: 0 var(--tor-space-3) var(--tor-space-2);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* the head's icon buttons (the rp-iconbtn grammar: 30×30, quiet) */
+.rl-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.rl-iconbtn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rl-iconbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* ── R6: the filter cluster (the rp-controls grammar) ───────────── */
+.rl-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  container-type: inline-size;
+}
+.rl-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+}
+.rl-search:focus-within {
+  border-color: var(--color-focus-ring);
+}
+.rl-search-input {
+  flex: 1;
+  min-width: 60px;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.rl-search-input:focus {
+  outline: none;
+}
+.rl-search-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.rl-search-x:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+
+/* the quick row: NEVER wraps (the report's rp-quick law) — labels
+ * keep one line and the Sort trigger collapses to icon + caret under
+ * a 430px filter cluster */
+.rl-quick {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rl-quick .checkbox {
+  flex: none;
+  accent-color: var(--color-intent-primary-bg);
+}
+.rl-qbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 1px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+.rl-qbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rl-qbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rl-qbtn.on {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.rl-caret {
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.rl-catwrap {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+
+/* the inline popover (the rp-pop grammar: the report's own values) */
+.rl-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.rl-pop-right {
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: 170px;
+}
+.rl-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.rl-pop-item:hover {
+  background: var(--color-control-bg-hover);
+}
+.rl-pop-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rl-pop-item[aria-checked='true'] {
+  color: var(--color-intent-primary-text);
+  background: var(--color-accent-bg-subtle);
+}
+.rl-pop-label {
+  flex: 1;
+  min-width: 0;
+}
+.rl-pop-check {
+  color: var(--color-intent-primary-text);
+  font-size: var(--tor-text-xs);
+}
+.rl-menu {
+  min-width: 180px;
+}
+.rl-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.rl-menu-item:hover,
+.rl-menu-item:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.rl-menu-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rl-menuwrap {
+  position: relative;
+  display: inline-flex;
+}
+
+/* the sort trigger: the report's link-style rp-sortbtn */
+.sortwrap {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.sortbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sortbtn:hover {
+  text-decoration: underline;
+}
+.sortbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.sort-dim {
+  color: var(--color-text-muted);
+}
+.sort-ico {
+  display: none;
+}
+.rl-sort-pop {
+  top: calc(100% + 4px);
+}
+/* SQUEEZED PANES (the report's N2 law): under a 430px filter cluster
+ * the full "Sort by Last seen ▾" trigger no longer fits beside
+ * Category/Override — collapse it to icon + caret (the label rides
+ * title/aria-label) */
+@container (width < 430px) {
+  .rl-quick {
+    gap: 4px;
+  }
+  .rl-qbtn {
+    padding-inline: 8px;
+  }
+  .sortbtn .sort-text {
+    display: none;
+  }
+  .sortbtn .sort-ico {
+    display: inline-flex;
+  }
 }
 
 /* the STATUS CHIP row (U1): the report's rp-statusrow grammar — label +
@@ -1059,11 +1874,12 @@ const emptyText = computed(() => {
 .chiprow {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-1);
-  margin-bottom: var(--tor-space-2);
+  gap: 2px;
   flex-wrap: wrap;
 }
 .chipbtn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1106,7 +1922,7 @@ const emptyText = computed(() => {
   height: 17px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   font-weight: 600;
   line-height: 1;
 }
@@ -1135,220 +1951,164 @@ const emptyText = computed(() => {
   color: var(--color-status-broken-on-bg);
 }
 
-.reg-toolbar {
+/* MUST 3: the hidden-filter note — the quiet line that names a chip
+ * filter still active under Status grouping (where the chips drop).
+ * Same visual weight as the page note: xs, muted, one Clear link */
+.rl-fnote {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-2);
-  margin-bottom: var(--tor-space-3);
-  flex-wrap: wrap;
-}
-.reg-toolbar .checkbox {
-  flex: none;
-  accent-color: var(--color-intent-primary-bg);
-}
-.tb-spacer {
-  flex: 1;
-}
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  overflow: hidden;
-  background: var(--color-control-bg);
-}
-.seg {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  background: none;
+  min-height: 24px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
+}
+.rl-fnote-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.seg + .seg {
-  border-left: 1px solid var(--color-border-default);
-}
-.seg[aria-pressed='true'] {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
-  font-weight: 500;
-}
-.find {
-  flex: 1 1 160px;
-  min-width: 120px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-}
-.find:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
-
-/* the sort menu: the report's link-style dropdown vocabulary */
-.sortwrap {
-  position: relative;
-  display: inline-flex;
-}
-.sortbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.sortbtn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.sort-dim {
-  color: var(--color-text-muted);
-}
-.caret {
-  color: var(--color-text-muted);
-}
-.helpbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
+.rl-fnote-x {
+  flex: none;
   border: 0;
-  border-radius: var(--tor-radius-control);
   background: none;
-  color: var(--color-text-muted);
+  padding: 0 2px;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
   cursor: pointer;
 }
-.helpbtn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+.rl-fnote-x:hover {
+  text-decoration: underline;
 }
-.helpbtn:focus-visible {
+.rl-fnote-x:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.sortpop {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 20;
-  min-width: 168px;
-  padding: 4px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
+
+/* ── R7: the group-by control (the report's tree-menu-btn grammar) ─ */
+.rl-groupwrap {
+  display: flex;
+  padding: var(--tor-space-2) var(--tor-space-2) 0;
 }
-.sortitem {
+.rl-group-menu {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.rl-group-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--tor-space-3);
+  gap: 8px;
   width: 100%;
-  padding: 5px 10px;
-  border: 0;
+  min-height: 30px;
+  padding: 2px 8px 2px 10px;
+  border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.rl-group-btn:hover {
+  background: var(--color-control-bg-hover);
+}
+.rl-group-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rl-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rl-group-caret {
+  flex: none;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.rl-group-caret.open {
+  transform: rotate(180deg);
+}
+.rl-group-pop {
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+}
+
+/* the group header row (the TreeNodeRow branch anatomy: chevron,
+ * label, count pill — 36px, no dividers) */
+.group {
+  min-height: 36px;
+}
+.group-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  border: 0;
   background: none;
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
-.sortitem:hover {
-  background: var(--color-control-bg-hover);
+.group-btn:hover {
+  background: var(--color-row-bg-hover);
 }
-.sortitem[aria-checked='true'] {
-  color: var(--color-intent-primary-text);
-  font-weight: 500;
+.group-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
-.sortcheck {
-  color: var(--color-intent-primary-text);
-}
-
-.bulkbar {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-3);
-  margin-bottom: var(--tor-space-3);
-  border: 1px solid var(--color-accent-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
-  font-size: var(--tor-text-sm);
-  color: var(--color-intent-primary-text);
-  flex-wrap: wrap;
-}
-.bulkbar .btn {
-  background: var(--color-bg-overlay);
-  color: var(--color-text-primary);
-}
-.mixnote {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
-}
-.catrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-3);
-  margin-bottom: var(--tor-space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
-  flex-wrap: wrap;
-}
-.catrow > span {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-/* the bulk merge strip's extras */
-.mstrip-copy {
-  margin: 0;
-  color: var(--tor-diff-text);
-  font-size: var(--tor-text-xs);
-  line-height: var(--tor-lh-body);
-}
-.mstrip-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.mstrip-pick label {
+.chev {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
-  cursor: pointer;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: var(--tor-text-base);
 }
+li.group[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-pill {
+  flex: none;
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-min);
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+}
+
 /* the rows area: the pane's own scroll (the page never scrolls) */
 .lane-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  margin: 0 calc(-1 * var(--tor-space-4));
-  padding: 0 var(--tor-space-4) var(--tor-space-3);
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-3);
 }
 /* QUIET LANE EMPTY (ux-overhaul P2): a muted inline note — the ONE
  * watermark per view lives in the right pane */
@@ -1357,6 +2117,16 @@ const emptyText = computed(() => {
   padding: var(--tor-space-4) var(--tor-space-3);
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
+}
+/* R1: the explainer's empty-state home (once the registry fills it
+ * lives in the ? sheet alone) */
+.lane-explainer {
+  margin: 0;
+  padding: 0 var(--tor-space-3) var(--tor-space-4);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
+  max-width: 60ch;
 }
 .lane-note {
   margin: var(--tor-space-2) 0 0;
@@ -1410,8 +2180,7 @@ const emptyText = computed(() => {
 .visually-hidden {
   position: absolute;
   width: 1px;
-  height: 1px
-  ;
+  height: 1px;
   margin: -1px;
   padding: 0;
   overflow: hidden;
@@ -1441,5 +2210,69 @@ const emptyText = computed(() => {
 }
 .btn.ghost {
   background: none;
+}
+
+.bulkbar {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  margin: var(--tor-space-2) var(--tor-space-2) 0;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  font-size: var(--tor-text-sm);
+  color: var(--color-intent-primary-text);
+  flex-wrap: wrap;
+}
+.bulkbar .btn {
+  background: var(--color-bg-overlay);
+  color: var(--color-text-primary);
+}
+.mixnote {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
+.catrow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  margin: var(--tor-space-2) var(--tor-space-2) 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+.catrow > span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+/* the bulk merge strip's extras */
+.mstrip-copy {
+  margin: 0;
+  color: var(--tor-diff-text);
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+}
+.mstrip-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mstrip-pick label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-group-caret {
+    transition: none;
+  }
 }
 </style>

@@ -5,8 +5,9 @@
  *
  *   MAIN column
  *   - the LATEST FAILURE: the newest occurrence's result document via
- *     the report's own TracebackView (Allure reuse, the parity pair),
- *     header line "Last found <case> in RUN-… · #N · 2 h ago";
+ *     the report's ONE error block (ResultErrorBlock, V3 §2 — same
+ *     anatomy as the report by construction), header line "Last found
+ *     <case> in RUN-… · #N · 2 h ago";
  *   - the compact timeline strip (per-run ticks), fed by the VIEW's
  *     timeline fetch (one feed serves the runs badge and this strip);
  *
@@ -22,6 +23,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
+import { PreactIsland } from '@/lib/preactIsland'
+import { Counter } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
 import type {
   DefectOccurrence,
@@ -38,7 +41,7 @@ import { fetchResultDoc } from '@/components/report/resultDoc'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
-import TracebackView from '@/components/report/TracebackView.vue'
+import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { DefectIssueView } from '@/components/defects/issues'
 import type { SignatureDefect } from '@/components/defects/signature'
 
@@ -350,7 +353,7 @@ const mutesSummary = computed(() => {
       >
         No retained failure for this defect.
       </p>
-      <template v-else-if="failureDoc">
+      <template v-else-if="failureDoc || defect.message">
         <p
           v-if="lastFound"
           class="ov-when"
@@ -374,11 +377,12 @@ const mutesSummary = computed(() => {
             :title="lastFound.at"
           > · {{ lastFound.when }}</span>
         </p>
-        <TracebackView
-          :message="failureDoc.error?.message ?? defect.message ?? ''"
-          :trace="failureDoc.error?.trace ?? ''"
-          variant="block"
-          testid="overview-failure"
+        <!-- V3 §2 (ask 2): ONE error renderer — the report's own block,
+             status tint and all; never a bare TracebackView again -->
+        <ResultErrorBlock
+          :status="failureDoc?.status || defect.signature?.status || 'failed'"
+          :message="failureDoc?.error?.message ?? defect.message ?? ''"
+          :trace="failureDoc?.error?.trace ?? ''"
         />
       </template>
       <p
@@ -403,6 +407,11 @@ const mutesSummary = computed(() => {
     >
       <h3 class="ov-h">
         Occurrences by run
+        <PreactIsland
+          v-if="stripTicks.length"
+          :comp="Counter"
+          :island-props="{ count: stripTicks.length, size: 's' }"
+        />
       </h3>
       <p
         v-if="timelineLoading"
@@ -638,6 +647,11 @@ const mutesSummary = computed(() => {
     >
       <h3 class="ov-h">
         Issues
+        <PreactIsland
+          v-if="issues?.length"
+          :comp="Counter"
+          :island-props="{ count: issues.length, size: 's' }"
+        />
       </h3>
       <ul
         v-if="issues?.length"
@@ -694,12 +708,13 @@ const mutesSummary = computed(() => {
 <style scoped>
 /* two columns at ≥ 1100px CONTAINER width (the v2 law: container
  * queries on the view root, never viewport media); the rail sections
- * flow top-to-bottom in the narrow case */
+ * flow top-to-bottom in the narrow case. R12: the section rhythm is
+ * the .tabpanel law — 12px between sections, 6px head to content; the
+ * panel's outer padding lives on the shared .tabpanel */
 .ov {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--tor-space-4);
-  padding-bottom: var(--tor-space-4);
+  gap: var(--tor-space-3);
   align-items: start;
 }
 @container (min-width: 1100px) {
@@ -712,14 +727,23 @@ const mutesSummary = computed(() => {
 }
 .ov-sec {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
+/* R12: section heads in sentence case, sm/600, with a Counter where
+ * something is counted — NO uppercase small caps */
 .ov-h {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-xs);
+  margin: 0;
+  font-size: var(--tor-text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ov-h :deep(.preact-island) {
+  display: inline-flex;
 }
 .ov-note {
   margin: 0;
@@ -749,24 +773,26 @@ const mutesSummary = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
-/* provenance rows */
+/* provenance rows: the report's two-column Labels grid (R12) — key
+ * left 140px, value right, 4px row gaps; dt is never stacked over dd */
 .ov-ends {
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 4px var(--tor-space-3);
+  align-items: start;
 }
 .ov-ends dt {
-  font-size: var(--tor-text-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  padding-top: 1px;
 }
 .ov-ends dd {
   margin: 0;
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
   overflow-wrap: anywhere;
+  min-width: 0;
 }
 /* the Closes-when sentence */
 .ov-sentence-row {

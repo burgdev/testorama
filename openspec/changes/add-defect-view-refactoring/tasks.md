@@ -448,3 +448,141 @@ and the query plane's scan/digest helpers are unexported anyway).
 - behavior note: confirm-into attaches only the triggering result;
   the N-1 others stay unattached and re-mint (the merge-tier law);
   the WEB lane should show this in its consequence copy
+
+## Detail v3 lane V3-B: header and state (DESIGN-DETAIL-V3 §3; delivered 2026-11-09)
+
+- [x] V3-B: the state pill, the next-step sentence, the info line,
+      the 4-control action row with the path popover, StateStepper
+      retirement, the aria-live region, workflow.ts labels
+      stateLabel/stateGroup/pathFor/policyWords/moveConsequence/
+      nextStepSentence/greenRunProgress/announcementFor; DefectStatus
+      Glyph gains the StatusLabel pill variant (tone crossfade 200ms,
+      instant reduced-motion); DefectHeader rebuilt to the report's
+      grammar (crumb row, h1 rename, ONE info line: pill + last-10
+      hit/miss dots each linking its run + counts linking tabs);
+      the Change-state popover hosts DefectLifecycleTrack (4 nodes +
+      You-are-here + the not-a-defect branch) with role=menu roving
+      arrows and a consequence per move; the Overview rail gains the
+      read-only Lifecycle section; DefectView: aria-live announce on
+      T1 defer + T2 confirm, the rp-rightbar grammar (R9, 40px),
+      Shift+C compare, merge-voided invalid detection (activity note
+      `merged into <id>` -> survivor fetch -> Merged-into link in the
+      primary slot, no reopen that can never match; advisor round 3);
+      advisor 3's ONE reopen target: invalid->new kept, verified
+      against MACHINE + service.go; KeyboardHelp X11 intro; keymap `c`
+      went live (V3-A's row-verb retirement). Tests: defectsDetail
+      State.spec.ts (new, 19), Tabs/V2/Workflows/ShellRedesign/
+      RealRouter/intentTokenMigration updated; the status-hue ledger
+      gained the pill + hit-dot entries. Copy lints: no "watching",
+      no wire words as labels, no em dashes in copy.
+      Continuation note: gates green; treeOrder.spec.ts and the
+      journey Settings nav check are pre-existing HEAD reds in the
+      report-tree and orgs/settings zones (stale fixture path
+      examples/python/.allure-results; /settings now carries
+      ?project=), and settingsShell.spec.ts was repaired for the
+      committed Virtual-projects nav topic. The §9 header-<=140px
+      Playwright measurement is NOT yet asserted (journey files are a
+      shared zone; belongs to the V3 measurement round).
+
+### V3-B review verdict (claude-sonnet, GREEN 2026-11-10, musts: none; 3/3 mutations caught)
+
+Minors ledger (non-blocking):
+- [ ] M1: nothing tests Shift+C opening Compare (DefectView.vue:952) or the
+      popover's arrow-key roving; the wording is unit-tested, the mounted
+      live region is not.
+- [ ] M2: DefectHeader summary has no ArrowDown handler - focus must tab
+      into the menu before arrows work (looser than a standard menu button).
+- [ ] M3: mergedInto resolves async (DefectView.vue:363-395) - a merge-voided
+      invalid briefly shows plain Reopen; only the newest 8 activity rows are
+      read, so an old merge falls back to plain Reopen.
+- [ ] M4: nextStepSentence runs its policy branch before resolutionPolicy
+      loads - Fixed says "3 green runs" until the policy arrives (cosmetic).
+
+## Detail v3 lane V3-A FIX ROUND (review verdict FIX-FIRST, 4 musts; 2026-11-09)
+
+- [x] MUST 1 stale default width: userPickedWidth tracks whether a pick
+      owns the split; syncWidthToPane() recomputes splitDefault() on
+      mount and every resize while no pick exists (up AND down), a pick
+      re-clamps only. A 1600px pane now opens the list at 460px, and
+      the reset comment ("the default keeps following the pane") is
+      true again (DefectsView.vue)
+- [x] MUST 2 persistence now tested: drag writes nothing per move and
+      once on release, reset removes tor.defects.listWidth, arrows step
+      32px clamping 240/560 with the 280px detail floor; the comment
+      states the discrete law (arrow/Home/End persist per press - one
+      keystroke is one committed intent)
+- [x] MUST 3 hidden filter under Status grouping: picked the
+      "Filtered: <set>. Clear" affordance over clearing on entry (a
+      ?status= deep link into a Status-grouped session could never be
+      covered by entry-clearing); emits chip-clear, specified
+- [x] MUST 4 tree ARIA: aria-level=1 + aria-expanded moved onto the
+      group li role=treeitem (the button is only its activation
+      target), rows render depth+1 (2 under a group, 1 at root),
+      chevron CSS keyed on the li
+- [x] leftovers verified: j/k roving focus was BROKEN (focusRow
+      targeted [data-row-id] which no component rendered - nothing
+      focused, and the fallback TOGGLED groups): RegistryRow now
+      renders data-row-id on both anatomies, focusRow expands (never
+      toggles); stale ?cat=/?match= way-out confirmed (trigger .on
+      state + All categories / aria-pressed toggle) and pinned
+- [x] cheap minors folded: .sicon position:relative (the clipped
+      glyph label anchored inside its slot); defaultExpandedKeys now
+      also applies to groups first appearing after mount (a
+      userCollapsed set holds hand-collapses through reloads);
+      DESIGN-DETAIL-V3 notes the advisor Q3 ruling (Group by None
+      default, status group order) over the 1.1 mock
+      Spec deltas added: the split width model, the status-grouping
+      filter affordance, the tree ARIA structure, group defaults +
+      j/k focus (specs/defect-view/spec.md)
+
+## Detail v3 lane V3-C: tab compaction + the ONE traceback (DESIGN-DETAIL-V3 §4 + §2; delivered 2026-11-09)
+
+- [x] V3-C: the R9-R12 tab rhythm — DefectView's tab strip consumes
+      the SHARED chrome (detail-chrome.css imported scoped; the local
+      .tabs/.tab copy deleted, only the 16px bleed adapts); every tab
+      carries its allureIcons icon (R11: home/clock-stopwatch/
+      code-square/link-1/security-key/checklist3) + Counter s; the tab
+      body wears the shared .tabpanel (gap 12, top 12); disabled tabs
+      EXPOSE their reason (X6 aria-describedby + sr span); section
+      heads sentence case sm/600 with Counters where counted (NO
+      uppercase small caps — gated by a source-scan test); definition
+      lists are the two-column Labels grid (140px keys, 4px row gaps,
+      dt never stacked: the Overview provenance + the Signature key)
+- [x] the SIGNATURE compaction (§4.2, ~1400px -> Sample head at 353px
+      live-measured, under the 480px §9 target): Matching on (ONE
+      sentence + the computed/override chip + the anchor words) ->
+      Matching key (the ONE grid: status, message lines, the entry
+      frames with [matching key] tag IN the key column + the
+      frames-between + dedupe notes, the root-cause window with
+      [info only] tag whose title carries the law sentence, the full
+      fingerprint + Copy, the noise-removed row with the maintainer
+      tail) -> Sample (ResultErrorBlock) -> Same root cause (36px
+      rows, checkbox reveal-on-hover/focus, the selection bar only
+      when checked) -> the Pattern override DISCLOSURE (Q4: closed by
+      default, session-persisted, auto-opens on e / a broaden prefill
+      / split pins / the merge picker, 200ms opacity+translate,
+      reduced-motion instant); the generated regexes (with Copy) live
+      inside the disclosure for defects, in the grid for suggestions
+- [x] ResultErrorBlock adoption (§2): Overview latest failure,
+      Signature sample, SuggestionOverview sample, and the EXPANDED
+      occurrence rows on Test runs (defect occurrences + the side
+      subjects' case results) render through the report's ONE block —
+      the doc is fetched once per row on first expand, a pruned
+      document degrades to the feed's message line INSIDE the same
+      block; the in-house line list / hover-link are deleted (gated:
+      no TracebackView import under components/defects/**)
+- [x] 36px-row fit: RunsTab group + child rows, CaseResultsTab rows,
+      the same-root-cause rows; the expand chevron sits OUTSIDE the
+      result anchor (never a nested control)
+- [x] Tests: defectsSignatureCompaction.spec.ts NEW (9: the renderer
+      gates as source scans, the four-section anatomy, the disclosure
+      laws incl. session persistence + the e/prefill auto-opens) +
+      Tabs/V2/Pattern/Workflows adapted to the disclosure and the ONE
+      renderer (2 new RunsTab tests: the expanded occurrence, the
+      icon/tabpanel anatomy). Vision-critic screenshot round owed to
+      the orchestrator (structural §9 measurements taken live: Sample
+      head 353px, the 140px/4px grid, sentence-case heads)
+- [ ] BLOCKED (wire data): §4.3's "first differing line as a diff
+      mark" on the same-root-cause rows — RootCauseMember carries no
+      message/signature (would need N+1 fetches or a backend field);
+      the row shows state icon + title + Nx + case count today

@@ -1,35 +1,47 @@
 <script setup lang="ts">
 /**
- * DefectStatusGlyph (OWNER RULING 2 / U1): the row's status mark in the
- * unified registry — icon + color + label, NEVER color alone (the run
- * view's TreeItemIcon grammar: a colored mark whose meaning also rides
- * its shape and its word). One vocabulary for all seven statuses the
- * merged list can carry:
+ * DefectStatusGlyph (OWNER RULING 2 / U1 → V3 §3.2): the ONE component
+ * that owns the state's visible mark, in two grammars:
  *
- *   defect states  new (alert, failed red) · known (dot, broken salmon)
- *                  fixed (check, unstable amber — fixed, awaiting
- *                  verification) · verified (shield, passed green)
- *                  invalid (x, skipped slate)
- *   row kinds      queue (clock, unknown violet — not yet classified)
- *                  muted (bell-off, muted)
+ *   variant="row"  (default) icon + tinted word — the registry row's
+ *                  mark (icon + color + label, NEVER color alone; the
+ *                  run view's TreeItemIcon grammar)
+ *   variant="pill" the detail header's state pill — the report's
+ *                  StatusLabel grammar: a filled label in the state's
+ *                  tone with an icon disc and the word (§3.3's info
+ *                  line leads with it; the tone crossfades 200ms on a
+ *                  state change, instant under reduced motion)
+ *
+ * One vocabulary: every word comes from workflow.ts stateLabel() (X1),
+ * so the rows, the pill, the groups and the aria names can never drift.
+ * The wire words (new/known/fixed/…) never render; the wire state rides
+ * the data-glyph/data-state attributes only.
  *
  * Status hues stay Allure-true (DESIGN.md: statuses are the shared
- * language; brand teal never means a status). The old colorless
- * state-chip text pill this replaces carried no state distinction at
- * a glance — the ruling's "different color or icon or status badge to
- * make it obvious".
+ * language; brand teal never means a status). fixed keeps the unstable
+ * amber set (no filled -bg role exists for it, so the pill fills with
+ * the tone's text token over a primary-surface word, the one derived
+ * fill in the set).
  */
 import { computed } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import { stateLabel } from '@/components/defects/workflow'
 
-const props = defineProps<{
-  /** defect state (new|known|fixed|verified|invalid) or row kind (queue|muted) */
-  status: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** defect state (new|known|fixed|verified|invalid) or row kind (queue|muted) */
+    status: string
+    /** 'row': icon + tinted word. 'pill': the filled state pill */
+    variant?: 'row' | 'pill'
+    /** hide the visible word (rows whose context carries it); the
+     *  accessible name and title keep the plain word either way */
+    showLabel?: boolean
+  }>(),
+  { variant: 'row', showLabel: true },
+)
 
 interface GlyphSpec {
   icon: string
-  label: string
   /** the CSS tone class (colors bound in the style block, per token) */
   tone: string
   title: string
@@ -38,54 +50,68 @@ interface GlyphSpec {
 const SPECS: Record<string, GlyphSpec> = {
   new: {
     icon: 'alert',
-    label: 'new',
     tone: 'failed',
-    title: 'New defect: seen but not yet acknowledged',
+    title: 'New: found, not yet triaged',
   },
   known: {
     icon: 'dot',
-    label: 'known',
     tone: 'broken',
-    title: 'Known defect: acknowledged, still open',
+    title: 'Open: acknowledged, still failing',
   },
   fixed: {
     icon: 'check',
-    label: 'fixed',
     tone: 'unstable',
-    title: 'Marked fixed: waiting for the verification policy to close it',
+    title: 'Fixed, verifying: closes after the verification policy is met',
   },
   verified: {
     icon: 'shield',
-    label: 'verified',
     tone: 'passed',
-    title: 'Verified: the policy or a human confirmed the fix',
+    title: 'Closed: fixed. A new failure reopens it',
   },
   invalid: {
     icon: 'x',
-    label: 'invalid',
     tone: 'skipped',
-    title: 'Invalidated: stops matching; restore brings it back',
+    title: 'Closed: not a defect. It no longer matches failures',
   },
   queue: {
     icon: 'clock',
-    label: 'queue',
     tone: 'unknown',
-    title: 'Suggestion: waiting for a triage decision',
+    title: 'Suggested: waiting for a triage decision',
   },
   muted: {
     icon: 'bell-off',
-    label: 'muted',
     tone: 'muted',
-    title: 'Muted case: failures stay recorded but stop failing verdicts',
+    title: 'Muted: failures stay recorded but stop failing verdicts',
   },
 }
 
 const spec = computed<GlyphSpec | null>(() => SPECS[props.status] ?? null)
+const label = computed(() => stateLabel(props.status))
 </script>
 
 <template>
   <span
-    v-if="spec"
+    v-if="spec && variant === 'pill'"
+    class="statepill"
+    :class="`tone-${spec.tone}`"
+    :data-state="status"
+    :title="spec.title"
+    data-testid="state-pill"
+  >
+    <span
+      class="pill-disc"
+      aria-hidden="true"
+    ><TorIcon
+      :name="spec.icon"
+      :size="11"
+    /></span>
+    <span
+      v-if="showLabel"
+      class="pill-word"
+    >{{ label }}</span>
+  </span>
+  <span
+    v-else-if="spec"
     class="glyph"
     :class="spec.tone"
     :data-glyph="status"
@@ -95,13 +121,20 @@ const spec = computed<GlyphSpec | null>(() => SPECS[props.status] ?? null)
       :name="spec.icon"
       :size="11"
     />
-    <span class="glabel">{{ spec.label }}</span>
+    <span
+      v-if="showLabel"
+      class="glabel"
+    >{{ label }}</span>
+    <span
+      v-else
+      class="vh"
+    >{{ label }}</span>
   </span>
   <span
     v-else
     class="glyph"
     :data-glyph="status"
-  ><span class="glabel">{{ status }}</span></span>
+  ><span class="glabel">{{ label }}</span></span>
 </template>
 
 <style scoped>
@@ -139,5 +172,98 @@ const spec = computed<GlyphSpec | null>(() => SPECS[props.status] ?? null)
 }
 .glyph.muted {
   color: var(--color-text-muted);
+}
+/* the screen-reader twin of a hidden row word (X8: hover-only and
+ * icon-only affordances stay in the accessibility tree) */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── the state pill: the report's StatusLabel grammar (§3.2) ──────────
+ * a filled label in the state's tone: pill radius, an icon disc on the
+ * primary surface, the word at 600. The tone crossfades 200ms on a
+ * state change (T1 optimistic moves repaint it live), instant under
+ * reduced motion. */
+.statepill {
+  --sp-bg: var(--color-status-unknown-bg);
+  --sp-fg: var(--color-status-unknown-on-bg);
+  --sp-icon: var(--color-status-unknown-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 2px 10px 2px 3px;
+  border-radius: 999px;
+  background: var(--sp-bg);
+  color: var(--sp-fg);
+  white-space: nowrap;
+  transition:
+    background-color 200ms cubic-bezier(0.25, 1, 0.5, 1),
+    color 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+.pill-disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-bg-primary);
+  color: var(--sp-icon);
+}
+.pill-word {
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.statepill.tone-failed {
+  --sp-bg: var(--color-status-failed-bg);
+  --sp-fg: var(--color-status-failed-on-bg);
+  --sp-icon: var(--color-status-failed-text);
+}
+.statepill.tone-broken {
+  --sp-bg: var(--color-status-broken-bg);
+  --sp-fg: var(--color-status-broken-on-bg);
+  --sp-icon: var(--color-status-broken-text);
+}
+.statepill.tone-passed {
+  --sp-bg: var(--color-status-passed-bg);
+  --sp-fg: var(--color-status-passed-on-bg);
+  --sp-icon: var(--color-status-passed-text);
+}
+.statepill.tone-skipped {
+  --sp-bg: var(--color-status-skipped-bg);
+  --sp-fg: var(--color-status-skipped-on-bg);
+  --sp-icon: var(--color-status-skipped-text);
+}
+.statepill.tone-unknown {
+  --sp-bg: var(--color-status-unknown-bg);
+  --sp-fg: var(--color-status-unknown-on-bg);
+  --sp-icon: var(--color-status-unknown-text);
+}
+/* fixed/unstable carries no filled -bg role in the shared palette: the
+ * pill fills with the tone's text token (amber) and sets the word on
+ * the primary surface, lightness-correct in both themes */
+.statepill.tone-unstable {
+  --sp-bg: var(--tor-status-unstable-text, #b45309);
+  --sp-fg: var(--color-bg-primary);
+  --sp-icon: var(--tor-status-unstable-text, #b45309);
+}
+/* muted is a suppression, never a status hue: the neutral fill */
+.statepill.tone-muted {
+  --sp-bg: var(--color-text-secondary);
+  --sp-fg: var(--color-bg-overlay);
+  --sp-icon: var(--color-text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .statepill {
+    transition: none;
+  }
 }
 </style>

@@ -42,6 +42,11 @@ afterEach(() => { document.body.innerHTML = ''; sessionStorage.clear() })
 async function boot(url: string) {
   const pinia = createPinia(); setActivePinia(pinia)
   const router = createRouter({ history: createMemoryHistory(), routes: [
+    // the crumb row's link targets exist in the real route table
+    // (the pane head's Breadcrumbs routes to them); mirror them so the
+    // pane renders exactly as in the app
+    { path: '/', name: 'dashboard', component: { template: '<i />' } },
+    { path: '/projects/:project/testruns', name: 'testruns', component: { template: '<i />' } },
     { path: '/projects/:project/defects', name: 'defects', component: DefectsView },
     { path: '/projects/:project/defects/:defectId', name: 'defect-detail', component: DefectsView },
     { path: '/projects/:project/defects/:defectId/compare', name: 'defect-compare', component: { template: '<i/>' } },

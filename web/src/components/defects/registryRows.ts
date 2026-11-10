@@ -57,7 +57,10 @@ export const REGISTRY_CHIPS: readonly RegistryChip[] = ['open', 'closed', 'queue
 export const CHIP_LABELS: Record<RegistryChip, string> = {
   open: 'Open',
   closed: 'Closed',
-  queue: 'Queue',
+  /** X2 (DESIGN-DETAIL-V3 §7): "Suggested" names what the triager acts
+   *  on, not the mechanism (matching the glyph's own title
+   *  "Suggestion"); the URL key stays `queue` */
+  queue: 'Suggested',
   muted: 'Muted',
 }
 
@@ -133,6 +136,149 @@ export function matchesChips(row: UnifiedRow, active: ReadonlySet<RegistryChip>)
   if (!active.has('muted')) return false
   if (!states.length) return true
   return states.includes('open') && muteDefectState(row.mute!) === 'open'
+}
+
+/** the quick filters (R6's row: Category ▾ · Override · Sort) — pure
+ *  client-side passes over the LOADED rows, exactly the search's law
+ *  (defects also narrow server-side via ?q=; these ride the URL as
+ *  ?cat= and ?match=override so links reproduce the view) */
+export interface QuickFilter {
+  /** '' = all categories */
+  cat: string
+  /** true = only rows matching through a human pattern override */
+  override: boolean
+}
+
+/** the honest quick-filter law: a category or override filter scopes
+ *  the list to the rows that CARRY the dimension — mutes have no
+ *  category and never match an override; suggestions have a category
+ *  but no match source; defects carry both */
+export function matchesQuick(row: UnifiedRow, f: QuickFilter): boolean {
+  if (f.cat) {
+    const cat = row.defect?.category ?? row.suggestion?.category
+    if (cat !== f.cat) return false
+  }
+  if (f.override && row.defect?.matchSource !== 'override') return false
+  return true
+}
+
+/** ── R7: the Group by model (client-side over the loaded rows) ──────────
+ *
+ *  The allure-parity tree law applies verbatim: levels a row does not
+ *  carry are SKIPPED, never synthesized as an "Unknown" group — such
+ *  rows attach to the nearest known ancestor, which for a one-level
+ *  grouping is the ROOT (flat leaves above/below the groups). */
+export type RegistryGroupBy = 'none' | 'status' | 'category' | 'case'
+
+export const GROUP_BY_OPTIONS: readonly { value: RegistryGroupBy; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'status', label: 'Status' },
+  { value: 'category', label: 'Category' },
+  { value: 'case', label: 'Test case' },
+]
+
+export interface RegistryGroup {
+  key: string
+  label: string
+  /** the plain-language state word when grouping by status ('' else) */
+  status?: string
+  rows: UnifiedRow[]
+}
+
+export interface GroupedRegistry {
+  groups: RegistryGroup[]
+  /** rows with no group key on the wire: root leaves (never "Unknown") */
+  rootRows: UnifiedRow[]
+}
+
+/** status grouping: the wire states mapped to the plain-language group
+ *  words (§3.2's vocabulary; empty groups are hidden by construction —
+ *  only keys with rows are returned) */
+function statusGroupOf(row: UnifiedRow): string {
+  if (row.kind === 'queue') return 'suggested'
+  if (row.kind === 'mute') return 'muted'
+  switch (row.defect!.state) {
+    case 'new':
+      return 'new'
+    case 'known':
+      return 'open'
+    case 'fixed':
+      return 'verifying'
+    default:
+      return 'closed' // verified | invalid
+  }
+}
+
+const STATUS_GROUP_ORDER: readonly { key: string; label: string }[] = [
+  { key: 'suggested', label: 'Suggested' },
+  { key: 'new', label: 'New' },
+  { key: 'open', label: 'Open' },
+  { key: 'verifying', label: 'Verifying' },
+  { key: 'closed', label: 'Closed' },
+  { key: 'muted', label: 'Muted' },
+]
+
+/** one row's group entry under a grouping: null = no key on the wire
+ *  (the row stays a root leaf — the parity law, never "Unknown") */
+function groupEntryOf(
+  r: UnifiedRow,
+  by: RegistryGroupBy,
+): { key: string; label: string; status?: string } | null {
+  if (by === 'status') {
+    const key = statusGroupOf(r)
+    return { key, label: STATUS_GROUP_ORDER.find((g) => g.key === key)!.label, status: key }
+  }
+  if (by === 'category') {
+    const cat = r.defect?.category ?? r.suggestion?.category
+    if (!cat) return null // mutes carry no category
+    return { key: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) }
+  }
+  // 'case': only rows that NAME a case on the wire group; defects
+  // carry just a caseCount (never which) and stay root leaves
+  const caseId = r.suggestion?.caseId ?? r.mute?.caseId
+  if (!caseId) return null
+  return { key: caseId, label: r.mute?.caseName || caseId }
+}
+
+/** the groups a row set forms under one Group by choice. Category and
+ *  Test case sort their groups by label (deterministic); Status keeps
+ *  the lifecycle order above. Rows inside a group keep the incoming
+ *  order (the sort menu already ordered them). */
+export function groupRegistryRows(rows: UnifiedRow[], by: RegistryGroupBy): GroupedRegistry {
+  if (by === 'none') return { groups: [], rootRows: rows }
+  const buckets = new Map<string, RegistryGroup>()
+  const rootRows: UnifiedRow[] = []
+  for (const r of rows) {
+    const entry = groupEntryOf(r, by)
+    if (!entry) {
+      rootRows.push(r)
+      continue
+    }
+    let g = buckets.get(entry.key)
+    if (!g) {
+      g = { ...entry, rows: [] }
+      buckets.set(entry.key, g)
+    }
+    g.rows.push(r)
+  }
+  const groups = [...buckets.values()]
+  if (by === 'status') {
+    const order = new Map(STATUS_GROUP_ORDER.map((g, i) => [g.key, i]))
+    groups.sort((a, b) => order.get(a.key)! - order.get(b.key)!)
+  } else {
+    groups.sort((a, b) => a.label.localeCompare(b.label))
+  }
+  return { groups, rootRows }
+}
+
+/** which groups start EXPANDED (R7): Suggested and Open when present
+ *  (the triage-inbox groups); every group for the other groupings */
+export function defaultExpandedKeys(by: RegistryGroupBy, groups: RegistryGroup[]): Set<string> {
+  if (by === 'status') {
+    const want = new Set(['suggested', 'open'])
+    return new Set(groups.filter((g) => want.has(g.key)).map((g) => g.key))
+  }
+  return new Set(groups.map((g) => g.key))
 }
 
 /** the rows a chip WOULD select given the active set (the badge number;

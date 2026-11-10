@@ -35,7 +35,9 @@ const tokens = readFileSync(join(SRC, 'styles/tokens.css'), 'utf8')
  * may appear, with the classified counts: [aux (2xs), content (min)].
  * Baseline = lane E's classification of all 59 uses. */
 const LEDGER: Record<string, [number, number]> = {
-  'src/views/TestRunReportView.vue': [3, 5],
+  // the .rp-badge count numeral (content, --tor-text-min) moved with
+  // its family into the shared chrome file below
+  'src/views/TestRunReportView.vue': [3, 4],
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [4, 9],
@@ -55,6 +57,10 @@ const LEDGER: Record<string, [number, number]> = {
   'src/components/report/compare/AttachmentCompare.vue': [1, 0],
   'src/components/report/CollapsibleSection.vue': [0, 1],
   'src/components/report/AttachmentChip.vue': [0, 1],
+  // the shared detail/list-pane chrome (detail-chrome.css), consumed
+  // as scoped src by the report + defect views (V3-0 + its follow-up
+  // micro-lane): the .rp-badge count numeral is CONTENT — RULING 2
+  'src/styles/detail-chrome.css': [0, 1],
 }
 
 function counts(file: string): [number, number] {

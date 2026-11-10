@@ -68,7 +68,7 @@ import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Button, Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
+import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -78,6 +78,7 @@ import MetadataSection from './MetadataSection.vue'
 import TagLabelPopup from './TagLabelPopup.vue'
 import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
+import ResultErrorBlock from './ResultErrorBlock.vue'
 import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
@@ -444,15 +445,10 @@ const errorTrace = computed(() => stripAnsi(doc.value?.error?.trace ?? ''))
 
 /** the traceback surface itself lives in TracebackView (slice 5): the
  *  language detection, syntax↔text toggle, fullscreen and download all
- *  shipped there — one component, every mount point. */
-
-async function copyError() {
-  try {
-    await navigator.clipboard.writeText(errorTrace.value || errorMessage.value)
-  } catch {
-    /* clipboard unavailable (insecure context) — silent */
-  }
-}
+ *  shipped there — one component, every mount point. The TOP error
+ *  block itself is ResultErrorBlock now (V3-0: extracted verbatim —
+ *  tinted card + title actions + strip-actions=false traceback), so
+ *  every defect surface renders exactly this anatomy. */
 
 /** the tag-kind labels — extracted to header CHIPS (bug-4 rework).
  *  Hidden kinds never chip; long sets collapse to +N with a tooltip. */
@@ -531,11 +527,6 @@ const visibleLinks = computed(() => {
   return linksExpanded.value ? l : l.slice(0, LINK_LIMIT)
 })
 const linkOverflow = computed(() => (doc.value?.links?.length ?? 0) - LINK_LIMIT)
-
-/** report-v3 item 3: the top error block's TracebackView — the title
- *  buttons (Download/Fullscreen, next to Copy) call its exposed methods
- *  (the strip itself keeps only wrap + syntax via strip-actions=false) */
-const errTraceRef = ref<{ download: () => void; openFullscreen: () => void } | null>(null)
 
 // --- the three stage groups (D0.4: first-class, collapsible sections) ----------
 
@@ -1100,74 +1091,19 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         role="tabpanel"
         data-testid="detail-panel-summary"
       >
-        <!-- the top error block FIRST (TrOverview order) with TrError's
-             interaction: header (bold status-colored title + copy), the
-             MESSAGE is the toggle, the TRACE renders only once opened (or
-             when there is no message) — prism-highlighted when its
-             language is recognizable (one better than Awesome) -->
-        <section
-          v-if="failed && (errorMessage || errorTrace)"
-          class="err"
-          :class="`err-${doc.status}`"
-          aria-label="Error"
-          data-testid="composed-error-block"
-        >
-          <div class="err-head">
-            <span
-              class="err-title"
-              :class="`err-title-${doc.status}`"
-            >Error</span>
-            <span class="err-head-actions">
-              <span
-                v-if="errorTrace"
-                title="Copy error"
-              >
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
-                />
-              </span>
-              <!-- report-v3 item 3: Download + Fullscreen live on the
-                   error-block TITLE now (next to Copy) — the strip keeps
-                   only wrap + syntax; the buttons call the shared
-                   TracebackView's exposed handlers -->
-              <span
-                v-if="errorTrace"
-                title="Download (message + trace)"
-                data-testid="err-download"
-              >
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: () => errTraceRef?.download() }"
-                />
-              </span>
-              <span
-                v-if="errorTrace"
-                title="Open fullscreen"
-                data-testid="err-fullscreen"
-              >
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => errTraceRef?.openFullscreen() }"
-                />
-              </span>
-            </span>
-          </div>
-          <!-- THE traceback (slice 5): the shared TracebackView — message
-               (highlighted, the toggle) + trace w/ language strip, wrap +
-               syntax toggles, the v3 line clip. Download/fullscreen sit on
-               the title above (strip-actions=false). The old inline
-               machinery (traceOpen/traceHighlight/traceModal/
-               traceIslandProps) retired. -->
-          <TracebackView
-            ref="errTraceRef"
-            :message="errorMessage"
-            :trace="errorTrace"
-            variant="block"
-            testid="err"
-            :strip-actions="false"
-          />
-        </section>
+        <!-- the top error block FIRST (TrOverview order): ResultErrorBlock
+             (V3-0) — the extraction is VERBATIM (tinted card + the title's
+             Copy/Download/Fullscreen + TracebackView strip-actions=false);
+             `failed` stays here (the report mounts it for failed|broken
+             results only), the message/trace presence guard lives inside
+             the component. Zero visual change — the gate is the spec set
+             passing unchanged + the before/after parity pair. -->
+        <ResultErrorBlock
+          v-if="failed"
+          :status="doc!.status"
+          :message="errorMessage"
+          :trace="errorTrace"
+        />
 
         
         <!-- TAGS (work order A): below the title, above the labels —
@@ -1899,6 +1835,16 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   </div>
 </template>
 
+<style scoped src="../../styles/detail-chrome.css"></style>
+<!-- ^ V3-0 shared detail chrome (tabs/tab/.tabpanel + .info-data): an
+     ADDITIONAL scoped block so every rule compiles with THIS component's
+     scope id (never a global sheet — the plain .tabs/.tab class names
+     exist in DefectView/MilestonesView/ReportDefaultsForm with their own
+     scoped skins). Loaded FIRST: both families sat before .tags-row/.sec
+     in the original single block, and the families share no elements
+     with the rules that follow, so the cascade is unchanged (proved by
+     the compiled-CSS diff + the before/after parity pair). The defect
+     view imports the same file in V3-A/B. -->
 <style scoped>
 /* TrInfo parity: the info block sits above the tabs, the body flows
  * beneath — sections separated by hairlines, generous padding like
@@ -2050,38 +1996,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Awesome's .test-result-info-data: flex row, 12px gaps, left-border
- * separators between items */
-/* measured against the Awesome pane (per-section sweep S2): row gap 12px,
- * separators = border-left 1px + 12px LEFT pad on non-first items, no
- * right padding — their exact rhythm */
-.info-data {
-  /* round 14 (dual-verifier): ONE compact line — their row never wraps.
-   * bug-4a: tags-row shrinks FIRST (flex: 0 1 auto + overflow hidden);
-   * the duration and stage times NEVER clip (flex-shrink: 0). */
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 12px;
-  min-width: 0;
-  margin-bottom: 8px;
-  overflow: hidden;
-}
-.info-data > .info-duration,
-.info-data > .info-stage {
-  flex-shrink: 0;
-}
-.info-data > * {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  min-width: 0;
-}
-.info-data > *:not(:first-child) {
-  border-left: 1px solid var(--color-border-default);
-  padding-left: 12px;
-}
+/* [V3-0] the .info-data family (the one-line fact row) moved VERBATIM
+ * into ../../styles/detail-chrome.css — the shared detail chrome the
+ * defect view adopts (DESIGN-DETAIL-V3 §8, the V3-0 row). */
+
 /* tags row: GitHub-label chips — solid borders, filled, high contrast
  * (bug-4 rework: never dashed, never low-contrast, collapses +N) */
 .tags-row {
@@ -2277,81 +2195,8 @@ button.tag-chip:focus-visible {
   border-width: 3px;
 }
 
-/* tab bar */
-/* tab bar — the overflow affordance must never grow a visible scrollbar
-   (user round 7: a small scrollbar appeared on the right) */
-.tabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--color-border-default);
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex: none;
-  margin: 0 -24px;
-  padding: 0 24px;
-}
-.tabs::-webkit-scrollbar {
-  display: none;
-}
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  padding: 8px 12px;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-  margin-bottom: -1px;
-}
-.tab:hover {
-  color: var(--color-text-primary);
-}
-.tab[aria-selected='true'] {
-  color: var(--color-intent-primary-text);
-  border-bottom-color: var(--color-intent-primary-bg);
-}
-.tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-/* ITEM 7 (empty-tab honesty): dimmed + no pointer; native disabled makes
- * the tab keyboard-skip by construction (no extra tabindex games) */
-.tab:disabled,
-.tab[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  opacity: 0.55;
-  cursor: default;
-  border-bottom-color: transparent;
-}
-.tab:disabled:hover {
-  color: var(--color-text-muted);
-}
-/* ITEM 14: the tab icon — quiet, aligned with the label (xs like their
- * inline icons; never the selected accent — the label carries state) */
-.tab-icon :deep(.preact-island),
-.tab-icon :deep(svg),
-.tab-icon {
-  display: inline-flex;
-  color: var(--color-text-secondary);
-}
-.tab:disabled .tab-icon {
-  color: var(--color-text-muted);
-}
-.tab-label {
-  min-width: 0;
-}
-.tabpanel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  padding: 12px 24px 24px;
-}
+/* [V3-0] the .tabs/.tab/.tabpanel family moved VERBATIM into
+ * ../../styles/detail-chrome.css (the shared detail chrome). */
 
 /* sections */
 .sec {
@@ -2412,37 +2257,17 @@ button.tag-chip:focus-visible {
  * status tint; message and trace render FLAT on it (Awesome's TrError
  * has no inner boxes), compact paddings, the trace separated by its
  * language header strip and capped near the fold */
-/* THE error block (ux-overhaul P2 restyle): a FULL 1px status border
- * on the subtle tint — never a side-stripe (impeccable ban; the old
- * :before 3px bar is gone). The trace inside sits on its own
- * --color-bg-primary box (TracebackView's tbv-body), so message/trace
- * read as a tinted panel with a code slab, not a stripe on text. */
-.err {
-  border-radius: var(--tor-radius-card);
-  padding: 8px 10px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.err-failed {
-  background: var(--color-status-failed-bg-subtle);
-  border: 1px solid var(--color-status-failed-border);
-}
-.err-broken {
-  background: var(--color-status-broken-bg-subtle);
-  border: 1px solid var(--color-status-broken-border);
-}
-/* the trace slab inside an error block: its own box on the PRIMARY
- * surface — the tint stays on the panel, the code sits on the page
- * color (ux-overhaul P2: “trace box on --color-bg-primary”) */
-.err :deep(.tbv-body),
+/* [V3-0] the TOP error block's styles (.err, .err-failed/broken,
+ * .err-head, .err-title, the .err :deep() slab rules) moved VERBATIM
+ * into ResultErrorBlock.vue — the one error renderer every defect
+ * surface adopts (DESIGN-DETAIL-V3 §2). The .body-error legs below
+ * stay: the synthetic in-body error step keeps its own mount of
+ * TracebackView with the strip actions. */
 .body-error :deep(.tbv-body) {
   background: var(--color-bg-primary);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
 }
-.err :deep(.preact-island pre),
 .body-error :deep(.preact-island pre) {
   margin: 0;
   padding: 0;
@@ -2455,45 +2280,11 @@ button.tag-chip:focus-visible {
  * lines + the "…" row) — no stacked height cap (a scrollbar inside a
  * clipped slab reads as two clip affordances fighting). The MESSAGE
  * (the assert/exception line) keeps a generous containment cap. */
-.err :deep(.tbv-message pre),
 .body-error :deep(.tbv-message pre) {
   max-height: 200px;
 }
-.err :deep(.tbv-body pre),
 .body-error :deep(.tbv-body pre) {
   max-height: none;
-}
-.err :deep(pre[class*='language-']),
-.err :deep(pre[class*='language-'] code) {
-  background: transparent;
-  color: var(--color-text-primary);
-}
-/* the header row: bold status-colored title + actions (TrError) */
-.err-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-2);
-  min-width: 0;
-}
-.err-head-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.err-head-actions :deep(.preact-island) {
-  display: inline-flex;
-}
-.err-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  padding-left: 8px; /* measured: their header sits 8px off the accent bar */
-}
-.err-title-failed {
-  color: var(--color-status-failed-text);
-}
-.err-title-broken {
-  color: var(--color-status-broken-text);
 }
 /* the message IS the toggle (TrError): whole block clickable, no button
  * chrome — it reads as the error text until you notice the cursor */

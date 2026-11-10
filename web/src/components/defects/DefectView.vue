@@ -24,10 +24,11 @@
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter } from '@allurereport/web-components/core'
+import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 import { api } from '@/api/client'
 import type {
+  DefectActivityEntry,
   DefectLink,
   DefectOccurrence,
   DefectTimelineTick,
@@ -58,7 +59,8 @@ import ActivityTab from '@/components/defects/tabs/ActivityTab.vue'
 import CaseResultsTab from '@/components/defects/tabs/CaseResultsTab.vue'
 import SuggestionOverview from '@/components/defects/tabs/SuggestionOverview.vue'
 import MuteOverview from '@/components/defects/tabs/MuteOverview.vue'
-import { actionTier, transitionAllowed } from '@/components/defects/workflow'
+import { actionTier, transitionAllowed, announcementFor } from '@/components/defects/workflow'
+import DefectLifecycleTrack from '@/components/defects/DefectLifecycleTrack.vue'
 import type { DefectIssueView } from '@/components/defects/issues'
 import type {
   RootCauseGroupView,
@@ -337,8 +339,58 @@ watch(
 )
 
 /** the runs count: the timeline feed's length (one feed serves the
- *  badge, the facts line and the Overview strip) */
+ *  hit/miss dots, the facts line and the Overview strip) */
 const runsCount = computed(() => timeline.value.length)
+
+// --- the aria-live region (§3.4, X5): a fired state change is announced
+//     in words, with the Undo window for T1 holds
+
+const liveMsg = ref('')
+
+function announce(to: string, from: string) {
+  liveMsg.value = announcementFor(
+    to,
+    actionTier(from, to),
+    from,
+    detail.value?.resolutionPolicy?.policy ?? null,
+  )
+}
+
+// --- the merge-source invalid detection (advisor round 3): a merge
+//     retires the source with a triage row noting "merged into <id>";
+//     the header then shows Merged into + link instead of a reopen
+
+const mergedInto = ref<{ id: string; title: string } | null>(null)
+const MERGED_INTO_RE = /\bmerged?\s+into\s+([A-Za-z0-9_-]{2,})/
+
+watch(
+  () => [props.defectId, detail.value?.defect.state] as const,
+  ([id, state]) => {
+    mergedInto.value = null
+    if (!id || state !== 'invalid') return
+    const seq = dseq
+    void (async () => {
+      try {
+        const res = await api<{ data: DefectActivityEntry[] }>(
+          `/api/v1/projects/${props.project}/defects/${id}/activity`,
+          { params: { limit: 8 } },
+        )
+        const target = (res.data ?? [])
+          .map((r) => r.note.match(MERGED_INTO_RE)?.[1])
+          .find(Boolean)
+        if (!target || seq !== dseq) return
+        const t = await api<{ data: { defect: { title: string } } }>(
+          `/api/v1/projects/${props.project}/defects/${target}`,
+        )
+        if (seq !== dseq) return
+        mergedInto.value = { id: target, title: t.data.defect.title }
+      } catch {
+        /* a plain hand close: the Restore-style presentation stands */
+      }
+    })()
+  },
+  { immediate: true },
+)
 
 // --- the side subjects' one-fetch facts (candidate / driver titles) ---------------
 
@@ -378,13 +430,15 @@ const mergeCandidates = computed(() =>
 // --- the TAB SET (F3): ids identical across kinds, persisted across kinds ----------
 
 type Tab = 'overview' | 'testruns' | 'testcases' | 'issues' | 'signature' | 'activity'
-const TABS: readonly { key: Tab; label: string }[] = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'testruns', label: 'Test runs' },
-  { key: 'testcases', label: 'Test cases' },
-  { key: 'issues', label: 'Issues' },
-  { key: 'signature', label: 'Signature' },
-  { key: 'activity', label: 'Activity' },
+/** R11: an allureIcons icon per tab, exactly the report's tab strip —
+ *  the closest existing icons, never hand-rolled (the icon law) */
+const TABS: readonly { key: Tab; label: string; icon: string }[] = [
+  { key: 'overview', label: 'Overview', icon: allureIcons.lineGeneralHomeLine },
+  { key: 'testruns', label: 'Test runs', icon: allureIcons.lineTimeClockStopwatch },
+  { key: 'testcases', label: 'Test cases', icon: allureIcons.lineDevCodeSquare },
+  { key: 'issues', label: 'Issues', icon: allureIcons.lineGeneralLink1 },
+  { key: 'signature', label: 'Signature', icon: allureIcons.lineSecurityKey },
+  { key: 'activity', label: 'Activity', icon: allureIcons.lineGeneralChecklist3 },
 ]
 
 /** the PREFERENCE outlives kinds (the v2 law): the subject that lacks
@@ -609,8 +663,8 @@ const dismissStripLines = computed(() => {
 })
 
 /** a suggestion switch resets the armed strips; a row-verb arm
- *  presents the consequence path for the subject (U2) — watching the
- *  ARM too, so the verb on an ALREADY-OPEN row still arms */
+ *  presents the consequence path for the subject (U2); the ARM is
+ *  watched too, so the verb on an ALREADY-OPEN row still arms */
 watch(
   () => [props.suggestion?.id, props.arm] as const,
   ([, arm]) => {
@@ -680,9 +734,11 @@ function deferTransition(to: string) {
     toast: transitionToast(to, title, mutes),
     onDone: () => void reloadDetail(),
   })
+  announce(to, from)
 }
 
-/** the §1.3 toast copy per target state */
+/** the §1.3 toast copy per target state (the V3 words: closed as
+ *  fixed / closed as not a defect; the wire words never render) */
 function transitionToast(to: string, title: string, mutes: number): string {
   const q = (s: string) => `"${s}"`
   switch (to) {
@@ -693,11 +749,13 @@ function transitionToast(to: string, title: string, mutes: number): string {
     case 'fixed':
       return `${q(title)} marked fixed.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
     case 'verified':
-      return `${q(title)} verified.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
+      return `${q(title)} closed as fixed.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
+    case 'invalid':
+      return `${q(title)} closed as not a defect.${mutes ? ` ${mutes} mute${mutes === 1 ? '' : 's'} lifted.` : ''}`
     case 'new':
-      return `${q(title)} restored as new.`
+      return `${q(title)} reopened as new.`
     default:
-      return `${q(title)} → ${to}.`
+      return `${q(title)} state changed to ${to}.`
   }
 }
 
@@ -711,7 +769,9 @@ async function confirmStrip(to: string) {
       method: 'POST',
       body: { to },
     })
+    const from = d.state
     toast.success(transitionToast(to, d.title, muteCount.value).replace(/\.$/, ''))
+    announce(to, from)
     strip.value = ''
     await reloadDetail()
   } catch (err) {
@@ -891,6 +951,14 @@ function detailKey(e: KeyboardEvent): boolean {
     case 'r':
       renameHint.value++
       return true
+    case 'C':
+      // Shift+C opens Compare from the detail (X11)
+      if (defect.value)
+        void router.push({
+          name: 'defect-compare',
+          params: { project: props.project, defectId: defect.value.id },
+        })
+      return true
   }
   return false
 }
@@ -995,19 +1063,30 @@ function openStandalone() {
       hint="Pick a defect on the left for provenance, affected test runs and test cases."
     />
     <template v-else>
-      <!-- the right bar (F2): pager · sep · Full size · Open standalone ·
-           Close — the report's exact order, in the view so the
-           standalone width has it too -->
-      <div class="rightbar">
-        <span class="rightbar-spacer" />
+      <!-- the aria-live region (X5): state changes are announced in
+           words, never silent to screen readers -->
+      <p
+        class="sr-live"
+        aria-live="polite"
+        data-testid="defect-live"
+      >
+        {{ liveMsg }}
+      </p>
+      <!-- the right bar (F2 → R9): the report's grammar byte for byte
+           (40px bar, bottom rule, xs pager, 30x30 icon buttons, 1x18
+           separators) — pager · sep · Full size · Open standalone ·
+           Close — built against the report's existing classes; re-point
+           to the shared chrome when V3-0 extracts it -->
+      <div class="rp-rightbar">
+        <span class="rp-right-spacer" />
         <template v-if="kind !== 'defect' || detail">
           <span
-            class="pager-pos tor-nums"
+            class="rp-pager-pos tor-nums"
             data-testid="defect-pager-pos"
           >{{ pagerText }}</span>
           <button
             type="button"
-            class="iconbtn"
+            class="rp-iconbtn"
             :disabled="pagerIndex <= 0"
             title="Previous row (←)"
             aria-label="Previous row"
@@ -1021,7 +1100,7 @@ function openStandalone() {
           </button>
           <button
             type="button"
-            class="iconbtn"
+            class="rp-iconbtn"
             :disabled="pagerIndex < 0 || pagerIndex >= rowCount - 1"
             title="Next row (→)"
             aria-label="Next row"
@@ -1033,10 +1112,10 @@ function openStandalone() {
               :size="15"
             />
           </button>
-          <span class="rightbar-sep" />
+          <span class="rp-right-sep" />
           <button
             type="button"
-            class="iconbtn"
+            class="rp-iconbtn"
             :class="{ on: full }"
             :disabled="standalone"
             title="Full size: the whole content area (Shift+F)"
@@ -1051,7 +1130,7 @@ function openStandalone() {
           </button>
           <button
             type="button"
-            class="iconbtn"
+            class="rp-iconbtn"
             :disabled="kind !== 'defect' || standalone"
             title="Open standalone (chrome-free, shareable)"
             aria-label="Open standalone"
@@ -1065,12 +1144,12 @@ function openStandalone() {
           </button>
           <span
             v-if="!standalone"
-            class="rightbar-sep"
+            class="rp-right-sep"
           />
           <button
             v-if="!standalone"
             type="button"
-            class="iconbtn"
+            class="rp-iconbtn"
             title="Close the detail (Esc)"
             aria-label="Close the detail"
             data-testid="defect-close"
@@ -1094,14 +1173,17 @@ function openStandalone() {
         :driver-title="driverTitle"
         :mute-count="muteCount"
         :policy-summary="policySummary"
+        :resolution-policy="detail?.resolutionPolicy ?? null"
+        :timeline="timeline"
+        :merged-into="mergedInto"
         :rename-hint="renameHint"
         :tracker-names="trackerNames"
-        :runs-count="runsCount"
-        :issues-count="issues.length"
         @intent="onIntent"
         @mute="muteOpen = true"
         @merge="openPatternSurface('merge')"
         @copy-link="copyLink"
+        @close="emit('close')"
+        @open-standalone="openStandalone"
         @renamed="() => void reloadDetail()"
         @confirm="onConfirmClick"
         @dismiss="onDismissClick"
@@ -1117,9 +1199,9 @@ function openStandalone() {
       <template v-if="kind === 'defect' && detail">
         <ConsequenceStrip
           v-if="strip === 'verify'"
-          label="Confirm verifying without a fix"
+          label="Confirm closing as fixed"
           testid="verify-skip-strip"
-          :verb="`Verify &quot;${detail.defect.title}&quot;`"
+          :verb="`Close &quot;${detail.defect.title}&quot; as fixed`"
           verb-testid="verify-skip-confirm"
           primary
           :busy="busy"
@@ -1128,7 +1210,8 @@ function openStandalone() {
         >
           <template #consequence>
             <p class="t2-copy">
-              Verify without a fix. The defect closes now and {{ mutePhrase }} lift.
+              Close without a fix: verification is skipped, the defect closes now and
+              {{ mutePhrase }} lift.
             </p>
             <p class="t2-copy">
               If this failure returns, the defect reopens automatically.
@@ -1155,9 +1238,9 @@ function openStandalone() {
         </ConsequenceStrip>
         <ConsequenceStrip
           v-if="strip === 'invalid'"
-          label="Confirm invalidating"
+          label="Confirm closing as not a defect"
           testid="invalidate-strip"
-          verb="Invalidate"
+          verb="Close as not a defect"
           verb-testid="invalidate-confirm"
           primary
           :busy="busy"
@@ -1166,12 +1249,12 @@ function openStandalone() {
         >
           <template #consequence>
             <p class="t2-copy">
-              Invalidate "{{ detail.defect.title }}". It stops matching failures and
-              {{ mutePhrase }} lift.
+              Close "{{ detail.defect.title }}" as not a defect. It stops matching
+              failures and {{ mutePhrase }} lift.
             </p>
             <p class="t2-copy">
               Its {{ detail.defect.occurrences }} occurrence{{ detail.defect.occurrences === 1 ? '' : 's' }}
-              stay in history. Restore brings it back as new.
+              stay in history. Reopen restores it as new.
             </p>
           </template>
         </ConsequenceStrip>
@@ -1306,10 +1389,25 @@ function openStandalone() {
           :aria-disabled="t.disabled"
           :data-empty="t.disabled"
           :title="t.reason || undefined"
+          :aria-describedby="t.disabled ? `tab-reason-${t.key}` : undefined"
           :data-testid="`detail-tab-${t.key}`"
           @click="setTab(t.key)"
         >
+          <!-- R11: the icon + label + Counter grammar, byte for byte the
+               report's tab (the shared chrome carries the CSS) -->
+          <PreactIsland
+            class="tab-icon"
+            :comp="SvgIcon"
+            :island-props="{ id: t.icon, size: 'xs' }"
+          />
           <span class="tab-label">{{ t.label }}</span>
+          <!-- X6: the disabled reason is EXPOSED (aria-describedby), not
+               only title (title is not read reliably) -->
+          <span
+            v-if="t.disabled"
+            :id="`tab-reason-${t.key}`"
+            class="sr-only"
+          >{{ t.reason }}</span>
           <PreactIsland
             v-if="tabCount(t.key) > 0"
             :comp="Counter"
@@ -1321,10 +1419,22 @@ function openStandalone() {
       <!-- the tab body scrolls itself (A1); the switch crossfades 120ms -->
       <div
         :key="subjectKey + activeTab"
-        class="tab-body"
+        class="tabpanel tab-body"
         role="tabpanel"
         :data-testid="`detail-tab-panel-${activeTab}`"
       >
+        <!-- the read-only Lifecycle track (§3.4): the path can be learned
+             without opening a menu; it is never an affordance -->
+        <section
+          v-if="activeTab === 'overview' && kind === 'defect' && detail"
+          class="ov-lifecycle"
+          aria-label="Lifecycle"
+        >
+          <h2 class="ov-lifecycle-h">
+            Lifecycle
+          </h2>
+          <DefectLifecycleTrack :state="detail.defect.state" />
+        </section>
         <OverviewTab
           v-if="activeTab === 'overview' && kind === 'defect' && detail"
           :project="project"
@@ -1467,6 +1577,13 @@ function openStandalone() {
   </section>
 </template>
 
+<!-- R9-R12 (V3-0 shared detail chrome): the .tabs/.tab/.tabpanel
+     families are the SAME sheet the report compiles — imported scoped
+     so every rule carries this component's scope id (the consumption
+     law in detail-chrome.css); the block below only adapts the bleed
+     to this pane's 16px container padding -->
+<style scoped src="../../styles/detail-chrome.css"></style>
+
 <style scoped>
 /* container queries on the view root, not viewport media (the v2 law):
  * the Overview's two-column rail reads THIS container */
@@ -1489,119 +1606,107 @@ function openStandalone() {
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
-/* the right bar (the report's order: pager · sep · Full size · Open
- * standalone · Close) */
-.rightbar {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-1);
-  flex: none;
-  min-height: 34px;
-  margin: 0 calc(-1 * var(--tor-space-2));
-}
-.rightbar-spacer {
-  flex: 1;
-}
-.pager-pos {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-sm);
-  margin-right: var(--tor-space-1);
+/* the screen-reader-only live region (X5) */
+.sr-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
-.iconbtn {
+/* the right bar: the report's rp-rightbar grammar (R9), restyled
+ * against the report's existing classes — 40px bar, bottom rule, xs
+ * pager, 30x30 icon buttons, 1x18 separators; re-point to the shared
+ * chrome when V3-0 extracts it */
+.rp-rightbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  margin: 0 calc(-1 * var(--tor-space-2));
+  padding: var(--tor-space-1) var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.rp-right-spacer {
+  flex: 1;
+}
+.rp-pager-pos {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.rp-iconbtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: none;
+  background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.iconbtn:hover:not(:disabled) {
+.rp-iconbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.iconbtn:disabled {
+.rp-iconbtn:disabled {
   opacity: 0.4;
   cursor: default;
 }
-.iconbtn.on {
+.rp-iconbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-iconbtn.on {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
 }
-.rightbar-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 var(--tor-space-1);
-  background: var(--color-border-default);
-}
-/* the tab bar (ComposedResultDetail parity): 2px full underline on the
- * active tab — never a side stripe */
-.tabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--color-border-default);
-  overflow-x: auto;
-  scrollbar-width: none;
+.rp-right-sep {
   flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--color-border-subtle);
+}
+/* the Overview's Lifecycle rail head (§3.4): sentence case, sm/600,
+ * the .tabpanel section rhythm (R12's law lands with V3-C) */
+.ov-lifecycle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.ov-lifecycle-h {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+/* the shared chrome's tab strip bleeds −24px against the report's
+ * 24px-padded frame; this pane's container padding is 16px, so the
+ * full-bleed underline adapts (the tab anatomy itself is the shared
+ * sheet's, byte for byte) */
+.tabs {
   margin: var(--tor-space-2) calc(-1 * var(--tor-space-4)) 0;
   padding: 0 var(--tor-space-4);
 }
-.tabs::-webkit-scrollbar {
-  display: none;
-}
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  padding: 8px 12px;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-  margin-bottom: -1px;
-}
-.tab:hover {
-  color: var(--color-text-primary);
-}
-.tab[aria-selected='true'] {
-  color: var(--color-intent-primary-text);
-  border-bottom-color: var(--color-intent-primary-bg);
-}
-.tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-/* disabled-tab honesty: dimmed + no pointer + the reason in title;
- * native disabled keeps the tab keyboard-skip by construction */
-.tab:disabled,
-.tab[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  opacity: 0.55;
-  cursor: default;
-  border-bottom-color: transparent;
-}
-.tab:disabled:hover {
-  color: var(--color-text-muted);
-}
-.tab-label {
-  min-width: 0;
-}
-/* the tab body owns the pane's scroll (A1: the page never scrolls);
- * the keyed remount crossfades the switch (120ms, opacity only) */
-.tab-body {
+/* the tab body owns the pane's scroll (A1: the page never scrolls)
+ * over the shared .tabpanel rhythm; the keyed remount crossfades the
+ * switch (120ms, opacity only). Sides follow the container (16px)
+ * where the report's unpadded frame gives the body its 24px */
+.tabpanel.tab-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-top: var(--tor-space-3);
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
   animation: tabfade 120ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 @keyframes tabfade {
@@ -1613,9 +1718,19 @@ function openStandalone() {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tab-body {
+  .tabpanel.tab-body {
     animation: none;
   }
+}
+/* X6: the disabled-tab reason rides a visually hidden span */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .t2-copy {
   margin: 0;

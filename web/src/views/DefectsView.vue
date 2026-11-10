@@ -50,6 +50,7 @@ import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import {
   countForChip,
   matchesChips,
+  matchesQuick,
   queueConfirmNeedsStrip,
   rowSearchText,
   sortValueOf,
@@ -82,6 +83,8 @@ const {
   project,
   chips,
   q: search,
+  cat,
+  match,
   sortKey,
   sortDir,
   s: selectedSuggestionId,
@@ -93,6 +96,8 @@ const {
   setChips,
   toggleChip,
   setQ,
+  setCat,
+  setMatchOverride,
   toggleSort,
   openDefect,
   openSideRow,
@@ -189,10 +194,20 @@ const qRows = computed(() => {
   return allRows.value.filter((r) => rowSearchText(r).toLowerCase().includes(needle))
 })
 
-/** the merged list, chip-filtered and sorted by the menu (U1: the three
+/** the quick-filtered pass (R6): Category ▾ and Override narrow the
+ *  loaded rows exactly like the search — the badges and the list must
+ *  agree on what is shown */
+const quickRows = computed(() => {
+  const quick = { cat: cat.value, override: match.value === 'override' }
+  if (!quick.cat && !quick.override) return qRows.value
+  return qRows.value.filter((r) => matchesQuick(r, quick))
+})
+
+/** the merged list, chip-filtered, quick-filtered (R6: Category ▾ ·
+ *  Override, both URL state) and sorted by the menu (U1: the three
  *  lanes' content in ONE list ordered by the sort menu) */
 const rows = computed(() => {
-  const filtered = qRows.value.filter((r) => matchesChips(r, chips.value))
+  const filtered = quickRows.value.filter((r) => matchesChips(r, chips.value))
   const dir = sortDir.value === 'asc' ? 1 : -1
   return [...filtered].sort((a, b) => {
     const va = sortValueOf(a, sortKey.value)
@@ -212,12 +227,16 @@ const rows = computed(() => {
 // envelopes (or counts the loaded rows under a search).
 
 const chipCounts = computed<Record<RegistryChip, number>>(() => {
-  const base = !search.value
+  // any narrowing pass (search, Category, Override) switches every
+  // badge to the loaded rows — the badge and the list must agree on
+  // exactly what is shown (R6's quick filters follow the search law)
+  const base = !search.value && !cat.value && match.value !== 'override'
+  const counted = quickRows.value
   return {
-    open: base && !composed('open') ? openTotal.value : countForChip(qRows.value, chips.value, 'open'),
-    closed: base && !composed('closed') ? closedTotal.value : countForChip(qRows.value, chips.value, 'closed'),
-    queue: base && !composed('queue') ? queueTotal.value : countForChip(qRows.value, chips.value, 'queue'),
-    muted: base && !composed('muted') ? mutesTotal.value : countForChip(qRows.value, chips.value, 'muted'),
+    open: base && !composed('open') ? openTotal.value : countForChip(counted, chips.value, 'open'),
+    closed: base && !composed('closed') ? closedTotal.value : countForChip(counted, chips.value, 'closed'),
+    queue: base && !composed('queue') ? queueTotal.value : countForChip(counted, chips.value, 'queue'),
+    muted: base && !composed('muted') ? mutesTotal.value : countForChip(counted, chips.value, 'muted'),
   }
   /** would this chip compose with anything else? (a lone chip reads its
    *  envelope; anything composed counts the loaded rows) */
@@ -786,8 +805,9 @@ function focusRow(i: number) {
   const row = rows.value[i]
   if (!row) return
   cursorId.value = row.id
-  // roving focus: the row's open button takes it, so Enter is native
-  registryLane.value?.focusRow(i)
+  // roving focus: the row's open button takes it, so Enter is native;
+  // grouping may have reordered the render, so the lane targets by id
+  registryLane.value?.focusRow(row.id)
 }
 
 function moveCursor(delta: 1 | -1) {
@@ -855,6 +875,7 @@ function onKeydown(e: KeyboardEvent) {
     },
     toggleCursorSelect,
     focusSearch: () => registryLane.value?.focusSearch(),
+    confirmCursorRow,
     undo: () => deferred.undo(),
     toggleHelp: () => (helpOpen.value = !helpOpen.value),
     toggleFull: () => {
@@ -866,88 +887,139 @@ function onKeydown(e: KeyboardEvent) {
   })
 }
 
-// --- the registry|detail resizable split (the split-separator law) -------------------
-//
-// The shared SplitDivider carries interaction + style (report-ux-
-// refinements item 1); this shell keeps the RATIO model + persistence,
-// the same width law as the report and compare splits: min 240px on
-// the list, 280px on the detail, and a 560px cap on the list.
+/** V3-A (DESIGN-DETAIL-V3 §1.3): `c` confirms the focused SUGGESTION —
+ *  a T0 row fires straight from the key; a tiered row opens its
+ *  detail with the strip armed (the consequence is always stated
+ *  first). Anything else is inert. */
+function confirmCursorRow() {
+  const row = rows.value[cursorIndex.value]
+  if (row?.kind !== 'queue' || !row.suggestion) return
+  if (!queueConfirmNeedsStrip(row.suggestion)) {
+    void confirmSuggestion(row.suggestion)
+    return
+  }
+  armStrip.value = 'confirm'
+  openSideRow('s', row.id)
+}
 
-const DEFAULT_SPLIT = 0.55
-const SPLIT_KEY = 'tor.defects-split'
+// --- the registry|detail resizable split (R2/R3: the report's law) ------
+//
+// The shared SplitDivider carries interaction + style; this shell
+// keeps the WIDTH MODEL exactly as the report owns it (V3-A R3): the
+// LEFT PANE IN PIXELS — default clamp(340px, 30% of the pane, 460px),
+// bounds 240/560 with a 280px detail floor, ←/→ step 32px, positions
+// saved under the defects' own key tor.defects.listWidth. The old
+// RATIO key (tor.defects-split) retires with this change.
+//
+// WHEN it persists (the review round's MUST 2 law): a DRAG writes
+// only on RELEASE (dragend) — never per pointer move; DISCRETE
+// keystrokes (←/→, Home/End) persist immediately, one keystroke is
+// one committed intent.
+//
+// WHAT the default is worth (MUST 1): until the user picks a width
+// (fresh visit, or after a reset forgets the pick) the default
+// KEEPS FOLLOWING THE PANE — recomputed on mount and on every
+// resize, up and down. A pick replaces that: it re-clamps into
+// today's bounds and survives the big window again.
+
 const LIST_MIN_PX = 240
 const LIST_MAX_PX = 560
+const LIST_STEP_PX = 32
 const RIGHT_MIN_PX = 280
+const SPLIT_KEY = 'tor.defects.listWidth'
 const splitEl = ref<HTMLElement | null>(null)
-/** the split body's live width (aria + bounds honest on resize) */
+/** the split body's live width (bounds honest on resize) */
 const splitWidth = ref(0)
 
-function loadSplit(): number {
+const paneWidth = computed(() => Math.max(1, splitWidth.value || splitEl.value?.clientWidth || 1200))
+const splitMax = computed(() =>
+  Math.max(LIST_MIN_PX, Math.min(LIST_MAX_PX, paneWidth.value - RIGHT_MIN_PX)),
+)
+function clampWidth(w: number): number {
+  return Math.round(Math.max(LIST_MIN_PX, Math.min(splitMax.value, w)))
+}
+/** the report's default: clamp(340px, 30%, 460px) of the split body */
+function splitDefault(): number {
+  return clampWidth(Math.min(460, Math.max(340, paneWidth.value * 0.3)))
+}
+function storedWidth(): number | null {
   try {
-    const v = Number(localStorage.getItem(SPLIT_KEY))
-    return Number.isFinite(v) && v > 0.15 && v < 0.85 ? v : DEFAULT_SPLIT
+    const v = Number.parseFloat(localStorage.getItem(SPLIT_KEY) ?? '')
+    return Number.isFinite(v) ? clampWidth(v) : null
   } catch {
-    return DEFAULT_SPLIT
+    return null // storage unavailable: the default stands
   }
 }
-
-const split = ref(loadSplit())
-
-function splitBounds(): { min: number; max: number } {
-  const w = Math.max(1, splitWidth.value || splitEl.value?.clientWidth || 1200)
-  const min = Math.min(0.5, LIST_MIN_PX / w)
-  const max = Math.max(min, Math.min(0.85, LIST_MAX_PX / w, 1 - RIGHT_MIN_PX / w))
-  return { min, max }
-}
-
-function clampSplit(v: number): number {
-  const { min, max } = splitBounds()
-  return Math.max(min, Math.min(max, v))
-}
-
-function setSplit(v: number, persist = true) {
-  split.value = clampSplit(v)
-  if (persist) {
-    try {
-      localStorage.setItem(SPLIT_KEY, String(split.value))
-    } catch {
-      /* unreadable storage: the session split still works */
-    }
+const storedOnLoad = storedWidth()
+const listWidth = ref<number>(storedOnLoad ?? splitDefault())
+/** whether a pick owns the width: a stored px, or any user gesture
+ *  since. While false the default keeps following the pane (MUST 1) */
+const userPickedWidth = ref(storedOnLoad !== null)
+function persistWidth() {
+  try {
+    localStorage.setItem(SPLIT_KEY, String(listWidth.value))
+  } catch {
+    /* no storage — the width still applies for this view */
   }
 }
+function setListWidth(w: number, persist = true) {
+  // every caller is a user gesture (a drag position, an arrow step, a
+  // bound): from here on a PICK owns the width — the default stops
+  // following the pane (a drag move marks it early; its release
+  // persists)
+  userPickedWidth.value = true
+  listWidth.value = clampWidth(w)
+  if (persist) persistWidth()
+}
 
-/** SplitDivider events → the ratio model. Drag positions persist on
- *  RELEASE (dragend), never per move — the report split's law. */
+/** SplitDivider events → the px model. A drag position is
+ *  pane-relative; persistence lands on RELEASE (dragend), never per
+ *  move — the report split's law. The discrete keys (below) persist
+ *  per press: each keystroke is one committed intent. */
 function onSplitResize(clientX: number) {
-  if (!splitEl.value) return
-  const r = splitEl.value.getBoundingClientRect()
-  setSplit((clientX - r.left) / Math.max(1, r.width), false)
+  const left = splitEl.value?.getBoundingClientRect().left ?? 0
+  setListWidth(clientX - left, false)
 }
 function onSplitKeyStep(delta: 1 | -1) {
-  setSplit(split.value + delta * 0.02)
+  setListWidth(listWidth.value + delta * LIST_STEP_PX)
 }
 function onSplitBound(which: 'min' | 'max') {
-  setSplit(which === 'min' ? splitBounds().min : splitBounds().max)
+  setListWidth(which === 'min' ? LIST_MIN_PX : splitMax.value)
 }
-function onSplitDragEnd() {
+/** double-click / Enter resets to the default split AND forgets the
+ *  stored pick (the report's law): unwritten, the default keeps
+ *  following the pane again (MUST 1 — it recomputes on every resize) */
+function onSplitReset() {
+  userPickedWidth.value = false
+  listWidth.value = splitDefault()
   try {
-    localStorage.setItem(SPLIT_KEY, String(split.value))
+    localStorage.removeItem(SPLIT_KEY)
   } catch {
-    /* no storage — the session split still works */
+    /* no storage — the width still resets for this view */
   }
 }
 
-const splitPct = computed(() => Math.round(split.value * 100))
-const ariaSplitMin = computed(() => Math.round(splitBounds().min * 100))
-const ariaSplitMax = computed(() => Math.round(splitBounds().max * 100))
-/** the registry's grid track: a PERCENT of the body width so the divider
- *  sits exactly under the pointer (fr shares would redistribute) */
-const registryCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).toFixed(2)}%)`)
+/** the width against today's pane: a PICK only re-clamps (it survives
+ *  the big window again); no pick means the DEFAULT follows the pane
+ * (MUST 1: recompute, never a downward-only clamp) */
+function syncWidthToPane() {
+  if (userPickedWidth.value) {
+    if (listWidth.value > splitMax.value) listWidth.value = splitMax.value
+  } else {
+    listWidth.value = splitDefault()
+  }
+}
 
 function onBodyResize() {
   splitWidth.value = splitEl.value?.clientWidth ?? 0
-  split.value = clampSplit(split.value)
+  syncWidthToPane()
 }
+
+/** the registry's grid track (R2): the report grid — left pane in px,
+ *  the shared separator track, the detail fills */
+const defectsColumns = computed(
+  () => `${listWidth.value}px var(--tor-split-track) minmax(0, 1fr)`,
+)
 
 // --- the right pane's three-way detail (U2) ------------------------------------------
 
@@ -997,10 +1069,11 @@ const overviewDefectRows = computed(() => {
 onMounted(() => {
   void load()
   splitWidth.value = splitEl.value?.clientWidth ?? 0
-  // a ratio saved at a different width obeys TODAY's bounds on load —
-  // without this, 0.65 saved at 800px renders a ~1235px list pane at
-  // 1900px until the first manual resize clamps it
-  split.value = clampSplit(split.value)
+  // the pane is REAL now: recompute against today's bounds — a stored
+  // pick re-clamps (the px model also clamps at read, storedWidth);
+  // with no pick the default is re-derived from the pane (MUST 1: the
+  // setup-time fallback no longer sticks)
+  syncWidthToPane()
   window.addEventListener('resize', onBodyResize)
   window.addEventListener('keydown', onKeydown)
 })
@@ -1012,35 +1085,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- the RUN-REPORT ANATOMY (R2/D1): the left column owns the page
-       header and never lets the page scroll — the registry and the
-       right pane each scroll themselves; the divider and the right
-       pane span the full height -->
+  <!-- the RUN-REPORT ANATOMY (R2/D1 + V3-A R2): FLUSH full-height
+       panes on the report grid — the left pane owns the whole header
+       (R1: the canvas h1 and subtitle are gone), never lets the page
+       scroll (the registry and the right pane each scroll themselves);
+       no border, no radius, no shadow on either pane. R4: the root
+       carries .tor-type-v1, the report's type scale -->
   <section
     ref="splitEl"
-    class="defects"
+    class="defects tor-type-v1"
     :class="{ 'is-split': splitLayout, 'is-full': fullLayout }"
     data-testid="defect-list"
   >
-    <!-- the ONE page header (A1): hidden at full width — the list pane
-         (its owner) hides with it; the standalone width never had it -->
-    <header
-      v-if="!fullLayout"
-      class="def-head"
-    >
-      <div class="def-titles">
-        <h1 class="title">
-          Defects
-        </h1>
-        <p class="subtitle">
-          One registry: defects, triage suggestions and mutes, filtered by status.
-          Confirm suggestions, move defects through their states, demute cases:
-          every action states its consequence first.
-        </p>
-      </div>
-    </header>
-
-    <!-- the lane column: the one body area that owns its scroll -->
+    <!-- the lane column: the one body area that owns its scroll (the
+         pane header, the filter cluster and the rows all live in it) -->
     <div
       v-if="!fullLayout"
       class="def-body"
@@ -1064,6 +1122,8 @@ onBeforeUnmount(() => {
         :total-count="totalCount"
         :page-totals="pageTotals"
         :search="search"
+        :cat="cat"
+        :override="match === 'override'"
         :sort-key="sortKey"
         :sort-dir="sortDir"
         :selected-ids="selectedIds"
@@ -1078,6 +1138,8 @@ onBeforeUnmount(() => {
         @chip="onChipToggle"
         @chip-clear="onChipClear"
         @update:search="setQ"
+        @update:cat="setCat"
+        @toggle-override="setMatchOverride(match !== 'override')"
         @sort="toggleSort"
         @view="(v: 'list' | 'table') => (view = v)"
         @toggle-row="toggleRow"
@@ -1102,15 +1164,15 @@ onBeforeUnmount(() => {
       v-if="splitLayout && !fullLayout"
       class="def-split"
       label="Resize the defect registry"
-      :min="ariaSplitMin"
-      :max="ariaSplitMax"
-      :now="splitPct"
+      :min="LIST_MIN_PX"
+      :max="splitMax"
+      :now="listWidth"
       testid="defects-split"
       @resize="onSplitResize"
       @key="onSplitKeyStep"
       @bound="onSplitBound"
-      @dragend="onSplitDragEnd"
-      @reset="setSplit(DEFAULT_SPLIT)"
+      @dragend="persistWidth"
+      @reset="onSplitReset"
     />
 
     <!-- ══ RIGHT: the DETAIL V2 view — ONE component for every subject
@@ -1187,64 +1249,38 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* the run-report anatomy: a two-column grid whose panes scroll
- * themselves (the page never scrolls); the right pane and the divider
- * span the full height, the header belongs to the LEFT column only */
+/* the run-report anatomy (R2): FLUSH full-height panes on the report
+ * grid — left pane px + the separator track + the detail; the page
+ * never scrolls (the panes each scroll themselves); the LEFT pane is
+ * bg-raised (the lane carries it), the right is flat on the root's
+ * bg-primary — no radius, no shadow, no border on either */
 .defects {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  row-gap: var(--tor-space-3);
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   position: relative;
+  background: var(--color-bg-primary);
 }
 .defects.is-split {
-  grid-template-columns: v-bind(registryCol) var(--tor-split-track) minmax(280px, 1fr);
+  grid-template-columns: v-bind(defectsColumns);
 }
-/* DETAIL V2 F2: the in-place FULL width — the list pane (and its
- * header) hide, the view takes the whole content area; the app shell
- * stays (ruling Q1: never a modal). Grid column change is instant:
- * layout is never animated */
+/* DETAIL V2 F2: the in-place FULL width — the list pane hides, the
+ * view takes the whole content area; the app shell stays (ruling Q1:
+ * never a modal). Grid column change is instant: layout is never
+ * animated */
 .defects.is-full {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  row-gap: 0;
 }
 .defects.is-full .def-right {
   grid-column: 1;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-  overflow: visible;
-}
-.def-head {
-  grid-column: 1;
-  min-width: 0;
-}
-.def-titles {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: var(--tor-space-3);
-}
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.subtitle {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-  max-width: 70ch;
 }
 
-/* the lane column: RegistryLane owns its card + inner scroll */
+/* the lane column: the FLUSH pane — RegistryLane owns its head,
+ * filter cluster and inner scroll (R1/R2) */
 .def-body {
   grid-column: 1;
-  grid-row: 2;
   min-height: 0;
   min-width: 0;
   display: flex;
@@ -1258,19 +1294,16 @@ onBeforeUnmount(() => {
 /* the divider and the right pane span the full height */
 .def-split {
   grid-column: 2;
-  grid-row: 1 / -1;
+  grid-row: 1;
 }
 .def-right {
   grid-column: 3;
-  grid-row: 1 / -1;
+  grid-row: 1;
   min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
   background: var(--color-bg-primary);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-pane);
-  box-shadow: var(--tor-shadow-sm);
   overflow: hidden;
 }
 /* the overview's scroll context (the page never scrolls; the DETAIL
@@ -1283,9 +1316,9 @@ onBeforeUnmount(() => {
   overflow-x: hidden;
 }
 
-/* narrow screens: the stacked fallback — one column, the browser is
- * the surface (the page may scroll), the divider has no pane pair */
-@media (max-width: 1080px) {
+/* narrow screens (the report's 980px rule): one column, the browser
+ * is the surface (the page may scroll), the divider has no pane pair */
+@media (max-width: 980px) {
   .defects {
     display: flex;
     flex-direction: column;
@@ -1293,7 +1326,7 @@ onBeforeUnmount(() => {
   }
   .defects.is-full {
     /* full width keeps its own single-row posture even on narrow
-     * viewports: the detail IS the page then */
+       viewports: the detail IS the page then */
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);

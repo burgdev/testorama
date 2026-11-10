@@ -49,8 +49,9 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+/* R12: the outer rhythm (sides + bottom) lives on the shared
+ * .tabpanel in DefectView */
 .cases {
-  padding-bottom: var(--tor-space-4);
   min-width: 0;
 }
 .cases-bar {

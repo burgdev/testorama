@@ -73,6 +73,7 @@ describe('SettingsView — the scope + topic IA', () => {
     const topicLabels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(topicLabels).toEqual([
       'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
+      'Virtual projects',
       'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
     // placeholders are GONE (P5): no soon chips, no dead sections
@@ -93,6 +94,7 @@ describe('SettingsView — the scope + topic IA', () => {
     const labels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(labels).toEqual([
       'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
+      'Virtual projects',
       'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
     // General at global scope is the runtime settings surface

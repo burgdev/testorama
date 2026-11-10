@@ -24,10 +24,14 @@
  * open view's own things (the escClose contract: composer, strips,
  * notices, disclosure menus), then full width, then the detail.
  *
- * The occurrence keys ([ ] o c b) stay REGISTERED but inert until the
+ * The occurrence keys ([ ] o b) stay REGISTERED but inert until the
  * S3 surfaces mount: no toast, no preventDefault, nothing — and they
- * are not on the sheet. The g-prefix lane keys retired with the lanes
- * (owner ruling 2 / U1) and stay retired.
+ * are not on the sheet. `c` went LIVE with V3-A (DESIGN-DETAIL-V3
+ * §1.3): the row verbs left the 36px rows, so the keyboard confirms
+ * the focused suggestion (a tiered row opens its detail with the
+ * strip armed — the consequence is always stated first). The g-prefix
+ * lane keys retired with the lanes (owner ruling 2 / U1) and stay
+ * retired.
  */
 
 /** every handler the map needs; the shell wires them, the view and the
@@ -38,6 +42,10 @@ export interface DefectsKeymap {
   openCursorRow(): void
   toggleCursorSelect(range: boolean): void
   focusSearch(): void
+  /** V3-A (DESIGN-DETAIL-V3 §1.3): confirm the focused SUGGESTION — a
+   *  T0 row fires straight, a tiered row opens its detail with the
+   *  strip armed first; anything else is inert */
+  confirmCursorRow(): void
   // everywhere keys
   undo(): void
   toggleHelp(): void
@@ -64,6 +72,7 @@ export const DEFECTS_KEYMAP: readonly { title: string; rows: readonly [keys: str
       ['Enter', 'open the row under the cursor'],
       ['x', 'select the row under the cursor'],
       ['Shift+X', 'select the range to the cursor'],
+      ['c', 'confirm the suggestion under the cursor'],
       ['/', 'focus the search box'],
     ],
   },
@@ -134,13 +143,18 @@ export function runDefectsKeymap(e: KeyboardEvent, map: DefectsKeymap): void {
   // error surface is open, the map yields
   if (map.overlayOpen()) return
   switch (k) {
-    // the occurrence keys ([ ] o c b): registered but inert until S3
+    // the occurrence keys ([ ] o b): registered but inert until S3
     // mounts their surfaces — no preventDefault, nothing
     case '[':
     case ']':
     case 'o':
-    case 'c':
     case 'b':
+      return
+    case 'c':
+      // V3-A: the row verbs left the rows, the keyboard carries the
+      // confirm (a tiered row still opens its strip first)
+      map.confirmCursorRow()
+      e.preventDefault()
       return
     case 'j':
       map.moveCursor(1)

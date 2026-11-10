@@ -136,8 +136,14 @@ export function useDefectsRoute() {
    *  a detail tab (it migrated into the chips above) and a v1 detail
    *  value migrates to its v2 home */
   const detailTab = ref<DefectsDetailTab>(migrateDetailTab(route.query.tab))
-  /** registry category filter (no producer yet — S2/S3 lanes write it) */
+  /** registry category filter (R6's quick row: Category ▾ writes
+   *  ?cat=; the client-side pass over the loaded rows — suggestions
+   *  carry a category too, mutes honestly drop out) */
   const cat = ref(typeof route.query.cat === 'string' ? route.query.cat : '')
+  /** the Override quick filter (R6): ?match=override narrows the list
+   *  to rows matching through a human pattern override — the ONLY
+   *  value the key carries (absent/anything else = off) */
+  const match = ref(route.query.match === 'override' ? 'override' : '')
   /** the view's width (detail v2 F2): ?full=1 = the in-place expand
    *  (list hidden, shell kept — ruling Q1). Written with replace,
    *  survives selection changes, drops on close. The session's last
@@ -270,6 +276,21 @@ export function useDefectsRoute() {
     if (q.value === v) return
     q.value = v
     writeQuery({ q: v || undefined })
+  }
+
+  /** R6: the quick row's Category ▾ — '' (All categories) drops the key */
+  function setCat(v: string) {
+    if (cat.value === v) return
+    cat.value = v
+    writeQuery({ cat: v || undefined })
+  }
+
+  /** R6: the Override toggle — on writes ?match=override, off drops it */
+  function setMatchOverride(on: boolean) {
+    const v = on ? 'override' : ''
+    if (match.value === v) return
+    match.value = v
+    writeQuery({ match: v || undefined })
   }
 
   /** the column-header / sort-menu toggle, verbatim semantics from the
@@ -468,6 +489,7 @@ export function useDefectsRoute() {
     sortKey,
     sortDir,
     cat,
+    match,
     s,
     m,
     occ,
@@ -481,6 +503,8 @@ export function useDefectsRoute() {
     setDetailTab,
     setFull,
     setQ,
+    setCat,
+    setMatchOverride,
     toggleSort,
     setS,
     setM,

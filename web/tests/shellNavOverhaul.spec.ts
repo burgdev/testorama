@@ -222,9 +222,7 @@ describe('blocker #4 — the project switch works on every surface', () => {
     expect(push).toEqual({ name: 'testruns', params: { project: 'beta' }, query: {} })
   })
 
-  it('detail views keep mapping to their section: defect-detail, case-metrics, board', async () => {
-    setRoute('defect-detail', { project: 'demo', defectId: 'd1' })
-    expect((await switchTo('beta'))?.name).toBe('defects')
+  it('detail views keep mapping to their section: case-metrics, board (defect-detail is a crumb-owning surface - no shell switcher, the D4/report treatment)', async () => {
     setRoute('case-metrics', { project: 'demo', caseId: 'c1' })
     expect((await switchTo('beta'))?.name).toBe('cases')
     setRoute('board', { project: 'demo', dashboardId: 'b1' })
@@ -248,7 +246,6 @@ describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS
   const sectionLeaf = (w: Awaited<ReturnType<typeof mountApp>>) => w.find('.crumb-section')
 
   it.each([
-    ['defect-detail', { project: 'demo', defectId: 'd1' }, 'Defects'],
     ['defect-compare', { project: 'demo', defectId: 'd1' }, 'Defects'],
     ['case-metrics', { project: 'demo', caseId: 'c1' }, 'Test cases'],
     ['compare-results', { project: 'demo' }, 'Test runs'],
@@ -273,14 +270,26 @@ describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS
     w.unmount()
   })
 
+  it('the defects surfaces keep their NAV highlight too (their pane head owns the crumb - V3-A law)', async () => {
+    for (const owner of ['defects', 'defect-detail']) {
+      setRoute(owner, { project: 'demo', defectId: 'd1' })
+      const w = await mountApp()
+      const active = activeNav(w)
+      expect(active.exists()).toBe(true)
+      expect(active.text()).toContain('Defects')
+      expect(active.attributes('aria-current')).toBe('page')
+      w.unmount()
+    }
+  })
+
   it('the shell trail HIDES on crumb-owning surfaces (the report joins the compare page)', async () => {
     setRoute('testruns', { project: 'demo' })
     const w = await mountApp()
     expect(w.find('.crumbs').exists()).toBe(true)
     w.unmount()
 
-    for (const owner of ['testrun-report', 'testrun-compare']) {
-      setRoute(owner, { project: 'demo', testrunId: 'r1' })
+    for (const owner of ['testrun-report', 'testrun-compare', 'defects', 'defect-detail']) {
+      setRoute(owner, { project: 'demo', testrunId: 'r1', defectId: 'd1' })
       const w2 = await mountApp()
       expect(w2.find('.crumbs').exists()).toBe(false)
       // the topbar itself stays (theme toggle + identity chip)

@@ -174,6 +174,16 @@ beforeEach(() => {
       return Promise.resolve(env(openDefects.map((x) => ({ ...x })), 3))
     }
     if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[], 0))
+    if (/\/defects\/d\d+\/timeline$/.test(path) && method === 'GET')
+      // the hit/miss dots' feed (server order: newest first): a green
+      // run, then two failing ones
+      return Promise.resolve({
+        data: [
+          { testrunId: 'run-3', runTitle: 'nightly #3', branch: 'main', at: now - 10_000, occurrences: 0, evidence: true },
+          { testrunId: 'run-2', runTitle: 'nightly #2', branch: 'main', at: now - 200_000, occurrences: 2, evidence: false },
+          { testrunId: 'run-1', runTitle: 'nightly #1', branch: 'main', at: now - 300_000, occurrences: 1, evidence: false },
+        ],
+      })
     if (/\/defects\/d\d+$/.test(path) && method === 'GET') {
       const id = path.split('/').pop()!
       const every = [...openDefects, ...closedDefects]
@@ -227,6 +237,9 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
   vi.useRealTimers()
+  // the pattern disclosure persists per session (Q4): never leak the
+  // open state into the next test
+  sessionStorage.clear()
 })
 
 async function mountDefects() {
@@ -264,12 +277,12 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper)
     // Acknowledge (§1.3 #4, T1): optimistic + toast, nothing on the wire.
-    // After the redesign (A4) the action bar's primary button owns the
-    // transition; the stepper renders none
+    // After the redesign (A4) the action row's primary button owns the
+    // transition; the pill renders the plain word (V3 §3.2)
     await wrapper.find('[data-testid="action-known"]').trigger('click')
     await flushPromises()
     expect(transitionCalls).toBe(0)
-    expect(wrapper.find('[data-testid="defect-view"] [data-testid="stepper-known"]').classes()).toContain('current')
+    expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('known')
     const t = toastWith((x) => x.text === '"login 500s" acknowledged.')
     expect(t).toBeTruthy()
     expect(t!.action?.label).toBe('Undo')
@@ -277,7 +290,7 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     // wire stayed silent (the apiMock answer is a hard failure)
     useToastStore().runAction(t!.id)
     await flushPromises()
-    expect(wrapper.find('[data-testid="defect-view"] [data-testid="stepper-new"]').classes()).toContain('current')
+    expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('new')
     await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
     expect(transitionCalls).toBe(0)
@@ -306,13 +319,13 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper)
     await wrapper.find('[data-testid="action-known"]').trigger('click')
-    // optimistic: known shows as current before the wire answers
-    expect(wrapper.find('[data-testid="defect-view"] [data-testid="stepper-known"]').classes()).toContain('current')
+    // optimistic: the pill reads Open before the wire answers
+    expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('known')
     await vi.advanceTimersByTimeAsync(6100)
     await flushPromises()
     // the server rejected it: the UI never shows the rejected state
     expect(transitionCalls).toBe(1)
-    expect(wrapper.find('[data-testid="defect-view"] [data-testid="stepper-new"]').classes()).toContain('current')
+    expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('new')
     expect(
       toastWith((x) => x.kind === 'error' && x.text.includes('acknowledged failed')),
     ).toBeTruthy()
@@ -423,46 +436,141 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
   })
 })
 
-describe('the StateStepper (redesign A4: a read-only progress indicator)', () => {
-  it('renders NO buttons: all five chips are spans, the current one filled', async () => {
+describe('the V3 state presentation (§3): the pill, the next-step sentence, the path popover', () => {
+  it('the pill carries the plain word per state; the wire words never render', async () => {
     const wrapper = await mountDefects()
-    await openDetail(wrapper, 'd1')
-    const stepper = wrapper.find('[data-testid="state-stepper"]')
-    // the design's hard rule: the gauge never invites a click
-    expect(stepper.findAll('button').length).toBe(0)
-    for (const s of ['new', 'known', 'fixed', 'verified', 'invalid']) {
-      expect(stepper.find(`[data-testid="stepper-${s}"]`).exists()).toBe(true)
-    }
-    expect(stepper.find('[data-testid="stepper-new"]').classes()).toContain('current')
-    expect(stepper.text()).toContain('Open')
-    expect(stepper.text()).toContain('Closed, watching')
-    expect(stepper.text()).toContain('Closed')
-    wrapper.unmount()
-  })
-
-  it('each state fills its own chip; the bands stay', async () => {
-    const wrapper = await mountDefects()
-    await openDetail(wrapper, 'd2') // known
-    let stepper = wrapper.find('[data-testid="state-stepper"]')
-    expect(stepper.find('[data-testid="stepper-known"]').classes()).toContain('current')
+    await openDetail(wrapper, 'd1') // new
+    const bar = wrapper.find('[data-testid="defect-view"]')
+    const pillOf = () => bar.find('[data-testid="state-pill"]')
+    expect(pillOf().attributes('data-state')).toBe('new')
+    expect(pillOf().text()).toBe('New')
+    expect(bar.text()).not.toMatch(/\b(known|verified|invalid)\b/)
     await wrapper.find('[data-testid="status-closed"]').trigger('click')
     await flushPromises()
-    await openDetail(wrapper, 'd3') // fixed
-    stepper = wrapper.find('[data-testid="state-stepper"]')
-    expect(stepper.find('[data-testid="stepper-fixed"]').classes()).toContain('current')
+    for (const [id, word] of [
+      ['d3', 'Fixed, verifying'],
+      ['d4', 'Closed: fixed'],
+      ['d5', 'Closed: not a defect'],
+    ] as const) {
+      await openDetail(wrapper, id)
+      expect(pillOf().attributes('data-state')).toBe(id === 'd3' ? 'fixed' : id === 'd4' ? 'verified' : 'invalid')
+      expect(pillOf().text()).toBe(word)
+    }
     wrapper.unmount()
   })
 
-  it('the regressed glyph marks a system reopen (known, once fixed, never pinned)', async () => {
+  it('the next-step sentence: plain words, keyed off the policy and the timeline', async () => {
+    const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd1') // new: found, untriaged
+    let next = wrapper.find('[data-testid="defect-next-step"]')
+    expect(next.text()).toBe('Found 1m ago. Nobody has triaged it yet.')
+    await openDetail(wrapper, 'd2') // known
+    next = wrapper.find('[data-testid="defect-next-step"]')
+    expect(next.text()).toBe('Open since 1m ago. Mark it fixed when a fix ships.')
+    // no regressed marker on a plain known defect
+    expect(next.find('.regressed-mark').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('the regressed marker rides the sentence (system reopen: known, once fixed, never pinned)', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd6') // known + fixedAt, no verifyExempt
-    expect(wrapper.find('[data-testid="state-stepper"] .regressed').exists()).toBe(true)
-    await openDetail(wrapper, 'd2') // plain known: no glyph
-    expect(wrapper.find('[data-testid="state-stepper"] .regressed').exists()).toBe(false)
+    const next = wrapper.find('[data-testid="defect-next-step"]')
+    expect(next.find('.regressed-mark').exists()).toBe(true)
+    expect(next.text()).toContain('Reopened by a new failure.')
     wrapper.unmount()
   })
 
-  it('the transitions moved to the action bar: one primary + the Change-state menu (A4)', async () => {
+  it('the info line: the pill first, the last-10 hit/miss dots, every number links its tab', async () => {
+    const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd1')
+    const info = wrapper.find('[data-testid="defect-view"] .info-data')
+    // the pill leads the line
+    expect(info.find('[data-testid="state-pill"]').exists()).toBe(true)
+    // the timeline feed renders as dots (oldest to newest), every dot
+    // an anchor to its run report with an accessible name
+    const dots = info.findAll('[data-testid="defect-hit-dots"] .info-history-item')
+    expect(dots.length).toBe(3)
+    for (const d of dots) expect(d.attributes('aria-label')).toBeTruthy()
+    // the hit/miss tones: two failed hits, then the green miss (the
+    // newest is current)
+    expect(dots[0]!.find('.info-history-dot').classes()).toContain('hist-status-failed')
+    expect(dots[2]!.find('.info-history-dot').classes()).toContain('hist-status-passed')
+    expect(dots[2]!.classes()).toContain('current')
+    expect(dots[0]!.attributes('aria-label')).toContain('1 failure of this defect')
+    expect(dots[2]!.attributes('aria-label')).toContain('no failure, linked cases passed')
+    // the counts: occurrences link Test runs, cases link Test cases
+    expect(info.find('[data-testid="facts-open-testruns"]').text()).toBe('4×')
+    expect(info.find('[data-testid="facts-open-testcases"]').text()).toBe('2 test cases')
+    wrapper.unmount()
+  })
+
+  it('the path popover: the 4-node track, You are here, a consequence per move, arrows + Enter', async () => {
+    const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd2') // known
+    const view = wrapper.find('[data-testid="defect-view"]')
+    // open the popover
+    await view.find('[data-testid="change-state-menu"] summary').trigger('click')
+    const pop = view.find('.state-pop')
+    expect(pop.attributes('role')).toBe('menu')
+    // the track: four sequential nodes + the exit branch below, never a
+    // fifth step; the current node is marked and captioned
+    const track = pop.find('[data-testid="lifecycle-track"]')
+    expect(track.findAll('.ltrack-row .ltrack-node').map((n) => n.text())).toEqual([
+      'New',
+      'Open',
+      'Fixed, verifying',
+      'Closed: fixed',
+    ])
+    expect(track.find('[data-node="known"]').classes()).toContain('current')
+    expect(track.find('[data-testid="lifecycle-you-are-here"]').text()).toContain('You are here: Open')
+    expect(track.find('.ltrack-exit [data-node="invalid"]').exists()).toBe(true)
+    // the destinations: role=menuitem, each with its consequence line
+    const items = pop.findAll('[data-testid^="action-"]')
+    expect(items.map((b) => b.attributes('role'))).toEqual(['menuitem', 'menuitem'])
+    for (const b of items) {
+      expect(b.attributes('aria-describedby')).toBeTruthy()
+      expect(pop.find(`#${b.attributes('aria-describedby')}`).text().length).toBeGreaterThan(0)
+    }
+    // arrow keys rove the menuitems; Enter arms the focused one (jsdom
+    // does not synthesize the button's native Enter activation, so the
+    // roved item's click stands in for it)
+    ;(items[1]!.element as HTMLButtonElement).focus()
+    await pop.trigger('keydown', { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(items[0]!.element)
+    await items[0]!.trigger('click')
+    await flushPromises()
+    // every popover destination is a T2 move (the primary verb owns
+    // T1): the strip arms with its consequence, nothing sends yet
+    expect(view.find('[data-testid="verify-skip-strip"]').exists()).toBe(true)
+    expect(transitionCalls).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('the aria-live region announces a fired state change with the Undo window', async () => {
+    vi.useFakeTimers()
+    const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd2') // known -> fixed
+    await wrapper.find('[data-testid="action-fixed"]').trigger('click')
+    const live = wrapper.find('[data-testid="defect-live"]')
+    expect(live.attributes('aria-live')).toBe('polite')
+    expect(live.text()).toBe('Marked fixed. Closes after 3 green runs in a row. Undo available for 6 seconds.')
+    wrapper.unmount()
+  })
+
+  it('the Overview rail carries the read-only Lifecycle track', async () => {
+    const wrapper = await mountDefects()
+    await openDetail(wrapper, 'd1')
+    const rail = wrapper.find('[data-testid="defect-view"] .ov-lifecycle')
+    expect(rail.exists()).toBe(true)
+    expect(rail.find('h2').text()).toBe('Lifecycle')
+    expect(rail.find('[data-testid="lifecycle-track"]').exists()).toBe(true)
+    // read-only: no control ever renders inside it
+    expect(rail.findAll('button, a, [role="button"]').length).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('the action row keeps one primary per state (V3 §3.2 verbs)', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1') // new
     let bar = wrapper.find('[data-testid="defect-view"]')
@@ -470,9 +578,9 @@ describe('the StateStepper (redesign A4: a read-only progress indicator)', () =>
     expect(bar.find('button[data-testid="action-known"]').text()).toContain('Acknowledge')
     // fixed is unreachable from new: absent everywhere, never greyed
     expect(bar.find('[data-testid="action-fixed"]').exists()).toBe(false)
-    // the menu holds the remaining allowed moves (verify-skip, invalidate)
-    expect(bar.find('[data-testid="action-verified"]').exists()).toBe(true)
-    expect(bar.find('[data-testid="action-invalid"]').exists()).toBe(true)
+    // the popover holds the remaining allowed moves
+    expect(bar.find('[data-testid="change-state-menu"] [data-testid="action-verified"]').exists()).toBe(true)
+    expect(bar.find('[data-testid="change-state-menu"] [data-testid="action-invalid"]').exists()).toBe(true)
     await openDetail(wrapper, 'd2') // known
     bar = wrapper.find('[data-testid="defect-view"]')
     expect(bar.find('button[data-testid="action-fixed"]').text()).toContain('Mark fixed')
@@ -480,16 +588,16 @@ describe('the StateStepper (redesign A4: a read-only progress indicator)', () =>
   })
 })
 
-describe('the T2 strips (exact §1.3 copy)', () => {
-  it('#6 verify-skip from new: closes now, mutes lift, reopens on return', async () => {
+describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
+  it('#6 close-as-fixed-now from new: skips verification, mutes lift, reopens on return', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1')
     await wrapper.find('[data-testid="action-verified"]').trigger('click')
     const strip = wrapper.find('[data-testid="verify-skip-strip"]')
     expect(strip.exists()).toBe(true)
-    expect(strip.text()).toContain('Verify without a fix. The defect closes now and its 2 mutes lift.')
+    expect(strip.text()).toContain('Close without a fix: verification is skipped, the defect closes now and its 2 mutes lift.')
     expect(strip.text()).toContain('If this failure returns, the defect reopens automatically.')
-    expect(strip.find('[data-testid="verify-skip-confirm"]').text()).toBe('Verify "login 500s"')
+    expect(strip.find('[data-testid="verify-skip-confirm"]').text()).toBe('Close "login 500s" as fixed')
     // nothing sends before the confirm
     expect(transitionCalls).toBe(0)
     await wrapper.find('[data-testid="verify-skip-confirm"]').trigger('click')
@@ -497,6 +605,10 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     expect(transitionCalls).toBe(1)
     const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/transition'))!
     expect(call[1]).toMatchObject({ method: 'POST', body: { to: 'verified' } })
+    // the aria-live announcement carries the new words (T2: no undo note)
+    expect(wrapper.find('[data-testid="defect-live"]').text()).toBe(
+      'Closed as fixed now, skipping verification. Mutes lift.',
+    )
     wrapper.unmount()
   })
 
@@ -518,16 +630,17 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     wrapper.unmount()
   })
 
-  it('#8 invalidate: occurrences stay, restore brings it back', async () => {
+  it('#8 close as not a defect: occurrences stay, reopen restores it as new', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd2') // known, 0 mutes in its detail mock
     await wrapper.find('[data-testid="action-invalid"]').trigger('click')
     const strip = wrapper.find('[data-testid="invalidate-strip"]')
     expect(strip.exists()).toBe(true)
     expect(strip.text()).toContain(
-      'Invalidate "checkout flake". It stops matching failures and its mutes lift.',
+      'Close "checkout flake" as not a defect. It stops matching failures and its mutes lift.',
     )
-    expect(strip.text()).toContain('Its 4 occurrences stay in history. Restore brings it back as new.')
+    expect(strip.text()).toContain('Its 4 occurrences stay in history. Reopen restores it as new.')
+    expect(strip.find('[data-testid="invalidate-confirm"]').text()).toBe('Close as not a defect')
     await wrapper.find('[data-testid="invalidate-confirm"]').trigger('click')
     await flushPromises()
     expect(transitionCalls).toBe(1)
@@ -557,9 +670,11 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     const t = toastWith((x) => x.text.startsWith('Defect "expected 200, got 500" created.'))
     expect(t?.text).toBe('Defect "expected 200, got 500" created. 3 failures attached.')
     expect(t?.action?.label).toBeUndefined()
-    // sug-2 has ONE occurrence: T0, immediate, no strip — and U2 lets
-    // the ROW's Confirm button fire it straight (no detail stop)
-    await wrapper.find('[data-suggestion="sug-2"] [data-testid="queue-row-confirm"]').trigger('click')
+    // sug-2 has ONE occurrence: T0, immediate, no strip — since V3-A
+    // the row button is gone and the `c` KEY fires it straight from
+    // the cursor (focusing a row sets the cursor; c confirms)
+    await wrapper.find('[data-suggestion="sug-2"] .dopen').trigger('focus')
+    await key('c')
     await flushPromises()
     expect(wrapper.find('[data-testid="queue-confirm-strip"]').exists()).toBe(false)
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/sug-2/confirm'))).toBe(true)
@@ -638,7 +753,10 @@ describe('the T2 strips (exact §1.3 copy)', () => {
     await openDetail(wrapper, 'd1')
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
-    // the editor is ALWAYS ON (A8): no Edit step to open
+    // V3 Q4: the editor sits behind the pattern disclosure — open it
+    // (the `e` key's click twin)
+    await wrapper.find('[data-testid="pattern-disclosure-toggle"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)expected')
     await flushPromises()
     // save arms the strip only AFTER the exact server check ran
@@ -752,7 +870,9 @@ describe('bulk (§1.3): the T1/T2 threshold', () => {
     await wrapper.find('[data-testid="bulk-invalid"]').trigger('click')
     const strip = wrapper.find('[data-testid="bulk-t2-strip"]')
     expect(strip.exists()).toBe(true)
-    expect(strip.text()).toContain('Invalidate 11 defects. Mutes lift and their occurrences stay in history.')
+    // the bulk strip rides RegistryLane's verbFor-derived copy (V3-A's
+    // zone): the new words read through verbFor('new', 'invalid')
+    expect(strip.text()).toContain('Mutes lift and their occurrences stay in history.')
     // nothing sends before the confirm
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/bulk'))).toBe(false)
     await wrapper.find('[data-testid="bulk-t2-confirm"]').trigger('click')
@@ -993,9 +1113,9 @@ describe('the keyboard map (§2.5)', () => {
     wrapper.unmount()
   })
 
-  it('occurrence keys [ ] o c b are registered but inert: no toast, nothing (fix 6)', async () => {
+  it('occurrence keys [ ] o b are registered but inert: no toast, nothing (fix 6; c went live with V3-A)', async () => {
     const wrapper = await mountDefects()
-    for (const k of ['[', ']', 'o', 'c', 'b']) await key(k)
+    for (const k of ['[', ']', 'o', 'b']) await key(k)
     expect(useToastStore().toasts.length).toBe(0)
     wrapper.unmount()
   })

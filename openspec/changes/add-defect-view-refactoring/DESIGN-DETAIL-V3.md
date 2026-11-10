@@ -74,6 +74,11 @@ Each row is a lane task. "Reuse" means the report's code is extracted into a sha
 | R5 | **36px single-line rows** (§1.3) | `RegistryRow` list mode rewritten to the `TreeNodeRow` anatomy |
 | R6 | **Report filter order:** search, then quick row, then status chips, then Group by, then the tree. The chips use the **same** `.rp-sbtn` / `.rp-badge` grammar (24px chip, 17px pill badge, filled status bg, bold numeral). Total means none selected, and a zero chip is disabled | Extract `StatusChipRow.vue` from `TestRunReportView.vue:2571` (with a parity pair). `RegistryLane` consumes it |
 | R7 | **Group by ▾** at the head of the tree, styled exactly as the report's `.tree-menu-btn`. Options: **Status** (default; groups Suggested · New · Open · Verifying · Closed · Muted, empty groups hidden), **Category**, **Test case**, **None (flat)**. Group rows: chevron, label, count pill. Expanded by default: Suggested and Open (when present). The choice is remembered per project in sessionStorage, the report's law | `RegistryLane` (client-side grouping over the loaded rows; no backend) |
+
+(Post-ratification, the V3-A advisor round's Q3 ruling over this
+section's 1.1 mock: the resting posture is **Group by None** (flat,
+with the chips); Status is opt-in. The status group order above
+Suggested · New · Open · Verifying · Closed · Muted stands.)
 | R8 | **List / Table toggle leaves the toolbar.** "Show as table" moves into the pane's ⋯ menu, as the report keeps Full size and Open in Allure in its ⋯. With nothing selected, the right pane shows the Overview (unchanged) | `RegistryLane` toolbar |
 | R9 | **The right bar is the report's**, byte for byte: 40px, bottom rule, xs pager, 30×30 `.rp-iconbtn`, chevron-up/down 15px, fullscreen/external/x 14px, separator 1×18 | Extract `DetailRightBar.vue` from `Report:2722` (parity pair). `DefectView` consumes it |
 | R10 | **Header at report height** (§3). Crumb row ("Defects / Open"), h1 using the same `Heading` (`tag h1, size s`) as `ComposedResultDetail.vue:931`, one info line, one action row | `DefectHeader` rewritten |
@@ -418,11 +423,11 @@ This deviates from ratified A8 ("always-on editor") because the owner's scroll c
 
 | Ask (verbatim) | Answered by | State |
 |---|---|---|
-| "It stil does not look like a test dedail view … Left a list of defects (filterable) and right the details with tabs." | §0 audit (P1 to P11), §1 R1 to R13 | Designed |
+| "It still does not look like a test dedail view … Left a list of defects (filterable) and right the details with tabs." | §0 audit (P1 to P11), §1 R1 to R13 | Designed |
 | "Also use exactly the same traceback component, no different style." | §2: one `ResultErrorBlock` (the report's own block, extracted); the in-house lines and the hover-link removed | Designed (hover-link: Q5) |
 | "Under signature I see big gaps and I have to scroll trough" | §4: four sections, the report rhythm, the merged key grid, the Pattern disclosure | Designed (disclosure: Q4) |
-| "Defect header is very confisuing, What does OPEN CLSOED, WATCHING CLOSED mean? And below verified and invalid ??" | §3: plain-language pill, the next-step sentence, the path inside Change state and on the Overview, the stepper retired | Designed (labels: Q1) |
-| "Improve this a lot, make it more accesible and better ux flow" | §7 X1 to X11 and the end-to-end flow | Designed |
+| "Defect header is very confisuing, What does OPEN CLOSED, WATCHING CLOSED mean? And below verified and invalid ??" | §3: plain-language pill, the next-step sentence, the path inside Change state and on the Overview, the stepper retired | Designed (labels: Q1) |
+| "Improve this a lot, make it more accessible and better ux flow" | §7 X1 to X11 and the end-to-end flow | Designed |
 | "The is still no compare mode and filter (like everywhere)." | §5: topbar RSQL, the pane cluster, the in-tab bars; `vs` per row, the Compare button, defect vs defect | Designed (RSQL backend: Q6) |
 | "On the test side I would also like to group tests by defects." | §6: the Defects grouping, the result defect chip, the run Defects-pane links | Designed (leaves at root: Q7) |
 | "On a test detail the < back button does not work." | Out of scope here (the parallel fix lane). §6.2 makes the defect loop rely on router pushes and browser Back, never on `‹ back` | BLOCKED here by design: owned by the fix lane |
@@ -441,3 +446,15 @@ This deviates from ratified A8 ("always-on editor") because the owner's scroll c
 | Q8 | The defect surfaces adopt the report's **`.tor-type-v1`** scale (13px rows and tabs) for exact parity, a DESIGN.md delta. OK? | Yes: the size mismatch is part of "does not look like" |
 | Q9 | The canvas **"Defects" h1 and its 3-line subtitle are removed**; the title moves into the pane header, as in the report. OK? | Yes |
 | Q10 | Rename the registry chip and group **"Queue" to "Suggested"**? | Yes: it matches the glyph's own title and the verbs |
+
+### V3-0 follow-up (micro-lane, landed same wave)
+
+The four LIST-PANE chrome families (.rp-rightbar, .rp-iconbtn,
+.rp-sbtn + .rp-badge variants) moved verbatim from TestRunReportView.vue
+into styles/detail-chrome.css (scoped-src, same pattern; 83 declaration
+lines byte-identical; the report specs pin the class names unchanged).
+RegistryLane's chipbtn/chipbadge re-point was evaluated and REJECTED with
+cause: the registry badge variants are its own state vocabulary
+(open/closed/queue/muted), landed specs pin .chipbadge, and dual-classing
+splits the family with zero visual gain - the seam is documented in
+detail-chrome.css instead.

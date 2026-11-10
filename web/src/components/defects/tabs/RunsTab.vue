@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * RunsTab (openspec add-defect-view-refactoring, redesign A7): the
- * defect's occurrences grouped by run — the paged keyset
+ * RunsTab (openspec add-defect-view-refactoring, redesign A7 → V3-C):
+ * the defect's occurrences grouped by run — the paged keyset
  * GET /defects/{id}/occurrences (newest first) with "Load more".
  *
  * Group row: RUN- short id · run tail or title · branch · when ·
@@ -15,17 +15,25 @@
  * first line in mono, and the amber "changed" data mark when the
  * body differs from the defect's first occurrence. The first three
  * groups expand by default.
+ *
+ * V3 §2 (the occurrences-tab leg of ask 2): an EXPANDED occurrence
+ * renders its failure through the report's ONE error renderer
+ * (ResultErrorBlock) — the document is fetched once per row on first
+ * expand; a pruned document degrades to the feed's message line
+ * inside the same block, never a second style.
  */
 import { computed, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
-import type { DefectOccurrenceView } from '@/api/types'
+import type { DefectOccurrenceView, ResultDetail } from '@/api/types'
 import { errorText } from '@/lib/errorText'
 import { humanDuration, relTime } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import TorIcon from '@/components/TorIcon.vue'
+import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
+import { fetchResultDoc } from '@/components/report/resultDoc'
 
 const props = defineProps<{
   project: string
@@ -146,6 +154,66 @@ function groupCount(g: RunGroup): string {
 }
 
 const loadedAll = computed(() => !cursor.value)
+
+// --- the expanded occurrence: its failure through the ONE renderer ---------------
+
+/** one occurrence's failure text, once fetched */
+interface RowDoc {
+  status: string
+  message: string
+  trace: string
+}
+
+/** which occurrence rows are expanded (their failure block shows) */
+const expandedRows = ref<ReadonlySet<string>>(new Set())
+/** the per-result documents, fetched once on first expand; a pruned
+ * document degrades to the feed's own message line */
+const rowDocs = ref<Map<string, RowDoc | 'loading'>>(new Map())
+
+watch(
+  () => [props.project, props.defectId] as const,
+  () => {
+    expandedRows.value = new Set()
+    rowDocs.value = new Map()
+  },
+)
+
+function isRowExpanded(r: DefectOccurrenceView): boolean {
+  return expandedRows.value.has(r.resultId)
+}
+
+function toggleRow(r: DefectOccurrenceView) {
+  const next = new Set(expandedRows.value)
+  if (next.has(r.resultId)) {
+    next.delete(r.resultId)
+    expandedRows.value = next
+    return
+  }
+  next.add(r.resultId)
+  expandedRows.value = next
+  void ensureRowDoc(r)
+}
+
+async function ensureRowDoc(r: DefectOccurrenceView) {
+  if (rowDocs.value.has(r.resultId)) return
+  rowDocs.value.set(r.resultId, 'loading')
+  try {
+    const doc: ResultDetail = await fetchResultDoc(props.project, r.testrunId, r.resultId)
+    rowDocs.value.set(r.resultId, {
+      status: doc.status || r.status || 'failed',
+      message: doc.error?.message ?? r.messageFirstLine ?? '',
+      trace: doc.error?.trace ?? '',
+    })
+  } catch {
+    // retention-pruned or hidden: the feed's own line rides the SAME
+    // block (trace empty hides the copy/download/fullscreen verbs)
+    rowDocs.value.set(r.resultId, {
+      status: r.status || 'failed',
+      message: r.messageFirstLine ?? '',
+      trace: '',
+    })
+  }
+}
 </script>
 
 <template>
@@ -222,42 +290,93 @@ const loadedAll = computed(() => !cursor.value)
           >{{ relTime(g.lastAt) }}</span>
         </button>
         <div v-if="isExpanded(g)">
-          <router-link
+          <div
             v-for="r in g.rows"
             :key="r.resultId"
-            class="r-row"
-            :to="resultReportPath(project, r.testrunId, r.resultId)"
-            :title="`open ${r.caseName} (${r.resultId}) in its run report`"
+            class="r-rowwrap"
             :data-testid="`runs-row-${r.resultId}`"
           >
-            <PreactIsland
-              class="r-status"
-              :comp="TreeItemIcon"
-              :island-props="{ status: r.status || 'unknown' }"
-            />
-            <span class="r-case">{{ r.caseName }}</span>
-            <span
-              class="r-status-word"
-              :class="`r-${r.status}`"
-            >{{ r.status }}</span>
-            <span class="r-dur tor-nums">{{ humanDuration(r.durationMs) }}</span>
-            <span
-              v-if="r.messageFirstLine"
-              class="r-msg tor-mono"
-              :title="r.messageFirstLine"
-            >{{ r.messageFirstLine }}</span>
-            <span
-              v-if="r.bodyDiffers"
-              class="r-changed"
-              title="This failure's body differs from the defect's first occurrence"
-            >changed</span>
-            <span
-              v-if="r.resultId === attachedResultId"
-              class="r-changed"
-              data-testid="runs-row-attached"
-              title="Just attached by the confirm you ran"
-            >attached</span>
-          </router-link>
+            <div class="r-row">
+              <button
+                class="r-expand"
+                type="button"
+                :aria-expanded="isRowExpanded(r)"
+                :aria-controls="`runs-row-doc-${r.resultId}`"
+                :data-testid="`runs-expand-${r.resultId}`"
+                :title="isRowExpanded(r) ? 'Hide this failure' : 'Show this failure'"
+                :aria-label="isRowExpanded(r) ? `Hide the failure of ${r.caseName}` : `Show the failure of ${r.caseName}`"
+                @click="toggleRow(r)"
+              >
+                <span
+                  class="r-caret sm"
+                  :class="{ open: isRowExpanded(r) }"
+                  aria-hidden="true"
+                ><TorIcon
+                  name="chevron-down"
+                  :size="12"
+                /></span>
+              </button>
+              <router-link
+                class="r-main"
+                :to="resultReportPath(project, r.testrunId, r.resultId)"
+                :title="`open ${r.caseName} (${r.resultId}) in its run report`"
+              >
+                <PreactIsland
+                  class="r-status"
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: r.status || 'unknown' }"
+                />
+                <span class="r-case">{{ r.caseName }}</span>
+                <span
+                  class="r-status-word"
+                  :class="`r-${r.status}`"
+                >{{ r.status }}</span>
+                <span class="r-dur tor-nums">{{ humanDuration(r.durationMs) }}</span>
+                <span
+                  v-if="r.messageFirstLine"
+                  class="r-msg tor-mono"
+                  :title="r.messageFirstLine"
+                >{{ r.messageFirstLine }}</span>
+                <span
+                  v-if="r.bodyDiffers"
+                  class="r-changed"
+                  title="This failure's body differs from the defect's first occurrence"
+                >changed</span>
+                <span
+                  v-if="r.resultId === attachedResultId"
+                  class="r-changed"
+                  data-testid="runs-row-attached"
+                  title="Just attached by the confirm you ran"
+                >attached</span>
+              </router-link>
+            </div>
+            <!-- the expanded occurrence: the report's ONE error renderer
+                 (V3 §2); the block IS the anatomy, no in-tab fork -->
+            <div
+              v-if="isRowExpanded(r)"
+              :id="`runs-row-doc-${r.resultId}`"
+              class="r-doc"
+            >
+              <p
+                v-if="rowDocs.get(r.resultId) === 'loading'"
+                class="r-note"
+              >
+                loading the failure text…
+              </p>
+              <ResultErrorBlock
+                v-else-if="rowDocs.get(r.resultId)"
+                :status="(rowDocs.get(r.resultId) as RowDoc).status"
+                :message="(rowDocs.get(r.resultId) as RowDoc).message"
+                :trace="(rowDocs.get(r.resultId) as RowDoc).trace"
+              />
+              <p
+                v-else
+                class="r-note"
+              >
+                No failure text retained for this occurrence.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
       <p
@@ -283,7 +402,6 @@ const loadedAll = computed(() => !cursor.value)
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-bottom: var(--tor-space-4);
   min-width: 0;
 }
 .r-note {
@@ -320,7 +438,7 @@ const loadedAll = computed(() => !cursor.value)
   align-items: center;
   gap: var(--tor-space-2);
   width: 100%;
-  height: 34px;
+  height: 36px;
   padding: 0 var(--tor-space-1);
   border: 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -398,25 +516,73 @@ const loadedAll = computed(() => !cursor.value)
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
 }
-/* child rows: 36px, the report's row anatomy */
+/* child rows: 36px, the report's row anatomy. The row is a wrapper
+ * (expand button + the result link) so the chevron is never a nested
+ * control inside the anchor */
+.r-rowwrap {
+  min-width: 0;
+}
 .r-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.r-row:hover {
+  background: var(--color-control-bg-hover);
+}
+.r-expand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.r-expand:hover {
+  color: var(--color-text-primary);
+}
+.r-expand:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--tor-radius-control);
+}
+.r-caret.sm {
+  transition: transform var(--tor-motion-fast) cubic-bezier(0.25, 1, 0.5, 1);
+}
+.r-caret.sm:not(.open) {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-caret.sm {
+    transition: none;
+  }
+}
+.r-main {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
   height: 36px;
-  padding: 0 var(--tor-space-1) 0 26px;
+  padding: 0 var(--tor-space-1) 0 2px;
   border-bottom: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
   text-decoration: none;
   line-height: var(--tor-lh-table);
 }
-.r-row:hover {
-  background: var(--color-control-bg-hover);
-}
-.r-row:focus-visible {
+.r-main:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
+}
+/* the expanded occurrence's failure block */
+.r-doc {
+  padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-2) 26px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
 }
 .r-status {
   flex: none;
