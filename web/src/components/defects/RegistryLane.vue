@@ -926,7 +926,11 @@ const showExplainer = computed(
 
       <!-- 3. the STATUS CHIP row (U1): the ratified rp-statusrow
            grammar — label + filled count badge, the accent band ON,
-           Total IS the empty set. DROPS under Group by Status (R7 +
+           Total IS the empty set. The badges are WHOLE-SET numbers
+           (owner round 2026-11-10, item 4): they never narrow with
+           another chip, the search, Category or Override, and a chip
+           disables only at whole-set zero — an honest empty, never a
+           filter artifact. DROPS under Group by Status (R7 +
            advisor Q3: one control per dimension) -->
       <div
         v-if="groupBy !== 'status'"

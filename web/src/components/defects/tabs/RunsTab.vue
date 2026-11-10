@@ -1,37 +1,43 @@
 <script setup lang="ts">
 /**
- * RunsTab (openspec add-defect-view-refactoring, redesign A7 → V3-C):
- * the defect's occurrences grouped by run — the paged keyset
- * GET /defects/{id}/occurrences (newest first) with "Load more".
+ * RunsTab (openspec add-defect-view-refactoring, redesign A7 → V3-C,
+ * owner round 2026-11-10 items 1+2+3+5): the defect's exercise universe
+ * grouped by run — the paged keyset GET /defects/{id}/occurrences
+ * ?scope=runs (newest first) with "Load more".
  *
- * Group row: RUN- short id · run tail or title · branch · when ·
- * "n of M failed with this defect". M (the run's total result count)
- * is the D0 lane's additive `runTotal` field: until D0 lands it is
- * absent and the row degrades to the red-only count — the old
- * per-run N+1 health fetches are deliberately gone (redesign A3).
+ * THE ROW SET (the owner's item 3): one row per (case, run) pair —
+ * linked and affected cases × their LATEST attempt in every run that
+ * executed them. A row is not only a match: matchState says honestly
+ * which of the three derivations holds (matched this signature / ran
+ * this case without a match / passed in this run), derived on the wire
+ * from what the DB knows. The owner: "I need clearly to see if it
+ * matches the signature."
  *
- * Child rows (36px, TreeItemIcon status): the case name links to the
- * exact result (#rid report hash), then status, duration, the message
- * first line in mono, and the amber "changed" data mark when the
- * body differs from the defect's first occurrence. The first three
- * groups expand by default.
+ * THE LABEL (item 2): the test's FULL NAME is the primary label; the
+ * res_ id rides as auxiliary mono ("it is more important than the
+ * res_ id").
  *
- * V3 §2 (the occurrences-tab leg of ask 2): an EXPANDED occurrence
- * renders its failure through the report's ONE error renderer
- * (ResultErrorBlock) — the document is fetched once per row on first
- * expand; a pruned document degrades to the feed's message line
- * inside the same block, never a second style.
+ * RETRIES (item 5): attempts of one (case, run) pair NEVER render as
+ * peer rows. The LAST attempt is the row; the retry count rides as an
+ * icon+number affordance on it; the full attempt list (each with its
+ * own match flag) lives in the collapsible under the row.
  *
- * M8 (the next wave, the in-tab compare grammar): the tab mounts the
- * compare surfaces' shared CompareFilterBar (the filter field + the
- * Failed/Broken/Changed/This branch chips, client-side over the
- * loaded groups, whole-set counts, zero dimensions disabled at 0)
- * and every occurrence row carries the report's per-row vs verb: a
- * link pairing this occurrence (left) with the SAME CASE's newest
- * occurrence in the base run (right, the run's predecessor in the
- * defect's timeline) through CompareEntryView's redirect grammar.
- * The run header is a disclosure button with the run link as its
- * SIBLING — no interactive element ever nests inside another.
+ * MATCH CHIPS (item 3): Match / No match / No passed over the match
+ * dimension, client-side, whole-set counts (the M8 chip law). "Bottom
+ * match" is not derivable from the wire (an occurrence is binary: this
+ * signature matched or it did not); it collapses into Match until a
+ * signature-window tier exists on the wire.
+ *
+ * M8 keeps its laws: the shared CompareFilterBar mounts as a consumer
+ * (Failed/Broken/Changed/This branch chips join the match dimension);
+ * the run header is a disclosure button with the run link as its
+ * SIBLING — no interactive element ever nests inside another; every
+ * failure row carries the per-row vs verb pairing this row with the
+ * SAME CASE's newest occurrence in the base run (a passed row carries
+ * none: there is no failure to diff).
+ *
+ * V3 §2: an EXPANDED failure renders through the report's ONE error
+ * renderer (ResultErrorBlock), fetched once per row on first expand.
  */
 import { computed, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
@@ -60,6 +66,56 @@ const props = defineProps<{
   attachedResultId?: string
 }>()
 
+/** one attempt of a (case, run) pair on the wire (the retry law) */
+interface AttemptRow {
+  resultId: string
+  status: string
+  matched: boolean
+  durationMs: number
+  at: number
+  attemptNo: number
+}
+
+/** the runs-scope wire row: the occurrence shape widened by the match
+ *  dimension (scope=runs carries it; plain feeds degrade to matched) */
+interface RunsRow extends DefectOccurrenceView {
+  matchState?: 'matched' | 'ran' | 'passed'
+  caseFullName?: string
+  resultFullName?: string
+  retries?: number
+  attempts?: AttemptRow[]
+}
+
+type MatchState = 'matched' | 'ran' | 'passed'
+
+/** the row's match state; a row without the wire field is an
+ *  occurrence (the plain feed's law: every row matched) */
+function stateOf(r: RunsRow): MatchState {
+  return r.matchState ?? 'matched'
+}
+
+/** the primary label: the case's full name first, the attempt's own
+ *  full name as the honest fallback, the legacy case name last */
+function primaryLabel(r: RunsRow): string {
+  return r.caseFullName || r.resultFullName || r.caseName || r.resultId
+}
+
+/** the auxiliary mono id (res_ + 7; the full id rides the title) */
+function ridShort(rid: string): string {
+  return rid.slice(0, 11)
+}
+
+function isFailureRow(r: RunsRow): boolean {
+  const s = r.status || 'failed'
+  return s === 'failed' || s === 'broken' || s === 'unknown'
+}
+
+/** does the row have anything to disclose? (attempts beyond the first,
+ *  or a failure body to render — a plain passed row has neither) */
+function hasDisclosure(r: RunsRow): boolean {
+  return (r.retries ?? 0) > 0 || isFailureRow(r)
+}
+
 interface RunGroup {
   testrunId: string
   runTitle: string
@@ -67,7 +123,7 @@ interface RunGroup {
   lastAt: number
   /** the run's total result count when D0's field is present */
   runTotal: number | null
-  rows: DefectOccurrenceView[]
+  rows: RunsRow[]
 }
 
 const groups = ref<RunGroup[]>([])
@@ -100,13 +156,14 @@ async function load(reset: boolean) {
   error.value = ''
   try {
     const res = await api<{
-      data: DefectOccurrenceView[]
+      data: RunsRow[]
       links: { next?: string }
     }>(
       `/api/v1/projects/${props.project}/defects/${props.defectId}/occurrences`,
       {
         params: {
           limit: 50,
+          scope: 'runs',
           ...(cursor.value ? { cursor: cursor.value } : {}),
         },
       },
@@ -167,9 +224,11 @@ function groupTail(g: RunGroup): string {
   return runNameTail(g.runTitle) ?? g.runTitle ?? ''
 }
 
-/** "3 of 412 failed with this defect" — or the red-only degrade */
+/** "3 of 412 failed with this defect" — the group's MATCHED rows; a
+ *  group can honestly read 0 (the run exercised the cases, this defect
+ *  did not fire on their latest attempts) */
 function groupCount(g: RunGroup): string {
-  const n = g.rows.length
+  const n = g.rows.filter((r) => stateOf(r) === 'matched').length
   if (g.runTotal !== null && g.runTotal > 0)
     return `${n} of ${g.runTotal} failed with this defect`
   return `${n} failed with this defect`
@@ -177,47 +236,84 @@ function groupCount(g: RunGroup): string {
 
 const loadedAll = computed(() => !cursor.value)
 
-// --- the M8 in-tab compare grammar: the shared filter bar over the loaded groups --------
+// --- the in-tab filters: the match dimension + the M8 compare bar's dimensions --------
 
-type ChipKey = 'failed' | 'broken' | 'changed' | 'branch'
+type ChipKey = 'match' | 'nomatch' | 'nopassed' | 'failed' | 'broken' | 'changed' | 'branch'
 
-/** the bar's state: the text needle + the pressed chips (Failed and
- *  Broken OR together; Changed and This branch AND with them — the
- *  compare bar's multi-toggle grammar, the host owns the semantics) */
+/** the bar's state: the text needle + the pressed chips (Match / No
+ *  match / No passed OR together like the statuses; Changed and This
+ *  branch AND with them — the compare bar's multi-toggle grammar, the
+ *  host owns the semantics) */
 const filterText = ref('')
 const pressedChips = ref<ReadonlySet<ChipKey>>(new Set())
 
-/** every LOADED row: counts and This branch read the whole set;
- *  filters only decide VISIBILITY, never the counts */
+/** every LOADED row: counts read the whole set; filters only decide
+ *  VISIBILITY, never the counts */
 const allRows = computed(() => groups.value.flatMap((g) => g.rows))
 
 /** the branch of the defect's newest occurrence (the current-run
  *  context); '' = no branch dimension in the feed */
 const currentBranch = computed(() => {
-  let newest: DefectOccurrenceView | null = null
+  let newest: RunsRow | null = null
   for (const r of allRows.value)
     if (!newest || r.createdAt > newest.createdAt) newest = r
   return newest?.branch ?? ''
 })
 
 const chipCounts = computed(() => {
+  let match = 0
+  let nomatch = 0
+  let nopassed = 0
   let failed = 0
   let broken = 0
   let changed = 0
   let branch = 0
   for (const r of allRows.value) {
+    if (stateOf(r) === 'matched') match++
+    else if (stateOf(r) === 'ran') nomatch++
+    if (stateOf(r) !== 'passed') nopassed++
     if (r.status === 'failed') failed++
     else if (r.status === 'broken') broken++
     if (r.bodyDiffers) changed++
     if (currentBranch.value && r.branch === currentBranch.value) branch++
   }
-  return { failed, broken, changed, branch }
+  return { match, nomatch, nopassed, failed, broken, changed, branch }
 })
 
 const chips = computed<FilterChip[]>(() => {
   const c = chipCounts.value
   const b = currentBranch.value
   return [
+    {
+      key: 'match',
+      label: 'Match',
+      count: c.match,
+      tone: 'failed',
+      pressed: pressedChips.value.has('match'),
+      disabled: c.match === 0,
+      testid: 'runs-chip-match',
+      title: 'Rows where this defect matched the failure',
+    },
+    {
+      key: 'nomatch',
+      label: 'No match',
+      count: c.nomatch,
+      pressed: pressedChips.value.has('nomatch'),
+      disabled: c.nomatch === 0,
+      testid: 'runs-chip-nomatch',
+      title:
+        'Rows where the case ran, this defect did not match, and it did not pass',
+    },
+    {
+      key: 'nopassed',
+      label: 'No passed',
+      count: c.nopassed,
+      pressed: pressedChips.value.has('nopassed'),
+      disabled: c.nopassed === 0,
+      testid: 'runs-chip-nopassed',
+      title:
+        'Rows where the case did not pass: matches and no-matches together',
+    },
     {
       key: 'failed',
       label: 'Failed',
@@ -269,12 +365,14 @@ function onChip(key: string) {
   pressedChips.value = next
 }
 
-/** the text predicate: case, run (title, RUN- short id, tail) or
- *  branch carry the needle (the design's filter field dimensions) */
-function rowTextHits(r: DefectOccurrenceView): boolean {
+/** the text predicate: the test's names (case full name, the attempt's
+ *  own, the legacy name), run (title, RUN- short id, tail) or branch
+ *  carry the needle */
+function rowTextHits(r: RunsRow): boolean {
   const needle = filterText.value.trim().toLowerCase()
   if (!needle) return true
   return (
+    primaryLabel(r).toLowerCase().includes(needle) ||
     r.caseName.toLowerCase().includes(needle) ||
     r.runTitle.toLowerCase().includes(needle) ||
     shortRunId(r.testrunId).toLowerCase().includes(needle) ||
@@ -283,10 +381,21 @@ function rowTextHits(r: DefectOccurrenceView): boolean {
   )
 }
 
-/** the chip predicate: the status chips OR together; Changed and
- *  This branch AND with them */
-function rowPassesChips(r: DefectOccurrenceView): boolean {
+/** the chip predicate: the match chips and the status chips each OR
+ *  within their dimension (the two dimensions AND); Changed and This
+ *  branch AND with everything */
+function rowPassesChips(r: RunsRow): boolean {
   const p = pressedChips.value
+  let matchWanted = false
+  let matchHit = false
+  for (const k of p) {
+    if (k !== 'match' && k !== 'nomatch' && k !== 'nopassed') continue
+    matchWanted = true
+    if (k === 'match' && stateOf(r) === 'matched') matchHit = true
+    if (k === 'nomatch' && stateOf(r) === 'ran') matchHit = true
+    if (k === 'nopassed' && stateOf(r) !== 'passed') matchHit = true
+  }
+  if (matchWanted && !matchHit) return false
   let statusWanted = false
   let statusHit = false
   for (const k of p) {
@@ -309,12 +418,12 @@ function clearFilter() {
   pressedChips.value = new Set()
 }
 
-// --- the per-row vs grammar (M8): this occurrence vs the same case in the base run ---------------
+// --- the per-row vs grammar (M8): this row vs the same case's occurrence in the base run ---------------
 
 /** the base run of each loaded run: its next-older neighbor in the
- *  defect's timeline (the groups load newest-first; the previous run
- *  is the run-pairing page's own default base resolution). null = no
- *  older run in the loaded feed */
+ *  loaded feed (the groups load newest-first; the previous run is the
+ *  run-pairing page's own default base resolution). null = no older
+ *  run in the loaded feed */
 const baseRunOf = computed(() => {
   const m = new Map<string, RunGroup | null>()
   const list = groups.value
@@ -323,27 +432,36 @@ const baseRunOf = computed(() => {
   return m
 })
 
-/** one visible occurrence row with its vs pairing resolved: vs = the
- *  link target (null = no pair), vsReason = the honest degrade
- *  reason, vsBase = the base run's RUN- short id when a pair exists */
-interface VisibleRow extends DefectOccurrenceView {
+/** one visible row with its vs pairing resolved: vs = the link target
+ *  (null = no pair), vsReason = the honest degrade reason, vsBase =
+ *  the base run's RUN- short id when a pair exists. A PASSED row
+ *  carries no vs at all: its case passed, there is no failure to
+ *  diff (never a dead control for a subject that does not exist) */
+interface VisibleRow extends RunsRow {
   vs: RouteLocationRaw | null
   vsReason: string
   vsBase: string
+  showVs: boolean
 }
 
 const visibleGroups = computed(() => {
   const out: (RunGroup & { rows: VisibleRow[] })[] = []
   for (const g of groups.value) {
     const base = baseRunOf.value.get(g.testrunId) ?? null
+    const baseOccs = base
+      ? base.rows.filter((r) => stateOf(r) === 'matched')
+      : []
     const rows: VisibleRow[] = []
     for (const r of g.rows) {
       if (!rowTextHits(r) || !rowPassesChips(r)) continue
-      const sides = base ? rowVsSides(r, base.rows) : { base: null, current: r }
-      const vs = vsCompareTarget(props.project, sides)
+      const showVs = stateOf(r) !== 'passed'
+      const sides =
+        base && showVs ? rowVsSides(r, baseOccs) : { base: null, current: r }
+      const vs = showVs ? vsCompareTarget(props.project, sides) : null
       rows.push({
         ...r,
         vs,
+        showVs,
         vsReason: vs
           ? ''
           : base
@@ -357,19 +475,19 @@ const visibleGroups = computed(() => {
   return out
 })
 
-// --- the expanded occurrence: its failure through the ONE renderer ---------------
+// --- the row's disclosure: the attempt list + the ONE failure renderer ---------------
 
-/** one occurrence's failure text, once fetched */
+/** one failure's text, once fetched */
 interface RowDoc {
   status: string
   message: string
   trace: string
 }
 
-/** which occurrence rows are expanded (their failure block shows) */
+/** which rows are expanded (their attempt list + failure block show) */
 const expandedRows = ref<ReadonlySet<string>>(new Set())
 /** the per-result documents, fetched once on first expand; a pruned
- * document degrades to the feed's own message line */
+ *  document degrades to the feed's own message line */
 const rowDocs = ref<Map<string, RowDoc | 'loading'>>(new Map())
 
 watch(
@@ -382,11 +500,11 @@ watch(
   },
 )
 
-function isRowExpanded(r: DefectOccurrenceView): boolean {
+function isRowExpanded(r: RunsRow): boolean {
   return expandedRows.value.has(r.resultId)
 }
 
-function toggleRow(r: DefectOccurrenceView) {
+function toggleRow(r: RunsRow) {
   const next = new Set(expandedRows.value)
   if (next.has(r.resultId)) {
     next.delete(r.resultId)
@@ -395,10 +513,10 @@ function toggleRow(r: DefectOccurrenceView) {
   }
   next.add(r.resultId)
   expandedRows.value = next
-  void ensureRowDoc(r)
+  if (isFailureRow(r)) void ensureRowDoc(r)
 }
 
-async function ensureRowDoc(r: DefectOccurrenceView) {
+async function ensureRowDoc(r: RunsRow) {
   if (rowDocs.value.has(r.resultId)) return
   rowDocs.value.set(r.resultId, 'loading')
   try {
@@ -422,6 +540,17 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
     })
   }
 }
+
+/** the transient attached mark: the just-attached occurrence rides the
+ *  row even when it is an earlier attempt inside the collapsible */
+function carriesAttached(r: RunsRow): boolean {
+  return (
+    r.resultId === props.attachedResultId ||
+    (props.attachedResultId
+      ? (r.attempts ?? []).some((a) => a.resultId === props.attachedResultId)
+      : false)
+  )
+}
 </script>
 
 
@@ -434,13 +563,13 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
       v-if="loading && !groups.length"
       class="r-note"
     >
-      loading occurrences…
+      loading test runs…
     </p>
     <p
       v-else-if="error"
       class="r-note r-err"
     >
-      Occurrences did not load: {{ error }}
+      Test runs did not load: {{ error }}
       <button
         class="r-retry"
         type="button"
@@ -453,17 +582,17 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
       v-else-if="!groups.length"
       class="r-note"
     >
-      No retained occurrences for this defect.
+      No retained runs exercised this defect's test cases.
     </p>
     <template v-else>
-      <!-- the M8 in-tab compare grammar: the compare surfaces' shared
-           filter row (filter field + whole-set chips), a consumer
-           mount of the landed bar, never a second style -->
+      <!-- the shared compare filter bar: the match dimension's chips
+           (the owner's list) join the M8 status/changed/branch chips;
+           a consumer mount of the landed bar, never a second style -->
       <CompareFilterBar
         v-model:filter="filterText"
         :chips="chips"
-        filter-placeholder="Filter cases, runs, branches…"
-        filter-label="Filter occurrences by case, run or branch"
+        filter-placeholder="Filter tests, runs, branches…"
+        filter-label="Filter rows by test, run or branch"
         aria-label="Filter the defect's test runs"
         @chip="onChip"
       />
@@ -472,7 +601,7 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
         class="r-note"
         data-testid="runs-filter-empty"
       >
-        No occurrences match the current filter.
+        No rows match the current filter.
         <button
           class="r-retry"
           type="button"
@@ -503,13 +632,13 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
               :data-testid="`runs-toggle-${g.testrunId}`"
               :title="
                 isExpanded(g)
-                  ? `Hide the occurrences in run ${g.testrunId}`
-                  : `Show the occurrences in run ${g.testrunId}`
+                  ? `Hide the tests in run ${g.testrunId}`
+                  : `Show the tests in run ${g.testrunId}`
               "
               :aria-label="
                 isExpanded(g)
-                  ? `Hide the occurrences in run ${g.testrunId}`
-                  : `Show the occurrences in run ${g.testrunId}`
+                  ? `Hide the tests in run ${g.testrunId}`
+                  : `Show the tests in run ${g.testrunId}`
               "
               @click="toggle(g)"
             >
@@ -558,18 +687,21 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
             >
               <div class="r-row">
                 <button
+                  v-if="hasDisclosure(r)"
                   class="r-expand"
                   type="button"
                   :aria-expanded="isRowExpanded(r)"
                   :aria-controls="`runs-row-doc-${r.resultId}`"
                   :data-testid="`runs-expand-${r.resultId}`"
                   :title="
-                    isRowExpanded(r) ? 'Hide this failure' : 'Show this failure'
+                    isRowExpanded(r)
+                      ? `Hide ${primaryLabel(r)}'s attempts and failure`
+                      : `Show ${primaryLabel(r)}'s attempts and failure`
                   "
                   :aria-label="
                     isRowExpanded(r)
-                      ? `Hide the failure of ${r.caseName}`
-                      : `Show the failure of ${r.caseName}`
+                      ? `Hide the attempts and failure of ${primaryLabel(r)}`
+                      : `Show the attempts and failure of ${primaryLabel(r)}`
                   "
                   @click="toggleRow(r)"
                 >
@@ -585,14 +717,39 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
                 <router-link
                   class="r-main"
                   :to="resultReportPath(project, r.testrunId, r.resultId)"
-                  :title="`open ${r.caseName} (${r.resultId}) in its run report`"
+                  :title="`open ${primaryLabel(r)} (${r.resultId}) in its run report`"
                 >
                   <PreactIsland
                     class="r-status"
                     :comp="TreeItemIcon"
                     :island-props="{ status: r.status || 'unknown' }"
                   />
-                  <span class="r-case">{{ r.caseName }}</span>
+                  <!-- the owner's item 2: the test's FULL NAME is the
+                       primary label, the res_ id rides auxiliary mono -->
+                  <span class="r-case">{{ primaryLabel(r) }}</span>
+                  <span
+                    class="r-rid tor-mono"
+                    :title="r.resultId"
+                    :data-testid="`runs-rid-${r.resultId}`"
+                  >{{ ridShort(r.resultId) }}</span>
+                  <!-- the match badge: tone PLUS shape (filled matched /
+                       hollow no-match / check passed), never color alone -->
+                  <span
+                    class="r-match"
+                    :class="stateOf(r)"
+                    :data-testid="`runs-match-${r.resultId}`"
+                    :title="
+                      stateOf(r) === 'matched'
+                        ? 'This defect matched this failure'
+                        : stateOf(r) === 'ran'
+                          ? 'The case ran in this run, this defect did not match, and it did not pass'
+                          : 'The case passed in this run'
+                    "
+                  ><TorIcon
+                    v-if="stateOf(r) !== 'ran'"
+                    :name="stateOf(r) === 'matched' ? 'dot' : 'check'"
+                    :size="11"
+                  />{{ stateOf(r) === 'matched' ? 'match' : stateOf(r) === 'ran' ? 'no match' : 'passed' }}</span>
                   <span
                     class="r-status-word"
                     :class="`r-${r.status}`"
@@ -611,25 +768,43 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
                     title="This failure's body differs from the defect's first occurrence"
                   >changed</span>
                   <span
-                    v-if="r.resultId === attachedResultId"
+                    v-if="carriesAttached(r)"
                     class="r-changed"
                     data-testid="runs-row-attached"
                     title="Just attached by the confirm you ran"
                   >attached</span>
                 </router-link>
+                <!-- the retry affordance (item 5): attempts never render
+                     as peer rows — the count rides here, the list inside
+                     the collapsible; a SIBLING of the row anchor -->
+                <button
+                  v-if="(r.retries ?? 0) > 0"
+                  class="r-retrycount"
+                  type="button"
+                  :aria-expanded="isRowExpanded(r)"
+                  :aria-controls="`runs-row-doc-${r.resultId}`"
+                  :data-testid="`runs-retry-${r.resultId}`"
+                  :title="`${(r.retries ?? 0) + 1} attempts in this run: ${r.retries} retried before the latest. Show every attempt.`"
+                  @click="toggleRow(r)"
+                >
+                  <TorIcon
+                    name="refresh"
+                    :size="11"
+                  />{{ r.retries }}
+                </button>
                 <!-- the per-row vs verb (M8): the report's row-compare
-                   grammar as a SIBLING of the row anchor, never nested
-                   inside it; a pair that cannot be built degrades with
-                   its reason, never a dead link or a silent gap -->
+                     grammar as a SIBLING of the row anchor; failure rows
+                     only (a passed row has no failure to diff); a pair
+                     that cannot be built degrades with its reason -->
                 <router-link
-                  v-if="r.vs"
+                  v-if="r.showVs && r.vs"
                   class="r-vs"
                   :to="r.vs"
-                  :title="`Compare this occurrence with the same case in ${r.vsBase}`"
+                  :title="`Compare this row with the same case in ${r.vsBase}`"
                   :data-testid="`runs-vs-${r.resultId}`"
                 >vs</router-link>
                 <span
-                  v-else
+                  v-else-if="r.showVs"
                   class="r-vs dead"
                   role="link"
                   aria-disabled="true"
@@ -638,13 +813,56 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
                   :data-testid="`runs-vs-dead-${r.resultId}`"
                 >vs</span>
               </div>
-              <!-- the expanded occurrence: the report's ONE error renderer
-                 (V3 §2); the block IS the anatomy, no in-tab fork -->
+              <!-- the row's collapsible: the attempt list (when retried)
+                   + the failure through the report's ONE error renderer
+                   (V3 §2); the block IS the anatomy, no in-tab fork -->
               <div
                 v-if="isRowExpanded(r)"
                 :id="`runs-row-doc-${r.resultId}`"
                 class="r-doc"
               >
+                <ul
+                  v-if="(r.retries ?? 0) > 0"
+                  class="r-attempts"
+                  :data-testid="`runs-attempts-${r.resultId}`"
+                  :aria-label="`Attempts of ${primaryLabel(r)} in this run`"
+                >
+                  <li
+                    v-for="a in r.attempts"
+                    :key="a.resultId"
+                  >
+                    <router-link
+                      class="r-attempt"
+                      :to="resultReportPath(project, r.testrunId, a.resultId)"
+                      :title="`open attempt ${a.attemptNo} (${a.resultId}) in its run report`"
+                    >
+                      <PreactIsland
+                        class="r-status"
+                        :comp="TreeItemIcon"
+                        :island-props="{ status: a.status || 'unknown' }"
+                      />
+                      <span class="r-att-no tor-nums">attempt {{ a.attemptNo }}</span>
+                      <span
+                        v-if="a.resultId === r.resultId"
+                        class="r-att-latest"
+                      >latest</span>
+                      <span
+                        class="r-match sm"
+                        :class="a.matched ? 'matched' : 'ran'"
+                        :title="
+                          a.matched
+                            ? 'This defect matched this attempt'
+                            : 'This defect did not match this attempt'
+                        "
+                      >{{ a.matched ? 'match' : 'no match' }}</span>
+                      <span class="r-dur tor-nums">{{ humanDuration(a.durationMs) }}</span>
+                      <span
+                        class="r-rid tor-mono"
+                        :title="a.resultId"
+                      >{{ ridShort(a.resultId) }}</span>
+                    </router-link>
+                  </li>
+                </ul>
                 <p
                   v-if="rowDocs.get(r.resultId) === 'loading'"
                   class="r-note"
@@ -658,10 +876,10 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
                   :trace="(rowDocs.get(r.resultId) as RowDoc).trace"
                 />
                 <p
-                  v-else
+                  v-else-if="isFailureRow(r)"
                   class="r-note"
                 >
-                  No failure text retained for this occurrence.
+                  No failure text retained for this row.
                 </p>
               </div>
             </div>
@@ -724,7 +942,7 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
 .r-group {
   min-width: 0;
 }
-/* the run header row: a LAYOUT row now, not a button (the M8 nesting
+/* the run header row: a LAYOUT row, not a button (the M8 nesting
  * law) — the disclosure button + the run link are SIBLINGS inside it */
 .r-group-row {
   display: flex;
@@ -890,7 +1108,7 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
-/* the expanded occurrence's failure block */
+/* the row's collapsible: the attempt list + the failure block */
 .r-doc {
   padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-2) 26px;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -900,9 +1118,11 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
   flex: none;
   display: inline-flex;
 }
+/* the primary label: the test's full name (owner item 2) — it may
+ * take the width the message line leaves it */
 .r-case {
-  flex: none;
-  max-width: 34%;
+  min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -910,6 +1130,47 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
 }
 .r-row:hover .r-case {
   text-decoration: underline;
+}
+/* the auxiliary res_ id (FX-4's 2xs id license) */
+.r-rid {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+/* the match badge (owner items 1+3): SHAPE plus tone, never color
+ * alone — matched fills in the failure family with a dot glyph, a
+ * no-match is a HOLLOW neutral chip with no glyph, passed fills in
+ * the passed family with a check */
+.r-match {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  height: 18px;
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-min);
+  white-space: nowrap;
+}
+.r-match.matched {
+  border: 1px solid var(--color-status-failed-border);
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+.r-match.ran {
+  border: 1px dashed var(--color-border-default);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.r-match.passed {
+  border: 1px solid var(--color-status-passed-border);
+  background: var(--color-status-passed-bg-subtle);
+  color: var(--color-status-passed-text);
+}
+.r-match.sm {
+  height: 16px;
+  padding: 0 6px;
+  gap: 3px;
 }
 .r-status-word {
   flex: none;
@@ -939,6 +1200,72 @@ async function ensureRowDoc(r: DefectOccurrenceView) {
   background: var(--tor-diff-bg-subtle);
   color: var(--tor-diff-text);
   font-size: var(--tor-text-min);
+}
+/* the retry affordance (owner item 5): icon + count, the honest
+ * "retries happened" signal; opens the attempt list. A SIBLING of
+ * the row anchor, never nested inside it */
+.r-retrycount {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: center;
+  margin-right: var(--tor-space-1);
+  padding: 0 7px;
+  height: 18px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-min);
+  cursor: pointer;
+}
+.r-retrycount:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.r-retrycount:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* the attempt list (the retry law's collapsible): one row per
+ * attempt, ingest order, the latest marked — never peer rows */
+.r-attempts {
+  margin: 0 0 var(--tor-space-2);
+  padding: 0;
+  list-style: none;
+}
+.r-attempt {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  height: 28px;
+  padding: 0 var(--tor-space-1);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  text-decoration: none;
+}
+.r-attempt:hover {
+  background: var(--color-control-bg-hover);
+}
+.r-attempt:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.r-att-no {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-min);
+}
+.r-att-latest {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  border: 1px solid var(--tor-chip-border);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-2xs);
 }
 /* the per-row vs verb (the report's .row-compare anatomy): auxiliary
  * 2xs per the FX-4 ledger, a SIBLING of the row anchor; the dead

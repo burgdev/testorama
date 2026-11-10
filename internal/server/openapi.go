@@ -2142,12 +2142,20 @@ func buildSchemas() map[string]any {
 			}),
 		}),
 		"OccurrenceList": obj("Paged occurrences (keyset)", map[string]any{
-			"data": arr(obj("one occurrence", map[string]any{
-				"resultId": str(""), "caseId": str(""), "caseName": str(""),
-				"testrunId": str(""), "runTitle": str(""), "branch": str("the run's branch property, '' when none"),
+			"data": arr(obj("one occurrence (scope=runs: one case x run pair, its latest attempt)", map[string]any{
+				"resultId": str("the row result (scope=runs: the latest attempt)"), "caseId": str(""), "caseName": str(""),
+				"caseFullName":   str("the case join full name, the primary label (owner item 2)"),
+				"resultFullName": str("the attempt own full name (parameters ride it)"),
+				"testrunId":      str(""), "runTitle": str(""), "branch": str("the run branch property, '' when none"),
 				"status": str(""), "durationMs": num(""), "messageFirstLine": str("first line, bounded"),
-				"bodyDiffers": boo("failure-body digest differs from the defect's first occurrence"),
-				"createdAt":   num("epoch ms"),
+				"bodyDiffers": boo("failure-body digest differs from the defect first occurrence"),
+				"createdAt":   num("epoch ms (scope=runs: the run created time)"),
+				"matchState":  str("matched | ran | passed, the honest derivation (scope=runs; plain rows are always matched)"),
+				"retries":     num("attempts behind this row minus one (scope=runs)"),
+				"attempts": arr(obj("one attempt of the pair, ingest order (the retry law collapsible)", map[string]any{
+					"resultId": str(""), "status": str(""), "matched": boo("this attempt is an occurrence of the defect"),
+					"durationMs": num(""), "at": num("the attempt start, epoch ms"), "attemptNo": num("1-based, ingest order"),
+				})),
 			})),
 			"page":  obj("", map[string]any{"limit": num(""), "total": num("rows before paging")}),
 			"links": obj("", map[string]any{"next": str("same walk + cursor; '' = done")}),
@@ -2155,6 +2163,9 @@ func buildSchemas() map[string]any {
 		"TimelineTick": obj("One run that exercised the defect's cases", map[string]any{
 			"testrunId": str(""), "runTitle": str(""), "branch": str(""), "at": num("run created, epoch ms"),
 			"occurrences": num("defect occurrences in this run (hidden-aware)"), "evidence": boo("a linked case's final attempt passed in this run"),
+			"latestOccurrences": num("occurrences riding a LATEST attempt, the hit dot count (the retry law: one dot per run, the newest attempt outcome)"),
+			"ranNoMatch":        num("pairs whose latest attempt failed or broke without matching this defect (the honest failed-elsewhere fact)"),
+			"retries":           num("superseded attempts of the defect's cases in this run"),
 		}),
 		"TimelineList": obj("The defect's run ticks, newest first", map[string]any{"data": arr(ref("TimelineTick"))}),
 		"TimelineBatch": obj("Batched sparkline source (id → ticks)", map[string]any{

@@ -4687,14 +4687,54 @@
         "properties": {
           "data": {
             "items": {
-              "description": "one occurrence",
+              "description": "one occurrence (scope=runs: one case x run pair, its latest attempt)",
               "properties": {
+                "attempts": {
+                  "items": {
+                    "description": "one attempt of the pair, ingest order (the retry law collapsible)",
+                    "properties": {
+                      "at": {
+                        "description": "the attempt start, epoch ms",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "attemptNo": {
+                        "description": "1-based, ingest order",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "durationMs": {
+                        "description": "",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "matched": {
+                        "description": "this attempt is an occurrence of the defect",
+                        "type": "boolean"
+                      },
+                      "resultId": {
+                        "description": "",
+                        "type": "string"
+                      },
+                      "status": {
+                        "description": "",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "bodyDiffers": {
-                  "description": "failure-body digest differs from the defect's first occurrence",
+                  "description": "failure-body digest differs from the defect first occurrence",
                   "type": "boolean"
                 },
                 "branch": {
-                  "description": "the run's branch property, '' when none",
+                  "description": "the run branch property, '' when none",
+                  "type": "string"
+                },
+                "caseFullName": {
+                  "description": "the case join full name, the primary label (owner item 2)",
                   "type": "string"
                 },
                 "caseId": {
@@ -4706,7 +4746,7 @@
                   "type": "string"
                 },
                 "createdAt": {
-                  "description": "epoch ms",
+                  "description": "epoch ms (scope=runs: the run created time)",
                   "format": "int64",
                   "type": "integer"
                 },
@@ -4715,13 +4755,26 @@
                   "format": "int64",
                   "type": "integer"
                 },
+                "matchState": {
+                  "description": "matched | ran | passed, the honest derivation (scope=runs; plain rows are always matched)",
+                  "type": "string"
+                },
                 "messageFirstLine": {
                   "description": "first line, bounded",
                   "type": "string"
                 },
-                "resultId": {
-                  "description": "",
+                "resultFullName": {
+                  "description": "the attempt own full name (parameters ride it)",
                   "type": "string"
+                },
+                "resultId": {
+                  "description": "the row result (scope=runs: the latest attempt)",
+                  "type": "string"
+                },
+                "retries": {
+                  "description": "attempts behind this row minus one (scope=runs)",
+                  "format": "int64",
+                  "type": "integer"
                 },
                 "runTitle": {
                   "description": "",
@@ -9109,8 +9162,23 @@
             "description": "a linked case's final attempt passed in this run",
             "type": "boolean"
           },
+          "latestOccurrences": {
+            "description": "occurrences riding a LATEST attempt, the hit dot count (the retry law: one dot per run, the newest attempt outcome)",
+            "format": "int64",
+            "type": "integer"
+          },
           "occurrences": {
             "description": "defect occurrences in this run (hidden-aware)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ranNoMatch": {
+            "description": "pairs whose latest attempt failed or broke without matching this defect (the honest failed-elsewhere fact)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "retries": {
+            "description": "superseded attempts of the defect's cases in this run",
             "format": "int64",
             "type": "integer"
           },

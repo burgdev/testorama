@@ -223,23 +223,27 @@ describe('the chip composition matrix (registryRows.ts)', () => {
     expect(rows(['open', 'closed', 'queue', 'muted'])).toHaveLength(3) // scope + verify + driven
   })
 
-  it('countForChip answers the set a chip WOULD select (the badge + disable law)', () => {
+  it('countForChip answers the chip\'s WHOLE-SET count (the badge + disable law, owner round 2026-11-10)', () => {
     const rows = UNIVERSE
-    // from Total: the single-chip counts
-    expect(countForChip(rows, S([]), 'open')).toBe(2)
-    expect(countForChip(rows, S([]), 'closed')).toBe(3)
-    expect(countForChip(rows, S([]), 'queue')).toBe(4)
-    expect(countForChip(rows, S([]), 'muted')).toBe(2)
-    // with Muted on, the Closed chip counts 0 → DISABLES (the provable
-    // emptiness, exactly the run view's zero-count law)
-    expect(countForChip(rows, S(['muted']), 'closed')).toBe(0)
-    expect(countForChip(rows, S(['muted']), 'open')).toBe(1) // the driven mute
-    expect(countForChip(rows, S(['muted']), 'queue')).toBe(6) // mutes + every suggestion
-    // with Closed on, Muted counts 0 (the symmetric read)
-    expect(countForChip(rows, S(['closed']), 'muted')).toBe(0)
-    // Queue on: Closed would add exactly the verify row (the kind chip
-    // scopes the list — closed DEFECTS wait outside a kind-scoped view)
-    expect(countForChip(rows, S(['queue']), 'closed')).toBe(1)
+    // the whole-set counts: the rows each chip ALONE selects
+    expect(countForChip(rows, 'open')).toBe(2)
+    expect(countForChip(rows, 'closed')).toBe(3)
+    expect(countForChip(rows, 'queue')).toBe(4)
+    expect(countForChip(rows, 'muted')).toBe(2)
+    // the counts are NOT facet-of-the-filter: with Muted active the
+    // other badges keep their whole-set numbers (the owner\'s exact
+    // rejection — selecting Open used to make Closed read 1 and
+    // Suggested read 0)
+    expect(countForChip(rows, 'closed')).toBe(3)
+    expect(countForChip(rows, 'queue')).toBe(4)
+    expect(countForChip(rows, 'open')).toBe(2)
+    // a whole-set zero is the one honest disable (an empty universe
+    // leg): with Closed active, Muted still counts its whole set — a
+    // nonzero chip stays clickable under any filter, and the provably
+    // empty Muted+Closed composition shows in the LIST, never in the
+    // badge (matchesChips pins that composition at 0 rows)
+    expect(countForChip(rows, 'muted')).toBe(2)
+    expect(UNIVERSE.filter((r) => matchesChips(r, S(['muted', 'closed'])))).toHaveLength(0)
   })
 })
 
@@ -291,29 +295,36 @@ describe('the unified registry (mounted)', () => {
     w.unmount()
   })
 
-  it('Muted+Closed: the Closed chip DISABLES at count 0 (provably empty)', async () => {
+  it('Muted+Closed: the badges keep their whole-set counts; the composition empties the LIST, never the chip', async () => {
     const w = await mountDefects()
     await w.find('[data-testid="status-muted"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="status-closed"]').attributes('disabled')).toBeDefined()
-    // with Queue added the Closed chip re-enables (the verify row exists)
-    await w.find('[data-testid="status-queue"]').trigger('click')
-    await flushPromises()
+    // the owner's law (2026-11-10, item 4): a nonzero chip stays
+    // clickable under any filter and its badge never narrows — Closed
+    // reads its whole-set 3, not the composition's 0
+    expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
     expect(w.find('[data-testid="status-closed"]').attributes('disabled')).toBeUndefined()
-    // and its count says exactly what it would add: the verify row
-    expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('1')
+    // pressing it selects the provably empty composition: the honest
+    // empty state names it, the badge stays 3
+    await w.find('[data-testid="status-closed"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
+    expect(w.find('[data-testid="status-closed"]').attributes('disabled')).toBeUndefined()
+    expect(w.text()).toContain('a mute can never be closed')
     w.unmount()
   })
 
-  it('the composed counts read the LOADED rows (badge = what the chip selects now)', async () => {
+  it('the badges are whole-set numbers: they never narrow with another chip (the owner\'s exact rejection)', async () => {
     const w = await mountDefects()
-    // from Total: single chips read the envelope totals (server truth)
+    // from Total: the whole-set envelope totals
     expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('2')
-    // queue on: Open composes to the scope row alone (kind-scoped, the
-    // ruling's example — the open defects wait outside a kind view)
+    expect(w.find('[data-testid="status-queue"] .chipbadge').text()).toBe('4')
+    // queue on: the Open badge KEEPS its whole-set 2 (it used to read
+    // the kind-scoped 1 — the facet-of-the-filter nonsense)
     await w.find('[data-testid="status-queue"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('1')
+    expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('2')
+    expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
     w.unmount()
   })
 

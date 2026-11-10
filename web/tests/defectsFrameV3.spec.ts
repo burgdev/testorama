@@ -415,15 +415,19 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
     w.unmount()
   })
 
-  it('a quick filter switches every chip badge to the loaded rows (the search law)', async () => {
+  it('a quick filter never moves a chip badge (the whole-set law, owner round 2026-11-10)', async () => {
     const w = await mountDefects()
     expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('2') // envelope
     await w.find('[data-testid="registry-category"]').trigger('click')
     await nextTick()
     await w.find('[data-testid="registry-cat-product"]').trigger('click')
     await flushPromises()
-    // under the category filter no open defect matches: honest 0
-    expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('0')
+    // the category filter narrows the LIST only: every badge keeps its
+    // whole-set number (counts do not change when another chip, the
+    // search, Category or Override activates — the owner's item 4)
+    expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('2')
+    expect(w.find('[data-testid="status-closed"] .chipbadge').text()).toBe('3')
+    expect(w.find('[data-testid="status-queue"] .chipbadge').text()).toBe('4')
     w.unmount()
   })
 })

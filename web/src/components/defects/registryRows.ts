@@ -9,7 +9,22 @@
  * row model, the honest chip-composition law, the merged sort, and the
  * primary-verb derivation. The SHELL owns the fetches and the actions.
  *
- * THE CHIP LAW (the honest intersection — read from the data shapes):
+ * THE CHIP LAW (OWNER ROUND 2026-11-10, item 4 — whole-set counts):
+ *   the status chips' badges are WHOLE-SET numbers, always. A badge
+ *   never answers "what would this chip add to the active filter"
+ *   (the facet-of-the-filter reading the owner rejected: selecting
+ *   Open made Closed read 1 and Suggested read 0). It answers "how
+ *   many rows does this chip ALONE select" over the unfiltered
+ *   population, so the counts do not change when another chip, the
+ *   search, Category or Override activates, and a chip disables only
+ *   at whole-set zero — an honest empty, never a filter artifact. A
+ *   nonzero chip stays clickable under any filter (a composition can
+ *   still select zero rows; the list then shows its honest empty
+ *   state, e.g. Muted+Closed: a driven mute lifts when its defect
+ *   closes, so the composition is provably empty while both badges
+ *   keep their whole-set counts).
+ *
+ * THE COMPOSITION LAW (which rows a chip set selects — unchanged):
  *   Open / Closed are DEFECT-STATE filters; Queue / Muted are row-KIND
  *   filters. The run-view grammar is a multi-select set where Total IS
  *   the empty set. Composition:
@@ -34,14 +49,14 @@
  *     lifts automatically when its defect closes (fixed|verified|
  *     invalid all lift it), so a live driven mute's defect is OPEN by
  *     construction. Manual mutes (no defectId) carry no defect state.
- *     => Muted+Closed is provably EMPTY: the Closed chip disables
- *        (count 0), never a silent nothing-happens.
+ *     => Muted+Closed is provably EMPTY: the list shows its honest
+ *        empty state, but the Closed badge keeps its whole-set count
+ *        and stays clickable (the owner's law; the old count-0 disable
+ *        was the filter artifact the owner rejected).
  *
- * Counts (U3): countForChip answers "the rows this chip would select"
- * — |rows matching active ∪ {chip}| — so a chip whose composition is
- * empty disables at 0, exactly the run view's law. The SHELL overrides
- * single-chip counts with the server envelopes' page.total when the
- * search is empty (honest past the fetch caps).
+ * Badge source (U3, one source kept): the SHELL feeds every badge from
+ * the server envelopes' whole-set totals — fetched WITHOUT the search
+ * — so a badge is honest past the fetch caps and never narrows.
  */
 import type { Mute } from '@/api/types'
 import { CLOSED_DEFECT_STATES } from '@/components/defects/overview/defectOverview'
@@ -281,16 +296,16 @@ export function defaultExpandedKeys(by: RegistryGroupBy, groups: RegistryGroup[]
   return new Set(groups.map((g) => g.key))
 }
 
-/** the rows a chip WOULD select given the active set (the badge number;
- *  0 ⇒ the chip disables — Muted+Closed lands here by construction) */
+/** the whole-set count of one chip (the badge law, owner round
+ *  2026-11-10): the rows the chip ALONE would select over the given
+ *  population — the active set never enters (counts do not move when
+ *  another chip, the search, Category or Override activates; 0 = the
+ *  chip's honest empty and its disable) */
 export function countForChip(
   rows: UnifiedRow[],
-  active: ReadonlySet<RegistryChip>,
   chip: RegistryChip,
 ): number {
-  const composed = new Set(active)
-  composed.add(chip)
-  return rows.filter((r) => matchesChips(r, composed)).length
+  return rows.filter((r) => matchesChips(r, new Set([chip]))).length
 }
 
 /** the search's client-side pass (defects filter server-side via ?q=;

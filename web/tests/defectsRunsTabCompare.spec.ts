@@ -116,7 +116,7 @@ describe('the run header anatomy (the M8 nesting law)', () => {
     expect(toggle.exists()).toBe(true)
     expect(toggle.element.tagName).toBe('BUTTON')
     expect(toggle.attributes('aria-expanded')).toBe('true')
-    expect(toggle.attributes('aria-label')).toContain('Hide the occurrences in run')
+    expect(toggle.attributes('aria-label')).toContain('Hide the tests in run')
     // the disclosure button holds ONLY its chevron: no anchor, no
     // nested control of any kind inside any button of the tab
     for (const b of w.findAll('button')) {
@@ -146,7 +146,7 @@ describe('the run header anatomy (the M8 nesting law)', () => {
     const toggle = byTid(w, `runs-toggle-${RUN_B}`)
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(toggle.attributes('aria-label')).toContain('Show the occurrences in run')
+    expect(toggle.attributes('aria-label')).toContain('Show the tests in run')
     expect(byTid(w, 'runs-row-rid-b1').exists()).toBe(false)
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
@@ -164,7 +164,7 @@ describe('the shared CompareFilterBar (client-side filters over the loaded group
     expect(byTid(w, 'compare-filter-bar').exists()).toBe(true)
     expect(byTid(w, 'compare-filter-input').exists()).toBe(true)
     expect(byTid(w, 'compare-filter-input').attributes('aria-label')).toBe(
-      'Filter occurrences by case, run or branch',
+      'Filter rows by test, run or branch',
     )
     expect(byTid(w, 'runs-chip-failed').text()).toContain('Failed')
     expect(byTid(w, 'runs-chip-failed').text()).toContain('3')
@@ -240,7 +240,7 @@ describe('the shared CompareFilterBar (client-side filters over the loaded group
     await byTid(w, 'compare-filter-input').setValue('no-such-needle')
     const empty = byTid(w, 'runs-filter-empty')
     expect(empty.exists()).toBe(true)
-    expect(empty.text()).toContain('No occurrences match the current filter.')
+    expect(empty.text()).toContain('No rows match the current filter.')
     await byTid(w, 'runs-filter-clear').trigger('click')
     expect(byTid(w, 'runs-filter-empty').exists()).toBe(false)
     expect(byTid(w, 'runs-row-rid-b1').exists()).toBe(true)

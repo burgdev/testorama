@@ -84,6 +84,9 @@ function stripComments(text: string): string {
  *   RunsTab            .r-branch (branch ref chip) + .r-when (time)
  *                      + .r-vs (the M8 per-row vs verb, auxiliary
  *                      like row-compare 'vs' and the base mark)
+ *                      + .r-rid (the owner round 2026-11-10: the
+ *                      auxiliary res_ id) + .r-att-latest (the
+ *                      attempt list's 'latest' mark)
  *   SignatureTab       .src-chip (computed/override mono source chip)
  *                      + .ktag (entry/root-cause window tags)
  *                      + .split-rows li (run-id chips)
@@ -104,7 +107,10 @@ function stripComments(text: string): string {
  *                      (the failure message line)
  *   RunsTab            .r-status-word ("failed") + .r-dur (duration
  *                      value) + .r-msg (message line) + .r-changed
- *                      ("changed"/"attached" data marks)
+ *                      ("changed"/"attached" data marks) + the owner
+ *                      round's .r-match (the match-state words) +
+ *                      .r-retrycount (the retry count) + .r-att-no
+ *                      (the attempt words)
  *   SignatureTab       .kgap (frames-between note) + .knote (the
  *                      deduped-frames + Maintainers notes) + .tcases
  *                      (case-count value) + .tmeta ("the pinned merge
@@ -140,7 +146,7 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/tabs/CasesTab.vue': [0, 1],
   'components/defects/tabs/IssuesTab.vue': [1, 0],
   'components/defects/tabs/OverviewTab.vue': [1, 0],
-  'components/defects/tabs/RunsTab.vue': [3, 4],
+  'components/defects/tabs/RunsTab.vue': [5, 7],
   'components/defects/tabs/SignatureTab.vue': [4, 6],
 }
 
@@ -216,6 +222,17 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       'var(--tor-text-min)',
     )
     expect(block('components/defects/tabs/RunsTab.vue', '.r-dur {')).toContain(
+      'var(--tor-text-min)',
+    )
+    // the owner round 2026-11-10: the match-state words + the retry
+    // count + the attempt words read the floor, never the 11px step
+    expect(block('components/defects/tabs/RunsTab.vue', '.r-match {')).toContain(
+      'var(--tor-text-min)',
+    )
+    expect(block('components/defects/tabs/RunsTab.vue', '.r-retrycount {')).toContain(
+      'var(--tor-text-min)',
+    )
+    expect(block('components/defects/tabs/RunsTab.vue', '.r-att-no {')).toContain(
       'var(--tor-text-min)',
     )
     // actions

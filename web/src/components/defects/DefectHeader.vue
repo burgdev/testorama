@@ -48,7 +48,6 @@ import {
   type WireState,
 } from '@/components/defects/workflow'
 import { queueVerb } from '@/components/defects/registryRows'
-import { runOutcome, runOutcomeSentence } from '@/components/defects/compare/comparePicker'
 
 const props = defineProps<{
   project: string
@@ -194,39 +193,84 @@ const muteLaw = computed(
 
 // --- the info-data line: pill, dots, counts (§3.3) --------------------------------
 
+/** the timeline tick with the owner-round additions (2026-11-10): the
+ *  fields are additive and optional — an older feed degrades to the
+ *  FX-2 derivations (occurrences/evidence), never breaks. */
+interface RichTick {
+  testrunId: string
+  runTitle: string
+  at: number
+  occurrences: number
+  evidence: boolean
+  latestOccurrences?: number
+  ranNoMatch?: number
+  retries?: number
+}
+
 /** the last 10 timeline ticks as hit/miss dots, oldest to newest.
  *
  * FX-2 (the sweep's M2, the truthful-facts law): every dot states
  * only what the timeline wire carries, and the grammar is SHAPE plus
  * tone, never color alone:
  *
- *   hit     a failure of THIS defect ran here: filled, failed tone
- *   miss    no failure and a linked case PASSED: filled, passed tone
- *   nopass  a linked case ran but none passed (the wire cannot say
- *           why: failed under another defect's signature, failed
- *           unstamped, or skipped): a HOLLOW neutral ring, never a
- *           status hue (unknown is a result status, not a defect
- *           fact) and never a fabricated "failed" claim
+ *   hit     this defect matched a LATEST attempt here: filled, failed tone
+ *   miss    no match and a linked case PASSED: filled, passed tone
+ *   nopass  a linked case ran but none passed: a HOLLOW neutral ring,
+ *           never a status hue (unknown is a result status, not a
+ *           defect fact) and never a fabricated "failed" claim
  *
- * No connecting line: the line read as a progress stepper, the exact
- * thing the owner rejected. */
+ * The owner round (2026-11-10, item 5) refines the hit law for
+ * retries: a retried case's run is ONE dot reading the NEWEST
+ * attempt's outcome — latestOccurrences, not occurrences (a match on
+ * a superseded attempt no longer colors the dot; the aria name says
+ * the retries happened). The nopass dot's name uses ranNoMatch when
+ * the wire carries it: the honest "a case failed here without
+ * matching this defect" fact the FX-2 ledger wanted, replacing the
+ * hedge sentence. No connecting line: the line read as a progress
+ * stepper, the exact thing the owner rejected. */
 const DOTS = 10
+
+function dotKind(t: RichTick): 'hit' | 'miss' | 'nopass' {
+  // the retry law: the newest attempt's outcome governs (fall back to
+  // the raw occurrence count on an older feed)
+  const hits = t.latestOccurrences ?? t.occurrences
+  if (hits > 0) return 'hit'
+  if (t.evidence) return 'miss'
+  return 'nopass'
+}
+
+function dotLabel(t: RichTick, kind: 'hit' | 'miss' | 'nopass'): string {
+  const run = t.runTitle || shortRunId(t.testrunId)
+  const retries = t.retries ?? 0
+  const retryTail = retries > 0 ? ` (${retries} retr${retries === 1 ? 'y' : 'ies'} in this run)` : ''
+  const hitN = t.latestOccurrences ?? t.occurrences
+  if (kind === 'hit')
+    return `${run}: ${hitN} failure${hitN === 1 ? '' : 's'} of this defect on the latest attempt${retryTail} (${relTime(t.at)})`
+  if (kind === 'miss')
+    return `${run}: no failure, a linked case passed${retryTail} (${relTime(t.at)})`
+  const ran = t.ranNoMatch ?? 0
+  const why = ran > 0
+    ? `${ran} linked case${ran === 1 ? '' : 's'} failed without matching this defect`
+    : 'no linked case passed'
+  return `${run}: no failure of this defect; ${why}${retryTail} (${relTime(t.at)})`
+}
+
 const dots = computed(() => {
   if (props.kind !== 'defect') return []
-  return (props.timeline ?? [])
+  return ((props.timeline ?? []) as readonly RichTick[])
     .slice(0, DOTS)
     .reverse()
     .map((t, i, all) => {
-      const outcome = runOutcome(t)
+      const kind = dotKind(t)
       return {
         key: `${t.testrunId}-${i}`,
         to: {
           name: 'testrun-report',
           params: { project: props.project, testrunId: t.testrunId },
         },
-        label: `${t.runTitle || shortRunId(t.testrunId)}: ${runOutcomeSentence(t)} (${relTime(t.at)})`,
-        tone: outcome.kind === 'hit' ? 'hist-status-failed' : outcome.kind === 'miss' ? 'hist-status-passed' : 'hist-nopass',
-        hollow: outcome.kind === 'nopass',
+        label: dotLabel(t, kind),
+        tone: kind === 'hit' ? 'hist-status-failed' : kind === 'miss' ? 'hist-status-passed' : 'hist-nopass',
+        hollow: kind === 'nopass',
         current: i === all.length - 1,
       }
     })

@@ -21,8 +21,11 @@ import (
 
 // handleDefectOccurrences serves GET /defects/{id}/occurrences:
 // ?cursor= (keyset), ?limit= (default 50, cap 200), ?order=asc|desc
-// (default desc = newest first). Rows carry run title/branch, case
-// name, duration, the message first line and the differs mark.
+// (default desc = newest first), ?scope=occurrences|runs (default
+// occurrences = the defect's own rows; runs = the runs tab's universe:
+// linked ∪ affected cases × their latest attempt per run, each row
+// with the honest match state, full names and the attempt set — the
+// owner round 2026-11-10; order= applies to the occurrence walk only).
 func (s *Server) handleDefectOccurrences(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := 50
@@ -41,8 +44,17 @@ func (s *Server) handleDefectOccurrences(w http.ResponseWriter, r *http.Request)
 			Message: "order must be asc or desc, got " + strconv.Quote(order)})
 		return
 	}
+	scope := q.Get("scope")
+	if scope == "" {
+		scope = "occurrences"
+	}
+	if scope != "occurrences" && scope != "runs" {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-scope",
+			Message: "scope must be occurrences or runs, got " + strconv.Quote(scope)})
+		return
+	}
 	page, err := s.tri.ListDefectOccurrences(r.Context(), r.PathValue("project"),
-		r.PathValue("id"), order, q.Get("cursor"), limit)
+		r.PathValue("id"), scope, order, q.Get("cursor"), limit)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -51,8 +63,11 @@ func (s *Server) handleDefectOccurrences(w http.ResponseWriter, r *http.Request)
 	if page.Cursor != "" {
 		v := r.URL.Query()
 		v.Set("cursor", page.Cursor)
-		if order != "" {
+		if order != "" && order != "desc" {
 			v.Set("order", order)
+		}
+		if scope != "occurrences" {
+			v.Set("scope", scope)
 		}
 		next = r.URL.Path + "?" + v.Encode()
 	}

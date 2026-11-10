@@ -14,30 +14,67 @@ package triage
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/burgdev/testorama/internal/ingest"
 )
 
 // --- occurrences (paged, keyset) --------------------------------------------------
+
+// MatchState values (the runs scope, owner round 2026-11-10 items 1+3):
+// the honest derivations off what the DB knows — the defect_occurrences
+// join tells matched, the linked-case results tell ran/passed. The LAST
+// attempt of a (case, run) pair is the row's state (item 5, the retry
+// law); earlier attempts carry theirs inside the row's attempt list.
+const (
+	MatchStateMatched = "matched" // this defect's signature matched this attempt
+	MatchStateRan     = "ran"     // the case ran, no match, the attempt did not pass
+	MatchStatePassed  = "passed"  // the case passed in this run
+)
+
+// AttemptView is one attempt of a (case, run) pair (the retry law, item
+// 5): the last attempt is the row, earlier attempts ride the row's
+// collapsible — retries never render as peer rows.
+type AttemptView struct {
+	ResultID   string `json:"resultId"`
+	Status     string `json:"status"`
+	Matched    bool   `json:"matched"` // this attempt is an occurrence of the defect
+	DurationMS int64  `json:"durationMs"`
+	At         int64  `json:"at"`        // the attempt's start, epoch ms
+	AttemptNo  int    `json:"attemptNo"` // 1-based, ingest order (seq: retry = lower)
+}
 
 // OccurrenceView is one occurrence row with the context the detail
 // table renders: run title + branch, case name, duration, the message's
 // first line, and the "changed" mark (the failure body digest differs
 // from the defect's first occurrence - the amber differs chip).
+//
+// The runs scope (owner round 2026-11-10) widens the row set from
+// occurrences to the defect's case×run exercise universe and adds the
+// match dimension: matchState, the case's full name, the result's own
+// full name, and the attempt set behind the row.
 type OccurrenceView struct {
-	ResultID         string `json:"resultId"`
-	CaseID           string `json:"caseId"`
-	CaseName         string `json:"caseName"`
-	TestRunID        string `json:"testrunId"`
-	RunTitle         string `json:"runTitle"`
-	Branch           string `json:"branch"`
-	Status           string `json:"status"`
-	DurationMS       int64  `json:"durationMs"`
-	MessageFirstLine string `json:"messageFirstLine"`
-	BodyDiffers      bool   `json:"bodyDiffers"`
-	CreatedAt        int64  `json:"createdAt"`
-	RunTotal         int64  `json:"runTotal"` // the run's total result count (testruns counters) — the group row's "3 of 412 failed", one join instead of the old per-run fetches
+	ResultID         string        `json:"resultId"`
+	CaseID           string        `json:"caseId"`
+	CaseName         string        `json:"caseName"`
+	TestRunID        string        `json:"testrunId"`
+	RunTitle         string        `json:"runTitle"`
+	Branch           string        `json:"branch"`
+	Status           string        `json:"status"`
+	DurationMS       int64         `json:"durationMs"`
+	MessageFirstLine string        `json:"messageFirstLine"`
+	BodyDiffers      bool          `json:"bodyDiffers"`
+	CreatedAt        int64         `json:"createdAt"`
+	RunTotal         int64         `json:"runTotal"`                 // the run's total result count (testruns counters) — the group row's "3 of 412 failed", one join instead of the old per-run fetches
+	MatchState       string        `json:"matchState,omitempty"`     // matched | ran | passed (runs scope; plain occurrence rows are always matched)
+	CaseFullName     string        `json:"caseFullName,omitempty"`   // the case join's full name (the primary label, owner item 2)
+	ResultFullName   string        `json:"resultFullName,omitempty"` // the attempt's own full name (parameters ride it)
+	Retries          int           `json:"retries,omitempty"`        // attempts behind this row - 1 (runs scope)
+	Attempts         []AttemptView `json:"attempts,omitempty"`       // every attempt of the pair, ingest order, latest last (runs scope)
 }
 
 // OccurrencePage is the paged answer: rows newest-first (order=asc
@@ -60,7 +97,8 @@ type occViewRow struct {
 // branchPropSQL resolves a run's branch as a scalar subselect: the
 // `branch` testRun property, last source wins (the same rule the
 // compare plane's history policy reads). No property = ” (property-less
-// runs cluster together; clients render ” as no branch).
+// runs cluster together; clients render ” as no branch). The `o`
+// alias is the occurrence walk's; compare_defect.go shares it.
 const branchPropSQL = `COALESCE((SELECT p.value FROM testrun_properties p
 	WHERE p.testrun_id = o.testrun_id AND p.key = 'branch'
 	ORDER BY p.source DESC LIMIT 1), '')`
@@ -78,6 +116,8 @@ const occSelectSQL = `SELECT o.result_id, o.case_id, COALESCE(c.full_name,''), o
 	r.name, r.full_name, COALESCE(r.trace,''), COALESCE(r.parameters_json,''), COALESCE(r.steps_json,'')`
 
 // scanOccView folds one row; payload text streams through the digest.
+// Every plain occurrence row carries the match dimension's honest
+// base: matchState matched, the case's full name and the result's own.
 func scanOccView(sc interface{ Scan(...any) error }) (*occViewRow, error) {
 	var row occViewRow
 	var name, fullName, message, trace, params, steps string
@@ -87,6 +127,9 @@ func scanOccView(sc interface{ Scan(...any) error }) (*occViewRow, error) {
 		return nil, err
 	}
 	row.view.MessageFirstLine = boundText(firstLine(message), 300)
+	row.view.MatchState = MatchStateMatched
+	row.view.CaseFullName = row.view.CaseName
+	row.view.ResultFullName = boundText(fullName, 500)
 	row.dig = bodyDigest6(name, fullName, message, trace, params, steps)
 	return &row, nil
 }
@@ -103,10 +146,15 @@ func firstLine(s string) string {
 // compares each row's failure-body digest against the defect's FIRST
 // occurrence (oldest by the same order): the "changed since it
 // appeared" mark. The gate is GetDefect (project scope + boundary +
-// existence); rows add the hidden seam.
-func (s *Service) ListDefectOccurrences(ctx context.Context, project, defectID, order, cursor string, limit int) (*OccurrencePage, error) {
+// existence); rows add the hidden seam. scope "runs" (owner round
+// 2026-11-10) swaps the row set for the runs-tab universe — see
+// listDefectRuns; every other value keeps the occurrence walk.
+func (s *Service) ListDefectOccurrences(ctx context.Context, project, defectID, scope, order, cursor string, limit int) (*OccurrencePage, error) {
 	if _, _, _, _, _, err := s.GetDefect(ctx, project, defectID); err != nil {
 		return nil, err
+	}
+	if scope == "runs" {
+		return s.listDefectRuns(ctx, defectID, cursor, limit)
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -199,18 +247,344 @@ func (s *Service) ListDefectOccurrences(ctx context.Context, project, defectID, 
 	return page, nil
 }
 
+// --- the runs scope (owner round 2026-11-10, items 1+3+5) ---------------------------
+//
+// The runs tab's universe: every (case, run) pair the defect's cases
+// exercised — linked ∪ affected cases × their LATEST attempt per run —
+// each row carrying the honest match state (matched / ran / passed),
+// the case's full name (the primary label; the res_ id is auxiliary)
+// and the attempt set behind the row (the retry law: the last attempt
+// is the row, earlier attempts ride the collapsible, never peers).
+// Rows walk newest run first, then case name — the tab groups by run.
+
+// runsCaseSetSQL: the defect's linked ∪ affected cases (the case-runs
+// rail's law; a linked case that never failed still exercises the
+// defect's universe — its passed runs are the verification evidence).
+const runsCaseSetSQL = `(SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?
+	UNION SELECT oc.case_id FROM defect_occurrences oc WHERE oc.defect_id = ?)`
+
+// listDefectRuns walks the runs scope. Keyset on (run created DESC, run
+// id DESC, case full name ASC, case id ASC); the limit+1 probe keeps
+// the final-page law (never advertise a next past the last row).
+func (s *Service) listDefectRuns(ctx context.Context, defectID, cursor string, limit int) (*OccurrencePage, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	fingerprint := "defect-runs/" + defectID
+	var curAt int64
+	var curRun, curCaseName, curCaseID string
+	if cursor != "" {
+		vals, aerr := decodeCursorRuns(cursor, fingerprint)
+		if aerr != nil {
+			return nil, aerr
+		}
+		at, perr := strconv.ParseInt(vals[0], 10, 64)
+		if perr != nil {
+			return nil, badReqCursor("cursor payload is malformed (runAt is not a timestamp)")
+		}
+		curAt, curRun, curCaseName, curCaseID = at, vals[1], vals[2], vals[3]
+	}
+
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM test_results r
+			JOIN testruns l ON l.id = r.testrun_id
+			WHERE r.is_latest = 1 AND r.hidden = 0 AND l.hidden = 0
+				AND r.case_id IN (`+runsCaseSetSQL+`)`),
+		defectID, defectID).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count run rows: %w", err)
+	}
+
+	// The differs reference: the defect's first (oldest) visible
+	// occurrence, the same law the occurrence walk reads. Absent => no
+	// reference => differs stays false everywhere, never an error.
+	var ref *occViewRow
+	if rrow, err := scanOccView(s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		occSelectSQL+` `+occJoinSQL+` ORDER BY o.created_at, o.result_id LIMIT 1`), defectID)); err == nil {
+		ref = rrow
+	} else if err != sql.ErrNoRows {
+		return nil, fmt.Errorf("load occurrence reference: %w", err)
+	}
+
+	q := `SELECT r.id, r.case_id, COALESCE(c.full_name,''), r.full_name,
+		r.testrun_id, COALESCE(l.title,''), COALESCE((SELECT p.value FROM testrun_properties p
+			WHERE p.testrun_id = r.testrun_id AND p.key = 'branch'
+			ORDER BY p.source DESC LIMIT 1), ''),
+		COALESCE(r.status,''), COALESCE(r.duration_ms,0), COALESCE(r.message,''), l.created_at,
+		COALESCE(l.cnt_total,0),
+		r.name, COALESCE(r.trace,''), COALESCE(r.parameters_json,''), COALESCE(r.steps_json,'')
+		FROM test_results r
+		JOIN test_cases c ON c.id = r.case_id
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE r.is_latest = 1 AND r.hidden = 0 AND l.hidden = 0
+			AND r.case_id IN (` + runsCaseSetSQL + `)`
+	args := []any{defectID, defectID}
+	if cursor != "" {
+		q += ` AND (l.created_at < ? OR (l.created_at = ? AND (l.id < ? OR (l.id = ? AND
+			(c.full_name > ? OR (c.full_name = ? AND c.id > ?))))))`
+		args = append(args, curAt, curAt, curRun, curRun, curCaseName, curCaseName, curCaseID)
+	}
+	q += ` ORDER BY l.created_at DESC, l.id DESC, c.full_name ASC, c.id ASC LIMIT ?`
+	args = append(args, limit+1) // the probe row: hasNext only, never listed
+
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list run rows: %w", err)
+	}
+	page := &OccurrencePage{Items: []OccurrenceView{}, Total: total, Limit: limit}
+	var listed []runsRowT
+	for rows.Next() {
+		var row runsRowT
+		var name, message, trace, params, steps, resultFullName string
+		if err := rows.Scan(&row.view.ResultID, &row.view.CaseID, &row.view.CaseName, &resultFullName,
+			&row.view.TestRunID, &row.view.RunTitle, &row.view.Branch,
+			&row.view.Status, &row.view.DurationMS, &message, &row.view.CreatedAt, &row.view.RunTotal,
+			&name, &trace, &params, &steps); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan run row: %w", err)
+		}
+		if len(listed) == limit {
+			page.Cursor = "probe" // the +1 row: hasNext only
+			break
+		}
+		row.view.MessageFirstLine = boundText(firstLine(message), 300)
+		row.view.CaseFullName = row.view.CaseName
+		row.view.ResultFullName = boundText(resultFullName, 500)
+		row.view.MatchState = MatchStateRan
+		if row.view.Status == "passed" {
+			row.view.MatchState = MatchStatePassed
+		}
+		row.dig = bodyDigest6(name, resultFullName, message, trace, params, steps)
+		listed = append(listed, row)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	if len(listed) == 0 {
+		return page, nil
+	}
+
+	// Which of the page's latest attempts are occurrences (the match
+	// join; rids only — the pair's match fact never loads bodies).
+	ridArgs := make([]any, len(listed))
+	for i, row := range listed {
+		ridArgs[i] = row.view.ResultID
+	}
+	occRIDs, err := s.occurrenceRIDs(ctx, defectID, ridArgs)
+	if err != nil {
+		return nil, err
+	}
+
+	// The attempt sets per pair (the retry law): every visible attempt of
+	// each listed (case, run), ingest order — the row keeps the LAST, the
+	// collapsible gets them all with their own match flags.
+	attempts, err := s.pairAttempts(ctx, defectID, listed)
+	if err != nil {
+		return nil, err
+	}
+
+	last := listed[len(listed)-1]
+	for i := range listed {
+		row := &listed[i]
+		key := row.view.CaseID + "\x00" + row.view.TestRunID
+		if occRIDs[row.view.ResultID] {
+			row.view.MatchState = MatchStateMatched
+			if ref != nil {
+				row.view.BodyDiffers = row.dig != ref.dig
+			}
+		}
+		if atts, ok := attempts[key]; ok {
+			row.view.Attempts = atts
+			row.view.Retries = len(atts) - 1
+			if row.view.Retries < 0 {
+				row.view.Retries = 0
+			}
+		}
+		page.Items = append(page.Items, row.view)
+	}
+	if page.Cursor == "probe" {
+		page.Cursor = encodeCursorT(fingerprint,
+			strconv.FormatInt(last.view.CreatedAt, 10), last.view.TestRunID,
+			last.view.CaseFullName, last.view.CaseID)
+	}
+	return page, nil
+}
+
+// runsRowT is the runs scope's scan fold (shared by the walk and the
+// attempt loader's signature).
+type runsRowT struct {
+	view OccurrenceView
+	dig  [32]byte
+}
+
+// decodeCursorRuns validates the runs walk's 4-value keyset cursor
+// ((runAt, runId, caseName, caseId)) against its fingerprint — the
+// decodeCursorT law, one dimension wider.
+func decodeCursorRuns(after, fingerprint string) ([4]string, *ingest.APIError) {
+	var out [4]string
+	raw, err := base64.RawURLEncoding.DecodeString(after)
+	if err != nil {
+		return out, badReqCursor("cursor is not valid base64")
+	}
+	var p cursorPayloadT
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return out, badReqCursor("cursor payload is malformed")
+	}
+	if p.F != fingerprint {
+		return out, badReqCursor("cursor was built for a different walk (scope); drop ?cursor= and restart paging")
+	}
+	if len(p.V) != 4 {
+		return out, badReqCursor("cursor payload is malformed (needs the (runAt, runId, caseName, caseId) quad)")
+	}
+	if _, err := strconv.ParseInt(p.V[0], 10, 64); err != nil {
+		return out, badReqCursor("cursor payload is malformed (runAt is not a timestamp)")
+	}
+	out[0], out[1], out[2], out[3] = p.V[0], p.V[1], p.V[2], p.V[3]
+	return out, nil
+}
+
+// occurrenceRIDs answers which of rids are visible occurrences of the
+// defect (the match map; hidden results never match — the seam keeps
+// its law on the runs scope too).
+func (s *Service) occurrenceRIDs(ctx context.Context, defectID string, rids []any) (map[string]bool, error) {
+	out := make(map[string]bool, len(rids))
+	q := `SELECT o.result_id FROM defect_occurrences o
+		JOIN test_results r ON r.id = o.result_id
+		WHERE o.defect_id = ? AND r.hidden = 0
+			AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+			AND o.result_id IN (` + placeholders(len(rids)) + `)`
+	args := append([]any{defectID}, rids...)
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
+	if err != nil {
+		return nil, fmt.Errorf("run-row match map: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var rid string
+		if err := rows.Scan(&rid); err != nil {
+			return nil, err
+		}
+		out[rid] = true
+	}
+	return out, rows.Err()
+}
+
+// pairAttempts loads every visible attempt of the page's (case, run)
+// pairs, ingest order (seq: retry = lower), matched flags against the
+// occurrence map. One bounded OR-pair walk — page size caps it.
+func (s *Service) pairAttempts(ctx context.Context, defectID string, listed []runsRowT) (map[string][]AttemptView, error) {
+	// the distinct pairs (a case can carry several rows across runs, a
+	// run several cases — the pair set is what the walk wants)
+	type pair struct{ caseID, runID string }
+	seen := map[pair]bool{}
+	var pairs []pair
+	for _, row := range listed {
+		p := pair{row.view.CaseID, row.view.TestRunID}
+		if !seen[p] {
+			seen[p] = true
+			pairs = append(pairs, p)
+		}
+	}
+	// every attempt rid of the page (latest + superseded) feeds the
+	// match map once — one occurrence lookup serves row and attempts
+	var probe []any
+	q := `SELECT r.id, r.case_id, r.testrun_id, r.status, COALESCE(r.duration_ms,0),
+		r.start_ms, r.is_latest FROM test_results r
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE r.hidden = 0 AND l.hidden = 0 AND (`
+	args := make([]any, 0, len(pairs)*2)
+	for i, p := range pairs {
+		if i > 0 {
+			q += ` OR `
+		}
+		q += `(r.case_id = ? AND r.testrun_id = ?)`
+		args = append(args, p.caseID, p.runID)
+	}
+	q += `) ORDER BY r.case_id, r.testrun_id, r.seq, r.id`
+	type attRow struct {
+		caseID, runID, rid, status string
+		dur, start                 int64
+		latest                     bool
+	}
+	var raw []attRow
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
+	if err != nil {
+		return nil, fmt.Errorf("pair attempts: %w", err)
+	}
+	for rows.Next() {
+		var a attRow
+		var latest int
+		if err := rows.Scan(&a.rid, &a.caseID, &a.runID, &a.status, &a.dur, &a.start, &latest); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		a.latest = latest == 1
+		probe = append(probe, a.rid)
+		raw = append(raw, a)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(raw) == 0 {
+		return map[string][]AttemptView{}, nil
+	}
+	matched, err := s.occurrenceRIDs(ctx, defectID, probe)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]AttemptView{}
+	for _, a := range raw {
+		key := a.caseID + "\x00" + a.runID
+		n := len(out[key]) + 1
+		out[key] = append(out[key], AttemptView{
+			ResultID: a.rid, Status: a.status, Matched: matched[a.rid],
+			DurationMS: a.dur, At: a.start, AttemptNo: n,
+		})
+	}
+	return out, nil
+}
+
+// placeholders renders n portable SQL parameter markers (the OR-pair
+// walk's IN lists; Rebind rewrites them per driver).
+func placeholders(n int) string {
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte('?')
+	}
+	return b.String()
+}
+
 // --- timeline (detail strip chart + registry sparkline) ----------------------------
 
 // TimelineTick is one run that exercised the defect's cases: occurrence
 // count in that run (hidden-aware) and whether a linked case ran green
 // in it (the verification evidence dot). Newest-first.
+//
+// The owner round 2026-11-10 adds the retry-law derivations:
+// latestOccurrences (occurrences riding a LATEST attempt — the hit
+// dot's count: a retried case's run is ONE dot, the newest attempt's
+// outcome), ranNoMatch (pairs whose latest attempt failed/broke
+// without matching — the honest "failed elsewhere" fact the FX-2
+// ledger wanted) and retries (superseded attempts of the defect's
+// cases in the run, the aria mention).
 type TimelineTick struct {
-	TestRunID   string `json:"testrunId"`
-	RunTitle    string `json:"runTitle"`
-	Branch      string `json:"branch"`
-	At          int64  `json:"at"`
-	Occurrences int64  `json:"occurrences"`
-	Evidence    bool   `json:"evidence"`
+	TestRunID         string `json:"testrunId"`
+	RunTitle          string `json:"runTitle"`
+	Branch            string `json:"branch"`
+	At                int64  `json:"at"`
+	Occurrences       int64  `json:"occurrences"`
+	Evidence          bool   `json:"evidence"`
+	LatestOccurrences int64  `json:"latestOccurrences"`
+	RanNoMatch        int64  `json:"ranNoMatch"`
+	Retries           int64  `json:"retries"`
 }
 
 // DefectTimeline answers the last `runs` runs that had an occurrence or
@@ -241,7 +615,18 @@ func (s *Service) defectTimelineTxless(ctx context.Context, project, defectID st
 			WHERE o2.defect_id = ? AND o2.testrun_id = l.id AND r2.hidden = 0),
 		EXISTS (SELECT 1 FROM test_results r3
 			WHERE r3.testrun_id = l.id AND r3.is_latest = 1 AND r3.status = 'passed' AND r3.hidden = 0
-			  AND r3.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?))
+			  AND r3.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?)),
+		(SELECT COUNT(*) FROM defect_occurrences o5
+			JOIN test_results r5 ON r5.id = o5.result_id
+			WHERE o5.defect_id = ? AND o5.testrun_id = l.id AND r5.hidden = 0 AND r5.is_latest = 1),
+		(SELECT COUNT(*) FROM test_results r4
+			WHERE r4.testrun_id = l.id AND r4.is_latest = 1 AND r4.status IN ('failed','broken')
+			  AND r4.hidden = 0
+			  AND r4.case_id IN (` + runsCaseSetSQL + `)
+			  AND NOT EXISTS (SELECT 1 FROM defect_occurrences o4 WHERE o4.defect_id = ? AND o4.result_id = r4.id)),
+		(SELECT COUNT(*) FROM test_results r6
+			WHERE r6.testrun_id = l.id AND r6.is_latest = 0 AND r6.hidden = 0
+			  AND r6.case_id IN (` + runsCaseSetSQL + `))
 		FROM testruns l
 		WHERE l.project_id = ? AND l.hidden = 0
 		  AND (l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = ?)
@@ -249,7 +634,7 @@ func (s *Service) defectTimelineTxless(ctx context.Context, project, defectID st
 		               WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?)))
 		ORDER BY l.created_at DESC, l.id DESC LIMIT ?`
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q),
-		defectID, defectID, project, defectID, defectID, runs)
+		defectID, defectID, defectID, defectID, defectID, defectID, defectID, defectID, project, defectID, defectID, runs)
 	if err != nil {
 		return nil, fmt.Errorf("defect timeline: %w", err)
 	}
@@ -257,7 +642,8 @@ func (s *Service) defectTimelineTxless(ctx context.Context, project, defectID st
 	var out []TimelineTick
 	for rows.Next() {
 		var t TimelineTick
-		if err := rows.Scan(&t.TestRunID, &t.RunTitle, &t.At, &t.Branch, &t.Occurrences, &t.Evidence); err != nil {
+		if err := rows.Scan(&t.TestRunID, &t.RunTitle, &t.At, &t.Branch, &t.Occurrences, &t.Evidence,
+			&t.LatestOccurrences, &t.RanNoMatch, &t.Retries); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

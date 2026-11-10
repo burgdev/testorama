@@ -48,7 +48,6 @@ import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
 import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
 import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import {
-  countForChip,
   matchesChips,
   matchesQuick,
   queueConfirmNeedsStrip,
@@ -218,35 +217,25 @@ const rows = computed(() => {
   })
 })
 
-// --- the chip counts (U3): per-chip, one source with the envelopes -----
+// --- the chip counts (U3 + the owner round 2026-11-10, item 4): whole-set, always --------
 //
-// Single-chip sets (the un-searched base case) read the SERVER totals
-// (honest past the fetch caps); composed sets (kind × state, or any
-// search) count the loaded rows they would select — the badge and the
-// list then agree on exactly what is shown. Total always sums the
-// envelopes (or counts the loaded rows under a search).
+// Every badge reads the envelopes' WHOLE-SET totals (fetched without
+// the search) — one source, honest past the fetch caps, and it never
+// narrows: the counts do not change when another chip, the search,
+// Category or Override activates. A chip disables only at whole-set
+// zero; a nonzero chip stays clickable under any filter (a
+// composition that selects zero rows renders the list's honest empty
+// state instead, e.g. Muted+Closed).
 
-const chipCounts = computed<Record<RegistryChip, number>>(() => {
-  // any narrowing pass (search, Category, Override) switches every
-  // badge to the loaded rows — the badge and the list must agree on
-  // exactly what is shown (R6's quick filters follow the search law)
-  const base = !search.value && !cat.value && match.value !== 'override'
-  const counted = quickRows.value
-  return {
-    open: base && !composed('open') ? openTotal.value : countForChip(counted, chips.value, 'open'),
-    closed: base && !composed('closed') ? closedTotal.value : countForChip(counted, chips.value, 'closed'),
-    queue: base && !composed('queue') ? queueTotal.value : countForChip(counted, chips.value, 'queue'),
-    muted: base && !composed('muted') ? mutesTotal.value : countForChip(counted, chips.value, 'muted'),
-  }
-  /** would this chip compose with anything else? (a lone chip reads its
-   *  envelope; anything composed counts the loaded rows) */
-  function composed(chip: RegistryChip): boolean {
-    return chips.value.size > (chips.value.has(chip) ? 1 : 0)
-  }
-})
+const chipCounts = computed<Record<RegistryChip, number>>(() => ({
+  open: openTotal.value,
+  closed: closedTotal.value,
+  queue: queueTotal.value,
+  muted: mutesTotal.value,
+}))
 
-const totalCount = computed(() =>
-  search.value ? qRows.value.length : openTotal.value + closedTotal.value + queueTotal.value + mutesTotal.value,
+const totalCount = computed(
+  () => openTotal.value + closedTotal.value + queueTotal.value + mutesTotal.value,
 )
 
 /** the page-note truth (first N of total, per source) */
@@ -342,9 +331,13 @@ async function load() {
   if (!loadedOnce.value) loading.value = true
   error.value = null
   try {
-    // NO per-feed swallow: any of the four failing surfaces as the
-    // load error (ErrorState + Retry), never as an empty list
-    const [q, open, closed, m] = await Promise.all([
+    // NO per-feed swallow: any of the sources failing surfaces as the
+    // load error (ErrorState + Retry), never as an empty list. The
+    // open/closed totals ride UNSEARCHED count fetches (limit 1, no
+    // q): the chip badges are whole-set numbers that never narrow
+    // with the search (the owner round 2026-11-10, item 4) — the row
+    // feeds above still carry q so the list narrows server-side.
+    const [q, open, closed, m, openAll, closedAll] = await Promise.all([
       api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25 },
       }),
@@ -357,15 +350,21 @@ async function load() {
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
       }),
+      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+        params: { limit: 1, state: 'open' },
+      }),
+      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+        params: { limit: 1, state: 'closed' },
+      }),
     ])
     queue.value = q.data
     queueTotal.value = q.page?.total ?? q.data.length
     openRows.value = open.data
-    openTotal.value = open.page?.total ?? open.data.length
     closedRows.value = closed.data
-    closedTotal.value = closed.page?.total ?? closed.data.length
     mutes.value = m.data
     mutesTotal.value = m.page?.total ?? m.data.length
+    openTotal.value = openAll.page?.total ?? openAll.data.length
+    closedTotal.value = closedAll.page?.total ?? closedAll.data.length
     // selection survives reloads only for rows still loaded (any kind)
     const shown = new Set(allRows.value.map((r) => r.id))
     selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
