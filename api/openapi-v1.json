@@ -10256,7 +10256,7 @@
           },
           "members": {
             "items": {
-              "description": "real project ids, stored order",
+              "description": "real project ids, stored order — must all share ONE space (space bound; ungrouped+spaced mixes refuse)",
               "type": "string"
             },
             "type": "array"
@@ -10272,6 +10272,14 @@
           },
           "predicate": {
             "description": "optional testRun-RSQL predicate narrowing the view",
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "the one space every member shares (absent = all members ungrouped, or a grandfathered mixed row — not writable)",
+            "type": "string"
+          },
+          "spaceName": {
+            "description": "the bound space's display name (rides spaceId)",
             "type": "string"
           },
           "updatedAt": {
@@ -12879,7 +12887,7 @@
             "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
           }
         },
-        "summary": "Create a virtual project (read-only view: member projects + optional testRun-RSQL predicate; members must be real projects, virtual-of-virtual refuses)",
+        "summary": "Create a virtual project (read-only view: member projects + optional testRun-RSQL predicate; members must be real projects, virtual-of-virtual refuses, and every member must share ONE space — cross-space mixes refuse naming the offenders)",
         "tags": [
           "projects"
         ]
@@ -13018,7 +13026,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Update a virtual project (partial; replacing members revalidates every id)",
+        "summary": "Update a virtual project (partial; replacing members revalidates every id — and EVERY write revalidates the one-space law on the effective member set, so a grandfathered cross-space row refuses edits until repaired)",
         "tags": [
           "projects"
         ]

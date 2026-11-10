@@ -319,6 +319,15 @@ type VirtualProject struct {
 	Predicate string
 	Position  int
 	Members   []string
+	// The space binding (add-space-scope, owner ruling 2026-11-09:
+	// "virtual projects are space bound"): the ONE space every member
+	// shares, stamped on the write paths (00039 column; NULL = every
+	// member ungrouped). "" + no name = mixed rows (grandfathered
+	// cross-space, read-only until their next write) — indistinguishable
+	// from ungrouped BY DESIGN: a mixed binding is not a value anyone
+	// may write, so the wire never carries one as if it were chosen.
+	SpaceID   string
+	SpaceName string
 	CreatedAt int64
 	UpdatedAt int64
 	CreatedBy string
@@ -363,45 +372,90 @@ func validatePredicate(pred string) *ingest.APIError {
 // validateMembers refuses empty ids, unknown projects, cross-org
 // members (rule B3: a virtual project spans ONLY its own org) and
 // virtual-of-virtual (the cycle guard): members must be REAL projects
-// of the SAME org. Duplicate entries are DEDUPLICATED preserving
-// first-seen order (the spec's law) — the deduped list is returned and
-// callers store exactly what was validated.
-func (v *VirtualStore) validateMembers(ctx context.Context, org string, members []string) ([]string, *ingest.APIError) {
+// of the SAME org. SPACE BOUND (add-space-scope, owner ruling
+// 2026-11-09: "virtual projects are space bound"): every member must
+// resolve to the SAME space — NULL counts as its own value (all
+// ungrouped is fine; ungrouped + spaced is not); a mixed set is
+// refused naming each member with its space. Duplicate entries are
+// DEDUPLICATED preserving first-seen order (the spec's law) — the
+// deduped list is returned (with the shared binding and its name)
+// and callers store exactly what was validated.
+func (v *VirtualStore) validateMembers(ctx context.Context, org string, members []string) ([]string, string, string, *ingest.APIError) {
 	if len(members) == 0 {
-		return nil, virtualErr(400, "bad-members", "a virtual project needs at least one member project",
+		return nil, "", "", virtualErr(400, "bad-members", "a virtual project needs at least one member project",
 			"list the real project ids this view spans")
 	}
 	seen := map[string]bool{}
 	out := make([]string, 0, len(members))
+	space, spaceName := "", "" // the binding: "" = ungrouped (NULL's own value)
 	for _, m := range members {
 		if m == "" {
-			return nil, virtualErr(400, "bad-members", "member project ids must not be empty", "")
+			return nil, "", "", virtualErr(400, "bad-members", "member project ids must not be empty", "")
 		}
 		if seen[m] {
 			continue // deduplicated, first occurrence wins
 		}
 		seen[m] = true
-		var kind, morg string
+		var kind, morg, mspace, msname string
 		err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
-			`SELECT kind, org_id FROM projects WHERE id = ?`), m).Scan(&kind, &morg)
+			`SELECT p.kind, p.org_id, COALESCE(p.space_id, ''), COALESCE(sp.name, '')
+			 FROM projects p LEFT JOIN spaces sp ON sp.id = p.space_id
+			 WHERE p.id = ?`), m).Scan(&kind, &morg, &mspace, &msname)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, virtualErr(400, "bad-members", "member project "+m+" does not exist",
+			return nil, "", "", virtualErr(400, "bad-members", "member project "+m+" does not exist",
 				"create the project first, or check the id")
 		}
 		if err != nil {
-			return nil, virtualErr(500, "internal", "member check failed: "+err.Error(), "")
+			return nil, "", "", virtualErr(500, "internal", "member check failed: "+err.Error(), "")
 		}
 		if kind == "virtual" {
-			return nil, virtualErr(400, "bad-members", "member "+m+" is a virtual project — virtual-of-virtual is refused (cycle)",
+			return nil, "", "", virtualErr(400, "bad-members", "member "+m+" is a virtual project — virtual-of-virtual is refused (cycle)",
 				"list only REAL projects as members")
 		}
 		if org != "" && morg != org {
-			return nil, virtualErr(400, "bad-members", "member "+m+" belongs to another org — cross-org virtual projects are refused",
+			return nil, "", "", virtualErr(400, "bad-members", "member "+m+" belongs to another org — cross-org virtual projects are refused",
 				"a virtual project may only join projects within its own org")
 		}
+		if len(out) > 0 && mspace != space {
+			// The one-space law: name EVERY member of the diverging set
+			// with its resolved space — the admin sees the full mix, not
+			// just the member that tripped the comparison.
+			return nil, "", "", virtualErr(400, "cross-space-members",
+				"a virtual project's members must share one space — "+v.memberSpaceList(ctx, append(out, m)),
+				"pick members from a single space (or leave them all ungrouped); existing cross-space virtual projects must be repaired before their next write")
+		}
+		space, spaceName = mspace, msname
 		out = append(out, m)
 	}
-	return out, nil
+	return out, space, spaceName, nil
+}
+
+// memberSpaceList renders "id (space Name)" for every member, "id
+// (ungrouped)" for NULL-space members — the honest offender list of a
+// cross-space refusal (names, not bare ids; unknown spaces render their
+// id). Read failures degrade to the bare id (validation still refuses:
+// the caller only reaches here after the divergence was proven).
+func (v *VirtualStore) memberSpaceList(ctx context.Context, members []string) string {
+	parts := make([]string, len(members))
+	for i, m := range members {
+		var sid, name string
+		err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
+			`SELECT COALESCE(p.space_id, ''), COALESCE(sp.name, '')
+			 FROM projects p LEFT JOIN spaces sp ON sp.id = p.space_id
+			 WHERE p.id = ?`), m).Scan(&sid, &name)
+		if err != nil {
+			parts[i] = m
+			continue
+		}
+		if sid == "" {
+			parts[i] = m + " (ungrouped)"
+		} else if name != "" {
+			parts[i] = m + " (" + name + ")"
+		} else {
+			parts[i] = m + " (" + sid + ")"
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // Create validates and stores a virtual project in one org (admin
@@ -420,13 +474,14 @@ func (v *VirtualStore) Create(ctx context.Context, org, name string, members []s
 	if aerr := validatePredicate(predicate); aerr != nil {
 		return nil, aerr
 	}
-	members, aerr := v.validateMembers(ctx, org, members)
+	members, space, spaceName, aerr := v.validateMembers(ctx, org, members)
 	if aerr != nil {
 		return nil, aerr
 	}
 	now := time.Now().UnixMilli()
 	vp := &VirtualProject{ID: model.NewID(model.PrefixProject), Name: name,
 		Predicate: predicate, Position: position, Members: members,
+		SpaceID: space, SpaceName: spaceName,
 		CreatedAt: now, UpdatedAt: now, CreatedBy: actor}
 	tx, err := v.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -443,9 +498,9 @@ func (v *VirtualStore) Create(ctx context.Context, org, name string, members []s
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, v.db.Rebind(
-		`INSERT INTO virtual_project_defs (project_id, org_id, predicate, position, created_by, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		vp.ID, org, vp.Predicate, vp.Position, vp.CreatedBy, vp.CreatedAt, vp.UpdatedAt); err != nil {
+		`INSERT INTO virtual_project_defs (project_id, org_id, predicate, position, space_id, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?)`),
+		vp.ID, org, vp.Predicate, vp.Position, vp.SpaceID, vp.CreatedBy, vp.CreatedAt, vp.UpdatedAt); err != nil {
 		return nil, err
 	}
 	for i, m := range members {
@@ -465,6 +520,14 @@ func (v *VirtualStore) Create(ctx context.Context, org, name string, members []s
 // unchanged, else fully replaced). UpdatedAt bumps; CreatedBy stays.
 // org scopes the row: a foreign-org virtual project is the same 404 as
 // an unknown one ("" = the operator scope).
+//
+// SPACE BOUND (add-space-scope): EVERY write validates the EFFECTIVE
+// member set against the one-space law — replaced members when given,
+// the stored set otherwise — and re-stamps the binding from it. A
+// grandfathered cross-space row therefore refuses every edit (rename
+// included) until its members share a space again; a compliant row
+// whose members moved space since the last write self-heals its
+// binding on save.
 func (v *VirtualStore) Update(ctx context.Context, org, id string, name *string, members []string, predicate *string, position *int, actor string) (*VirtualProject, error) {
 	cur, err := v.Get(ctx, org, id)
 	if err != nil {
@@ -489,13 +552,19 @@ func (v *VirtualStore) Update(ctx context.Context, org, id string, name *string,
 		cur.Position = *position
 	}
 	replaceMembers := members != nil
+	eff := cur.Members
 	if replaceMembers {
-		if deduped, vaerr := v.validateMembers(ctx, firstNonEmpty(org, v.orgOfVirtual(ctx, id)), members); vaerr != nil {
-			return nil, vaerr
-		} else {
-			cur.Members = deduped
-		}
+		eff = members
 	}
+	// The one-space law runs on the EFFECTIVE set: nil members revalidate
+	// the stored set (a grandfathered cross-space row is refused until
+	// repaired; a compliant row re-derives its binding on every save).
+	deduped, space, spaceName, vaerr := v.validateMembers(ctx, firstNonEmpty(org, v.orgOfVirtual(ctx, id)), eff)
+	if vaerr != nil {
+		return nil, vaerr
+	}
+	cur.Members = deduped
+	cur.SpaceID, cur.SpaceName = space, spaceName
 	cur.UpdatedAt = time.Now().UnixMilli()
 	tx, err := v.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -511,8 +580,8 @@ func (v *VirtualStore) Update(ctx context.Context, org, id string, name *string,
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, v.db.Rebind(
-		`UPDATE virtual_project_defs SET predicate = ?, position = ?, updated_at = ? WHERE project_id = ?`),
-		cur.Predicate, cur.Position, cur.UpdatedAt, id); err != nil {
+		`UPDATE virtual_project_defs SET predicate = ?, position = ?, space_id = NULLIF(?, ''), updated_at = ? WHERE project_id = ?`),
+		cur.Predicate, cur.Position, cur.SpaceID, cur.UpdatedAt, id); err != nil {
 		return nil, err
 	}
 	if replaceMembers {
@@ -559,7 +628,10 @@ var ErrVirtualNotFound = errors.New("virtual project not found")
 
 // Get loads one virtual project with its members in order. org (when
 // non-empty) scopes the read — a foreign-org virtual project is the same
-// 404 as an unknown one.
+// 404 as an unknown one. The space binding rides the defs row (00039):
+// a joined space name when bound, ""/"" when ungrouped — and ""/"" also
+// for grandfathered mixed rows (a mixed binding is not a writable
+// value; the wire never presents one as if it were chosen).
 func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject, error) {
 	vp := &VirtualProject{}
 	where, args := `p.id = ?`, []any{id}
@@ -568,10 +640,13 @@ func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject
 		args = append(args, org)
 	}
 	err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
-		`SELECT p.id, p.name, d.predicate, d.position, d.created_at, d.updated_at, d.created_by
+		`SELECT p.id, p.name, d.predicate, d.position, COALESCE(d.space_id, ''), COALESCE(sp.name, ''),
+				d.created_at, d.updated_at, d.created_by
 			 FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
+			 LEFT JOIN spaces sp ON sp.id = d.space_id
 			 WHERE `+where+` AND p.kind = 'virtual'`), args...).
-		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
+		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.SpaceID, &vp.SpaceName,
+			&vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, virtualErr(404, "virtual-project-not-found",
 			"no virtual project "+id, "")

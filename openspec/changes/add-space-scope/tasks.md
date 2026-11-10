@@ -32,14 +32,53 @@ the server write-path validation + wire field (a separate lane).
 
 ## Server half (separate lane; the Go side conflicts with a running lane)
 
-- [ ] S1. Write-path validation: create/update refuse a member set
+- [x] S1. Write-path validation: create/update refuse a member set
        that does not share exactly one space (existing cross-space
        virtual projects grandfathered; validated on next write)
-- [ ] S2. The space field on the wire: the virtual-project rows carry
+- [x] S2. The space field on the wire: the virtual-project rows carry
        their space (listing + admin CRUD), so non-admin viewers see the
        binding without deriving it from member ids
-- [ ] S3. Server tests: the validation law + the wire field (end to
+- [x] S3. Server tests: the validation law + the wire field (end to
        end, race); openapi golden regenerated
+
+### Review ledger (space-bound Go review, FIX-FIRST 2026-11-10,
+### 1 must + 1 fold-worthy minor — both delivered in the fix lane)
+
+- [x] MUST 1 — the 00039 backfill SQL had no test (nothing exercised
+      the path ALREADY-STORED rows take; every write-path test stamps
+      via the new code): delivered
+      internal/db/migrations/virtual_project_space_backfill_test.go —
+      seeds same-space (two rows, different spaces), mixed, ungrouped+
+      spaced, all-ungrouped, and zero-member virtual projects at schema
+      38 (direct inserts, pre-migration), applies 00039 alone, asserts
+      the derivation law (same-space -> that space; mixed/null-mix/
+      all-ungrouped/zero-member -> NULL); SQLite always, Postgres when
+      docker is usable (both green).
+- [x] Fold minor 1 — stale binding after a member moves space
+      (AssignProject/UnassignProject changed projects.space_id without
+      re-deriving the VP binding: reads served the OLD space id AND
+      NAME until the next write, and the old name could reach a viewer
+      who can no longer see that space): fixed via option (a) — the
+      surgical re-stamp. internal/auth/spaces.go restampVirtualBindings
+      (the 00039 derivation verbatim, scoped to the moved project's
+      virtual projects) runs in both assign and unassign paths;
+      TestVirtualProjectBindingFollowsMemberMove pins the immediate
+      follow (diverging move -> binding empty; converging move -> the
+      NEW space id+name on admin read and public listing; unassign
+      likewise), and TestVirtualProjectSpaceGrandfathered now asserts
+      the post-move binding is empty instead of the stale space. The
+      read-side resolver TTL memo (middleware/query/SSE) converges
+      within its 15s window — the same accepted cross-mutation
+      staleness as every other write on that path; the admin CRUD and
+      the public listing read the store directly and are immediate.
+- [x] Minor 2 — member project deletions DO cascade (confirmed, no
+      accepted-behavior carve-out needed): 00021 virtual_project_members
+      carries project_id REFERENCES projects(id) ON DELETE CASCADE, so a
+      deleted member project leaves no dangling member row to block a
+      rename-only edit; the migration test probes it behaviorally
+      (delete a member project -> zero dangling member rows), SQLite FK
+      enforcement is ON (db.Open _pragma foreign_keys) and Postgres
+      enforces natively.
 
 ### Review ledger (claude-sonnet, GREEN 2026-11-10, musts: none)
 

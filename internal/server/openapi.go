@@ -668,7 +668,7 @@ func apiRoutes() []apiRoute {
 
 		// virtual projects (add-virtual-projects): admin-plane CRUD + the
 		// partial-visibility audit
-		{Method: "POST", Path: "/api/v1/admin/virtual-projects", Summary: "Create a virtual project (read-only view: member projects + optional testRun-RSQL predicate; members must be real projects, virtual-of-virtual refuses)",
+		{Method: "POST", Path: "/api/v1/admin/virtual-projects", Summary: "Create a virtual project (read-only view: member projects + optional testRun-RSQL predicate; members must be real projects, virtual-of-virtual refuses, and every member must share ONE space — cross-space mixes refuse naming the offenders)",
 			Tags: []string{"projects"}, RespRef: "VirtualProjectView", Status: 201},
 		{Method: "GET", Path: "/api/v1/admin/virtual-projects", Summary: "List virtual projects (members in order, predicate, position)",
 			Tags: []string{"projects"}, RespRef: "VirtualProjectList"},
@@ -676,7 +676,7 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"projects"}, RespRef: "VirtualProjectView"},
 		{Method: "GET", Path: "/api/v1/admin/virtual-projects/{id}/visibility", Summary: "Partial-visibility audit: effective member coverage per user and per group + per-member gap lists (the exclamation-marker data)",
 			Tags: []string{"projects"}, RespRef: "VirtualCoverage"},
-		{Method: "PUT", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "Update a virtual project (partial; replacing members revalidates every id)",
+		{Method: "PUT", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "Update a virtual project (partial; replacing members revalidates every id — and EVERY write revalidates the one-space law on the effective member set, so a grandfathered cross-space row refuses edits until repaired)",
 			Tags: []string{"projects"}, RespRef: "VirtualProjectView"},
 		{Method: "DELETE", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "Delete a virtual project (member rows cascade; the real projects are untouched)",
 			Tags: []string{"projects"}, NoBody: true, Status: 204},
@@ -2591,7 +2591,9 @@ func buildSchemas() map[string]any {
 			"name":      str("unique"),
 			"predicate": str("optional testRun-RSQL predicate narrowing the view"),
 			"position":  num("display order"),
-			"members":   arr(str("real project ids, stored order")),
+			"members":   arr(str("real project ids, stored order — must all share ONE space (space bound; ungrouped+spaced mixes refuse)")),
+			"spaceId":   str("the one space every member shares (absent = all members ungrouped, or a grandfathered mixed row — not writable)"),
+			"spaceName": str("the bound space's display name (rides spaceId)"),
 			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"), "createdBy": str("audit actor"),
 		}),
 		"VirtualProjectList": obj("Virtual project list", map[string]any{"data": arr(ref("VirtualProjectView"))}),

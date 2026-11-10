@@ -14,12 +14,19 @@ import (
 )
 
 // virtualProjectView is the wire shape of one stored virtual project.
+// spaceId/spaceName (add-space-scope): the ONE space every member
+// shares (""/omitted = all members ungrouped, or a grandfathered
+// mixed row — a mixed binding is not a value anyone may write, so the
+// wire never distinguishes it from ungrouped; the member ids are the
+// source for that distinction).
 type virtualProjectView struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	Predicate string   `json:"predicate,omitempty"`
 	Position  int      `json:"position"`
 	Members   []string `json:"members"`
+	SpaceID   string   `json:"spaceId,omitempty"`
+	SpaceName string   `json:"spaceName,omitempty"`
 	CreatedAt int64    `json:"createdAt"`
 	UpdatedAt int64    `json:"updatedAt"`
 	CreatedBy string   `json:"createdBy,omitempty"`
@@ -31,7 +38,8 @@ func virtualProjectViewOf(vp *query.VirtualProject) virtualProjectView {
 	}
 	return virtualProjectView{
 		ID: vp.ID, Name: vp.Name, Predicate: vp.Predicate, Position: vp.Position,
-		Members: vp.Members, CreatedAt: vp.CreatedAt, UpdatedAt: vp.UpdatedAt, CreatedBy: vp.CreatedBy,
+		Members: vp.Members, SpaceID: vp.SpaceID, SpaceName: vp.SpaceName,
+		CreatedAt: vp.CreatedAt, UpdatedAt: vp.UpdatedAt, CreatedBy: vp.CreatedBy,
 	}
 }
 

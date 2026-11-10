@@ -198,6 +198,10 @@ func (s *Server) expandVirtualTopics(ctx context.Context, topics []string) []str
 // virtualProjectItems renders the projects-list entries for the virtual
 // projects this principal can reach (≥1 member). members is the
 // EFFECTIVE count — the full membership is not leaked to non-admins.
+// The space binding rides the defs row (add-space-scope): non-admin
+// viewers read it here instead of deriving it from member ids they
+// cannot see ("" = ungrouped or grandfathered mixed — same honesty as
+// the admin view).
 func (s *Server) virtualProjectItems(ctx context.Context, q string) ([]query.ProjectItem, error) {
 	if s.vstore == nil {
 		return nil, nil // unwired (hand-built test servers)
@@ -220,6 +224,7 @@ func (s *Server) virtualProjectItems(ctx context.Context, q string) ([]query.Pro
 		}
 		out = append(out, query.ProjectItem{
 			ID: vp.ID, Name: vp.Name, Kind: "virtual", Members: n,
+			SpaceID: vp.SpaceID, SpaceName: vp.SpaceName,
 			CreatedAt: vp.CreatedAt, Position: vp.Position,
 		})
 	}

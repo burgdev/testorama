@@ -291,6 +291,9 @@ func (s *UserStore) AssignProject(ctx context.Context, spaceID, project, actor s
 		`UPDATE projects SET space_id = ? WHERE id = ?`), spaceID, project); err != nil {
 		return fmt.Errorf("auth: assign project to space: %w", err)
 	}
+	if err := s.restampVirtualBindings(ctx, project); err != nil {
+		return err
+	}
 	s.invalidateAll() // the space grant set may now cover this project
 	return nil
 }
@@ -309,7 +312,43 @@ func (s *UserStore) UnassignProject(ctx context.Context, spaceID, project string
 		`UPDATE projects SET space_id = NULL WHERE id = ? AND space_id = ?`), project, spaceID); err != nil {
 		return fmt.Errorf("auth: unassign project from space: %w", err)
 	}
+	if err := s.restampVirtualBindings(ctx, project); err != nil {
+		return err
+	}
 	s.invalidateAll()
+	return nil
+}
+
+// restampVirtualBindings re-derives the space binding of every virtual
+// project that counts project as a member, after the project moved
+// spaces (AssignProject/UnassignProject rewrite projects.space_id
+// without going through the virtual-project write paths, so the binding
+// stamped on virtual_project_defs would otherwise go STALE — reads
+// serve space_id+name from that column, and a stale value shows the
+// pre-move space id AND NAME, which can reach a viewer who can no
+// longer see that space). The derivation is the 00039 law verbatim:
+// the one member group covering EVERY member stamps its space; a mixed
+// or all-ungrouped set stamps NULL (mixed then reads as ungrouped on
+// the wire by design — the one-space law refuses it on the next
+// virtual-project write). Scoped to the moved project's virtual
+// projects via the members index (ix_virtual_project_members_project);
+// the read-side resolvers' TTL memo converges within its window, the
+// same accepted staleness as every other mutation on that path.
+func (s *UserStore) restampVirtualBindings(ctx context.Context, project string) error {
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`UPDATE virtual_project_defs
+		 SET space_id = (
+		     SELECT p.space_id
+		     FROM projects p
+		     JOIN virtual_project_members m
+		       ON m.vp_id = virtual_project_defs.project_id AND m.project_id = p.id
+		     GROUP BY p.space_id
+		     HAVING COUNT(*) = (SELECT COUNT(*)
+		                        FROM virtual_project_members mm
+		                        WHERE mm.vp_id = virtual_project_defs.project_id))
+		 WHERE project_id IN (SELECT vp_id FROM virtual_project_members WHERE project_id = ?)`), project); err != nil {
+		return fmt.Errorf("auth: restamp virtual-project space bindings: %w", err)
+	}
 	return nil
 }
 
