@@ -29,6 +29,27 @@
   toggle, with adversarial tests (script-carrying attachments must
   not execute; same-origin probes must not reach app state).
 
+## Root cause found while working ask 2
+
+The sandboxed iframe already existed; what the owner saw was REAL and
+had a subtler cause: the server's attachment serving policy
+(attachmentServeType) delivers text/html attachments as inert
+text/plain (the correct posture for direct navigations), and the
+viewer's object URL INHERITS the response's content type — an iframe
+over a text/plain blob renders the SOURCE as preformatted text. Fix:
+the chip re-types the blob to text/html at object-URL creation (the
+sandbox, not the serving mime, is the execution boundary); the bare
+attachment share view sniffs the strict HTML opener on the
+downgraded-bytes plane and does the same. Bonus fix found by the
+adversarial spec: oversized html no longer fetches its multi-MB blob
+for a download-only preview (the wasted-fetch guard).
+
+## Evidence
+
+`shots/` — before/after, both rail modes, both themes, plus the html
+inline preview + fullscreen dialog (the reported "shows the html
+code" vs the rendered page).
+
 ## Verification
 
 - Focused specs + the full suite; before/after screenshots of both

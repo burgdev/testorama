@@ -528,10 +528,17 @@ function initials(name: string): string {
             <TorIcon :name="navCollapsed ? 'chevrons-right' : 'chevrons-left'" />
           </button>
         </div>
-        <!-- the main items: expanded rows are icon + label + badge chip;
-         the rail's middle section scrolls ITSELF (the head and the tail
-         stay pinned — G2; the rail never scrolls as a whole, so nothing
-         can ever overflow it horizontally — G5's scrollbar killer) -->
+        <!-- the main items: expanded rows are icon + label + badge chip
+             (owner round 2026-11-10: "Why is normal left navbar text right
+             oriented? Should be left.") — ICON-FIRST like every standard
+             rail: the glyph column leads at the left edge, the label
+             reads from the left right after it, the chip stays beside
+             the label (G6); this supersedes the 2026-11-09 right-anchor
+             grammar. Mini keeps the ratified centered grammar (labels
+             clip out of flow, chips unmount). The rail's middle section
+             scrolls ITSELF (the head and the tail stay pinned — G2; the
+             rail never scrolls as a whole, so nothing can ever overflow
+             it horizontally — G5's scrollbar killer) -->
         <ul class="nav-main">
           <li
             v-for="item in mainNavItems"
@@ -551,26 +558,27 @@ function initials(name: string): string {
               :aria-label="navAriaLabel(item)"
               :title="navAriaLabel(item)"
             >
-              <span class="nav-label">{{ item.label }}</span>
-              <!-- the chip at the LABEL'S side (G6: count beside the
-                   label; the DOT lives in the icon slot, mini only) -->
-              <NavBadge
-                v-if="!railMini && badges.badgeFor(item.name)"
-                :badge="badges.badgeFor(item.name)!"
-              />
               <span class="nav-icon">
                 <TorIcon
                   :name="item.icon"
                   :size="railMini ? 16 : 18"
                 />
                 <!-- the DOT lives in the icon slot (mini only — the
-                     user's dot-only ruling); the CHIP mounts before it -->
+                     user's dot-only ruling); the CHIP mounts after the
+                     label -->
                 <NavBadge
                   v-if="railMini && badges.badgeFor(item.name)"
                   :badge="badges.badgeFor(item.name)!"
                   mini
                 />
               </span>
+              <span class="nav-label">{{ item.label }}</span>
+              <!-- the chip at the LABEL'S side (G6: count beside the
+                   label, following it in the left-reading flow) -->
+              <NavBadge
+                v-if="!railMini && badges.badgeFor(item.name)"
+                :badge="badges.badgeFor(item.name)!"
+              />
             </router-link>
           </li>
         </ul>
@@ -594,11 +602,6 @@ function initials(name: string): string {
               :aria-label="navAriaLabel(item)"
               :title="navAriaLabel(item)"
             >
-              <span class="nav-label">{{ item.label }}</span>
-              <NavBadge
-                v-if="!railMini && badges.badgeFor(item.name)"
-                :badge="badges.badgeFor(item.name)!"
-              />
               <span class="nav-icon">
                 <TorIcon
                   :name="item.icon"
@@ -610,6 +613,11 @@ function initials(name: string): string {
                   mini
                 />
               </span>
+              <span class="nav-label">{{ item.label }}</span>
+              <NavBadge
+                v-if="!railMini && badges.badgeFor(item.name)"
+                :badge="badges.badgeFor(item.name)!"
+              />
             </router-link>
           </li>
           <NavInfoItem :mini="railMini" />
@@ -946,7 +954,10 @@ function initials(name: string): string {
 .nav-item {
   display: flex;
   align-items: center;
-  justify-content: flex-end; /* everything to the right (owner round 2026-11-09) */
+  /* icon-first, reading from the left (owner round 2026-11-10: "Why
+   * is normal left navbar text right oriented? Should be left." — this
+   * supersedes the 2026-11-09 right-anchor grammar) */
+  justify-content: flex-start;
   gap: 10px;
   padding: 8px 10px;
   border-radius: var(--tor-radius-control);
@@ -963,14 +974,15 @@ function initials(name: string): string {
   justify-content: center;
   flex: none;
 }
-/* the label: ellipsizes on its left-flowing tail (right-flush against
- * the chip/icon column — never wraps, never widens the row — G5) */
+/* the label: left-oriented text after the icon (owner round
+ * 2026-11-10); ellipsizes on its right tail — never wraps, never
+ * widens the row (G5) */
 .nav-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: right;
+  text-align: left;
 }
 .nav-item:hover {
   background: var(--color-accent-bg-subtle);
@@ -1208,11 +1220,14 @@ function initials(name: string): string {
   display: flex;
   justify-content: center;
 }
-/* the collapse toggle (G1, user sketch): a bordered CIRCULAR affordance
- * STRADDLING the rail/content divider — centered on the border line,
- * vertically in the band between the logo row and the project switcher
- * row. Raised surface + border + shadow so it reads as a physical
- * handle on the seam, and the focus ring completes the affordance. */
+/* the collapse toggle (G1, user sketch): a bordered SQUARE with the
+ * control radius (owner round 2026-11-10: "Use a square with small
+ * radius for the mini/normal toggle") riding the rail/content divider
+ * — centered on the border line, vertically in the band between the
+ * logo row and the project switcher row. Raised surface + border +
+ * shadow so it reads as a physical handle on the seam, and the focus
+ * ring completes the affordance. In MINI view the square steps OFF
+ * the line by a small offset (below) so it stops kissing the logo. */
 .collapse-toggle {
   position: absolute;
   left: calc(100% - 14px); /* 28px button, center ON the 1px divider */
@@ -1224,7 +1239,7 @@ function initials(name: string): string {
   height: 28px;
   padding: 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: 50%; /* the circle is the straddle's affordance */
+  border-radius: var(--tor-radius-control); /* the square's small radius (the control token) */
   background: var(--color-bg-raised);
   box-shadow: var(--tor-shadow-sm);
   color: var(--color-text-muted);
@@ -1235,6 +1250,14 @@ function initials(name: string): string {
     background var(--tor-motion-fast) var(--tor-ease-out),
     color var(--tor-motion-fast) var(--tor-ease-out),
     border-color var(--tor-motion-fast) var(--tor-ease-out);
+}
+/* the MINI-view offset (owner round 2026-11-10: "In mini view you can
+ * then use a small offset from the line, so it is not as close to the
+ * logo"): the square shifts right of the divider's center — clear of
+ * the line, and ~8px off the centered logo's edge instead of the
+ * 1.5px kiss the straddle produced in the 56px rail */
+.sidenav.mini .collapse-toggle {
+  left: calc(100% - 8px);
 }
 .collapse-toggle:hover {
   background: var(--color-control-bg-hover);

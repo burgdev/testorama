@@ -203,7 +203,20 @@ async function loadObjectUrl() {
     const blob = await apiBlob(href.value)
     if (my !== urlSeq) return
     revokeObjectUrl()
-    objectUrl.value = URL.createObjectURL(blob)
+    /* HTML: the server's serving policy (attachmentServeType) serves
+     * text/html attachments as inert text/plain — the right call for
+     * direct navigations, but the object URL INHERITS that type and an
+     * iframe over a text/plain blob renders the SOURCE as preformatted
+     * text (owner round 2026-11-10: "HTML attachment preview does not
+     * show the page, it shows the html code"). Re-typing the bytes to
+     * text/html makes the SANDBOXED iframe render the page; the
+     * sandbox (no allow-same-origin, no scripts unless the per-project
+     * setting opts in) stays the execution boundary — the serving mime
+     * never was. */
+    const typed = kind.value === 'html' && blob.type !== 'text/html'
+      ? new Blob([blob], { type: 'text/html' })
+      : blob
+    objectUrl.value = URL.createObjectURL(typed)
   } catch (err) {
     if (my !== urlSeq) return
     textError.value = (err as Error).message
@@ -294,7 +307,11 @@ function toggle() {
   open.value = !open.value
   if (open.value && ['text', 'csv', 'html', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   // HTML: also fetch the object URL for the iframe src (progressive paint)
-  if (open.value && kind.value === 'html' && !objectUrl.value && !textError.value) void loadObjectUrl()
+  // — the SAME inline cap as text: an oversized html preview is
+  // download-only (the template's too-large note), so fetching a
+  // multi-MB blob here would be a wasted download (found by the
+  // adversarial spec: the guard existed for text, not the html lane)
+  if (open.value && kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
   if (open.value && (kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) {
     void loadObjectUrl()
   }
@@ -330,8 +347,9 @@ function openFullscreen() {
   if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) void loadObjectUrl()
   // HTML fullscreen renders via object-URL iframe (progressive paint on
-  // multi-MB docs — srcdoc re-serializes the entire string attribute)
-  if (kind.value === 'html' && !objectUrl.value && !textError.value) void loadObjectUrl()
+  // multi-MB docs — srcdoc re-serializes the entire string attribute);
+  // the inline cap applies here too (download-only past it)
+  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
 }
 function closeFullscreen() {
   fullscreen.value = false
@@ -811,7 +829,10 @@ function prettyHtml(src: string): string {
            navigation: inert by construction while still rendering.
            OBJECT-URL src (not srcdoc): progressive paint on multi-MB
            documents; srcdoc re-serializes the entire HTML as a string
-           attribute: slow and blocking -->
+           attribute: slow and blocking. The object URL is RE-TYPED to
+           text/html at creation (loadObjectUrl): the serving mime is
+           the inert text/plain downgrade, which an iframe renders as
+           source (owner round 2026-11-10) -->
       <iframe
         v-else-if="objectUrl || text"
         :src="objectUrl || undefined"

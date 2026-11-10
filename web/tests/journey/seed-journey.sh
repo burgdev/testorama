@@ -109,6 +109,51 @@ EOF
   rm -rf "$tmp"
 fi
 
+# ── journey-html#2: the ADVERSARIAL html attachment (owner round ──────────
+# 2026-11-10: "HTML attachment preview does not show the page, it shows
+# the html code") — a script-carrying, same-origin-probing ansi2html-
+# shaped log: the html journey asserts the PAGE renders in the sandbox
+# and that NOTHING executes (AGENTS.md rule 4: adversarial, not happy
+# path).
+if id=$(create_testrun "journey-html#2" "Journey html sandbox"); then
+  tmp=$(mktemp -d)
+  # the hostile body: visible content (the page proof) + every probe
+  # (script tag, inline event handler, parent-storage write, top-window
+  # handle grab) that must NEVER fire inside the sandboxed iframe
+  cat > "$tmp/log.html" <<'EOF'
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>journey console</title></head>
+<body>
+<h1 id="tor-marker">pytest session log</h1>
+<pre>PASSED test_login_succeeds
+FAILED  test_cart_export_csv</pre>
+<script>window.top.__torPwned = 'xss'; try { parent.localStorage.setItem('torPwned', '1') } catch (e) {}</script>
+<img src="x" onerror="window.__imgPwned = 1">
+</body>
+</html>
+EOF
+  cat > "$tmp/results.json" <<EOF
+{"uuid":"journey-html-ansi-$NOW","name":"html/ansi-log",
+  "fullName":"com.journey.html.SandboxTest.rendersHostileLog",
+  "status":"failed","stage":"finished","start":$NOW,"stop":$((NOW + 700)),
+  "labels":[{"name":"suite","value":"Journey / Html"}],
+  "statusDetails":{"message":"assertion failed (expected: the page, not the source)"},
+  "attachments":[{"name":"log.html","source":"log.html","type":"text/html"}]}
+EOF
+  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-html-result.json;type=application/json" \
+    -F "log=@$tmp/log.html;filename=log.html;type=text/html" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-html#2 seeded ($id): the adversarial html attachment"
+  else
+    say "journey-html#2 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+  fi
+  rm -rf "$tmp"
+fi
+
 # ── journey-hide#1: the dedicated hide/unhide target ───────────────────────
 if id=$(create_testrun "journey-hide#1" "Journey hide target"); then
   tmp=$(mktemp -d)

@@ -170,11 +170,14 @@ test('nav rail G1: the toggle straddles the divider; the mini rail centers its i
   expect(expandedScroll.mainY).toBe('auto')
 
   // circular, bordered (the "nice border around" affordance)
+  // circular → SQUARE (owner round 2026-11-10: "Use a square with small
+  // radius for the mini/normal toggle"), bordered (the "nice border
+  // around" affordance)
   const toggleStyle = await toggle.evaluate((el) => {
     const s = getComputedStyle(el)
     return { radius: s.borderRadius, bw: s.borderTopWidth }
   })
-  expect(toggleStyle.radius).toMatch(/50%|9999px/)
+  expect(toggleStyle.radius).toMatch(/^6px$/) // var(--tor-radius-control)
   expect(toggleStyle.bw).not.toBe('0px')
 
   // collapse: the mini rail is 56px, icons CENTER in it, no h-scrollbar
@@ -195,6 +198,17 @@ test('nav rail G1: the toggle straddles the divider; the mini rail centers its i
   // still cannot scroll)
   const miniScroll = await railScroll()
   expect(miniScroll.x).toBe('visible')
+  // the MINI-view offset (owner round 2026-11-10: "In mini view you can
+  // then use a small offset from the line, so it is not as close to the
+  // logo"): the square steps off the divider's center and keeps a real
+  // gap from the centered logo (the straddle kissed it at ~1.5px)
+  const miniToggle = (await toggle.boundingBox()) as { x: number; width: number }
+  const miniDivider = mini.x + mini.width - 0.5
+  const toggleCenter = miniToggle.x + miniToggle.width / 2
+  expect(toggleCenter).toBeGreaterThan(miniDivider) // OFF the line, rightward
+  expect(toggleCenter - miniDivider).toBeLessThanOrEqual(8) // a SMALL offset
+  const logo = (await rail.locator('.brand img').boundingBox()) as { x: number; width: number }
+  expect(miniToggle.x - (logo.x + logo.width), 'clear of the logo, not kissing it').toBeGreaterThanOrEqual(6)
   // expanded back: the info text returns inline (G3)
   await toggle.click()
   await expect(page.getByTestId('nav-info-text')).toBeVisible()

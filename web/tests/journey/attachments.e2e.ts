@@ -7,6 +7,13 @@
  * a real option JSON (seed-journey.sh → journey-charts#1) and asserts
  * the chart actually RENDERS (canvas, non-zero size) — the failure mode
  * this pins is the silent "attachment exists but nothing draws".
+ *
+ * The HTML journey (owner round 2026-11-10) is the ADVERSARIAL twin
+ * (AGENTS.md rule 4): journey-html#1 seeds a script-carrying,
+ * same-origin-probing ansi2html-shaped log; the journey proves the
+ * PAGE renders in the sandboxed iframe and that NOTHING executes —
+ * the exact regression the owner reported ("it shows the html code")
+ * is the first assertion.
  */
 import { test, expect, appReady, expandGroup } from './helpers'
 
@@ -52,4 +59,80 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   expect(box?.width ?? 0, 'the chart canvas has non-zero width').toBeGreaterThan(0)
   expect(box?.height ?? 0, 'the chart canvas has non-zero height').toBeGreaterThan(0)
   clean('echarts preview renders')
+})
+
+test('html attachment: the PAGE renders in the sandbox; scripts never execute; app storage stays unreachable', async ({ page, clean }) => {
+  await page.goto('/projects/demo/testruns')
+  await appReady(page)
+  await page.locator('a.ref', { hasText: 'journey-html#2' }).click()
+  await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
+
+  await page.getByTestId('tree-group-by').click()
+  await page.getByTestId('tree-group-suite').click()
+  await expandGroup(page, 'Journey / Html')
+  const leaf = page.locator('[data-testid="tree-node-html/ansi-log"]')
+  await expect(leaf).toBeVisible()
+  await leaf.click()
+  await expect(page.getByTestId('composed-result-detail')).toBeVisible()
+  clean('html result selected')
+
+  // open the inline preview of the hostile log
+  const chip = page.getByTestId('att-chip-html')
+  await expect(chip).toContainText('log.html')
+  await chip.click()
+  await expect(page.getByTestId('att-preview-html')).toBeVisible()
+  clean('html chip open')
+
+  // THE OWNER'S BUG, end to end: the frame parses the bytes as HTML —
+  // the marker ELEMENT exists (the text/plain regression renders a
+  // source dump: no #tor-marker node, the raw source in a <pre>)
+  const frame = page.frameLocator('iframe.att-html-frame')
+  await expect(frame.locator('#tor-marker')).toBeVisible({ timeout: 10_000 })
+  await expect(frame.locator('#tor-marker')).toHaveText('pytest session log')
+  clean('the page renders, not the source')
+
+  // THE SANDBOX CONTRACT: no flags at all — no scripts, no
+  // same-origin, no navigation (the per-project setting stays off)
+  await expect(page.locator('iframe.att-html-frame')).toHaveAttribute('sandbox', '')
+
+  // SECURITY PROBE 1 — the app context: the payload's window.top handle
+  // grab and parent-storage write never fired (scripts inert)
+  const appSide = await page.evaluate(() => ({
+    top: (window as unknown as Record<string, unknown>).__torPwned ?? null,
+    storage: localStorage.getItem('torPwned'),
+  }))
+  expect(appSide.top, 'window.top.__torPwned must never exist').toBeNull()
+  expect(appSide.storage, 'the payload must never write app storage').toBeNull()
+
+  // SECURITY PROBE 2 — inside the frame itself: the inline onerror
+  // handler never executed either (the sandbox blocks ALL script
+  // execution, not just <script> tags). The cookie read runs in a
+  // try/catch INSIDE the evaluate: an opaque-origin document denies
+  // cookie access even to CDP-driven evaluation — the throw IS the
+  // proof, never a crash
+  const frameSide = await frame.locator('#tor-marker').evaluate(() => {
+    let cookie: string
+    let cookieBlocked = false
+    try {
+      cookie = document.cookie
+    } catch {
+      cookie = '' // the sandbox denies the read outright: the proof
+      cookieBlocked = true
+    }
+    return {
+      img: (window as unknown as Record<string, unknown>).__imgPwned ?? null,
+      cookie,
+      cookieBlocked,
+    }
+  })
+  expect(frameSide.img, 'inline event handlers must never run').toBeNull()
+  expect(frameSide.cookie, 'the opaque origin sees no cookies').toBe('')
+  expect(frameSide.cookieBlocked, 'cookie access is denied outright (opaque origin)').toBe(true)
+  clean('no execution, no same-origin reach')
+
+  // the source toggle stays available (the owner's escape hatch)
+  await chip.hover()
+  await page.locator('[title="Source code"] button').click()
+  await expect(page.getByTestId('att-preview-text')).toBeVisible()
+  clean('source view toggles')
 })

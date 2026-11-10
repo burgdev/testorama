@@ -93,22 +93,49 @@ function cssBlock(source: string, selector: string): string {
   return source.slice(i, source.indexOf('}', i))
 }
 
-describe('owner round (a): the logo centered, everything to the right', () => {
-  it('source: the expanded rail centers the brand and right-anchors the rows; mini keeps the ratified centering', () => {
+describe('owner round (a): the logo centered; rows read from the LEFT (2026-11-10)', () => {
+  it('source: the expanded rail centers the brand and reads icon-first from the left; mini keeps the ratified centering', () => {
     // the brand row centers (the logo is centered in the rail)
     expect(cssBlock(AppSource, '.nav-head')).toContain('justify-content: center')
     expect(cssBlock(AppSource, '.brand {')).toContain('justify-content: center')
-    // the expanded rows hug the right edge…
+    // the expanded rows read from the LEFT (owner 2026-11-10: "Why is
+    // normal left navbar text right oriented? Should be left." —
+    // supersedes the 2026-11-09 right-anchor grammar)
     const navItem = cssBlock(AppSource, '.nav-item {')
-    expect(navItem).toContain('justify-content: flex-end')
+    expect(navItem).toContain('justify-content: flex-start')
+    expect(cssBlock(AppSource, '.nav-label')).toContain('text-align: left')
     // …with the size bump (owner: "increase icons (and text size in
     // normal mode)"): label 15 → 16 via the token scale
     expect(navItem).toContain('font-size: var(--tor-text-md)')
     // mini stays centered (lane G's ratified grammar)
     expect(cssBlock(AppSource, '.sidenav.mini .nav-item')).toContain('justify-content: center')
     // the chip no longer self-anchors (its auto margin would strand the
-    // label at the far left of a right-anchored row)
+    // label at the far right of a left-reading row)
     expect(NavBadgeSource).not.toContain('margin-left: auto')
+  })
+
+  it('the row anatomy is icon-first: [icon][label][chip] (the glyph column leads, the label reads left)', async () => {
+    const w = await mountApp()
+    const rows = w.findAll('ul li .nav-item')
+    expect(rows.length).toBeGreaterThan(3)
+    for (const row of rows) {
+      const kids = row.element.children
+      expect(kids[0]?.classList.contains('nav-icon'), 'the icon slot leads the row').toBe(true)
+      expect(kids[1]?.classList.contains('nav-label'), 'the label follows the icon').toBe(true)
+    }
+    w.unmount()
+  })
+
+  it('source: the toggle is a SQUARE with the control radius, offset off the line in mini view', () => {
+    const tog = cssBlock(AppSource, '.collapse-toggle {')
+    // owner 2026-11-10: "Use a square with small radius for the
+    // mini/normal toggle" — the control token, never the 50% circle
+    expect(tog).toContain('border-radius: var(--tor-radius-control)')
+    expect(tog).not.toContain('border-radius: 50%')
+    // "In mini view you can then use a small offset from the line, so
+    // it is not as close to the logo": the square steps 6px right of
+    // the divider center in the mini rail
+    expect(cssBlock(AppSource, '.sidenav.mini .collapse-toggle')).toContain('left: calc(100% - 8px)')
   })
 
   it('expanded icons render at 18px; mini keeps the ratified 16px', async () => {

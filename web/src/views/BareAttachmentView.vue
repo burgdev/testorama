@@ -5,9 +5,18 @@
  * The bytes are already served with the natural content-type + the
  * deny-all CSP (the existing attachment URL); this route wraps them in
  * the SAME sandboxed iframe the chip uses (scripts blocked by default;
- * the per-project allow_html_scripts setting can enable them).
+ * a wrong guess cannot execute — the sandbox, not the serving mime, is
+ * the boundary).
+ *
+ * HTML DETECTION (owner round 2026-11-10): the serving policy delivers
+ * text/html attachments as inert text/plain, so the response type can
+ * never say html — the view sniffs the document's leading bytes
+ * (strict opener: doctype/html after optional whitespace/comments) and
+ * RE-TYPES the blob for the sandboxed render. Anything that does not
+ * open like an HTML document keeps the honest by-type treatment
+ * (img/video/download); inert beats clever everywhere else.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiBlob } from '@/api/client'
 
@@ -19,6 +28,13 @@ const objectUrl = ref('')
 const loading = ref(true)
 const error = ref('')
 const mime = ref('')
+const isHtml = ref(false)
+
+/** the strict HTML opener: an optional leading comment/whitespace then
+ * `<!doctype html` or `<html` — what ansi2html, pytest-html and every
+ * real HTML document emits; a text/plain log that merely mentions a
+ * tag never matches */
+const HTML_OPENER = /^\s*(?:<!--[\s\S]*?-->\s*)?(?:<!doctype\s+html|<html[\s>])/i
 
 async function load() {
   if (!testrunId.value || !hash.value) return
@@ -29,7 +45,19 @@ async function load() {
       `/testruns/${encodeURIComponent(testrunId.value)}/report/data/attachments/${encodeURIComponent(hash.value)}`,
     )
     mime.value = blob.type
-    objectUrl.value = URL.createObjectURL(blob)
+    let typed = blob
+    if (blob.type.includes('text/html')) {
+      isHtml.value = true
+    } else if (blob.type.startsWith('text/')) {
+      // the inert downgrade plane: sniff the opener, re-type for the
+      // render (the sandbox stays the boundary)
+      const head = (await blob.slice(0, 1024).text()).toLowerCase()
+      if (HTML_OPENER.test(head)) {
+        isHtml.value = true
+        typed = new Blob([blob], { type: 'text/html' })
+      }
+    }
+    objectUrl.value = URL.createObjectURL(typed)
   } catch (err) {
     error.value = (err as Error).message
   } finally {
@@ -38,12 +66,14 @@ async function load() {
 }
 
 onMounted(load)
+onUnmounted(() => {
+  if (objectUrl.value) URL.revokeObjectURL(objectUrl.value)
+})
 
 /** html gets the sandboxed iframe; everything else renders via its
  *  natural type (img, video, text, download) */
-const isHtml = computed(() => mime.value.includes('text/html'))
-const isImage = computed(() => mime.value.startsWith('image/'))
-const isVideo = computed(() => mime.value.startsWith('video/'))
+const isImage = computed(() => !isHtml.value && mime.value.startsWith('image/'))
+const isVideo = computed(() => !isHtml.value && mime.value.startsWith('video/'))
 </script>
 
 <template>
