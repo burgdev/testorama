@@ -69,19 +69,35 @@ number below cites it; nothing here relitigates.
 
 ## Slice 4 — URL grammar + resolution (the four user rounds)
 
-- [ ] 4.1 Project path segment: id OR slug interchangeably (pro_
+- [x] 4.1 Project path segment: id OR slug interchangeably (pro_
        first, then slug-in-scope); deep links id-stable, project
        segment decorative, stale slug heals via live 301
-- [ ] 4.2 Spaces in URLs: org-level uniformity (never per-URL
+       (internal/orgs/projecturl.go the resolution seam;
+       middleware_orgurl.go the shell-lane grammar; pinned over the
+       wire by TestOrgsURLProjectSegmentResolution + the matrix)
+- [x] 4.2 Spaces in URLs: org-level uniformity (never per-URL
        disambiguation); /spaces/general/ for NULL space; one-time
-       adoption flip behind the 301 table
-- [ ] 4.3 Routing modes (instance-level, never per-org): SUBDOMAIN
-       canonical for SaaS (Host -> org, cookie scoped to resolving
+       adoption flip behind the 301 table (OrgUsesSpaces is the live
+       switch; TestOrgsURLSpacesShapes pins the flip AND the flip-back;
+       NOTE: reserving "general" against space CREATION needs the auth
+       spaces store seam — ValidateSpaceSegment landed in internal/orgs,
+       the call-site is flagged to the orchestrator, out of this lane's
+       zone)
+- [x] 4.3 Routing modes (instance-level, never per-org): SUBDOMAIN
+       canonical for SaaS (Host -> org, cookie scoped to the resolving
        host, wildcard DNS/TLS notes, rename redirect table); PATH
        /o/{org} optional-prefix middleware (routes stay org-free);
-       SINGLE-ORG no-op stamp for self-host
-- [ ] 4.4 The URL conformance suite: every mode x every surface,
-       cookie-scope assertions, the 301 behaviors
+       SINGLE-ORG no-op stamp for self-host (the seam landed at
+       46140a8; this slice adds the project grammar under every mode,
+       the cookie-scope law pinned as the __Host- host-only contract —
+       docs/how-to/org-url-routing.md the operator map incl. wildcard
+       DNS/TLS + reverse-proxy notes)
+- [x] 4.4 The URL conformance suite: every mode x every surface,
+       cookie-scope assertions, the 301 behaviors (extended in
+       it_orgs_url_test.go: TestOrgsURLModesSurfacesMatrix over
+       none/host/path/both + the cookie law + cross-org id misses +
+       path-seam 301 composition; internal/orgs/projecturl_test.go the
+       storage-seam probes)
 
 ## Closing
 
@@ -107,7 +123,10 @@ Owner-attention minors (ledgered, non-blocking):
       foreign mutations keep the ghost 404s) - "sounds okay"
 - [x] OWNER DECIDED 2026-11-10: audit rows die with the org (documented behavior
       stands) - "sounds okay"
-- [ ] ui.* org settings lack theme/density validation
+- [x] ui.* org settings lack theme/density validation — RESOLVED in the
+      slice-3 fix round (ui.theme/ui.density vocab mirrored from the global
+      tier in internal/orgs/settings.go + pinned by TestOrgSettingsTierLaws'
+      good/bad value table); verified 2026-11-10, nothing further to do
 
 ### Slice 3 fix round (landed 2026-11-10)
 
@@ -142,15 +161,23 @@ built from the ESCAPED remainder (%XX bytes survive, /o/old/a%3Fb →
 consumes it — out of the fix lane's zone).
 
 Owner-attention ledger (design-doc follow-ups, deliberately NOT changed):
-- [ ] Unauthenticated existence oracle: an org-addressed request answers
+- [x] Unauthenticated existence oracle: an org-addressed request answers
       404 org-not-found BEFORE auth runs (resolve-before-auth), so a
       caller without any credential learns whether an org host exists
       (404 vs the 401 an unknown org to a no-token caller might other-
       wise answer). Accepted for now: host existence is public DNS
-      knowledge; revisit in the design doc.
-- [ ] X-Forwarded-Proto trust in redirectScheme: any direct peer (not
+      knowledge; revisit in the design doc. — RESOLVED 2026-11-10: the
+      resolve-before-auth paragraph landed in design.md (Decisions);
+      no code change, as ruled.
+- [x] X-Forwarded-Proto trust in redirectScheme: any direct peer (not
       just a configured proxy) can flip the 301's scheme; note for the
-      reverse-proxy how-to (trusted-proxy seam when one lands).
-- [ ] Unclean-path redirect note: a stale label requested on an unclean
+      reverse-proxy how-to (trusted-proxy seam when one lands). —
+      RESOLVED 2026-11-10: the reverse-proxy notes section in
+      docs/how-to/org-url-routing.md carries the X-Forwarded-Proto
+      trust line (bind-behind-your-proxy guidance; the trusted-proxy
+      seam stays a planned follow-up).
+- [x] Unclean-path redirect note: a stale label requested on an unclean
       path (e.g. /o/aaa/../x) 301s the normalized remainder — acceptable,
-      but worth a line in the URL-grammar docs.
+      but worth a line in the URL-grammar docs. — RESOLVED 2026-11-10:
+      the same reverse-proxy notes section carries the unclean-path
+      normalization line.

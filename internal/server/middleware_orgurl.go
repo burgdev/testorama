@@ -29,6 +29,34 @@
 // TESTORAMA_ORG_HOST_SUFFIX / TESTORAMA_ORG_PATH_PREFIX) — routing is an
 // infrastructure property (DNS/TLS/cookie scope), never per-org.
 //
+// PROJECT/SPACE URL GRAMMAR (tasks 4.1/4.2 — orgURL resolves the org
+// first, then the shell-lane project paths resolve against it):
+//
+//		/projects/{seg}…              the FLAT shape
+//		/spaces/{space}/projects/{seg}…  the SPACED shape
+//
+//	  - The segment accepts id OR slug interchangeably (the id resolves
+//	    first, then the slug IN SCOPE — the space the URL names, or the
+//	    ungrouped namespace under the reserved /spaces/general/).
+//	  - The URL SHAPE is org-level uniformity: an org with no spaces
+//	    answers the flat shape, an org using spaces answers the spaced
+//	    one (NULL space = the "general" segment). A URL never flips
+//	    shape because a duplicate slug appeared elsewhere; the one-time
+//	    adoption flip (first space) 301s every flat URL to its spaced
+//	    canonical once, deliberately.
+//	  - Deep links are id-stable: the segment is decorative below the
+//	    landing (…/testruns/{run_id} resolves by the run id live), so an
+//	    UNRESOLVABLE segment with a deeper path serves the shell — only
+//	    the bare landing answers the honest 404.
+//	  - Stale slugs heal: a segment the current owners do not answer but
+//	    slug_history does 301s to the project's ID url (immutable
+//	    forever); a wrong space segment heals to the live canonical the
+//	    same way. The 301 Location preserves the request's %XX path
+//	    bytes (the slice-4 fold law) and query.
+//	  - An ambiguous flat landing in a spaces org (the same slug in two
+//	    spaces — legal, unique-per-space) serves the shell: the client
+//	    picker decides, never a redirect guess.
+//
 // CREDENTIAL cross-check (orgCheck, mounted INSIDE the auth middleware
 // so it sees the middleware's org stamp): the URL names the tenant, the
 // credential decides the data — on an org-addressed request a
@@ -50,6 +78,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/orgs"
 )
 
@@ -222,13 +251,80 @@ func (s *Server) resolveOrgLabel(ctx context.Context, label string) (orgLabelRes
 	}
 }
 
+// spaProjectPath is a parsed shell-lane project URL: the flat
+// (/projects/{seg}…) or spaced (/spaces/{space}/projects/{seg}…)
+// shape, with the remainder (decoded + escaped — the escaped tail
+// rides the 301 Location verbatim, the slice-4 %XX fold law).
+type spaProjectPath struct {
+	spaced   bool
+	spaceSeg string
+	seg      string
+	rest     string // decoded remainder ("/testruns/x" or "")
+	escRest  string // the remainder's ESCAPED bytes
+}
+
+// parseSPAProjectPath parses the decoded path p (with its escaped
+// form esc) against the project URL grammar. ok=false: the path is not
+// a project URL (every other plane passes through untouched). The
+// escaped tail is trusted only when the parsed head segments arrived
+// unescaped (esc head == decoded head): real segments are
+// [a-z0-9-_] and never percent-encode, so that is every real request;
+// a %-encoded head is a degenerate probe that keeps the decoded rest.
+func parseSPAProjectPath(p, esc string) (spaProjectPath, bool) {
+	var pp spaProjectPath
+	// Two splits: the flat shape caps at the segment (index 2 = the
+	// unsplit remainder), the spaced shape at the project segment
+	// (index 4) — a deeper tail always stays ONE remainder string.
+	flat := strings.SplitN(strings.TrimPrefix(p, "/"), "/", 3)
+	sp := strings.SplitN(strings.TrimPrefix(p, "/"), "/", 5)
+	tail := func(segs []string, n int) string {
+		if len(segs) <= n {
+			return ""
+		}
+		return "/" + segs[n]
+	}
+	switch {
+	case len(flat) >= 2 && flat[0] == "projects" && flat[1] != "":
+		pp.seg, pp.rest = flat[1], tail(flat, 2)
+		pp.escRest = escTail(esc, "/projects/"+flat[1], pp.rest)
+	case len(sp) >= 4 && sp[0] == "spaces" && sp[1] != "" &&
+		sp[2] == "projects" && sp[3] != "":
+		pp.spaced, pp.spaceSeg, pp.seg = true, sp[1], sp[3]
+		pp.rest = tail(sp, 4)
+		pp.escRest = escTail(esc, "/spaces/"+sp[1]+"/projects/"+sp[3], pp.rest)
+	default:
+		return spaProjectPath{}, false
+	}
+	return pp, true
+}
+
+// escTail derives the remainder's escaped bytes: the escaped path's
+// tail after the same head, trusted only when the escaped head equals
+// the decoded head (no %XX inside the segments this grammar owns);
+// otherwise the decoded remainder re-escapes (meaning-preserving
+// fallback for degenerate probes).
+func escTail(esc, head, rest string) string {
+	if strings.HasPrefix(esc, head) {
+		return esc[len(head):]
+	}
+	return rest // already decoded; http.Redirect-style re-escape happens at write
+}
+
 // orgURL mounts the URL grammar OUTSIDE versioning and auth: the path
 // seam must strip before either gates on the path shape, and stale hosts
 // answer their 301 to every caller — browsers carry no token at all.
 func (s *Server) orgURL(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.orgRoutes.on || s.orgs == nil {
-			h.ServeHTTP(w, r)
+			// SINGLE-ORG (and hand-built servers with no org store): no
+			// org seam runs, but the project URL grammar still resolves —
+			// against the default org (the no-op stamp's org; the same
+			// law orgOrDefault applies to the operator's writes).
+			if s.orgs == nil {
+				h.ServeHTTP(w, r)
+				return
+			}
+			s.serveProjectURL(w, r, h, model.DefaultOrgID, "", "")
 			return
 		}
 		// HOST seam first — subdomain is canonical; on an org host the
@@ -248,7 +344,7 @@ func (s *Server) orgURL(h http.Handler) http.Handler {
 				w.WriteHeader(http.StatusMovedPermanently)
 				return
 			}
-			h.ServeHTTP(w, r.WithContext(auth.WithOrg(withURLOrg(r.Context(), res.OrgID), res.OrgID)))
+			s.serveProjectURL(w, r.WithContext(auth.WithOrg(withURLOrg(r.Context(), res.OrgID), res.OrgID)), h, res.OrgID, "", "")
 			return
 		}
 		// PATH seam: resolve, strip, serve the remainder unchanged.
@@ -280,11 +376,154 @@ func (s *Server) orgURL(h http.Handler) http.Handler {
 			r2.URL.Path = rest
 			r2.URL.RawPath = "" // rest derives from the decoded path; re-escape cleanly
 			r2.RequestURI = r2.URL.RequestURI()
-			h.ServeHTTP(w, r2)
+			// base re-includes the prefix AND the org's current slug in every
+			// project-grammar 301 Location (the request was stripped; the
+			// browser's URL still carries both).
+			s.serveProjectURL(w, r2, h, res.OrgID, s.orgRoutes.prefix+"/"+res.Slug, escRest)
 			return
 		}
-		h.ServeHTTP(w, r)
+		// No seam matched (the platform host under an on-mode instance):
+		// the single-org stamp's org answers the project grammar.
+		s.serveProjectURL(w, r, h, model.DefaultOrgID, "", "")
 	})
+}
+
+// serveProjectURL runs the project/space URL grammar (tasks 4.1/4.2)
+// for one request whose URL org is resolved: shell-lane project paths
+// resolve (serve / 301-heal / honest miss); everything else passes
+// through byte-identical. base is the Location prefix org-addressed
+// redirects re-include ("" when the seam carries no path shape — host
+// mode's redirects are same-host relatives); escBase is the request's
+// escaped path AFTER the org strip when the seam rewrote the request
+// (the %XX fold law end-to-end), else "".
+func (s *Server) serveProjectURL(w http.ResponseWriter, r *http.Request, h http.Handler, org, base, escBase string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		h.ServeHTTP(w, r)
+		return
+	}
+	p, esc := r.URL.Path, r.URL.EscapedPath()
+	if escBase != "" {
+		esc = escBase
+	}
+	pp, ok := parseSPAProjectPath(p, esc)
+	if !ok {
+		h.ServeHTTP(w, r)
+		return
+	}
+	loc, miss, serve, err := s.resolveProjectURL(r.Context(), org, pp)
+	if err != nil {
+		s.writeOrgResolveErr(w, err)
+		return
+	}
+	switch {
+	case serve:
+		h.ServeHTTP(w, r)
+	case miss:
+		s.writeProjectMiss(w)
+	default:
+		if base != "" {
+			loc = base + loc
+		}
+		if r.URL.RawQuery != "" {
+			loc += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Location", loc)
+		w.WriteHeader(http.StatusMovedPermanently)
+	}
+}
+
+// resolveProjectURL decides one parsed project URL against the live
+// rows: serve (canonical already), miss (a genuine 404 — bare landing,
+// nothing resolves), or the 301 Location (relative path) that heals
+// shape, space and stale-slug at once. err is a store failure (fails
+// closed by the caller).
+func (s *Server) resolveProjectURL(ctx context.Context, org string, pp spaProjectPath) (loc string, miss, serve bool, err error) {
+	var scope *orgs.SpaceSegment
+	if pp.spaced {
+		seg, found, serr := s.orgs.ResolveSpaceSegment(ctx, org, pp.spaceSeg)
+		if serr != nil {
+			return "", false, false, serr
+		}
+		if !found {
+			// The space names nothing (current or historical). An id
+			// segment still resolves (ids are the truth wherever the URL
+			// put them) and the canonical redirect heals; a slug segment
+			// has no scope to resolve in.
+			refs, lerr := s.orgs.LookupProjectSegment(ctx, org, nil, pp.seg)
+			if lerr != nil {
+				return "", false, false, lerr
+			}
+			if len(refs) != 1 {
+				// Unresolvable (or ambiguous without a space to pick):
+				// deep links stay id-stable (decorative segment), bare
+				// landings answer the honest miss.
+				return "", pp.rest == "", pp.rest != "", nil
+			}
+			loc, serve, err = s.canonicalProjectURL(ctx, org, refs[0], pp)
+			return loc, false, serve, err
+		}
+		scope = &seg
+	}
+	refs, err := s.orgs.LookupProjectSegment(ctx, org, scope, pp.seg)
+	if err != nil {
+		return "", false, false, err
+	}
+	switch len(refs) {
+	case 0:
+		// Genuine miss: the bare landing 404s; deeper paths serve the
+		// shell (the segment is decorative below the landing — the leaf
+		// ids resolve live).
+		return "", pp.rest == "", pp.rest != "", nil
+	case 1:
+		loc, serve, err := s.canonicalProjectURL(ctx, org, refs[0], pp)
+		return loc, false, serve, err
+	default:
+		// Ambiguous flat slug in a spaces org: several current owners.
+		// A URL never flips shape because a duplicate appeared — serve
+		// the shell; the client picker decides.
+		return "", false, true, nil
+	}
+}
+
+// canonicalProjectURL computes the parsed URL's verdict for ONE
+// resolved project: serve when the URL already is the canonical shape
+// (and the segment is its id or CURRENT slug), else the healing 301
+// Location. The canonical shape is org-level: flat for a no-spaces
+// org, spaced (NULL space = "general") for a spaces org; the target
+// segment keeps the request's when it is live (slug) or stable (id),
+// and becomes the project's ID for stale-slug heals (immutable).
+func (s *Server) canonicalProjectURL(ctx context.Context, org string, ref orgs.ProjectRef, pp spaProjectPath) (loc string, serve bool, err error) {
+	usesSpaces, err := s.orgs.OrgUsesSpaces(ctx, org)
+	if err != nil {
+		return "", false, err
+	}
+	seg := pp.seg
+	if ref.FromHistory {
+		// Stale slug: heal to the ID url — immutable forever (the live
+		// slug could be reclaimed by another rename later; the id rots
+		// never). Id-style requests are already the id and never take
+		// this branch (they resolve live).
+		seg = ref.ProjectID
+	}
+	if !usesSpaces {
+		if !pp.spaced && !ref.FromHistory {
+			return "", true, nil // flat canonical, live segment
+		}
+		return "/projects/" + seg + pp.escRest, false, nil
+	}
+	spaceSeg, ok, err := s.orgs.SpaceSegmentFor(ctx, org, ref.SpaceID)
+	if err != nil {
+		return "", false, err
+	}
+	if !ok {
+		// The space row vanished under the project (hand-edited table):
+		// treat as ungrouped — the general segment heals the URL.
+		spaceSeg = orgs.GeneralSegment
+	}
+	if pp.spaced && pp.spaceSeg == spaceSeg && !ref.FromHistory {
+		return "", true, nil // spaced canonical, right space, live segment
+	}
+	return "/spaces/" + spaceSeg + "/projects/" + seg + pp.escRest, false, nil
 }
 
 // orgCheck runs INSIDE the auth middleware (sees its org stamp): the
@@ -323,6 +562,16 @@ func (s *Server) writeOrgMiss(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNotFound)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"status": http.StatusNotFound, "error": "org-not-found", "message": "no such org"})
+}
+
+// writeProjectMiss is the bare-landing genuine miss of the project URL
+// grammar: no current owner and no history row answers the segment.
+// Deep links never see it (the segment is decorative below the landing).
+func (s *Server) writeProjectMiss(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status": http.StatusNotFound, "error": "project-not-found", "message": "no such project"})
 }
 
 // writeOrgResolveErr fails CLOSED on a store error (the auth

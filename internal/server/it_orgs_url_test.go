@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
@@ -528,5 +529,430 @@ func TestOrgsURLConfigKnobValidation(t *testing.T) {
 	}
 	if c.OrgPathPrefix != "/o" {
 		t.Errorf("prefix: got %q want /o", c.OrgPathPrefix)
+	}
+}
+
+// --- 7: the project path segment (task 4.1) -----------------------------------------
+
+// urlSeedProject plants one project row by direct SQL (the id/slug pair
+// the URL grammar resolves — the id and slug DELIBERATELY differ so the
+// interchangeable-segment law is observable at the wire).
+func (e *sweepEnv) urlSeedProject(t *testing.T, id, slug, org string) {
+	t.Helper()
+	e.urlSeedProjectIn(t, id, slug, org, "")
+}
+
+// urlSeedProjectIn is urlSeedProject with a space ("" = ungrouped).
+func (e *sweepEnv) urlSeedProjectIn(t *testing.T, id, slug, org, space string) {
+	t.Helper()
+	if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+		`INSERT INTO projects (id, org_id, slug, name, space_id, created_at) VALUES (?, ?, ?, ?, NULLIF(?, ''), ?)`),
+		id, org, slug, slug, space, 1); err != nil {
+		t.Fatalf("seed project %s/%s: %v", id, slug, err)
+	}
+}
+
+// TestOrgsURLProjectSegmentResolution pins task 4.1 on the single-org
+// surface (no routing knobs — the self-host default): the project path
+// segment accepts id OR slug interchangeably, deep links stay id-stable
+// (the segment is decorative below the landing), and a stale slug heals
+// via the live 301 to the project's ID url — computed per request, so a
+// freed name serves the NEW owner the moment one claims it.
+func TestOrgsURLProjectSegmentResolution(t *testing.T) {
+	e := bootOrgURLEnv(t, "none")
+	e.urlSeedProject(t, "pro_urlalpha001", "web-shop", model.DefaultOrgID)
+	const proID = "pro_urlalpha001"
+
+	shell := func(path string) (*http.Response, string) {
+		t.Helper()
+		resp, body := e.urlReq(t, http.MethodGet, "", path, "")
+		if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
+			t.Errorf("%s: got %d %q want the SPA shell", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		return resp, body
+	}
+	redirect := func(path, want string) {
+		t.Helper()
+		resp, _ := e.urlReq(t, http.MethodGet, "", path, "")
+		if resp.StatusCode != http.StatusMovedPermanently {
+			t.Errorf("%s: got %d want 301", path, resp.StatusCode)
+			return
+		}
+		if loc := resp.Header.Get("Location"); loc != want {
+			t.Errorf("%s Location: got %q want %q", path, loc, want)
+		}
+	}
+
+	// ID OR SLUG, interchangeably: both address the same project; the
+	// deep link below the landing serves the shell either way.
+	shell("/projects/web-shop")
+	shell("/projects/" + proID)
+	shell("/projects/web-shop/testruns/run_01")
+	shell("/projects/" + proID + "/testruns/run_01")
+
+	// THE GENUINE MISS: a bare landing nothing resolves answers the
+	// honest 404; the SAME segment one level deeper serves the shell —
+	// the segment is decorative below the landing (deep links are
+	// id-stable: the leaf ids resolve live).
+	resp, body := e.urlReq(t, http.MethodGet, "", "/projects/ghost", "")
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, `"project-not-found"`) {
+		t.Fatalf("/projects/ghost: got %d %s want the project miss 404", resp.StatusCode, body)
+	}
+	shell("/projects/ghost/testruns/run_01")
+
+	// THE STALE-SLUG HEAL (the slug_history seam the rename API will
+	// write): the old label forwards to the project's ID url — immutable
+	// forever — with the remainder's %XX bytes and the query preserved.
+	if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+		`INSERT INTO slug_history (org_id, kind, entity_id, old_slug, created_at) VALUES (?, 'project', ?, 'old-shop', 1)`),
+		model.DefaultOrgID, proID); err != nil {
+		t.Fatalf("seed slug_history: %v", err)
+	}
+	redirect("/projects/old-shop", "/projects/"+proID)
+	redirect("/projects/old-shop/testruns/run_01?probe=1", "/projects/"+proID+"/testruns/run_01?probe=1")
+	redirect("/projects/old-shop/a%3Fb", "/projects/"+proID+"/a%3Fb") // %XX fold law
+
+	// CURRENT OWNER WINS (names are never locked): a project claims the
+	// freed label (ClaimSlug prunes the history row — the create seam's
+	// law) and the old label serves the NEW owner, no forward.
+	e.urlSeedProject(t, "pro_urlbeta002", "old-shop", model.DefaultOrgID)
+	store := orgs.NewStore(e.dbh)
+	if err := store.ClaimSlug(t.Context(), model.DefaultOrgID, orgs.KindProject, "old-shop"); err != nil {
+		t.Fatalf("claim old-shop: %v", err)
+	}
+	shell("/projects/old-shop")
+}
+
+// --- 8: spaces in URLs (task 4.2) ---------------------------------------------------
+
+// TestOrgsURLSpacesShapes pins task 4.2: org-level uniformity — an org
+// with no spaces answers the flat shape only; the one-time adoption of
+// spaces flips every URL to the spaced shape behind the same 301 seam
+// (NULL space = the reserved general segment); a URL never flips shape
+// because a slug is ambiguous (the picker decides); the space segment
+// heals like the project segment (stale slug → live canonical); and
+// the shape is computed LIVE (dropping the last space flips back).
+func TestOrgsURLSpacesShapes(t *testing.T) {
+	e := bootOrgURLEnv(t, "none")
+	e.urlSeedProject(t, "pro_urlshop001", "web-shop", model.DefaultOrgID)
+	e.urlSeedProject(t, "pro_urlsolo001", "solo", model.DefaultOrgID)
+
+	shell := func(path string) {
+		t.Helper()
+		if resp, _ := e.urlReq(t, http.MethodGet, "", path, ""); resp.StatusCode != http.StatusOK ||
+			!strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
+			t.Errorf("%s: got %d %q want the SPA shell", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+	}
+	redirect := func(path, want string) {
+		t.Helper()
+		resp, _ := e.urlReq(t, http.MethodGet, "", path, "")
+		if resp.StatusCode != http.StatusMovedPermanently {
+			t.Errorf("%s: got %d want 301", path, resp.StatusCode)
+			return
+		}
+		if loc := resp.Header.Get("Location"); loc != want {
+			t.Errorf("%s Location: got %q want %q", path, loc, want)
+		}
+	}
+
+	// PHASE A — no spaces: the FLAT shape is canonical; a spaced URL
+	// (even the reserved general) is non-canonical and heals.
+	shell("/projects/web-shop")
+	redirect("/spaces/general/projects/web-shop", "/projects/web-shop")
+	redirect("/spaces/ghost/projects/web-shop", "/projects/web-shop") // ghost space heals away (the segment resolves; flat is canonical)
+
+	// PHASE B — THE ADOPTION FLIP: the org's first space flips every
+	// project URL to the spaced shape once, behind the 301 seam.
+	status, body := e.admin("POST", "/api/v1/admin/spaces", map[string]any{"name": "Core"})
+	if status != http.StatusCreated {
+		t.Fatalf("create space: %d %v", status, body)
+	}
+	coreID, _ := body["data"].(map[string]any)["id"].(string)
+	if status, _ := e.admin("POST", "/api/v1/admin/spaces/"+coreID+"/projects/pro_urlshop001", nil); status != http.StatusOK {
+		t.Fatalf("assign project: %d", status)
+	}
+	redirect("/projects/web-shop", "/spaces/core/projects/web-shop")
+	redirect("/projects/pro_urlshop001/testruns/x", "/spaces/core/projects/pro_urlshop001/testruns/x") // id kept (id-style URLs work everywhere)
+	shell("/spaces/core/projects/web-shop")
+	redirect("/spaces/general/projects/web-shop", "/spaces/core/projects/web-shop") // wrong space heals
+	shell("/spaces/general/projects/solo")                                          // NULL space = the reserved general segment
+	redirect("/projects/solo", "/spaces/general/projects/solo")
+
+	// A URL NEVER FLIPS SHAPE FOR AMBIGUITY: the same slug in two spaces
+	// (legal — unique per space) serves the shell on the flat landing;
+	// the picker decides, never a redirect guess. The spaced addresses
+	// stay exact (each space's own project).
+	status, body = e.admin("POST", "/api/v1/admin/spaces", map[string]any{"name": "Extra"})
+	if status != http.StatusCreated {
+		t.Fatalf("create space extra: %d %v", status, body)
+	}
+	extraID, _ := body["data"].(map[string]any)["id"].(string)
+	e.urlSeedProjectIn(t, "pro_urlshared01", "shared", model.DefaultOrgID, coreID)
+	e.urlSeedProjectIn(t, "pro_urlshared02", "shared", model.DefaultOrgID, extraID)
+	shell("/projects/shared")
+	shell("/spaces/core/projects/shared")
+	shell("/spaces/extra/projects/shared")
+	redirect("/spaces/ghost/projects/pro_urlshared01", "/spaces/core/projects/pro_urlshared01") // ghost space + id segment: the id heals
+	shell("/spaces/ghost/projects/shared/pro_urlshared01")                                      // ambiguous segment under a ghost space: no guess — the deep link serves (decorative)
+
+	// THE SPACE SEGMENT HEALS (the space rename seam): Core → Platform
+	// records the old label; the stale space forwards to the live
+	// canonical, project segment untouched.
+	if status, _ := e.admin("PUT", "/api/v1/admin/spaces/"+coreID, map[string]any{"name": "Platform"}); status != http.StatusOK {
+		t.Fatalf("rename space: %d", status)
+	}
+	redirect("/spaces/core/projects/web-shop", "/spaces/platform/projects/web-shop")
+	shell("/spaces/platform/projects/web-shop")
+
+	// PHASE C — THE FLIP IS LIVE: dropping the spaces back under the
+	// org-level-uniformity switch (spaces gone → flat again), with the
+	// same 301s absorbing the change. (The two shared rows part slugs
+	// first — the ungrouped namespace is unique per org.)
+	if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+		`UPDATE projects SET slug = 'shared-extra' WHERE id = 'pro_urlshared02'`)); err != nil {
+		t.Fatalf("rename shared02: %v", err)
+	}
+	if status, _ := e.admin("DELETE", "/api/v1/admin/spaces/"+extraID, nil); status != http.StatusNoContent {
+		t.Fatalf("delete extra: %d", status)
+	}
+	if status, _ := e.admin("DELETE", "/api/v1/admin/spaces/"+coreID, nil); status != http.StatusNoContent {
+		t.Fatalf("delete core: %d", status)
+	}
+	shell("/projects/web-shop")
+	redirect("/spaces/platform/projects/web-shop", "/projects/web-shop")
+	redirect("/spaces/general/projects/solo", "/projects/solo") // general is no longer canonical either
+}
+
+// --- 9: every mode × every surface + cookie scope (task 4.4) ------------------------
+
+// urlReqHdr is urlReq with arbitrary headers and a body (the
+// cookie-lane probes: login needs Origin + a JSON body).
+func (e *sweepEnv) urlReqHdr(t *testing.T, method, host, path, body string, hdr map[string]string) (*http.Response, string) {
+	t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, e.ts.URL+path, rd)
+	if err != nil {
+		t.Fatalf("%s %s%s: %v", method, host, path, err)
+	}
+	if host != "" {
+		req.Host = host
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s%s: %v", method, host, path, err)
+	}
+	bodyOut, readErr := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if readErr != nil {
+		t.Fatalf("%s %s%s: read body: %v", method, host, path, readErr)
+	}
+	return resp, string(bodyOut)
+}
+
+// TestOrgsURLModesSurfacesMatrix is task 4.3/4.4's conformance sweep:
+// EVERY routing mode × the surfaces (public API, credentialed API, the
+// shell root, the project grammar), the cross-org id miss at the URL
+// layer, the path-seam composition (org 301 + project 301 under the
+// prefix), and the COOKIE LAW — the __Host- session cookie carries no
+// Domain (host-only: structurally scoped to the RESOLVING host, the
+// subdomain mode's free per-org isolation), and a session value that
+// does reach a foreign org host answers the byte-identical miss 404.
+func TestOrgsURLModesSurfacesMatrix(t *testing.T) {
+	for _, mode := range []string{"none", "host", "path", "both"} {
+		t.Run(mode, func(t *testing.T) {
+			e := bootOrgURLEnv(t, mode)
+			// The default org's project + (for the multi-org modes) acme's
+			// OVERLAPPING slug — the same label, two tenants, two ids: the
+			// URL layer must never confuse them.
+			e.urlSeedProject(t, "pro_urldefshop1", "shop", model.DefaultOrgID)
+			shell := func(host, path string) {
+				t.Helper()
+				if resp, _ := e.urlReq(t, http.MethodGet, host, path, ""); resp.StatusCode != http.StatusOK ||
+					!strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
+					t.Errorf("[%s] %s%s: got %d %q want the SPA shell", mode, host, path, resp.StatusCode, resp.Header.Get("Content-Type"))
+				}
+			}
+			redirect := func(host, path, want string) {
+				t.Helper()
+				resp, _ := e.urlReq(t, http.MethodGet, host, path, "")
+				if resp.StatusCode != http.StatusMovedPermanently {
+					t.Errorf("[%s] %s%s: got %d want 301", mode, host, path, resp.StatusCode)
+					return
+				}
+				if loc := resp.Header.Get("Location"); loc != want {
+					t.Errorf("[%s] %s%s Location: got %q want %q", mode, host, path, loc, want)
+				}
+			}
+			projectMiss := func(host, path string) {
+				t.Helper()
+				resp, body := e.urlReq(t, http.MethodGet, host, path, "")
+				if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, `"project-not-found"`) {
+					t.Errorf("[%s] %s%s: got %d %s want the project miss 404", mode, host, path, resp.StatusCode, body)
+				}
+			}
+
+			// PUBLIC + SHELL surfaces, every mode: health on the platform
+			// host, the shell root, the default org's project paths (the
+			// single-org stamp answers the unaddressed grammar).
+			if resp, _ := e.urlReq(t, http.MethodGet, "", "/api/v1/health", ""); resp.StatusCode != http.StatusOK {
+				t.Errorf("[%s] platform health: %d", mode, resp.StatusCode)
+			}
+			shell("", "/")
+			shell("", "/projects/shop")
+			shell("", "/projects/pro_urldefshop1")
+
+			if mode == "none" {
+				// Single-org self-host: an org exists (created below the
+				// URL grammar's addressable surface) but no seam names it —
+				// its project is invisible on the platform host (the
+				// cross-org id miss; the overlapping slug is the DEFAULT
+				// org's here).
+				org := e.urlOrgCreate(t, "acme")
+				e.urlSeedProject(t, "pro_urlacmeshop", "shop", org)
+				projectMiss("", "/projects/pro_urlacmeshop")
+				shell("", "/projects/shop")
+				return
+			}
+
+			// MULTI-ORG modes: the org seam addresses acme; the platform
+			// host keeps answering the default org (uniform surfaces).
+			acme := e.urlOrgCreate(t, "acme")
+			e.urlSeedProject(t, "pro_urlacmeshop", "shop", acme)
+			acmeSess := e.urlMoveUser(t, "url.matrix."+mode, acme)
+			orgHost := ""
+			orgPath := ""
+			switch mode {
+			case "host", "both":
+				orgHost = "acme." + urlSuffix
+			case "path":
+				orgPath = "/o/acme"
+			}
+			at := func(path string) (string, string) {
+				if orgHost != "" {
+					return orgHost, path
+				}
+				return "", orgPath + path
+			}
+
+			// API surface under the seam (credentialed + public).
+			host, path := at("/api/v1/me")
+			if resp, _ := e.urlReq(t, http.MethodGet, host, path, acmeSess); resp.StatusCode != http.StatusOK {
+				t.Errorf("[%s] org /me: %d", mode, resp.StatusCode)
+			}
+			host, path = at("/api/v1/health")
+			if resp, _ := e.urlReq(t, http.MethodGet, host, path, ""); resp.StatusCode != http.StatusOK {
+				t.Errorf("[%s] org health: %d", mode, resp.StatusCode)
+			}
+
+			// PROJECT GRAMMAR under the seam: the org's own slug and id
+			// serve; the DEFAULT org's id is a cross-org miss (tenancy at
+			// the URL layer — the id resolves only in its own org).
+			host, path = at("/projects/shop")
+			shell(host, path)
+			host, path = at("/projects/pro_urlacmeshop")
+			shell(host, path)
+			host, path = at("/projects/pro_urldefshop1")
+			projectMiss(host, path)
+			// The platform host answers the DEFAULT org (overlapping slug
+			// disambiguated by the seam, not by the URL shape).
+			shell("", "/projects/pro_urldefshop1")
+
+			// THE 301 COMPOSITION under the path seam: a stale org label
+			// 301s with the prefix + project path intact, and a stale
+			// PROJECT slug under the prefix heals inside the org.
+			liveSlug := "acme"
+			if mode == "path" || mode == "both" {
+				e.urlOrgRename(t, acme, "newer")
+				liveSlug = "newer"
+				redirect("", "/o/acme/projects/shop", "/o/newer/projects/shop")
+				if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+					`INSERT INTO slug_history (org_id, kind, entity_id, old_slug, created_at) VALUES (?, 'project', ?, 'old-shop', 1)`),
+					acme, "pro_urlacmeshop"); err != nil {
+					t.Fatalf("seed slug_history: %v", err)
+				}
+				redirect("", "/o/newer/projects/old-shop", "/o/newer/projects/pro_urlacmeshop")
+			}
+			if mode == "both" {
+				// HOST WINS OVER PATH (the precedence law): on the org host
+				// the path seam never runs — /o/… is not a shell path and
+				// the shell's own org-blind 404 answers (the LIVE host: the
+				// pre-rename one legitimately answers the host-seam 301).
+				resp, body := e.urlReq(t, http.MethodGet, liveSlug+"."+urlSuffix, "/o/"+liveSlug+"/projects/shop", "")
+				if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "no such path") {
+					t.Errorf("[both] host-over-path: got %d %q", resp.StatusCode, body)
+				}
+			}
+
+			// THE COOKIE LAW (subdomain mode's structural isolation): the
+			// session cookie is __Host- prefixed with NO Domain attribute
+			// — host-only, scoped to the RESOLVING host (each org host
+			// keeps its own session; nothing crosses siblings), Path=/
+			// and the full attribute set pinned.
+			if mode == "host" || mode == "both" {
+				login := "url.cookie." + mode
+				uid := e.createUser(t, login, false)
+				if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+					`UPDATE users SET org_id = ? WHERE id = ?`), acme, uid); err != nil {
+					t.Fatalf("move cookie user: %v", err)
+				}
+				if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+					`UPDATE org_members SET org_id = ?, role = 'owner', disabled = 0 WHERE user_id = ?`), acme, uid); err != nil {
+					t.Fatalf("move cookie membership: %v", err)
+				}
+				resp, lbody := e.urlReqHdr(t, http.MethodPost, liveSlug+"."+urlSuffix, "/api/v1/auth/login",
+					`{"login":"`+login+`","password":"password-one","session_name":"sweep"}`,
+					map[string]string{
+						"Content-Type": "application/json",
+						"Origin":       "http://" + liveSlug + "." + urlSuffix,
+					})
+				if resp.StatusCode != http.StatusOK {
+					t.Fatalf("[%s] cookie login: %d %s", mode, resp.StatusCode, lbody)
+				}
+				cookies := resp.Header.Values("Set-Cookie")
+				var session string
+				for _, c := range cookies {
+					if strings.HasPrefix(c, auth.HostSessionCookie+"=") {
+						session = c
+					}
+				}
+				if session == "" {
+					t.Fatalf("[%s] login set no %s cookie: %v", mode, auth.HostSessionCookie, cookies)
+				}
+				for _, want := range []string{"Path=/", "Secure", "HttpOnly", "SameSite=Lax"} {
+					if !strings.Contains(session, want) {
+						t.Errorf("[%s] session cookie missing %q: %s", mode, want, session)
+					}
+				}
+				if strings.Contains(session, "Domain=") {
+					t.Errorf("[%s] session cookie must be HOST-ONLY (no Domain attribute — the resolving host owns it): %s", mode, session)
+				}
+				// The credential law under the cookie lane: the session VALUE
+				// a browser would keep on acme's host, replayed on a FOREIGN
+				// org host, answers the byte-identical miss 404 (the cookie
+				// would never travel there — host-only — but if it did, the
+				// org cross-check refuses it like any foreign credential).
+				value := strings.SplitN(strings.SplitN(session, "=", 2)[1], ";", 2)[0]
+				_ = e.urlOrgCreate(t, "bbb")
+				missResp, missBody := e.urlReq(t, http.MethodGet, "ghost."+urlSuffix, "/api/v1/me", "")
+				if missResp.StatusCode != http.StatusNotFound {
+					t.Fatalf("[%s] ghost probe: %d", mode, missResp.StatusCode)
+				}
+				fResp, fBody := e.urlReqHdr(t, http.MethodGet, "bbb."+urlSuffix, "/api/v1/me", "",
+					map[string]string{"Cookie": auth.HostSessionCookie + "=" + value})
+				if fResp.StatusCode != http.StatusNotFound || fBody != missBody {
+					t.Errorf("[%s] foreign-host cookie: got %d %q want the byte-identical miss 404", mode, fResp.StatusCode, fBody)
+				}
+			}
+		})
 	}
 }

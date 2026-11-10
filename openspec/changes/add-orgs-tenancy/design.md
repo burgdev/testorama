@@ -220,6 +220,17 @@
   corporate proxies mishandle wildcard DNS (the path-mode fallback
   exists for exactly those customers); org renames change every emitted
   link host (301 table absorbs).
+- **Unauthenticated existence oracle (slice-4 review ledger, accepted
+  2026-11-10)**: org-addressed requests resolve the org BEFORE auth
+  runs, so an unauthenticated caller learns from the 404-vs-behavior
+  answer whether an org host exists. This is DELIBERATE: host
+  existence is public DNS knowledge (any resolver answers the same
+  question), the alternative — resolving auth first — cannot answer at
+  all without a credential to resolve, and a uniform 401 would make
+  org hosts UNUSABLE for the login page itself. Revisit only if org
+  labels ever become secret (e.g. unlisted preview orgs); the seam to
+  change is middleware_orgurl.go's resolve-order, and the cost is that
+  every unauthenticated org surface (login, SPA shell) breaks.
 - **URLs & org resolution (user question: "space and groups should be
   in the url? orgs maybe or as subdomain? Can we support both? Org is
   a hard separation, subdomain would work")**: BOTH, with subdomain
