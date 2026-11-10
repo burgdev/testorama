@@ -138,6 +138,15 @@ type Server struct {
 	// [FLAGGED shared-wiring mount: 1 field + 1 init + 1 call]
 	orgs *orgs.Store
 
+	// Org URL routing (openspec add-orgs-tenancy slice 4) - the
+	// instance-level host/path org grammar (middleware_orgurl.go):
+	// {label}.{suffix} hosts and {prefix}/{slug} paths resolve their org
+	// before auth (stale labels 301, misses 404, foreign credentials
+	// 404 no-leak); both knobs off = the single-org no-op. Boot-time
+	// config (TESTORAMA_ORG_HOST_SUFFIX / TESTORAMA_ORG_PATH_PREFIX).
+	// [FLAGGED shared-wiring mount: 1 field + 1 init + Handler chain]
+	orgRoutes orgRouting
+
 	// Hosted MCP endpoint (add-mcp-remote) - constructed and mounted in
 	// routesMCP (routes_mcp.go): the streamable-http transport over the
 	// shared tool assembly, gated by the auth-middleware probe at the
@@ -280,6 +289,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	// Org plane (add-orgs-tenancy slice 3): one store for the root CRUD,
 	// the slug laws and the org settings tier (shares the DB).
 	s.orgs = orgs.NewStore(d)
+	// Org URL routing (add-orgs-tenancy slice 4): the parsed host/path
+	// grammar the middleware chain consumes.
+	s.orgRoutes = newOrgRouting(cfg.OrgHostSuffix, cfg.OrgPathPrefix)
 	// Template vars + run link templates (add-link-templates): a broken
 	// TESTORAMA_VARS_FILE disables the locked layer loudly (payload
 	// carries the error) - the editable surface keeps serving.
@@ -485,13 +497,19 @@ func (s *Server) buildTrackersFileFn(opts Options) func() []map[string]any {
 // version-resolution middleware (spec 10) with the AUTH MIDDLEWARE INSIDE
 // it (the version resolver consults the key pin before scopes are
 // checked); /files is protected by the same auth layer, unversioned.
+// The ORG URL grammar (add-orgs-tenancy slice 4) wraps outside versioning
+// — the path seam must strip /o/{org} before either gates on the path
+// shape — with the credential cross-check inside auth where the org
+// stamp lives.
 func (s *Server) Handler() http.Handler {
 	// Sentry-compatible panic capture (errors.dsn set, core plane in
 	// internal/obs - initialized in cmd main before the server boots):
 	// mounted OUTERMOST so middleware panics are covered too; a nil
 	// plane keeps the handler untouched (zero-telemetry: no SDK, no
-	// wrapper).
-	return s.errorsMiddleware(s.versioned(s.authed(s.mux)))
+	// wrapper). The security-header baseline (add-security-gates 8.7)
+	// wraps OUTERMOST of it, so 5xx/401/403/429 responses carry it too.
+	// [FLAGGED shared-wiring mount: 1 wrap — the security-gates lane]
+	return s.securityHeaders(s.errorsMiddleware(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux))))))
 }
 
 // Close stops the server's background planes - the loops NewWithOptions

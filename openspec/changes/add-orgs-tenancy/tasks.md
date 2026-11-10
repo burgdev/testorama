@@ -116,3 +116,40 @@ walk (drift-proof, FK maps to 409); settings PUT atomic (validate-all then
 one tx, audit only on committed batch). Minors folded: ghost-org 404 on
 settings handlers, CreateOrg prune inside tx, sort.Strings, ui.theme/density
 vocab. Owner-attention items stay ledgered (org listing scope, audit rows).
+
+### Slice 4 review verdict (adversarial, FIX-FIRST 2026-11-10)
+
+Musts (fix round dispatched): the cross-org redirect law was not PINNED at
+the wire (the matrix walked store APIs, so a middleware reading the
+redirect table's new_slug instead of the live org row passed it); trailing-
+dot hosts skipped org resolution (ghost.testorama.io. answered a platform
+200, not the org-not-found 404). Fold-worthy minor: the path-mode 301 was
+built from the DECODED remainder (/o/old/a%3Fb redirected to /o/new/a?b —
+a meaning change).
+
+### Slice 4 fix round (landed 2026-11-10)
+
+Both musts + the fold fixed with permanent tests: the poisoned-row wire
+test (direct-SQL org_host_redirects row aaa→org1 with new_slug='bbb' where
+bbb is org2's LIVE slug; both seams assert the 301 to org1's canonical ccc,
+never bbb) stays RED under the table-reading mutation and GREEN restored —
+mutation red/green tails recorded in the lane report; hostLabel sheds the
+FQDN trailing dot after the port split (bare dot, dot+port, mixed-case
+pinned; ghost-with-dot now answers the miss 404); the path-seam 301 is
+built from the ESCAPED remainder (%XX bytes survive, /o/old/a%3Fb →
+/o/new/a%3Fb). pathLabel's signature unchanged (middleware_headers.go
+consumes it — out of the fix lane's zone).
+
+Owner-attention ledger (design-doc follow-ups, deliberately NOT changed):
+- [ ] Unauthenticated existence oracle: an org-addressed request answers
+      404 org-not-found BEFORE auth runs (resolve-before-auth), so a
+      caller without any credential learns whether an org host exists
+      (404 vs the 401 an unknown org to a no-token caller might other-
+      wise answer). Accepted for now: host existence is public DNS
+      knowledge; revisit in the design doc.
+- [ ] X-Forwarded-Proto trust in redirectScheme: any direct peer (not
+      just a configured proxy) can flip the 301's scheme; note for the
+      reverse-proxy how-to (trusted-proxy seam when one lands).
+- [ ] Unclean-path redirect note: a stale label requested on an unclean
+      path (e.g. /o/aaa/../x) 301s the normalized remainder — acceptable,
+      but worth a line in the URL-grammar docs.

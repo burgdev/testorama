@@ -142,6 +142,23 @@ type Config struct {
 	ConfigDir string
 	// BaseURL is the externally visible service URL (links, webhooks).
 	BaseURL string
+	// OrgHostSuffix turns on SUBDOMAIN org routing (add-orgs-tenancy
+	// slice 4, design “URLs & org resolution”): a request whose Host is
+	// exactly {label}.{suffix} resolves the label as an org slug — the
+	// SaaS-canonical mode, wildcard DNS + wildcard TLS in front. Reserved
+	// infra labels (www, api, mcp, …), the bare suffix and deeper hosts
+	// stay PLATFORM surfaces. Stale pre-rename hosts 301 to the current
+	// owner's canonical host. Boot-time, INSTANCE-level — an
+	// infrastructure property (DNS/TLS/cookie scope), never per-org;
+	// empty = OFF (the single-org default self-host boots with).
+	OrgHostSuffix string
+	// OrgPathPrefix turns on PATH org routing (TESTORAMA_ORG_PATH_PREFIX):
+	// {prefix}/{org-slug}/… paths strip the prefix, resolve the org and
+	// serve the remainder unchanged (routes stay org-free — supported
+	// everywhere: self-host behind one host, dev, proxies, no-wildcard-
+	// DNS installs). “/”-rooted single lowercase segment; the design's
+	// canonical value is /o. Boot-time, instance-level; empty = OFF.
+	OrgPathPrefix string
 	// AnonymousRead enables single-admin mode's optional anonymous viewer
 	// (auth.anonymous_read in the config dir).
 	AnonymousRead bool
@@ -836,6 +853,15 @@ func applyEnv(c *Config) error {
 	}
 	c.ConfigDir = envOr("TESTORAMA_CONFIG_DIR", c.ConfigDir)
 	c.BaseURL = envOr("TESTORAMA_BASE_URL", c.BaseURL)
+	// Org URL routing modes (add-orgs-tenancy slice 4): env-only boot
+	// knobs, validated on the merged view so a typo fails at boot, not
+	// at the first request on an org host. Hosts fold case (DNS law);
+	// the prefix keeps its spelling but must be the canonical shape.
+	c.OrgHostSuffix = strings.ToLower(envOr("TESTORAMA_ORG_HOST_SUFFIX", c.OrgHostSuffix))
+	c.OrgPathPrefix = envOr("TESTORAMA_ORG_PATH_PREFIX", c.OrgPathPrefix)
+	if err := ValidateOrgRouting(c.OrgHostSuffix, c.OrgPathPrefix); err != nil {
+		return err
+	}
 	c.RateIngestPerMin = rateIngest
 	c.RateReadPerMin = rateRead
 	c.Imports.Concurrency = importConcurrency
@@ -870,6 +896,47 @@ func applyEnv(c *Config) error {
 		return fmt.Errorf("config: upload limits must be positive")
 	}
 	return nil
+}
+
+// ValidateOrgRouting checks the org URL routing knobs (add-orgs-
+// tenancy slice 4): the suffix must be a lowercase dotted DNS host
+// (each label 1-63 chars, [a-z0-9-], no leading/trailing hyphen — no
+// scheme, port or path ever rides it); the prefix must be a single
+// “/”-rooted lowercase path segment (/o canonical). Empty = OFF for
+// either — the self-host single-org default.
+func ValidateOrgRouting(suffix, prefix string) error {
+	if suffix != "" {
+		for _, label := range strings.Split(suffix, ".") {
+			if !isDNSLabel(label) {
+				return fmt.Errorf("config: TESTORAMA_ORG_HOST_SUFFIX must be a lowercase DNS host like testorama.io (got %q)", suffix)
+			}
+		}
+	}
+	if prefix != "" {
+		if len(prefix) < 2 || prefix[0] != '/' || !isDNSLabel(prefix[1:]) {
+			return fmt.Errorf("config: TESTORAMA_ORG_PATH_PREFIX must be a /-rooted single lowercase segment like /o (got %q)", prefix)
+		}
+	}
+	return nil
+}
+
+// isDNSLabel: 1-63 chars, lowercase letters/digits/inner hyphens, no
+// leading or trailing hyphen (RFC 1123 label law, lowercase only —
+// org slugs and the routing knobs are lowercase by design).
+func isDNSLabel(s string) bool {
+	if len(s) < 1 || len(s) > 63 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case c == '-' && i > 0 && i < len(s)-1:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func envOr(key, def string) string {

@@ -24,6 +24,16 @@ const (
 	KindSpace   = "space"
 )
 
+// IsReservedSlug reports whether the label is an instance-reserved infra
+// label (www, api, mcp, …): under subdomain routing such hosts belong to
+// the PLATFORM, never an org. The org URL grammar (slice 4) consults
+// this to decide which {label}.{suffix} hosts are org-addressed at all;
+// creation already refuses the labels (ValidateOrgSlug), so the two
+// lists can never drift apart.
+func IsReservedSlug(slug string) bool {
+	return reservedOrgSlugs[strings.ToLower(slug)]
+}
+
 // slugMax bounds derived slugs (spaces/projects): URL-path-friendly,
 // comfortably under every header/path limit while staying readable.
 const slugMax = 64
