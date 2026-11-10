@@ -525,6 +525,22 @@ func (s *Server) Close() {
 		if s.stop != nil {
 			s.stop()
 		}
+		// fix-tus-pool-race (review MUST 2) [FLAGGED shared-wiring: surgical
+		// Close wait — the only server.go line of the change]: cancelling
+		// baseCtx narrows the tus-pool teardown race but does not close it —
+		// a worker past finish's entry/pre-promote guards keeps running
+		// after Close returned, against a DB the caller is about to close.
+		// Wait for the pool to actually FINISH (bounded, so a wedged pool
+		// cannot hang shutdown; whatever it holds stays staged for the next
+		// boot's recovery pass).
+		if done := s.tusPoolDone(); done != nil {
+			select {
+			case <-done:
+			case <-time.After(tusCloseWait):
+				s.log.Warn("tus: completion pool did not drain at close; proceeding",
+					"waited", tusCloseWait.String())
+			}
+		}
 	})
 }
 

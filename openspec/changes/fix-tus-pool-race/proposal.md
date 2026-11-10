@@ -23,6 +23,12 @@ No "already promoted?" DB pre-check is needed: re-feeding is idempotent
 (PutIfAbsent dedupes the blob, attachment rows are ON CONFLICT DO NOTHING);
 a fully-successful promote removes its staged bytes even at shutdown
 (minor a), so completed leftovers are exactly the not-yet-promoted ones.
+Bounded: one log line per recovered upload; partials are never touched
+(the client resumes those via the protocol). Pinned end-to-end by
+`TestTusPoolShutdownMidDrain` (every burst row EVENTUALLY appears after a
+shutdown-mid-drain + reboot over the same staging dir — the old assertion
+only proved staged bytes exist, which is deferred loss) and unit-pinned by
+`TestTusRecoverableUploadScan`.
 
 ## MUST 2 — Close() waits for the pool (bounded)
 

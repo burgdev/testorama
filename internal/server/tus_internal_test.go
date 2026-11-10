@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	tusd "github.com/tus/tusd/v2/pkg/handler"
 )
 
 func TestTusOptionsFromEnv(t *testing.T) {
@@ -253,7 +256,7 @@ func TestTusConsumePoolParallelism(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				poolConsume(src, func(ev int) {
+				poolConsume(context.Background(), src, func(ctx context.Context, ev int) {
 					arrived <- ev
 					<-release // hold the event until the test releases it
 				}, tc.workers)
@@ -288,6 +291,41 @@ func expectInFlight(t *testing.T, arrived chan int, n int) {
 	case <-arrived:
 		t.Fatalf("more than %d jobs ran concurrently (pool is wider than configured)", n)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// TestTusConsumePoolCancellationDrain pins the lifecycle half of the
+// pool (fix-tus-pool-race): canceling the pool's context stops the
+// dispatcher AND waits for the in-flight job — poolConsume returns only
+// after every worker is done, so a caller that closes the plane's
+// dependencies (the DB) after seeing consume return cannot race a
+// promotion still in flight.
+func TestTusConsumePoolCancellationDrain(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	src := make(chan int)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		poolConsume(ctx, src, func(ctx context.Context, ev int) {
+			close(started)
+			<-release // hold the worker inside process
+		}, 4)
+	}()
+	src <- 1 // one event: a worker picks it up and parks inside process
+	<-started
+	cancel() // shutdown while one job is mid-flight
+	select {
+	case <-done:
+		t.Fatal("pool returned while a job was still in flight")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("pool did not drain after cancellation + release")
 	}
 }
 
@@ -387,3 +425,154 @@ func TestTusChecksumNormalization(t *testing.T) {
 }
 
 var _ = context.Background // keep context imported for future sweep tests
+
+// TestTusRecoverableUploadScan pins the BOOT-TIME RECOVERY scan (MUST 1,
+// fix-tus-pool-race review): only a fully-received leftover (data file
+// filled to its declared size, binding + checksum metadata intact in the
+// .info) is fed back through finish. The .info's Offset field is NOT the
+// criterion — tusd's filestore never re-persists it after chunks (it
+// stays 0 on disk and GetUpload re-derives it from the data file), so the
+// BYTES ON DISK are the only durable offset. Partials (the client resumes
+// them via the protocol), deferred/partial-upload shapes, corrupt infos
+// and data-less infos are not recovered — the TTL sweep owns those.
+func TestTusRecoverableUploadScan(t *testing.T) {
+	dir := t.TempDir()
+	writeInfo := func(id string, fi tusd.FileInfo) {
+		t.Helper()
+		raw, err := json.Marshal(fi)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+".info"), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeData := func(id string, n int) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, id), make([]byte, n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meta := tusd.MetaData{
+		tusMetaProject:  "ci",
+		tusMetaTestRun:  "run-1",
+		"filename":      "recovered.bin",
+		tusMetaChecksum: strings.Repeat("ab", 32), // normalized hex survives the .info round trip
+	}
+
+	// The recoverable shape, EXACTLY as the filestore leaves it on disk:
+	// .info with a STALE Offset (WriteChunk never re-persists it — the
+	// real leftover dump shows "Offset":0) and a data file filled to Size.
+	writeInfo("complete1", tusd.FileInfo{ID: "complete1", Size: 16, Offset: 0, MetaData: meta})
+	writeData("complete1", 16)
+	info, why := recoverableUpload(dir, "complete1")
+	if info == nil {
+		t.Fatalf("completed leftover not recoverable: %q", why)
+	}
+	if info.Offset != 16 {
+		t.Fatalf("recovered info offset = %d, want the derived full size", info.Offset)
+	}
+	if info.ID != "complete1" || info.Size != 16 || info.MetaData[tusMetaProject] != "ci" ||
+		info.MetaData[tusMetaTestRun] != "run-1" || info.MetaData["filename"] != "recovered.bin" ||
+		info.MetaData[tusMetaChecksum] != strings.Repeat("ab", 32) {
+		t.Fatalf("recovered info lost its binding/metadata: %+v", info)
+	}
+
+	// Zero-byte completed upload: data file size == Size == 0 is complete.
+	writeInfo("empty1", tusd.FileInfo{ID: "empty1", Size: 0, Offset: 0, MetaData: meta})
+	writeData("empty1", 0)
+	if info, _ := recoverableUpload(dir, "empty1"); info == nil {
+		t.Fatal("zero-size completed leftover must be recoverable")
+	}
+
+	// Partials: data short of the declared size — the client resumes
+	// these via the protocol, never us; a .info Offset claiming completion
+	// must NOT change that verdict (the data file is the truth).
+	writeInfo("partial1", tusd.FileInfo{ID: "partial1", Size: 32, Offset: 8, MetaData: meta})
+	writeData("partial1", 8)
+	if info, why := recoverableUpload(dir, "partial1"); info != nil {
+		t.Fatalf("partial1 recovered (%q) — must be left to the client", why)
+	}
+	writeInfo("partial2", tusd.FileInfo{ID: "partial2", Size: 32, Offset: 32, MetaData: meta})
+	writeData("partial2", 8)
+	if info, _ := recoverableUpload(dir, "partial2"); info != nil {
+		t.Fatal("partial2 (lying .info Offset, short data) must not be recovered — bytes on disk are the truth")
+	}
+
+	// Deferred / partial-upload shapes: not ours to promote.
+	writeInfo("deferred1", tusd.FileInfo{ID: "deferred1", Size: 0, SizeIsDeferred: true, Offset: 4, MetaData: meta})
+	writeData("deferred1", 4)
+	if info, _ := recoverableUpload(dir, "deferred1"); info != nil {
+		t.Fatal("size-deferred upload must not be recovered")
+	}
+	writeInfo("concat1", tusd.FileInfo{ID: "concat1", Size: 4, Offset: 4, IsPartial: true, MetaData: meta})
+	writeData("concat1", 4)
+	if info, _ := recoverableUpload(dir, "concat1"); info != nil {
+		t.Fatal("partial-upload (concat) shape must not be recovered")
+	}
+
+	// Complete .info whose data file is gone: skipped loudly (nothing to
+	// promote) — the sweep owns the remains.
+	writeInfo("dataless1", tusd.FileInfo{ID: "dataless1", Size: 8, Offset: 8, MetaData: meta})
+	if info, why := recoverableUpload(dir, "dataless1"); info != nil || why == "" {
+		t.Fatalf("data-less leftover = (%v, %q), want skip with a reason", info, why)
+	}
+
+	// Corrupt .info: skipped loudly, no panic.
+	if err := os.WriteFile(filepath.Join(dir, "corrupt1.info"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if info, why := recoverableUpload(dir, "corrupt1"); info != nil || !strings.Contains(why, "corrupt") {
+		t.Fatalf("corrupt leftover = (%v, %q), want skip with a reason", info, why)
+	}
+
+	// Missing .info entirely: silent skip (sweep owns it).
+	if info, why := recoverableUpload(dir, "ghost1"); info != nil || why != "" {
+		t.Fatalf("vanished leftover = (%v, %q), want silent skip", info, why)
+	}
+}
+
+// TestTusCloseWaitsForPoolDone pins MUST 2 (fix-tus-pool-race review):
+// Server.Close WAITS for the tus completion pool's done channel — no
+// worker may still be promoting after Close returns — and the wait is
+// BOUNDED, so a wedged pool cannot hang shutdown forever (log-and-
+// proceed; the wedged upload's bytes stay staged for boot recovery).
+func TestTusCloseWaitsForPoolDone(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	// Draining pool: done closes 150ms in — Close must not return before
+	// the pool is actually finished.
+	done := make(chan struct{})
+	s := &Server{log: log, tus: &tusPlane{done: done}}
+	time.AfterFunc(150*time.Millisecond, func() { close(done) })
+	start := time.Now()
+	s.Close()
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+		t.Fatalf("Close returned after %v — it did not wait for the pool drain", elapsed)
+	}
+	// Idempotent: a second Close returns immediately (no re-wait).
+	s.Close()
+
+	// Wedged pool: done never closes — Close proceeds at the bound.
+	old := tusCloseWait
+	tusCloseWait = 60 * time.Millisecond
+	t.Cleanup(func() { tusCloseWait = old })
+	s2 := &Server{log: log, tus: &tusPlane{done: make(chan struct{})}}
+	start = time.Now()
+	s2.Close()
+	elapsed := time.Since(start)
+	if elapsed < 50*time.Millisecond {
+		t.Fatalf("wedged Close returned after %v — it did not honor the bound", elapsed)
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("wedged Close hung for %v — the bound is not bounded", elapsed)
+	}
+
+	// No plane at all: nothing to wait on, instant.
+	s3 := &Server{log: log}
+	start = time.Now()
+	s3.Close()
+	if time.Since(start) > time.Second {
+		t.Fatal("Close without a tus plane must not wait")
+	}
+}

@@ -63,9 +63,12 @@
 // default 24h) are swept by a registry job (tus-expire, hourly) when this
 // process owns the worker role. Completed uploads are deleted by the
 // consumer immediately — EXCEPT failed promotes (blob-store or row-insert
-// errors), which are KEPT: the sweep reaps them with every other abandoned
-// partial, and the tus.upload_rejected event explains why they never
-// became attachments (review fix: silent loss on row-insert failure).
+// errors) and shutdown-mid-promote leftovers, which are KEPT: the NEXT
+// BOOT's recovery pass (recoverStaged in initTus) re-feeds every completed
+// leftover through the same promote path, and whatever it cannot land the
+// sweep reaps with the other abandoned partials — the tus.upload_rejected
+// event explains the failures (review fix: silent loss on row-insert
+// failure).
 package server
 
 import (
@@ -132,7 +135,8 @@ type tusPlane struct {
 	srv        *Server
 	maxSize    int64
 	ttl        time.Duration
-	workers    int // completion-pool width (see consume)
+	workers    int           // completion-pool width (see consume)
+	done       chan struct{} // closed when the consumer (recovery + pool) has fully returned (see tusPoolDone)
 }
 
 // initTus builds the plane. Failures are loud but non-fatal: the rest of
@@ -142,7 +146,31 @@ func (s *Server) initTus() {
 	opts := tusOptionsFromEnv(os.Getenv)
 	s.tus = s.buildTus(opts)
 	if s.tus != nil {
-		go s.tus.consume(s.log)
+		// OWNERSHIP (fix-tus-pool-race): the completion consumer runs on
+		// the server's lifecycle context — it stops accepting events when
+		// the server closes and drains its workers instead of running on
+		// (the old bare `go s.tus.consume(...)` leaked the pool past
+		// Close/DB-teardown: the only off-request plane without a stop
+		// signal, promoting against a dying database). Shutdown ordering
+		// guarantees no tusd sender is mid-send when the context cancels:
+		// tests close the transport BEFORE srv.Close; production never
+		// calls Close (process exit owns the lifetime).
+		//
+		// MUST 2 (review fix-tus-pool-race): done closes only after the
+		// whole consumer has RETURNED (boot recovery + poolConsume, which
+		// waits out its workers); Server.Close waits on it (bounded) so no
+		// worker is still promoting when Close returns.
+		//
+		// MUST 1 (review fix-tus-pool-race): the BOOT-TIME RECOVERY pass
+		// runs FIRST, on this same goroutine — leftover completed uploads
+		// from a previous process are promoted BEFORE the pool starts
+		// consuming live events (ordering + backpressure for free).
+		s.tus.done = make(chan struct{})
+		go func() {
+			defer close(s.tus.done)
+			s.tus.recoverStaged(s.baseCtx, s.log)
+			s.tus.consume(s.baseCtx, s.log)
+		}()
 	}
 }
 
@@ -493,15 +521,50 @@ func (lw *locationWriter) Write(p []byte) (int, error) {
 // sha256. N finishers run in parallel; jobs itself stays unbuffered so
 // backpressure lands on the dispatcher only while ALL workers are busy
 // (bounded queueing, never unbounded memory).
-func (p *tusPlane) consume(log *slog.Logger) {
-	poolConsume(p.handler.CompleteUploads, func(ev tusd.HookEvent) {
-		p.finish(log, ev)
+func (p *tusPlane) consume(ctx context.Context, log *slog.Logger) {
+	poolConsume(ctx, p.handler.CompleteUploads, func(ctx context.Context, ev tusd.HookEvent) {
+		p.finish(ctx, log, ev)
 	}, p.workers)
 }
 
+// tusCloseWait bounds how long Server.Close waits for the completion
+// pool to drain (MUST 2): generous enough for multi-MB in-flight promotes
+// to observe the cancel and return, short enough that a wedged pool
+// cannot hang shutdown forever (log-and-proceed — the bytes it holds stay
+// staged for the next boot's recovery pass). A var (not a const) so the
+// wedged-close pin can run fast.
+var tusCloseWait = 5 * time.Second
+
+// tusPoolDone exposes the consumer's done channel for Close's bounded
+// wait (nil when the plane is down). done closes only after recoverStaged
+// AND poolConsume have returned, and poolConsume returns only after every
+// worker exited — so its close means NO pool goroutine is still
+// processing an upload.
+func (s *Server) tusPoolDone() <-chan struct{} {
+	if s.tus == nil {
+		return nil
+	}
+	return s.tus.done
+}
+
 // poolConsume runs process over every event from source with n parallel
-// workers (min 1) until source closes; returns when in-flight jobs finish.
-func poolConsume[T any](source <-chan T, process func(T), n int) {
+// workers (min 1) until source closes OR ctx is canceled, then drains:
+// close(jobs) waits out the in-flight jobs before returning — the pool
+// never leaves a process() running after it returns. On cancellation an
+// event pulled from source but not yet handed to a worker is dropped
+// (its staged bytes stay for the NEXT BOOT's recovery pass / TTL sweep —
+// at shutdown there are no senders left, so this is a shutdown-window
+// courtesy, not a steady-state behavior).
+//
+// SENDER CAVEAT (review minor b): tusd sends on CompleteUploads INLINE in
+// the request goroutine; a sender parked on that unbuffered send when the
+// pool stops reading (ctx canceled) never wakes — the goroutine leaks
+// until process exit. Accepted cost of the drain design: a parked sender
+// means the 201/204 never left, so no client ever saw the upload succeed
+// (it will retry against the next boot), tests close the transport before
+// Close (their fire helpers only return once the response arrived, i.e.
+// once the send completed), and production never calls Close but exits.
+func poolConsume[T any](ctx context.Context, source <-chan T, process func(context.Context, T), n int) {
 	if n < 1 {
 		n = 1
 	}
@@ -512,12 +575,25 @@ func poolConsume[T any](source <-chan T, process func(T), n int) {
 		go func() {
 			defer wg.Done()
 			for ev := range jobs {
-				process(ev)
+				process(ctx, ev)
 			}
 		}()
 	}
-	for ev := range source {
-		jobs <- ev
+dispatch:
+	for {
+		select {
+		case <-ctx.Done():
+			break dispatch
+		case ev, ok := <-source:
+			if !ok {
+				break dispatch
+			}
+			select {
+			case jobs <- ev:
+			case <-ctx.Done():
+				break dispatch
+			}
+		}
 	}
 	close(jobs)
 	wg.Wait()
@@ -537,9 +613,17 @@ func (p *tusPlane) emit(ctx context.Context, typ, project, testRun string, paylo
 		e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payloadJSON, e.CreatedAt)
 }
 
-// finish promotes one completed upload (task 1.1/1.2 core path).
-func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
-	ctx := context.Background()
+// finish promotes one completed upload (task 1.1/1.2 core path). It runs
+// on the plane's lifecycle ctx (NOT context.Background): the ops are
+// off-request — a request ctx would die with the 204 — but they must not
+// outlive the server. When the plane is shutting down (ctx canceled) the
+// promote cannot complete cleanly (the DB is closing under it), so the
+// staged file is KEPT — the next boot's recoverStaged pass (initTus)
+// re-feeds it through this same function; if no next boot comes, the TTL
+// sweep owns the bytes. Never deleted mid-shutdown: deleting here
+// destroyed the only recoverable copy of a client-acknowledged (204'd)
+// upload whenever teardown landed mid-promote (fix-tus-pool-race).
+func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEvent) {
 	id := ev.Upload.ID
 	project := ev.Upload.MetaData[tusMetaProject]
 	testRun := ev.Upload.MetaData[tusMetaTestRun]
@@ -549,13 +633,28 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 	resultFile := ev.Upload.MetaData[tusMetaResultRef]
 	// Staged cleanup is deferred but SKIPPABLE: loss paths that already
 	// touched the blob store keep the bytes (TTL sweep owns them then;
-	// deleting would destroy the only recoverable copy — review fix).
+	// deleting would destroy the only recoverable copy — review fix), and
+	// so does a shutdown-mid-promote (fix-tus-pool-race: the next boot's
+	// recovery pass finishes the salvage). A FULLY successful promote
+	// clears the bytes even under a canceled ctx (promoted — review minor
+	// a): keeping them would only make the next boot re-feed an already
+	// finished upload through recovery (duplicate events, wasted hashing).
 	keepStaged := false
+	promoted := false
 	defer func() {
+		if !keepStaged && !promoted && ctx.Err() != nil {
+			keepStaged = true
+			log.Warn("tus: shutdown during completion; staged file kept for boot recovery", "id", id)
+		}
 		if !keepStaged {
 			p.removeStaged(id)
 		}
 	}()
+	if ctx.Err() != nil {
+		// The server is closing: skip the doomed promote entirely (the
+		// deferred guard above keeps the staged bytes).
+		return
+	}
 
 	if project == "" || testRun == "" || name == "" {
 		// Pre-injection clients cannot occur (the wrapper injects), but a
@@ -625,6 +724,10 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 	// Promote into the content-addressed store — the SAME put-if-absent +
 	// ref-row + ledger transaction the batch lane runs (parity pinned by
 	// tests): dedup by hash, ledger refcounts exact.
+	if ctx.Err() != nil {
+		return // shutdown raced the promote: too late to START it cleanly —
+		// the deferred guard keeps the staged bytes for boot recovery
+	}
 	f, err = os.Open(path.Join(p.stagingDir, id))
 	if err != nil {
 		log.Error("tus: staged file vanished before promote", "id", id, "err", err.Error())
@@ -660,6 +763,11 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 			map[string]any{"id": id, "name": base, "reason": "attachment-row-error"})
 		return
 	}
+	// Every link row landed (or deduped): the upload is stored — the
+	// staged bytes are spent. Clear them even under a canceled ctx (the
+	// promote already happened; keeping them would double-process on the
+	// next boot's recovery pass).
+	promoted = true
 	p.srv.audit.Record(ctx, auth.AuditEntry{
 		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(org, hash),
 		After: map[string]any{"id": id, "name": base, "size": size, "testRun": testRun, "project": project},
@@ -855,13 +963,112 @@ func (p *tusPlane) removeStaged(id string) {
 	}
 }
 
+// --- boot-time recovery -----------------------------------------------------------
+
+// recoverStaged is the BOOT-TIME RECOVERY pass (fix-tus-pool-race review
+// MUST 1): a previous process may leave fully-received uploads in staging
+// — its completion pool was canceled mid-drain (finish deliberately kept
+// the bytes), its dispatcher dropped an already-received event, or the
+// process died outright mid-promote. The old lifecycle CALLED those bytes
+// "salvage on the next boot" in comments while the only reader of
+// leftover files was the TTL sweep — which DELETES them: deferred loss
+// dressed as recovery. This pass is the real thing: every staged upload
+// whose data file holds its full declared size is fed through finish
+// (the same promote path live completions take) BEFORE the pool consumes
+// live events (initTus runs this at the head of the consumer goroutine).
+//
+// Re-feeding needs no "already promoted?" DB pre-check — it is idempotent
+// by construction: PutIfAbsent dedupes the blob, the attachments rows are
+// ON CONFLICT DO NOTHING, so the one corner (crash between row commit and
+// staged-file cleanup, or a live client re-completing an upload recovery
+// just promoted) costs a single duplicate attachment.stored event. A
+// fully successful promote removes its staged bytes even at shutdown
+// (finish's promoted flag — review minor a), so completed leftovers are
+// exactly the not-yet-promoted ones.
+//
+// Bounded: one log line per recovered upload. Partial uploads are never
+// touched — the client resumes those through the protocol
+// (TestTusResumeAcrossServerRestart); foreign/corrupt entries are left to
+// the TTL sweep.
+func (p *tusPlane) recoverStaged(ctx context.Context, log *slog.Logger) {
+	entries, err := os.ReadDir(p.stagingDir)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Warn("tus: boot recovery cannot read the staging dir", "err", err.Error())
+		}
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".info") {
+			continue
+		}
+		id := strings.TrimSuffix(e.Name(), ".info")
+		if !tusIDRe.MatchString(id) {
+			continue // foreign file in the staging dir — the sweep owns it
+		}
+		info, why := recoverableUpload(p.stagingDir, id)
+		if info == nil {
+			if why != "" {
+				log.Warn("tus: boot recovery skipped a staging entry", "id", id, "reason", why)
+			}
+			continue
+		}
+		log.Info("tus: boot recovery: promoting completed upload left in staging",
+			"id", id, "name", info.MetaData["filename"], "size", info.Size,
+			"project", info.MetaData[tusMetaProject], "testRun", info.MetaData[tusMetaTestRun])
+		p.finish(ctx, log, tusd.HookEvent{Upload: *info})
+	}
+}
+
+// recoverableUpload loads a staged upload's .info and reports whether it
+// is a fully-received upload awaiting promotion. COMPLETION IS THE DATA
+// FILE'S SIZE, NOT the .info's Offset field: tusd's filestore bumps
+// info.Offset in MEMORY only (WriteChunk never re-persists the .info) and
+// re-derives it from the data file on every boot (GetUpload:
+// info.Offset = stat.Size()) — the bytes on disk are the only durable
+// offset, so a leftover is completed exactly when they fill the declared
+// size. Returns (nil, "") for ordinary skips (partial upload, unreadable
+// .info — client/sweep owns it), (nil, reason) for the odd shapes worth
+// one log line, and a FileInfo (binding + checksum metadata from the
+// .info, offset derived like GetUpload) to feed through finish.
+func recoverableUpload(stagingDir, id string) (*tusd.FileInfo, string) {
+	raw, err := os.ReadFile(filepath.Join(stagingDir, id+".info"))
+	if err != nil {
+		return nil, "" // vanished/unreadable .info: the sweep owns the remains
+	}
+	var info tusd.FileInfo
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return nil, "corrupt .info: " + err.Error()
+	}
+	if info.ID == "" {
+		info.ID = id // .info carries it; belt-and-braces for finish's paths
+	}
+	if info.SizeIsDeferred || info.IsPartial {
+		return nil, "" // deferred/partial shapes are not ours to promote
+	}
+	if info.Size < 0 {
+		return nil, "" // corrupt shape: the sweep owns it
+	}
+	st, err := os.Stat(path.Join(stagingDir, id))
+	if err != nil || st.IsDir() {
+		return nil, "no data file behind a staged .info"
+	}
+	if st.Size() != info.Size {
+		return nil, "" // partial: the client resumes via the protocol
+	}
+	info.Offset = info.Size // carry the derived offset, like GetUpload
+	return &info, ""
+}
+
 // --- expiration ------------------------------------------------------------------
 
 // sweepStaged reaps abandoned uploads: every staging entry (upload, .info,
 // .lock) whose newest mtime is older than ttl. Completed uploads are
-// removed by the consumer at completion, so survivors here are crashed or
-// abandoned partials — plus failed promotes, which finish() deliberately
-// leaves for this sweep (see the loss-path comment there). Returns
+// removed by the consumer at completion (or by boot recovery, which
+// retries shutdown/failed-promote leftovers first), so survivors here are
+// crashed or abandoned partials — plus failed promotes that recovery
+// could not land either, which finish() deliberately leaves for this
+// sweep (see the loss-path comment there). Returns
 // (examined, deleted, bytesFreed).
 func (p *tusPlane) sweepStaged(now time.Time) (int, int64, error) {
 	entries, err := os.ReadDir(p.stagingDir)

@@ -118,6 +118,33 @@ func (tc tusClient) headOffset(t *testing.T, loc string) int64 {
 	return off
 }
 
+// headOffsetOrReaped is headOffset that accepts the consumer-won race on
+// a COMPLETED upload: the completion pool promotes + reaps the staged
+// upload off-request, so a lagging HEAD can legitimately see 404 —
+// gone=true then, and the caller proves the body was complete via the
+// landed attachment row (finish only fires for a full upload).
+func (tc tusClient) headOffsetOrReaped(t *testing.T, loc string) (off int64, gone bool) {
+	t.Helper()
+	resp, err := tc.do(http.MethodHead, loc, nil, nil)
+	if err != nil {
+		t.Fatalf("tus head: %v", err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		off, err := strconv.ParseInt(resp.Header.Get("Upload-Offset"), 10, 64)
+		if err != nil {
+			t.Fatalf("tus head: Upload-Offset %q: %v", resp.Header.Get("Upload-Offset"), err)
+		}
+		return off, false
+	case http.StatusNotFound:
+		return 0, true // already promoted + reaped by the consumer
+	default:
+		t.Fatalf("tus head = %d", resp.StatusCode)
+		return 0, false
+	}
+}
+
 // patch appends body at offset; returns the new offset (204 contract).
 func (tc tusClient) patch(t *testing.T, loc string, offset int64, body []byte) int64 {
 	t.Helper()
@@ -270,8 +297,10 @@ func TestTusRoundTrip(t *testing.T) {
 	if got := hdr.Get("Tus-Resumable"); got != "1.0.0" {
 		t.Fatalf("Tus-Resumable = %q", got)
 	}
-	// Creation-with-upload carried the whole body: offset complete.
-	if off := tc.headOffset(t, loc); off != int64(len(content)) {
+	// Creation-with-upload carried the whole body: offset complete —
+	// unless the completion consumer already reaped the finished upload
+	// (404; the row assertions below then prove the body was complete).
+	if off, gone := tc.headOffsetOrReaped(t, loc); !gone && off != int64(len(content)) {
 		t.Fatalf("offset after creation-with-upload = %d, want %d", off, len(content))
 	}
 
@@ -854,9 +883,13 @@ func bootTusEnv(t *testing.T, dir string) *env {
 		AutoCreateProjects: true, DiskCapRatio: 0.90,
 		Disk: ops.NewChecker(filepath.Join(dir, "objects")),
 	})
-	ts := httptest.NewServer(server.New(cfg, d, st, svc, nil).Handler())
-	t.Cleanup(func() { ts.Close(); _ = d.Close() })
-	return &env{ts: ts, dbh: d, store: st, svc: svc, client: ts.Client()}
+	srv := server.New(cfg, d, st, svc, nil)
+	ts := httptest.NewServer(srv.Handler())
+	// Stop the background planes before the DB goes away (same hygiene as
+	// newEnv's cleanup — fix-tus-pool-race: the tus completion pool must
+	// observe the server's lifecycle, not outlive the closed DB).
+	t.Cleanup(func() { ts.Close(); srv.Close(); _ = d.Close() })
+	return &env{ts: ts, srv: srv, dbh: d, store: st, svc: svc, client: ts.Client()}
 }
 
 // TestTusResumeAcrossServerRestart pins the .info durability claim: a
