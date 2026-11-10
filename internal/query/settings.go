@@ -58,8 +58,9 @@ func validateSettingKey(key string) *ingest.APIError {
 
 // overlappingKeys are the keys resolved across planes (user > project >
 // global); their value shapes are validated on every plane's write so the
-// effective read can trust them.
-var overlappingKeys = []string{"theme", "density", "default_group_by", "table_columns", "default_project"}
+// effective read can trust them. report_tree_group rides LAST: appending
+// keeps every existing consumer's entry order byte-stable (V3-E).
+var overlappingKeys = []string{"theme", "density", "default_group_by", "table_columns", "default_project", "report_tree_group"}
 
 // uiKeyPrefix is the KV tier's key namespace on the ORG plane (the
 // "ui." prefix survives from the retired global tier — org_settings
@@ -69,6 +70,17 @@ const uiKeyPrefix = "ui."
 
 var themeVocab = []string{"system", "light", "dark"}
 var densityVocab = []string{"comfortable", "compact"}
+
+// ReportTreeGroupKey is the report-tree group MODE setting (V3-E
+// group-tests-by-defect): "none" (the classic group_by hierarchy; the
+// built-in default — no behavior change without opt-in) or "defect"
+// (results grouped under their confirmed defect). Resolved across every
+// tier (user > project > space > org > default) by EffectiveSettings;
+// the tree endpoint's explicit group= param wins over this default.
+const ReportTreeGroupKey = "report_tree_group"
+
+// reportTreeGroupVocab is the key's closed value set (the honest 400).
+var reportTreeGroupVocab = []string{"none", "defect"}
 
 // validateSettingValue checks known overlapping keys' shapes; unknown keys
 // pass (the planes are open KVs — the registry refuses junk shapes only
@@ -95,6 +107,10 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 		return strIn(themeVocab)
 	case "density":
 		return strIn(densityVocab)
+	case ReportTreeGroupKey:
+		// The report-tree group mode (V3-E): OFF by default — the setting
+		// only ever narrows to defect grouping, never widens anything else.
+		return strIn(reportTreeGroupVocab)
 	case "default_group_by":
 		s, _ := v.(string)
 		if s == "" || len(s) > 128 {
@@ -610,6 +626,8 @@ func builtinDefault(key string) string {
 		return `"comfortable"`
 	case "default_group_by":
 		return `"suite"`
+	case ReportTreeGroupKey:
+		return `"none"` // V3-E: the defect grouping is opt-in
 	default:
 		return ""
 	}

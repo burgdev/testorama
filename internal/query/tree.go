@@ -2,15 +2,16 @@
 // nodes for one testRun — per-node counts + verdict mix, children loaded
 // lazily one level per request. Grouping keys: suite (parentSuite/suite/
 // subSuite composite), behaviors (epic/feature/story), package, file (the
-// case's source file), or any single label key (Allure-3-style flexible
-// grouping). Label values resolve through the indexed test_labels joins —
-// the same machinery the metrics series group_by uses, mirrored here for
-// the results plane.
+// case's source file), defect (the V3-E confirmed-defect grouping), or
+// any single label key (Allure-3-style flexible grouping). Label values
+// resolve through the indexed test_labels joins — the same machinery
+// the metrics series group_by uses, mirrored here for the results plane.
 package query
 
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -38,23 +39,45 @@ var treeGroupers = map[string][]string{
 
 // TreeOpts is the results-tree request shape.
 type TreeOpts struct {
-	GroupBy string // suite | behaviors | package | file | <label key>
+	GroupBy string // suite | behaviors | package | file | defect | <label key>
 	Node    string // expansion path of the node to fetch ("" = root)
 	Filter  string // RSQL filter over the results grammar (optional)
 	Limit   int    // max children returned (default 200)
+
+	// Group selects the tree MODE (V3-E group-tests-by-defect):
+	// "" (absent) resolves through the report_tree_group settings tiers
+	// (user > project > space > org > built-in "none"), "none" is the
+	// classic group_by hierarchy, "defect" groups results under their
+	// confirmed defect. The request param wins over the setting default;
+	// the built-in default is OFF — no behavior change without opt-in.
+	Group string
+	// Principal is the caller for the user tier of the Group default
+	// resolution ("" reads no user prefs; the route stamps its actor).
+	Principal string
 }
 
 // TreeNode is one child of a tree response: a group node (aggregated
 // counters over its subtree, children fetchable via ?node=<path>) or a
 // result leaf (the row itself).
 type TreeNode struct {
-	Type       string       `json:"type"` // "group" | "result"
-	Key        string       `json:"key"`  // raw group value ("" = Unknown)
-	Name       string       `json:"name"` // display name ("" = Unknown <level>)
-	Path       string       `json:"path"` // expansion token for ?node=
-	Counters   model.Counts `json:"counters"`
-	Expandable bool         `json:"expandable"`
-	Result     *ResultItem  `json:"result,omitempty"` // type=result only
+	Type       string        `json:"type"` // "group" | "result"
+	Key        string        `json:"key"`  // raw group value ("" = Unknown)
+	Name       string        `json:"name"` // display name ("" = Unknown <level>)
+	Path       string        `json:"path"` // expansion token for ?node=
+	Counters   model.Counts  `json:"counters"`
+	Expandable bool          `json:"expandable"`
+	Result     *ResultItem   `json:"result,omitempty"` // type=result only
+	Meta       *TreeNodeMeta `json:"meta,omitempty"`   // type=group only: entity groups (the defect mode)
+}
+
+// TreeNodeMeta names what a group node groups BY when the group key is
+// an ENTITY, not a label value (the defect mode): kind "defect" plus the
+// triage wire state, so the row renders its glyph and tone from the tree
+// response alone — no per-node fetches (N+1), no suggestion kind ever
+// (the V3-E advisor cut: suggestions never group).
+type TreeNodeMeta struct {
+	Kind  string `json:"kind"`  // "defect"
+	State string `json:"state"` // new | known | fixed | verified | invalid
 }
 
 // TreeResult is one node's response: the node's children (one level), the
@@ -134,7 +157,7 @@ func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {
 	// Unknown), but bound it anyway so the error surfaces at the API edge.
 	if len(groupBy) > 128 || strings.ContainsAny(groupBy, "\"'\\\x00") {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
-			Message: fmt.Sprintf("invalid group_by %q (want suite | behaviors | package | file | a label key)", groupBy)}
+			Message: fmt.Sprintf("invalid group_by %q (want suite | behaviors | package | file | defect | a label key)", groupBy)}
 	}
 	return []treeLevel{{key: groupBy}}, nil
 }
@@ -264,6 +287,31 @@ func (r treeRow) effPath() []string {
 // followed by the rows whose path ENDS at the node (result leaves, seq
 // order) — the upstream tree mixes leaves and subgroups at one node
 // exactly this way (root.leaves + root.groups).
+// treeCounts folds rows into the per-node verdict mix (group nodes and
+// lone leaves share it; one row = one count, always).
+func treeCounts(rows []treeRow) model.Counts {
+	var c model.Counts
+	for _, r := range rows {
+		switch r.item.Status {
+		case "passed":
+			c.Passed++
+		case "failed":
+			c.Failed++
+		case "broken":
+			c.Broken++
+		case "skipped":
+			c.Skipped++
+		default:
+			c.Unknown++
+		}
+		if r.item.Flaky {
+			c.Flaky++
+		}
+		c.Total++
+	}
+	return c
+}
+
 func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb string) (*TreeResult, error) {
 	if len(node) > len(levels) {
 		return nil, fmt.Errorf("%w: node deeper (%d) than the grouper's %d levels",
@@ -294,28 +342,6 @@ func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb 
 	}
 	if len(node) > 0 {
 		res.NodeName = node[len(node)-1]
-	}
-	counts := func(rows []treeRow) model.Counts {
-		var c model.Counts
-		for _, r := range rows {
-			switch r.item.Status {
-			case "passed":
-				c.Passed++
-			case "failed":
-				c.Failed++
-			case "broken":
-				c.Broken++
-			case "skipped":
-				c.Skipped++
-			default:
-				c.Unknown++
-			}
-			if r.item.Flaky {
-				c.Flaky++
-			}
-			c.Total++
-		}
-		return c
 	}
 	res.Results = int64(len(matching))
 
@@ -354,7 +380,7 @@ func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb 
 		res.Children = append(res.Children, TreeNode{
 			Type: "group", Key: b.key, Name: b.key,
 			Path:       encodeTreePath(append(append([]string{}, node...), b.key)),
-			Counters:   counts(b.rows),
+			Counters:   treeCounts(b.rows),
 			Expandable: true,
 		})
 	}
@@ -368,39 +394,265 @@ func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb 
 		}
 		res.Children = append(res.Children, TreeNode{
 			Type: "result", Name: r.item.Name, Path: res.Node,
-			Counters: counts([]treeRow{r}), Result: &r.item,
+			Counters: treeCounts([]treeRow{r}), Result: &r.item,
 		})
 	}
 	res.TotalChildren = len(order) + len(leaves)
 	return res, nil
 }
 
+// --- defect grouping (V3-E group-tests-by-defect) -------------------------------
+//
+// One tree level over the CONFIRMED-defect join (defect_occurrences →
+// defects; suggestions live in triage_suggestions and NEVER group — the
+// advisor cut: the suggestion leg would N+1 on stored result
+// fingerprints). The allure-parity unknown-skip law applies whole: a
+// result with no defect link is a LEAF AT THE ROOT (its nearest known
+// ancestor) — never a synthetic "No defect" / "Other" bucket, never a
+// placeholder node; a defect owning none of this run's (filtered)
+// results simply does not appear. A defect spanning multiple suites
+// forms ONE group (the level never consults suites); counts stay
+// additive because one result resolves to ONE defect link (the lowest
+// defect id wins, the label grouper's first-value law).
+
+// defectLink is one result's confirmed-defect link: the triage row the
+// group node renders from (title + wire state ride the tree response,
+// so the report needs no extra fetches).
+type defectLink struct {
+	defectID string
+	title    string
+	state    string
+}
+
+// defectStateRank orders defect groups for the eye (DESIGN-DETAIL-V3
+// §6.1): open states first (New, Open), then Verifying (fixed), then
+// Closed (verified, invalid); within a state, result count descending.
+// Unknown states sort closed — defensive only (the CHECK pins the five).
+func defectStateRank(state string) int {
+	switch state {
+	case "new":
+		return 0
+	case "known":
+		return 1
+	case "fixed":
+		return 2
+	default:
+		return 3 // verified | invalid — closed
+	}
+}
+
+// defectGroupTree builds one level of the defect-grouped tree. rows are
+// the run's (post-filter) latest attempts in seq order; links maps
+// result id → its ONE resolved defect link. Root: one group per defect
+// owning ≥1 row (state-ordered), then the defectless rows as leaves in
+// seq order. Node [defectID]: that defect's result leaves. Empty groups
+// cannot occur by construction (groups come from the rows themselves).
+func defectGroupTree(rows []treeRow, links map[string]defectLink, node []string, limit int) (*TreeResult, error) {
+	if len(node) > 1 {
+		return nil, fmt.Errorf("%w: node deeper (%d) than the defect grouper's 1 level", errBadNodePath, len(node))
+	}
+	res := &TreeResult{GroupBy: "defect", Levels: []string{"defect"}, Node: encodeTreePath(node),
+		Children: []TreeNode{}}
+	type bucket struct {
+		link defectLink
+		rows []treeRow
+	}
+	buckets := map[string]*bucket{}
+	var order []string
+	leaves := make([]treeRow, 0, len(rows))
+	for _, r := range rows {
+		l, ok := links[r.item.ID]
+		if !ok {
+			leaves = append(leaves, r) // no defect: a leaf at its nearest known ancestor — the root
+			continue
+		}
+		b, ok := buckets[l.defectID]
+		if !ok {
+			b = &bucket{link: l}
+			buckets[l.defectID] = b
+			order = append(order, l.defectID)
+		}
+		b.rows = append(b.rows, r)
+	}
+	if len(node) == 1 {
+		// Expansion: the defect's own results, seq order (the group's
+		// title rides NodeName so a breadcrumb renders without a fetch).
+		b, ok := buckets[node[0]]
+		if !ok {
+			return nil, fmt.Errorf("%w: defect %q owns no results under this filter", errBadNodePath, node[0])
+		}
+		res.NodeName = b.link.title
+		res.Results = int64(len(b.rows)) // results UNDER the node (classic semantics)
+		for _, r := range b.rows {
+			if len(res.Children) == limit {
+				res.Truncated = true
+				break
+			}
+			res.Children = append(res.Children, TreeNode{
+				Type: "result", Name: r.item.Name, Path: res.Node,
+				Counters: treeCounts([]treeRow{r}), Result: &r.item,
+			})
+		}
+		res.TotalChildren = len(b.rows)
+		return res, nil
+	}
+	sort.Slice(order, func(i, j int) bool {
+		bi, bj := buckets[order[i]], buckets[order[j]]
+		ri, rj := defectStateRank(bi.link.state), defectStateRank(bj.link.state)
+		if ri != rj {
+			return ri < rj
+		}
+		if len(bi.rows) != len(bj.rows) {
+			return len(bi.rows) > len(bj.rows)
+		}
+		return order[i] < order[j] // deterministic tail
+	})
+	for _, id := range order {
+		if len(res.Children) == limit {
+			res.Truncated = true
+			break
+		}
+		b := buckets[id]
+		res.Children = append(res.Children, TreeNode{
+			Type: "group", Key: b.link.defectID, Name: b.link.title,
+			Path:     encodeTreePath([]string{b.link.defectID}),
+			Counters: treeCounts(b.rows), Expandable: true,
+			Meta: &TreeNodeMeta{Kind: "defect", State: b.link.state},
+		})
+	}
+	for _, r := range leaves {
+		if len(res.Children) == limit {
+			res.Truncated = true
+			break
+		}
+		res.Children = append(res.Children, TreeNode{
+			Type: "result", Name: r.item.Name, Path: res.Node,
+			Counters: treeCounts([]treeRow{r}), Result: &r.item,
+		})
+	}
+	res.Results = int64(len(rows)) // the root spans every row (groups + leaves)
+	res.TotalChildren = len(order) + len(leaves)
+	return res, nil
+}
+
+// defectLinksForRun loads the run's latest-attempt results' confirmed
+// defect links, scoped to the project (d.project_id — projects are
+// globally unique, the verdict seam's own boundary; merges DETACH the
+// source's occurrences, so a voided defect owns nothing here by
+// construction). One row per (result, defect); a result linked to
+// several defects resolves to its LOWEST defect id — one result, one
+// count (the tree's first-value law). Links for results the tree is
+// not showing (hidden, filtered out) simply never match a row.
+func (s *Service) defectLinksForRun(ctx context.Context, project, testRun string) (map[string]defectLink, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT o.result_id, o.defect_id, d.title, d.state
+		FROM defect_occurrences o
+		JOIN test_results r ON r.id = o.result_id
+		JOIN defects d ON d.id = o.defect_id
+		WHERE o.testrun_id = ? AND r.is_latest = 1 AND d.project_id = ?
+		ORDER BY o.result_id, o.defect_id`), testRun, project)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	links := map[string]defectLink{}
+	for rows.Next() {
+		var rid, did, title, state string
+		if err := rows.Scan(&rid, &did, &title, &state); err != nil {
+			return nil, err
+		}
+		if _, dup := links[rid]; dup {
+			continue // first (lowest) defect id wins — no double count
+		}
+		links[rid] = defectLink{defectID: did, title: title, state: state}
+	}
+	return links, rows.Err()
+}
+
+// resolveTreeGroupMode resolves the report-tree group mode when the
+// request did not state one: the report_tree_group setting across the
+// tiers (user > project > space > org > built-in "none" — the default
+// is OFF; no behavior change without opt-in). VIRTUAL scopes carry no
+// settings rows (the settings surface refuses virtual ids), so they
+// land on the default — the same fold EffectiveGroupings makes.
+func (s *Service) resolveTreeGroupMode(ctx context.Context, org, principal, project string) (string, *ingest.APIError) {
+	if sc, aerr := s.resolveScope(ctx, org, project); aerr != nil {
+		return "", aerr
+	} else if sc.virtual != nil {
+		return "none", nil
+	}
+	entries, aerr := s.EffectiveSettings(ctx, org, principal, project)
+	if aerr != nil {
+		return "", aerr
+	}
+	for _, e := range entries {
+		if e.Key != ReportTreeGroupKey {
+			continue
+		}
+		var v string
+		if err := json.Unmarshal(e.Value, &v); err != nil || (v != "none" && v != "defect") {
+			return "none", nil // shapes are validated at write; self-heal, never 500
+		}
+		return v, nil
+	}
+	return "none", nil
+}
+
 // ResultsTree serves GET /testruns/{l}/results/tree: one level of the
 // grouped tree (root without ?node=), over the testRun's LATEST attempts
 // (retries stay per-result detail, matching the viewer tree) after any
-// RSQL filter.
+// RSQL filter. Group MODE (V3-E): group=defect (or group_by=defect)
+// returns the defect-grouped tree — one group per confirmed defect
+// owning results, defectless results as root leaves; group=none is the
+// classic hierarchy; absent group resolves the report_tree_group
+// setting (default none — no behavior change without opt-in).
 func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string, o TreeOpts) (*TreeResult, *ingest.APIError) {
 	gb := strings.TrimSpace(o.GroupBy)
-	if gb == "" {
-		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
-			Message: "group_by selects the tree grouping (suite | behaviors | package | file | any label key)"}
+	mode := strings.TrimSpace(o.Group)
+	switch mode {
+	case "", "none", "defect":
+	default:
+		return nil, &ingest.APIError{Status: 400, Code: "bad-group",
+			Message: fmt.Sprintf("invalid group %q (want defect | none)", o.Group)}
 	}
+	if mode == "" {
+		if m, aerr := s.resolveTreeGroupMode(ctx, org, o.Principal, project); aerr != nil {
+			return nil, aerr
+		} else {
+			mode = m
+		}
+	}
+	// group_by=defect is the same grouper (the design's tree token); an
+	// explicit group=none does not veto it — the param selects the MODE,
+	// the token selects a GROUPER, and both land on one implementation.
+	defectMode := mode == "defect" || gb == "defect"
 	var levels []treeLevel
 	var aerr *ingest.APIError
-	if _, custom := parseCustomGroupingToken(gb); custom {
-		levels, aerr = s.resolveCustomTreeGrouper(ctx, org, project, gb)
-	} else {
-		levels, aerr = resolveTreeGrouper(gb)
-	}
-	if aerr != nil {
-		return nil, aerr
+	if !defectMode {
+		if gb == "" {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
+				Message: "group_by selects the tree grouping (suite | behaviors | package | file | defect | any label key)"}
+		}
+		if _, custom := parseCustomGroupingToken(gb); custom {
+			levels, aerr = s.resolveCustomTreeGrouper(ctx, org, project, gb)
+		} else {
+			levels, aerr = resolveTreeGrouper(gb)
+		}
+		if aerr != nil {
+			return nil, aerr
+		}
 	}
 	node, nerr := decodeTreePath(o.Node)
 	if nerr != nil {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-node",
 			Message: "invalid node path: " + nerr.Error()}
 	}
-	if len(node) > len(levels) {
+	if defectMode {
+		if len(node) > 1 {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-node",
+				Message: fmt.Sprintf("node path has %d segments but the defect grouping has 1 level", len(node))}
+		}
+	} else if len(node) > len(levels) {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-node",
 			Message: fmt.Sprintf("node path has %d segments but group_by=%s has %d levels", len(node), gb, len(levels))}
 	}
@@ -477,6 +729,42 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 	}
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
+	}
+
+	// The defect grouping joins its own level (no label read); the
+	// classic path reads label values for the grouper's label levels.
+	if defectMode {
+		links, lerr := s.defectLinksForRun(ctx, project, testRun)
+		if lerr != nil {
+			return nil, s.internalQ(lerr)
+		}
+		trows := make([]treeRow, 0, len(items))
+		for _, it := range items {
+			trows = append(trows, treeRow{item: it})
+		}
+		// A node that matches nothing under the current (filtered) set is
+		// a miss — the classic law, mirrored: a defect id owning no row
+		// (or an empty root) answers the same 404 so the client refetches
+		// from the root when its filter moves.
+		found := len(node) == 0 && len(trows) > 0
+		if !found && len(node) == 1 {
+			for _, r := range trows {
+				if l := links[r.item.ID]; l.defectID == node[0] {
+					found = true
+					break
+				}
+			}
+		}
+		if !found {
+			return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",
+				Message:  fmt.Sprintf("node %q matches no results under the defect grouping with this filter", o.Node),
+				Guidance: "refetch the root without ?node= when the filter changes"}
+		}
+		res, gerr := defectGroupTree(trows, links, node, o.Limit)
+		if gerr != nil {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-node", Message: gerr.Error()}
+		}
+		return res, nil
 	}
 
 	// Label values for the grouper's label levels, one indexed read per

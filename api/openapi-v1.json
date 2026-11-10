@@ -9526,11 +9526,14 @@
             "type": "boolean"
           },
           "key": {
-            "description": "raw group value (\"\" = Unknown)",
+            "description": "raw group value (\"\" = Unknown; the defect mode: the defect id)",
             "type": "string"
           },
+          "meta": {
+            "$ref": "#/components/schemas/TreeNodeMeta"
+          },
           "name": {
-            "description": "display name (Unknown suite/story/… for absent values)",
+            "description": "display name (Unknown suite/story/… for absent values; the defect mode: the defect title)",
             "type": "string"
           },
           "path": {
@@ -9542,6 +9545,20 @@
           },
           "type": {
             "description": "group | result",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TreeNodeMeta": {
+        "description": "What a group node groups BY when the key is an entity, not a label value (the defect mode): the row renders its glyph and tone from the tree response alone — no per-node fetches",
+        "properties": {
+          "kind": {
+            "description": "defect (suggestions never group — the V3-E advisor cut)",
+            "type": "string"
+          },
+          "state": {
+            "description": "the defect's triage wire state: new | known | fixed | verified | invalid",
             "type": "string"
           }
         },
@@ -11262,6 +11279,447 @@
         "summary": "Get one API key",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List orgs with census counts (members, projects, spaces) — instance plane",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create an org (the tenancy root; slug is the URL identity: 1-20 chars, lowercase DNS-label grammar, reserved infra labels refused)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete an org (refuses while members/projects/spaces/keys exist; the instance's last org is untouchable)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One org with census counts (org governance: org-bound admins see their own org; a foreign id 404s like an unknown one)",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Rename an org (partial: name, slug; a slug rename changes the HOST — the old slug lands in the root-plane 301 redirect table, current owner always wins)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs/{id}/members": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The org's membership roster with org roles and door state (the org admin surface)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs/{id}/settings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The org settings tier (KV org scope: ui.* keys feed the effective resolution user \u003e project \u003e space \u003e org \u003e default; secret-class keys are write-only, never rendered)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Merge org settings keys (typed validation: oidc.*, smtp.*, retention.default_days, storage.url, ui.*; the enumerated per-org DB-backed list)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs/{id}/settings/{key}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete one org settings key",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs/{id}/tokens": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The org's personal access tokens (names, scopes, revocation state — never secrets; every PAT is org-bound by construction)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/orgs/{id}/tokens/{key}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Revoke one of the org's PATs (the admin's emergency lane; audited)",
+        "tags": [
+          "users"
         ]
       }
     },
@@ -25208,9 +25666,17 @@
             }
           },
           {
-            "description": "suite | behaviors | package | file | any label key (e.g. severity, owner)",
+            "description": "suite | behaviors | package | file | defect | any label key (e.g. severity, owner)",
             "in": "query",
             "name": "group_by",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "tree group mode: defect | none — overrides the report_tree_group setting default (user \u003e project \u003e space \u003e org \u003e none)",
+            "in": "query",
+            "name": "group",
             "schema": {
               "type": "string"
             }
@@ -25272,7 +25738,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix",
+        "summary": "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix; the V3-E defect mode (?group=defect or group_by=defect) groups results under their confirmed defect (title + wire state ride the node's meta; defectless results stay root leaves — never a synthetic bucket), defaulting from the report_tree_group effective setting (OFF by default)",
         "tags": [
           "query"
         ]

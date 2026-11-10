@@ -553,8 +553,11 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 // handleResultsTree serves the grouped results tree (add-ui-refactor
 // D5/D7): one level of children per request (lazy expansion via ?node=),
 // per-node counts + verdict mix, group_by = suite | behaviors | package |
-// file | any label key. The RSQL filter applies server-side before
-// grouping (filter chips drive node filters).
+// file | defect | any label key. The RSQL filter applies server-side before
+// grouping (filter chips drive node filters). V3-E group mode: ?group=
+// defect | none selects the defect grouping explicitly; absent, the
+// report_tree_group effective setting decides (default none — no
+// behavior change without opt-in). The param wins over the setting.
 func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := query.DefaultTreeChildren
@@ -571,7 +574,8 @@ func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	res, aerr := s.q.ResultsTree(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"), query.TreeOpts{
-		GroupBy: q.Get("group_by"), Node: q.Get("node"), Filter: q.Get("filter"), Limit: limit,
+		GroupBy: q.Get("group_by"), Group: q.Get("group"), Node: q.Get("node"), Filter: q.Get("filter"), Limit: limit,
+		Principal: settingsActor(r),
 	})
 	if aerr != nil {
 		s.writeErr(w, aerr)
