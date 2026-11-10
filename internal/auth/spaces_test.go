@@ -423,3 +423,28 @@ func TestSpaceRolesList(t *testing.T) {
 		t.Fatalf("roles after clear = %+v %v", detail.Roles, err)
 	}
 }
+
+// TestSpaceReservedGeneralSegment pins the URL grammar's reserved
+// segment at the creation/rename seam (orgs.ValidateSpaceSegment): no
+// space may own the slug "general" — it names the NULL (ungrouped)
+// space in /spaces/general/projects/{seg}.
+func TestSpaceReservedGeneralSegment(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	for _, name := range []string{"General", "general", " GENERAL "} {
+		if _, err := s.CreateSpace(ctx, model.DefaultOrgID, name, "", 0); err == nil {
+			t.Fatalf("CreateSpace(%q): want the reserved-segment refusal", name)
+		}
+	}
+	rec, err := s.CreateSpace(ctx, model.DefaultOrgID, "Payments", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := "General"
+	if _, err := s.UpdateSpace(ctx, rec.ID, &g, nil, nil); err == nil {
+		t.Fatal("rename to General: want the reserved-segment refusal")
+	}
+	if _, err := s.CreateSpace(ctx, model.DefaultOrgID, "General Ledger", "", 0); err != nil {
+		t.Fatalf("general-ledger is not the reserved segment: %v", err)
+	}
+}

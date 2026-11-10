@@ -93,6 +93,9 @@ func (s *UserStore) CreateSpace(ctx context.Context, org, name, description stri
 	if slug == "" {
 		return nil, fmt.Errorf("auth: space name must contain at least one letter or digit")
 	}
+	if err := orgs.ValidateSpaceSegment(slug); err != nil {
+		return nil, err // "general" is the URL grammar's NULL-space segment
+	}
 	rec := &SpaceRecord{ID: model.NewID(model.PrefixSpace), OrgID: org, Slug: slug, Name: strings.TrimSpace(name),
 		Description: strings.TrimSpace(description), Position: position,
 		CreatedAt: s.now().UnixMilli()}
@@ -205,6 +208,9 @@ func (s *UserStore) UpdateSpace(ctx context.Context, id string, name, descriptio
 		slug := orgs.Slugify(*name)
 		if slug == "" {
 			return nil, fmt.Errorf("auth: space name must contain at least one letter or digit")
+		}
+		if err := orgs.ValidateSpaceSegment(slug); err != nil {
+			return nil, err
 		}
 		sets = append(sets, "name = ?", "slug = ?")
 		args = append(args, strings.TrimSpace(*name), slug)

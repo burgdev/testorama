@@ -611,6 +611,10 @@ func TestOrgsURLProjectSegmentResolution(t *testing.T) {
 	redirect("/projects/old-shop", "/projects/"+proID)
 	redirect("/projects/old-shop/testruns/run_01?probe=1", "/projects/"+proID+"/testruns/run_01?probe=1")
 	redirect("/projects/old-shop/a%3Fb", "/projects/"+proID+"/a%3Fb") // %XX fold law
+	// A %-encoded HEAD (degenerate probe: ol%64 = old-shop's decoded
+	// twin) takes the decoded-rest fallback: the tail must still
+	// re-escape — a decoded %3F never becomes a query separator.
+	redirect("/projects/old%2Dshop/a%3Fb", "/projects/"+proID+"/a%3Fb")
 
 	// CURRENT OWNER WINS (names are never locked): a project claims the
 	// freed label (ClaimSlug prunes the history row — the create seam's

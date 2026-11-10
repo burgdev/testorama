@@ -75,6 +75,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/burgdev/testorama/internal/auth"
@@ -307,7 +308,10 @@ func escTail(esc, head, rest string) string {
 	if strings.HasPrefix(esc, head) {
 		return esc[len(head):]
 	}
-	return rest // already decoded; http.Redirect-style re-escape happens at write
+	// The decoded remainder must RE-ESCAPE: Location bytes are written
+	// verbatim, so a decoded "?" / "#" / CR-LF would change meaning (a
+	// query separator born from a path byte).
+	return (&url.URL{Path: rest}).EscapedPath()
 }
 
 // orgURL mounts the URL grammar OUTSIDE versioning and auth: the path

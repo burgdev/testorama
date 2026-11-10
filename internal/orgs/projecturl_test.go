@@ -191,6 +191,15 @@ func TestResolveSpaceSegmentAndGeneral(t *testing.T) {
 	if _, ok, err := s.ResolveSpaceSegment(t.Context(), org, "ghost"); err != nil || ok {
 		t.Fatalf("ghost: ok=%v err=%v", ok, err)
 	}
+	// RESERVED: a hand-seeded space owning the slug "general" (bypassing
+	// the creation seam) still never shadows the NULL-space segment.
+	s.urlSeed(t, `INSERT INTO spaces (id, org_id, slug, name, created_at)
+		VALUES ('spc_seam_gen', ?, 'general', 'General', 1)`, org)
+	if seg, ok, err := s.ResolveSpaceSegment(t.Context(), org, GeneralSegment); err != nil || !ok ||
+		seg.SpaceID != "" || seg.Stale {
+		t.Fatalf("reserved general with a squatting space row: got %+v ok=%v err=%v", seg, ok, err)
+	}
+	s.urlSeed(t, `DELETE FROM spaces WHERE id = 'spc_seam_gen'`)
 	// A renamed space: core → platform, the old label forwards STALE.
 	s.urlSeed(t, `UPDATE spaces SET slug = 'platform' WHERE id = 'spc_seam_a'`)
 	s.urlSeed(t, `INSERT INTO slug_history (org_id, kind, entity_id, old_slug, created_at)
