@@ -649,3 +649,27 @@ in a comment.
       click away, so both paths stay coherent. A future DefectHeader
       round may swap the link for a picker open (emit-based), riding
       the picker that now exists.
+
+### Opus full-UI sweep verdict (claude-opus, 2026-11-10) - the v2.1 wave's design gate
+
+CRITICAL: C1 Change-state popover clipped by the pane (unusable at 1440);
+C2 the state pill clips its own word ("Ope", dark contrast broken);
+C3 header info line collapses below ~1200px (overlapping facts, tabs fall off).
+MAJOR: M1 frame still cards not flush panes (R2 unmet in the parity pair);
+M2 hit/miss dots violet-unknown + connecting line (misleads vs the report data);
+M3 counts disagree (2x vs 11 vs 2); M4 wire words leak (known, Queue, verify/
+invalidate in the ? sheet; Shift+C unlisted - picker has no visible entry);
+M5 lifecycle track truncates its exit + false branch; M6 uppercase heads remain
+(6 sites); M7 11px content text (7 surfaces); M8 Test runs tab missing the
+in-tab compare grammar + button-in-link nesting; M9 title not a heading;
+M10 duplicate rows indistinguishable; M11 flat rows waste 45px.
+MINOR: m1-m11 (chart slabs, orphan sparkline, card-grid tiles, muted badge
+hue, chip wrap, unlabeled sort, ? sheet grid, em-dashes x2, placeholder,
+one-column scroll, dark selection).
+
+FIX WAVES (the sweep's zoning, adopted): FX-1 header+popover+pill+track+title
+(C1,C2,C3,M5,M9); FX-2 truthful facts (M2,M3,M4) - DefectHeader dots after
+FX-1; FX-3 flush frame (M1,M11); FX-4 floors+caps (M6,M7,m8) after FX-1.
+NEXT WAVE: M8 (compare grammar in-tab + nesting fix), M10, m1-m11.
+KEEP (verified good): Signature compaction, ResultErrorBlock parity,
+next-step sentence, action row, tab icons, focus rings, light theme.
