@@ -12,12 +12,35 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 )
+
+// stepAuthClock is this (external) test package's copy of the login
+// battery's deterministic clock stepper — full rationale in
+// it_security_ratelimit_test.go (internal package): the login buckets
+// refill 10/min and the cap assertions must not depend on how long
+// bcrypt takes under -race instrumentation, so the test drives the
+// seam the production code already uses (auth.Now, wall clock by
+// default) with a 1ms-per-call stepper. Call it BEFORE newAuthEnv
+// boots (the swap happens with no server goroutines alive; LIFO
+// cleanup restores the wall clock only after the env teardown closes
+// the server).
+func stepAuthClock(t *testing.T) {
+	t.Helper()
+	var n atomic.Int64
+	base := time.Now().UTC()
+	prev := auth.Now
+	auth.Now = func() time.Time {
+		return base.Add(time.Duration(n.Add(1)) * time.Millisecond)
+	}
+	t.Cleanup(func() { auth.Now = prev })
+}
 
 // seedProj inserts a project row directly (role assignments FK to it).
 func seedProj(t *testing.T, d *db.DB, id string) {
@@ -657,6 +680,7 @@ func TestPATPlane(t *testing.T) {
 // (capacity 10, +10/min), so the test bursts past the bucket's capacity
 // rather than counting exact attempts.
 func TestLoginRateLimit(t *testing.T) {
+	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, nil)
 	_ = apiCreateUser(t, e, "limited.user", "password-one", false)
 	limited := false
@@ -994,6 +1018,7 @@ func TestFailedLoginAuditActorClamped(t *testing.T) {
 // bucket fresh) still reach the 429; a different account from the same
 // IPs is unaffected.
 func TestLoginAccountRateLimitRotationProof(t *testing.T) {
+	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
 	_ = apiCreateUser(t, e, "rot.target", "password-one", false)
 	_ = apiCreateUser(t, e, "other.user", "password-one", false)

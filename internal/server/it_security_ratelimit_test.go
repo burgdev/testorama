@@ -12,6 +12,13 @@
 // between cases. IP rotation is simulated through the LEGITIMATE knob:
 // TrustedProxies + X-Forwarded-For (untrusted by default — the same
 // spoof-resistance the production default pins).
+//
+// DETERMINISM (race-battery fix): every test drives the process clock
+// through stepAuthClock below — the limiter arithmetic must not depend
+// on how long bcrypt takes under -race instrumentation. Nothing is
+// skipped or relaxed under -race: the whole battery (bucket
+// independence, message naming, reset-on-success, the 429 header
+// contract) runs, deterministically, every time.
 package server
 
 import (
@@ -19,8 +26,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 )
 
@@ -57,6 +67,7 @@ func assert429LoginShape(t *testing.T, status int, body, wantMsgPart string) {
 // per-IP message while no account has failed twice (the account
 // buckets never tripped — the message proves which one did).
 func TestLoginRateLimitPerIPBucket(t *testing.T) {
+	stepAuthClock(t)
 	e := bootSweepEnv(t, nil)
 	for i := 0; i < loginPerMin; i++ {
 		login := fmt.Sprintf("ghost-ip-%d", i)
@@ -74,6 +85,7 @@ func TestLoginRateLimitPerIPBucket(t *testing.T) {
 // the 11th failure 429s with the per-ACCOUNT message — the brute-force
 // bound stays attached to the login being guessed.
 func TestLoginRateLimitPerAccountBucket(t *testing.T) {
+	stepAuthClock(t)
 	e := bootSweepEnv(t, func(c *config.Config) { c.TrustedProxies = []string{"127.0.0.1"} })
 	for i := 0; i < loginPerMin; i++ {
 		xff := map[string]string{"X-Forwarded-For": fmt.Sprintf("2001:db8::%d", i)}
@@ -93,6 +105,7 @@ func TestLoginRateLimitPerAccountBucket(t *testing.T) {
 // 429s with the per-ORG message. Brute-forcing THROUGH the org field
 // is bounded like the login itself.
 func TestLoginRateLimitPerOrgBucket(t *testing.T) {
+	stepAuthClock(t)
 	e := bootSweepEnv(t, func(c *config.Config) { c.TrustedProxies = []string{"127.0.0.1"} })
 	for i := 0; i < loginPerMin; i++ {
 		xff := map[string]string{"X-Forwarded-For": fmt.Sprintf("2001:db8:1::%d", i)}
@@ -114,6 +127,7 @@ func TestLoginRateLimitPerOrgBucket(t *testing.T) {
 // global flush). IP rotation keeps the shared per-IP bucket out of the
 // picture: this test isolates the ACCOUNT bucket's law.
 func TestLoginRateLimitAccountResetOnSuccess(t *testing.T) {
+	stepAuthClock(t)
 	e := bootSweepEnv(t, func(c *config.Config) { c.TrustedProxies = []string{"127.0.0.1"} })
 	if status, body := e.admin("POST", "/api/v1/admin/users", map[string]any{
 		"login": "reset.owner", "password": "password-two-abc"}); status != http.StatusCreated {
@@ -161,6 +175,7 @@ func TestLoginRateLimitAccountResetOnSuccess(t *testing.T) {
 // security-header baseline (nosniff): the throttled response is still
 // a first-class API response.
 func TestLoginRateLimit429HeaderContract(t *testing.T) {
+	stepAuthClock(t)
 	e := bootSweepEnv(t, nil)
 	for i := 0; i < loginPerMin; i++ {
 		loginFire(e, fmt.Sprintf("hdr-ghost-%d", i), "wrong-password", "", nil)
@@ -202,4 +217,40 @@ func rlTrunc(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// stepAuthClock pins the auth plane's process clock to a deterministic
+// stepper: every auth.Now() call advances exactly 1ms of fake time, no
+// matter how much wall time the request actually took. It must be
+// called BEFORE the test env boots — the swap happens with no server
+// goroutines alive, and t.Cleanup's LIFO order restores the wall clock
+// only after the env's own teardown has closed the server.
+//
+// WHY this exists: the login buckets refill 10 tokens/min — one token
+// every 6s — and the battery's core assertion is that the 11th failure
+// trips the cap. Each failed login costs a bcrypt verification, and
+// under -race that cost multiplies until a ten-attempt burst spans tens
+// of seconds of wall time; tokens refill mid-burst, the 11th attempt
+// finds a fresh one, and the 429 never comes (the CI red: 401-want-429
+// at 49s, never-hit-the-cap at 79s). The fix rides the clock seam the
+// production code already has — every limiter read goes through
+// auth.Now (internal/auth/principal.go), which stays the wall clock in
+// production — with the TEST side driving it explicitly. A whole
+// battery test makes O(100) clock calls ≈ 100ms of fake time ≈ 0.017
+// refilled tokens, so each bucket behaves as the exact capacity-10
+// counter whose semantics are under test.
+//
+// Concurrency safety: package server's tests are serial (no t.Parallel
+// anywhere in the package), the write happens only before boot and
+// after teardown, and the counter is atomic because the stepper is
+// read from the server's request goroutines, not just the test's.
+func stepAuthClock(t *testing.T) {
+	t.Helper()
+	var n atomic.Int64
+	base := time.Now().UTC()
+	prev := auth.Now
+	auth.Now = func() time.Time {
+		return base.Add(time.Duration(n.Add(1)) * time.Millisecond)
+	}
+	t.Cleanup(func() { auth.Now = prev })
 }
