@@ -92,6 +92,13 @@ func (r Readiness) Check(ctx context.Context) ([]CheckResult, bool) {
 	// 4. Migrations: the applied goose version must match the binary's
 	// embedded latest (a stale binary against a newer DB fails loudly on
 	// the next migrate; a fresh binary against a stale DB is not ready).
+	// `WHERE is_applied` (no `= 1`): goose's column is BOOLEAN on
+	// Postgres — `= 1` is a type error there ("operator does not exist:
+	// boolean = integer"), which made every PG deployment's readyz report
+	// migrations-behind-binary forever; the bare truthiness reads 1/0 on
+	// SQLite and true/false on PG alike (fix landed with the serverless
+	// lane's startup-budget test — the first test that polls readyz to
+	// 200 on a real Postgres).
 	if applied, err := appliedMigration(ctx, r.DB); err != nil {
 		out = append(out, fail(CheckMigrations,
 			ReasonMigrationsOld+" (version table unreadable)"))
@@ -110,7 +117,7 @@ func (r Readiness) Check(ctx context.Context) ([]CheckResult, bool) {
 func appliedMigration(ctx context.Context, d *db.DB) (int, error) {
 	var v sql.NullInt64
 	err := d.Read.QueryRowContext(ctx,
-		`SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&v)
+		`SELECT MAX(version_id) FROM goose_db_version WHERE is_applied`).Scan(&v)
 	if err != nil {
 		return 0, err
 	}

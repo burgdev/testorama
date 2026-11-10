@@ -23,7 +23,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -35,7 +34,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // postgres driver via database/sql
 	"github.com/pressly/goose/v3"
-	"modernc.org/sqlite" // pure-Go sqlite driver (CGO_ENABLED=0)
+	// The modernc sqlite driver links behind the !srv build tag
+	// (internal/db/sqlite_driver.go — openspec add-serverless-deploy: the
+	// serverless flavor is PG-only and drops the ~10MB pure-Go driver from
+	// its closure; every other build registers it exactly as before).
 )
 
 //go:embed migrations/*.sql
@@ -274,10 +276,6 @@ func splitURL(raw string) (scheme, rest string, err error) {
 // (773). busy_timeout only waits out TRANSIENT contention; callers use
 // this to decide whether restarting an idempotent transaction (fresh
 // snapshot / fresh lock attempt) can converge where waiting cannot.
-func IsSQLiteBusy(err error) bool {
-	var serr *sqlite.Error
-	if errors.As(err, &serr) {
-		return serr.Code()&0xff == 5 // sqlite3.SQLITE_BUSY
-	}
-	return false
-}
+// IsSQLiteBusy lives in the tag-split pair sqlite_driver.go /
+// sqlite_none.go (the srv build links no sqlite driver at all — its
+// answer is a constant false).

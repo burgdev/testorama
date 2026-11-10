@@ -306,8 +306,12 @@ func secretsCheck(ctx context.Context, eff *config.Config, settings *config.Sett
 
 func latestAppliedMigration(ctx context.Context, d *db.DB) (int, error) {
 	var latest sqlNullInt
+	// `WHERE is_applied` (no `= 1`): goose's column is BOOLEAN on
+	// Postgres — the `= 1` spelling is a type error there and made the
+	// doctor's currency check unreadable on every PG deployment
+	// (same fix as internal/obs/health.go's readyz probe).
 	row := d.Read.QueryRowContext(ctx, d.Rebind(
-		"SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1"))
+		"SELECT MAX(version_id) FROM goose_db_version WHERE is_applied"))
 	if err := row.Scan(&latest); err != nil {
 		// A database without the goose table is simply fresh (nothing
 		// applied yet) — the version check reports the actionable guidance.

@@ -144,6 +144,17 @@ var (
 	shellPathPrefixes = []string{"/projects/", "/spaces/"}
 )
 
+// ShellPaths reports the client-router route allowlist (the exact paths
+// + the prefixes) isShellPath serves — the ONE list the UI planes share.
+// The UI-less serverless flavor (cmd/testorama-srv) answers these paths
+// with its JSON notice + hosted-UI redirect instead of the SPA shell
+// (openspec add-serverless-deploy task 2): it consumes THIS accessor so
+// its boundary can never drift from the shell's own law (pinned by
+// shell_drift_law_test.go). [FLAGGED shared-wiring: 1 exported accessor]
+func ShellPaths() (exact, prefixes []string) {
+	return shellPathExact, shellPathPrefixes
+}
+
 // serveUIIndex writes the shell with revalidate-always semantics: the
 // document is tiny and references hashed assets; a stale shell pins a user
 // to a dead asset set after a redeploy.

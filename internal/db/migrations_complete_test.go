@@ -59,7 +59,9 @@ var systemCatalogs = map[string]bool{
 	// counts org-stamped tables via the ENGINE's own catalogs at runtime -
 	// SQLite reads sqlite_master, Postgres information_schema + the
 	// pragma views. Never a migration CREATE TABLE.
-	"sqlite_master":           true,
+	"sqlite_master": true,
+	// the serverless SSE bridge reads the trigger catalog to detect its LISTEN/NOTIFY wiring (add-serverless-deploy) - engine catalog, never a migration table
+	"pg_trigger":              true,
 	"information_schema":      true,
 	"table_constraints":       true,
 	"key_column_usage":        true,

@@ -79,6 +79,7 @@ nav = [
     { "Run the terminal dashboard" = "how-to/tui-dashboard.md" },
     { "Connect LLM agents (MCP)" = "how-to/mcp.md" },
     { "Configure the server" = "how-to/configure-server.md" },
+    { "Run on serverless containers" = "how-to/serverless.md" },
     { "Configure with testorama.toml" = "how-to/configuration.md" },
     { "Back up and restore" = "how-to/backup-restore.md" },
     { "TLS and reverse proxies" = "how-to/tls-reverse-proxy.md" },

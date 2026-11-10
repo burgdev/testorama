@@ -42,8 +42,10 @@ check what="" *rest:
         *) echo "usage: just check [fast PKG|full|committed|committed-full|fmt|lint|vet|test|e2e|web|docs]" >&2; exit 2 ;;
     esac
 
-# Build flavors: just build [dev|release|thin] (default dev — fast, same
-# binary path). thin = the CI client, release flags + nostyle tag.
+# Build flavors: just build [dev|release|thin|srv] (default dev — fast,
+# same binary path). thin = the CI client, release flags + nostyle tag;
+# srv = the serverless flavor (openspec add-serverless-deploy): the
+# testo-server binary — PG-only, no UI embed, no TUI/client commands.
 [group('build')]
 build what="":
     #!/usr/bin/env bash
@@ -51,7 +53,8 @@ build what="":
         ""|dev)     exec just _build-dev ;;
         release)    exec just _build-release ;;
         thin)       exec just _build-thin ;;
-        *) echo "usage: just build [dev|release|thin]" >&2; exit 2 ;;
+        srv)        exec just _build-srv ;;
+        *) echo "usage: just build [dev|release|thin|srv]" >&2; exit 2 ;;
     esac
 
 # (internal) dev build — no strip flags, fastest iteration
@@ -135,6 +138,53 @@ _build-thin:
     fi
     if [ "${heavy:-0}" != "0" ]; then
         echo "thin: DEP GATE FAILED — charm/server/db packages in the closure" >&2
+        exit 1
+    fi
+
+# (internal) serverless flavor — the testo-server binary (openspec:
+# add-serverless-deploy): build tag srv (PG-only driver split, no
+# scheduler) + nostyle (no charm stack), release flags, and a build
+# OVERLAY that replaces the generated SPA embed bridge
+# (web/distembed_gen.go) with an empty package — the flavor must not
+# embed the web UI even on machines that ran `just web-build` (the
+# distembed file is gitignored and untagged; overlaying beats editing
+# the generator, which belongs to the web lane). Prints the measured
+# size + package count: the dep gate bans the dropped families from the
+# closure (TUI/charm, the client command surface, the sqlite driver);
+# the size gate is 50MB — the measured keep-list baseline is ~43MB
+# (aws-sdk alone is ~16MB; the proposal's original ≤20MB arithmetic
+# predated the keep-list) and any single dropped-family relink adds
+# 8-15MB and trips it. The EMBED gate (web embeds 0 files under the
+# overlay) catches an SPA-embed regression the size gate alone would
+# miss (the dist adds only ~4MB against the headroom). cmd/testorama-srv/srv_test.go is the in-repo
+# twin of both gates.
+[group('build')]
+_build-srv:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR" bin
+    mkdir -p cmd/testorama-srv/_overlay
+    printf 'package web\n' > cmd/testorama-srv/_overlay/dist_none.go
+    printf '{"Replace":{"web/distembed_gen.go":"cmd/testorama-srv/_overlay/dist_none.go"}}' > "$TMPDIR/srv-overlay.json"
+    CGO_ENABLED=0 go build -overlay "$TMPDIR/srv-overlay.json" -trimpath \
+        -tags "srv nostyle" -ldflags="-s -w" \
+        -o bin/testo-server ./cmd/testorama-srv
+    size=$(stat -c%s bin/testo-server)
+    deps=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | wc -l)
+    heavy=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | grep -cE 'charmbracelet|bubbletea|lipgloss|modernc.org/sqlite|internal/tui|internal/commands/full' || true)
+    emb=$(go list -overlay "$TMPDIR/srv-overlay.json" -tags "srv nostyle" -f '{{"{{"}}len .EmbedFiles{{"}}"}}' ./web)
+    printf 'srv: testo-server %.2f MB / %d packages (tui/client/sqlite hits: %s; web embeds: %s)\n' \
+        "$(echo "scale=2; $size/1048576" | bc)" "$deps" "${heavy:-0}" "$emb"
+    if [ "$size" -ge 52428800 ]; then
+        echo "srv: SIZE GATE FAILED (>= 50MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?" >&2
+        exit 1
+    fi
+    if [ "${heavy:-0}" != "0" ]; then
+        echo "srv: DEP GATE FAILED — tui/client-surface/sqlite packages in the closure" >&2
+        exit 1
+    fi
+    if [ "$emb" != "0" ]; then
+        echo "srv: EMBED GATE FAILED — package web embeds $emb file(s) under the overlay (the SPA embed crept back in: overlay broken, or a new //go:embed in web/)" >&2
         exit 1
     fi
 

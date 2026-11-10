@@ -1062,16 +1062,26 @@ func recoverableUpload(stagingDir, id string) (*tusd.FileInfo, string) {
 
 // --- expiration ------------------------------------------------------------------
 
-// sweepStaged reaps abandoned uploads: every staging entry (upload, .info,
-// .lock) whose newest mtime is older than ttl. Completed uploads are
-// removed by the consumer at completion (or by boot recovery, which
-// retries shutdown/failed-promote leftovers first), so survivors here are
-// crashed or abandoned partials — plus failed promotes that recovery
+// sweepStaged reaps abandoned uploads: every staging entry (upload,
+// .info, .lock) whose newest mtime is older than ttl. Completed uploads
+// are removed by the consumer at completion (or by boot recovery, which
+// retries shutdown/failed-promote leftovers first), so survivors here
+// are crashed or abandoned partials — plus failed promotes that recovery
 // could not land either, which finish() deliberately leaves for this
 // sweep (see the loss-path comment there). Returns
 // (examined, deleted, bytesFreed).
 func (p *tusPlane) sweepStaged(now time.Time) (int, int64, error) {
-	entries, err := os.ReadDir(p.stagingDir)
+	return SweepTusStaging(p.stagingDir, p.ttl, now)
+}
+
+// SweepTusStaging is the staging-dir reap, extracted from the plane for
+// the serverless jobs one-shot (openspec add-serverless-deploy: serve
+// disables the in-process scheduler there, so the hourly janitor lane
+// rides `testo-server jobs` instead — same filesystem walk, same TTL
+// semantics, one implementation). An unreadable/missing dir is the
+// caller's error to report.
+func SweepTusStaging(stagingDir string, ttl time.Duration, now time.Time) (int, int64, error) {
+	entries, err := os.ReadDir(stagingDir)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -1098,11 +1108,11 @@ func (p *tusPlane) sweepStaged(now time.Time) (int, int64, error) {
 	var deleted int
 	var freed int64
 	for id, lastTouch := range groups {
-		if now.Sub(lastTouch) < p.ttl {
+		if now.Sub(lastTouch) < ttl {
 			continue
 		}
 		for _, suffix := range []string{"", ".info", ".lock"} {
-			fp := filepath.Join(p.stagingDir, id+suffix)
+			fp := filepath.Join(stagingDir, id+suffix)
 			if st, err := os.Stat(fp); err == nil && !st.IsDir() {
 				if err := os.Remove(fp); err == nil {
 					freed += st.Size()

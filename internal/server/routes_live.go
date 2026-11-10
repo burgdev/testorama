@@ -202,7 +202,17 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	ping := time.NewTicker(15 * time.Second)
+	// SSE keepalive (add-serverless-deploy task 6): the periodic ": ping"
+	// comment keeps proxies/LBs from reaping an idle stream — the default
+	// 15s answers every platform idle timeout we know; the knob
+	// (TESTORAMA_SSE_HEARTBEAT) lets a deployment tighten it. Config-
+	// validated to >= 1s so the ticker can never flood; hand-built
+	// configs (the test suites' pattern) floor onto the default here.
+	heartbeat := s.cfg.SSEHeartbeat
+	if heartbeat <= 0 {
+		heartbeat = 15 * time.Second
+	}
+	ping := time.NewTicker(heartbeat)
 	defer ping.Stop()
 	for {
 		select {

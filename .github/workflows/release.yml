@@ -235,6 +235,29 @@ jobs:
           build-args: |
             VERSION=${{ github.ref_name }}
 
+      # Serverless flavor image (ghcr.io/<repo>-srv, Dockerfile.srv —
+      # openspec add-serverless-deploy task 7): same tag policy as the
+      # other images — raw tag always; X.Y + latest only on stable cuts.
+      - id: meta-srv
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-srv
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ env.PROMOTE }}
+            type=raw,value=latest,enable=${{ env.PROMOTE }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.srv
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-srv.outputs.tags }}
+          labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+
   docs:
     # Docs deploy stays a separate job (pages-scoped permissions) and
     # stable-only: prerelease cuts do not churn the public site.

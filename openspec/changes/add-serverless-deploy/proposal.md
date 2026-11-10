@@ -133,16 +133,28 @@ items 3-5 are standalone HA wins and may land earlier opportunistically.
 Recorded verbatim-from-review so the archive carries them (task 5's
 audit write-up and the size arithmetic included):
 
-1. **Binary size: measured 43.4 MB against the ≤20 MB target.** The
-   keep-list is the reason: aws-sdk-go-v2 (S3 storage) alone is ~16 MB,
-   pgx ~3.7 MB, otel ~3 MB, the MCP endpoint ~1.4 MB — all explicitly
-   KEPT by this proposal. The drops (sqlite driver, TUI/charm, SPA
-   embed, client commands) landed exactly as ruled; the 20 MB figure
-   predated the keep-list arithmetic. The mechanical closure guard
-   stands (import-graph bans + a 50 MB size gate that trips on any
-   single dropped-family relink: TUI +8-10 MB, sqlite driver +9-11 MB,
-   SPA embed +5-15 MB) — `cmd/testorama-srv/srv_test.go` and the
-   justfile `_build-srv` twin.
+1. **Binary size: the review round re-measured — 43.39 MB for the
+   flavor build** (`_build-srv`'s exact flags: overlay + `-s -w`,
+   go1.27.3, 45,494,432 bytes), matching the original 43.4 MB ruling.
+   The review's 47.53 MB reading reproduces as a stripped build WITHOUT
+   the overlay — the SPA dist (~4 MB) riding along, exactly what the
+   overlay exists to prevent; the shipped flavor never builds that way
+   (`_build-srv`, Dockerfile.srv and the test twin all overlay). At
+   50 MB the gate keeps 6.6 MB headroom on the honest number (and 2.5 MB
+   even on the accidental no-overlay shape), so it stays — but a UI
+   relink fits inside that headroom, which is why the review round
+   added the EMBED gate (web embeds ZERO files under the overlay,
+   `go list -f '{{len .EmbedFiles}}'` — srv_test.go + the `_build-srv`
+   twin): an SPA-embed regression now fails mechanically, not by
+   grams. The keep-list is the reason for the size: aws-sdk-go-v2 (S3
+   storage) alone is ~16 MB, pgx ~3.7 MB, otel ~3 MB, the MCP endpoint
+   ~1.4 MB — all explicitly KEPT by this proposal. The drops (sqlite
+   driver, TUI/charm, SPA embed, client commands) landed exactly as
+   ruled; the 20 MB figure predated the keep-list arithmetic. The
+   mechanical closure guard stands (import-graph bans + the 50 MB size
+   gate that trips on any single dropped-family relink: TUI +8-10 MB,
+   sqlite driver +9-11 MB, SPA embed +5-15 MB) —
+   `cmd/testorama-srv/srv_test.go` and the justfile `_build-srv` twin.
 2. **No dist embed by build overlay.** The SPA embed lives in a
    gitignored, UNTAGGED generated file (`web/distembed_gen.go`), so a
    build tag cannot exclude it and the generator belongs to the web

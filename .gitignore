@@ -57,6 +57,10 @@ web/tests/security/.artifacts/
 # stray runtime artifacts
 /health.json
 /testorama
+# …and the srv-flavor binary a bare `go build -tags "srv nostyle"
+# ./cmd/testorama-srv/` drops in the repo root (the gate command's
+# shape — a ~60MB unstripped ELF; the review round had to delete one)
+/testorama-srv
 /.dogfood/
 .parity/
 .demo-auth/

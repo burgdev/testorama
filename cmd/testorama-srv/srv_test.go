@@ -1,0 +1,316 @@
+package main
+
+// srv_test.go — the serverless-flavor specs (openspec
+// add-serverless-deploy task 1): the binary's closure contains NONE of
+// the dropped packages (the go list gate — the testo-client thin_test
+// precedent), stays under the size budget (the measured-flavor gate:
+// aws-sdk+s3, pgx, otel, tusd, mark3labs/mcp and prometheus are the
+// KEEP list, so the budget carries them; a re-linked TUI/charm stack,
+// sqlite driver or UI embed each add 8-15MB and trip it), refuses the
+// client command surface, refuses sqlite DSNs, refuses the worker role,
+// honors the platform PORT contract, and answers the UI shell paths
+// with the JSON notice + hosted-UI redirect.
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/burgdev/testorama/internal/server"
+	"github.com/burgdev/testorama/internal/version"
+)
+
+// srvTags is the flavor's build configuration — identical to the
+// justfile _build-srv recipe and Dockerfile.srv: the srv tag (PG-only
+// driver split, no dist embed via the overlay), nostyle (no charm
+// styling stack — log lines are JSON), CGO off, release flags.
+const srvTags = "srv nostyle"
+
+// overlayJSON mints the build overlay that replaces the generated SPA
+// embed bridge (web/distembed_gen.go) with an empty package: the srv
+// flavor must not embed the web UI even on machines that ran
+// `just web-build` (the proposal's "no dist embed (nil distFS)").
+func overlayJSON(t *testing.T) string {
+	t.Helper()
+	stub := filepath.Join(t.TempDir(), "dist_none.go")
+	if err := os.WriteFile(stub, []byte("package web\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The overlay file must not look like a buildable Go file to `go
+	// build ./...` elsewhere; it is referenced ONLY through this overlay.
+	ov := filepath.Join(t.TempDir(), "srv_overlay.json")
+	body := fmt.Sprintf(`{"Replace":{"web/distembed_gen.go":%q}}`, stub)
+	if err := os.WriteFile(ov, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return ov
+}
+
+// buildSrv builds the real flavor binary once per test run (the exact
+// shape `just build srv` ships).
+func buildSrv(t *testing.T) string {
+	t.Helper()
+	var once sync.Once
+	var bin, errText string
+	once.Do(func() {
+		dir, err := os.MkdirTemp("", "testo-server-bin-")
+		if err != nil {
+			errText = err.Error()
+			return
+		}
+		bin = filepath.Join(dir, "testo-server")
+		out, err := exec.Command("go", "build", "-overlay", overlayJSON(t),
+			"-trimpath", "-tags", srvTags, "-ldflags", "-s -w",
+			"-o", bin, ".").CombinedOutput()
+		if err != nil {
+			errText = fmt.Sprintf("go build: %v: %s", err, out)
+		}
+	})
+	if errText != "" {
+		t.Fatalf("build srv binary: %s", errText)
+	}
+	return bin
+}
+
+// runSrv executes the flavor binary with env, returning stdout/stderr/
+// exit code.
+func runSrv(t *testing.T, env []string, args ...string) (string, string, int) {
+	t.Helper()
+	cmd := exec.Command(buildSrv(t), args...)
+	cmd.Env = append(os.Environ(), env...)
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatalf("run %v: %v", args, err)
+	}
+	return stdout.String(), stderr.String(), code
+}
+
+// TestSrvClosureGuard is THE mechanical closure law (task 1): the
+// flavor's dependency closure contains none of the dropped package
+// families. A future import that drags the TUI, the client command
+// surface, the charm stack, the sqlite driver or the SPA embed back in
+// fails HERE (and the justfile's _build-srv twin fails the build).
+func TestSrvClosureGuard(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-tags", srvTags, ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list -deps: %v: %s", err, out)
+	}
+	for _, banned := range []string{
+		// the TUI + charm styling stack
+		"charmbracelet", "bubbletea", "lipgloss", "internal/tui",
+		// the client command surface (the query/admin/login families —
+		// NOT internal/case or internal/apiclient, which are server-side
+		// domain helpers the API closure legitimately reaches)
+		"internal/commands/full",
+		// the sqlite driver (PG-only flavor)
+		"modernc.org/sqlite",
+		// the embedded SPA (the embed bridge is overlaid away; web itself
+		// stays linked by routes_ui — the not-built notice plane)
+	} {
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, banned) {
+				t.Errorf("srv dependency closure contains %q (%s)", banned, line)
+			}
+		}
+	}
+	// The SPA-embed law, MECHANICALLY (review round): under the flavor's
+	// build overlay, package web embeds ZERO files. The size gate alone
+	// cannot catch a UI-embed regression — the dist adds only ~4MB against
+	// the gate's headroom — this assertion does, exactly.
+	out, err = exec.Command("go", "list", "-overlay", overlayJSON(t),
+		"-tags", srvTags, "-f", `{{len .EmbedFiles}}`, "./web").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list EmbedFiles: %v: %s", err, out)
+	}
+	if n := strings.TrimSpace(string(out)); n != "0" {
+		t.Errorf("package web embeds %s file(s) under the srv overlay — the SPA embed crept back in (overlay broken, or a new //go:embed in web/)", n)
+	}
+	// `out` above now holds the embed count — RE-LIST the closure for the
+	// keep-list below (the dep listing is a different query).
+	out, err = exec.Command("go", "list", "-deps", "-tags", srvTags, ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("re-list deps: %v: %s", err, out)
+	}
+
+	// The KEEP list sanity: the server-side surfaces this flavor exists
+	// to serve must still be present (a too-aggressive future drop that
+	// hollows the API out trips this, not just the size gate).
+	for _, want := range []string{
+		"github.com/burgdev/testorama/internal/server",
+		"github.com/burgdev/testorama/internal/live",
+		"github.com/burgdev/testorama/internal/ops",
+		"github.com/burgdev/testorama/internal/ingest",
+		"github.com/burgdev/testorama/internal/storage",
+		"github.com/burgdev/testorama/internal/mcp",
+		"github.com/jackc/pgx/v5",
+	} {
+		found := false
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.TrimSpace(line) == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("srv dependency closure LOST %s — the keep-list shrank; the serverless flavor still serves this plane", want)
+		}
+	}
+}
+
+// TestSrvSizeBudget pins the flavor's size: the measured baseline with
+// the keep-list linked (aws-sdk, pgx, otel, tusd, mcp, prometheus) is
+// ~43MB stripped; the gate leaves room for dependency growth but trips
+// on any single dropped-family relink (+8-15MB each). The proposal's
+// original ≤20MB arithmetic predates the keep-list (aws-sdk alone is
+// ~16MB); the guard's job is the closure, not the absolute grams.
+func TestSrvSizeBudget(t *testing.T) {
+	bin := buildSrv(t)
+	st, err := os.Stat(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const budget = 50 << 20
+	if st.Size() >= budget {
+		t.Errorf("srv binary is %.2f MB (budget %d MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?",
+			float64(st.Size())/(1<<20), budget>>20)
+	}
+	t.Logf("srv binary: %.2f MB (budget %d MB)", float64(st.Size())/(1<<20), budget>>20)
+}
+
+// TestSrvSurface: version/help exit 0; the client command surface and
+// everything else the fat binary owns are usage errors (exit 2) naming
+// the full binary.
+func TestSrvSurface(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}, {"serve", "--help"}} {
+		_, stderr, code := runSrv(t, nil, args...)
+		if code != 0 {
+			t.Errorf("%v: exit %d, want 0 (stderr %q)", args, code, stderr)
+		}
+	}
+	out, _, code := runSrv(t, nil, "version")
+	if code != 0 || !strings.HasPrefix(strings.TrimSpace(out), "dev-") && !strings.Contains(out, version.String()) {
+		t.Errorf("version: exit %d out %q", code, out)
+	}
+	if out2, _, c2 := runSrv(t, nil, "--version"); c2 != 0 || strings.TrimSpace(out2) != strings.TrimSpace(out) {
+		t.Errorf("--version: exit %d out %q (want %q)", c2, out2, out)
+	}
+	for _, sub := range []string{
+		"run", "watch", "upload", "testo", "test", "defect", "triage", "set",
+		"tui", "login", "logout", "whoami", "mcp", "config", "init", "admin",
+		"report", "no-such-cmd",
+	} {
+		_, stderr, code := runSrv(t, nil, sub)
+		if code != 2 {
+			t.Errorf("%s: exit %d, want 2 (stderr %q)", sub, code, stderr)
+		}
+		if !strings.Contains(stderr, "unknown subcommand") {
+			t.Errorf("%s: stderr must name the refusal:\n%s", sub, stderr)
+		}
+	}
+}
+
+// TestSrvSqliteRefused: the PG-only guard fires on BOTH modes with the
+// fix named (the full binary covers sqlite deployments).
+func TestSrvSqliteRefused(t *testing.T) {
+	for _, mode := range [][]string{{"serve"}, {"jobs"}} {
+		_, stderr, code := runSrv(t, []string{
+			"TESTORAMA_DB=sqlite:///tmp/nope.db", "TESTORAMA_ADDR=127.0.0.1:0",
+		}, mode...)
+		if code != 1 {
+			t.Errorf("%s: exit %d, want 1 (stderr %q)", mode[0], code, stderr)
+		}
+		if !strings.Contains(stderr, "Postgres-only") || !strings.Contains(stderr, "testorama") {
+			t.Errorf("%s: refusal must name the flavor and the fix:\n%s", mode[0], stderr)
+		}
+	}
+}
+
+// TestSrvWorkerRoleRefused: serve has no worker lane (the ruling) — a
+// TESTORAMA_ROLES=worker deployment is steered at `jobs`.
+func TestSrvWorkerRoleRefused(t *testing.T) {
+	_, stderr, code := runSrv(t, []string{
+		// A postgres DSN shape: the roles guard runs before any pool is
+		// opened, so the (unreachable) host is fine.
+		"TESTORAMA_DB=postgres://127.0.0.1:1/testorama?sslmode=disable",
+		"TESTORAMA_ROLES=worker", "TESTORAMA_ADDR=127.0.0.1:0",
+	}, "serve")
+	if code != 1 {
+		t.Fatalf("exit %d, want 1 (stderr %q)", code, stderr)
+	}
+	if !strings.Contains(stderr, "testo-server jobs") {
+		t.Errorf("refusal must point at the jobs mode:\n%s", stderr)
+	}
+}
+
+// TestSrvNoticeAndRedirect: the shell paths answer the JSON notice, the
+// hosted-UI redirect preserves the path, and everything else passes
+// through to the real API handler.
+func TestSrvNoticeAndRedirect(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot) // sentinel: the pass-through landed
+	})
+	t.Run("notice without external url", func(t *testing.T) {
+		h := uiNoticeHandler(next, "")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", "/projects", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET /projects: %d, want 200", rr.Code)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+			t.Fatalf("notice is not JSON: %v (%s)", err, rr.Body.String())
+		}
+		if s, _ := body["notice"].(string); !strings.Contains(s, "API only") {
+			t.Errorf("notice text: %v", body["notice"])
+		}
+	})
+	t.Run("redirect with external url", func(t *testing.T) {
+		h := uiNoticeHandler(next, "https://ui.example.com")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", "/projects/demo/testruns", nil))
+		if rr.Code != http.StatusFound {
+			t.Fatalf("GET shell path: %d, want 302", rr.Code)
+		}
+		if loc := rr.Header().Get("Location"); loc != "https://ui.example.com/projects/demo/testruns" {
+			t.Errorf("Location: %q", loc)
+		}
+	})
+	t.Run("api paths pass through", func(t *testing.T) {
+		h := uiNoticeHandler(next, "https://ui.example.com")
+		for _, p := range []string{"/api/v1/health", "/files/x/y", "/testruns/t1/report/", "/metrics", "/healthz"} {
+			rr := httptest.NewRecorder()
+			h.ServeHTTP(rr, httptest.NewRequest("GET", p, nil))
+			if rr.Code != http.StatusTeapot {
+				t.Errorf("GET %s: %d, want pass-through (418 sentinel)", p, rr.Code)
+			}
+		}
+	})
+	t.Run("shell paths follow the server allowlist", func(t *testing.T) {
+		// isShellPath here consumes server.ShellPaths() — pin a few known
+		// shell routes plus one known non-shell route so a list swap (not a
+		// logic change) still trips this test.
+		exact, prefixes := server.ShellPaths()
+		for _, p := range []string{"/", "/settings", "/login", "/projects", "/storage"} {
+			if !isShellPath(p, exact, prefixes) {
+				t.Errorf("%s must be a shell path", p)
+			}
+		}
+		for _, p := range []string{"/api", "/files", "/testruns", "/api/v1/events"} {
+			if isShellPath(p, exact, prefixes) {
+				t.Errorf("%s must NOT be a shell path (reserved planes)", p)
+			}
+		}
+	})
+}

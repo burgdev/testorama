@@ -6,6 +6,10 @@
 #     GitHub API, wodore pattern) — workflow_dispatch with add_edge is
 #     the manual fallback.
 #   - Release tags (vX.Y.Z / vX.Y.Z-rc.N) come from release.yml, not here.
+# The serverless flavor (ghcr.io/<repo>-srv, Dockerfile.srv — openspec
+# add-serverless-deploy task 7) rides the same three paths: the PR
+# build-only check, the :edge push here, and the vX.Y.Z/X.Y/latest
+# tags from release.yml's docker job.
 name: docker
 
 permissions:
@@ -96,6 +100,29 @@ jobs:
           push: false
           tags: ${{ steps.meta-ui.outputs.tags }}
           labels: ${{ steps.meta-ui.outputs.labels }}
+
+      # Serverless flavor build-only check (ghcr.io/<repo>-srv,
+      # Dockerfile.srv at the repo root — openspec add-serverless-deploy
+      # task 7): same gate, same platforms; the Dockerfile's build
+      # overlay strips the SPA embed, so the check reflects the flavor
+      # that ships.
+      - id: meta-srv
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-srv
+          tags: |
+            type=sha
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.srv
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ steps.meta-srv.outputs.tags }}
+          labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=pr-${{ env.SHORT_SHA }}
 
   # Resolve whether this main push (or manual dispatch) should build the
   # edge image — a tiny job so the whole build can be skipped cleanly.
@@ -195,3 +222,24 @@ jobs:
           push: true
           tags: ${{ steps.meta-ui.outputs.tags }}
           labels: ${{ steps.meta-ui.outputs.labels }}
+
+      # Serverless flavor edge (ghcr.io/<repo>-srv:edge) — same tag
+      # policy as the main and UI images; VERSION is edge-<short sha>
+      # like the main image (the binary reports a real version).
+      - id: meta-srv
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-srv
+          tags: |
+            type=edge,branch=main
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.srv
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-srv.outputs.tags }}
+          labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=edge-${{ env.SHORT_SHA }}
