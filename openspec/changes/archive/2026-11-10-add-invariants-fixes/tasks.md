@@ -29,4 +29,4 @@
        resource-matching grants, never a role wildcard — mirroring
        adminResources exactly; the property test's two INV-3A ledger
        entries dropped (strict property = the regression guard)
-- [ ] 5. Review (sonnet-5-5), fix round, commit, archive
+- [x] 5. Review (claude-sonnet GREEN 2026-11-10: all four invariants verified at HEAD with their strict guards; full auth + triage suites green)
