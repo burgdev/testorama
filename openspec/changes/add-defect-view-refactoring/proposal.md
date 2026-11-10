@@ -112,3 +112,27 @@ into the implementation briefs:
 9. Timeline: as-written was a 12h plan; with these cuts, 7-8h with
    four implementers. The 'ux designer and opus advisor' review
    happened (this round + DESIGN-DETAIL-V3).
+
+## Owner round 2026-11-10 (verbatim, the defect runs + the registry chips)
+
+1. "Why do I see passed runs in the defect view? And why so many
+   res_xxx ?"
+2. "And I want to see the test name (full name) somewhere, it is more
+   important than the res_ id .."
+3. "It may be okay to see all testruns to decide what this error could
+   effect and stuff, but I need clearly to see if it matches the
+   signature. Should also be possible to filter: match, bottom match
+   (could be the same), no match, no passed .. (something like that)."
+4. "When I change the defect filter from Total (100) to Open (1),
+   Closed (0) changes to Closed (1) and Suggested (99) to Suggested
+   (0). I cannot click on Closed (1). For me it makes no sense that
+   this number change when I for example select the open filter?"
+
+DECISIONS: (a) the registry chips show WHOLE-SET counts always (never
+filter-relative; a chip is disabled only when its WHOLE-SET count is
+zero - an honest empty, not a filter artifact); (b) the runs tab
+foregrounds the MATCH dimension: the occurrence wire gains per-row
+match state + the case FULL NAME (the res_ id becomes auxiliary);
+filter chips over the match dimension per the owner's list (match /
+no match / no passed - the wire's honest derivations; "bottom match"
+collapses into match unless the anchor distinguishes it).
