@@ -7,7 +7,6 @@ publishers serve.
 ## MODIFIED Requirements
 
 ### Requirement: URL as an upload source
-
 The `testo upload` command MUST accept an HTTP(S) URL as the source. The
 client MUST resolve the location shape — single archive (zip/tar.gz),
 HTTP directory listing, or published Allure 2/3 report — classify the
@@ -68,8 +67,7 @@ zip.
 ## ADDED Requirements
 
 ### Requirement: Static-host known path set
-
-On static report hosts (directory indexes off), the location's listing
+Static report hosts MUST serve a discoverable report vocabulary: the location's listing
 surface MUST enumerate the report vocabulary the import formats read:
 the widget files (`widgets/executor.json`, `widgets/executors.json`,
 `widgets/environment.json`, `widgets/allure_environment.json`,
@@ -100,7 +98,6 @@ attachment bytes remain reachable by reference only.
 ## Update 2 (2026-11-09) — total-cap semantics, progress results, fetch retry
 
 ### Requirement: Total-byte cap lanes
-
 The import total-byte cap (`imports.max_total_mb` / `--max-total`) MUST
 be SOFT for attachments: results and perf files always land; once the
 remaining budget cannot fit an attachment, that attachment and every
@@ -140,7 +137,6 @@ carry guidance naming `imports.max_total_mb` and `--max-total`.
   warning, and the import lands with soft attachment skipping
 
 ### Requirement: Progress result dimension
-
 Preflight estimates and import progress MUST carry a RESULT dimension
 alongside the file/byte counters (transport truth): the estimate
 projects result records where the transport or the report's own index
@@ -159,7 +155,6 @@ file-kind projection.
   results (B)` — never `↓ N/~R files`
 
 ### Requirement: Transient fetch retry
-
 Per-file fetches MUST retry TRANSIENT transport failures a bounded
 number of times (default 3 attempts, exponential backoff, Retry-After
 honored and capped): connection refused/reset/aborted, EOF, and 429 /

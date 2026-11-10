@@ -148,6 +148,50 @@ bar, a Create issue tracker picker, and the Copy issue text composer
 dialog. Suggestions disable Issues with "Issues attach to defects.
 Confirm first." (Q5).
 
+### Requirement: The Compare action's target picker (V3-D)
+The defect view's Compare action (Shift+C) SHALL open a compare target
+picker in the strip slot region: two run selectors over the defect's
+run timeline (latest two by default, current = newest), the last-10
+hit/miss dots as quick picks for the current side, and a link to the
+defect compare view. Every compare landing SHALL be a LINK into the
+composed compare surfaces (the advisor round's reuse law): the unified
+run-pairing page, the same pairing with `?mode=dual`, and the vs deep
+link pairing the defect's newest occurrence in each picked run (left =
+current, right = base). No compare pane is embedded in the defect view.
+The picker SHALL close on Esc (the view's ladder), on a selection
+switch, and via its close verb; while open the shell keymap yields.
+A grammar whose pair cannot be built SHALL degrade with a visible
+reason, never a dead control.
+
+#### Scenario: Shift+C picks the latest two runs
+- **WHEN** a defect with two or more timeline runs is open and Shift+C
+  is pressed
+- **THEN** the picker opens with base = the second-newest run and
+  current = the newest, and Compare runs links to
+  `/testruns/{current}/compare?base={base}`
+
+#### Scenario: the three grammar links
+- **WHEN** the picker is open with a valid pair
+- **THEN** Compare runs links to the run-pairing page (Diff mode, no
+  mode param), Side by side links to the same pairing with
+  `?mode=dual`, and vs links to `/compare?left={current occurrence}
+  &right={base occurrence}` with the run context of each side
+
+#### Scenario: the vs verb without a retained occurrence
+- **WHEN** one picked run has no occurrence in the loaded occurrences
+  feed
+- **THEN** the vs verb renders disabled with its reason exposed
+  (aria-describedby), never a silent dead control
+
+#### Scenario: dropped filter levels (BLOCKED, ledgered with cause)
+- **WHEN** the picker renders
+- **THEN** no filter level (all results / failing only / this defect's
+  results) appears, because the run-pairing compare page's filter is
+  component state with no URL param grammar (comparePage.ts exposes
+  none; the view reads none); a linked level would be a dead control.
+  The levels are BLOCKED on a filter param seam in the compare page
+  (a future additive `?filter=` owner lane), not dropped as unwanted.
+
 ## MODIFIED Requirements
 
 ### Requirement: Entry points consistent (was: right-pane detail)

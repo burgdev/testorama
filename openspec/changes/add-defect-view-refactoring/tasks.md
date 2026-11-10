@@ -597,3 +597,55 @@ the closed state. 2/2 mutations caught (default-open disclosure, the
 in-house line list). Minors ledgered: aria-disabled instead of disabled
 for keyboard-reachable reasons; the FOUR/five comment; a stray em-dash
 in a comment.
+
+## Detail v3 lane V3-D: the compare surfaces (DESIGN-DETAIL-V3 §5.2, the advisor round's cut ruling; delivered 2026-11-10)
+
+- [x] V3-D: the defect view's Compare action (Shift+C) opens the
+      compare TARGET PICKER (components/defects/compare/
+      DefectComparePicker.vue + the pure layer comparePicker.ts):
+      Base/Current run selects over the defect's timeline (latest two
+      by default, each side's options exclude the other), the last-10
+      hit/miss dots as quick picks for the current side (picking the
+      base dot swaps the pair; the header dots' tone grammar), and the
+      three grammar LINKS into the composed compare surfaces (the
+      advisor's reuse law; no pane embedded): Compare runs ->
+      /testruns/{current}/compare?base={base} (unified Diff mode),
+      Side by side -> the same + ?mode=dual, vs -> /compare with the
+      defect's newest occurrence per picked run (left=current,
+      right=base; CompareEntryView redirects into the run-pairing page
+      at the defect's case, the direct two-doc diff is the fallback);
+      the vs verb degrades with an exposed reason when a picked run
+      has no occurrence in the loaded feed (X6 grammar); footer link
+      to the landed defect-compare view; the picker is subject-bound
+      (a selection switch disarms it), Esc-closable (the view ladder's
+      first rung), and blocks the shell keymap while open; loading and
+      under-two-runs honest states. Spec delta: the Compare-action
+      requirement + scenarios (specs/defect-view/spec.md). Tests:
+      defectsComparePicker.spec.ts (16: the pure layer, the picker
+      through DefectView, the dropped-levels law).
+      The status-hue ledger gained the picker's quick-pick dot entries
+      (intentTokenMigration STATUS_TRUE). Vision-critic screenshot round
+      owed to the orchestrator (the V3-C precedent: structural
+      assertions land in the spec; pairs: the picker open in light and
+      dark, dots grammar vs the header dots).
+- [ ] BLOCKED (param seam, dropped with cause per the dispatch law):
+      the 3 filter levels (all results / failing only / this defect's
+      results) as query params on the linked compare - the run-pairing
+      page's filter (Changed/class/All strip) is COMPONENT STATE:
+      comparePage.ts exposes no filter param grammar and
+      TestRunCompareView.vue reads none (only ?base=, ?mode=, ?show=,
+      #caseId), and the view is outside this lane's zone (report/**
+      beyond comparePage.ts). Plumbing a param into the pure layer
+      alone would be dead code, the same dead-control sin the dispatch
+      bans. Needs a future additive compare-page owner lane: a
+      ?filter= param read next to ?base=, then the picker gains the
+      three-level row. Note: the vs grammar covers the "this defect's
+      results" intent at pair level today (the redirect lands the
+      compare page at the defect's case).
+- [ ] NOTED (seam, no zone): the header Compare button (DefectHeader,
+      landed) still router-links straight to defect-compare while
+      Shift+C opens the picker; DefectHeader is outside this lane's
+      zone. The picker's footer keeps the defect-compare view one
+      click away, so both paths stay coherent. A future DefectHeader
+      round may swap the link for a picker open (emit-based), riding
+      the picker that now exists.

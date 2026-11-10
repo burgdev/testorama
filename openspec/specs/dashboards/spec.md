@@ -94,3 +94,398 @@ through the same seam.
 - **WHEN** the stored standing predicate no longer parses or the auth store cannot resolve the boundary
 - **THEN** the whole widget-data batch refuses with a 500 visibility error and no partial, unbounded results
 
+### Requirement: Dashboards lead the app; Projects lives in the navbar
+The left menu SHALL carry Dashboards · Test runs · Test cases · Defects
+(+ Storage below the fold, Settings below the separator) with NO Projects
+entry; the projects overview stays a route reachable from the breadcrumb
+root and a project-switcher footer action ("All projects"), and the
+project switcher SHALL show a "Select project" placeholder (never
+disappear) on project-less routes.
+
+#### Scenario: The app opens on dashboards
+- **WHEN** a visitor opens `/` with no prior state
+- **THEN** the landing resolves the project (user pref `default_project` →
+  `localStorage testorama.lastProject` → first known project → the
+  projects overview when none exists) and replaces onto that project's
+  dashboards section
+
+#### Scenario: Switching projects lands on dashboards
+- **WHEN** the caller switches projects from a global surface (settings,
+  the projects overview, storage) or the first navigation into a project
+- **THEN** the target is the dashboards section of the new project
+  (FIRST_SECTION), never a hard-coded section
+
+### Requirement: The dashboard create flow offers scope
+The New-dashboard control SHALL open an inline popover (never a modal)
+with a name, a start-from choice (blank · templates · copy of the
+default board) and a visibility choice (Only me / Everyone in project);
+the project option SHALL be disabled for callers without
+project-settings:write, with the hint "Project dashboards are curated by
+maintainers. Create it as yours, then ask a maintainer to publish it.",
+and the default SHALL be project scope for a maintainer on a project
+with no project boards yet, personal otherwise.
+
+#### Scenario: A non-maintainer cannot create project dashboards
+- **WHEN** a caller without project-settings:write opens the popover
+- **THEN** "Everyone in project" is disabled with the maintainer hint and
+  the create carries scope personal
+
+#### Scenario: Scope moves from the context menu
+- **WHEN** a maintainer opens a personal board's actions (list row or
+  board header) or any caller opens a project board's actions
+- **THEN** "Publish to project" (maintainers, personal → project) and
+  "Make a personal copy" (project → personal copy) are offered, and
+  editing a project board without maintain rights reads "Edit a copy"
+  which forks a personal copy and opens it in edit mode
+
+### Requirement: Edit mode is visible
+The dashboard builder SHALL paint the snap lattice behind the widgets in
+edit mode (lane and line tokens, neutral or accent, fading in over
+200ms, always ≥6 spare rows below the last widget), every widget SHALL
+carry an always-on edit bar (grip + title + Configure / Duplicate /
+Remove; the bar is the drag handle), resize grips SHALL be visible
+(corner grip plus right/bottom edge strips), and the drag/resize
+placeholder SHALL read as a drop target carrying a live size badge in
+grid units.
+
+#### Scenario: The grid reads as a snap target
+- **WHEN** edit mode opens
+- **THEN** the lattice, per-widget chrome, and resize grips are visible
+  without hover, the drop target is styled with the target tokens, and a
+  size badge tracks the gesture in grid units (e.g. 8 × 5)
+
+### Requirement: The dashboards shell owns the section IA
+The dashboards section SHALL live under one parent shell so the tab
+strip stays mounted across board switches; its nested routes SHALL be
+`''` (name `dashboards`, resolving the landing board), `:dashboardId`
+(name `board`, view), `:dashboardId/edit` (name `board-edit`) and
+`manage` (name `dashboards-manage`), with the `board` route name kept
+stable so existing links keep working. Edit mode SHALL be a route with
+an `onBeforeRouteLeave` guard that raises an INLINE confirm bar (never
+`window.confirm`) when the draft is unsaved, offering Keep editing /
+Discard / Save.
+
+#### Scenario: The section landing resolves the default board
+- **WHEN** a caller opens `/projects/{p}/dashboards` in a fresh session
+- **THEN** the '' child resolves defaultId (user.default ??
+  project.default_dashboard ?? tabs[0]) and replaces onto the board
+  route; a project with no visible boards renders the template-picker
+  empty state instead of redirecting
+
+#### Scenario: SUPERSEDED 2026-11-09 by the owner's ruling ("Go to
+default view" — ux-overhaul lane C): the cross-session localStorage
+mirror is REMOVED; a fresh session lands on the DEFAULT board view.
+The historical scenario text below is kept for the record only.
+
+#### Scenario: The landing remembers the last-viewed board (owner UX
+law, batch 5): the sessionStorage session restore stays FIRST; after
+it, the CROSS-SESSION `localStorage testorama.lastDashboard.<project>`
+mirror (written by the shell whenever a board route is active — view or
+edit) wins over defaultId when the id is still visible; a stale or
+invisible id falls through to defaultId. Reopening the app lands on
+the board the caller was last viewing, not always the default.
+
+#### Scenario: The session restores the last-viewed board
+- **WHEN** the caller returns to the dashboards section from another
+  section within the same tab session
+- **THEN** the '' child lands on the session's last-viewed board when
+  still visible (sessionStorage mirror); a stale mirror id never
+  restores and a fresh session always lands on defaultId
+
+#### Scenario: An unsaved draft blocks leaving edit mode
+- **WHEN** the caller navigates away from `:id/edit` with a dirty draft
+- **THEN** the navigation is blocked and the inline confirm bar offers
+  Keep editing / Discard / Save; a clean draft leaves without a prompt
+
+### Requirement: The dashboards store resolves tabs and defaults
+One Pinia store SHALL hold, per project, the board list, the project
+default, the project tab order, the caller's `dashboards` user pref,
+and the maintainer gate, replacing the per-view API calls. The
+resolution SHALL be: tabs = `user.tabs ?? project.dashboard_tabs ??
+[project boards by position, then the caller's personal boards by
+position]`, filtered to visible ids with the default board first;
+defaultId = `user.default ?? project.default_dashboard ?? tabs[0] ??
+null`. Stale ids SHALL be skipped at read and pruned on the next write.
+
+#### Scenario: The resolution precedence
+- **WHEN** the caller has explicit tabs (user pref), the project pins a
+  tab order, or neither
+- **THEN** the user tabs win, else the project order, else the position
+  fallback (project boards first, then personal), and the default board
+  always leads the strip regardless of source
+
+#### Scenario: Stale references self-heal
+- **WHEN** a default or tab id references a deleted or invisible board
+- **THEN** it is skipped at read (falling through the precedence) and
+  the next preference write prunes it; no DELETE is ever required
+
+### Requirement: Quick access is a tab strip
+The quick-access set SHALL render as tabs (router-driven anchors with
+real hrefs) under a `role=tablist` contract: `aria-selected` on the
+active board only, a roving tabindex, arrow keys moving focus and Enter
+opening; Alt+ArrowLeft/Right and pointer drag SHALL reorder and persist
+to the caller's tab list. The default board SHALL carry a muted home
+glyph and lead; personal boards SHALL carry a muted person glyph (a
+glyph, never a hue). The active tab SHALL use the nav-active text color,
+weight 600, and a 2px FULL underline in the intent color (never a side
+stripe). Tabs beyond the measured width SHALL collapse into a More
+popover (always present, its count the total boards) with a search
+input, Pinned/Project/Personal sections (name, widget count, pin
+toggle), and a footer of + New dashboard and Manage dashboards.
+
+#### Scenario: The tab context menu
+- **WHEN** the caller right-clicks a tab (or opens the ⋯ on the active
+  tab)
+- **THEN** the menu offers Set as my default, Set as project default
+  (maintainers, project boards), Unpin, Duplicate, Publish to project
+  (maintainers, personal), Make a personal copy (project boards), Open
+  fullscreen (disabled until slice D), and Copy link
+
+### Requirement: Dashboard preferences ride the KV planes
+The user default and tab order SHALL persist under the `dashboards`
+user-pref key (`{ [projectId]: { default?, tabs? } }`, self plane) and
+the `dashboard_tabs` project settings key (JSON string[] ≤ 20 ids,
+maintainers). The client SHALL enforce the shapes (ids ≤ 64 chars, the
+user map LRU-evicted under the 4 KiB server value cap) and SHALL fall
+back to `localStorage testorama.dash.<project>.prefs` when /me/prefs
+is refused (401/403). Server-side value-shape validation for both keys
+is a NOTED follow-up (orgs-slice-2 owns internal/*).
+
+#### Scenario: A principal that cannot write prefs
+- **WHEN** /me/prefs refuses reads or writes
+- **THEN** the preference plane moves local: reads consult the
+  per-project mirror and writes persist there, with the session state
+  standing in the UI
+
+### Requirement: The dashboard document is v2 (24×40 grid)
+The dashboard document SHALL carry `version: 2` with a 24-column,
+40-pixel-row, 12-pixel-gap grid (`x ∈ [0,24)`, `w ∈ [1,24]`, `x+w ≤ 24`);
+newly MINTED dashboard ids carry the `dsh_` prefix (the URL grammar —
+`/projects/p/dashboards/dsh_…`; legacy unprefixed ids stay valid
+forever, both forms opaque to every reader). v1 (12×72) documents SHALL remain valid forever: saves accept v1 (after
+v1-bounds checks) and stores them migrated to v2, reads normalize v1
+  rows to v2 at scan time, and the client migrates at load. The v1→v2
+  mapping SHALL be x×2, w×2, and y/h scaled PIXEL-TRUE
+  ((72+12)/(40+12) = 84/52) with h ≥ 2 and collision compaction in
+  reading order — the rendered geometry of every widget SHALL stay
+  within ±1 v2 row (52px) of the v1 rendering, at ANY depth (the naive
+  n×72/40 drifts with depth and breaks the bound by y=7; the pixel
+  scale is the contract, golden-tested client and server side).
+  Templates SHALL ship as v2. Minimum sizes per type SHALL be enforced
+  by the editor's resize clamps: kpi 4×2, verdict-pie 6×6, every chart
+  8×5.
+
+#### Scenario: A v1 dashboard opens after the upgrade
+- **WHEN** a v1 row is read (list, get, or template copy)
+- **THEN** the served doc is v2 with geometry within the ±1-row golden
+  bound, no overlaps, and everything inside the 24-column bounds; a
+  second migration of the same doc changes nothing (idempotent)
+
+#### Scenario: The v1 error surface stays
+- **WHEN** a caller saves a v1 doc that violates the v1 bounds (w=13)
+- **THEN** the save is refused with the v1 grid error, not silently
+  clamped into v2
+
+### Requirement: Filter layers compose client-side and cannot widen
+Dashboard filter layers SHALL compose client-side and MUST NOT widen
+visibility: a dashboard MAY declare `filters.pinned` (RSQL over the
+  testRun grammar, parsed at save), `filters.vars` (≤ 6 quick-filter
+  menus: key, label, default, multi), and `filters.time` (a preset
+  24h/7d/30d/90d/all or a custom epoch-ms range). Viewers add an ad-hoc
+  filter and a time range through the filter bar, with every selection
+  in the URL (`?v.<key>=`, `?filter=`, `?from`/`?to`) so a filtered
+  board is shareable. Each widget request composes client-side as the
+  RSQL AND of: pinned + selected quick values + ad-hoc + the widget's
+  own filter, with the time range INTERSECTED onto the widget window
+  (narrow-only: from = max of the froms, to = min of the tos — a
+  dashboard range can never widen a widget's own tighter window; this
+  NARROWS design 4's "overrides the widget window start" wording per
+  the narrow-only law); layers are parenthesized unconditionally so the
+  composition stays a pure AND. The server's standing-filter boundary
+  ANDs on top: a composed filter can NEVER widen the boundary or drop
+  the widget's own filter (exhaustively tested over the selection
+  space). Per-widget opt-outs (`ignoreDashboardFilters`: vars, adhoc,
+  time — never pinned) skip exactly the opted layers and mark the
+  widget header so nothing is silent. On any filter change widgets KEEP
+  their last data, dim to 0.6, and show a 2px progress hairline in the
+  intent color instead of a loading replace; stale responses are
+  dropped by the request sequence id. In edit mode the ad-hoc popover
+  offers Pin to dashboard, promoting the RSQL into filters.pinned.
+
+#### Scenario: A filter can never widen the boundary
+- **WHEN** any combination of quick values, ad-hoc filters, and time
+  range is composed into a widget request for a bounded caller
+- **THEN** the effective population is a subset of the boundary's (the
+  pinned layer and the widget's own filter survive every opt-out; OR
+  groups stay parenthesized so the AND never flips), and the time
+  range only ever narrows a widget's own window
+
+#### Scenario: A filtered board is shareable
+- **WHEN** a viewer picks quick values, builds an ad-hoc filter, or
+  sets a time range
+- **THEN** the selections live in the URL, Reset appears only once the
+  viewer deviated from the board's defaults, and opening the link
+  elsewhere restores the same view
+
+#### Scenario: Widgets keep their data while refetching
+- **WHEN** any filter layer changes
+- **THEN** widgets dim to 0.6 with the progress hairline over their
+  LAST data (no layout jump), and a response from a superseded request
+  is dropped by the sequence id
+
+### Requirement: Keyboard, undo, and first-fit placement in the builder
+The grid editor SHALL be keyboard-operable per the a11y law: Tab
+  reaches widgets (tabindex on grid items, aria geometry in the label),
+  arrows move one cell, Shift+arrows resize one cell (minimum sizes per
+  type, collisions denied with an announcement), Delete removes (with
+  an undo toast), Enter opens the config panel, Esc deselects and never
+  discards. Every move/resize/add/remove SHALL announce through a
+  polite live region ("Nightly trend moved to column 9, row 4").
+  Ctrl/Cmd+Z and Shift+Z drive a 50-op snapshot history over the draft
+  (undo/redo work from anywhere in edit mode); Ctrl/Cmd+S saves. + Add
+  widget SHALL place the new widget at the FIRST free slot large enough
+  for the type's default size (not always the bottom), select it, open
+  its config, scroll it into view, and play a one-shot 320ms accent
+  outline pulse (skipped under reduced motion). The builder SHALL be
+  split: DashboardGridEditor (grid + gestures), WidgetConfigPanel (the
+  shared FilterBuilder with raw-RSQL text mode, the pinned-filters
+  read-only line, a group-by select fed by registry keys + label kinds,
+  and a Display section: x-axis labels / run label / legend, stored as
+  widget.display), DashboardSettingsPanel (name, visibility, pinned +
+  quick filters, auto-refresh default, set-as-project-default, delete
+  with an inline confirm), WidgetPalette (a LIST of types, never a card
+  grid), and a useDashboardDraft composable owning the draft + history.
+  Config changes preview debounced at 400ms in place on the grid; a
+  save 400 highlights the NAMED widget's panel inline (no hint copy).
+
+#### Scenario: The keyboard contract
+- **WHEN** a focused widget receives ArrowDown, Shift+ArrowRight,
+  Delete, Enter, or Esc
+- **THEN** it moves one cell, grows one column, is removed with an undo
+  toast + announcement, opens its config, or deselects (respectively);
+  a blocked move announces the block and mutates nothing
+
+#### Scenario: Undo over the draft history
+- **WHEN** the caller presses Ctrl/Cmd+Z (or Shift+Z) anywhere in edit
+  mode after layout or config edits
+- **THEN** the last semantic operation is undone (redone), up to 50
+  operations; Esc never discards the draft
+
+#### Scenario: First-fit placement
+- **WHEN** a widget type is picked from the palette
+- **THEN** it lands at the first free slot fitting its default size,
+  is selected with its config open, scrolls into view, and pulses once
+  in the accent color
+
+### Requirement: The fullscreen board (derived bare, ?nav=0)
+A board at `?nav=0` SHALL render with NO application chrome: App.vue
+serves the embed shell (no sidenav/topbar), the dashboards shell hides
+its tab strip, and the board view replaces its normal header and
+filter bar with a slim 40px header carrying the board name, the active
+filter summary as READ-ONLY chips (pinned + selected quick values +
+ad-hoc + time range), a "last updated" stamp with a live dot while
+auto-refresh runs, and on the right Exit (back to nav on, filters
+preserved) and browser fullscreen (`requestFullscreen`, aria-labeled
+and state-reflecting). `&tv=1` SHALL set `--tor-dash-scale: 1.25` on
+the board root (widget text, KPI values, and ECharts fontSize multiply
+— the canvas side in code), hide every interactive affordance (the
+widget menus), and auto-hide the header after 3s of no pointer movement
+(transform/opacity only, 0ms under reduced motion; any movement or
+keyboard focus brings it back).
+
+#### Scenario: The bare board strips the chrome
+- **WHEN** a board URL carries ?nav=0
+- **THEN** no sidenav, topbar, or tab strip renders; the slim header
+  shows the name, the read-only filter chips, the updated stamp, and
+  the Exit/fullscreen buttons; Exit returns to the normal board view
+  keeping every filter parameter
+
+#### Scenario: TV mode scales for the room
+- **WHEN** the board carries ?nav=0&tv=1
+- **THEN** the board root carries --tor-dash-scale 1.25, the widget
+  menus are gone, and the header auto-hides after 3s idle (returning
+  on pointer movement, staying while focused)
+
+### Requirement: Auto-refresh cadence and the live trigger
+The ⟳ control in the tab strip SHALL offer Off / 30s / 1m / 5m / On run
+finish, writing its choice to `?refresh=` (shareable; `off` collapses
+away only when the board has no stored default); the effective cadence
+is the URL token (seconds, MIN 30, clamped) over the doc's stored
+default. An interval cadence SHALL re-run the widget batch on its
+timer through the SAME sequence-id pipeline (a superseded response is
+dropped — a trigger never fights the stale-drop). Independently of the
+timer, a finished testrun in the project SHALL trigger a refresh
+through the live event store in BOTH live modes (interval and
+run-finish — `testrun.finished` is the one frame both share; a started
+run never triggers a live-SSE board); the run-finish mode SHALL
+additionally ride the transport's POLLING true-up ticks (a polling
+deployment delivers no frames at all, so its periodic true-up is the
+last signal — and it is loose there by design, started runs and
+reconnects riding the same ticks); OFF mode subscribes to NOTHING (no
+live connection is held open on an off board or embed). A bare/TV
+header and the single-widget surface read the same cadence.
+
+#### Scenario: The cadence composes with the URL
+- **WHEN** a board with a stored 5-minute default is opened at
+  ?refresh=30
+- **THEN** the control reads 30s and the batch refetches every 30
+  seconds; a finished run refetches immediately on top of the timer
+
+#### Scenario: A run finishes
+- **WHEN** the live store reports testrun.finished for the project and
+  the cadence is interval or run-finish
+- **THEN** the widget batch refetches; with the cadence off nothing
+  auto-refetches
+
+### Requirement: Focus in place and the single-widget embed
+The widget `⋯` menu SHALL offer **View larger** (view mode; never in
+TV mode or on a solo surface), pushing `?focus=<wid>` — that widget
+renders across the full board area with the filter bar still active
+(a route state, never a modal), and Esc or Back returns (a visible
+exit rides the focus bar; an Esc-only exit is an a11y hole). It SHALL
+also offer **Copy embed code**, building the same-origin iframe snippet
+`<iframe src="…/widgets/<wid>?nav=0" width="600" height="320"
+frameborder="0"></iframe>`. The standalone route
+`/projects/:p/dashboards/:id/widgets/:wid` (name `board-widget`,
+meta.bare) SHALL render ONE widget edge to edge (fetching ONLY that
+widget), with an optional title bar (`?title=0` hides), inheriting the
+board's URL filter grammar (`?v.*`, `?filter`, `?from`/`?to` — the same
+client-side composition; the server boundary still ANDs on top) and
+the refresh cadence, and `?theme=light|dark` SHALL force the scheme
+while the surface is open (restoring the viewer's mode on leave). The
+tab-strip fullscreen controls (the ⛶ button and the context-menu item)
+SHALL navigate to `?nav=0` (the item is no longer disabled).
+
+#### Scenario: The widget route inherits the filters
+- **WHEN** the widget URL carries ?v.label.platform=im910&filter=env==prod
+- **THEN** the single widget request composes (pinned);(quick);(ad-hoc)
+  exactly as the board would, and only that widget is fetched
+
+#### Scenario: Focus returns
+- **WHEN** a focused widget receives Esc (not consumed by an open
+  menu) or the focus bar's exit, or Back
+- **THEN** the full board renders again with no refetch (the data
+  never left)
+
+#### (moved from MODIFIED: the base spec never carried this requirement)
+
+### Requirement: Theme contrast and type scale
+`--color-text-secondary`/`--color-text-muted` on dark SHALL measure AA
+(4.5:1) on every surface they touch (overlay included); the UI type
+scale SHALL live in `--tor-text-*` tokens (base 15, cells 14, meta 13,
+floor 12; titles 24, KPI 34) with raw `font-size: Npx` banned outside
+tokens.css; the composed report surfaces SHALL be pinned to the pre-bump
+scale via `.tor-type-v1` on their roots; chart text SHALL read the
+scheme through registered chart themes so axis labels, legends, and
+tooltips recolor on theme flips; non-hovered series SHALL dim to 0.55
+opacity under series focus (never the library default ~0.1); category
+axes SHALL rotate labels 0/45/90 by measured width and run labels SHALL
+compose title and date (rich text, dates on the axis when titles carry
+no signal).
+#### Scenario: The dark palette holds AA on every composed surface
+- **WHEN** the dashboard board renders on the dark scheme with an overlay
+  open (widget menu, filter popover)
+- **THEN** every `--color-text-secondary`/`--color-text-muted` usage on
+  those surfaces measures at least 4.5:1, and no composed report surface
+  re-scales type outside `.tor-type-v1`
+

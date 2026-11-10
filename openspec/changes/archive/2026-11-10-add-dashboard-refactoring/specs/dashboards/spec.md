@@ -12,7 +12,6 @@ fullscreen/embed requirements (the bare board, TV scale, auto-refresh
 ## ADDED Requirements
 
 ### Requirement: Dashboards lead the app; Projects lives in the navbar
-
 The left menu SHALL carry Dashboards · Test runs · Test cases · Defects
 (+ Storage below the fold, Settings below the separator) with NO Projects
 entry; the projects overview stays a route reachable from the breadcrumb
@@ -34,7 +33,6 @@ disappear) on project-less routes.
   (FIRST_SECTION), never a hard-coded section
 
 ### Requirement: The dashboard create flow offers scope
-
 The New-dashboard control SHALL open an inline popover (never a modal)
 with a name, a start-from choice (blank · templates · copy of the
 default board) and a visibility choice (Only me / Everyone in project);
@@ -58,7 +56,6 @@ with no project boards yet, personal otherwise.
   which forks a personal copy and opens it in edit mode
 
 ### Requirement: Edit mode is visible
-
 The dashboard builder SHALL paint the snap lattice behind the widgets in
 edit mode (lane and line tokens, neutral or accent, fading in over
 200ms, always ≥6 spare rows below the last widget), every widget SHALL
@@ -75,7 +72,6 @@ grid units.
   size badge tracks the gesture in grid units (e.g. 8 × 5)
 
 ### Requirement: The dashboards shell owns the section IA
-
 The dashboards section SHALL live under one parent shell so the tab
 strip stays mounted across board switches; its nested routes SHALL be
 `''` (name `dashboards`, resolving the landing board), `:dashboardId`
@@ -119,7 +115,6 @@ the board the caller was last viewing, not always the default.
   Keep editing / Discard / Save; a clean draft leaves without a prompt
 
 ### Requirement: The dashboards store resolves tabs and defaults
-
 One Pinia store SHALL hold, per project, the board list, the project
 default, the project tab order, the caller's `dashboards` user pref,
 and the maintainer gate, replacing the per-view API calls. The
@@ -142,7 +137,6 @@ null`. Stale ids SHALL be skipped at read and pruned on the next write.
   the next preference write prunes it; no DELETE is ever required
 
 ### Requirement: Quick access is a tab strip
-
 The quick-access set SHALL render as tabs (router-driven anchors with
 real hrefs) under a `role=tablist` contract: `aria-selected` on the
 active board only, a roving tabindex, arrow keys moving focus and Enter
@@ -165,7 +159,6 @@ toggle), and a footer of + New dashboard and Manage dashboards.
   fullscreen (disabled until slice D), and Copy link
 
 ### Requirement: Dashboard preferences ride the KV planes
-
 The user default and tab order SHALL persist under the `dashboards`
 user-pref key (`{ [projectId]: { default?, tabs? } }`, self plane) and
 the `dashboard_tabs` project settings key (JSON string[] ≤ 20 ids,
@@ -182,7 +175,6 @@ is a NOTED follow-up (orgs-slice-2 owns internal/*).
   standing in the UI
 
 ### Requirement: The dashboard document is v2 (24×40 grid)
-
 The dashboard document SHALL carry `version: 2` with a 24-column,
 40-pixel-row, 12-pixel-gap grid (`x ∈ [0,24)`, `w ∈ [1,24]`, `x+w ≤ 24`);
 newly MINTED dashboard ids carry the `dsh_` prefix (the URL grammar —
@@ -212,8 +204,8 @@ v1-bounds checks) and stores them migrated to v2, reads normalize v1
   clamped into v2
 
 ### Requirement: Filter layers compose client-side and cannot widen
-
-A dashboard MAY declare filter layers: `filters.pinned` (RSQL over the
+Dashboard filter layers SHALL compose client-side and MUST NOT widen
+visibility: a dashboard MAY declare `filters.pinned` (RSQL over the
   testRun grammar, parsed at save), `filters.vars` (≤ 6 quick-filter
   menus: key, label, default, multi), and `filters.time` (a preset
   24h/7d/30d/90d/all or a custom epoch-ms range). Viewers add an ad-hoc
@@ -259,7 +251,6 @@ A dashboard MAY declare filter layers: `filters.pinned` (RSQL over the
   is dropped by the sequence id
 
 ### Requirement: Keyboard, undo, and first-fit placement in the builder
-
 The grid editor SHALL be keyboard-operable per the a11y law: Tab
   reaches widgets (tabindex on grid items, aria geometry in the label),
   arrows move one cell, Shift+arrows resize one cell (minimum sizes per
@@ -304,7 +295,6 @@ The grid editor SHALL be keyboard-operable per the a11y law: Tab
   in the accent color
 
 ### Requirement: The fullscreen board (derived bare, ?nav=0)
-
 A board at `?nav=0` SHALL render with NO application chrome: App.vue
 serves the embed shell (no sidenav/topbar), the dashboards shell hides
 its tab strip, and the board view replaces its normal header and
@@ -334,7 +324,6 @@ keyboard focus brings it back).
   on pointer movement, staying while focused)
 
 ### Requirement: Auto-refresh cadence and the live trigger
-
 The ⟳ control in the tab strip SHALL offer Off / 30s / 1m / 5m / On run
 finish, writing its choice to `?refresh=` (shareable; `off` collapses
 away only when the board has no stored default); the effective cadence
@@ -366,9 +355,8 @@ header and the single-widget surface read the same cadence.
   auto-refetches
 
 ### Requirement: Focus in place and the single-widget embed
-
-The widget `⋯` menu (view mode; never in TV mode or on a solo surface)
-SHALL offer **View larger**, pushing `?focus=<wid>` — that widget
+The widget `⋯` menu SHALL offer **View larger** (view mode; never in
+TV mode or on a solo surface), pushing `?focus=<wid>` — that widget
 renders across the full board area with the filter bar still active
 (a route state, never a modal), and Esc or Back returns (a visible
 exit rides the focus bar; an Esc-only exit is an a11y hole). It SHALL
@@ -396,10 +384,9 @@ SHALL navigate to `?nav=0` (the item is no longer disabled).
 - **THEN** the full board renders again with no refetch (the data
   never left)
 
-## MODIFIED Requirements
+#### (moved from MODIFIED: the base spec never carried this requirement)
 
 ### Requirement: Theme contrast and type scale
-
 `--color-text-secondary`/`--color-text-muted` on dark SHALL measure AA
 (4.5:1) on every surface they touch (overlay included); the UI type
 scale SHALL live in `--tor-text-*` tokens (base 15, cells 14, meta 13,
@@ -412,3 +399,11 @@ opacity under series focus (never the library default ~0.1); category
 axes SHALL rotate labels 0/45/90 by measured width and run labels SHALL
 compose title and date (rich text, dates on the axis when titles carry
 no signal).
+#### Scenario: The dark palette holds AA on every composed surface
+- **WHEN** the dashboard board renders on the dark scheme with an overlay
+  open (widget menu, filter popover)
+- **THEN** every `--color-text-secondary`/`--color-text-muted` usage on
+  those surfaces measures at least 4.5:1, and no composed report surface
+  re-scales type outside `.tor-type-v1`
+
+

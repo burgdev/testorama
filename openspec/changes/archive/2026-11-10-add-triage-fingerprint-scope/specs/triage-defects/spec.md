@@ -65,6 +65,8 @@ overlap between an override and a computed fingerprint, the override SHALL win.
 - **THEN** occurrences the pattern no longer matches are detached and re-enter the matching order as fresh suggestions
 - **AND** future failures of the abandoned fingerprint shape produce suggestions instead of re-attaching
 
+## ADDED Requirements
+
 ### Requirement: Fingerprint knob planes and the flip law
 
 The fingerprint's `case_scoped` and `signature_anchor` knobs SHALL resolve per
@@ -137,8 +139,6 @@ recompute pass stamps the row. Boot-log surface only (no UI).
 
 - **WHEN** the `triage.fingerprint` settings row holds junk
 - **THEN** the row is ignored with a loud (rate-limited) log and the next plane (project override, then defaults) answers
-
-## ADDED Requirements
 
 ### Requirement: The registry bulk MERGE verb
 

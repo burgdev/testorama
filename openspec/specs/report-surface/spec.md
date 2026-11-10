@@ -1,20 +1,11 @@
 # report-surface Specification
 
-(fix-report-back-navigation delta: the report's `#<resultId>`
-selection/back law, corrected against the parity oracle — the vendored
-awesome dist. The archived add-report-redesign change carried the
-selection hash law as "selecting a test updates the hash without
-history spam"; measured on the oracle, awesome's result-open
-navigation PUSHES (no `replace`) and only in-detail tab switches
-replace. This delta establishes the live capability with the corrected
-law.)
-
-## ADDED Requirements
-
+## Purpose
+TBD - created by archiving change fix-report-back-navigation. Update Purpose after archive.
+## Requirements
 ### Requirement: The report's selection back law
-
-Opening a test result in the two-panel report (tree row, search hit,
-failure-group drill-down) SHALL push a browser history entry that
+Opening a test result SHALL push, from every open path (tree row, search hit,
+failure-group drill-down), a browser history entry that
 carries the `#<resultId>` hash; browser Back from an open test detail
 SHALL deselect and return to the report's overview inside the report
 (never navigate away from it), and browser Forward SHALL re-open the
@@ -52,10 +43,10 @@ navigation.
 - **THEN** Back returns to the unselected report, not out of it
 
 ### Requirement: Selection hash writes preserve the URL query
-
-Every navigation that writes or clears the report's selection hash
-(select, step, dismiss, the detail's history-dot deep link, and the
-history-tab run links) SHALL preserve the current URL query. A
+Every navigation that writes or clears the report's selection hash SHALL
+preserve the current URL query. The write paths cover select, step,
+dismiss, the detail's history-dot deep link, and the history-tab run
+links. A
 `?nav=0` bare embed SHALL stay bare across selecting and dismissing a
 test, and a `?show=hidden` deep link SHALL keep its flag for the
 session (subsequent list refetches and fetch-by-id resolutions keep
@@ -74,3 +65,4 @@ querying with it).
   selection changes
 - **THEN** `?show=hidden` remains in the URL and later result fetches
   still carry it
+
