@@ -1145,3 +1145,11 @@ with twins, the overview, the ? sheet, a narrow-viewport select).
       → run report while the card click still opens the project,
       no-run card renders no link; the svg aria assertion updated to
       the anchor-carries-the-name shape).
+
+### Polish wave review verdict (claude-sonnet, GREEN 2026-11-10; mutation caught 15/16)
+
+Minors ledger: m-a the m11 pin is source-string-tested (a computed-style
+browser test would be stronger); m-b a formatting slip at RegistryRow:133;
+m-c a redundant base .dname color; m-d the m10 watch without immediate
+(deep-link first-paint scroll judged acceptable); m-e the m1 gap
+arithmetic at >12 bars is cosmetic.
