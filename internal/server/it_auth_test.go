@@ -99,6 +99,9 @@ type authEnv struct {
 	client *http.Client
 	t      *testing.T
 	srv    *server.Server // the live server (router/job lanes the tests drive directly)
+	// cookieVal is the current __Host-session value for the secWithCookie
+	// helper (add-security-gates it_security_sessions_test.go).
+	cookieVal string
 }
 
 // call issues a request with an optional bearer token and returns status +

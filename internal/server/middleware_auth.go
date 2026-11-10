@@ -148,8 +148,10 @@ func (s *Server) initAuth() {
 		Mode:                  mode,
 		AdminHash:             digest,
 		Store:                 s.keys,
-		Sessions:              s.sessions, // login lane (add-user-management)
-		OIDCBearer:            mcprs,      // resource-server lane (add-mcp-remote slice 2)
+		Sessions:              s.sessions,             // login lane (add-user-management)
+		OIDCBearer:            mcprs,                  // resource-server lane (add-mcp-remote slice 2)
+		SessionCookie:         auth.HostSessionCookie, // browser cookie lane (add-security-gates 8.8)
+		UIOrigins:             s.browser.list,         // strict Origin-check allowlist (8.9/8.10)
 		Limiter:               auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
 		AnonymousRead:         s.cfg.AnonymousRead,
 		ResolveUploadProject:  s.resolveUploadProject,

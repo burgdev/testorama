@@ -84,12 +84,12 @@ func TestTokensAndPasswordsNeverLogged(t *testing.T) {
 	// Successful login (mints the session token), wrong-password and
 	// unknown-login failures (the timing-dummy paths), and both
 	// authenticate shapes.
-	sessTok, _, _, err := sessions.Login(ctx, "", "log.law.owner", realPassword, "log-law-test")
+	sessTok, _, _, err := sessions.Login(ctx, "", "log.law.owner", realPassword, "log-law-test", SessionDeliveryCookie)
 	if err != nil || sessTok == "" {
 		t.Fatalf("login: %v (has token: %v)", err, sessTok != "")
 	}
-	_, _, _, _ = sessions.Login(ctx, "", "log.law.owner", wrongPassword, "")
-	_, _, _, _ = sessions.Login(ctx, "", "ghost.login.law", realPassword, "")
+	_, _, _, _ = sessions.Login(ctx, "", "log.law.owner", wrongPassword, "", SessionDeliveryCookie)
+	_, _, _, _ = sessions.Login(ctx, "", "ghost.login.law", realPassword, "", SessionDeliveryCookie)
 	if p := sessions.Authenticate(ctx, sessTok); p == nil {
 		t.Fatal("minted session token stopped authenticating")
 	}

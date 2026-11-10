@@ -25,6 +25,23 @@ import (
 // the approved spec; logout and password changes revoke early).
 const DefaultSessionTTL = 30 * 24 * time.Hour
 
+// Delivery modes for a session row (add-security-gates 8.11): the
+// cookie lane is the default (” — legacy rows included), 'bearer' marks
+// a session minted for the opt-in cross-site bearer mode whose token
+// lives in SPA memory only and therefore carries a short IDLE timeout
+// (a stolen in-memory token must not outlive the user's absence).
+const (
+	SessionDeliveryCookie = ""
+	SessionDeliveryBearer = "bearer"
+)
+
+// DefaultBearerIdleTimeout bounds a bearer-mode session's inactivity
+// (task 8.11 "short idle timeout"): past it the session is dead and its
+// row reaped, even with absolute TTL left. Cookie sessions keep the
+// 30-day idle-free lifetime — the httpOnly cookie is the browser-lane
+// credential, and the SPA's reload-keeps-working UX rides it.
+const DefaultBearerIdleTimeout = 30 * time.Minute
+
 // sessionLastUsedThrottle bounds last_used_at writes (like keys).
 const sessionLastUsedThrottle = 5 * time.Minute
 
@@ -46,7 +63,10 @@ type SessionStore struct {
 	users  *UserStore
 	pepper []byte
 	ttl    time.Duration
-	log    *slog.Logger
+	// bearerIdle is the idle timeout for SessionDeliveryBearer rows
+	// (0 = DefaultBearerIdleTimeout).
+	bearerIdle time.Duration
+	log        *slog.Logger
 	// lastUsed throttles last_used_at writes (session id -> last
 	// persisted time). luMu guards it: Authenticate runs on request
 	// goroutines. The map is trimmed when sessions die (revoke/reap) and
@@ -69,14 +89,37 @@ func NewSessionStore(d *db.DB, pepper []byte, users *UserStore, ttl time.Duratio
 		ttl = DefaultSessionTTL
 	}
 	return &SessionStore{d: d, users: users, pepper: pepper, ttl: ttl,
-		log: slog.Default(), lastUsed: map[string]time.Time{}}
+		bearerIdle: DefaultBearerIdleTimeout,
+		log:        slog.Default(), lastUsed: map[string]time.Time{}}
+}
+
+// SetBearerIdleTimeout overrides the bearer-mode idle timeout (tests,
+// future config seam). Non-positive resets to the default.
+func (s *SessionStore) SetBearerIdleTimeout(d time.Duration) {
+	if d <= 0 {
+		d = DefaultBearerIdleTimeout
+	}
+	s.bearerIdle = d
 }
 
 // Mint creates a session for userID and returns the bearer token exactly
 // once (never stored or logged in plaintext). The session row carries the
 // user's org (org_id NOT NULL — the middleware resolves the org from the
-// session's principal, but the row stays honest on its own).
+// session's principal, but the row stays honest on its own). Delivery is
+// the cookie default (see SessionDeliveryBearer for the cross-site lane).
 func (s *SessionStore) Mint(ctx context.Context, userID, name string) (string, *SessionRecord, error) {
+	return s.mint(ctx, userID, name, SessionDeliveryCookie)
+}
+
+// MintBearer mints a cross-site bearer-mode session (task 8.11): the
+// token returns in the login BODY for the SPA to hold in memory only,
+// and the row carries SessionDeliveryBearer so Authenticate enforces
+// the short idle timeout.
+func (s *SessionStore) MintBearer(ctx context.Context, userID, name string) (string, *SessionRecord, error) {
+	return s.mint(ctx, userID, name, SessionDeliveryBearer)
+}
+
+func (s *SessionStore) mint(ctx context.Context, userID, name, delivery string) (string, *SessionRecord, error) {
 	token, err := NewToken()
 	if err != nil {
 		return "", nil, err
@@ -90,10 +133,10 @@ func (s *SessionStore) Mint(ctx context.Context, userID, name string) (string, *
 		Name: strings.TrimSpace(name), CreatedAt: now.UnixMilli(),
 		ExpiresAt: now.Add(s.ttl).UnixMilli()}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO sessions (id, org_id, user_id, csrf, created_at, expires_at, token_hash, name, last_used_at)
-		 VALUES (?, ?, ?, '', ?, ?, ?, ?, ?)`),
+		`INSERT INTO sessions (id, org_id, user_id, csrf, created_at, expires_at, token_hash, name, last_used_at, delivery)
+		 VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?)`),
 		rec.ID, rec.OrgID, rec.UserID, rec.CreatedAt, rec.ExpiresAt,
-		HashToken(s.pepper, token), rec.Name, nil); err != nil {
+		HashToken(s.pepper, token), rec.Name, nil, delivery); err != nil {
 		return "", nil, fmt.Errorf("auth: mint session: %w", err)
 	}
 	return token, rec, nil
@@ -114,7 +157,7 @@ var timingEqualize = CheckPasswordTimingDummy
 // limiters. orgHint "" accepts any org (the single-surface default);
 // a non-empty hint pins the login surface to that org WITHOUT ever
 // revealing whether the account exists elsewhere.
-func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sessionName string) (string, *UserRecord, *SessionRecord, error) {
+func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sessionName, delivery string) (string, *UserRecord, *SessionRecord, error) {
 	u, err := s.users.GetUserByLogin(ctx, login)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -163,7 +206,7 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 	if !CheckPassword(hash, password) {
 		return "", nil, nil, nil
 	}
-	token, rec, err := s.Mint(ctx, u.ID, sessionName)
+	token, rec, err := s.mint(ctx, u.ID, sessionName, delivery)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -172,18 +215,25 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 
 // Authenticate resolves a bearer token to a request principal (session
 // row → user → effective access). nil means not a live session — the
-// middleware falls through to the key lane / 401.
+// middleware falls through to the key lane / 401. Bearer-mode rows
+// (delivery 'bearer') additionally die on IDLE: a token that lives in
+// SPA memory only must not outlive the user's absence — last activity
+// is max(last_used_at, the in-memory throttle map's exact time, mint
+// time), so the 5-minute persistence throttle never extends idle life
+// by more than the persistence gap.
 func (s *SessionStore) Authenticate(ctx context.Context, token string) *Principal {
 	if !ValidTokenFormat(token) {
 		return nil
 	}
 	var sessionID, userID string
-	var expires int64
+	var expires, createdAt int64
+	var delivery string
+	var lastUsed sql.NullInt64
 	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
-		`SELECT s.id, s.user_id, s.expires_at FROM sessions s
+		`SELECT s.id, s.user_id, s.expires_at, s.created_at, s.delivery, s.last_used_at FROM sessions s
 			JOIN users u ON u.id = s.user_id
 			WHERE s.token_hash = ?`), HashToken(s.pepper, token)).
-		Scan(&sessionID, &userID, &expires)
+		Scan(&sessionID, &userID, &expires, &createdAt, &delivery, &lastUsed)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			s.log.Error("auth: session lookup", "err", err.Error())
@@ -192,6 +242,10 @@ func (s *SessionStore) Authenticate(ctx context.Context, token string) *Principa
 	}
 	if Now().UnixMilli() >= expires {
 		s.reap(context.Background(), sessionID) // expired: drop the row
+		return nil
+	}
+	if delivery == SessionDeliveryBearer && s.bearerIdleExpired(sessionID, createdAt, lastUsed) {
+		s.reap(context.Background(), sessionID) // idle: drop the row
 		return nil
 	}
 	p, err := s.users.PrincipalFor(ctx, userID)
@@ -204,6 +258,29 @@ func (s *SessionStore) Authenticate(ctx context.Context, token string) *Principa
 	}
 	s.touchLastUsed(sessionID)
 	return p
+}
+
+// bearerIdleExpired reports whether a bearer-mode session's idle
+// window has lapsed. Last activity is the freshest of: the persisted
+// last_used_at, the in-memory throttle map entry (exact, written at
+// most every 5 minutes), and — when NO activity was ever recorded —
+// the row's mint time (a never-used bearer token must idle out too;
+// last_used_at stays NULL until the first touch).
+func (s *SessionStore) bearerIdleExpired(sessionID string, createdAt int64, lastUsed sql.NullInt64) bool {
+	idle := s.bearerIdle
+	if idle <= 0 {
+		idle = DefaultBearerIdleTimeout
+	}
+	anchor := createdAt
+	if lastUsed.Valid && lastUsed.Int64 > anchor {
+		anchor = lastUsed.Int64
+	}
+	s.luMu.Lock()
+	if t, ok := s.lastUsed[sessionID]; ok && t.UnixMilli() > anchor {
+		anchor = t.UnixMilli()
+	}
+	s.luMu.Unlock()
+	return Now().UnixMilli()-anchor >= idle.Milliseconds()
 }
 
 // reap deletes one session row (expired / revoked).

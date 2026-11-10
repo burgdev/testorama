@@ -83,12 +83,12 @@ var OIDCScopesDefault = []string{"openid", "profile", "email"}
 // required at the callback, httpOnly + SameSite=Lax, 10-minute life).
 const OIDCStateCookie = "tor_oidc_state"
 
-// SessionCookieName is the SSO login-session cookie (set by the OIDC
-// callback, accepted by the hosted /mcp mount alongside Bearer
-// credentials, cleared on logout). The value is an ordinary session
-// bearer token — every request re-resolves it, so revocation and
-// expiry apply exactly like the header lane.
-const SessionCookieName = "tor_session"
+// The SSO login-session cookie now shares the browser session lane's
+// __Host-session name (add-security-gates 8.8): set by the OIDC
+// callback, accepted by the auth middleware and the hosted /mcp
+// mount alongside Bearer credentials, cleared on logout. See cookie.go
+// (HostSessionCookie / LegacySessionCookie) — the pre-cookie-mode name
+// tor_session survives only as the legacy constant logout clears.
 
 // OIDCConfig wires the provider (boot-time: issuer/client from config,
 // nothing secret — the flow is PKCE-only by design).

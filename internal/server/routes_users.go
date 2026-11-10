@@ -152,7 +152,48 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	token, user, session, err := s.sessions.Login(r.Context(), orgHint, body.Login, body.Password, body.Name)
+	// DELIVERY BY ORIGIN (add-security-gates 8.8, design D11), decided
+	// BEFORE any credential work: browsers always send Origin on POST —
+	// present-and-allowed means the httpOnly __Host-session cookie (never
+	// a token in the body, so no script can read the session), absent
+	// means the CLI lane with the token in the body (existing `testo`
+	// versions keep working unchanged). The halves decide apart (review
+	// fix, must 3): SAME-HOST always keeps the cookie (it works); an
+	// ALLOWLISTED cross-site origin keeps the cookie by default (the
+	// same-site split mode: credentialed CORS) but takes the BEARER lane
+	// under TESTORAMA_BEARER_MODE=1 — a host-only SameSite=Lax cookie is
+	// UNUSABLE cross-site, so delivering it under bearer mode would log
+	// the SPA in and never authenticate a request (the reviewer's catch:
+	// bearer mode must hand the allowlisted SPA the memory token, with
+	// the CORS the same allowlist already emits). A present Origin that
+	// is neither this host nor allowlisted cannot use a host-only cookie
+	// at all, so login refuses honestly UP FRONT (spec: "rather than
+	// appearing to succeed without a working session") — no account
+	// resolution happens, so the refusal carries no oracle — unless the
+	// operator opted into bearer mode (8.11: token in the body for the
+	// SPA's memory slot, short idle timeout, the weaker option).
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	sameHost := auth.OriginIsHost(r)
+	allowlisted := s.originAllowed(r) // "" Origin → false
+	cookieDelivery := origin != "" && (sameHost || (allowlisted && !s.browser.bearerMode))
+	delivery := auth.SessionDeliveryCookie
+	if origin != "" && !cookieDelivery {
+		if !sameHost && !allowlisted && !s.browser.bearerMode {
+			s.audit.Record(r.Context(), auth.AuditEntry{
+				Actor: "login:" + clampLoginActor(body.Login), Action: "user.login.refused",
+				Target: "auth.login", After: map[string]any{"reason": "origin-not-allowed", "origin": origin}, SourceIP: ip,
+			})
+			s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403,
+				Code:    "origin-not-allowed",
+				Message: "this server delivers browser sessions as a host-only cookie, which an SPA on " + origin + " cannot use",
+				Guidance: "same-origin is the recommended deployment; for a same-site split add " +
+					"this origin to TESTORAMA_UI_ORIGINS (credentialed CORS + Origin check); for cross-site set TESTORAMA_BEARER_MODE=1 " +
+					"AND add the SPA origin to TESTORAMA_UI_ORIGINS (the server emits the CORS the memory-token SPA reads) — see the deployment-modes docs"})
+			return
+		}
+		delivery = auth.SessionDeliveryBearer
+	}
+	token, user, session, err := s.sessions.Login(r.Context(), orgHint, body.Login, body.Password, body.Name, delivery)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -180,11 +221,23 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.accountLimiter.Reset(acctKey)
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: "user:" + user.ID, Action: "user.login", Target: "session:" + session.ID,
-		After: map[string]any{"login": user.Login, "session_name": session.Name}, SourceIP: ip,
+		After: map[string]any{"login": user.Login, "session_name": session.Name,
+			"delivery": map[bool]string{true: "cookie", false: "bearer"}[cookieDelivery]}, SourceIP: ip,
 	})
-	// The token exists exactly once: here, never again.
+	if cookieDelivery {
+		http.SetCookie(w, auth.NewSessionCookie(token, session.ExpiresAt))
+		// Cookie mode: the body carries identity + expiry but NEVER the
+		// token — document.cookie, localStorage and sessionStorage hold
+		// no session credential (spec "Script cannot read the session").
+		s.writeJSON(w, http.StatusOK, map[string]any{
+			"expires_at": session.ExpiresAt, "user": user, "mode": "cookie",
+		})
+		return
+	}
+	// Bearer lane (CLI with no Origin, or the 8.11 opt-in): the token
+	// exists exactly once — here, never again.
 	s.writeJSON(w, http.StatusOK, map[string]any{
-		"token": token, "expires_at": session.ExpiresAt, "user": user,
+		"token": token, "expires_at": session.ExpiresAt, "user": user, "mode": "bearer",
 	})
 }
 
@@ -206,6 +259,10 @@ func clampLoginActor(login string) string {
 }
 
 // handleLogout revokes the presenting token's session (self plane).
+// The presenting token is the Authorization header's, or — header-less
+// — the __Host-session cookie's (add-security-gates 8.8: browser
+// sessions present by cookie; SessionIDByToken resolves the row so
+// logout keeps working for both lanes with one code path).
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
 		return
@@ -215,7 +272,11 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent) // nothing session-shaped to revoke
 		return
 	}
-	if sid := s.sessions.SessionIDByToken(auth.TokenFromRequest(r)); sid != "" {
+	presenting := auth.TokenFromRequest(r)
+	if presenting == "" {
+		presenting = auth.SessionCookieToken(r)
+	}
+	if sid := s.sessions.SessionIDByToken(presenting); sid != "" {
 		if _, err := s.sessions.Revoke(r.Context(), p.ID, sid); err != nil {
 			s.writeErr(w, err)
 			return
@@ -224,18 +285,13 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			Actor: p.Actor(), Action: "user.logout", Target: "session:" + sid, SourceIP: s.clientIP(r),
 		})
 	}
-	// Clear the SSO session cookie too (add-mcp-oidc): the session row
-	// is already revoked server-side, but a lingering cookie would keep
-	// sending a dead credential (and the /mcp cookie lane would keep
-	// re-resolving it to 401s) until its MaxAge lapsed.
-	// DELETION cookie (MaxAge: -1, empty value): the Secure-parity
-	// follow-up for clears is tracked in add-security-gates; HttpOnly
-	// is set, the value carries nothing (semgrep triage).
-	// nosemgrep: go-http-cookie-flags
-	http.SetCookie(w, &http.Cookie{
-		Name: auth.SessionCookieName, Value: "", Path: "/",
-		MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode,
-	})
+	// Clear the browser session cookies (8.8's "Logout" scenario: the
+	// server deletes the session row AND clears the cookie). Both names:
+	// the __Host-session cookie, and the legacy tor_session an upgraded
+	// browser may still be mailing at the API (never SET anymore — a
+	// lingering cookie would keep sending a dead credential until its
+	// MaxAge lapsed).
+	auth.ClearSessionCookies(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 

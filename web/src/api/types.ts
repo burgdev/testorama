@@ -946,7 +946,13 @@ export interface MeProfile {
 
 /** POST /api/v1/auth/login 200 — the token exists exactly once */
 export interface LoginResponse {
-  token: string
+  /** present in bearer mode only (CLI lane + TESTORAMA_BEARER_MODE):
+   *  cookie-mode logins (add-security-gates 8.8) deliver the session
+   *  via the httpOnly __Host-session cookie and NEVER put the token in
+   *  the body. */
+  token?: string
+  /** delivery mode: 'cookie' | 'bearer' */
+  mode?: 'cookie' | 'bearer'
   expires_at?: number
   user?: MeUser
 }

@@ -86,8 +86,11 @@ export const useAuthStore = defineStore('auth', {
         method: 'POST',
         body: { login, password, session_name: sessionName || undefined },
       })
-      // the token exists exactly once — it takes the one Bearer slot
-      storeKey(res.token)
+      // Cookie mode (add-security-gates 8.8): the session is the httpOnly
+      // __Host-session cookie — no token exists in the body, so the Bearer
+      // slot stays empty and /me resolves the user through the cookie.
+      // Bearer mode fills the one in-memory slot exactly once.
+      if (res.token) storeKey(res.token)
       window.dispatchEvent(new CustomEvent('tor:keychange'))
       await this.load()
     },

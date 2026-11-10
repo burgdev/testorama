@@ -449,6 +449,15 @@ BLOCKED or archive-time.
       matching Origin answer 403). Battery: internal/server/
       it_security_sessions_test.go (9 tests) + internal/auth/
       sessions_bearer_test.go (7 tests)
+      — **REVIEW FIX (fix lane, must 1)**: the Origin gate table is
+      now PINNED against a DNS-shaped serving host
+      (TestCookieOriginAllowedTable in sessions_bearer_test.go: the
+      suffix attack evil.example.com + the lookalike notexample.com
+      refused, the trailing-dot fold example.com. accepted, null /
+      userinfo / ://x / https:// refused) — the middleware battery's
+      127.0.0.1:port host could never catch a suffix compare; proven
+      RED under the reviewer's HasSuffix mutation (which the OLD
+      battery survived GREEN) and GREEN restored
 - [ ] 8.9 Origin-check middleware for cookie-authenticated writes
       (exact host + UI-origin allowlist; a missing Origin is
       rejected); test the cross-subdomain request from another org
@@ -461,6 +470,14 @@ BLOCKED or archive-time.
       (evil.testorama.io POST → 403 + password UNCHANGED) in
       it_security_sessions_test.go + the full matrix + the
       shared-principal bypass pin in sessions_bearer_test.go
+      — **REVIEW FIX (fix lane, fold)**: the shared-principal bypass
+      pin is ALSO server-level now —
+      TestSecurityCookieSharedPrincipalBypass additionally asserts a
+      HEADER-lane write without Origin still succeeds after cookie
+      traffic (proven RED under the sticky-ViaCookie mutation — the
+      OLD server pin stayed green on it because the poisoned write
+      itself still refused; the poison surfaced one request later, on
+      the bearer write)
 - [ ] 8.10 UI-origin allowlist setting + CORS emitted by the server
       (exact origin, credentials, `Vary: Origin`; refuse `*` at
       startup); drop the nginx CORS block from
@@ -491,6 +508,17 @@ BLOCKED or archive-time.
       activity map, created_at); idle reaps the row; cookie sessions
       keep the 30-day life). Tests: TestSecurityBearerModeCrossSite +
       TestBearerSessionIdleTimeout/Boundary
+      — **REVIEW FIX (fix lane, must 3)**: under bearer mode an
+      ALLOWLISTED origin now receives the BEARER token, not a cookie
+      (routes_users.go: same-host keeps the cookie always; allowlisted
+      cross-site keeps the cookie only when bearer mode is OFF — a
+      host-only SameSite=Lax cookie is unusable cross-site, so the old
+      bearer-mode delivery logged the SPA in and never authenticated
+      a request; the same allowlist's CORS emission is what lets a
+      real browser read the token body). Test:
+      TestSecurityBearerModeAllowlistedSPA — preflight 204 + exact ACAO
+      echo AND the login response's ACAO + mode bearer + no Set-Cookie;
+      same-host-under-bearer-mode stays cookie (pinned)
 - [ ] 8.12 SPA: `credentials: 'include'`, remove the `localStorage`
       key storage (`web/src/api/client.ts`) and delete the old key on
       load; the in-memory bearer path for bearer mode
@@ -502,6 +530,13 @@ BLOCKED or archive-time.
       same way), types.ts (LoginResponse.token optional + mode). Web
       gates: vue-tsc clean, eslint clean on the touched files, the
       auth/login specs 17/17
+      — **REVIEW FIX (fix lane, must 2)**: useDeferredAction.ts's
+      pagehide/unmount keepalive send now sends
+      credentials: 'include' too (same-site split: apiBase() is
+      cross-origin there and fetch's default 'same-origin' mode
+      silently dropped the __Host-session cookie — cookie-mode users
+      lost the deferred commit on pagehide); pinned in
+      defectsWorkflows.spec.ts (the keepalive init's credentials)
 - [ ] 8.13 Test: no session or PAT token in URLs, browser history,
       access logs or error reports
       — **PARTIAL → the URL half IMPLEMENTED (batch 2)**: the at-rest

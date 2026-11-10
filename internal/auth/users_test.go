@@ -582,13 +582,13 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 
 	// Login shapes: wrong password, unknown login, disabled, no password.
-	if _, u2, _, err := sess.Login(ctx, "", "sessioneer", "wrong-password-x", ""); err != nil || u2 != nil {
+	if _, u2, _, err := sess.Login(ctx, "", "sessioneer", "wrong-password-x", "", SessionDeliveryCookie); err != nil || u2 != nil {
 		t.Fatalf("wrong password login = %v %v, want (nil,nil)", u2, err)
 	}
-	if _, u3, _, err := sess.Login(ctx, "", "ghost", "whatever-pass", ""); err != nil || u3 != nil {
+	if _, u3, _, err := sess.Login(ctx, "", "ghost", "whatever-pass", "", SessionDeliveryCookie); err != nil || u3 != nil {
 		t.Fatalf("unknown login = %v %v, want (nil,nil)", u3, err)
 	}
-	pw, _, _, err := sess.Login(ctx, "", "sessioneer", "correct-horse-1", "ci")
+	pw, _, _, err := sess.Login(ctx, "", "sessioneer", "correct-horse-1", "ci", SessionDeliveryCookie)
 	if err != nil || pw == "" {
 		t.Fatalf("good login: %v %q", err, pw)
 	}
@@ -598,12 +598,12 @@ func TestSessionLifecycle(t *testing.T) {
 	if _, err := users.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "nopassword"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, u4, _, err := sess.Login(ctx, "", "nopassword", "anything-at-all", ""); err != nil || u4 != nil {
+	if _, u4, _, err := sess.Login(ctx, "", "nopassword", "anything-at-all", "", SessionDeliveryCookie); err != nil || u4 != nil {
 		t.Fatalf("no-password login = %v %v, want (nil,nil)", u4, err)
 	}
 	dis := true
 	_, _ = users.UpdateUser(ctx, u.ID, UserUpdate{Disabled: &dis})
-	if _, u5, _, err := sess.Login(ctx, "", "sessioneer", "correct-horse-1", ""); err != nil || u5 != nil {
+	if _, u5, _, err := sess.Login(ctx, "", "sessioneer", "correct-horse-1", "", SessionDeliveryCookie); err != nil || u5 != nil {
 		t.Fatalf("disabled login = %v %v, want (nil,nil)", u5, err)
 	}
 }
@@ -711,7 +711,7 @@ func TestLoginTimingEqualizedOnEveryRefusal(t *testing.T) {
 	}
 	for _, sh := range shapes {
 		before := runs
-		tok, u, _, err := sess.Login(ctx, "", sh.login, sh.password, "")
+		tok, u, _, err := sess.Login(ctx, "", sh.login, sh.password, "", SessionDeliveryCookie)
 		if err != nil || tok != "" || u != nil {
 			t.Fatalf("%s: login = (%q, %v, %v), want the honest (nil,nil) refusal", sh.name, tok, u, err)
 		}

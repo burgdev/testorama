@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -64,6 +66,21 @@ type MiddlewareConfig struct {
 	// lane, resolved after admin/session/key for tokens that are NOT
 	// Testorama-shaped. nil = off (today's behavior everywhere).
 	OIDCBearer *OIDCResourceServer
+	// SessionCookie names the browser session cookie (add-security-gates
+	// 8.8, default HostSessionCookie — "__Host-session"): when no
+	// Authorization header rides the request, the middleware accepts the
+	// cookie's token through the session store ONLY (never the key lane —
+	// a cookie is never an API key). "" with Sessions set = the default
+	// name; the cookie lane is disabled entirely by leaving Sessions nil.
+	SessionCookie string
+	// UIOrigins is the deployment's UI-origin allowlist (8.9/8.10):
+	// exact scheme://host[:port] entries. Cookie-authenticated WRITES must
+	// carry an Origin that equals the serving host or an entry here
+	// (missing Origin is rejected — SameSite alone is not relied on:
+	// every {org} subdomain of one registrable domain is the same site).
+	// The same list drives the server's CORS emission. Empty = strict
+	// same-host only.
+	UIOrigins []string
 	// ResolveVirtualProject maps a project id to its virtual project's
 	// raw member list (add-virtual-projects); false = a real project.
 	// The middleware needs the raw list for the access check (≥1 member),
@@ -160,6 +177,25 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 
 		p := m.resolvePrincipal(w, r, route)
 		if p == nil { // response already written
+			return
+		}
+
+		// ORIGIN GATE on cookie-authenticated writes (add-security-gates
+		// 8.9, web-hardening spec "Origin check on cookie-authenticated
+		// writes"): every state-changing request authenticated by the
+		// session cookie needs an Origin that EXACTLY matches the serving
+		// host or an entry in the UI-origin allowlist — a missing Origin is
+		// rejected too. SameSite alone cannot carry this: all subdomains of
+		// one registrable domain ({org}.testorama.io) are one site, so Lax
+		// cookies ride sibling-org requests. Requests that arrived with an
+		// Authorization header never set ViaCookie (the header wins, the
+		// cookie is not consulted), so bearer lanes skip this gate by
+		// construction — a bearer token cannot be sent by a cross-site page
+		// the attacker has no script access to.
+		if p.ViaCookie && isWriteMethod(r.Method) && !m.cookieOriginAllowed(r) {
+			writeAuthErr(w, http.StatusForbidden, "cross-origin",
+				"cookie-authenticated writes must originate from this server or a configured UI origin",
+				"send Origin: <this host> (browsers do on every POST), or have the operator add the UI origin to the allowlist (TESTORAMA_UI_ORIGINS)")
 			return
 		}
 
@@ -301,6 +337,28 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 	}
 	token := TokenFromRequest(r)
 	if token == "" {
+		// Browser cookie lane (add-security-gates 8.8): a header-less
+		// request may carry the __Host-session cookie. It resolves through
+		// the SESSION store only — a cookie is never an API key, so a
+		// tossed or stale cookie holding a PAT-shaped value cannot ride
+		// the key lane. The principal is marked ViaCookie for the origin
+		// gate above. The token-shape pre-filter lives in the cookie seam
+		// (SessionCookieToken), keeping junk values off the hash lookup.
+		if m.cfg.Sessions != nil {
+			if ck := sessionCookieToken(r, m.sessionCookieName()); ck != "" {
+				if p := m.cfg.Sessions.Authenticate(r.Context(), ck); p != nil {
+					// NEVER mutate the resolved principal: the user store's
+					// PrincipalFor caches and SHARES one *Principal per user, so
+					// a sticky ViaCookie would leak between lanes — the deadly
+					// direction is a BEARER request caching ViaCookie=false and
+					// the next COOKIE write inheriting it, silently bypassing
+					// this gate. The flag is per-REQUEST: copy, mark, return.
+					cp := *p
+					cp.ViaCookie = true
+					return &cp
+				}
+			}
+		}
 		// single-admin's optional anonymous read (spec 08 auth modes).
 		if m.cfg.Mode == ModeSingleAdmin && m.cfg.AnonymousRead && !isWriteMethod(r.Method) {
 			return &Principal{Kind: KindAnonymous, ID: "anonymous", Name: "anonymous",
@@ -529,6 +587,66 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 }
 
 func (m *Middleware) Mode() string { return m.cfg.Mode }
+
+// sessionCookieName resolves the cookie-lane name (default the
+// __Host-session constant).
+func (m *Middleware) sessionCookieName() string {
+	if m.cfg.SessionCookie != "" {
+		return m.cfg.SessionCookie
+	}
+	return HostSessionCookie
+}
+
+// cookieOriginAllowed is the strict Origin check for cookie lanes: the
+// Origin header MUST be present and exactly match the serving host
+// (scheme-insensitive host:port compare, trailing DNS dot shed — RFC
+// 3986 dot labeling, the orgURL host seam's precedent) or one of the
+// configured UI origins (canonical scheme://host[:port]). "null" and
+// malformed origins never pass.
+func (m *Middleware) cookieOriginAllowed(r *http.Request) bool {
+	return CookieOriginAllowed(r, m.cfg.UIOrigins)
+}
+
+// OriginIsHost is the same-host half of the ONE strict Origin law: the
+// header, when parseable as an origin, names exactly the serving host
+// (scheme-insensitive host:port compare, trailing DNS dot shed — RFC
+// 3986 dot labeling, the orgURL host seam's precedent). Suffix
+// lookalikes (evil.example.com vs example.com, notexample.com) are NOT
+// the host; the compare is byte-exact after the case/dot fold. Login's
+// delivery decision needs this half apart from the allowlist half
+// (same-host keeps the cookie even under bearer mode; an allowlisted
+// CROSS-SITE origin is the bearer lane's).
+func OriginIsHost(r *http.Request) bool {
+	o := strings.TrimSpace(r.Header.Get("Origin"))
+	if o == "" {
+		return false
+	}
+	u, err := url.Parse(o)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	return strings.TrimSuffix(strings.ToLower(u.Host), ".") == strings.TrimSuffix(strings.ToLower(r.Host), ".")
+}
+
+// CookieOriginAllowed is the ONE strict Origin law for cookie lanes
+// (add-security-gates 8.9): shared by the auth middleware's
+// write-gate, login's delivery decision and the SSO/MCP cookie
+// fallbacks. Origin MUST be present and equal the serving host or an
+// allowlisted UI origin — SameSite alone is never the answer (all
+// subdomains of one registrable domain are one site, so Lax cookies
+// ride sibling-org requests).
+func CookieOriginAllowed(r *http.Request, uiOrigins []string) bool {
+	if OriginIsHost(r) {
+		return true
+	}
+	o := strings.TrimSpace(r.Header.Get("Origin"))
+	for _, allowed := range uiOrigins {
+		if strings.EqualFold(allowed, o) {
+			return true
+		}
+	}
+	return false
+}
 
 // clientIP resolves the request's client IP for the pre-auth bucket:
 // peer IP, or the forwarded client when the peer is a trusted proxy.

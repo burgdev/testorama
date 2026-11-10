@@ -75,6 +75,12 @@ type Principal struct {
 	PinnedVersion string
 	// KeyID is set for KindKey (rate limiting, last_used).
 	KeyID string
+	// ViaCookie marks a principal resolved from the browser session
+	// cookie (add-security-gates 8.8) rather than an Authorization
+	// header: the strict Origin gate for state-changing requests keys on
+	// it (design D11 — bearer lanes skip the gate because a cross-site
+	// page cannot attach them without script access).
+	ViaCookie bool
 }
 
 // AllProjects reports whether the principal is unrestricted. Post-RBAC

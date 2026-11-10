@@ -67,6 +67,7 @@ type Server struct {
 	keys           *auth.KeyStore      // nil in none mode
 	users          *auth.UserStore     // user/group/role store (add-user-management)
 	sessions       *auth.SessionStore  // nil in none mode (login plane)
+	browser        browserAuth         // UI-origin allowlist + bearer-mode opt-in (add-security-gates 8.10/8.11)
 	loginLimiter   *auth.IPRateLimiter // per-IP login cap (mount-public route)
 	orgLimiter     *auth.IPRateLimiter // per-org-hint login cap (slice 2 no-enumeration)
 	accountLimiter *auth.IPRateLimiter // per-ACCOUNT login cap: IP rotation cannot reset the brute-force budget
@@ -223,6 +224,17 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		trust = &auth.ProxyTrust{} // empty list: same no-trust behavior, but swappable
 	}
 	s.trust = trust
+	// Browser auth modes (add-security-gates 8.10/8.11): the UI-origin
+	// allowlist (strict Origin check + credentialed CORS) and the
+	// cross-site bearer-mode opt-in. Parsed BEFORE initAuth — the auth
+	// middleware consumes the same list; a wildcard or malformed origin
+	// REFUSES TO START here (panics, naming the setting).
+	s.browser = parseBrowserAuth(os.Getenv)
+	if s.browser.bearerMode {
+		s.log.Warn("auth: cross-site bearer mode is ON (TESTORAMA_BEARER_MODE) — the weaker option: " +
+			"the SPA holds the session token in memory only (re-login after every reload) and the session " +
+			"idles out quickly; prefer same-origin, or same-site split with TESTORAMA_UI_ORIGINS")
+	}
 	// /metrics lives outside the auth middleware (Prometheus convention,
 	// non-/api/v1 path), so the middleware's pre-auth per-IP limiter cannot
 	// cover it - the scrape handler runs its own bucket (routes_obs.go).
@@ -256,6 +268,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		Window:           cfg.EventWindow,
 		HeartbeatTimeout: cfg.HeartbeatTimeout,
 		SweepInterval:    cfg.SweepInterval,
+		Notify:           cfg.SSENotify, // add-serverless-deploy task 3 [FLAGGED shared-wiring: 1 line]
 		Metrics:          metrics,
 	})
 	s.lv.Start(s.baseCtx)
@@ -508,8 +521,10 @@ func (s *Server) Handler() http.Handler {
 	// plane keeps the handler untouched (zero-telemetry: no SDK, no
 	// wrapper). The security-header baseline (add-security-gates 8.7)
 	// wraps OUTERMOST of it, so 5xx/401/403/429 responses carry it too.
-	// [FLAGGED shared-wiring mount: 1 wrap — the security-gates lane]
-	return s.securityHeaders(s.errorsMiddleware(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux))))))
+	// [FLAGGED shared-wiring mount: 1 wrap each — the security-gates lane]
+	// CORS (8.10) sits inside the header baseline but OUTSIDE auth: a
+	// preflight carries no credentials and must never meet the 404.
+	return s.securityHeaders(s.cors(s.errorsMiddleware(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux)))))))
 }
 
 // Close stops the server's background planes - the loops NewWithOptions

@@ -85,6 +85,15 @@ subdomains of one registrable domain (for example
   `acme.testorama.io/api/...`
 - **THEN** the API responds 403 and nothing changes
 
+#### Scenario: Suffix lookalike refused
+- **WHEN** the serving host is `example.com` and a cookie-authenticated
+  write carries `Origin: https://evil.example.com` or
+  `https://notexample.com` (hosts that merely END with the serving host)
+- **THEN** the API responds 403 — the host compare is exact after the
+  case and trailing-dot fold (`https://example.com.` still matches),
+  never a suffix match; `null`, userinfo-bearing
+  (`https://example.com@evil.com`) and malformed origins never pass
+
 #### Scenario: Same-origin write
 - **WHEN** the SPA served from `acme.testorama.io` sends a POST to its
   own `/api`
@@ -107,11 +116,32 @@ Browser auth SHALL support these deployment modes:
   SHALL require an explicit opt-in setting (bearer mode). In bearer
   mode the SPA keeps the session token in memory only, never in
   `localStorage`. The session has a short idle timeout, and the server
-  logs a startup warning saying bearer mode is the weaker option.
+  logs a startup warning saying bearer mode is the weaker option. In
+  bearer mode an origin in the UI-origin allowlist SHALL receive the
+  session token in the login response body (never a `Set-Cookie` — a
+  host-only `SameSite=Lax` cookie is unusable cross-site) together
+  with the CORS headers the same allowlist emits; the token
+  authenticates via the `Authorization` header, so credentialed CORS
+  is not required for it. Same-host logins keep the cookie even in
+  bearer mode (same-origin browsers keep the stronger credential).
 
 #### Scenario: Wildcard refused
 - **WHEN** an operator configures the UI-origin allowlist as `*`
 - **THEN** the server refuses to start, naming the setting
+
+#### Scenario: Bearer mode from an allowlisted origin
+- **WHEN** bearer mode is enabled and the SPA's origin is in the
+  UI-origin allowlist
+- **THEN** the login preflight is answered with the exact-origin CORS
+  echo, login returns the token in the body with the same
+  `Access-Control-Allow-Origin` (so a real browser can read it), sets
+  no cookie, and the session idles out on the bearer timeout
+
+#### Scenario: Cookie delivery stays the allowlist default
+- **WHEN** the SPA's origin is in the UI-origin allowlist and bearer
+  mode is NOT enabled
+- **THEN** login sets the `__Host-session` cookie (the credentialed
+  CORS split mode) and never returns a token in the body
 
 #### Scenario: Cross-site without opt-in
 - **WHEN** the SPA's origin is on a different site than the API and

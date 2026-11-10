@@ -317,7 +317,11 @@ export const useLiveStore = defineStore('live', {
       if (key) headers['Authorization'] = `Bearer ${key}`
 
       try {
-        const resp = await this._fetcher!(url, { headers, signal: ac.signal })
+        // Cookie sessions (add-security-gates 8.12): the httpOnly
+        // __Host-session cookie rides the stream like every other
+        // request — a session-authenticated SPA keeps live updates
+        // without any Bearer slot filled.
+        const resp = await this._fetcher!(url, { headers, signal: ac.signal, credentials: 'include' })
         if (!resp.ok || !resp.body) throw new Error(`events HTTP ${resp.status}`)
         this.conn = 'live'
         this._failStreak = 0

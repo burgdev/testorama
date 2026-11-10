@@ -145,19 +145,29 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 // are replayed verbatim — the /mcp failure shape IS the API's.
 func (s *Server) mcpAuthorize(w http.ResponseWriter, r *http.Request) (string, bool) {
 	token := auth.TokenFromRequest(r)
-	// Session-cookie lane (add-mcp-oidc): when OIDC login is ON, a
-	// header-less request may carry the SSO session cookie — the
-	// browser-shaped credential for this plane (agents keep using
-	// Bearer PATs; the matrix: Bearer always works, cookie only with
-	// OIDC on, no credential keeps the 401 contract). The probe below
-	// resolves it through the SAME middleware (expiry/revocation apply
-	// per request), injected as the probe's bearer so there is exactly
-	// one resolution path. SameSite=Lax plus the same-origin Origin
-	// check close the cross-site lane; the token-shape pre-filter keeps
-	// junk values from reaching the session hash lookup.
-	if token == "" && s.oidc != nil && s.sameOrigin(r) {
-		if c, cerr := r.Cookie(auth.SessionCookieName); cerr == nil && auth.ValidTokenFormat(c.Value) {
-			token = c.Value
+	// Session-cookie lane (add-mcp-oidc; generalized by add-security-
+	// gates 8.8/8.9): a header-less request may carry the __Host-session
+	// cookie — now the BROWSER credential for password logins too, not
+	// just SSO, so the lane no longer keys on OIDC being configured. A
+	// cookie-authenticated /mcp POST is a write-class surface: the STRICT
+	// Origin check applies BEFORE any resolution (browsers send Origin on
+	// every POST; a missing or foreign Origin — including a sibling org
+	// subdomain, which SameSite=Lax does NOT block — never rides the
+	// lane). Without this gate the in-process probe below (rewritten to
+	// GET /api/v1/me, so the middleware's write-gate never fires) would
+	// resolve the cookie for a cross-origin caller on its own. The
+	// token-shape pre-filter keeps junk values from reaching the session
+	// hash lookup.
+	if token == "" {
+		if ck := auth.SessionCookieToken(r); ck != "" {
+			if !auth.CookieOriginAllowed(r, s.browser.list) {
+				s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403,
+					Code:     "cross-origin",
+					Message:  "cookie-authenticated MCP calls must originate from this server or a configured UI origin",
+					Guidance: "browsers send Origin on every POST; a missing or foreign Origin never rides the cookie lanes (add-security-gates 8.9)"})
+				return "", false
+			}
+			token = ck
 		}
 	}
 	var principal *auth.Principal

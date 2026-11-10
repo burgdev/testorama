@@ -265,7 +265,7 @@ func oidcCallback(t *testing.T, e *authEnv, cb *url.URL, stateCookie string) *ht
 func sessionCookieFrom(t *testing.T, resp *http.Response) string {
 	t.Helper()
 	for _, c := range resp.Cookies() {
-		if c.Name == auth.SessionCookieName && c.Value != "" {
+		if c.Name == auth.HostSessionCookie && c.Value != "" {
 			return c.Value
 		}
 	}
@@ -301,6 +301,24 @@ func mcpInitCookie(e *authEnv, cookieName, cookieValue string) int {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: cookieValue})
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return -1
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+// mcpInitCookieOrigin is mcpInitCookie with an explicit Origin header
+// (the 8.9 strict Origin law: the cookie lane answers only this host
+// or a configured UI origin).
+func mcpInitCookieOrigin(e *authEnv, cookieValue, origin string) int {
+	req, _ := http.NewRequest("POST", e.ts.URL+"/mcp", strings.NewReader(mcpInitBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Origin", origin)
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: cookieValue})
 	resp, err := e.client.Do(req)
 	if err != nil {
 		return -1
@@ -371,7 +389,11 @@ func TestOIDCFlowEndToEnd(t *testing.T) {
 		t.Fatalf("claim without cookie = %d, want 401", status)
 	}
 	req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/auth/oidc/session", nil)
-	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: token})
+	// 8.9: the claim is a cookie-authenticated POST — the strict Origin
+	// law applies (browsers always send Origin on POST; the SPA's own
+	// claim carries it, so the positive path sends the serving origin).
+	req.Header.Set("Origin", e.ts.URL)
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: token})
 	resp2, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -429,7 +451,7 @@ func TestMCPHostedCredentialMatrix(t *testing.T) {
 	if s := mcpInitializeStatus(eOn, pat); s != http.StatusOK {
 		t.Fatalf("PAT bearer /mcp with OIDC on = %d, want 200", s)
 	}
-	if s := mcpInitCookie(eOn, auth.SessionCookieName, cookie); s != http.StatusOK {
+	if s := mcpInitCookieOrigin(eOn, cookie, eOn.ts.URL); s != http.StatusOK {
 		t.Fatalf("session cookie /mcp with OIDC on = %d, want 200", s)
 	}
 	if s := mcpInitializeStatus(eOn, ""); s != http.StatusUnauthorized {
@@ -437,15 +459,27 @@ func TestMCPHostedCredentialMatrix(t *testing.T) {
 	}
 
 	// OIDC OFF: the PAT still works; the cookie lane does NOT — even
-	// carrying a GENUINE password-minted session token.
+	// OIDC OFF (add-security-gates 8.8 generalized the lane): the cookie
+	// is the browser session credential for PASSWORD logins too, so a
+	// genuine session cookie on /mcp authenticates regardless of OIDC —
+	// but only under the STRICT Origin law (8.9): mcpInitCookie sends no
+	// Origin header, and a cookie-authenticated /mcp POST without a
+	// matching Origin is the cross-site shape the strict check refuses
+	// (a sibling org subdomain would ride SameSite=Lax otherwise).
 	eOff := newMCPEnv(t, nil)
 	patOff := mintPAT(t, eOff, "patuser", "password-one")
 	if s := mcpInitializeStatus(eOff, patOff); s != http.StatusOK {
 		t.Fatalf("PAT bearer /mcp with OIDC off = %d, want 200 (PATs never depend on OIDC)", s)
 	}
 	sess := loginAs(t, eOff, "patuser", "password-one")
-	if s := mcpInitCookie(eOff, auth.SessionCookieName, sess); s != http.StatusUnauthorized {
-		t.Fatalf("session cookie /mcp with OIDC off = %d, want 401 (the cookie lane is opt-in)", s)
+	if s := mcpInitCookie(eOff, auth.HostSessionCookie, sess); s != http.StatusForbidden {
+		t.Fatalf("session cookie /mcp without Origin = %d, want 403 (8.9 strict: missing Origin never rides the cookie lane)", s)
+	}
+	if s := mcpInitCookieOrigin(eOff, sess, eOff.ts.URL); s != http.StatusOK {
+		t.Fatalf("session cookie /mcp with same-host Origin = %d, want 200 (the session cookie is the browser credential, OIDC or not)", s)
+	}
+	if s := mcpInitCookieOrigin(eOff, sess, "https://evil.testorama.io"); s != http.StatusForbidden {
+		t.Fatalf("sibling-org cookie /mcp = %d, want 403 (same site is NOT same origin — SameSite=Lax does not stop subdomains)", s)
 	}
 }
 
@@ -568,14 +602,14 @@ func TestOIDCExpiredSessionMCPCookie(t *testing.T) {
 	if sess == "" {
 		t.Fatal("no session cookie")
 	}
-	if s := mcpInitCookie(e, auth.SessionCookieName, sess); s != http.StatusOK {
+	if s := mcpInitCookieOrigin(e, sess, e.ts.URL); s != http.StatusOK {
 		t.Fatalf("fresh cookie /mcp = %d, want 200", s)
 	}
 	if _, err := e.dbh.Write.Exec("UPDATE sessions SET expires_at = ?",
 		time.Now().Add(-time.Hour).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	if s := mcpInitCookie(e, auth.SessionCookieName, sess); s != http.StatusUnauthorized {
+	if s := mcpInitCookieOrigin(e, sess, e.ts.URL); s != http.StatusUnauthorized {
 		t.Fatalf("expired cookie /mcp = %d, want 401", s)
 	}
 }
@@ -607,7 +641,7 @@ func TestOIDCHygiene(t *testing.T) {
 
 	req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/auth/oidc/session", nil)
 	req.Header.Set("Origin", "https://evil.example.com")
-	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "tor_whatever"})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: "tor_whatever"})
 	resp2, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -713,7 +747,7 @@ func TestOIDCProxySecureCookies(t *testing.T) {
 	resp.Body.Close()
 	var sess *http.Cookie
 	for _, c := range resp.Cookies() {
-		if c.Name == auth.SessionCookieName && c.Value != "" {
+		if c.Name == auth.HostSessionCookie && c.Value != "" {
 			sess = c
 		}
 	}

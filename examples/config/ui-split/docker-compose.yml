@@ -7,8 +7,10 @@
 #   UI  → http://localhost:8090   (static host; env.js rewritten at start)
 #   API → http://localhost:8081   (edge proxy; forwards to the server)
 #
-# The UI origin http://localhost:8090 is allowlisted in api-edge.conf —
-# replace it with your real UI origin when you deploy this for real.
+# The UI origin http://localhost:8090 is allowlisted on the SERVER via
+# TESTORAMA_UI_ORIGINS (credentialed CORS + the cookie-Origin check come
+# from the server itself) — replace it with your real UI origin when you
+# deploy this for real.
 services:
   testorama:
     build:
@@ -21,6 +23,9 @@ services:
       TESTORAMA_STORAGE: fs:///data
       # the externally visible API origin (links, webhooks)
       TESTORAMA_BASE_URL: http://localhost:8081
+      # the UI origin the server answers with credentialed CORS and accepts
+      # for cookie-authenticated writes (one list, both laws — task 8.10)
+      TESTORAMA_UI_ORIGINS: http://localhost:8090
       # the api-edge container is a trusted reverse proxy
       TESTORAMA_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
     volumes:

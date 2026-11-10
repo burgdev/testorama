@@ -100,6 +100,14 @@ function keepaliveSend(req: DeferredRequest): void {
       headers,
       body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
       keepalive: true,
+      // Cookie sessions must survive the page going away: once
+      // apiBase() points the send CROSS-origin (the same-site split:
+      // ui.example.com → api.example.com), fetch's default
+      // credentials 'same-origin' mode would silently DROP the
+      // __Host-session cookie and lose the deferred commit — so the
+      // lifeboat sends credentials exactly like the api client's
+      // request() (client.ts: credentials: 'include').
+      credentials: 'include',
     }).catch(() => {
       /* fire-and-forget by design: the page is going away */
     })

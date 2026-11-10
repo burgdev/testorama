@@ -315,17 +315,15 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		After:    map[string]any{"login": u.Login, "session_name": "sso", "via": "oidc", "sub": ident.Sub},
 		SourceIP: ip,
 	})
-	// The SSO session cookie: httpOnly (XSS cannot read it), SameSite
-	// Lax (cross-site requests never carry it), Path=/ so the hosted
-	// /mcp mount can accept it (add-mcp-oidc's credential lane). The
-	// token value is an ordinary session bearer — revocation and expiry
-	// apply per request, exactly like the header lane.
-	http.SetCookie(w, &http.Cookie{
-		Name: auth.SessionCookieName, Value: token, Path: "/",
-		MaxAge:   int(time.Until(time.UnixMilli(rec.ExpiresAt)).Seconds()),
-		HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: s.oidcSecure(r),
-	})
+	// The SSO session cookie (add-security-gates 8.8: the __Host-session
+	// name, one cookie lane for password login and SSO): httpOnly (XSS
+	// cannot read it), Secure + Path=/ + no Domain (the __Host- contract
+	// — host-only, structurally immune to cookie tossing from sibling
+	// org subdomains), SameSite=Lax so the hosted /mcp mount can accept
+	// it (add-mcp-oidc's credential lane). The token value is an ordinary
+	// session bearer — revocation and expiry apply per request, exactly
+	// like the header lane.
+	http.SetCookie(w, auth.NewSessionCookie(token, rec.ExpiresAt))
 	s.oidcFinish(w, r, "ok", next)
 }
 
@@ -339,20 +337,29 @@ func (s *Server) handleOIDCClaim(w http.ResponseWriter, r *http.Request) {
 	if s.oidcUnavailable(w) {
 		return
 	}
-	if !s.sameOrigin(r) {
-		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403,
-			Code: "cross-origin", Message: "the SSO session can only be claimed same-origin"})
-		return
-	}
 	if !s.oidcLimiterAllow(w, r) {
 		return
 	}
-	c, err := r.Cookie(auth.SessionCookieName)
+	c, err := r.Cookie(auth.HostSessionCookie)
 	if err != nil || c.Value == "" {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
 		s.writeJSON(w, http.StatusUnauthorized, &ingest.APIError{Status: 401,
 			Code: "unauthorized", Message: "no SSO session cookie",
 			Guidance: "sign in through single sign-on first (the cookie is set on the callback)"})
+		return
+	}
+	// STRICT ORIGIN (add-security-gates 8.9): the claim is a POST that
+	// exchanges the cookie for a Bearer token — a credential export, the
+	// most sensitive cookie-authenticated write there is. Browsers send
+	// Origin on every POST, so the strict missing-Origin-rejects form is
+	// safe for the SPA; a sibling-org page (same site, so Lax cookies
+	// ride) is refused by the exact-match law. Ordered AFTER the
+	// cookie-presence check: a cookie-less probe is an honest 401, not
+	// an origin verdict.
+	if !auth.CookieOriginAllowed(r, s.browser.list) {
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403,
+			Code: "cross-origin", Message: "the SSO session can only be claimed by this server or a configured UI origin",
+			Guidance: "browsers send Origin on every POST; a missing or foreign Origin never rides the cookie lanes (add-security-gates 8.9)"})
 		return
 	}
 	p := s.sessions.Authenticate(r.Context(), c.Value)

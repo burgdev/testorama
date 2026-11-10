@@ -25,31 +25,36 @@ export class ApiError extends Error {
   }
 }
 
-// API-key storage decision: localStorage (not sessionStorage, not a
-// cookie). This is a self-hosted, single-binary dashboard where every
-// user already controls the server; localStorage keeps the key across
-// tabs/reloads so long-lived CI-watching sessions stay authenticated.
-// The trade-off — a script running on the dashboard origin could read it —
-// is accepted because that script could already call the API with it via
-// the page itself; XSS would own the session either way. The UI shows the
-// keyed/anonymous state in the top bar and Settings can clear it.
+// Bearer-slot storage decision (add-security-gates 8.12, cookie-session
+// slice): MEMORY ONLY. The browser session credential is the httpOnly
+// __Host-session cookie (sent via credentials: 'include') — no session
+// token may live in localStorage, sessionStorage or any script-readable
+// place, so the one Bearer slot (a PAT/admin key entered in Settings, or
+// a bearer-mode session token) lives in a module variable for the page
+// session. The cost — re-entering a key after reload — is the spec's
+// accepted trade-off (bearer mode already re-logins on reload by
+// design; cookie sessions survive reloads via the cookie). The legacy
+// localStorage key is DELETED on first load (the announced one-time
+// migration: upgrading logs keyed users out once).
 const KEY_STORAGE = 'testorama.apiKey'
 
+// The one in-memory Bearer slot. Module scope = page-session lifetime.
+let memoryKey = ''
+
+// One-time migration: remove the legacy localStorage key on load. Runs
+// once at module evaluation; failures (private mode) are inert.
+try {
+  localStorage.removeItem(KEY_STORAGE)
+} catch {
+  /* storage unavailable — nothing to migrate */
+}
+
 export function storedKey(): string {
-  try {
-    return localStorage.getItem(KEY_STORAGE) ?? ''
-  } catch {
-    return ''
-  }
+  return memoryKey
 }
 
 export function storeKey(key: string): void {
-  try {
-    if (key) localStorage.setItem(KEY_STORAGE, key)
-    else localStorage.removeItem(KEY_STORAGE)
-  } catch {
-    /* private mode: key lives for the session only */
-  }
+  memoryKey = key ?? ''
 }
 
 export interface ApiOptions {
@@ -86,6 +91,11 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     signal: opts.signal,
+    // Cookie sessions (add-security-gates 8.12): the httpOnly
+    // __Host-session cookie rides every request — same-origin by
+    // default, cross-origin only where the server's UI-origin allowlist
+    // answers credentialed CORS.
+    credentials: 'include',
   })
 }
 

@@ -100,7 +100,10 @@ async function claimSso() {
   ssoErrorGuidance.value = ''
   try {
     const res = await api<LoginResponse>('/api/v1/auth/oidc/session', { method: 'POST' })
-    storeKey(res.token)
+    // The SSO session is the httpOnly cookie (add-security-gates 8.8);
+    // the claim fills the Bearer slot only when the server still hands
+    // one out — cookie mode keeps the slot empty and rides the cookie.
+    if (res.token) storeKey(res.token)
     window.dispatchEvent(new CustomEvent('tor:keychange'))
     await auth.load()
     finish()

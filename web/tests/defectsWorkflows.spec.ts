@@ -351,6 +351,11 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     expect(String(url)).toContain('/defects/d1/transition')
     expect(init.method).toBe('POST')
     expect(init.keepalive).toBe(true)
+    // credentials: 'include' — the pagehide lifeboat must carry the
+    // __Host-session cookie in the same-site split too (default
+    // 'same-origin' mode drops it once apiBase() is cross-origin, and
+    // the deferred commit is silently lost)
+    expect(init.credentials).toBe('include')
     fetchSpy.mockRestore()
     await flushPromises()
     expect(transitionCalls).toBe(1) // T1 1 exactly once; T1 2 rode the keepalive
