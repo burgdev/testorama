@@ -737,3 +737,64 @@ next-step sentence, action row, tab icons, focus rings, light theme.
       width" requirement in specs/defect-view/spec.md. Shift+C /
       Group by NOT re-litigated (the sweep could not fire synthetic
       keys; picker 17/17 + the grouping matrix stay green).
+
+## FX-2 FIX ROUND: truthful facts (M2, M3, M4; delivered 2026-11-11)
+
+- [x] M2 the dots mislead: DefectHeader's last-10 hit/miss dots drew
+      violet hist-status-unknown rings JOINED BY A LINE (a stepper
+      read, the owner-rejected thing) labeled "no failure recorded"
+      while the report showed the case failing all 10 runs under a
+      merge candidate. FIXED to the sweep's grammar: NO connecting
+      line (plain 6px gap), filled dots for outcomes the wire can
+      name (hit = failed tone, green miss = passed tone), and the
+      third state is a HOLLOW NEUTRAL ring (text-muted, never a
+      status hue - unknown is a result status, not a defect fact)
+      with the filled/hollow shape difference pairing the tone.
+      DATA HONESTY (the dispatched question, decided): the dots
+      derive from the occurrence timeline, whose third state means "a
+      linked case RAN in this run and none passed"; the wire carries
+      NO case-level result status and NO other-defect stamp, so the
+      sweep's "failed, matched a different signature" label is NOT
+      derivable and is not claimed - the label states exactly the two
+      facts the wire has ("no failure of this defect; no linked case
+      passed"). The shared grammar lives in comparePicker.ts
+      (runOutcome kind 'nopass' + runOutcomeSentence) and feeds BOTH
+      the header dots and the compare picker's quick-pick dots (same
+      rewrite: no line, no violet, hollow nopass - the picker's dots
+      are the header dots' grammar by contract, so leaving them
+      violet+joined would re-ship the lie one Shift+C away; a
+      deliberate, flagged zone extension, disjoint from FX-4's
+      CSS-floor targets in the same file). WIRE GAP LEDGERED: a
+      future timeline field (per-run linked-case outcome, or the
+      other defect's stamp) is what would license the distinct
+      "failed elsewhere" dot; specced in the FX-2 requirement.
+- [x] M3 the numbers disagree (info 2x / tab badge 11 / tab rows 2 /
+      Occurrences-by-run 11 runs 2 occurrences): the Test runs tab
+      Counter now counts the rows the tab lists - occurrence runs
+      (timeline hit ticks; honest for the loaded 30-run window, one
+      feed with the dots) - and the Overview timeline head owns BOTH
+      numbers in one sentence, "Last N runs, H with this defect"
+      (the bare Counter that read as "11 occurrences" is gone; the
+      strip's aria name carries the same sentence; empty feeds keep
+      the plain "Occurrences by run" label). RunsTab needed no edit:
+      its rows already count honestly per group.
+- [x] M4 old words leak + no picker entry: DefectsOverview's latest
+      rows chip reads stateLabel ("Open", never the raw wire word;
+      data-state keeps the wire value), the stat tile reads
+      "Suggested" (the chip's own word), and the two copy tails that
+      sent users to "the Queue" follow; keymap.ts relabels v/i from
+      the verb table ("close as fixed", "close as not a defect (opens
+      the strip)") and LISTS Shift+C "pick what to compare"; the
+      Compare button is a SPLIT button whose caret opens the picker
+      (aria-expanded mirrors it via the compareOpen prop; the word
+      keeps the defect-compare link) - the picker finally has a
+      visible entry, closing the V3-D NOTED seam.
+- [x] Specs: the "Truthful defect facts" requirement (4 scenarios,
+      incl. the ledgered wire gap) + defectsFactsFx.spec.ts NEW (11:
+      the three dot states + honest labels mounted, the source gates
+      for line/violet/hollow, the tab badge = occurrence runs, the
+      Overview head sentence + singular/empty degrade, the split
+      button + aria-expanded, the sheet rows, the overview words);
+      defectsComparePicker/Workflows adapted (the nopass kind +
+      sentence, the picker's run-4 nopass fixture, the selects'
+      exclusion lists).

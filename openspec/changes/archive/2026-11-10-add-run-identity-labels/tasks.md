@@ -12,5 +12,5 @@ review ritual remains.)
       compare)
 - [x] 4. Run detail: buildOrder visible as a property row when present
 - [x] 5. DESIGN.md short-id form law + how-to note
-- [ ] 6. Review (sonnet-5-5), fix round, commit (impl verified green at
+- [x] 6. Review (sonnet-5-5), fix round, commit (GREEN 2026-11-10: format law + label modes + defect-surface adoption verified; build chip meets the intent; 2 minors ledgered). Landed at
       HEAD; the review closes it for archive)

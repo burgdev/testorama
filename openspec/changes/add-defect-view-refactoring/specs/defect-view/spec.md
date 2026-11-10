@@ -53,6 +53,57 @@ connector under one node; the track caps at ~560px.
   "from any state", no connector implies a single exit node, and the
   track spans at most ~560px
 
+### Requirement: Truthful defect facts (FX-2, the sweep's M2/M3/M4)
+The defect detail's facts SHALL state only what the wire carries, and
+every surface counting the same feed SHALL agree. The header's last-10
+hit/miss dots SHALL render standalone filled dots with NO connecting
+line (a joined line reads as a progress stepper): a run with an
+occurrence of this defect is a filled failed-tone dot; a run with no
+occurrence where a linked case passed is a filled passed-tone dot; a
+run with no occurrence and no linked-case pass is a HOLLOW neutral
+ring, never a status hue (unknown is a result status, not a defect
+fact). The filled/hollow shape difference SHALL pair the tone so a
+dot is never color alone. The Test runs tab counter SHALL count the
+rows the tab lists (occurrence runs) and the Overview timeline head
+SHALL read "Last N runs, H with this defect" off the same timeline
+feed. The registry Overview SHALL speak the plain-language vocabulary
+(stateLabel chips, the "Suggested" stat tile) and the ? cheat sheet
+SHALL list Shift+C "pick what to compare" with verbs from the verb
+table, never the wire verbs. The Compare action SHALL be a split
+button: the word links the defect compare surface, the caret opens
+the compare target picker (the picker's visible entry).
+
+#### Scenario: the run that ran but did not pass (the wire gap)
+- **WHEN** a linked case ran in a run, none of them passed, and this
+  defect matched nothing in it
+- **THEN** the dot renders the hollow neutral ring labeled "no failure
+  of this defect; no linked case passed" — the timeline wire carries
+  no case-level result status and no other-defect stamp, so "failed,
+  matched a different signature" is NOT derivable and MUST NOT be
+  claimed; the honest sentence states exactly the two facts the wire
+  has. LEDGERED wire gap: a future timeline field (the linked cases'
+  per-run outcome, or the other defect's stamp) is what would license
+  the distinct "failed elsewhere" dot the sweep sketched.
+
+#### Scenario: the numbers agree
+- **WHEN** the timeline feed holds N runs of which H carry this defect
+- **THEN** the Test runs tab badge reads H (the runs its tab lists),
+  the Overview timeline head reads "Last N runs, H with this defect",
+  and the info line's occurrence count keeps its own noun; no surface
+  re-labels another surface's number
+
+#### Scenario: the split Compare button
+- **WHEN** the Compare caret is pressed
+- **THEN** the compare target picker opens in the strip slot, the
+  caret's aria-expanded mirrors the picker's state, and the Compare
+  word still links the defect compare surface directly
+
+#### Scenario: the sheet lists the picker's key
+- **WHEN** the ? cheat sheet renders
+- **THEN** Shift+C reads "pick what to compare", the verify/invalidate
+  wire verbs are absent, and the state verbs match the verb table
+  ("close as fixed", "close as not a defect")
+
 ### Requirement: The registry split width model
 The registry list pane width SHALL default to clamp(340px, 30% of the
 split body, 460px). While no user pick exists (fresh visit, or after a
