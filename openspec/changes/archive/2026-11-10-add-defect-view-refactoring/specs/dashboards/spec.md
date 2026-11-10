@@ -6,6 +6,8 @@ test run .."
 
 ## ADDED Requirements
 
+## MODIFIED Requirements
+
 ### Requirement: The project overview's pass curve links the latest run
 The projects landing's per-card pass-rate curve SHALL be a single link
 to the card project's LATEST run report. The curve link's accessible
@@ -31,7 +33,6 @@ link every point.
 - **WHEN** a project card renders with no plotted runs
 - **THEN** no curve link renders (the honest "no runs yet" state
   stands)
-
 ### Requirement: Other trend surfaces follow the same law
 Every other per-run trend surface SHALL expose its runs the same way: the
 defect header's history dots already link their runs (FX-2); the defects
@@ -42,8 +43,6 @@ here so the ask's coverage is explicit, not silently dropped).
 #### Scenario: A linked chart clicks through to its run
 - **WHEN** a user clicks a bar of a verdict-trend chart that carries a run
 - **THEN** the app opens that run's report (named route, never a raw URL)
-
-## MODIFIED Requirements
 
 ### Requirement: Trend charts link their runs
 Every dashboard chart that plots per-run data SHALL navigate to the
