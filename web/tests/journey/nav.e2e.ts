@@ -110,7 +110,10 @@ test('nav: Dashboards opens the shell (the section that once shipped unreachable
 
 test('nav: Settings renders with the build stamp (layer 4 + lane G3)', async ({ page, clean }) => {
   await page.locator('nav.sidenav a.nav-item', { hasText: 'Settings' }).click()
-  await expect(page).toHaveURL(/\/settings$/)
+  // the Settings nav link is project-wired (blocker #1 + 878ca4a:
+  // App.vue navTarget resolves /settings?project=<id> so the rail agrees
+  // with the user menu) — accept the query, the surface is what matters
+  await expect(page).toHaveURL(/\/settings(?:\?|$)/)
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
   // the UI build stamp in the About footer — stale-serving at a glance
   await expect(page.getByTestId('about-ui-build')).toBeVisible()
