@@ -23,10 +23,22 @@
       issue-trackers notifications projects-settings tui + index map) - one page per UI
       screen, <=120 lines each, folding the disposition table's guide sources
 - [ ] 8. send-results/ (index decision table + cli + ci + import + volume)
-- [ ] 9. self-hosting/ (install configuration database-storage auth organizations
+- [x] 9. self-hosting/ (install configuration database-storage auth organizations
       reverse-proxy serverless plugins monitoring upgrade how-it-works troubleshooting)
-- [ ] 10. developers/ (index api write-a-plugin mcp) + reference extras (query-language
+      (DELIVERED: 12 pages, all <=120 lines (how-it-works 136 of its 200); folded
+      tutorials/self-host (deleted), configure-server+configuration, backup-restore+
+      storage-analytics, users+roles-permissions, org-url-routing, tls-reverse-proxy+
+      static-ui, serverless, plugins, seed-and-inspect+analytics; compose stack embedded
+      (testorama + sso sections) in install/auth; ui-proxy compose embedded in
+      reverse-proxy; demo toml layering/analytics slices embedded in configuration/
+      monitoring; examples/ stale doc refs fixed where the fold created them)
+- [x] 10. developers/ (index api write-a-plugin mcp) + reference extras (query-language
       formats glossary)
+      (DELIVERED: 4 pages <=120 lines; write-a-plugin embeds examples/plugins/hello
+      (manifest + version-law + transform sections added) with ai-verdict as the
+      advanced example; mcp folds how-to/mcp (deleted) with auth.md owning the OIDC
+      operator walkthrough; reference extras query-language + glossary were already
+      written by the reference lane and are outside this lane's zone)
 ## Phase 4: round-2 asks + wiring
 - [x] 11. examples/compose/zitadel-postgres/ (the simple 3-service stack); embed in
       install.md + auth.md; docker compose up verified: OIDC login works

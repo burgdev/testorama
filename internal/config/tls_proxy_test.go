@@ -122,7 +122,7 @@ func TestFromEnvTrustedProxiesAndTLS(t *testing.T) {
 	}
 }
 
-// The "Serving TLS directly" snippet from docs/how-to/tls-reverse-proxy.md
+// The "Serving TLS directly" snippet from docs/self-hosting/reverse-proxy/
 // must boot: the strict loader rejects unknown keys, so the auth mode has
 // to live in [auth] (mode), never under [server] (a doc regression once
 // shipped exactly that — this is the snippet, verbatim, as a fixture).

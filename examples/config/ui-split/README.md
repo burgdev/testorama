@@ -21,6 +21,6 @@ The UI origin `http://localhost:8090` goes into the server's
 the token) for a real deployment.
 Know the trade-offs before choosing split mode: cross-origin limits
 are listed honestly in
-[Serve the web UI separately](../../docs/how-to/static-ui.md) — when in
+[Reverse proxies](../../docs/self-hosting/reverse-proxy.md): when in
 doubt, prefer the [proxy bundle](../ui-proxy/), which is same-origin
 and needs none of this.

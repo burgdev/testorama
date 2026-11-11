@@ -1,7 +1,7 @@
 // Staged steps carrier tests (openspec: add-ui-refactor D0.4): the stored
 // raw steps JSON may carry the three stage groups as the staged OBJECT
 // {testStage, beforeStages, afterStages} instead of the classic allure2
-// array (the carrier convention, documented in docs/how-to/report-styles.md
+// array (the carrier convention, documented in docs/guides/testruns/
 // and produced by the demo suite's container merge). The per-result detail
 // must split the groups into steps/setup/teardown — classic arrays keep the
 // pre-stage contract byte-for-byte.

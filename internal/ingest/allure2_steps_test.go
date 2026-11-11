@@ -95,7 +95,7 @@ func TestParseAllure2TopLevelOnlyAttachmentsUnchanged(t *testing.T) {
 }
 
 // TestParseAllure2StagedCarrierStepAttachments: the folded steps carrier
-// ({"testStage", "beforeStages", "afterStages"} — docs/how-to/report-styles.md)
+// ({"testStage", "beforeStages", "afterStages"} — docs/guides/testruns/)
 // rides the same walk: stage-level AND nested step attachments collect,
 // stages in execution order (before → test → after).
 func TestParseAllure2StagedCarrierStepAttachments(t *testing.T) {

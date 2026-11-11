@@ -1,7 +1,7 @@
 # Split deployment: the SPA on its own origin, the API behind an
 # API-edge nginx that adds the CORS headers the cross-origin UI needs
 # (the Testorama server itself emits no CORS headers — the posture and
-# the reasoning are in docs/how-to/static-ui.md).
+# the reasoning are in docs/self-hosting/reverse-proxy.md).
 #
 #   docker compose up --build
 #   UI  → http://localhost:8090   (static host; env.js rewritten at start)
@@ -56,6 +56,7 @@ services:
     ports:
       - "8081:80"
 
+  # --8<-- [start:ui]
   ui:
     build:
       context: ../..
@@ -70,6 +71,7 @@ services:
       # report origin.
     ports:
       - "8090:80"
+  # --8<-- [end:ui]
 
 volumes:
   testorama-data:

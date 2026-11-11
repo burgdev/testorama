@@ -17,7 +17,7 @@
 // The reader (src/lib/runtimeEnv.ts) only accepts absolute http(s)
 // values — anything else (empty string, an unrewritten placeholder) is
 // treated as unset, i.e. same-origin. Split deployments additionally
-// need CORS at the API edge; see docs/how-to/static-ui.md.
+// need CORS at the API edge; see docs/self-hosting/reverse-proxy/.
 window.__TESTORAMA_RUNTIME_ENV__ = {
   apiUrl: '@@TESTORAMA_API_URL@@',
   reportUrl: '@@TESTORAMA_REPORT_URL@@',

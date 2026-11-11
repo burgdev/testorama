@@ -64,7 +64,7 @@ func serveNotice(w http.ResponseWriter, r *http.Request, externalURL string) {
 	body := map[string]any{
 		"status": http.StatusOK,
 		"notice": "this testorama-srv deployment serves the API only — the web UI is not embedded in the serverless flavor",
-		"api":    map[string]any{"base": "/api/v1", "docs": "docs/how-to/serverless.md"},
+		"api":    map[string]any{"base": "/api/v1", "docs": "docs/self-hosting/serverless/"},
 	}
 	code := http.StatusOK
 	if externalURL != "" {

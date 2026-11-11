@@ -77,7 +77,7 @@ func TestInitStarterCarriesSections(t *testing.T) {
 		"[server]", "[server.tls]", "[db]", "[storage]", "[ingest]", "[auth]",
 		"[observability]", "[jobs]", "[limits]", "[cli]",
 		"#project =", "#api_url =", "#discovery_root =", "#env_file =",
-		"docs/how-to/configuration.md",
+		"docs/self-hosting/configuration/",
 	} {
 		if !strings.Contains(content, frag) {
 			t.Errorf("starter config must document %q", frag)

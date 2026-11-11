@@ -1,5 +1,5 @@
 // Command hello is Testorama's reference plugin. It implements the documented stdio
-// JSON-RPC wire protocol (docs/explanation/plugins.md) using ONLY the Go
+// JSON-RPC wire protocol (docs/developers/write-a-plugin.md) using ONLY the Go
 // standard library — no Testorama imports — so it doubles as a template
 // for plugins in any language: read a JSON-RPC line from stdin, dispatch
 // on the method, write a JSON-RPC line to stdout.
@@ -92,6 +92,7 @@ func handle(method string, params json.RawMessage, hostAPI string) (any, error) 
 		// The version law (1.1.0): answer the highest version we
 		// implement within the host's proposal (a 1.0.0 host gets the
 		// 1.0.0 exact echo; apiRange-aware hosts get 1.1.0).
+		// --8<-- [start:version-law]
 		api := "1.0.0"
 		if hostAPI != "" && hostAPI >= "1.1.0" {
 			api = apiMax
@@ -101,6 +102,7 @@ func handle(method string, params json.RawMessage, hostAPI string) (any, error) 
 			"api":          api,
 			"capabilities": caps,
 		}, nil
+		// --8<-- [end:version-law]
 
 	case "initialized": // notification in practice; tolerate as request
 		return map[string]any{}, nil
@@ -109,6 +111,7 @@ func handle(method string, params json.RawMessage, hostAPI string) (any, error) 
 		return map[string]any{"status": "ok"}, nil
 
 	case "transform.apply":
+		// --8<-- [start:transform]
 		var p struct {
 			Results []map[string]any `json:"results"`
 		}
@@ -123,6 +126,7 @@ func handle(method string, params json.RawMessage, hostAPI string) (any, error) 
 		}
 		// Return the FULL batch (same length) — the host enforces this.
 		return map[string]any{"results": p.Results}, nil
+		// --8<-- [end:transform]
 
 	case "importFormats.list":
 		// Deprecated since 1.1.0 (served for 1.0.x hosts one cycle).

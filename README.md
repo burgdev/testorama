@@ -72,15 +72,15 @@ cd examples/python
 
 Open the printed URL, click through to your project — done. Authentication,
 TLS, Postgres, S3 and quotas are one config file away
-([configuration](https://burgdev.github.io/testorama/how-to/configuration/)).
+([configuration](https://burgdev.github.io/testorama/self-hosting/configuration/)).
 
 ## Learn more
 
 - [Documentation](https://burgdev.github.io/testorama/) — quickstart,
   how-tos, reference
-- [CLI handbook](https://burgdev.github.io/testorama/how-to/cli/) — run,
+- [CLI handbook](https://burgdev.github.io/testorama/send-results/cli/) — run,
   watch, upload, query, triage from the terminal
-- [CI uploads](https://burgdev.github.io/testorama/how-to/ci-upload/) —
+- [CI uploads](https://burgdev.github.io/testorama/send-results/ci/) —
   curl, CLI, or the [GitHub Action](.github/actions/upload/)
 
 ---

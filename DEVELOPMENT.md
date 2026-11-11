@@ -7,7 +7,7 @@ The CLI is verb-grouped (`test` / `defect` / `triage` / `set` / `admin`,
 CI family flat) with two-level help and pflag-style flags. When adding
 or changing a command: register its flags through a constructor shared
 with the group help (see `cmd/testorama/groups.go`), keep the curated
-short-form table collision-free, and update `docs/how-to/cli.md` — the
+short-form table collision-free, and update `docs/send-results/cli/` — the
 short-flag table and the rendered group helps live there. Old flat
 spellings must keep dispatching as hidden aliases (alias matrix pinned
 in `cmd/testorama/testo_e2e_test.go`).
@@ -17,7 +17,7 @@ in `cmd/testorama/testo_e2e_test.go`).
 These five workflows lived as user-doc pages until the docs redo; they
 are maintainer-only, so they live here now as the short form (commands
 and pointers). The long-form pages are preserved in git history:
-`git log -p -- docs/how-to/<page>.md`.
+`git log -p -- the docs tree (docs/guides/, docs/self-hosting/, docs/developers/)`.
 
 ### Run the demo suite
 

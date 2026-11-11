@@ -19,7 +19,7 @@ import (
 // DefaultAPIURL is where the server listens by default (loopback). A
 // serve run without --addr picks a free port and prints the real URL in
 // its boot banner — point TESTORAMA_API_URL at that (see
-// docs/how-to/mcp.md).
+// docs/developers/mcp/).
 const DefaultAPIURL = "http://127.0.0.1:8080"
 
 // Config is the MCP server's whole connection surface.

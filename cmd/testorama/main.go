@@ -268,7 +268,7 @@ usage:
 global flags (every command): -q quiet · -v/-vv/-vvv detail ladder ·
   --log-level error|warn|info|verbose|debug|trace — env TESTORAMA_LOG_LEVEL /
   TESTORAMA_VERBOSE; precedence --log-level > -v count > -q > env; log lines go
-  to stderr, data and --json stay on stdout (docs/how-to/cli.md)
+  to stderr, data and --json stay on stdout (docs/send-results/cli/)
 
 section ci — wrap a test command
   run [--testrun-ref REF] -- <command...>   create a test run, upload live while the command runs,
@@ -301,22 +301,22 @@ section server & misc
                                            static awesome report; scratch data removed on exit)
   login [--api-url URL] [--pat NAME]    log in interactively; every command then uses the
                                            stored URL + token (logout clears it, whoami shows
-                                           the resolved identity — docs/how-to/cli.md)
+                                           the resolved identity — docs/send-results/cli/)
   logout | whoami                       clear the stored login | show identity + roles
   init [--force] [--print]               write a commented starter testorama.toml (values from
                                            the loader defaults; --print pipes to stdout)
   mcp                                   run the stdio MCP server for LLM agents (12 tools
-                                           + failure-analysis prompt; docs/how-to/mcp.md)
+                                           + failure-analysis prompt; docs/developers/mcp/)
   config export|import                   write / validate the effective configuration
   version                                print version
   help [<group>]                         this overview; <group> -h shows full flags + examples
 
 configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAMA_* env
   always wins (TESTORAMA_DB, TESTORAMA_STORAGE, TESTORAMA_AUTH, TESTORAMA_CONFIG_DIR … —
-  see docs/how-to/configuration.md; 'testo init' writes a starter file). Connection
+  see docs/self-hosting/configuration/; 'testo init' writes a starter file). Connection
   flags for the API commands: --api-url/--project/--api-key with TESTORAMA_API_URL/
   PROJECT/KEY fallbacks; run/watch/upload also read [cli] settings and discover the
-  project from the git repo name (see docs/how-to/cli.md). testo login stores a
+  project from the git repo name (see docs/send-results/cli/). testo login stores a
   server URL + token in ~/.config/testorama/cli.json — the last fallback for every
   connection flag after env (flag > env > [cli] > stored login).
 

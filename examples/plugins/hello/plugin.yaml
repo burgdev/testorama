@@ -4,8 +4,9 @@ description: >
   Reference plugin. A no-op transform that
   adds one label, registers an import format, suggests issue prefill and
   triage advice — while demonstrating the full stdio JSON-RPC wire format.
-  See docs/explanation/plugins.md for the protocol.
+  See docs/developers/write-a-plugin.md for the walkthrough.
 version: 1.1.0
+# --8<-- [start:manifest]
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./hello
 capabilities: [transform, import-format, issue-template, request-event]
@@ -13,3 +14,4 @@ formats: [hello.fmt]
 transforms:
   - hook: transform_results
     fail: fail-open
+# --8<-- [end:manifest]

@@ -14,6 +14,5 @@ everything here is *read*, not run.
 Both are deploy wiring, not suites and not the demo — they live here
 while the demo app (its test suites and its reference
 `testorama.toml`) lives in [`examples/demo/`](../demo/). Their docs:
-[Serve the web UI
-separately](../../docs/how-to/static-ui.md) and [TLS and reverse
-proxies](../../docs/how-to/tls-reverse-proxy.md).
+[Reverse proxies](../../docs/self-hosting/reverse-proxy.md)
+and [Install](../../docs/self-hosting/install.md).

@@ -38,6 +38,7 @@ services:
     volumes:
       - testorama-data:/data
 
+  # --8<-- [start:ui]
   ui:
     build:
       context: ../..
@@ -49,6 +50,7 @@ services:
       TESTORAMA_UI_UPSTREAM: http://testorama:8080
     ports:
       - "8090:80"
+  # --8<-- [end:ui]
 
 volumes:
   testorama-data:

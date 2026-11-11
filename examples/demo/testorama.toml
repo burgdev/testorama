@@ -1,4 +1,5 @@
 #:schema https://burgdev.github.io/testorama/schemas/config.v1.json
+# --8<-- [start:layering]
 # ─────────────────────────────────────────────────────────────────────────────
 # testorama.toml — the reference configuration (examples/demo/)
 #
@@ -21,9 +22,10 @@
 #   * empty values (`addr = ""`) are rejected — remove the line to keep
 #     the default
 #
-# Docs: docs/how-to/configuration.md (discovery, precedence, examples).
+# Docs: docs/self-hosting/configuration.md (discovery, precedence, examples).
 # The schema surface: internal/config/cfgfile/file.go (the mirror struct
 # is the single source of truth this file mirrors).
+# --8<-- [end:layering]
 
 # ── [server] — listener, API surface, TLS and proxy trust ──────────────────
 
@@ -79,7 +81,7 @@
 
 # Built-in TLS listener: static cert/key files (the proxy-less /
 # airgapped option — a reverse proxy like Caddy remains the recommended
-# TLS story; see docs/how-to/tls-reverse-proxy.md). cert_file and
+# TLS story; see docs/self-hosting/reverse-proxy.md). cert_file and
 # key_file must be set TOGETHER; redirect_http adds a plain :80
 # listener that 308-redirects every request to https (do NOT enable
 # behind a proxy that owns port 80).
@@ -102,7 +104,7 @@
 #url = "fs://data"                   # default; env TESTORAMA_STORAGE
 
 # Disk-alarm ratio in (0,1] — the fraction of filesystem usage at which
-# Testorama warns and steers retention (docs/how-to/storage-analytics.md).
+# Testorama warns and steers retention (docs/self-hosting/database-storage.md).
 #disk_cap = 0.9                      # default; env TESTORAMA_DISK_CAP
 
 # ── [ingest] — upload and live test-run behavior ────────────────────────────
@@ -271,7 +273,7 @@
 # injects nothing, forwards nothing, phones home never. provider +
 # script_url + site_id are all-or-neither (a half-configured section
 # fails boot). The SPA tracks ROUTE NAMES, never paths.
-
+# --8<-- [start:analytics]
 [analytics]
 #provider = "none"                   # none | umami | plausible; env TESTORAMA_ANALYTICS_PROVIDER
 # The provider's script URL (https; for plausible use the manual
@@ -291,6 +293,7 @@
 # Empty (default) = fully off: both SDKs stay compiled-in no-ops and
 # make zero outbound requests.
 #dsn = ""                            # default off; env TESTORAMA_ERRORS_DSN
+# --8<-- [end:analytics]
 
 # ── [cli] — client-side defaults for run/watch/upload ───────────────────────
 # Server-ignored: these steer the CLI commands a repository runs — the

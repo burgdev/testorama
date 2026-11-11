@@ -63,6 +63,7 @@ services:
       retries: 12
       start_period: 20s
 
+  # --8<-- [start:testorama]
   testorama:
     build:
       context: ../..
@@ -99,6 +100,8 @@ services:
       TESTORAMA_STORAGE: fs:///data
       # the externally visible origin (links, report URLs)
       TESTORAMA_BASE_URL: http://localhost:8081
+  # --8<-- [end:testorama]
+  # --8<-- [start:sso]
       # single sign-on: set BOTH in .env after the one-time Zitadel
       # setup — the law is both-or-neither (empty = SSO off, set
       # together = on, a lone half refuses to boot). Public client,
@@ -107,14 +110,17 @@ services:
       TESTORAMA_OIDC_CLIENT_ID: ${TESTORAMA_OIDC_CLIENT_ID:-}
     volumes:
       - testorama-data:/data
+  # --8<-- [end:sso]
 
   # one-shot: named volumes are created root-owned and the server runs
   # as nonroot (uid 65532) — hand the data volume over once per up
+  # --8<-- [start:volume-perms]
   volume-perms:
     image: alpine:3.21
     command: ["chown", "-R", "65532:65532", "/data"]
     volumes:
       - testorama-data:/data
+  # --8<-- [end:volume-perms]
 
   postgres:
     image: postgres:17-alpine

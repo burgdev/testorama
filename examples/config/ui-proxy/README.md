@@ -13,5 +13,5 @@ docker compose up --build
 
 The example uses a single-admin token — change it before anything
 real. For auth modes, TLS and `base_url`, see
-[Configure the server](../../docs/how-to/configure-server.md) and
-[TLS and reverse proxies](../../docs/how-to/tls-reverse-proxy.md).
+[Configuration](../../docs/self-hosting/configuration.md) and
+[Reverse proxies](../../docs/self-hosting/reverse-proxy.md).

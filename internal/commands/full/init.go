@@ -39,7 +39,7 @@ func starterConfig() string {
 	line("# file is boot-time only: restart `Serve` to apply edits.")
 	line("# Secrets never live in this file (secret-shaped keys are rejected); use")
 	line("# env vars or the settings DB.")
-	line("# Full reference: docs/how-to/configuration.md")
+	line("# Full reference: docs/self-hosting/configuration/")
 	line("")
 	line("[server]")
 	line("# HTTP listen address. %q is the safe default: loopback + a kernel-picked", d.Addr)
@@ -155,8 +155,8 @@ func Init(args []string) error {
 	ui.Header("testo init", target+" written")
 	ui.Line("next: %s — boots on %s (kernel-picked port) and prints the bound URL at startup",
 		ui.Bold("testorama Serve"), config.Defaults().Addr)
-	ui.Line("then: %s -- <test command> — creates a testrun and uploads results live (docs/how-to/cli.md)",
+	ui.Line("then: %s -- <test command> — creates a testrun and uploads results live (docs/send-results/cli/)",
 		ui.Bold("testo run"))
-	ui.Line("docs: %s", ui.Dim("docs/how-to/configuration.md"))
+	ui.Line("docs: %s", ui.Dim("docs/self-hosting/configuration/"))
 	return nil
 }

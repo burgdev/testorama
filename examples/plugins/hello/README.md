@@ -3,8 +3,10 @@
 A dependency-free reference implementation of the Testorama plugin wire
 protocol (stdio JSON-RPC 2.0, newline-delimited). Read
 [`main.go`](main.go) top-to-bottom: it is the protocol documentation in
-executable form. The full protocol, manifest and lifecycle reference is
-[docs/explanation/plugins.md](../../../docs/explanation/plugins.md).
+executable form. The walkthrough is
+[docs/developers/write-a-plugin.md](../../../docs/developers/write-a-plugin.md);
+the full protocol reference is
+[docs/reference/plugins.md](../../../docs/reference/plugins.md).
 
 ## Try it
 

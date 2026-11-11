@@ -147,7 +147,7 @@ Flags, exit codes and ` + "`--`" + ` semantics are identical to testorama's run/
 configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAMA_* env
   always wins. Connection flags: --api-url/--project/--api-key with TESTORAMA_API_URL/
   PROJECT/KEY fallbacks; run/watch/upload also read [cli] settings and discover the
-  project from the git repo name (see docs/how-to/cli.md).
+  project from the git repo name (see docs/send-results/cli/).
 
 exit codes: 0 success · 1 runtime failure · 2 usage error; ` + "`testo run`" + ` instead
   exits with the wrapped command's exit code (128+signal when killed).

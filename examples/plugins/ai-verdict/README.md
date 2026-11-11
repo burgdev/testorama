@@ -82,4 +82,7 @@ The host discovers it, handshakes, and applies it to every ingest batch
 (fail-open: a broken plugin never blocks a test run).
 
 The full plugin protocol reference:
-[docs/explanation/plugins.md](../../../docs/explanation/plugins.md).
+The walkthrough for plugin authoring is
+[docs/developers/write-a-plugin.md](../../../docs/developers/write-a-plugin.md);
+the full protocol reference is
+[docs/reference/plugins.md](../../../docs/reference/plugins.md).

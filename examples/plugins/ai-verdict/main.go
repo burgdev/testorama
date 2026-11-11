@@ -16,7 +16,7 @@
 // are user data — the promoted copy must not double-count in facets).
 //
 // Wire protocol: the documented stdio JSON-RPC 2.0 plugin protocol
-// (docs/explanation/plugins.md) — stdlib only, no Testorama imports.
+// (docs/developers/write-a-plugin.md): stdlib only, no Testorama imports.
 // Results round-trip as generic maps so the plugin never drifts from
 // the evolving result shape.
 package main

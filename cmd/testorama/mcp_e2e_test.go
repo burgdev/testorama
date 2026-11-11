@@ -590,7 +590,7 @@ func TestE2EMCPMetricSeries(t *testing.T) {
 	respH.Body.Close()
 
 	// A run carrying a CSV metric attachment (the carrier shapes live in
-	// docs/how-to/metrics.md and internal/server/it_metrics_test.go).
+	// docs/guides/dashboards/ and internal/server/it_metrics_test.go).
 	dir := t.TempDir()
 	result := map[string]any{
 		"uuid":       "mcp-metrics-1",
@@ -605,7 +605,7 @@ func TestE2EMCPMetricSeries(t *testing.T) {
 		"attachments": []map[string]string{
 			// Long CSV carrier: declared text/csv, auto-detected by the exact
 			// `metric,value` header pair (the +metrics marker would demand the
-			// wide t-first shape — docs/how-to/metrics.md carrier table).
+			// wide t-first shape — docs/guides/dashboards/ carrier table).
 			{"name": "boot-metrics", "source": "boot.csv", "type": "text/csv"},
 		},
 	}

@@ -270,7 +270,8 @@ func registerQueryTools(s *server.MCPServer, e *env) {
 			"RSQL filter over testrun fields, e.g. verdict==failed, lifecycle==finished, "+
 				"title~=%22smoke%22, created=ge=1730000000000 (epoch ms). OR uses commas: "+
 				"verdict==failed,verdict==unstable (verdict is the presented vocabulary — "+
-				"failed | unstable | passed; known_fails/new_fails are numeric fields)")),
+				"failed | unstable | passed | no-results, the last meaning a finished run "+
+				"that uploaded nothing; known_fails/new_fails are numeric fields)")),
 		mcp.WithNumber("limit", mcp.DefaultNumber(20), mcp.Description("page size (default 20)")),
 		mcp.WithString("project", withToolProjectDescription()),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -766,7 +767,7 @@ func registerReportTools(s *server.MCPServer, e *env) {
 	s.AddTool(mcp.NewTool("get_metric_series",
 		mcp.WithDescription("Per-case metric history (the plot data): {metric, series:[{group, points:[…]}], "+
 			"runs:[summaries], total} with min/max/mean/p95 per run. Metrics come from metric attachments "+
-			"(see docs/how-to/metrics.md — extraction is a per-project toggle, off by default). "+
+			"(see docs/guides/dashboards/ — extraction is a per-project toggle, off by default). "+
 			"Scope: read."),
 		mcp.WithString("metric", mcp.Required(), mcp.Description("metric name, e.g. boot_ms")),
 		mcp.WithString("case", mcp.Description("restrict to one case (name, full name, stable key or id)")),

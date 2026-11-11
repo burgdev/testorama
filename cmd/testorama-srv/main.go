@@ -162,7 +162,7 @@ configuration: ENV ONLY — TESTORAMA_DB (postgres:// DSN; sqlite is
   hosted SPA: shell paths redirect there), TESTORAMA_SSE_NOTIFY
   (auto|on|off — the Postgres outbox LISTEN/NOTIFY bridge), and every
   other TESTORAMA_* knob the full binary reads
-  (docs/how-to/serverless.md).
+  (docs/self-hosting/serverless/).
 
 the run/watch/upload CI family, the test/defect/triage queries, the TUI,
 admin and config init/set live in the full testorama binary (or the thin

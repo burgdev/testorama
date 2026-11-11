@@ -8,7 +8,7 @@
 // PROTOCOL DISCIPLINE: stdout is JSON-RPC only (the client owns it); every
 // log line goes to stderr through the slog setup main() installed. Run by
 // an MCP client (Claude Desktop, …) as a subprocess — see
-// docs/how-to/mcp.md for client configuration.
+// docs/developers/mcp/ for client configuration.
 package full
 
 import (
@@ -71,7 +71,7 @@ func MCP(args []string) error {
 	// A human running `testo mcp` in a terminal would sit in front of a
 	// silent process: one stderr line explaining how to talk to it.
 	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
-		slog.Info("stdio MCP server — speak JSON-RPC on stdin (an MCP client spawns this); config: docs/how-to/mcp.md")
+		slog.Info("stdio MCP server — speak JSON-RPC on stdin (an MCP client spawns this); config: docs/developers/mcp/")
 	}
 
 	s := mcpserver.New(mcpserver.Config{

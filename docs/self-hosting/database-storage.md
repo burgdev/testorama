@@ -1,5 +1,119 @@
 # Database and storage
 
-SQLite vs Postgres, fs vs S3 storage, backup, restore, and retention.
+Testorama keeps a ledger of every stored byte and splits data by
+mutability: raw results and attachments live in storage; the database
+is a rebuildable index. This page covers choosing backends, backups,
+and steering retention. The reasoning behind the split:
+[How it works](how-it-works.md).
 
-<!-- TODO(docs): placeholder page - the self-hosting lane writes this page -->
+## Databases: SQLite or Postgres
+
+```console
+$ TESTORAMA_DB='postgres://user:pass@db.local:5432/testorama?sslmode=require' \
+    ./testorama serve
+```
+
+SQLite is the zero-ops default and takes a single serialized writer;
+Postgres takes a test run-row lock per batch and serves teams with
+concurrent CI. Migrations run on boot for both, or ahead of deploys:
+
+```console
+$ TESTORAMA_DB='postgres://…' ./testorama migrate
+```
+
+**Create the Postgres database with the `C` collation.** Testorama ids
+(`run_…`, `res_…`) sort correctly byte-wise; a locale-aware collation
+is slower and breaks that ordering. The server warns on every boot
+when `lc_collate` is not `C`:
+
+```console
+$ psql -c "CREATE DATABASE testorama LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0" -d postgres
+```
+
+## Storage: fs or S3
+
+`fs://<dir>` (default) or `s3://bucket/prefix`, with
+`?region=…&endpoint=…&pathstyle=1` for self-hosted S3-compatible
+stores (MinIO, R2, B2). Credentials from `AWS_ACCESS_KEY_ID` +
+no local volume, so the disk-cap alarm is off.
+
+## Back up
+
+The safe backup of a running single-box install is stop, copy, start,
+SQLite with WAL needs a quiet moment for a consistent file copy:
+
+```console
+$ docker stop testorama
+$ docker run --rm -v testorama-data:/data -v "$PWD":/backup \
+    alpine:3 tar czf /backup/testorama-data.tgz -C /data .
+$ docker start testorama
+```
+
+Restore is the mirror image: empty volume (chowned to 65532), untar
+the archive into `/data`, start the container. Storage being the
+source of truth, the archive plus the image is a full recovery.
+
+### State snapshots (the human half)
+
+Machine-derived data (cases, aggregates, history) rebuilds from raw
+results, but human decisions (mutes, defect classifications, saved
+filters, settings, link templates) live only in the database. The
+`state-snapshot` job writes them to `meta/{project}/state-v{n}.json`
+in the same blob store after mutations settle (30 s debounce); export
+on demand:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/v1/projects/myproj/snapshot?store=1"
+```
+
+Never snapshotted: API keys, users, sessions, the audit log, and
+results tables. Keep a copy of the export outside the storage volume.
+
+### Restore order
+
+```text
+1. fresh DB        → testorama migrate
+2. re-ingest raw   → replay uploads, or reuse the surviving storage
+3. import snapshot → POST /api/v1/projects/{p}/snapshot/import
+4. reconcile       → testorama admin reconcile --repair
+```
+
+The import is idempotent (upserts by stable ids), so re-running it
+after more re-ingested runs heals rows whose test cases did not exist
+yet. Re-create by hand: API keys, users, and the config dir (a
+deployment artifact, back it up with your normal file backup).
+
+## Retention
+
+The ladder purges old data outer layer first; aggregates (counters,
+metric history, case aggregates) live forever. Days per tier via
+`TESTORAMA_RETENTION_*` (`0` = keep forever); attachment pattern rules
+and per-project overrides may only shorten a tier, never extend it.
+
+| Layer | Default | Knob |
+| --- | --- | --- |
+| Large attachment blobs | 7 d | `…_ATTACHMENTS_LARGE_DAYS` |
+| All attachment blobs | 30 d | `…_ATTACHMENTS_DAYS` |
+| Raw of passed/skipped results | 14 d | `…_RAW_PASSED_DAYS` |
+| Raw of failed/broken results | 180 d | `…_RAW_FAILED_DAYS` |
+| Result rows | raw TTL + 30 d | `…_RESULT_GRACE_DAYS` |
+| Testrun rows | 365 d | `…_TESTRUN_DAYS` |
+
+- **Pin a run** to exempt it from the sweep and quota tiers:
+  `POST /api/v1/projects/{p}/testruns/{id}/pin`. Pins protect against
+  time, not against a human's delete; pinned bytes still count toward
+  quota (both actions audited).
+- **The sweep guards itself**: `testo admin job run gc --dry-run`
+  previews it; the sweep never takes the 2 newest runs of the org, and
+  a pass projected to delete more than half the org's runs refuses
+  with a `confirm_token` you pass back via `--confirm` to execute.
+
+## Watch usage
+
+The web UI's **Storage** view (also `:storage` in the TUI) renders the
+admin usage API (`GET /api/v1/admin/usage`, scope org or project):
+quota state, the effective retention ladder, and a daily trend. Two
+label laws: per-project blob bytes are not additive (content-addressed
+and deduplicated; the org total is the union of distinct hashes), and
+per-project DB bytes are estimates.

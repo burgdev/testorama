@@ -245,7 +245,7 @@ function revokeCopy(t: PatToken): string {
     >
       Point MCP clients (Claude, Cursor, pi…) at this URL with a token from
       below, or with your single sign-on session when the server has one
-      configured. See the <a href="/docs/how-to/mcp">agent how-to</a>.
+      configured. See the <a href="/docs/developers/mcp">agent guide</a>.
     </p>
 
     <p

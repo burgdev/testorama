@@ -372,7 +372,7 @@ type Status struct {
 	SynthesisOK             string       `json:"synthesis_ok"` // ok | partial | n/a
 	VendoredVersion         string       `json:"vendored_version"`
 	HistoryPolicy           string       `json:"history_policy"`
-	Verdict                 string       `json:"verdict,omitempty"`                 // failed | unstable | passed
+	Verdict                 string       `json:"verdict,omitempty"`                 // failed | unstable | passed | no-results (presented vocabulary)
 	KnownFails              int64        `json:"knownFails"`                        // snapshot (always present, like run rows)
 	NewFails                int64        `json:"newFails"`                          // snapshot
 	KnownFailsResolvedSince int64        `json:"knownFailsResolvedSince,omitempty"` // live badge (absent = 0)
@@ -1504,7 +1504,7 @@ func convertSteps(s *Snapshot, r *ResultRow, raw string) []map[string]any {
 // groups (add-ui-refactor D0.4: the testorama style — and the vendored
 // viewer's own Set up / Tear down sections — render all three).
 //
-// CARRIER CONVENTION (documented in docs/how-to/report-styles.md): the
+// CARRIER CONVENTION (documented in docs/guides/testruns/): the
 // stored raw steps JSON is either the classic allure2 result-file ARRAY
 // (test-stage steps only — every existing upload) or the staged OBJECT
 // {"testStage": […], "beforeStages": […], "afterStages": […]} where the

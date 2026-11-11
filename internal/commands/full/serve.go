@@ -241,7 +241,7 @@ func Serve(args []string) error {
 	// Built-in TLS (add-tls, server.tls.cert_file/key_file): static
 	// certs, stdlib listener, no ACME — the proxy-less / airgapped
 	// option. A reverse proxy stays the recommended TLS story (see
-	// docs/how-to/tls-reverse-proxy.md).
+	// docs/self-hosting/reverse-proxy/).
 	useTLS := eff.TLSCertFile != "" && eff.TLSKeyFile != ""
 	var ln net.Listener
 	var lerr error

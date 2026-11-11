@@ -231,7 +231,7 @@ type allureStep struct {
 	Steps       json.RawMessage         `json:"steps"`
 }
 
-// allureStagedSteps is the folded steps carrier (docs/how-to/report-styles.md):
+// allureStagedSteps is the folded steps carrier (docs/guides/testruns/):
 // {"testStage": […], "beforeStages": […], "afterStages": […]} — entries
 // are StageResult-shaped (own attachments + nested steps), so the same
 // walk covers them.

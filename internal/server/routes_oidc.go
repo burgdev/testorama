@@ -25,7 +25,7 @@
 //	                                 (same-origin only)
 //
 // The flow diagram and the credential fallback matrix live in
-// openspec/changes/add-mcp-oidc/design.md and docs/how-to/mcp.md.
+// openspec/changes/add-mcp-oidc/design.md and docs/developers/mcp/.
 package server
 
 import (
