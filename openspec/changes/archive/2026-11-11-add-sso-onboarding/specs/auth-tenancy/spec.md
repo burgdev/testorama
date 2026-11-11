@@ -3,9 +3,9 @@
 ## ADDED Requirements
 
 ### Requirement: The login door redirects to SSO when configured
-When single sign-on is configured (issuer + client id, auth mode keys
-or single-admin), `GET /login` SHALL answer a redirect into the OIDC
-flow (the same state + PKCE S256 start the SSO button uses) instead
+When single sign-on is configured, `GET /login` SHALL answer a redirect
+into the OIDC flow (issuer + client id, auth mode keys or single-admin;
+the same state + PKCE S256 start the SSO button uses) instead
 of rendering the local login form first. The redirect chain SHALL be
 issuer-config-only: every hop is named by the server, and no request
 parameter can bend it anywhere but the configured issuer or the
