@@ -6138,7 +6138,7 @@
             "type": "string"
           },
           "verdict": {
-            "description": "failed | unstable | passed — same derivation as run rows",
+            "description": "failed | unstable | passed | no-results — same derivation as run rows",
             "type": "string"
           },
           "viewer": {
@@ -9041,7 +9041,7 @@
             "type": "string"
           },
           "verdict": {
-            "description": "failed | unstable | passed — derived: zero fails = passed; fails all linked to open defects = unstable; any unknown fail = failed",
+            "description": "failed | unstable | passed | no-results — derived: fails with no open-defect link = failed; fails all linked to open defects = unstable; zero fails with results = passed; zero results = no-results (never a green read for an empty run)",
             "type": "string"
           }
         },

@@ -242,10 +242,12 @@ func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (Test
 	it.HiddenAt = hiddenAt.Int64
 	it.ExternalRef, it.FinishReason = ref.String, reason.String
 	it.StartedAt, it.EndedAt, it.FinishedAt = started.Int64, ended.Int64, finished.Int64
-	// Presented verdict (failed | unstable | passed) from the stored
-	// coarse verdict + fail counters — same mapping as the RSQL `verdict`
-	// expression and model.PresentedVerdict (add-run-verdict-known-fails).
-	it.Verdict = model.PresentedVerdict(verdict.String, it.Counters.NewFails, it.Counters.KnownFails)
+	// Presented verdict (failed | unstable | passed | no-results) from the
+	// stored coarse verdict + fail counters — same mapping as the RSQL `verdict`
+	// expression and model.PresentedVerdict (add-run-verdict-known-fails;
+	// no-results from fix-honest-verdicts: an empty finished run never
+	// presents passed).
+	it.Verdict = model.PresentedVerdict(verdict.String, it.Counters.NewFails, it.Counters.KnownFails, it.Counters.Total)
 	if gateOutcome != "" {
 		if res := ingest.ParseGateResult(gateJSON); res != nil {
 			it.Gate = res

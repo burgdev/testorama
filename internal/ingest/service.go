@@ -1633,10 +1633,11 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 	}
 	v.ExternalRef, v.FinishReason = ref.String, reason.String
 	v.StartedAt, v.EndedAt, v.FinishedAt = started.Int64, ended.Int64, finished.Int64
-	// Presented verdict (failed | unstable | passed) from the stored
-	// coarse verdict + fail counters — same mapping every read surface
-	// uses (model.PresentedVerdict, add-run-verdict-known-fails).
-	v.Verdict = model.PresentedVerdict(verdict.String, v.Counts.NewFails, v.Counts.KnownFails)
+	// Presented verdict (failed | unstable | passed | no-results) from the
+	// stored coarse verdict + fail counters — same mapping every read surface
+	// uses (model.PresentedVerdict, add-run-verdict-known-fails;
+	// no-results from fix-honest-verdicts).
+	v.Verdict = model.PresentedVerdict(verdict.String, v.Counts.NewFails, v.Counts.KnownFails, v.Counts.Total)
 	// Gate outcome (add-quality-gates): the stored snapshot; a downgraded
 	// run carries the rewritten coarse verdict, so the presented verdict
 	// above already reads failed — no re-derivation needed here.

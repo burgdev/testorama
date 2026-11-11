@@ -17,9 +17,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { TestRunItem } from '@/api/types'
-
-const TestRunTable = (await import('@/components/TestRunTable.vue')).default
-const {
+import TestRunTable from '@/components/TestRunTable.vue'
+// the pure helpers moved to @/lib/runStability (fix-honest-verdicts):
+// a real TS module — the SFC-only named exports were invisible to
+// tsserver (`typeof import("*.vue")`), vue-tsc alone resolved them.
+import {
   currentDurationMs,
   finishedDurationMs,
   MEDIAN_MIN_SAMPLES,
@@ -27,7 +29,7 @@ const {
   SLOW_MIN_GAP_MS,
   stabilityTags,
   windowMedianMs,
-} = await import('@/components/TestRunTable.vue')
+} from '@/lib/runStability'
 
 const T0 = 1_700_000_000_000
 
@@ -162,6 +164,26 @@ describe('the mounted run grid (TestRunTable)', () => {
     ])
     expect(w.find('[data-testid="stag-flaky-only"]').exists()).toBe(true)
     expect(w.find('[data-testid="stag-slow-only"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  // fix-honest-verdicts (audit C1 + M6): a finished run that uploaded
+  // nothing reads the NEUTRAL no-results word in the verdict column —
+  // never passed (a CI job that uploaded nothing must not read green) —
+  // and the exceptions-first column is named honestly: Triage.
+  it('a finished empty run reads no results, never passed; the exceptions column is named Triage', () => {
+    const w = mountTable([
+      run({
+        id: 'empty',
+        verdict: 'no-results',
+        counters: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0, knownFails: 0, newFails: 0 },
+      }),
+    ])
+    const label = w.find('[data-testrun="empty"] .tor-status-label')
+    expect(label.text()).toBe('no results')
+    expect(label.attributes('data-status')).toBe('no-results')
+    expect(w.find('thead').text()).toContain('Triage')
+    expect(w.find('thead').text()).not.toContain('Lifecycle')
     w.unmount()
   })
 })

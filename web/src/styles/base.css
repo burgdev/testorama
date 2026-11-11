@@ -211,6 +211,14 @@ a:hover {
 :root[data-theme='dark'] .tor-status-label.unstable {
   color: var(--tor-status-unstable-text, #f59e0b);
 }
+/* no-results (fix-honest-verdicts, audit C1): NEUTRAL by law — a run
+ * that uploaded nothing is an observation, not a status hue (the wire
+ * value 'no-results' never maps onto passed/failed/unknown colors).
+ * Muted word + a HOLLOW dot: empty, the same grammar the project
+ * card's empty ring uses — visibly unlike every solid status dot. */
+.tor-status-label.no-results {
+  color: var(--color-text-muted);
+}
 
 .tor-status-dot {
   display: inline-block;
@@ -236,6 +244,10 @@ a:hover {
 }
 .tor-status-dot.unknown {
   background: var(--color-status-unknown-text);
+}
+.tor-status-dot.no-results {
+  background: transparent;
+  border: 1.5px solid var(--color-text-muted);
 }
 
 .tor-status-chip {
@@ -277,6 +289,11 @@ a:hover {
   color: var(--color-status-unknown-text);
   background: var(--color-status-unknown-bg-subtle);
   border-color: var(--color-status-unknown-border);
+}
+.tor-status-chip.no-results {
+  color: var(--color-text-muted);
+  background: none;
+  border-color: var(--color-border-default);
 }
 
 /* lifecycle: live is a brand moment (spring), never a status hue */

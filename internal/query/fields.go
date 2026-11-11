@@ -69,19 +69,26 @@ const (
 )
 
 // verdictVocab is the PRESENTED testRun verdict vocabulary
-// (add-run-verdict-known-fails). Result statuses keep statusVocab — a
-// single result is never "unstable"; only a testRun's derived outcome is.
-var verdictVocab = []string{"passed", "failed", "unstable"}
+// (add-run-verdict-known-fails; no-results added by fix-honest-verdicts).
+// Result statuses keep statusVocab — a single result is never
+// "unstable"; only a testRun's derived outcome is.
+var verdictVocab = []string{"passed", "failed", "unstable", "no-results"}
 
 // presentedVerdictSQL mirrors model.PresentedVerdict over the stored
 // coarse verdict + fail counters (the testruns.verdict CHECK keeps the
-// coarse five-value set; unstable is derived, never stored). Pure
-// function of the finish-time snapshot — history never rewrites.
+// coarse five-value set; unstable and no-results are derived, never
+// stored). Pure function of the finish-time snapshot — history never
+// rewrites. The cnt_total=0 branch sits AFTER the coarse failed/broken
+// branches so gate-downgraded and drift-guard rows (coarse failed, zero
+// counters) keep presenting failed; an empty finished run (coarse
+// skipped, total 0 — audit C1, fix-honest-verdicts) presents
+// no-results, never passed.
 const presentedVerdictSQL = `CASE
 	WHEN l.verdict IS NULL OR l.verdict = '' THEN ''
 	WHEN l.verdict IN ('failed','broken') AND l.cnt_new_fails > 0 THEN 'failed'
 	WHEN l.verdict IN ('failed','broken') AND l.cnt_known_fails > 0 THEN 'unstable'
 	WHEN l.verdict IN ('failed','broken') THEN 'failed'
+	WHEN l.cnt_total = 0 THEN 'no-results'
 	ELSE 'passed'
 END`
 
@@ -89,15 +96,19 @@ END`
 // presented string — the vocabulary does not sort alphabetically by
 // meaning (accidental string order is failed < passed < unstable). It
 // maps the same branches as presentedVerdictSQL to a rank: passed = 0 <
-// unstable = 1 < failed = 2 (asc = healthiest first, desc = worst
-// first). NULL = live run without a verdict yet, placed by the NULLS
-// FIRST/LAST rule of the direction like every nullable order column.
-// Integer-valued: the keyset cursor reads and compares it numerically.
+// no-results = 1 < unstable = 2 < failed = 3 (asc = healthiest first,
+// desc = worst first). no-results sits between passed and unstable: a
+// run that uploaded nothing carries no failure signal, but it is not a
+// healthy pass either (fix-honest-verdicts). NULL = live run without a
+// verdict yet, placed by the NULLS FIRST/LAST rule of the direction
+// like every nullable order column. Integer-valued: the keyset cursor
+// reads and compares it numerically.
 const verdictOrderSQL = `CASE
 	WHEN l.verdict IS NULL OR l.verdict = '' THEN NULL
-	WHEN l.verdict IN ('failed','broken') AND l.cnt_new_fails > 0 THEN 2
-	WHEN l.verdict IN ('failed','broken') AND l.cnt_known_fails > 0 THEN 1
-	WHEN l.verdict IN ('failed','broken') THEN 2
+	WHEN l.verdict IN ('failed','broken') AND l.cnt_new_fails > 0 THEN 3
+	WHEN l.verdict IN ('failed','broken') AND l.cnt_known_fails > 0 THEN 2
+	WHEN l.verdict IN ('failed','broken') THEN 3
+	WHEN l.cnt_total = 0 THEN 1
 	ELSE 0
 END`
 
@@ -137,7 +148,7 @@ var testRunFields = map[string]fieldDef{
 	"build_name":    {prop: "build.name", kind: kProp, label: "build.name property"},
 	"build_order":   {prop: "build.order", kind: kPropNum, label: "build.order property"},
 	"lifecycle":     {expr: "l.lifecycle", kind: kVocab, vocab: lifecycleVocab},
-	"verdict":       {expr: presentedVerdictSQL, kind: kVocab, vocab: verdictVocab, nullable: true, orderExpr: verdictOrderSQL, orderNumeric: true, label: "failed | unstable | passed (defect-aware; order sorts by severity)"},
+	"verdict":       {expr: presentedVerdictSQL, kind: kVocab, vocab: verdictVocab, nullable: true, orderExpr: verdictOrderSQL, orderNumeric: true, label: "failed | unstable | passed | no-results (defect-aware; order sorts by severity)"},
 	"start":         {expr: "l.started_at", kind: kDateMs, nullable: true, label: "first result start"},
 	"finished":      {expr: "l.finished_at", kind: kDateMs, nullable: true},
 	"created":       {expr: "l.created_at", kind: kDateMs, label: "testRun creation time"},

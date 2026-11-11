@@ -707,7 +707,7 @@ func (s *Server) runContext(ctx context.Context, it *query.TestRunItem, props ma
 		// presented verdict from the counters directly (same mapping as
 		// model.PresentedVerdict over stored values).
 		status = model.PresentedVerdict(string(it.Counters.CoarseVerdict()),
-			it.Counters.NewFails, it.Counters.KnownFails)
+			it.Counters.NewFails, it.Counters.KnownFails, it.Counters.Total)
 	}
 	successRatio := 0.0
 	if it.Counters.Total > 0 {

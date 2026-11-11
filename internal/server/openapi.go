@@ -1063,7 +1063,7 @@ func buildSchemas() map[string]any {
 	testRunProps := map[string]any{
 		"id": str("testRun id"), "projectId": str("owning project"),
 		"externalRef": str("CI-provided testRun identity"), "title": str("testRun title"),
-		"lifecycle": str("live | finished | closed"), "verdict": str("failed | unstable | passed — derived: zero fails = passed; fails all linked to open defects = unstable; any unknown fail = failed"),
+		"lifecycle": str("live | finished | closed"), "verdict": str("failed | unstable | passed | no-results — derived: fails with no open-defect link = failed; fails all linked to open defects = unstable; zero fails with results = passed; zero results = no-results (never a green read for an empty run)"),
 		"finishReason": str("explicit | implicit-batch | heartbeat | timeout"),
 		"counters":     counts(), "createdAt": num("epoch ms"),
 		"startedAt": num("epoch ms, first result start"), "endedAt": num("epoch ms, last result stop"),
@@ -1216,7 +1216,7 @@ func buildSchemas() map[string]any {
 			"synthesis_ok":            str("ok | partial | n/a"),
 			"vendored_version":        str("pinned @allurereport/web-awesome build"),
 			"history_policy":          str("branch | baseline | all"),
-			"verdict":                 str("failed | unstable | passed — same derivation as run rows"),
+			"verdict":                 str("failed | unstable | passed | no-results — same derivation as run rows"),
 			"knownFails":              num("fails linked to open defects at the finish snapshot"),
 			"newFails":                num("fails with no open-defect link at the finish snapshot"),
 			"knownFailsResolvedSince": num("live badge: fails whose defects closed after the finish snapshot"),

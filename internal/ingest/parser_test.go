@@ -307,25 +307,33 @@ func TestVerdictDerivation(t *testing.T) {
 			t.Errorf("deriveVerdict(fails=%d, known=%d) = %q, want %q", c.fails, c.known, got, c.want)
 		}
 	}
-	// Presented mapping from stored (coarse, newFails, knownFails).
+	// Presented mapping from stored (coarse, newFails, knownFails, total).
+	// no-results (fix-honest-verdicts, audit C1): a finished run with
+	// zero counters never presents passed.
 	presented := []struct {
 		coarse     string
 		new, known int64
+		total      int64
 		want       string
 	}{
-		{"failed", 1, 1, "failed"},   // at least one unknown fail
-		{"failed", 0, 2, "unstable"}, // all fails known
-		{"broken", 0, 1, "unstable"}, // broken counts as fail, known
-		{"broken", 1, 0, "failed"},   // broken, unknown
-		{"failed", 0, 0, "failed"},   // drift guard: fails, no counters
-		{"passed", 0, 0, "passed"},
-		{"unknown", 0, 0, "passed"}, // legacy: zero failing results
-		{"skipped", 0, 0, "passed"}, // legacy: skipped never counts
-		{"", 0, 0, ""},              // live, nothing derived yet
+		{"failed", 1, 1, 3, "failed"},   // at least one unknown fail
+		{"failed", 0, 2, 2, "unstable"}, // all fails known
+		{"broken", 0, 1, 1, "unstable"}, // broken counts as fail, known
+		{"broken", 1, 0, 1, "failed"},   // broken, unknown
+		{"failed", 0, 0, 0, "failed"},   // drift guard: fails, no counters
+		{"passed", 0, 0, 3, "passed"},
+		{"unknown", 0, 0, 2, "passed"},     // legacy: zero failing results
+		{"skipped", 0, 0, 2, "passed"},     // legacy: skipped never counts
+		{"skipped", 0, 0, 0, "no-results"}, // empty finished run (audit C1)
+		{"unknown", 0, 0, 0, "no-results"}, // legacy empty row
+		{"passed", 0, 0, 0, "no-results"},  // hand-written coarse passed, nothing uploaded
+		{"failed", 1, 1, 0, "failed"},      // downgraded empty run stays failed
+		{"", 0, 0, 0, ""},                  // live, nothing derived yet
+		{"", 0, 0, 5, ""},                  // live with results: still no verdict
 	}
 	for _, c := range presented {
-		if got := model.PresentedVerdict(c.coarse, c.new, c.known); got != c.want {
-			t.Errorf("presentedVerdict(%q, new=%d, known=%d) = %q, want %q", c.coarse, c.new, c.known, got, c.want)
+		if got := model.PresentedVerdict(c.coarse, c.new, c.known, c.total); got != c.want {
+			t.Errorf("presentedVerdict(%q, new=%d, known=%d, total=%d) = %q, want %q", c.coarse, c.new, c.known, c.total, got, c.want)
 		}
 	}
 }

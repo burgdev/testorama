@@ -7,9 +7,8 @@
  * STABILITY TAGS (add-analytics-foundations §4): every row carries its
  * run's smart tags — new fails / flaky from the run counters, and the
  * duration-deviation chip against the median of the finished runs in
- * view. Glyph + label, never hue-only; the pure helpers live in the
- * plain <script> block below and are shared with TestRunsView's
- * grouped rows.
+ * view. Glyph + label, never hue-only; the pure helpers live in
+ * @/lib/runStability (re-exported below for existing importers).
  */
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -17,6 +16,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { humanDuration, passRatePct, relTime } from '@/lib/format'
+import { stabilityTags, windowMedianMs, type StabilityTag } from '@/lib/runStability'
 import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 import TorIcon from './TorIcon.vue'
@@ -184,8 +184,13 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
               />
             </button>
           </th>
+          <!-- Triage (fix-honest-verdicts, audit M6): the column never
+               showed lifecycle — 'finished' is the resting state and only
+               the EXCEPTIONS render (live badge, hidden/finish flags,
+               new-fails/flaky/slow stability tags). The honest name for
+               that family is triage, not lifecycle. -->
           <th scope="col">
-            Lifecycle
+            Triage
           </th>
           <th
             scope="col"
@@ -401,120 +406,23 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
 
 <script lang="ts">
 /**
- * STABILITY TAG HELPERS (add-analytics-foundations §4, task: stability
- * badges + smart tags in the run grid) — pure functions exported for
- * BOTH run-grid surfaces: this table's rows and TestRunsView's grouped
- * rows. The plain script block shares this module's scope with the
- * setup block above (one SFC module), so setup references the helpers
- * directly and other components import the named exports.
- *
- * Data honesty: new-fails and flaky come from the run's OWN counters
- * (snapshot columns, server-owned); the duration-deviation chip is a
- * WINDOW DERIVATION — the median is computed from the finished runs
- * currently in view (this page/group cache), never a server claim, and
- * the chip's title says so. Thresholds: ≥2× the median AND ≥1 minute
- * over it (a 4s-vs-2s jitter is noise, not a signal); no median below
- * 5 finished samples (too little history to judge).
+ * STABILITY TAG HELPERS (add-analytics-foundations §4) moved to
+ * @/lib/runStability (fix-honest-verdicts: pure helpers in a real TS
+ * module so every language tool resolves them — the SFC-only exports
+ * were invisible to tsserver). The SFC re-exports the SAME names so
+ * existing importers (TestRunsView's grouped rows) keep working; new
+ * code imports the lib directly.
  */
-export type StabilityKind = 'new-fails' | 'flaky' | 'slow'
-
-export interface StabilityTag {
-  kind: StabilityKind
-  /** the chip's visible text (the glyph is the concept; the label carries it) */
-  label: string
-  /** the full story for the tooltip / title attribute */
-  title: string
-}
-
-/** a finished run's duration, or null (live runs / missing timestamps
- *  never enter the median) */
-export function finishedDurationMs(l: {
-  lifecycle?: string
-  startedAt?: number
-  endedAt?: number
-}): number | null {
-  if (!l.startedAt || !l.endedAt) return null
-  const d = l.endedAt - l.startedAt
-  return d > 0 ? d : null
-}
-
-/** the run's duration AS IT STANDS (a live run's elapsed so far counts —
- *  a run already past the deviation threshold is signal while running) */
-export function currentDurationMs(
-  l: { startedAt?: number; endedAt?: number },
-  now = Date.now(),
-): number | null {
-  if (!l.startedAt) return null
-  const end = l.endedAt ?? now
-  const d = end - l.startedAt
-  return d > 0 ? d : null
-}
-
-export interface DurationWindow {
-  median: number
-  samples: number
-}
-
-export const MEDIAN_MIN_SAMPLES = 5
-export const SLOW_FACTOR = 2
-export const SLOW_MIN_GAP_MS = 60_000
-
-/** the median finished duration of the loaded window; null below the
- *  sample floor (the slow chip honestly does not render) */
-export function windowMedianMs(items: Array<{ lifecycle?: string; startedAt?: number; endedAt?: number }>): DurationWindow | null {
-  const durs = items
-    .map(finishedDurationMs)
-    .filter((d): d is number => d != null)
-    .sort((a, b) => a - b)
-  if (durs.length < MEDIAN_MIN_SAMPLES) return null
-  const mid = Math.floor(durs.length / 2)
-  const median = durs.length % 2 ? durs[mid]! : Math.round((durs[mid - 1]! + durs[mid]!) / 2)
-  return { median, samples: durs.length }
-}
-
-/** one run's smart tags: new fails (action signal) → flaky (instability)
- *  → slow (duration deviation), ordered by what asks for a look first. */
-export function stabilityTags(
-  l: {
-    lifecycle?: string
-    startedAt?: number
-    endedAt?: number
-    counters?: { newFails?: number; flaky?: number }
-  },
-  win?: DurationWindow,
-): StabilityTag[] {
-  const tags: StabilityTag[] = []
-  const c = l.counters
-  const nf = c?.newFails ?? 0
-  if (nf > 0) {
-    tags.push({
-      kind: 'new-fails',
-      label: `new ${nf}`,
-      title: `${nf} failure${nf === 1 ? '' : 's'} with no open-defect link at finish (the triage signal)`,
-    })
-  }
-  const fl = c?.flaky ?? 0
-  if (fl > 0) {
-    tags.push({
-      kind: 'flaky',
-      label: `flaky ${fl}`,
-      title: `${fl} case${fl === 1 ? '' : 's'} whose retries disagreed within this run`,
-    })
-  }
-  if (win && win.median > 0) {
-    const d = currentDurationMs(l)
-    if (d != null && d >= win.median * SLOW_FACTOR && d - win.median >= SLOW_MIN_GAP_MS) {
-      const x = (d / win.median).toFixed(1)
-      const live = l.lifecycle === 'live'
-      tags.push({
-        kind: 'slow',
-        label: `×${x}`,
-        title: `${live ? 'still running at' : 'ran'} ${x}× the median duration of the ${win.samples} finished runs in view (median ${Math.round(win.median / 1000)}s)`,
-      })
-    }
-  }
-  return tags
-}
+export {
+  currentDurationMs,
+  finishedDurationMs,
+  MEDIAN_MIN_SAMPLES,
+  SLOW_FACTOR,
+  SLOW_MIN_GAP_MS,
+  stabilityTags,
+  windowMedianMs,
+} from '@/lib/runStability'
+export type { DurationWindow, StabilityKind, StabilityTag } from '@/lib/runStability'
 </script>
 
 <style scoped>

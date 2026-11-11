@@ -19,6 +19,13 @@ export interface Counts {
 export type Verdict = 'failed' | 'broken' | 'unknown' | 'passed' | 'skipped'
 export type Status = Verdict
 export type Lifecycle = 'live' | 'finished' | 'closed'
+/** The DERIVED testrun verdict vocabulary (the wire's presented value —
+ *  fix-honest-verdicts, audit C1): never a per-result status; unstable
+ *  and no-results are Testorama derivations (all fails linked to open
+ *  defects; a finished run that uploaded nothing). no-results renders
+ *  NEUTRAL on every surface — an empty run is an observation, not a
+ *  green read. */
+export type RunVerdict = 'failed' | 'unstable' | 'passed' | 'no-results'
 
 /** Hidden-state block every entity carries (add-deletion-hiding):
  *  hidden is always present; the rest ride only on hidden rows. */
@@ -36,7 +43,7 @@ export interface TestRunItem {
   externalRef?: string
   title?: string
   lifecycle: Lifecycle
-  verdict?: Verdict
+  verdict?: RunVerdict
   finishReason?: string
   createdAt: number
   startedAt?: number
@@ -489,7 +496,7 @@ export interface HistoryItem extends ResultItem {
     externalRef?: string
     title?: string
     lifecycle: Lifecycle
-    verdict?: Verdict
+    verdict?: RunVerdict
     createdAt: number
     /** the owning run's PUBLIC properties (key→value, last source wins,
      *  `_-prefixed internal keys stripped — report-v3 2.1: the union

@@ -174,7 +174,7 @@ func RefreshVerdict(ctx context.Context, tx *sql.Tx, rebind func(string) string,
 func FinishEventPayload(reason string, c model.Counts, gate *GateResult) map[string]any {
 	payload := map[string]any{
 		"reason":  reason,
-		"verdict": model.PresentedVerdict(string(c.CoarseVerdict()), c.NewFails, c.KnownFails),
+		"verdict": model.PresentedVerdict(string(c.CoarseVerdict()), c.NewFails, c.KnownFails, c.Total),
 		"counters": map[string]any{
 			"passed": c.Passed, "failed": c.Failed, "broken": c.Broken, "skipped": c.Skipped,
 			"unknown": c.Unknown, "total": c.Total, "flaky": c.Flaky,
@@ -183,11 +183,13 @@ func FinishEventPayload(reason string, c model.Counts, gate *GateResult) map[str
 	}
 	// A downgraded run (opt-in) presents failed in this payload: the
 	// coarse verdict was rewritten in the same transaction, so derive
-	// from the stored state, not the pre-gate counts.
+	// from the stored state, not the pre-gate counts. A no-results run
+	// downgraded by a violated policy (e.g. a min-results rule) reads
+	// failed too — the operator asked for red (fix-honest-verdicts).
 	if gate != nil {
 		g := *gate
-		if g.Downgrade && g.Outcome == GateOutcomeViolated &&
-			payload["verdict"] == string(model.VerdictPassed) && c.Fails() == 0 {
+		if g.Downgrade && g.Outcome == GateOutcomeViolated && c.Fails() == 0 &&
+			(payload["verdict"] == string(model.VerdictPassed) || payload["verdict"] == string(model.VerdictNoResults)) {
 			payload["verdict"] = string(model.VerdictFailed)
 		}
 		payload["gate"] = g

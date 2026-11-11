@@ -223,9 +223,13 @@ func TestVerdictSnapshotBranches(t *testing.T) {
 			wantVerdict: "passed", wantCoarse: "passed",
 		},
 		{
-			name:        "empty run finished honestly",
-			files:       nil,
-			wantVerdict: "passed", wantCoarse: "skipped", // coarse legacy: skipped
+			name:  "empty run finished honestly",
+			files: nil,
+			// fix-honest-verdicts (audit C1): a finished run that uploaded
+			// NOTHING presents no-results — never passed (a CI job that
+			// produced no results must not read green). Coarse stays
+			// skipped (the legacy zero-state column).
+			wantVerdict: "no-results", wantCoarse: "skipped",
 		},
 	}
 	for _, tc := range cases {

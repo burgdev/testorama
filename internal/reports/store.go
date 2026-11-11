@@ -230,10 +230,11 @@ func (st *store) loadTestRun(ctx context.Context, project, testRun string) (*Tes
 		return nil, fmt.Errorf("reports: load testRun: %w", err)
 	}
 	m.ExternalRef, m.Title = ext.String, title.String
-	// Verdict is the PRESENTED verdict (failed | unstable | passed) from
-	// the stored coarse verdict + fail counters — same mapping as every
-	// read surface (model.PresentedVerdict, add-run-verdict-known-fails).
-	m.Verdict = model.PresentedVerdict(verdict.String, m.NewFails, m.KnownFails)
+	// Verdict is the PRESENTED verdict (failed | unstable | passed |
+	// no-results) from the stored coarse verdict + fail counters — same
+	// mapping as every read surface (model.PresentedVerdict,
+	// add-run-verdict-known-fails; no-results from fix-honest-verdicts).
+	m.Verdict = model.PresentedVerdict(verdict.String, m.NewFails, m.KnownFails, m.Total)
 	m.StartedAt, m.EndedAt, m.FinishedAt = started.Int64, ended.Int64, finished.Int64
 
 	// Properties: per key the LAST source wins (same rule as the query

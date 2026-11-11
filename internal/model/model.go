@@ -65,9 +65,10 @@ type Verdict string
 // failed, broken result statuses BOTH count as fails; skipped and
 // unknown-status results never do.
 const (
-	VerdictFailed   Verdict = "failed"
-	VerdictUnstable Verdict = "unstable"
-	VerdictPassed   Verdict = "passed"
+	VerdictFailed    Verdict = "failed"
+	VerdictUnstable  Verdict = "unstable"
+	VerdictPassed    Verdict = "passed"
+	VerdictNoResults Verdict = "no-results"
 )
 
 // Coarse verdict values (the testruns.verdict column's CHECK-constrained
@@ -142,13 +143,22 @@ func (c Counts) CoarseVerdict() Verdict {
 }
 
 // PresentedVerdict maps the stored coarse verdict + fail counters to the
-// presented vocabulary (passed | unstable | failed). It is a pure function
-// of snapshot-stored values — history is never rewritten; the equivalent
-// SQL CASE (query layer's RSQL `verdict` field) must agree with it.
+// presented vocabulary (passed | unstable | failed | no-results). It is
+// a pure function of snapshot-stored values — history is never
+// rewritten; the equivalent SQL CASE (query layer's RSQL `verdict`
+// field) must agree with it.
 //
-// Legacy rows (coarse unknown/skipped with zero fails) present passed;
-// a NULL/empty coarse verdict (live run, no results yet) presents "".
-func PresentedVerdict(coarse string, newFails, knownFails int64) string {
+// no-results (fix-honest-verdicts, audit C1): a finished run that
+// uploaded NOTHING (counters.total == 0) never presents passed — a CI
+// job that produced no results must not read green. The state is
+// neutral (never a status hue on any surface). The branch sits AFTER
+// the coarse failed/broken cases so the gate-downgrade and drift-guard
+// rows (coarse failed, zero counters) still present failed.
+//
+// Legacy rows (coarse unknown/skipped with zero fails) present passed
+// when they carry results, no-results when empty; a NULL/empty coarse
+// verdict (live run, no results yet) presents "".
+func PresentedVerdict(coarse string, newFails, knownFails, total int64) string {
 	switch Verdict(coarse) {
 	case VerdictFailed, VerdictBroken:
 		if newFails > 0 {
@@ -159,6 +169,9 @@ func PresentedVerdict(coarse string, newFails, knownFails int64) string {
 		}
 		return string(VerdictFailed) // fails existed but counters are zero (drift guard)
 	case VerdictPassed, VerdictUnknown, VerdictSkipped:
+		if total == 0 {
+			return string(VerdictNoResults) // finished empty: nothing was uploaded
+		}
 		return string(VerdictPassed) // zero failing results
 	default:
 		return "" // no verdict derived yet (live, no results)

@@ -513,18 +513,22 @@ func EvaluateGatesAtFinish(ctx context.Context, tx *sql.Tx, rebind func(string) 
 
 	// 4. Opt-in downgrade: passed → failed, ONLY when the policy asks
 	// and the snapshot presents passed (a failed/unstable run needs no
-	// help). Same transaction — the run is failed from the first moment
-	// it is finished, never a rewrite. Counters stay truthful; the
-	// coarse-failed/zero-counters row presents failed everywhere
-	// (PresentedVerdict's drift-guard branch + the RSQL CASE).
+	// help). A NO-RESULTS run is downgraded too — a violated min-results
+	// policy on an empty run is exactly the case the operator wants red
+	// (fix-honest-verdicts). Same transaction — the run is failed from
+	// the first moment it is finished, never a rewrite. Counters stay
+	// truthful; the coarse-failed/zero-counters row presents failed
+	// everywhere (PresentedVerdict's drift-guard branch + the RSQL CASE).
 	downgraded := false
-	if policy.Downgrade && res.Outcome == GateOutcomeViolated &&
-		model.PresentedVerdict(string(counts.CoarseVerdict()), counts.NewFails, counts.KnownFails) == string(model.VerdictPassed) {
-		if _, err := tx.ExecContext(ctx, rebind(
-			`UPDATE testruns SET verdict = 'failed' WHERE id = ?`), testRunID); err != nil {
-			return nil, err
+	if policy.Downgrade && res.Outcome == GateOutcomeViolated {
+		pv := model.PresentedVerdict(string(counts.CoarseVerdict()), counts.NewFails, counts.KnownFails, counts.Total)
+		if pv == string(model.VerdictPassed) || pv == string(model.VerdictNoResults) {
+			if _, err := tx.ExecContext(ctx, rebind(
+				`UPDATE testruns SET verdict = 'failed' WHERE id = ?`), testRunID); err != nil {
+				return nil, err
+			}
+			downgraded = true
 		}
-		downgraded = true
 	}
 
 	// 5. gate.outcome event — fired for EVERY evaluated finish (passed
@@ -541,7 +545,7 @@ func EvaluateGatesAtFinish(ctx context.Context, tx *sql.Tx, rebind func(string) 
 // passed", "violatedCount > 0"); verdict is the FINAL presented
 // verdict (post-downgrade).
 func GateEventPayload(res *GateResult, counts model.Counts, downgraded bool) map[string]any {
-	verdict := model.PresentedVerdict(string(counts.CoarseVerdict()), counts.NewFails, counts.KnownFails)
+	verdict := model.PresentedVerdict(string(counts.CoarseVerdict()), counts.NewFails, counts.KnownFails, counts.Total)
 	if downgraded {
 		verdict = string(model.VerdictFailed)
 	}

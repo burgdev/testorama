@@ -13,6 +13,7 @@ const LABEL: Record<string, string> = {
   skipped: 'skipped',
   unknown: 'unknown',
   unstable: 'unstable', // Testorama-derived verdict: fails exist AND every fail links to an open defect
+  'no-results': 'no results', // Testorama-derived verdict (fix-honest-verdicts, audit C1): finished run, zero results — rendered NEUTRAL (base.css), never a status hue: an empty run is an observation, not a green read
 }
 </script>
 

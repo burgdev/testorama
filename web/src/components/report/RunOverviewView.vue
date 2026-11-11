@@ -185,7 +185,7 @@ const durationText = computed(() => {
         <span
           class="ov-verdict"
           :class="run.verdict"
-        >{{ run.verdict || 'unknown' }}</span>
+        >{{ run.verdict === 'no-results' ? 'No results' : (run.verdict || 'unknown') }}</span>
         <span class="ov-meta tor-nums">{{ absTime(run.createdAt) }} · {{ durationText }}</span>
         <slot name="actions" />
       </header>
@@ -366,6 +366,15 @@ const durationText = computed(() => {
 .ov-verdict.failed { background: var(--color-status-failed-bg-subtle); color: var(--color-status-failed-text); }
 .ov-verdict.broken { background: var(--color-status-broken-bg-subtle); color: var(--color-status-broken-text); }
 .ov-verdict.unstable { background: var(--tor-status-unstable-bg-subtle); color: var(--tor-status-unstable-text); }
+/* no-results (fix-honest-verdicts, audit C1): neutral — no tinted fill,
+ * muted text, and sentence case rides the word itself (capitalize
+ * would read "No Results") */
+.ov-verdict.no-results {
+  text-transform: none;
+  color: var(--color-text-muted);
+  background: none;
+  border: 1px solid var(--color-border-default);
+}
 .ov-meta { color: var(--color-text-muted); font-size: var(--tor-text-sm); }
 
 /* card grid */

@@ -475,7 +475,9 @@ function retry() {
               class="pc-ring"
               :class="`v-${c.run.verdict || 'unknown'}`"
               role="img"
-              :aria-label="`latest run ${c.run.verdict || 'unknown'}: ${c.pct ?? 0}% pass`"
+              :aria-label="c.pct === null
+                ? `latest run ${c.run.verdict || 'unknown'}`
+                : `latest run ${c.run.verdict || 'unknown'}: ${c.pct}% pass`"
               data-testid="project-card-ring"
             >
               <svg
@@ -496,7 +498,7 @@ function retry() {
                   :stroke-dasharray="`${((c.pct ?? 0) / 100) * RING_C} ${RING_C}`"
                 />
               </svg>
-              <span class="ring-num tor-nums">{{ c.pct }}</span>
+              <span class="ring-num tor-nums">{{ c.pct ?? '—' }}</span>
             </span>
             <span
               v-else
@@ -570,7 +572,7 @@ function retry() {
             v-else
             class="pc-notrend"
           >no runs yet</span>
-          <span class="pc-meta tor-nums">{{ c.pct !== null ? `${c.pct}% pass` : 'no runs' }} · {{ c.p.testruns }} run{{ c.p.testruns === 1 ? '' : 's' }}{{ c.p.lastTestRunAt ? ` · ${relTime(c.p.lastTestRunAt)}` : '' }}</span>
+          <span class="pc-meta tor-nums">{{ c.pct !== null ? `${c.pct}% pass` : (c.run ? 'no results' : 'no runs') }} · {{ c.p.testruns }} run{{ c.p.testruns === 1 ? '' : 's' }}{{ c.p.lastTestRunAt ? ` · ${relTime(c.p.lastTestRunAt)}` : '' }}</span>
         </li>
       </ul>
 
@@ -1157,6 +1159,17 @@ function retry() {
  * binding the status dots use */
 .pc-ring.v-unstable .ring-arc {
   stroke: var(--tor-status-unstable-text, #b45309);
+}
+/* no-results (fix-honest-verdicts, audit C1): the arc never draws
+ * (pass rate is null — dasharray 0), but the class law stays complete:
+ * neutral stroke, and the number reads the muted em-dash like the
+ * no-runs ring (an empty run is not a 0% pass) */
+.pc-ring.v-no-results .ring-arc {
+  stroke: var(--color-text-muted);
+}
+.pc-ring.v-no-results .ring-num {
+  color: var(--color-text-muted);
+  font-weight: 400;
 }
 .ring-num {
   position: absolute;

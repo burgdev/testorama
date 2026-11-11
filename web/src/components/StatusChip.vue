@@ -11,6 +11,7 @@ const LABEL: Record<string, string> = {
   passed: 'passed',
   skipped: 'skipped',
   unknown: 'unknown',
+  'no-results': 'no results', // Testorama-derived verdict (fix-honest-verdicts, audit C1): neutral — never a status hue
 }
 </script>
 
