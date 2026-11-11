@@ -33,7 +33,23 @@ var tenancyBypassArmed atomic.Bool
 // production build (the testing package registers it), so no operator,
 // config or environment can ever reach this state — only a test can.
 func ArmTenancyBypassForTest(on bool) {
-	if flag.Lookup("test.v") == nil {
+	armBypass(flag.Lookup, on)
+}
+
+// armAllowed reports whether the bypass may be armed under the given
+// flag lookup: only a go-test binary registers the test.v flag, so a
+// lookup that answers nil (the production shape) never allows it.
+func armAllowed(lookup func(string) *flag.Flag) bool {
+	return lookup("test.v") != nil
+}
+
+// armBypass is the arm gate under a caller-supplied lookup — the seam
+// that makes the production PANIC provable inside a go-test binary
+// (where flag.Lookup itself always answers allowed): drive it with a
+// nil-answering lookup and the guard must refuse exactly as it does in
+// every production build.
+func armBypass(lookup func(string) *flag.Flag, on bool) {
+	if !armAllowed(lookup) {
 		panic("auth: the tenancy sensitivity bypass is a TEST-ONLY hook; it cannot be armed outside a go-test binary")
 	}
 	tenancyBypassArmed.Store(on)

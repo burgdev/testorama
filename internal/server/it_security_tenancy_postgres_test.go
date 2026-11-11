@@ -10,6 +10,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -125,4 +126,71 @@ func TestSecurityTenancyMatrixPostgres(t *testing.T) {
 	}
 	t.Logf("postgres foreign-id matrix: %d ownership-pinning ops (+%d shape-only skipped) fired against %q with %q-owned ids",
 		fired, shapeOnly, fmVictim, fmOwner)
+}
+
+// TestSecurityTenancySuggestionConfirmPostgres — the PG guard for the
+// id-mint grammar on the suggestion-confirm path (review must 1, the
+// 4.2 finding class): ConfirmSuggestion used to mint the NEW defect's
+// id with ids.New() — 32 hex chars — into defects.id VARCHAR(30).
+// SQLite ignores column lengths so every SQLite test stayed green, but
+// Postgres 500s on the overflow (the same class as defects.go's fixed
+// create). Confirm a suggestion on PG and read the defect back: the
+// confirm must answer 200 and the stored row must carry a
+// grammar-conforming dfc_ id (≤ 30 chars).
+func TestSecurityTenancySuggestionConfirmPostgres(t *testing.T) {
+	e := newPGAuthEnv(t)
+	// A finished failing run mints the fingerprint suggestion (the
+	// same seed shape the foreign-id matrix feeds its live run).
+	status, _, body := e.call("POST", "/api/v1/projects/pg-confirm/testruns", adminToken,
+		strings.NewReader(`{"external_ref":"pg-confirm","title":"pg-confirm"}`), nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create run: %d %v", status, body)
+	}
+	run, _ := body["id"].(string)
+	if status, _, _ := e.call("POST", "/api/v1/projects/pg-confirm/testruns/"+run+"/results", adminToken,
+		strings.NewReader(`{"name":"pg confirm probe","status":"failed","start":1,"stop":2}`), nil); status != http.StatusCreated && status != http.StatusOK {
+		t.Fatalf("seed failed result: %d", status)
+	}
+	if status, _, _ := e.call("POST", "/api/v1/projects/pg-confirm/testruns/"+run+"/finish", adminToken,
+		strings.NewReader(`{"finish_reason":"explicit"}`), nil); status != http.StatusOK {
+		t.Fatalf("finish run: %d", status)
+	}
+	var suggID string
+	eventually(t, "open suggestion on PG", func() bool {
+		_, _, qb := e.admin("GET", "/api/v1/projects/pg-confirm/triage/queue?state=open", nil)
+		raw, _ := json.Marshal(qb["data"])
+		var items []map[string]any
+		_ = json.Unmarshal(raw, &items)
+		if len(items) == 0 {
+			return false
+		}
+		suggID, _ = items[0]["id"].(string)
+		return suggID != ""
+	})
+	// THE BAR: the confirm must not 500 on Postgres (the old ids.New()
+	// overflow did) and must hand back the new defect's id.
+	status, _, cb := e.admin("POST", "/api/v1/projects/pg-confirm/triage/queue/"+suggID+"/confirm",
+		strings.NewReader("{}"))
+	if status != http.StatusOK {
+		t.Fatalf("confirm suggestion on PG = %d (the 32-hex id overflow 500s on VARCHAR(30)) — body %v", status, cb)
+	}
+	data, _ := cb["data"].(map[string]any)
+	defectID, _ := data["defectId"].(string)
+	if defectID == "" {
+		t.Fatalf("confirm carried no defectId: %v", cb)
+	}
+	// Read the defect back from Postgres: the row exists, its id is
+	// the one the confirm returned, and it carries the documented
+	// grammar (dfc_ prefix + 26-char ULID body — ≤ 30 chars).
+	var got string
+	if err := e.dbh.Read.QueryRowContext(t.Context(), e.dbh.Rebind(
+		`SELECT id FROM defects WHERE project_id = ?`), "pg-confirm").Scan(&got); err != nil {
+		t.Fatalf("read defect back from PG: %v", err)
+	}
+	if got != defectID {
+		t.Fatalf("stored defect id %q != the confirm's defectId %q", got, defectID)
+	}
+	if !strings.HasPrefix(got, "dfc_") || len(got) > 30 {
+		t.Fatalf("defect id %q violates the defects.id VARCHAR(30) grammar (dfc_ + 26-char ULID body)", got)
+	}
 }

@@ -1479,7 +1479,10 @@ _sec-fuzz:
 # PRs. ENVIRONMENTAL SKIP: docker unavailable (no daemon, no pull
 # rights - the srv-size lane hit denied pulls) SKIPS loudly with exit 0
 # and a ledger line, so the recipe works wherever docker works and
-# never fails a machine that cannot run it. The ZAP image is pinned by
+# never fails a machine that cannot run it. SEC_REQUIRE_DAST=1 flips
+# both environmental skips to FAILURES (the nightly CI job sets it:
+# there, docker IS part of the contract and a silent skip would read
+# as a green DAST that never ran). The ZAP image is pinned by
 # digest (D2). The scratch server: fresh build, auth=keys, an admin
 # token minted at runtime (never a literal in the repo), the committed
 # api/openapi-v1.json as the scan definition, reports under .dast/.
@@ -1488,16 +1491,24 @@ _sec-dast:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
-    if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
-        echo "security: docker unavailable - ZAP DAST SKIPPED (environmental skip; ledgered in tasks.md 5.5 - the nightly CI job runs it where docker works)"
+    # one env check for both skips below: unset/0 (default) = skip
+    # loudly, 1 (SEC_REQUIRE_DAST, the nightly job) = skip is a failure
+    dast_skip() {
+        if [ "${SEC_REQUIRE_DAST:-0}" = "1" ]; then
+            echo "security: SEC_REQUIRE_DAST=1 and DAST could not run - $1 (this lane treats the environmental skip as a FAILURE)" >&2
+            exit 1
+        fi
+        echo "security: $1 - ZAP DAST SKIPPED (environmental skip; ledgered in tasks.md 5.5 - the nightly CI job runs it where docker works)"
         exit 0
+    }
+    if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+        dast_skip "docker unavailable"
     fi
     work=.dast
     port=${DAST_PORT:-8903}
     rm -rf "$work"; mkdir -p "$work"
     if ! docker pull {{ sec_zap_image }} >/dev/null 2>&1; then
-        echo "security: ZAP image pull denied - DAST SKIPPED (environmental skip; ledgered in tasks.md 5.5)"
-        exit 0
+        dast_skip "ZAP image pull denied"
     fi
     go build -o "$work/testorama" ./cmd/testorama
     admin_tok="tor_dast_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"

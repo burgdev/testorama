@@ -71,8 +71,11 @@ type WebhookEvent struct {
 	Comment    string // comment text when Kind == "comment"
 }
 
-// markerRe finds the defect marker in an issue body.
-var markerRe = regexp.MustCompile(regexp.QuoteMeta(triage.MarkerPrefix) + `([A-Za-z0-9]+)` + `\s*-->`)
+// markerRe finds the defect marker in an issue body. The id class
+// carries underscores: defect ids are dfc_-prefixed grammar ids
+// (model.NewID — dfc_ + 26-char ULID body), not the pre-grammar
+// 32-hex mints; pure [A-Za-z0-9] stopped at the prefix underscore.
+var markerRe = regexp.MustCompile(regexp.QuoteMeta(triage.MarkerPrefix) + `([A-Za-z0-9_]+)` + `\s*-->`)
 
 // DefectFromMarker extracts the defect id from the LAST marker in an
 // issue body. RenderIssue appends the authoritative marker at the END of

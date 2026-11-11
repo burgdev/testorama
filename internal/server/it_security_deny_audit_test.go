@@ -142,6 +142,64 @@ func TestSecurityDenyAuditRows(t *testing.T) {
 	}
 }
 
+// TestSecurityDenyAuditQueryStripped — the query-strip half of the
+// deny row's target on a denial that REALLY 403s with a secret riding
+// the query (review must: the old key-in-query probe answers the 400
+// guidance prose BEFORE the middleware 403s, so no deny row ever
+// carried a query and the routeTarget strip was untested — mutating it
+// to r.URL.RequestURI() stayed green). A missing-scope request with a
+// decoy api_key in the query must 403, land its deny row, and the
+// row's target must be method + path EXACTLY — the query (and its
+// secret) never reaches audit_log through the target or anywhere
+// else in the row.
+func TestSecurityDenyAuditQueryStripped(t *testing.T) {
+	e := bootSweepEnv(t, nil)
+	if status, body := e.admin("POST", "/api/v1/projects", map[string]any{"name": "deny-q"}); status != http.StatusCreated {
+		t.Fatalf("create project: %d %v", status, body)
+	}
+	// A read-only key: the results WRITE plane 403s it — a REAL
+	// middleware denial (the scope check fires before any handler or
+	// query-validation prose could answer first).
+	status, body := e.admin("POST", "/api/v1/admin/keys", map[string]any{
+		"name": "deny-q-viewer", "projects": []string{"deny-q"},
+		"scopes": []string{"results:read"}})
+	if status != http.StatusCreated {
+		t.Fatalf("mint key: %d %v", status, body)
+	}
+	keyTok, _ := body["token"].(string)
+	if keyTok == "" {
+		t.Fatalf("mint key carried no token: %v", body)
+	}
+
+	// The probe: the missing-scope POST with a DECOY SECRET in the
+	// query (a NEUTRAL param name — an api_key-named param is caught by
+	// the key-in-query-string guidance 400 during authn, BEFORE the
+	// scope check, and never reaches the 403 this test exists to
+	// audit). It must 403 (the scope deny), and its audit row must carry
+	// method + path only — findDeny matches the target EXACTLY, so a
+	// routeTarget that ever appends the query fails right here.
+	const secret = "tor_qstrip_never_log_me_SECRET"
+	const path = "/api/v1/projects/deny-q/testruns/den-q/results"
+	if status, raw := e.raw(http.MethodPost, path+"?x="+secret, keyTok,
+		`{"name":"deny-q-probe","status":"passed","start":1,"stop":2}`, nil); status != http.StatusForbidden {
+		t.Fatalf("missing-scope write with a query = %d, want the REAL 403 (body %s)", status, rlTrunc(raw, 160))
+	}
+	r := findDeny(t, e, "POST "+path)
+	if r.Target != "POST "+path {
+		t.Fatalf("LAW VIOLATION: deny target = %q, want method+path EXACTLY (%q)", r.Target, "POST "+path)
+	}
+	if r.Actor == "" || r.Actor == "system" {
+		t.Errorf("query-strip deny row actor = %q, want the refused principal", r.Actor)
+	}
+	// And no deny row anywhere carries the query's secret — not via
+	// the target, the actor, the reason or the source ip.
+	for _, row := range denyRows(e) {
+		if strings.Contains(row.Actor+row.Target+row.After+row.IP, secret) {
+			t.Errorf("LAW VIOLATION: the query secret appears in a deny row: %+v", row)
+		}
+	}
+}
+
 // TestSecurityDenyAuditOriginGate — the cookie write-gate's 403 lands the
 // auth/origin-check row: same principal, the origin-carried reason, and
 // the write never happened.

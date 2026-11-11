@@ -15,6 +15,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
 )
 
@@ -657,7 +658,10 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// never fails the confirm over the optional column.
 			runID := testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID)
 			introduced := nullableMilestone(s.milestoneOfRun(ctx, runID))
-			d := &Defect{ID: ids.New(), ProjectID: project, Title: title, State: StateKnown,
+			// ID grammar (the 4.2 finding class): defects.id is VARCHAR(30)
+			// and takes the dfc_-prefixed 26-char ULID body — ids.New()'s
+			// 32 hex chars overflow it on Postgres (SQLite ignores lengths).
+			d := &Defect{ID: model.NewID(model.PrefixDefect), ProjectID: project, Title: title, State: StateKnown,
 				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
 				Signature: &sig, MatchSource: MatchComputed}
