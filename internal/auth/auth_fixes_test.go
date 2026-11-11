@@ -185,7 +185,7 @@ func TestRevokeImmediateUnderConcurrentAuthn(t *testing.T) {
 		}()
 	}
 	time.Sleep(20 * time.Millisecond) // let the hammering warm the cache
-	if _, err := s.Revoke(ctx, rec.ID); err != nil {
+	if _, err := s.Revoke(ctx, "", rec.ID); err != nil {
 		t.Fatal(err)
 	}
 	// The instant Revoke returns, NO authentication may observe the key:
@@ -212,7 +212,7 @@ func TestAuditPruneDropsRowsPastRetention(t *testing.T) {
 	fresh := Now().UnixMilli()
 	for i, at := range []int64{old, fresh, old} {
 		if err := w.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
-			ID: fmt.Sprintf("audit-prune-%d", i), Actor: "system", Action: "test.prune",
+			ID: fmt.Sprintf("audit-prune-%d", i), OrgID: model.DefaultOrgID, Actor: "system", Action: "test.prune",
 			Target: fmt.Sprint(i), CreatedAt: at,
 		}); err != nil {
 			t.Fatal(err)
@@ -221,7 +221,7 @@ func TestAuditPruneDropsRowsPastRetention(t *testing.T) {
 	if n := w.Prune(ctx, 180); n != 2 {
 		t.Fatalf("pruned %d rows, want 2 (the backdated ones)", n)
 	}
-	rows, err := w.List(ctx, 10, 0)
+	rows, err := w.List(ctx, "", 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestAuditPruneDropsRowsPastRetention(t *testing.T) {
 	}
 	// days <= 0 falls back to the default window (180)
 	if err := w.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
-		ID: "audit-prune-old2", Actor: "system", Action: "test.prune", CreatedAt: old,
+		ID: "audit-prune-old2", OrgID: model.DefaultOrgID, Actor: "system", Action: "test.prune", CreatedAt: old,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -219,8 +219,19 @@ func (s *KeyStore) Get(ctx context.Context, org, id string) (*KeyRecord, error) 
 // Revoke disables a key with immediate effect: the row flips (version bump
 // invalidates other nodes' caches on their next refresh) and every in-process
 // cache entry for the id is dropped. Returns false when already revoked or
-// unknown (idempotent admin UX: still false→404).
-func (s *KeyStore) Revoke(ctx context.Context, id string) (bool, error) {
+// unknown (idempotent admin UX: still false→404). ORG PREDICATE
+// (add-audit-fixes-4 finding 4): org (when non-empty) scopes the revoke
+// like Get — a foreign-org key is the same not-found as an unknown one,
+// so one tenant's keys:write can never revoke another tenant's
+// credential (cross-tenant denial-of-service). "" is the instance
+// plane (the operator token; the creator-scoped internal lanes whose
+// own predicate is the scope).
+func (s *KeyStore) Revoke(ctx context.Context, org, id string) (bool, error) {
+	if org != "" {
+		if _, err := s.Get(ctx, org, id); err != nil {
+			return false, nil // foreign org: the same not-found as unknown
+		}
+	}
 	now := Now().UnixMilli()
 	// revMu (see Authenticate): the row flip and the cache drop are one
 	// atomic step against miss-path stores, closing the window where a
@@ -261,7 +272,9 @@ func (s *KeyStore) RevokeByCreator(ctx context.Context, actor string) ([]string,
 		return nil, fmt.Errorf("auth: revoke-by-creator rows: %w", err)
 	}
 	for _, id := range ids {
-		if _, err := s.Revoke(ctx, id); err != nil {
+		// "" org: the creator predicate IS the scope (an account's
+		// machine credentials die with it, wherever they were minted).
+		if _, err := s.Revoke(ctx, "", id); err != nil {
 			return ids, fmt.Errorf("auth: revoke-by-creator %s: %w", id, err)
 		}
 	}

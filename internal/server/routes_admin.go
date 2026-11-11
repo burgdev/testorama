@@ -148,7 +148,12 @@ func (s *Server) handleKeyRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	ok, err := s.keys.Revoke(r.Context(), id)
+	// CALLER-ORG PREDICATE (add-audit-fixes-4 finding 4): the revoke
+	// resolves inside the caller's org — an org-A keys:write key
+	// revoking org-B's credential answered 200 {revoked:true} while the
+	// org-scoped GET of the same id 404'd. Foreign org is the same
+	// not-found as unknown (no existence oracle; "" = operator).
+	ok, err := s.keys.Revoke(r.Context(), s.org(r), id)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -167,6 +172,34 @@ func (s *Server) handleKeyRevoke(w http.ResponseWriter, r *http.Request) {
 
 // --- settings ------------------------------------------------------------------
 
+// instancePlaneGate is the settings/config plane's tenant law
+// (add-audit-fixes-4 finding 1): the INSTANCE plane — runtime settings,
+// the admin-token rotation above all, the global export/import lanes,
+// config export — answers only to instance-plane principals (the
+// operator token, the instance_admin flag, an UNSTAMPED operator key;
+// orgRootStamp's "" plane). An org-stamped credential — even a
+// deliberate narrow settings:write/settings:read delegation — stops at
+// its tenant boundary: no org-bound principal may rotate
+// auth.admin_token, read or write instance settings, or export the
+// instance config (an org-A settings:write key used to rotate the
+// instance admin token and the NEW token authenticated as instance
+// admin). Uniform 403 shape for every surface so probes byte-compare.
+// Returns false when the response (403 + audit row) was written.
+func (s *Server) instancePlaneGate(w http.ResponseWriter, r *http.Request, surface string) bool {
+	if stamp := s.orgRootStamp(r); stamp != "" {
+		p := auth.PrincipalFromContext(r.Context())
+		s.audit.Record(r.Context(), auth.AuditEntry{
+			Actor: p.Actor(), Action: "instance-plane.denied", Target: surface,
+			After: map[string]any{"reason": "org-bound principal", "org": stamp}, SourceIP: s.clientIP(r),
+		})
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403, Code: "instance-plane-only",
+			Message:  surface + " is the instance plane",
+			Guidance: "only the operator token, an instance_admin principal or an unstamped (instance) key may use this surface"})
+		return false
+	}
+	return true
+}
+
 type settingBody struct {
 	Name   string `json:"name"`
 	Value  string `json:"value"`
@@ -174,6 +207,9 @@ type settingBody struct {
 }
 
 func (s *Server) handleSettingsList(w http.ResponseWriter, r *http.Request) {
+	if !s.instancePlaneGate(w, r, "settings") {
+		return
+	}
 	list, err := s.settings.List(r.Context())
 	if err != nil {
 		s.writeErr(w, err)
@@ -183,6 +219,12 @@ func (s *Server) handleSettingsList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW FIRST (finding 1): the gate runs before the
+	// body is even parsed — an org-stamped caller never reaches the
+	// admin-token rotation lane, whatever the body carries.
+	if !s.instancePlaneGate(w, r, "settings") {
+		return
+	}
 	var body settingBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
@@ -247,6 +289,9 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSettingsDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.instancePlaneGate(w, r, "settings") {
+		return
+	}
 	name := r.PathValue("name")
 	p := auth.PrincipalFromContext(r.Context())
 	ok, err := s.settings.Delete(r.Context(), name, p.Actor(), s.clientIP(r))
@@ -272,6 +317,15 @@ func (s *Server) effectiveStorageURL(r *http.Request) string {
 
 // --- audit ---------------------------------------------------------------------
 
+// handleAuditList serves the admin audit surface. ORG-STAMPED READERS
+// SEE THEIR OWN TENANT ONLY (add-audit-fixes-4 finding 3): the write
+// path stamps every row with the acting principal's org (AuditEntry.Org
+// / the context resolution in Record), and an org-bound audit:read
+// principal's list is filtered to org_id = their org (ListAuditOrg) —
+// an org-A audit:read key used to read the instance-wide stream (every
+// tenant's actors, targets, payload snapshots, client IPs). The
+// INSTANCE plane (orgRootStamp "" — the operator token, the
+// instance_admin flag, unstamped keys) keeps the whole stream.
 func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
 	limit, offset := int64(100), int64(0)
 	if v := r.URL.Query().Get("limit"); v != "" {
@@ -284,7 +338,7 @@ func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
 			offset = n
 		}
 	}
-	rows, err := s.audit.List(r.Context(), limit, offset)
+	rows, err := s.audit.List(r.Context(), s.orgRootStamp(r), limit, offset)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -295,6 +349,9 @@ func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
 // --- config ops ----------------------------------------------------------------
 
 func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
+	if !s.instancePlaneGate(w, r, "config export") {
+		return
+	}
 	effective := r.URL.Query().Get("effective") == "1" || r.URL.Query().Get("effective") == "true"
 	if s.cfgMgr == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
@@ -313,6 +370,12 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConfigStatus(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the config load state —
+	// sources, drift, the last error — is instance observability; an
+	// org-stamped config:read key stops at the tenant boundary.
+	if !s.instancePlaneGate(w, r, "config status") {
+		return
+	}
 	if s.cfgMgr == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
 			Code: "no-manager", Message: "config manager not wired on this server"})
@@ -334,6 +397,12 @@ func (s *Server) handleConfigStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConfigReload(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): reloading the deployment's
+	// config dir re-wires the WHOLE instance (every org's trackers,
+	// analytics, storage) — org-bound principals never trigger it.
+	if !s.instancePlaneGate(w, r, "config reload") {
+		return
+	}
 	if s.cfgMgr == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
 			Code: "no-manager", Message: "config manager not wired on this server"})

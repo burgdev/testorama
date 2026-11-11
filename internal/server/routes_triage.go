@@ -176,7 +176,8 @@ func (s *Server) handleQueueGet(w http.ResponseWriter, r *http.Request) {
 // (V2-B2, Q7): the suggestion's own occurrence feed — the results it
 // aggregates, flat OccurrenceView rows (run title/branch, case name,
 // duration, message first line, run total) the web groups by test run.
-// ?cursor= (keyset), ?limit= (default 50, cap 200), ?order=asc|desc.
+// ?cursor= (keyset), ?limit= (default 50, cap 200), ?order=asc|desc
+// (the flat walk only).
 func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := 50
@@ -195,8 +196,17 @@ func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) 
 			Message: "order must be asc or desc, got " + strconv.Quote(order)})
 		return
 	}
+	scope := q.Get("scope")
+	if scope == "" {
+		scope = "occurrences"
+	}
+	if scope != "occurrences" && scope != "runs" {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-scope",
+			Message: "scope must be occurrences or runs, got " + strconv.Quote(scope)})
+		return
+	}
 	page, err := s.tri.ListSuggestionOccurrences(r.Context(), r.PathValue("project"),
-		r.PathValue("id"), order, q.Get("cursor"), limit)
+		r.PathValue("id"), scope, order, q.Get("cursor"), limit)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -207,6 +217,9 @@ func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) 
 		v.Set("cursor", page.Cursor)
 		if order != "" {
 			v.Set("order", order)
+		}
+		if scope != "occurrences" {
+			v.Set("scope", scope)
 		}
 		next = r.URL.Path + "?" + v.Encode()
 	}
@@ -325,15 +338,18 @@ func (s *Server) handleDefectGet(w http.ResponseWriter, r *http.Request) {
 	// The effective signature anchor (v2 review ledgered minor): which
 	// trace window is the matching key, resolved for THIS defect's
 	// status — the Signature tab tags its windows from it instead of
-	// hard-coding [matching key] on the entry window.
+	// hard-coding [matching key] on the entry window. And the pattern
+	// re-triage pass's live progress (fix-defect-runs-parity): the
+	// pattern editor's progress surface reads it off the detail.
 	status := ""
 	if d.Signature != nil {
 		status = d.Signature.Status
 	}
+	project := r.PathValue("project")
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes,
 		"resolutionPolicy": eff, "rootCauseGroup": rcg,
-		"signatureAnchor": s.tri.SignatureAnchorFor(r.Context(), r.PathValue("project"), status)}})
+		"signatureAnchor": s.tri.SignatureAnchorFor(r.Context(), project, status)}})
 }
 
 func (s *Server) handleDefectCreate(w http.ResponseWriter, r *http.Request) {
@@ -628,6 +644,13 @@ func (s *Server) handleDefectResolutionPolicyDelete(w http.ResponseWriter, r *ht
 // (404-shaped absence carries the default - the settings-surface
 // distinction between unset and default).
 func (s *Server) handleGlobalResolutionPolicyGet(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the global policy is the
+	// inheritance root for every org's defects — instance settings
+	// family, gated for org-stamped callers (the project/defect planes
+	// below stay org/project-scoped as they are).
+	if !s.instancePlaneGate(w, r, "triage resolution policy") {
+		return
+	}
 	p, set, err := s.tri.GlobalResolutionPolicy(r.Context())
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
@@ -641,6 +664,10 @@ func (s *Server) handleGlobalResolutionPolicyGet(w http.ResponseWriter, r *http.
 // handleGlobalResolutionPolicyPut validates and upserts the global
 // policy.
 func (s *Server) handleGlobalResolutionPolicyPut(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "triage resolution policy") {
+		return
+	}
 	body, aerr := readBody(w, r)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -880,7 +907,8 @@ func pageOpts(limitRaw, offsetRaw string) (int, int) {
 }
 
 func asAPIErr(err error) *ingest.APIError {
-	if e, ok := err.(*ingest.APIError); ok {
+	var e *ingest.APIError
+	if errors.As(err, &e) {
 		return e
 	}
 	return &ingest.APIError{Status: 500, Code: "internal", Message: err.Error()}

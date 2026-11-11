@@ -1042,6 +1042,25 @@ func (s *UserStore) groupOrg(ctx context.Context, id string) (string, error) {
 	return org, err
 }
 
+// groupOrgIn resolves a group's org inside the CALLER's org ("" = the
+// operator's unrestricted scope): a foreign-org group is the same
+// ErrNotFound as an unknown one — the no-leak law the role lanes'
+// pre-check and their store predicate share (add-audit-fixes-4
+// finding 2).
+func (s *UserStore) groupOrgIn(ctx context.Context, callerOrg, id string) (string, error) {
+	q, args := `SELECT org_id FROM groups WHERE id = ?`, []any{id}
+	if callerOrg != "" {
+		q += ` AND org_id = ?`
+		args = append(args, callerOrg)
+	}
+	var org string
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(q), args...).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return org, err
+}
+
 // --- per-project role assignment ----------------------------------------------
 
 // projectExists checks the FK target for a readable error.
@@ -1099,9 +1118,12 @@ func (s *UserStore) validateAssignment(role, standingFilter string) error {
 }
 
 // SetGroupProjectRole upserts a group's role (and standing filter) in one
-// project. The project must be in the GROUP's org (org-aware grants).
-func (s *UserStore) SetGroupProjectRole(ctx context.Context, groupID, project, role, standingFilter, actor string) error {
-	gorg, err := s.groupOrg(ctx, groupID)
+// project. The project must be in the GROUP's org (org-aware grants), and
+// the group must resolve inside the CALLER's org (add-audit-fixes-4
+// finding 2: callerOrg "" = the operator plane; a foreign-org group is
+// the same ErrNotFound as an unknown one).
+func (s *UserStore) SetGroupProjectRole(ctx context.Context, callerOrg, groupID, project, role, standingFilter, actor string) error {
+	gorg, err := s.groupOrgIn(ctx, callerOrg, groupID)
 	if err != nil {
 		return err
 	}
@@ -1124,13 +1146,19 @@ func (s *UserStore) SetGroupProjectRole(ctx context.Context, groupID, project, r
 	return nil
 }
 
-// ClearGroupProjectRole removes a group's role in one project.
-func (s *UserStore) ClearGroupProjectRole(ctx context.Context, groupID, project string) error {
-	if err := s.groupExists(ctx, groupID); err != nil {
+// ClearGroupProjectRole removes a group's role in one project. The
+// caller-org predicate resolves the group first (finding 2: foreign
+// group = no-leak ErrNotFound) and belts the DELETE with the same org.
+func (s *UserStore) ClearGroupProjectRole(ctx context.Context, callerOrg, groupID, project string) error {
+	if _, err := s.groupOrgIn(ctx, callerOrg, groupID); err != nil {
 		return err
 	}
-	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`DELETE FROM group_project_roles WHERE group_id = ? AND project_id = ?`), groupID, project); err != nil {
+	q, args := `DELETE FROM group_project_roles WHERE group_id = ? AND project_id = ?`, []any{groupID, project}
+	if callerOrg != "" {
+		q += ` AND org_id = ?`
+		args = append(args, callerOrg)
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(q), args...); err != nil {
 		return fmt.Errorf("auth: clear group role: %w", err)
 	}
 	s.invalidateAll()
@@ -1148,9 +1176,12 @@ func (s *UserStore) ListGroupProjectRoles(ctx context.Context, groupID string) (
 
 // SetUserProjectRole upserts the user's DIRECT role (and standing filter)
 // in one project. The project must be in the USER's org (org-aware
-// grants: a cross-org assignment is refused like an unknown project).
-func (s *UserStore) SetUserProjectRole(ctx context.Context, userID, project, role, standingFilter, actor string) error {
-	u, err := s.GetUser(ctx, userID)
+// grants: a cross-org assignment is refused like an unknown project), and
+// the user must resolve inside the CALLER's org (add-audit-fixes-4
+// finding 2: callerOrg "" = the operator plane; a foreign-org user is
+// the same ErrNotFound as an unknown one).
+func (s *UserStore) SetUserProjectRole(ctx context.Context, callerOrg, userID, project, role, standingFilter, actor string) error {
+	u, err := s.GetUserInOrg(ctx, callerOrg, userID)
 	if err != nil {
 		return err
 	}
@@ -1175,12 +1206,18 @@ func (s *UserStore) SetUserProjectRole(ctx context.Context, userID, project, rol
 }
 
 // ClearUserProjectRole removes the user's direct role in one project.
-func (s *UserStore) ClearUserProjectRole(ctx context.Context, userID, project string) error {
-	if _, err := s.GetUser(ctx, userID); err != nil {
+// The caller-org predicate resolves the user first (finding 2: foreign
+// user = no-leak ErrNotFound) and belts the DELETE with the same org.
+func (s *UserStore) ClearUserProjectRole(ctx context.Context, callerOrg, userID, project string) error {
+	if _, err := s.GetUserInOrg(ctx, callerOrg, userID); err != nil {
 		return err
 	}
-	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`DELETE FROM user_project_roles WHERE user_id = ? AND project_id = ?`), userID, project); err != nil {
+	q, args := `DELETE FROM user_project_roles WHERE user_id = ? AND project_id = ?`, []any{userID, project}
+	if callerOrg != "" {
+		q += ` AND org_id = ?`
+		args = append(args, callerOrg)
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(q), args...); err != nil {
 		return fmt.Errorf("auth: clear user role: %w", err)
 	}
 	s.invalidate(userID)

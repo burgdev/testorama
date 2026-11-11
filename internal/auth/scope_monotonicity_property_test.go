@@ -184,7 +184,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 		}
 		uid := uidRec.ID
 		for proj, role := range m.roles {
-			if err := users.SetUserProjectRole(ctx, uid, proj, role, m.standing, "test"); err != nil {
+			if err := users.SetUserProjectRole(ctx, "", uid, proj, role, m.standing, "test"); err != nil {
 				t.Fatalf("role %s@%s: %v", role, proj, err)
 			}
 		}
@@ -197,7 +197,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 			if err := users.AddMember(ctx, gidRec.ID, uid); err != nil {
 				t.Fatalf("member %s: %v", g[0], err)
 			}
-			if err := users.SetGroupProjectRole(ctx, gidRec.ID, g[1], g[2], "", "test"); err != nil {
+			if err := users.SetGroupProjectRole(ctx, "", gidRec.ID, g[1], g[2], "", "test"); err != nil {
 				t.Fatalf("group role %s@%s: %v", g[2], g[1], err)
 			}
 		}

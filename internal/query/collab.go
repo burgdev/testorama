@@ -193,10 +193,10 @@ func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor
 	}
 	for _, a := range atts {
 		res, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO case_comment_attachments (comment_id, name, mime, size, hash, ref)
-			VALUES (?, ?, ?, ?, ?, ?)
+			INSERT INTO case_comment_attachments (comment_id, org_id, name, mime, size, hash, ref)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (comment_id, name, hash) DO NOTHING`),
-			id, a.Name, a.Mime, a.Size, a.Hash, storage.BlobKey(org, a.Hash))
+			id, org, a.Name, a.Mime, a.Size, a.Hash, storage.BlobKey(org, a.Hash))
 		if err != nil {
 			return nil, s.internalQ(err)
 		}

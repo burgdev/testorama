@@ -28,7 +28,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,8 +42,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/ops"
 )
 
 // The battery's orgs and projects.
@@ -937,5 +943,919 @@ func TestOrgsUsageViewOrgBound(t *testing.T) {
 	// The org-B key reads its OWN project's card (control).
 	if st, _ := e.call("GET", "/api/v1/admin/usage?scope=project&project="+orgBProj, usageKey, nil); st != http.StatusOK {
 		t.Fatalf("own-org project card: %d", st)
+	}
+}
+
+// --- add-audit-fixes-4: the ORG-STAMP ENFORCEMENT SWEEP -------------------------
+//
+// Run-8's family (findings 1-4) was one class: lanes the middleware's
+// star gate admits with NARROW org-stamped scopes (deliberate
+// delegations) whose handlers never consulted the stamp. The battery
+// below drives every FIXED lane with an org-B narrow-scope key (the
+// audit's principal) plus the session/PAT cast; TestOrgStampLaneInventory
+// (bottom) holds the route-table inventory so a NEW stamp-carrying lane
+// cannot land unclassified.
+
+// TestOrgsStampCarryingLanesEnforced (findings 1-4): the settings plane
+// is instance-plane-only for org-stamped callers (admin-token rotation
+// above all), the user/group project-role lanes org-resolve their
+// target, the audit read is org-filtered (and the write path stamps the
+// actor's org), and key revocation resolves inside the caller's org.
+func TestOrgsStampCarryingLanesEnforced(t *testing.T) {
+	b := bootBattEnv(t)
+	e := b.sweepEnv
+	ctx := context.Background()
+
+	// ORG A's victim surface: a user + group + the org-A session for the
+	// audit write-path leg.
+	aUser := e.createUser(t, "tena.stamp.orga", false)
+	aGroup := e.adminMustGroup(t, "tena-stamp-orga-group", model.DefaultOrgID)
+	aSess := e.login(t, "tena.stamp.orga")
+
+	// The audit's principal: the org-B NARROW-scope key (rule B6 stamp,
+	// star-gate-passing explicit scopes) — one per family under test.
+	setKey := e.battMintOrgKey(t, "batt-stamp-settings", orgB, []string{"settings:read", "settings:write"})
+	roleKey := e.battMintOrgKey(t, "batt-stamp-roles", orgB, []string{"users:write", "groups:write"})
+	auditKey := e.battMintOrgKey(t, "batt-stamp-audit", orgB, []string{"audit:read"})
+	keysKey := e.battMintOrgKey(t, "batt-stamp-keys", orgB, []string{"keys:read", "keys:write"})
+
+	// FINDING 1 (HIGH): the instance settings plane refuses org-stamped
+	// callers — above all the admin-token rotation (an org-stamped
+	// settings:write key used to rotate auth.admin_token and the NEW
+	// token authenticated as instance admin).
+	rotated := "tor_BattRotatedAdminTokenZZ0123456789abcdef"
+	t.Run("settings instance-plane", func(t *testing.T) {
+		probes := []struct {
+			name   string
+			method string
+			path   string
+			body   string
+		}{
+			{"settings list", http.MethodGet, "/api/v1/settings", ""},
+			{"settings set", http.MethodPut, "/api/v1/settings", `{"name":"ui.density","value":"compact"}`},
+			{"admin-token rotation", http.MethodPut, "/api/v1/settings", `{"name":"auth.admin_token","value":"` + rotated + `"}`},
+			{"settings delete", http.MethodDelete, "/api/v1/settings/ui.density", ""},
+			{"settings export", http.MethodGet, "/api/v1/settings/export", ""},
+			{"settings import", http.MethodPost, "/api/v1/settings/import", `{"apply":true,"doc":{"schema_version":1,"plane":"global"}}`},
+			{"config export", http.MethodGet, "/api/v1/admin/config/export", ""},
+		}
+		for _, pr := range probes {
+			st, body := e.raw(pr.method, pr.path, setKey, pr.body, nil)
+			if st != http.StatusForbidden {
+				t.Errorf("%s: org-stamped settings key = (%d, %s), want the 403 instance-plane refusal", pr.name, st, truncateForSweep(body, 160))
+			}
+		}
+		// The rotation NEVER took effect: the operator token still
+		// authenticates, and the forged rotation value does not.
+		if st, _ := e.raw(http.MethodGet, "/api/v1/admin/audit", sweepAdminToken, "", nil); st != http.StatusOK {
+			t.Fatalf("operator token after the refused rotation: %d — the rotation must not have taken effect", st)
+		}
+		if st, _ := e.raw(http.MethodGet, "/api/v1/admin/audit", rotated, "", nil); st != http.StatusUnauthorized {
+			t.Fatalf("forged rotation token = %d, want 401", st)
+		}
+		// CONTROLS: the instance plane keeps the whole surface — the
+		// operator sets+reads a setting, the instance_admin session (the
+		// bSess cast's operations flag) reads too.
+		if st, _ := e.admin("PUT", "/api/v1/settings", map[string]any{"name": "ui.density", "value": "compact"}); st != http.StatusOK {
+			t.Fatalf("operator settings set: %d", st)
+		}
+		if st, _ := e.admin("GET", "/api/v1/settings", nil); st != http.StatusOK {
+			t.Fatalf("operator settings list: %d", st)
+		}
+		if st, _ := e.call("GET", "/api/v1/settings", b.bSess, nil); st != http.StatusOK {
+			t.Fatalf("instance_admin session settings list: %d — the operations plane passes by design", st)
+		}
+		// (The rotation CONTROL runs LAST — see the rotation subtest at
+		// the bottom: rotating kills the boot operator token, which the
+		// other legs' e.admin seeding still needs.)
+	})
+
+	// FINDING 2 (HIGH): the user/group project-role lanes resolve the
+	// target inside the CALLER's org — foreign targets are the
+	// byte-identical no-leak 404 of the ghost twins, the rows never move.
+	t.Run("role lanes org-resolved", func(t *testing.T) {
+		ghostUser, ghostGroup := "usr-sw-miss", "grp-sw-miss"
+		cast := []struct {
+			name  string
+			token string
+		}{
+			{"orgB-key(users+groups:write)", roleKey},
+			{"orgB-session(global-admin)", b.bSess},
+		}
+		probes := []struct {
+			name   string
+			method string
+			tpl    string // %s = the target segment
+			body   string
+		}{
+			{"user role set", http.MethodPut, "/api/v1/admin/users/%s/roles/" + orgAProj, `{"role":"viewer"}`},
+			{"user role clear", http.MethodDelete, "/api/v1/admin/users/%s/roles/" + orgAProj, ""},
+			{"group role set", http.MethodPut, "/api/v1/admin/groups/%s/roles/" + orgAProj, `{"role":"viewer"}`},
+			{"group role clear", http.MethodDelete, "/api/v1/admin/groups/%s/roles/" + orgAProj, ""},
+		}
+		for _, pr := range probes {
+			t.Run(pr.name, func(t *testing.T) {
+				fUser := fmt.Sprintf(pr.tpl, map[bool]string{true: aUser, false: aGroup}[strings.HasPrefix(pr.tpl, "/api/v1/admin/users/")])
+				mUser := fmt.Sprintf(pr.tpl, map[bool]string{true: ghostUser, false: ghostGroup}[strings.HasPrefix(pr.tpl, "/api/v1/admin/users/")])
+				for _, c := range cast {
+					fs, fb := e.raw(pr.method, fUser, c.token, pr.body, nil)
+					ms, mb := e.raw(pr.method, mUser, c.token, pr.body, nil)
+					if fs != ms || fb != mb {
+						t.Errorf("CROSS-ORG ORACLE [%s / %s]: foreign target = (%d, %s) but the ghost twin = (%d, %s) — a foreign-org target must be byte-identical to nonexistent",
+							pr.name, c.name, fs, truncateForSweep(fb, 200), ms, truncateForSweep(mb, 200))
+					}
+					if fs == http.StatusOK || fs == http.StatusNoContent {
+						t.Errorf("CROSS-ORG LEAK [%s / %s]: the org-A target answered %d to the org-B principal", pr.name, c.name, fs)
+					}
+				}
+			})
+		}
+		// DB honesty: no cross-org role rows were created or cleared.
+		for _, q := range []string{
+			`SELECT COUNT(*) FROM user_project_roles WHERE user_id = ? AND project_id = ?`,
+			`SELECT COUNT(*) FROM group_project_roles WHERE group_id = ? AND project_id = ?`,
+		} {
+			var n int
+			args := []any{aUser, orgAProj}
+			if strings.Contains(q, "group_project_roles") {
+				args = []any{aGroup, orgAProj}
+			}
+			if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(q), args...).Scan(&n); err != nil || n != 0 {
+				t.Errorf("org-A role rows after the attack: %d (err %v) — the lanes must not grant across orgs", n, err)
+			}
+		}
+		// OWN-ORG CONTROL: the same key governs its own org fully.
+		if st, _ := e.call("PUT", "/api/v1/admin/users/"+b.bUser+"/roles/"+orgBProj, roleKey, map[string]any{"role": "viewer"}); st != http.StatusOK {
+			t.Fatalf("own-org user role set: %d", st)
+		}
+		if st, _ := e.call("DELETE", "/api/v1/admin/users/"+b.bUser+"/roles/"+orgBProj, roleKey, nil); st != http.StatusNoContent {
+			t.Fatalf("own-org user role clear: %d", st)
+		}
+		bGroup := e.adminMustGroup(t, "tena-stamp-orgb-group", orgB)
+		if st, _ := e.call("PUT", "/api/v1/admin/groups/"+bGroup+"/roles/"+orgBProj, roleKey, map[string]any{"role": "viewer"}); st != http.StatusOK {
+			t.Fatalf("own-org group role set: %d", st)
+		}
+		if st, _ := e.call("DELETE", "/api/v1/admin/groups/"+bGroup+"/roles/"+orgBProj, roleKey, nil); st != http.StatusNoContent {
+			t.Fatalf("own-org group role clear: %d", st)
+		}
+		// INSTANCE-PLANE CONTROL: the operator still grants org-A roles.
+		if st, _ := e.admin("PUT", "/api/v1/admin/users/"+aUser+"/roles/"+orgAProj, map[string]any{"role": "viewer"}); st != http.StatusOK {
+			t.Fatalf("operator org-A role grant: %d — the instance plane must stay open", st)
+		}
+	})
+
+	// FINDING 3 (MED): the audit WRITE path stamps the acting org; the
+	// READ is org-filtered for org-bound principals, whole-stream for
+	// the instance plane.
+	t.Run("audit org-stamped", func(t *testing.T) {
+		// Write-path legs: one audited action per org (prefs.set rides
+		// the session principal's org — the orgPlane law).
+		if st, _ := e.call("PUT", "/api/v1/me/prefs", aSess, map[string]any{"values": map[string]any{"theme": "dark"}}); st != http.StatusOK {
+			t.Fatalf("orgA prefs seed: %d", st)
+		}
+		if st, _ := e.call("PUT", "/api/v1/me/prefs", b.bSess, map[string]any{"values": map[string]any{"theme": "light"}}); st != http.StatusOK {
+			t.Fatalf("orgB prefs seed: %d", st)
+		}
+		// WRITE PATH: each actor's row carries that actor's org.
+		var aOrg, bOrg string
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+			`SELECT org_id FROM audit_log WHERE actor = ? AND action = 'prefs.set'`),
+			"user:"+aUser).Scan(&aOrg); err != nil || aOrg != model.DefaultOrgID {
+			t.Fatalf("orgA actor's row org_id = %q (err %v), want %s — the write path must stamp the ACTING org", aOrg, err, model.DefaultOrgID)
+		}
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+			`SELECT org_id FROM audit_log WHERE actor = ? AND action = 'prefs.set'`),
+			"user:"+b.bUser).Scan(&bOrg); err != nil || bOrg != orgB {
+			t.Fatalf("orgB actor's row org_id = %q (err %v), want %s", bOrg, err, orgB)
+		}
+		// READ: the org-B audit key sees ONLY org-B rows (its own
+		// org's actions — never org-A's prefs row, never the operator's
+		// key.create rows); the instance plane sees both.
+		st, body := e.call("GET", "/api/v1/admin/audit?limit=500", auditKey, nil)
+		if st != http.StatusOK {
+			t.Fatalf("orgB audit list: %d %v", st, body)
+		}
+		rows, _ := body["data"].([]any)
+		sawB, sawA, sawOp := false, false, false
+		for _, rr := range rows {
+			m, _ := rr.(map[string]any)
+			actor, _ := m["actor"].(string)
+			switch actor {
+			case "user:" + b.bUser:
+				sawB = true
+			case "user:" + aUser:
+				sawA = true
+			case "admin":
+				sawOp = true
+			}
+		}
+		if !sawB {
+			t.Errorf("orgB audit read missed its own org's prefs.set row (write-path stamping broken?)")
+		}
+		if sawA {
+			t.Errorf("CROSS-ORG LEAK: org-B audit read served org-A's actor row (user:%s)", aUser)
+		}
+		if sawOp {
+			t.Errorf("org-B audit read served operator-actor rows — org-bound principals must not see the instance stream")
+		}
+		st, body = e.admin("GET", "/api/v1/admin/audit?limit=500", nil)
+		if st != http.StatusOK {
+			t.Fatalf("operator audit list: %d", st)
+		}
+		rows, _ = body["data"].([]any)
+		whole := map[string]bool{}
+		for _, rr := range rows {
+			m, _ := rr.(map[string]any)
+			whole[m["actor"].(string)] = true
+		}
+		if !whole["user:"+aUser] || !whole["user:"+b.bUser] || !whole["admin"] {
+			t.Errorf("instance-plane audit read lost rows: has orgA=%v orgB=%v admin=%v — the whole stream must survive",
+				whole["user:"+aUser], whole["user:"+b.bUser], whole["admin"])
+		}
+	})
+
+	// FINDING 4 (MED): key revocation resolves inside the caller's org —
+	// an org-A victim key survives the org-B keys:write attack, and dies
+	// only for its own plane or the operator.
+	t.Run("key revoke org predicate", func(t *testing.T) {
+		victimTok := e.battMintOrgKey(t, "batt-victim-a", model.DefaultOrgID, []string{"keys:read"})
+		victimID := func() string {
+			var id string
+			if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+				`SELECT id FROM api_keys WHERE name = 'batt-victim-a'`)).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}()
+		victimAlive := func() bool {
+			st, _ := e.raw(http.MethodGet, "/api/v1/admin/keys", victimTok, "", nil)
+			return st == http.StatusOK
+		}
+		if !victimAlive() {
+			t.Fatal("victim key precondition: must authenticate before the attack")
+		}
+		// The attack: org-B keys:write revoking the org-A key — the
+		// byte-identical 404 of the unknown-id twin, never 200.
+		fs, fb := e.raw(http.MethodDelete, "/api/v1/admin/keys/"+victimID, keysKey, "", nil)
+		ms, mb := e.raw(http.MethodDelete, "/api/v1/admin/keys/key-sw-miss", keysKey, "", nil)
+		if fs != ms || fb != mb {
+			t.Errorf("CROSS-ORG ORACLE [key revoke]: foreign key = (%d, %s) but the ghost twin = (%d, %s)", fs, truncateForSweep(fb, 160), ms, truncateForSweep(mb, 160))
+		}
+		if fs != http.StatusNotFound {
+			t.Errorf("org-B keys:write revoking the org-A key = %d, want the no-leak 404", fs)
+		}
+		if !victimAlive() {
+			t.Fatal("CROSS-ORG DAMAGE: the org-A victim key died to the org-B revoke — cross-tenant credential DoS")
+		}
+		// OWN-ORG CONTROL: the same key revokes its own org's key.
+		bTok := e.battMintOrgKey(t, "batt-victim-b", orgB, []string{"keys:read"})
+		var bID string
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+			`SELECT id FROM api_keys WHERE name = 'batt-victim-b'`)).Scan(&bID); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := e.call("DELETE", "/api/v1/admin/keys/"+bID, keysKey, nil); st != http.StatusOK {
+			t.Fatalf("own-org revoke: %d", st)
+		}
+		if st, _ := e.raw(http.MethodGet, "/api/v1/admin/keys", bTok, "", nil); st != http.StatusUnauthorized {
+			t.Fatalf("revoked own-org key = %d, want 401", st)
+		}
+		// INSTANCE-PLANE CONTROL: the operator revokes the org-A victim.
+		if st, _ := e.admin("DELETE", "/api/v1/admin/keys/"+victimID, nil); st != http.StatusOK {
+			t.Fatalf("operator revoke: %d", st)
+		}
+		if victimAlive() {
+			t.Fatal("victim key must be dead after the operator's revoke")
+		}
+	})
+
+	// FIX-ROUND MUST-1: the DECLARED-OPEN wave closed. Every lane the
+	// route-table inventory carried as open is now either instance-plane
+	// (config family, notifications admin, plugins, /status), org-store
+	// scoped (the tracker family, predating the sweep) or proven non-tenant
+	// (the analytics TUI plane). The three subtests below are the
+	// adversarial regressions: org-stamped narrow key per lane, uniform
+	// byte-shape, DB honesty, own-plane + operator controls.
+	t.Run("config-family instance-plane", func(t *testing.T) {
+		cfgKey := e.battMintOrgKey(t, "batt-stamp-config", orgB, []string{"config:read", "config:write"})
+		notifyKey := e.battMintOrgKey(t, "batt-stamp-notify", orgB, []string{"notify:read", "notify:write"})
+		pluginsKey := e.battMintOrgKey(t, "batt-stamp-plugins", orgB, []string{"plugins:read", "plugins:write"})
+		statusKey := e.battMintOrgKey(t, "batt-stamp-status", orgB, []string{"status:read"})
+
+		// The uniform refusal shape, captured from the finding-1 gate
+		// itself (the settings lane): every family's 403 must be the SAME
+		// bytes modulo the surface name.
+		st0, shape0 := e.raw(http.MethodGet, "/api/v1/settings", setKey, "", nil)
+		if st0 != http.StatusForbidden {
+			t.Fatalf("settings refusal precondition: %d %s", st0, shape0)
+		}
+		wantShape := strings.Replace(shape0, "settings is the instance plane", "<surface> is the instance plane", 1)
+
+		probes := []struct {
+			name    string
+			method  string
+			path    string
+			key     string
+			body    string
+			surface string
+		}{
+			{"config status", http.MethodGet, "/api/v1/admin/config/status", cfgKey, "", "config status"},
+			{"config reload", http.MethodPost, "/api/v1/admin/config/reload", cfgKey, "", "config reload"},
+			{"resolution-policy get", http.MethodGet, "/api/v1/admin/triage/resolution-policy", setKey, "", "triage resolution policy"},
+			{"resolution-policy put", http.MethodPut, "/api/v1/admin/triage/resolution-policy", setKey, `{"mode":"occurrence","n":3}`, "triage resolution policy"},
+			{"vars list", http.MethodGet, "/api/v1/config/vars", cfgKey, "", "template vars"},
+			{"vars set", http.MethodPut, "/api/v1/config/vars", cfgKey, `{"vars":[{"name":"batt.stamp.var","value":"x"}]}`, "template vars"},
+			{"vars delete", http.MethodDelete, "/api/v1/config/vars/batt.stamp.var", cfgKey, "", "template vars"},
+			{"links list", http.MethodGet, "/api/v1/config/links", cfgKey, "", "run-link templates"},
+			{"links put", http.MethodPut, "/api/v1/config/links", cfgKey, `{"links":[{"name":"batt-stamp","url_template":"https://x.example.test/{props.branch}"}]}`, "run-link templates"},
+			{"links delete", http.MethodDelete, "/api/v1/config/links/batt-stamp", cfgKey, "", "run-link templates"},
+			{"links preview", http.MethodPost, "/api/v1/config/links/preview", cfgKey, `{"url_template":"https://x.example.test/{props.branch}"}`, "run-link templates"},
+			{"req-sources list", http.MethodGet, "/api/v1/config/requirements-sources", cfgKey, "", "requirement sources"},
+			{"req-sources create", http.MethodPost, "/api/v1/config/requirements-sources", cfgKey, `{"name":"batt-stamp-req","labelName":"requirement","linkType":"requirement"}`, "requirement sources"},
+			{"req-sources patch", http.MethodPatch, "/api/v1/config/requirements-sources/src-sw-miss", cfgKey, `{"enabled":false}`, "requirement sources"},
+			{"req-sources delete", http.MethodDelete, "/api/v1/config/requirements-sources/src-sw-miss", cfgKey, "", "requirement sources"},
+			{"mst-sources list", http.MethodGet, "/api/v1/config/milestone-sources", cfgKey, "", "milestone sources"},
+			{"mst-sources create", http.MethodPost, "/api/v1/config/milestone-sources", cfgKey, `{"name":"batt-stamp-mst","propertyKey":"milestone","keyPattern":"^(\\d+\\.\\d+)","nameTemplate":"v{g1}"}`, "milestone sources"},
+			{"mst-sources patch", http.MethodPatch, "/api/v1/config/milestone-sources/src-sw-miss", cfgKey, `{"enabled":false}`, "milestone sources"},
+			{"mst-sources delete", http.MethodDelete, "/api/v1/config/milestone-sources/src-sw-miss", cfgKey, "", "milestone sources"},
+			{"status", http.MethodGet, "/api/v1/status", statusKey, "", "status"},
+			{"notifications list", http.MethodGet, "/api/v1/notifications", notifyKey, "", "notifications"},
+			{"notifications create", http.MethodPost, "/api/v1/notifications", notifyKey, `{"audience":"user:x","channel":"inapp"}`, "notifications"},
+			{"notifications get", http.MethodGet, "/api/v1/notifications/sub-sw-miss", notifyKey, "", "notifications"},
+			{"notifications put", http.MethodPut, "/api/v1/notifications/sub-sw-miss", notifyKey, `{"enabled":false}`, "notifications"},
+			{"notifications delete", http.MethodDelete, "/api/v1/notifications/sub-sw-miss", notifyKey, "", "notifications"},
+			{"plugin register (mint)", http.MethodPost, "/api/v1/plugins", pluginsKey, `{"id":"batt-stamp-plg"}`, "plugin credentials"},
+			{"plugin list", http.MethodGet, "/api/v1/plugins", pluginsKey, "", "plugin registry"},
+			{"plugin verify", http.MethodPost, "/api/v1/plugins/verify", pluginsKey, `{"token":"x"}`, "plugin credentials"},
+			{"plugin get", http.MethodGet, "/api/v1/plugins/plg-sw-miss", pluginsKey, "", "plugin registry"},
+			{"plugin health", http.MethodGet, "/api/v1/plugins/plg-sw-miss/health", pluginsKey, "", "plugin registry"},
+			{"plugin disable", http.MethodPost, "/api/v1/plugins/plg-sw-miss/disable", pluginsKey, "", "plugin registry"},
+			{"plugin enable", http.MethodPost, "/api/v1/plugins/plg-sw-miss/enable", pluginsKey, "", "plugin registry"},
+			{"plugin token mint", http.MethodPost, "/api/v1/plugins/plg-sw-miss/token", pluginsKey, `{}`, "plugin credentials"},
+			{"plugin token revoke", http.MethodDelete, "/api/v1/plugins/plg-sw-miss/token", pluginsKey, "", "plugin credentials"},
+			{"plugin unregister", http.MethodDelete, "/api/v1/plugins/plg-sw-miss", pluginsKey, "", "plugin registry"},
+		}
+
+		// DB honesty snapshot: the barrage must move nothing.
+		count := func(q string) int64 {
+			var n int64
+			if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(q)).Scan(&n); err != nil {
+				t.Fatalf("honesty census: %v (%s)", err, q)
+			}
+			return n
+		}
+		census := map[string]string{
+			"template_vars":      `SELECT COUNT(*) FROM template_vars`,
+			"link_templates":     `SELECT COUNT(*) FROM link_templates`,
+			"global req sources": `SELECT COUNT(*) FROM requirement_sources WHERE project_id = ''`,
+			"global mst sources": `SELECT COUNT(*) FROM milestone_sources WHERE project_id = ''`,
+			"resolution policy":  `SELECT COUNT(*) FROM settings WHERE name = 'triage.resolution'`,
+			"subscriptions":      `SELECT COUNT(*) FROM notify_subscription`,
+			"plugin tokens":      `SELECT COUNT(*) FROM plugin_tokens`,
+		}
+		before := map[string]int64{}
+		for k, q := range census {
+			before[k] = count(q)
+		}
+
+		for _, pr := range probes {
+			st, body := e.raw(pr.method, pr.path, pr.key, pr.body, nil)
+			if st != http.StatusForbidden {
+				t.Errorf("%s: org-stamped narrow key = (%d, %s), want the 403 instance-plane refusal", pr.name, st, truncateForSweep(body, 160))
+				continue
+			}
+			norm := strings.Replace(body, pr.surface+" is the instance plane", "<surface> is the instance plane", 1)
+			if norm != wantShape {
+				t.Errorf("%s: refusal shape drifted from the settings gate — got %s want %s", pr.name, truncateForSweep(norm, 200), truncateForSweep(wantShape, 200))
+			}
+		}
+
+		// DB honesty: nothing moved.
+		for k, q := range census {
+			if n := count(q); n != before[k] {
+				t.Errorf("DB honesty [%s]: %d rows before the barrage, %d after — the 403 must precede every mutation", k, before[k], n)
+			}
+		}
+
+		// The org-bound WILDCARD PAT is refused too (the middleware's star
+		// gate — a different 403, same tenant boundary).
+		if st, _ := e.raw(http.MethodGet, "/api/v1/status", b.bPAT, "", nil); st != http.StatusForbidden {
+			t.Errorf("org-bound wildcard PAT on /status = %d, want 403 (star gate)", st)
+		}
+
+		// INSTANCE-PLANE CONTROLS: the operator drives one lane per family
+		// end to end (the wiring refusals — 503 no-manager / plugins-off on
+		// this scratch server — prove the gate PASSED; 401/403 would not).
+		if st, body := e.admin("GET", "/api/v1/admin/config/status", nil); st != http.StatusOK && st != http.StatusServiceUnavailable {
+			t.Errorf("operator config status: %d %v", st, body)
+		}
+		if st, body := e.admin("POST", "/api/v1/admin/config/reload", nil); st != http.StatusOK && st != http.StatusServiceUnavailable && st != http.StatusConflict {
+			t.Errorf("operator config reload: %d %v", st, body)
+		}
+		if st, _ := e.call("PUT", "/api/v1/config/vars", sweepAdminToken, map[string]any{"vars": []map[string]any{{"name": "batt_cfgctl", "value": "x", "description": "fixround control"}}}); st != http.StatusOK {
+			t.Fatalf("operator vars set: %d", st)
+		}
+		if st, _ := e.call("DELETE", "/api/v1/config/vars/batt_cfgctl", sweepAdminToken, nil); st != http.StatusOK {
+			t.Fatalf("operator vars delete: %d", st)
+		}
+		if st, _ := e.call("PUT", "/api/v1/config/links", sweepAdminToken, map[string]any{"links": []map[string]any{{"name": "batt-stamp-ctl", "url_template": "https://x.example.test/{props.branch}"}}}); st != http.StatusOK {
+			t.Fatalf("operator links put: %d", st)
+		}
+		st, rbody := e.admin("POST", "/api/v1/config/requirements-sources", map[string]any{"name": "batt-stamp-req", "labelName": "requirement", "linkType": "requirement"})
+		if st != http.StatusCreated {
+			t.Fatalf("operator req-source create: %d %v", st, rbody)
+		}
+		reqID, _ := rbody["data"].(map[string]any)["id"].(string)
+		if st, _ := e.admin("DELETE", "/api/v1/config/requirements-sources/"+reqID, nil); st != http.StatusNoContent {
+			t.Fatalf("operator req-source delete: %d", st)
+		}
+		st, mbody := e.admin("POST", "/api/v1/config/milestone-sources", map[string]any{"name": "batt-stamp-mst", "propertyKey": "milestone", "keyPattern": `^(\d+\.\d+)`, "nameTemplate": "v{g1}"})
+		if st != http.StatusCreated {
+			t.Fatalf("operator mst-source create: %d %v", st, mbody)
+		}
+		mstID, _ := mbody["data"].(map[string]any)["id"].(string)
+		if st, _ := e.admin("DELETE", "/api/v1/config/milestone-sources/"+mstID, nil); st != http.StatusNoContent {
+			t.Fatalf("operator mst-source delete: %d", st)
+		}
+		if st, _ := e.admin("PUT", "/api/v1/admin/triage/resolution-policy", map[string]any{"mode": "occurrence", "n": 3}); st != http.StatusOK {
+			t.Fatalf("operator resolution-policy put: %d", st)
+		}
+		var policyRows int64
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+			`SELECT COUNT(*) FROM settings WHERE name = 'triage.resolution'`)).Scan(&policyRows); err != nil || policyRows != 1 {
+			t.Errorf("operator policy row: %d (err %v), want 1 — the control lane must actually write", policyRows, err)
+		}
+		if st, _ := e.admin("GET", "/api/v1/notifications", nil); st != http.StatusOK {
+			t.Errorf("operator notifications list: %d", st)
+		}
+		if st, _ := e.admin("GET", "/api/v1/plugins", nil); st != http.StatusOK && st != http.StatusServiceUnavailable {
+			t.Errorf("operator plugins list: %d (200 or the plugins-off 503 — never the gate)", st)
+		}
+		// /status: the operator sees the full instance payload (the shape
+		// decision: storage_usage is the instance-wide ledger view).
+		st, sbody := e.admin("GET", "/api/v1/status", nil)
+		if st != http.StatusOK {
+			t.Fatalf("operator status: %d %v", st, sbody)
+		}
+		if _, ok := sbody["data"].(map[string]any)["storage_usage"]; !ok {
+			t.Errorf("operator status payload lost storage_usage: %v", sbody)
+		}
+		// The instance_admin session (the operations plane) passes too.
+		if st, _ := e.call("GET", "/api/v1/status", b.bSess, nil); st != http.StatusOK {
+			t.Errorf("instance_admin session status: %d — the operations plane passes by design", st)
+		}
+	})
+
+	// The tracker family is ORG-STORE scoped (the store predicates the
+	// caller org — a pre-existing fix): the org-B key's replace lands in
+	// org B only, org A's layer survives untouched, and the preview's
+	// by-name lookup resolves inside the caller's layer (the fix-round
+	// gap: the store's Def(name) walked the whole instance's merged
+	// layer, making a foreign org's tracker config previewable by name).
+	t.Run("tracker lanes org-store", func(t *testing.T) {
+		cfgKey := e.battMintOrgKey(t, "batt-stamp-trk", orgB, []string{"config:read", "config:write"})
+		orgOf := func(name string) string {
+			var org string
+			if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+				`SELECT org_id FROM trackers WHERE name = ?`), name).Scan(&org); err != nil {
+				t.Fatalf("tracker row %s: %v", name, err)
+			}
+			return org
+		}
+		// ORG A's victim layer, seeded via the OPERATOR (whose unstamped
+		// writes land the default org — orgIfSet's law).
+		if st, body := e.admin("PUT", "/api/v1/config/trackers", map[string]any{"trackers": []map[string]any{{
+			"name": "gh-orga", "type": "github", "base_url": "https://gh.example.test", "repo": "acme/app",
+		}}}); st != http.StatusOK {
+			t.Fatalf("orgA tracker seed: %d %v", st, body)
+		}
+		if org := orgOf("gh-orga"); org != model.DefaultOrgID {
+			t.Fatalf("orgA tracker landed org %q, want the default org", org)
+		}
+		// The org-B replace: its own layer only.
+		if st, body := e.call("PUT", "/api/v1/config/trackers", cfgKey, map[string]any{"trackers": []map[string]any{{
+			"name": "gh-orgb", "type": "github", "base_url": "https://gh-b.example.test", "repo": "acme/b",
+		}}}); st != http.StatusOK {
+			t.Fatalf("orgB tracker replace: %d %v", st, body)
+		}
+		if org := orgOf("gh-orgb"); org != orgB {
+			t.Fatalf("orgB tracker landed org %q, want %s (the caller's stamp)", org, orgB)
+		}
+		if org := orgOf("gh-orga"); org != model.DefaultOrgID {
+			t.Fatalf("CROSS-ORG DAMAGE: org A's tracker row moved to %q under the org-B replace", org)
+		}
+		// The org-B list sees its own layer, never org A's.
+		st, body := e.call("GET", "/api/v1/config/trackers", cfgKey, nil)
+		if st != http.StatusOK {
+			t.Fatalf("orgB tracker list: %d %v", st, body)
+		}
+		raw, _ := json.Marshal(body)
+		if bytes.Contains(raw, []byte("gh-orga")) {
+			t.Errorf("CROSS-ORG LEAK: org-B tracker list carries org A's gh-orga")
+		}
+		if !bytes.Contains(raw, []byte("gh-orgb")) {
+			t.Errorf("orgB tracker list lost its own gh-orgb")
+		}
+		// PREVIEW: a foreign org's tracker NAME is the byte-identical 404
+		// of a ghost name (the org-scoped lookup; the echoed name is the
+		// requester's own string, normalized like every battery leg); the
+		// own-org name passes the lookup and refuses at the defect instead.
+		fs, fb := e.raw(http.MethodPost, "/api/v1/config/trackers/preview", cfgKey, `{"name":"gh-orga","defect_id":"defect-sw-miss"}`, nil)
+		ms, mb := e.raw(http.MethodPost, "/api/v1/config/trackers/preview", cfgKey, `{"name":"trk-sw-miss","defect_id":"defect-sw-miss"}`, nil)
+		fb, mb = strings.ReplaceAll(fb, "gh-orga", "<name>"), strings.ReplaceAll(mb, "trk-sw-miss", "<name>")
+		if fs != ms || fb != mb {
+			t.Errorf("CROSS-ORG ORACLE [tracker preview]: org A's tracker name = (%d, %s) but the ghost twin = (%d, %s)", fs, truncateForSweep(fb, 200), ms, truncateForSweep(mb, 200))
+		}
+		if fs != http.StatusNotFound {
+			t.Errorf("org-B preview of org A's tracker name = %d, want the no-leak 404", fs)
+		}
+		ost, obody := e.raw(http.MethodPost, "/api/v1/config/trackers/preview", cfgKey, `{"name":"gh-orgb","defect_id":"defect-sw-miss"}`, nil)
+		if ost != http.StatusNotFound || !strings.Contains(obody, "defect-not-found") {
+			t.Errorf("own-org preview = (%d, %s): the def lookup must PASS (the refusal names the defect, not the tracker)", ost, truncateForSweep(obody, 160))
+		}
+	})
+
+	// The analytics lanes are the PROVEN NON-TENANT plane: reachable by
+	// org-bound principals BY DESIGN (the TUI session ruling), and the
+	// enforcement is the payload law — the active check answers three
+	// global fields, byte-identical for every principal, and the event
+	// lane's closed grammar never carries tenant data.
+	t.Run("analytics non-tenant", func(t *testing.T) {
+		aTri := e.battMintOrgKey(t, "batt-nontenant-a", model.DefaultOrgID, []string{"results:read"})
+		bTri := e.battMintOrgKey(t, "batt-nontenant-b", orgB, []string{"results:read"})
+		as, ab := e.raw(http.MethodGet, "/api/v1/analytics/active", aTri, "", nil)
+		bs, bb := e.raw(http.MethodGet, "/api/v1/analytics/active", bTri, "", nil)
+		if as != http.StatusOK || bs != http.StatusOK {
+			t.Fatalf("analytics active: orgA=%d orgB=%d — the TUI plane serves org-bound principals by design", as, bs)
+		}
+		if ab != bb {
+			t.Errorf("NON-TENANT SHAPE BROKEN: org A's active body ≠ org B's — the lane must not address principals (%s vs %s)", truncateForSweep(ab, 120), truncateForSweep(bb, 120))
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(ab), &payload); err != nil {
+			t.Fatalf("active body: %v", err)
+		}
+		if len(payload) != 3 || payload["active"] == nil || payload["provider"] == nil || payload["errors"] == nil {
+			t.Errorf("active payload keys = %v, want exactly {active, provider, errors} — no tenant data may ride the shape", payload)
+		}
+		// The event lane: the closed grammar drops smuggled props (204
+		// fire-and-forget; the DATA-CONTENT BAN is the enforcement).
+		if st, _ := e.raw(http.MethodPost, "/api/v1/analytics/event", bTri, `{"name":"tui_view","props":{"view":"results","user":"`+tenaMarkerA+`"}}`, nil); st != http.StatusNoContent {
+			t.Errorf("org-B analytics event = %d, want 204 (fire-and-forget)", st)
+		}
+	})
+
+	// ROTATION CONTROL, LAST (the boot operator token dies with it): the
+	// operator CAN rotate the admin token through the settings lane — the
+	// lane works for the instance plane; the refusal above was the ORG
+	// STAMP, never the lane itself. The rotated token authenticates as
+	// instance admin and the boot token stops (digest sync).
+	t.Run("admin-token rotation control", func(t *testing.T) {
+		if st, _ := e.admin("PUT", "/api/v1/settings", map[string]any{"name": "auth.admin_token", "value": rotated}); st != http.StatusOK {
+			t.Fatalf("operator rotation: %d", st)
+		}
+		if st, _ := e.raw(http.MethodGet, "/api/v1/admin/audit", sweepAdminToken, "", nil); st != http.StatusUnauthorized {
+			t.Fatalf("boot operator token after rotation: %d, want 401", st)
+		}
+		if st, _ := e.raw(http.MethodGet, "/api/v1/admin/audit", rotated, "", nil); st != http.StatusOK {
+			t.Fatalf("rotated operator token: %d, want 200 (the running middleware's digest stays in sync)", st)
+		}
+	})
+}
+
+// TestOrgsAttachmentRefOrgStampSweepSurvival (finding 5, MED): the tus
+// attachment INSERT and the comment-attachment INSERT stamp org_id
+// explicitly — a non-default-org attachment row survives the GC blob
+// sweep (the mark scan sees the owning-org pair) and its bytes are
+// metered to its org's ledger. The run-8 reproduction: the default-org
+// stamp left the owning-org blob unmarked and the sweep DELETED the
+// live foreign-org blob.
+func TestOrgsAttachmentRefOrgStampSweepSurvival(t *testing.T) {
+	b := bootBattEnv(t)
+	e := b.sweepEnv
+	ctx := context.Background()
+
+	// --- TUS LEG: a real upload into org B's project -------------------------
+	content := []byte("orgb-attachment-payload-for-the-sweep")
+	sum := sha256.Sum256(content)
+	hashHex := hex.EncodeToString(sum[:])
+
+	// The run + a result DECLARING the attachment source, seeded DIRECT
+	// (org-stamped org B — this box's /home sits at the 90% disk cap, so
+	// the ingest API's disk guard 507s intermittently; the seed's org
+	// stamp is exactly what the tus plane's own resolution would produce
+	// for this project, which is what the lane under test carries).
+	must := func(q string, args ...any) {
+		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("orgB seed: %v", err)
+		}
+	}
+	runID := "tena-b-run-att"
+	caseID := "tena-b-case-att"
+	nowMs := time.Now().UnixMilli()
+	must(`INSERT INTO test_cases (id, org_id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+		VALUES (?, ?, ?, 'tena-b-case-att', 'full-name-hash', 'orgB att case', 'orgB att case', ?, ?)`,
+		caseID, orgB, orgBProj, runID, nowMs)
+	must(`INSERT INTO testruns (id, org_id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_failed, cnt_total)
+		VALUES (?, ?, ?, 'tena-b-att', 'finished', 'passed', ?, ?, 0, 1)`, runID, orgB, orgBProj, nowMs, nowMs)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, attachments_json, created_at)
+		VALUES (abs(random()), 'tena-b-res-att', ?, ?, ?, 'f.json', 1, 'passed', 'orgB attachment run', 'orgB attachment run', ?, ?)`,
+		runID, orgBProj, caseID, `[{"name":"orgb-att.bin","source":"orgb-att.bin","type":"application/octet-stream"}]`, nowMs)
+	// Creation-with-upload: one POST carries the whole body.
+	mount := "/api/v1/projects/" + orgBProj + "/testruns/" + runID + "/attachments/upload"
+	meta := "filename " + base64.StdEncoding.EncodeToString([]byte("orgb-att.bin"))
+	req, err := http.NewRequest(http.MethodPost, e.ts.URL+mount, bytes.NewReader(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Tus-Resumable", "1.0.0")
+	req.Header.Set("Authorization", "Bearer "+sweepAdminToken)
+	req.Header.Set("Upload-Length", fmt.Sprint(len(content)))
+	req.Header.Set("Upload-Metadata", meta)
+	req.Header.Set("Content-Type", "application/offset+octet-stream")
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("tus upload = %d", resp.StatusCode)
+	}
+	// The completion pool runs behind the response: wait for the row.
+	deadline := time.Now().Add(10 * time.Second)
+	var attOrg string
+	for time.Now().Before(deadline) {
+		_ = e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+			`SELECT org_id FROM attachments WHERE hash = ?`), hashHex).Scan(&attOrg)
+		if attOrg != "" {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if attOrg != orgB {
+		t.Fatalf("tus attachments row org_id = %q, want %s — the INSERT must stamp the owning org (finding 5)", attOrg, orgB)
+	}
+
+	// --- COLLAB LEG: a comment attachment in org B ---------------------------
+	// (the case row is seeded above — the result row needed its id)
+	csum := sha256.Sum256([]byte("orgb-comment-attachment-payload"))
+	cHash := hex.EncodeToString(csum[:])
+	cst, cbody := e.admin("POST", "/api/v1/projects/"+orgBProj+"/testcases/"+caseID+"/comments", map[string]any{
+		"body": "orgB attachment comment",
+		"attachments": []map[string]any{{
+			"name": "orgb-comment.bin", "mime": "application/octet-stream",
+			"data": base64.StdEncoding.EncodeToString([]byte("orgb-comment-attachment-payload")),
+		}},
+	})
+	if cst != http.StatusCreated && cst != http.StatusOK {
+		t.Fatalf("orgB comment: %d %v", cst, cbody)
+	}
+	var refOrg string
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+		`SELECT org_id FROM case_comment_attachments WHERE hash = ?`), cHash).Scan(&refOrg); err != nil || refOrg != orgB {
+		t.Fatalf("case_comment_attachments row org_id = %q (err %v), want %s — the INSERT must stamp the owning org", refOrg, err, orgB)
+	}
+
+	// --- METERING: the ledger rows are stamped to org B -----------------------
+	for _, h := range []string{hashHex, cHash} {
+		var n int
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+			`SELECT COUNT(*) FROM blobs WHERE org_id = ? AND hash = ? AND refcount > 0`), orgB, h).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("metering ledger row (org %s, %s…): n=%d err=%v — the quota joins key on (org_id, hash); a default-org stamp means unmetered bytes", orgB, h[:8], n, err)
+		}
+	}
+	// The usage view meters the bytes to org B (the org-bound union).
+	ust, ubody := e.admin("GET", "/api/v1/admin/usage?scope=org", nil)
+	if ust != http.StatusOK {
+		t.Fatalf("usage view: %d", ust)
+	}
+	data, _ := ubody["data"].(map[string]any)
+	if blob, _ := data["blob_bytes"].(float64); blob < float64(len(content)) {
+		t.Fatalf("org-B usage blob_bytes = %v — must include the attachment payload (%d bytes)", blob, len(content))
+	}
+
+	// --- SWEEP SURVIVAL: age the clock past grace, run the real GC ------------
+	// With the bug, the attachments row carried the DEFAULT org: the
+	// mark scan never marked (orgB, hash), the pre-delete re-check
+	// counted zero, and the sweep deleted the LIVE org-B blob. With the
+	// fix the mark set covers the owning-org pairs.
+	gcNow := time.Now().Add(30 * 24 * time.Hour)
+	summary, err := ops.RunGC(ctx, e.dbh, e.store, ops.RetentionView{
+		Global: ops.Ladder{AttachmentsLargeDays: 3650, AttachmentsDays: 3650, RawPassedDays: 3650, RawFailedDays: 3650, ResultGraceDays: 3650, TestRunDays: 9999, LargeSizeBytes: 1 << 40}, Projects: map[string]ops.ProjectRetention{},
+	}, ops.GCOptions{GraceDays: 7, Now: func() time.Time { return gcNow }})
+	if err != nil {
+		t.Fatalf("gc run: %v (%+v)", err, summary)
+	}
+	// The blob object is still in the store, its ref rows and ledger
+	// rows still live — silent data loss is the bug this pins.
+	rc, gerr := e.store.Get(ctx, orgB+"/blobs/"+hashHex)
+	if gerr != nil {
+		t.Fatalf("owning-org blob DELETED by the sweep (silent data loss): %v (summary %+v)", gerr, summary)
+	}
+	_ = rc.Close()
+	var live int
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+		`SELECT COUNT(*) FROM attachments WHERE org_id = ? AND hash = ? AND deleted_at IS NULL`), orgB, hashHex).Scan(&live); err != nil || live != 1 {
+		t.Fatalf("attachment row after sweep: n=%d err=%v", live, err)
+	}
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+		`SELECT COUNT(*) FROM blobs WHERE org_id = ? AND hash = ?`), orgB, hashHex).Scan(&live); err != nil || live != 1 {
+		t.Fatalf("ledger row after sweep: n=%d err=%v — the sweep deletes the ledger only with the blob", live, err)
+	}
+	// The comment attachment's blob survives the same sweep (mark scan
+	// covers case_comment_attachments).
+	if rc, err := e.store.Get(ctx, orgB+"/blobs/"+cHash); err != nil {
+		t.Fatalf("comment attachment blob DELETED by the sweep: %v", err)
+	} else {
+		_ = rc.Close()
+	}
+}
+
+// stampLaneDisposition declares, for EVERY route the middleware resolves
+// to KindGlobal (the admin/instance planes an org-stamped NARROW-scope
+// key can reach — the star gate admits deliberate explicit delegations),
+// how the org stamp is enforced on that lane. A new KindGlobal lane with
+// no entry REDS TestOrgStampLaneInventory: classify it (and probe it)
+// before it ships. This is the run-8 systemic recommendation — the
+// route-table inventory that keeps the org-stamp family closed.
+//
+// Fix-round MUST-1 law: "open" is REFUSED — every lane a narrow key can
+// hold is either gated (instance-gate), org-scoped at its store
+// (org-store/org-filter/spaces-precheck/gov-plane/org-stamped-create) or
+// PROVEN non-tenant (non-tenant: the payload law is the enforcement and
+// the battery pins the shape — no tenant data in, no tenant data out).
+type stampLaneDisposition struct {
+	kind string // instance-gate | org-store | org-filter | spaces-precheck | gov-plane | org-stamped-create | non-tenant
+	note string // where the enforcement lives / the payload law for non-tenant
+}
+
+var stampLaneInventory = map[string]stampLaneDisposition{
+	// --- instance-plane gate (add-audit-fixes-4 finding 1; probed by
+	// TestOrgsStampCarryingLanesEnforced) ----------------------------------
+	"GET /api/v1/settings":            {"instance-gate", "instancePlaneGate: settings list"},
+	"PUT /api/v1/settings":            {"instance-gate", "instancePlaneGate: admin-token rotation above all"},
+	"DELETE /api/v1/settings/{name}":  {"instance-gate", "instancePlaneGate: settings delete"},
+	"GET /api/v1/settings/export":     {"instance-gate", "instancePlaneGate: global-plane export"},
+	"POST /api/v1/settings/import":    {"instance-gate", "instancePlaneGate: global-plane import"},
+	"GET /api/v1/admin/config/export": {"instance-gate", "instancePlaneGate: config export"},
+
+	// --- org-scoped key store (finding 4 + rule B6; probed) ------------------
+	"POST /api/v1/admin/keys":        {"org-store", "Create clamps to the caller's org (B6)"},
+	"GET /api/v1/admin/keys":         {"org-store", "List(org) filters on the stamp"},
+	"GET /api/v1/admin/keys/{id}":    {"org-store", "Get(org, id): foreign = not-found"},
+	"DELETE /api/v1/admin/keys/{id}": {"org-store", "Revoke(org, id) (finding 4): foreign = not-found, victim stays valid"},
+
+	// --- org-filtered audit (finding 3; probed) -------------------------------
+	"GET /api/v1/admin/audit": {"org-filter", "ListAuditOrg for org-bound principals; instance plane whole-stream"},
+
+	// --- usage analytics (add-audit-fixes-3 finding 2) ------------------------
+	"GET /api/v1/admin/usage": {"org-store", "orgRootStamp binds the view (TestOrgsUsageViewOrgBound)"},
+
+	// --- the orgs root plane (add-audit-fixes-3 finding 4 + orgScope) ---------
+	"POST /api/v1/admin/orgs":        {"instance-gate", "org creation is instance-plane (org.create.denied)"},
+	"GET /api/v1/admin/orgs":         {"org-store", "org-bound principals list their own org only"},
+	"PUT /api/v1/admin/orgs/{id}":    {"org-store", "orgScope: foreign org = no-leak 404"},
+	"DELETE /api/v1/admin/orgs/{id}": {"org-store", "orgScope + the delete census"},
+
+	// --- spaces (add-audit-fixes-3 finding 1: GetSpace org scoping +
+	// spaceOrgGate on settings/role lanes) --------------------------------------
+	"POST /api/v1/admin/spaces":                            {"spaces-precheck", "create clamps to the caller's org"},
+	"GET /api/v1/admin/spaces":                             {"spaces-precheck", "List(s.org(r))"},
+	"GET /api/v1/admin/spaces/{id}":                        {"spaces-precheck", "GetSpace(s.org(r), id)"},
+	"PUT /api/v1/admin/spaces/{id}":                        {"spaces-precheck", "GetSpace pre-check"},
+	"DELETE /api/v1/admin/spaces/{id}":                     {"spaces-precheck", "GetSpace pre-check"},
+	"GET /api/v1/admin/spaces/{id}/settings":               {"spaces-precheck", "spaceOrgGate (TestOrgsSpacesSettingsRoleLanesNoLeak)"},
+	"PUT /api/v1/admin/spaces/{id}/settings":               {"spaces-precheck", "spaceOrgGate"},
+	"DELETE /api/v1/admin/spaces/{id}/settings/{key}":      {"spaces-precheck", "spaceOrgGate"},
+	"POST /api/v1/admin/spaces/{id}/projects/{project}":    {"spaces-precheck", "GetSpace pre-check on assign"},
+	"DELETE /api/v1/admin/spaces/{id}/projects/{project}":  {"spaces-precheck", "GetSpace pre-check on unassign"},
+	"PUT /api/v1/admin/users/{id}/space-roles/{space}":     {"spaces-precheck", "spaceOrgGate"},
+	"DELETE /api/v1/admin/users/{id}/space-roles/{space}":  {"spaces-precheck", "spaceOrgGate"},
+	"PUT /api/v1/admin/groups/{id}/space-roles/{space}":    {"spaces-precheck", "spaceOrgGate"},
+	"DELETE /api/v1/admin/groups/{id}/space-roles/{space}": {"spaces-precheck", "spaceOrgGate"},
+
+	// --- virtual projects (org-scoped store) -----------------------------------
+	"GET /api/v1/admin/virtual-projects":                 {"org-store", "vstore.List(s.org(r))"},
+	"POST /api/v1/admin/virtual-projects":                {"org-store", "create stamps the caller org"},
+	"GET /api/v1/admin/virtual-projects/{id}":            {"org-store", "vstore.Get(s.org(r), id)"},
+	"PUT /api/v1/admin/virtual-projects/{id}":            {"org-store", "vstore.Update(s.org(r), …)"},
+	"DELETE /api/v1/admin/virtual-projects/{id}":         {"org-store", "vstore.Delete(s.org(r), id)"},
+	"GET /api/v1/admin/virtual-projects/{id}/visibility": {"org-store", "org-scoped visibility read"},
+
+	// --- explicit project create -------------------------------------------------
+	"POST /api/v1/projects": {"org-stamped-create", "the project lands in the CALLER's org (s.org(r))"},
+
+	// --- instance-plane gate, fix-round MUST-1 (the DECLARED-OPEN wave
+	// closed): the config family, the notifications admin plane, the
+	// plugin registry/credential lanes and /status are INSTANCE planes —
+	// the stores carry no org dimension (every org's data at once) or
+	// mint instance credentials; org-stamped narrow delegations stop at
+	// the tenant boundary with the uniform instance-plane-only 403
+	// (probed: TestOrgsStampCarryingLanesEnforced/config-family). --------
+	"GET /api/v1/admin/config/status":                 {"instance-gate", "instancePlaneGate: config load state + drift"},
+	"POST /api/v1/admin/config/reload":                {"instance-gate", "instancePlaneGate: reload re-wires the whole instance"},
+	"GET /api/v1/admin/triage/resolution-policy":      {"instance-gate", "instancePlaneGate: the inheritance root every org's defects read"},
+	"PUT /api/v1/admin/triage/resolution-policy":      {"instance-gate", "instancePlaneGate: the inheritance root policy"},
+	"GET /api/v1/config/vars":                         {"instance-gate", "instancePlaneGate: template vars interpolate every org's surfaces"},
+	"PUT /api/v1/config/vars":                         {"instance-gate", "instancePlaneGate: template vars"},
+	"DELETE /api/v1/config/vars/{name}":               {"instance-gate", "instancePlaneGate: template vars"},
+	"GET /api/v1/config/links":                        {"instance-gate", "instancePlaneGate: the run-link registry every org renders"},
+	"PUT /api/v1/config/links":                        {"instance-gate", "instancePlaneGate: run-link registry"},
+	"DELETE /api/v1/config/links/{name}":              {"instance-gate", "instancePlaneGate: run-link registry"},
+	"POST /api/v1/config/links/preview":               {"instance-gate", "instancePlaneGate: the links family's editor companion"},
+	"GET /api/v1/config/requirements-sources":         {"instance-gate", "instancePlaneGate: the base list every project inherits"},
+	"POST /api/v1/config/requirements-sources":        {"instance-gate", "instancePlaneGate: global requirement sources"},
+	"PATCH /api/v1/config/requirements-sources/{id}":  {"instance-gate", "instancePlaneGate: global requirement sources"},
+	"DELETE /api/v1/config/requirements-sources/{id}": {"instance-gate", "instancePlaneGate: global requirement sources"},
+	"GET /api/v1/config/milestone-sources":            {"instance-gate", "instancePlaneGate: the base rules every project inherits"},
+	"POST /api/v1/config/milestone-sources":           {"instance-gate", "instancePlaneGate: global milestone rules"},
+	"PATCH /api/v1/config/milestone-sources/{id}":     {"instance-gate", "instancePlaneGate: global milestone rules"},
+	"DELETE /api/v1/config/milestone-sources/{id}":    {"instance-gate", "instancePlaneGate: global milestone rules"},
+	"GET /api/v1/status":                              {"instance-gate", "SHAPE DECISION: instance observability (config drift, plugin health, the INSTANCE-WIDE storage usage) — org-bound principals keep their own view on admin/usage?scope=org"},
+	"POST /api/v1/plugins":                            {"instance-gate", "instancePlaneGate: registration MINTS credentials"},
+	"GET /api/v1/plugins":                             {"instance-gate", "instancePlaneGate: registry (every plugin's scopes + token state)"},
+	"POST /api/v1/plugins/verify":                     {"instance-gate", "instancePlaneGate: credential verification oracle"},
+	"GET /api/v1/plugins/{id}":                        {"instance-gate", "instancePlaneGate: registry"},
+	"GET /api/v1/plugins/{id}/health":                 {"instance-gate", "instancePlaneGate: live process probe"},
+	"POST /api/v1/plugins/{id}/disable":               {"instance-gate", "instancePlaneGate: stops the plugin's lanes for every org"},
+	"POST /api/v1/plugins/{id}/enable":                {"instance-gate", "instancePlaneGate: registry state"},
+	"POST /api/v1/plugins/{id}/token":                 {"instance-gate", "instancePlaneGate: credential mint (shown once)"},
+	"DELETE /api/v1/plugins/{id}/token":               {"instance-gate", "instancePlaneGate: credential revoke (instance-wide stop)"},
+	"DELETE /api/v1/plugins/{id}":                     {"instance-gate", "instancePlaneGate: unregister = revoke + stop"},
+	"GET /api/v1/notifications":                       {"instance-gate", "instancePlaneGate: EVERY org's subscriptions (delivery addresses)"},
+	"POST /api/v1/notifications":                      {"instance-gate", "instancePlaneGate: any-audience subscriptions"},
+	"GET /api/v1/notifications/{id}":                  {"instance-gate", "instancePlaneGate: any org's subscription row"},
+	"PUT /api/v1/notifications/{id}":                  {"instance-gate", "instancePlaneGate: mute/redirect any org's subscription"},
+	"DELETE /api/v1/notifications/{id}":               {"instance-gate", "instancePlaneGate: delete any org's subscription"},
+
+	// --- org-scoped key store (the tracker family predates the sweep —
+	// the store predicates the caller org; the preview's by-name lookup
+	// was org-scoped by this fix-round). ---------------------------------------
+	"GET /api/v1/config/trackers":           {"org-store", "Effective(org): the caller's layer + the deployment file layer"},
+	"PUT /api/v1/config/trackers":           {"org-store", "ReplaceAPI(org): swaps only the caller org's rows"},
+	"DELETE /api/v1/config/trackers/{name}": {"org-store", "DeleteAPI(org, name)"},
+	"POST /api/v1/config/trackers/preview":  {"org-store", "def lookup resolves Effective(org) (fix-round) + the defect isolation check"},
+
+	// --- PROVEN NON-TENANT (the TUI analytics plane): rides results:read
+	// — the SAME session/PAT the TUI holds, org-bound in every org-mode
+	// deployment BY DESIGN (the add-pluggable-analytics ruling). The
+	// payload law is the enforcement: the active check answers three
+	// global fields with no org dimension, the event lane forwards the
+	// closed grammar only (DATA-CONTENT BAN). Probed shape in the stamp
+	// battery (analytics non-tenant). ------------------------------------------
+	"GET /api/v1/analytics/active": {"non-tenant", "three global fields {active, provider, errors}; byte-identical for every principal"},
+	"POST /api/v1/analytics/event": {"non-tenant", "closed event grammar only — no tenant data can ride the lane"},
+}
+
+// TestOrgStampLaneInventory holds the class closed (run-8's systemic
+// recommendation): every KindGlobal route MUST carry an inventory
+// disposition, every disposition kind other than "open" MUST name a
+// real enforcement, and the inventory may never go stale (an entry for
+// a lane that no longer resolves reds too — dead classifications lie).
+// Fix-round MUST-1: "open" is REFUSED outright — a lane whose scope a
+// narrow key can hold is never acceptable as open; gate it
+// (instance-gate), scope it org-first (org-store/org-filter/…) or prove
+// it non-tenant with a payload law the battery pins (non-tenant).
+func TestOrgStampLaneInventory(t *testing.T) {
+	seen := map[string]bool{}
+	for _, pattern := range sweepMuxPatterns(t) {
+		method, path, ok := strings.Cut(pattern, " ")
+		if !ok || method == "OPTIONS" {
+			continue
+		}
+		segs := strings.Split(path, "/")
+		for i, s := range segs {
+			if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
+				segs[i] = "probe-id"
+			}
+		}
+		rt, _, ok2 := auth.ResolveRoute(method, strings.Join(segs, "/"))
+		if !ok2 || rt.Kind != auth.KindGlobal {
+			continue
+		}
+		seen[pattern] = true
+		d, okd := stampLaneInventory[pattern]
+		if !okd {
+			t.Errorf("ORG-STAMP INVENTORY GAP: %s resolves KindGlobal (an org-stamped narrow-scope key reaches it) but carries no disposition — classify it in stampLaneInventory and, unless genuinely instance-public, probe it in the stamp battery", pattern)
+			continue
+		}
+		switch d.kind {
+		case "instance-gate", "org-store", "org-filter", "spaces-precheck", "gov-plane", "org-stamped-create", "non-tenant":
+			if strings.TrimSpace(d.note) == "" {
+				t.Errorf("%s: disposition %q carries no note — name the enforcement (or the payload law for non-tenant)", pattern, d.kind)
+			}
+		case "open":
+			t.Errorf("%s: disposition REFUSED (fix-round MUST-1) — a lane whose scope a narrow key can hold is never open; gate it (instancePlaneGate), scope it org-first, or prove it non-tenant and probe the shape", pattern)
+		default:
+			t.Errorf("%s: unknown disposition kind %q", pattern, d.kind)
+		}
+	}
+	for pattern := range stampLaneInventory {
+		if !seen[pattern] {
+			t.Errorf("ORG-STAMP INVENTORY STALE: %s no longer resolves KindGlobal — delete or reclassify its entry", pattern)
+		}
+	}
+	if len(seen) < 60 {
+		t.Fatalf("inventory walk saw only %d KindGlobal lanes — the walk broke, fix the test", len(seen))
 	}
 }

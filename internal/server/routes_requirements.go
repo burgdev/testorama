@@ -65,6 +65,12 @@ func (s *Server) decodeReqSourceBody(w http.ResponseWriter, r *http.Request) (qu
 }
 
 func (s *Server) handleReqSourcesGlobalList(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the global plane
+	// (project_id='') is the base list EVERY project in every org
+	// inherits — instance config, gated for org-stamped callers.
+	if !s.instancePlaneGate(w, r, "requirement sources") {
+		return
+	}
 	items, aerr := s.q.ListGlobalRequirementSources(r.Context())
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -74,6 +80,10 @@ func (s *Server) handleReqSourcesGlobalList(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleReqSourceGlobalCreate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "requirement sources") {
+		return
+	}
 	body, ok := s.decodeReqSourceBody(w, r)
 	if !ok {
 		return
@@ -92,6 +102,10 @@ func (s *Server) handleReqSourceGlobalCreate(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleReqSourceGlobalUpdate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "requirement sources") {
+		return
+	}
 	body, ok := s.decodeReqSourceBody(w, r)
 	if !ok {
 		return
@@ -111,6 +125,10 @@ func (s *Server) handleReqSourceGlobalUpdate(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleReqSourceGlobalDelete(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "requirement sources") {
+		return
+	}
 	id := r.PathValue("id")
 	if aerr := s.q.DeleteGlobalRequirementSource(r.Context(), id); aerr != nil {
 		s.writeErr(w, aerr)

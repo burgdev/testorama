@@ -25,6 +25,18 @@
 // short string values. The server never relays arbitrary client-chosen
 // payloads to the analytics tool, so no user identifier or test-data
 // content can ride this lane by construction.
+//
+// ORG-STAMP DISPOSITION (add-audit-fixes-4 fix-round MUST-1): this
+// plane is deliberately NON-TENANT and stays reachable by org-bound
+// principals — the lanes ride results:read, the SAME session/PAT the
+// TUI already holds (the add-pluggable-analytics ruling: no new
+// scope), and the TUI's principal is org-bound in every org-mode
+// deployment. Nothing here addresses tenant data: the active check's
+// response is three global fields ({active, provider, errors}) with
+// no org/project dimension, and the event lane forwards only the
+// closed grammar above. The stamp battery pins that shape (an
+// org-stamped key's response carries no tenant data); the DATA-CONTENT
+// BAN is the enforcement, not a gate.
 package server
 
 import (

@@ -212,7 +212,7 @@ func TestTokensAndPasswordsNeverLogged(t *testing.T) {
 	// (or the query string of a key-in-query-string probe) into its audit
 	// row would be the same leak with a longer shelf life (180 days).
 	audit := mw.cfg.DenyAudit.(*AuditWriter)
-	rows, err := audit.List(ctx, 64, 0)
+	rows, err := audit.List(ctx, "", 64, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

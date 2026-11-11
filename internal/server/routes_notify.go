@@ -560,6 +560,15 @@ func (s *Server) handleMyNotifyChannels(w http.ResponseWriter, r *http.Request) 
 // --- admin manage plane (notify:read / notify:write) ---------------------------
 
 func (s *Server) handleNotificationsList(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the admin manage plane
+	// reads EVERY org's subscriptions — other tenants' delivery
+	// addresses. The subscription store carries no org dimension
+	// (instance-wide by design), so an org-stamped notify:read key
+	// stops at the tenant boundary; the me-plane (KindSelf) is
+	// unaffected.
+	if !s.instancePlaneGate(w, r, "notifications") {
+		return
+	}
 	subs, err := s.notify.store.List(r.Context(), r.URL.Query().Get("audience"))
 	if err != nil {
 		s.writeErr(w, err)
@@ -569,6 +578,10 @@ func (s *Server) handleNotificationsList(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleNotificationsCreate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "notifications") {
+		return
+	}
 	body, ok := notifyDecodeBody(w, r)
 	if !ok {
 		return
@@ -581,6 +594,10 @@ func (s *Server) handleNotificationsCreate(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleNotificationGet(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "notifications") {
+		return
+	}
 	sub, err := s.notify.store.Get(r.Context(), r.PathValue("id"))
 	if errors.Is(err, sql.ErrNoRows) {
 		notifyNotFound(w)
@@ -594,6 +611,10 @@ func (s *Server) handleNotificationGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleNotificationUpdate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "notifications") {
+		return
+	}
 	body, ok := notifyDecodeBody(w, r)
 	if !ok {
 		return
@@ -602,6 +623,10 @@ func (s *Server) handleNotificationUpdate(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleNotificationDelete(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "notifications") {
+		return
+	}
 	s.deleteSub(w, r, r.PathValue("id"), settingsActor(r))
 }
 

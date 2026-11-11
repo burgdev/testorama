@@ -91,16 +91,30 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
 		return
 	}
-	// Dedicated per-IP cap (the tracker-webhook / metrics precedent: a
-	// mount-public route guards itself). Unknown login, wrong password,
-	// disabled user, unset password - one honest 401, no oracle.
-	if ok, wait := s.loginLimiter.Allow(s.clientIP(r), auth.Now()); !ok {
+	// Per-IP cap (the tracker-webhook / metrics precedent: a mount-public
+	// route guards itself). FAILURE-ONLY CONSUMPTION + RESET-ON-SUCCESS
+	// (add-audit-fixes-4 finding 8, adjudicated): the bucket mirrors
+	// failAccountBudget/failOrgBudget — it spent a token PRE-CREDENTIAL on
+	// every attempt, so one correct login plus nine failures left the
+	// honest user's NEXT CORRECT PASSWORD answered 429 (verified). The
+	// brute-force bound is preserved: failures still consume, only
+	// failures consume, and a successful login RESETS the bucket (the
+	// identity proved itself — the attacker's spent budget must not
+	// outlive the login that disproved it). The bucket still keys on the
+	// client IP (trusted-proxy-aware), the map cardinality cap and the
+	// idle sweep unchanged.
+	ip := s.clientIP(r)
+	failIPBudget := func() bool {
+		ok, wait := s.loginLimiter.Allow(ip, auth.Now())
+		if ok {
+			return true
+		}
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
-			Code: "rate-limited", Message: "too many login attempts",
-			Guidance: "retry after the Retry-After interval (per-IP login cap, " +
+			Code: "rate-limited", Message: "too many failed login attempts",
+			Guidance: "retry after the Retry-After interval (per-IP failure cap, " +
 				strconv.Itoa(loginPerMin) + "/min)"})
-		return
+		return false
 	}
 	var body loginBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
@@ -121,7 +135,6 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if len(acctKey) > 128 {
 		acctKey = acctKey[:128]
 	}
-	ip := s.clientIP(r)
 	failAccountBudget := func() bool {
 		ok, wait := s.accountLimiter.Allow(acctKey, auth.Now())
 		if ok {
@@ -214,13 +227,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if token == "" {
 		// The credential check FAILED (unknown login, wrong password,
-		// disabled user, unset password): consume the account budget and
-		// the org-hint budget; a spent budget answers 429 instead of the
-		// 401 (the password was wrong either way - no oracle).
+		// disabled user, unset password): consume the account budget, the
+		// org-hint budget and the per-IP budget; a spent budget answers 429
+		// instead of the 401 (the password was wrong either way - no oracle).
 		if !failAccountBudget() {
 			return
 		}
 		if !failOrgBudget() {
+			return
+		}
+		if !failIPBudget() {
 			return
 		}
 		s.audit.Record(r.Context(), auth.AuditEntry{
@@ -234,13 +250,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Success: the identity proved itself - clear the failure budget so
-	// the account is exactly as fresh as before the attack, and the org
+	// the account is exactly as fresh as before the attack, the org
 	// hint's budget with it (finding 5: the attacker's failures must not
-	// outlive the legitimate login that disproved them).
+	// outlive the legitimate login that disproved them), and the per-IP
+	// bucket beside them (finding 8: the success path is never refused
+	// by a bucket the attacker drained).
 	s.accountLimiter.Reset(acctKey)
 	if orgHint != "" {
 		s.orgLimiter.Reset(orgHint)
 	}
+	s.loginLimiter.Reset(ip)
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: "user:" + user.ID, Action: "user.login", Target: "session:" + session.ID,
 		After: map[string]any{"login": user.Login, "session_name": session.Name,
@@ -1021,7 +1040,17 @@ func (s *Server) handleUserRoleSet(w http.ResponseWriter, r *http.Request) {
 	}
 	id, project := r.PathValue("id"), r.PathValue("project")
 	p := auth.PrincipalFromContext(r.Context())
-	if err := s.users.SetUserProjectRole(r.Context(), id, project, body.Role, body.StandingFilter, p.Actor()); err != nil {
+	// CALLER-ORG RESOLUTION FIRST (add-audit-fixes-4 finding 2): the
+	// sibling lanes' pre-check — the target resolves inside the CALLER's
+	// org (s.org(r); "" = the operator plane) before any grant lane
+	// runs; a foreign-org user is the byte-identical no-leak 404 of an
+	// unknown one (an org-B governance credential used to grant and
+	// revoke org-A users' project roles here).
+	if _, uerr := s.users.GetUserInOrg(r.Context(), s.org(r), id); uerr != nil {
+		s.writeUserErr(w, uerr, "user")
+		return
+	}
+	if err := s.users.SetUserProjectRole(r.Context(), s.org(r), id, project, body.Role, body.StandingFilter, p.Actor()); err != nil {
 		s.writeUserErr(w, err, "user")
 		return
 	}
@@ -1040,7 +1069,12 @@ func (s *Server) handleUserRoleClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, project := r.PathValue("id"), r.PathValue("project")
-	if err := s.users.ClearUserProjectRole(r.Context(), id, project); err != nil {
+	// Caller-org pre-check (finding 2): foreign-org target = no-leak 404.
+	if _, uerr := s.users.GetUserInOrg(r.Context(), s.org(r), id); uerr != nil {
+		s.writeUserErr(w, uerr, "user")
+		return
+	}
+	if err := s.users.ClearUserProjectRole(r.Context(), s.org(r), id, project); err != nil {
 		s.writeUserErr(w, err, "user")
 		return
 	}
@@ -1221,7 +1255,13 @@ func (s *Server) handleGroupRoleSet(w http.ResponseWriter, r *http.Request) {
 	}
 	groupID, project := r.PathValue("id"), r.PathValue("project")
 	p := auth.PrincipalFromContext(r.Context())
-	if err := s.users.SetGroupProjectRole(r.Context(), groupID, project, body.Role, body.StandingFilter, p.Actor()); err != nil {
+	// Caller-org pre-check (finding 2): the group resolves inside the
+	// caller's org first — foreign-org group = the no-leak 404.
+	if _, gerr := s.users.GetGroup(r.Context(), s.org(r), groupID); gerr != nil {
+		s.writeUserErr(w, gerr, "group")
+		return
+	}
+	if err := s.users.SetGroupProjectRole(r.Context(), s.org(r), groupID, project, body.Role, body.StandingFilter, p.Actor()); err != nil {
 		s.writeUserErr(w, err, "group")
 		return
 	}
@@ -1240,7 +1280,12 @@ func (s *Server) handleGroupRoleClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groupID, project := r.PathValue("id"), r.PathValue("project")
-	if err := s.users.ClearGroupProjectRole(r.Context(), groupID, project); err != nil {
+	// Caller-org pre-check (finding 2): foreign-org group = no-leak 404.
+	if _, gerr := s.users.GetGroup(r.Context(), s.org(r), groupID); gerr != nil {
+		s.writeUserErr(w, gerr, "group")
+		return
+	}
+	if err := s.users.ClearGroupProjectRole(r.Context(), s.org(r), groupID, project); err != nil {
 		s.writeUserErr(w, err, "group")
 		return
 	}

@@ -336,11 +336,21 @@ func TestRequirementSourcesScopeSplit(t *testing.T) {
 	if st != http.StatusForbidden {
 		e.t.Fatalf("requirements:write must not write the global plane, got %d", st)
 	}
-	// config:write manages the global plane…
+	// config:write manages the global plane — but the plane is
+	// INSTANCE-PLANE since the fix-round law (add-audit-fixes-4 MUST-1):
+	// the operator-minted key is org-stamped (the default-org clamp) and
+	// meets the tenant refusal; the OPERATOR drives the lane. The split
+	// itself (config:write never carries requirements:write) is pinned on
+	// the project plane below, where the refusal is the scope check.
 	st, _, body = e.call(http.MethodPost, "/api/v1/config/requirements-sources", cfgKey,
 		strings.NewReader(`{"name":"base","labelName":"requirement"}`), nil)
+	if st != http.StatusForbidden || !strings.Contains(fmt.Sprint(body), "instance-plane-only") {
+		e.t.Fatalf("config:write key on the global plane = %d %v, want the instance-plane 403", st, body)
+	}
+	st, _, body = e.call(http.MethodPost, "/api/v1/config/requirements-sources", adminToken,
+		strings.NewReader(`{"name":"base","labelName":"requirement"}`), nil)
 	if st != http.StatusCreated {
-		e.t.Fatalf("config:write must manage global sources: %d %v", st, body)
+		e.t.Fatalf("operator (config:write plane) must manage global sources: %d %v", st, body)
 	}
 	// …and does not carry the project requirements scope.
 	st, _, _ = e.call(http.MethodPost, "/api/v1/projects/proj/requirements/sources", cfgKey,

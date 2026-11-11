@@ -280,6 +280,16 @@ func (s *Server) serveFileBytes(w http.ResponseWriter, r *http.Request, ref stri
 	}
 	defer rc.Close()
 	mime, inline := serveType(ref, r.URL.Query().Get("type"))
+	// AUTHENTICATED USER CONTENT, NEVER CACHED (add-audit-fixes-4
+	// finding 9): /files/{ref} rides the app plane's auth and the
+	// user-content plane's signature, but NEITHER plane is a shared-cache
+	// surface — a proxy or browser cache retaining these bytes would
+	// outlive the credential that authorized them (revoked key, expired
+	// signature). private + no-store under every deployment shape, the
+	// serveAttachmentRow class one plane over (that row carries ETag +
+	// no-cache for its revalidation loop; this surface has no validator,
+	// so nothing may be retained at all).
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", mime)
 	if inline {
 		w.Header().Set("Content-Disposition", "inline")

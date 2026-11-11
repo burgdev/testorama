@@ -267,7 +267,7 @@ func TestRevokeBarrierSectionsHoldRevMu(t *testing.T) {
 	revDone := make(chan struct{})
 	s.revMu.Lock()
 	go func() {
-		if _, err := s.Revoke(ctx, rec.ID); err != nil {
+		if _, err := s.Revoke(ctx, "", rec.ID); err != nil {
 			t.Errorf("revoke: %v", err)
 		}
 		close(revDone)
@@ -327,7 +327,7 @@ func TestRevokeImmediateUnderColdCacheStress(t *testing.T) {
 			}(w)
 		}
 		time.Sleep(15 * time.Millisecond)
-		if _, err := s.Revoke(ctx, rec.ID); err != nil {
+		if _, err := s.Revoke(ctx, "", rec.ID); err != nil {
 			t.Fatal(err)
 		}
 		close(stop)

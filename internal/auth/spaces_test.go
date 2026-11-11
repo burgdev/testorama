@@ -204,7 +204,7 @@ func TestSpaceGrantResolution(t *testing.T) {
 
 	// Explicit beats inherited: a project role wins, the space grant is
 	// ignored there (never unioned).
-	if err := s.SetUserProjectRole(ctx, u.ID, "pay-api", RoleViewer, "", "admin"); err != nil {
+	if err := s.SetUserProjectRole(ctx, "", u.ID, "pay-api", RoleViewer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	ea, err = s.EffectiveAccess(ctx, u.ID)

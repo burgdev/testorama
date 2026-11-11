@@ -419,7 +419,10 @@ func (s *Server) handleOrgTokenRevoke(w http.ResponseWriter, r *http.Request) {
 			Message: "no such token"})
 		return
 	}
-	if _, err := s.keys.Revoke(r.Context(), key); err != nil {
+	// id (the URL org, orgScope-validated above) is also the revoke's
+	// org predicate — the lane already resolved the row inside that org
+	// (keys.Get), the store call now carries the same scoping.
+	if _, err := s.keys.Revoke(r.Context(), id, key); err != nil {
 		s.writeErr(w, err)
 		return
 	}

@@ -138,9 +138,23 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 // API versions, plugin registry health (registry not wired yet — empty),
 // the config snapshot age, the drift flag, and the storage-usage snapshot
 // (add-storage-quotas: ledger-derived bytes + quota state — zero storage
-// backend calls; quota limits resolve from env > config dir, mirroring the
-// job's resolution).
+// backend calls; quota limits resolve from env > config dir, mirroring
+// the job's resolution).
+//
+// /status SHAPE DECISION (add-audit-fixes-4 fix-round MUST-1): the
+// payload is INSTANCE observability — config drift + snapshot age,
+// plugin registry health, and a storage_usage snapshot that is the
+// INSTANCE-WIDE ledger view (every org's global bytes and every
+// project's card, all orgs mixed). No org-scoped carve-out of this
+// payload exists that would not leak cross-tenant usage, so the lane
+// answers ONLY to instance-plane principals; org-bound principals
+// keep their own org's view on the org-stamped usage surface
+// (GET /api/v1/admin/usage?scope=org). The SPA degrades silently
+// (SettingsView hides the version line on any refusal).
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.instancePlaneGate(w, r, "status") {
+		return
+	}
 	out := map[string]any{
 		"version":                version.String(),
 		"supported_api_versions": s.versions.Codes(),

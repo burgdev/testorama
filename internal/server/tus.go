@@ -847,7 +847,12 @@ func decodeAttachmentRefs(refsJSON string) []attRef {
 // insertAttachment runs the batch lane's ref-row + ledger transaction
 // (mirrored from ingest storeAttachmentBlob; parity pinned by tests):
 // ON CONFLICT (result_id, name, hash) DO NOTHING dedupes, the blobs
-// ledger increments only on a NEW ref row.
+// ledger increments only on a NEW ref row. The ref row carries org_id
+// EXPLICITLY (add-audit-fixes-4 finding 5): the column default stamps
+// the default org, and the GC mark scan keys on (attachments.org_id,
+// hash) — a default-stamped row would leave the owning org's blob
+// UNMARKED and the sweep would delete the LIVE foreign-org blob
+// (silent data loss), while the quota joins would miss the ledger row.
 func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, resultID, name, mime string,
 	size int64, hash string, storedSize int64, dedup bool) bool {
 	now := nowMillis()
@@ -857,10 +862,10 @@ func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, 
 	}
 	q := func(s string) string { return p.srv.db.Rebind(s) }
 	res, ierr := tx.ExecContext(ctx, q(`
-		INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (result_id, name, hash) DO NOTHING`),
-		model.InternalRid(resultID, name, hash), ids.New(), project, testRun, resultID, name, mime,
+		model.InternalRid(resultID, name, hash), ids.New(), org, project, testRun, resultID, name, mime,
 		size, hash, blobKeyTus(org, hash), now)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {

@@ -240,5 +240,7 @@ func (s *KeyStore) RevokePAT(ctx context.Context, p *Principal, id string) (bool
 	if err != nil || rec.CreatedBy != p.Actor() {
 		return false, nil
 	}
-	return s.Revoke(ctx, id)
+	// The resolved row's own org (the ownership check above already
+	// bound it to the caller's plane; rec.OrgID carries it forward).
+	return s.Revoke(ctx, rec.OrgID, id)
 }

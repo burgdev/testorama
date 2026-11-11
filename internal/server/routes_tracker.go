@@ -191,13 +191,29 @@ func (s *Server) handleTrackerPreview(w http.ResponseWriter, r *http.Request) {
 		}
 		def = &d
 	} else if body.Name != "" {
-		d, ok := s.trkStore.Def(r.Context(), body.Name)
-		if !ok {
+		// ORG-SCOPED RESOLUTION (fix-round MUST-1): the by-name lookup
+		// resolves inside the CALLER's effective layer (Effective(org)) —
+		// the store's Def(name) walks the whole instance's merged layer,
+		// which made a foreign org's tracker config previewable by name
+		// (the def's base URL, templates, labels) against any defect the
+		// caller can already read. The file layer stays visible to every
+		// org exactly as the list lane shows it; foreign API rows do not.
+		defs, derr := s.trkStore.Effective(r.Context(), s.org(r))
+		if derr != nil {
+			s.writeErr(w, derr)
+			return
+		}
+		for i := range defs {
+			if defs[i].Name == body.Name {
+				def = &defs[i]
+				break
+			}
+		}
+		if def == nil {
 			s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "tracker-not-found",
 				Message: "no such tracker: " + body.Name})
 			return
 		}
-		def = d
 	} else {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-preview-body",
 			Message: "pass either \"name\" (an existing tracker) or \"def\" (candidate fields)"})

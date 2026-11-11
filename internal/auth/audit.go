@@ -9,6 +9,7 @@ import (
 
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/obs"
 )
 
@@ -77,6 +78,12 @@ type AuditEntry struct {
 	Before   any
 	After    any
 	SourceIP string
+	// Org is the row's TENANT STAMP (add-audit-fixes-4 finding 3):
+	// empty = resolve from the context (request lanes carry the
+	// middleware's stamped org and the acting principal — see
+	// auditOrgFromContext); an explicit value wins for callers that
+	// already hold the org (background jobs).
+	Org string
 }
 
 // Record appends the entry (never returns an error — best effort). The
@@ -84,14 +91,38 @@ type AuditEntry struct {
 // fails — the action happened; the failed write is already loudly logged.
 func (a *AuditWriter) Record(ctx context.Context, e AuditEntry) {
 	a.metrics.AuditAction(e.Action)
+	org := e.Org
+	if org == "" {
+		org = auditOrgFromContext(ctx)
+	}
+	if org == "" {
+		// Fully instance-scope row (the operator, background jobs): the
+		// column is NOT NULL, so the stamp is the default org — the
+		// instance-plane List ("") reads the whole stream regardless, and
+		// no org-bound reader sees another tenant's rows (their own actors'
+		// rows carry their org above).
+		org = model.DefaultOrgID
+	}
 	err := a.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
-		ID: ids.New(), Actor: e.Actor, Action: e.Action, Target: e.Target,
+		ID: ids.New(), OrgID: org, Actor: e.Actor, Action: e.Action, Target: e.Target,
 		OldValue: boundJSON(e.Before), NewValue: boundJSON(e.After),
 		SourceIp: e.SourceIP, CreatedAt: a.nextMs(),
 	})
 	if err != nil {
 		a.log.Error("audit: write failed", "action", e.Action, "err", err.Error())
 	}
+}
+
+// auditOrgFromContext resolves a row's tenant stamp from the acting
+// context — the deny rows' orgPlane law, reused for the write path
+// (finding 3): the ACTING PRINCIPAL's org first (a key's stamp, a
+// session's org), then the request's org stamp (project-plane rows
+// carry the project's org), else "" (the instance scope).
+func auditOrgFromContext(ctx context.Context) string {
+	if p := PrincipalFromContext(ctx); p != nil && p.OrgID != "" {
+		return p.OrgID
+	}
+	return OrgFromContext(ctx)
 }
 
 // nextMs returns the current wall-clock millisecond, bumped past the
@@ -140,9 +171,17 @@ type AuditRow struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
-// List queries the audit log (admin surface; newest first).
-func (a *AuditWriter) List(ctx context.Context, limit, offset int64) ([]AuditRow, error) {
-	rows, err := a.w.ListAudit(ctx, limit, offset)
+// List queries the audit log (admin surface; newest first). org non-empty
+// is the org-bound read (finding 3): one tenant's rows only, via
+// ListAuditOrg; "" is the instance plane — the whole stream, unchanged.
+func (a *AuditWriter) List(ctx context.Context, org string, limit, offset int64) ([]AuditRow, error) {
+	var rows []dbqueries.AuditLog
+	var err error
+	if org != "" {
+		rows, err = a.w.ListAuditOrg(ctx, org, limit, offset)
+	} else {
+		rows, err = a.w.ListAudit(ctx, limit, offset)
+	}
 	if err != nil {
 		return nil, err
 	}

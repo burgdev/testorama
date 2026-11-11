@@ -434,9 +434,13 @@ func TestObsStatusEndpointShape(t *testing.T) {
 
 	// Project keys without status coverage are denied: a real, valid key
 	// with only results:write cannot read the admin detail — /api/v1/status
-	// carries status:read in the auth table. (A viewer wildcard read:* DOES
-	// cover status:read — status is not an admin resource in the spec 08
-	// table — so that case is asserted as allowed, not denied.)
+	// carries status:read in the auth table. (A viewer wildcard read:*
+	// DOES cover status:read scope-wise — but the /status SHAPE DECISION
+	// (add-audit-fixes-4 fix-round) makes the lane instance-plane: the
+	// payload carries the INSTANCE-WIDE storage usage, and every
+	// operator-minted key is org-stamped (the default org — the key
+	// create clamp), so the wildcard key is refused by the tenant gate,
+	// exactly like the under-scoped one.)
 	projectKey := e.mintKey(t, `{"name":"writer","projects":["proj"],"scopes":["results:write"]}`)
 	status, kb := e.get("/api/v1/status", projectKey)
 	if status != http.StatusForbidden {
@@ -446,8 +450,12 @@ func TestObsStatusEndpointShape(t *testing.T) {
 		t.Error("unauthorized caller received status detail")
 	}
 	viewerKey := e.mintKey(t, `{"name":"viewer","projects":["proj"],"scopes":["read:*"]}`)
-	if s, vb := e.get("/api/v1/status", viewerKey); s != http.StatusOK {
-		t.Errorf("viewer read:* = %d, want 200 (status:read via viewer wildcard): %s", s, truncate(vb, 200))
+	s, vb := e.get("/api/v1/status", viewerKey)
+	if s != http.StatusForbidden {
+		t.Errorf("viewer read:* = %d, want 403 (the instance plane — org-stamped key)", s)
+	}
+	if !strings.Contains(vb, "instance-plane-only") {
+		t.Errorf("viewer refusal body = %s, want the instance-plane-only shape (not a scope refusal)", truncate(vb, 200))
 	}
 }
 

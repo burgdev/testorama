@@ -79,8 +79,10 @@ func (s *Server) apiPlane(p string) bool {
 // plane (the JSON surface; wider than versioning.go's /api/v1-scoped
 // isAPIPath on purpose — the login route sits directly under /api/v1
 // and every future /api/* mount shares the no-store default).
-// /files and the report-viewer planes keep their own caching policies
-// and only receive the baseline.
+// /files and the report-viewer planes keep their own caching policies:
+// the /files byte plane stamps its own private, no-store (add-audit-
+// fixes-4 finding 9 — authenticated user content, never cached), and
+// the report viewer serves its static shell; both receive the baseline.
 func isAPIPlanePath(p string) bool {
 	return p == "/api" || strings.HasPrefix(p, "/api/")
 }

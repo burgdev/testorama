@@ -427,14 +427,22 @@ func TestNotifySubscriptionCRUDAndScopes(t *testing.T) {
 	if code, _ := e.call(http.MethodGet, "/api/v1/me/notifications", nil, viewerToken); code != 200 {
 		t.Errorf("viewer me-list = %d, want 200 (KindSelf)", code)
 	}
-	// An explicit notify:read key unlocks the admin plane.
+	// An explicit notify:read key does NOT unlock the admin plane anymore:
+	// the admin manage plane is INSTANCE-PLANE (add-audit-fixes-4 fix-round
+	// MUST-1 — every org's subscriptions, other tenants' addresses), and
+	// every operator-minted key is org-stamped (the default-org clamp), so
+	// the key meets the instance-plane-only refusal on both verbs. The
+	// operator's own legs above are the control that the plane still
+	// serves its instance principals.
 	_, notifyToken := e.createNotifyKey(t, `{"name":"notify-read","scopes":["notify:read"]}`)
-	if code, _ := e.call(http.MethodGet, "/api/v1/notifications", nil, notifyToken); code != 200 {
-		t.Errorf("notify:read admin-list = %d, want 200", code)
+	if code, body := e.call(http.MethodGet, "/api/v1/notifications", nil, notifyToken); code != http.StatusForbidden {
+		t.Errorf("notify:read admin-list = %d, want the instance-plane 403", code)
+	} else if !strings.Contains(fmt.Sprint(body), "instance-plane-only") {
+		t.Errorf("notify:read admin-list refusal = %v, want the instance-plane-only shape", body)
 	}
 	if code, _ := e.call(http.MethodPost, "/api/v1/notifications",
 		map[string]any{"audience": "group:x", "eventType": "*", "channel": "c"}, notifyToken); code != http.StatusForbidden {
-		t.Errorf("notify:read create = %d, want 403 (needs notify:write)", code)
+		t.Errorf("notify:read create = %d, want 403 (instance plane, never notify:write)", code)
 	}
 
 	// Ownership on the me-plane: a foreign row is a 404, not a 403.

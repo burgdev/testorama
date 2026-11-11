@@ -34,16 +34,23 @@ DELETE FROM settings WHERE name = ?;
 SELECT * FROM settings WHERE name LIKE 'config.%' ORDER BY name;
 
 -- name: InsertAudit :exec
--- tenancy: global — the audit log is append-only and instance-wide;
--- every row carries its own actor + source_ip (the tenancy marker for
--- auditing is the row content, not a query predicate)
-INSERT INTO audit_log (id, actor, action, target, old_value, new_value, source_ip, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+-- tenancy: stamped — every row carries the ACTING principal's org
+-- (org_id parameter, add-audit-fixes-4 finding 3); instance-plane
+-- actors (no org in scope) stamp the default org — the column is NOT
+-- NULL and the instance plane reads the whole stream regardless
+INSERT INTO audit_log (id, org_id, actor, action, target, old_value, new_value, source_ip, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListAudit :many
--- tenancy: global — the admin audit surface (instance plane; org-bound
--- admins are scoped by the route, the log itself is global)
+-- tenancy: global — the admin audit surface's INSTANCE-plane read
+-- (org-bound callers use ListAuditOrg below; finding 3)
 SELECT * FROM audit_log ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?;
+
+-- name: ListAuditOrg :many
+-- tenancy: org predicate — the org-bound admin's audit read
+-- (add-audit-fixes-4 finding 3): one tenant's rows only; the instance
+-- plane keeps ListAudit's whole stream
+SELECT * FROM audit_log WHERE org_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?;
 
 -- name: PruneAuditBefore :execrows
 -- tenancy: global — retention sweeps all tenants (spec 09 retention,

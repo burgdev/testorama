@@ -66,9 +66,14 @@ func assert429LoginShape(t *testing.T, status int, body, wantMsgPart string) {
 }
 
 // TestLoginRateLimitPerIPBucket — distinct ACCOUNTS from ONE client IP:
-// the per-IP bucket drains alone; the 11th attempt 429s with the
-// per-IP message while no account has failed twice (the account
-// buckets never tripped — the message proves which one did).
+// the per-IP bucket drains alone; the 11th FAILURE 429s with the per-IP
+// message while no account has failed twice (the account buckets never
+// tripped — the message proves which one did). FAIL-ONLY LAW
+// (add-audit-fixes-4 finding 8): the bucket spends on failed
+// credential checks, never pre-credential — the wire-level failures
+// here drain it exactly as the old pre-credential cap did, and the
+// success-path survival/reset is pinned by
+// TestLoginPerIPFailureBudgetFailOnly.
 func TestLoginRateLimitPerIPBucket(t *testing.T) {
 	stepAuthClock(t)
 	e := bootSweepEnv(t, nil)
@@ -79,7 +84,7 @@ func TestLoginRateLimitPerIPBucket(t *testing.T) {
 		}
 	}
 	status, body := loginFire(e, "ghost-ip-11th", "wrong-password", "", nil)
-	assert429LoginShape(t, status, body, "too many login attempts")
+	assert429LoginShape(t, status, body, "too many failed login attempts")
 }
 
 // TestLoginRateLimitPerAccountBucket — IPv6-style rotation: every
@@ -330,5 +335,55 @@ func TestLoginRateLimitOrgHintCorrectSurvival(t *testing.T) {
 	// reset-proof half of the fix).
 	if st, body := fire("hint.owner", "wrong-password"); st != http.StatusUnauthorized {
 		t.Fatalf("failure after the success reset = %d, want 401 (body %s) — the org budget must clear on success", st, rlTrunc(body, 160))
+	}
+}
+
+// TestLoginPerIPFailureBudgetFailOnly (add-audit-fixes-4 finding 8,
+// adjudicated): the per-IP login bucket consumes on FAILURES only and
+// RESETS on success — one correct login plus nine failures must never
+// leave the NEXT CORRECT PASSWORD answered 429 (the run-8
+// reproduction), hinted or unhinted alike. The brute-force bound stays:
+// after the bucket drains, further FAILURES answer 429, and the correct
+// password still passes (the success path is never refused by a bucket
+// the attacker drained).
+func TestLoginPerIPFailureBudgetFailOnly(t *testing.T) {
+	stepAuthClock(t)
+	e := bootSweepEnv(t, nil)
+	e.createUser(t, "sweep.ipfail.user", false)
+	login := func(password, org string) int {
+		st, _ := e.call("POST", "/api/v1/auth/login", "", map[string]any{
+			"login": "sweep.ipfail.user", "password": password, "org": org})
+		return st
+	}
+	// The run-8 reproduction, inverted: 1 correct + 9 WRONG passwords
+	// from the one client IP (loopback)...
+	if st := login("password-one", ""); st != http.StatusOK {
+		t.Fatalf("seed correct login = %d", st)
+	}
+	for i := 0; i < 9; i++ {
+		if st := login("wrong-password", ""); st != http.StatusUnauthorized {
+			t.Fatalf("wrong login %d = %d, want 401", i, st)
+		}
+	}
+	// ...then the CORRECT password — hinted AND unhinted — must succeed
+	// (the pre-credential bucket consumed it as attempt #11 → 429).
+	if st := login("password-one", ""); st != http.StatusOK {
+		t.Fatalf("correct unhinted login after 1+9 = %d, want 200 — the per-IP budget must count FAILURES only", st)
+	}
+	if st := login("password-one", model.DefaultOrgID); st != http.StatusOK {
+		t.Fatalf("correct hinted login after 1+9+success = %d, want 200 (success resets the bucket)", st)
+	}
+	// The brute-force bound: drain the bucket with failures, then a
+	// further FAILURE is 429...
+	for i := 0; i < 10; i++ {
+		login("wrong-password", "")
+	}
+	if st := login("wrong-password", ""); st != http.StatusTooManyRequests {
+		t.Fatalf("post-drain failure = %d, want 429 — the bound must survive the fail-only rework", st)
+	}
+	// ...and the correct password STILL passes (no attacker-induced
+	// lockout of the success path — the account-budget law, now shared).
+	if st := login("password-one", ""); st != http.StatusOK {
+		t.Fatalf("correct login on a drained per-IP bucket = %d, want 200", st)
 	}
 }

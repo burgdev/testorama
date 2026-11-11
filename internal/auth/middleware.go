@@ -258,7 +258,14 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 
 		// Per-key rate caps sit between authn and authorization (spec 09
 		// limits; admin/anonymous principals are not key-rate-capped).
-		if p.Kind == KindKey && m.cfg.Limiter != nil {
+		// USER PRINCIPALS RIDE THE SAME CAPS (add-audit-fixes-4 finding 7):
+		// the session lanes are key-equivalent — a logged-in principal
+		// exerts the same per-principal load on the API a key would, so
+		// the bucket keys on the user id for KindUser exactly as it keys
+		// on the key id for KindKey (all of one user's sessions share one
+		// bucket — the principal is the load unit, not the credential).
+		// The operator planes stay uncapped (KindAdmin/KindAnonymous).
+		if (p.Kind == KindKey || p.Kind == KindUser) && m.cfg.Limiter != nil {
 			write := isWriteMethod(r.Method)
 			if ok, wait := m.cfg.Limiter.Allow(p.ID, write, Now()); !ok {
 				h := w.Header()

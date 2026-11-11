@@ -23,7 +23,7 @@ func principalWith(t *testing.T, s *UserStore, login string, roles map[string]st
 		t.Fatal(err)
 	}
 	for proj, role := range roles {
-		if err := s.SetUserProjectRole(ctx, u.ID, proj, role, "", "test"); err != nil {
+		if err := s.SetUserProjectRole(ctx, "", u.ID, proj, role, "", "test"); err != nil {
 			t.Fatal(err)
 		}
 	}

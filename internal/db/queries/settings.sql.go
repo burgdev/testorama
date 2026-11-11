@@ -44,12 +44,13 @@ func (q *Queries) GetSetting(ctx context.Context, name string) (Setting, error) 
 }
 
 const insertAudit = `-- name: InsertAudit :exec
-INSERT INTO audit_log (id, actor, action, target, old_value, new_value, source_ip, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO audit_log (id, org_id, actor, action, target, old_value, new_value, source_ip, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertAuditParams struct {
 	ID        string
+	OrgID     string
 	Actor     string
 	Action    string
 	Target    string
@@ -62,6 +63,7 @@ type InsertAuditParams struct {
 func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
 	_, err := q.db.ExecContext(ctx, insertAudit,
 		arg.ID,
+		arg.OrgID,
 		arg.Actor,
 		arg.Action,
 		arg.Target,
@@ -76,6 +78,43 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 const listAudit = `-- name: ListAudit :many
 SELECT id, org_id, actor, "action", target, old_value, new_value, source_ip, created_at FROM audit_log ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
 `
+
+const listAuditOrg = `-- name: ListAuditOrg :many
+SELECT id, org_id, actor, "action", target, old_value, new_value, source_ip, created_at FROM audit_log WHERE org_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+`
+
+func (q *Queries) ListAuditOrg(ctx context.Context, orgID string, limit int64, offset int64) ([]AuditLog, error) {
+	rows, err := q.db.QueryContext(ctx, listAuditOrg, orgID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditLog
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Actor,
+			&i.Action,
+			&i.Target,
+			&i.OldValue,
+			&i.NewValue,
+			&i.SourceIp,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 func (q *Queries) ListAudit(ctx context.Context, limit int64, offset int64) ([]AuditLog, error) {
 	rows, err := q.db.QueryContext(ctx, listAudit, limit, offset)

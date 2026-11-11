@@ -358,9 +358,15 @@ func (s *Store) DeleteOrg(ctx context.Context, id string) error {
 		var occupied bool
 		// tb is a schema-catalog-derived identifier (orgRefTables' allowlist,
 		// never user input); id is a ? parameter - the catalog walk's law.
+		// REBIND WRAP (add-audit-fixes-4 finding 11): the census SQL is
+		// fmt-assembled, so it must pass through s.d.Rebind like every
+		// hand-written query — on Postgres the raw ? placeholder is a
+		// syntax error (SQLSTATE 42601) and DeleteOrg was entirely
+		// unavailable on PG (fail-closed). Pinned by the rebind sweep's
+		// orgs leg (it_postgres_rebind_sweep_test.go).
 		// pi-lens-ignore: sql-injection-sink
 		census := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM "%s" WHERE org_id = ?)`, tb)
-		if err := tx.QueryRowContext(ctx, census, id).Scan(&occupied); err != nil {
+		if err := tx.QueryRowContext(ctx, s.d.Rebind(census), id).Scan(&occupied); err != nil {
 			return fmt.Errorf("orgs: delete org: %w", err)
 		}
 		if occupied {

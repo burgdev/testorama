@@ -502,7 +502,12 @@ func countRows(t *testing.T, d *db.DB, query string, args ...any) int {
 
 // TestPluginsScopePosture: plugins is an ADMIN resource (auth role table)
 // — neither a viewer wildcard key nor an ingest key reaches the surface;
-// an explicitly granted plugins:read key reads but cannot write.
+// an explicitly granted plugins:read key reads but cannot write — and,
+// since the fix-round instance-plane law (add-audit-fixes-4 MUST-1),
+// NO key reaches the registry: every operator-minted key is
+// org-stamped (the default-org clamp), and the plugin plane (registry
+// + credential minting) answers to instance principals only. The
+// operator's own legs in the surrounding tests are the control.
 func TestPluginsScopePosture(t *testing.T) {
 	dir := t.TempDir()
 	env := bootPluginEnv(t, dir, filepath.Join(dir, "test.db"), fmt.Sprintf(defaultPluginsYAML, filepath.Join(dir, "plugins")), nil)
@@ -530,12 +535,18 @@ func TestPluginsScopePosture(t *testing.T) {
 			t.Fatalf("non-plugin key must not register: %d", code)
 		}
 	}
-	if code, _ := env.call(http.MethodGet, "/api/v1/plugins", nil, reader); code != 200 {
-		t.Fatalf("plugins:read key must list: %d", code)
+	if code, body := env.call(http.MethodGet, "/api/v1/plugins", nil, reader); code != 403 {
+		t.Fatalf("plugins:read key list = %d, want the instance-plane 403", code)
+	} else if !strings.Contains(fmt.Sprint(body), "instance-plane-only") {
+		t.Fatalf("plugins:read list refusal = %v, want the instance-plane-only shape", body)
 	}
 	if code, _ := env.call(http.MethodPost, "/api/v1/plugins",
 		map[string]any{"id": "x.y", "scopes": []string{"read:*"}}, reader); code != 403 {
 		t.Fatalf("plugins:read key must not write: %d", code)
+	}
+	// The instance-plane CONTROL: the operator token drives the plane.
+	if code, _ := env.call(http.MethodGet, "/api/v1/plugins", nil, ""); code != 200 {
+		t.Fatalf("operator plugins list = %d — the instance plane must stay open", code)
 	}
 	// No auth at all: 401 (the middleware, before any handler).
 	if code, _ := env.call(http.MethodGet, "/api/v1/plugins", nil, "-"); code != 401 {

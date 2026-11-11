@@ -680,6 +680,12 @@ type pluginRegisterBody struct {
 // token is shown EXACTLY ONCE, here. Re-registering rotates — the old
 // token stops verifying immediately (D-S2a.3).
 func (s *Server) handlePluginRegister(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before any wiring check or body parse
+	// (fix-round MUST-1): registering MINTS plugin credentials — the
+	// keys-lane class, never reachable by an org-stamped delegation.
+	if !s.instancePlaneGate(w, r, "plugin credentials") {
+		return
+	}
 	rt, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -842,6 +848,12 @@ func (s *Server) buildPluginViews(rt *pluginRuntime, tokens *plugin.TokenStore) 
 }
 
 func (s *Server) handlePluginList(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the registry lists every
+	// plugin's scopes, tokens and health — instance wiring, not tenant
+	// data.
+	if !s.instancePlaneGate(w, r, "plugin registry") {
+		return
+	}
 	rt, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -861,6 +873,10 @@ func (s *Server) handlePluginList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePluginGet(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "plugin registry") {
+		return
+	}
 	rt, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -883,6 +899,10 @@ func (s *Server) handlePluginGet(w http.ResponseWriter, r *http.Request) {
 // handlePluginHealth runs a live health.check probe (the same wire path
 // the heartbeat fan-out uses) and returns the observed result.
 func (s *Server) handlePluginHealth(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "plugin registry") {
+		return
+	}
 	rt, _, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -905,6 +925,11 @@ func (s *Server) handlePluginHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePluginDisable(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): disabling a plugin stops
+	// its lanes for EVERY org at once.
+	if !s.instancePlaneGate(w, r, "plugin registry") {
+		return
+	}
 	rt, _, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -921,6 +946,10 @@ func (s *Server) handlePluginDisable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePluginEnable(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "plugin registry") {
+		return
+	}
 	rt, _, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -954,6 +983,11 @@ type pluginRotateBody struct {
 // token is shown exactly once. Omitted scopes keep the current grant —
 // rotation does not silently widen or narrow it.
 func (s *Server) handlePluginTokenRotate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before any wiring check (fix-round MUST-1):
+	// rotating MINTS a credential the response shows exactly once.
+	if !s.instancePlaneGate(w, r, "plugin credentials") {
+		return
+	}
 	_, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -995,6 +1029,11 @@ func (s *Server) handlePluginTokenRotate(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handlePluginTokenRevoke(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): revoking a plugin's
+	// credential stops its lanes instance-wide.
+	if !s.instancePlaneGate(w, r, "plugin credentials") {
+		return
+	}
 	_, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -1020,6 +1059,10 @@ func (s *Server) handlePluginTokenRevoke(w http.ResponseWriter, r *http.Request)
 // revoked and a loaded plugin is disabled (its process stops; the manifest
 // stays discovered — a re-register or enable brings it back).
 func (s *Server) handlePluginUnregister(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "plugin registry") {
+		return
+	}
 	rt, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return
@@ -1060,6 +1103,12 @@ type pluginVerifyBody struct {
 // plugin→server callback lane will use (shape gate → peppered digest
 // lookup → identity + scopes).
 func (s *Server) handlePluginTokenVerify(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): verification resolves any
+	// presented plugin credential to its identity + scopes — a mint-plane
+	// oracle, not a tenant surface.
+	if !s.instancePlaneGate(w, r, "plugin credentials") {
+		return
+	}
 	_, tokens, ok := s.pluginsActive(w)
 	if !ok {
 		return

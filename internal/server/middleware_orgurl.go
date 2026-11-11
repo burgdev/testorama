@@ -344,7 +344,7 @@ func (s *Server) orgURL(h http.Handler) http.Handler {
 				return
 			}
 			if res.Stale {
-				w.Header().Set("Location", redirectScheme(r)+"://"+res.Slug+"."+s.orgRoutes.suffix+r.URL.RequestURI())
+				w.Header().Set("Location", s.redirectScheme(r)+"://"+res.Slug+"."+s.orgRoutes.suffix+r.URL.RequestURI())
 				w.WriteHeader(http.StatusMovedPermanently)
 				return
 			}
@@ -590,14 +590,28 @@ func (s *Server) writeOrgResolveErr(w http.ResponseWriter, err error) {
 		"message": "the org for this request could not be resolved"})
 }
 
-// redirectScheme picks the 301 target's scheme: the forwarded proto when
-// the direct peer speaks it (a reverse proxy set it), else TLS state.
-// The redirect host always derives from this instance's suffix and the
-// resolved org row — never request input — so the scheme flip cannot
-// turn the redirect into an open one.
-func redirectScheme(r *http.Request) string {
-	if p := strings.TrimSpace(strings.ToLower(r.Header.Get("X-Forwarded-Proto"))); p == "http" || p == "https" {
-		return p
+// redirectScheme picks the 301 target's scheme: the forwarded proto
+// when the direct peer is a TRUSTED proxy, else TLS state. TRUSTED-
+// PROXY GATE (add-audit-fixes-4 finding 10): X-Forwarded-Proto was
+// honored from ANY peer — a spoofed header picked the redirect scheme
+// from outside the deployment's proxy contract. The header now follows
+// the same gate as X-Forwarded-For (server.trusted_proxies): untrusted
+// peer → the header is ignored, TLS state decides. When trusted, the
+// LEFTMOST value is parsed and must be the whole header (single hop):
+// a comma list names a chain whose proto cannot be attributed to this
+// instance's proxy, so it falls back to TLS state like a missing or
+// malformed value. The redirect host always derives from this
+// instance's suffix and the resolved org row — never request input —
+// so the scheme flip cannot turn the redirect into an open one.
+func (s *Server) redirectScheme(r *http.Request) string {
+	if s.trust != nil {
+		if peer := net.ParseIP(auth.SourceIP(r.RemoteAddr)); peer != nil && s.trust.Trusted(peer) {
+			if xfp := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xfp != "" && !strings.Contains(xfp, ",") {
+				if p := strings.ToLower(xfp); p == "http" || p == "https" {
+					return p
+				}
+			}
+		}
 	}
 	if r.TLS != nil {
 		return "https"

@@ -377,3 +377,49 @@ func TestMiddlewareIPRateUntrustedForwardedIgnored(t *testing.T) {
 		t.Fatalf("request 3 = %d, want 429 (all three share the peer bucket)", got)
 	}
 }
+
+// TestMiddlewareUserPrincipalRateLimited429 (add-audit-fixes-4 finding
+// 7): the per-key rate caps bind USER principals too — the session
+// lanes are key-equivalent, so a login-session principal over the write
+// cap answers 429 exactly like a key would (the bucket keys on the
+// user id; the operator planes stay uncapped).
+func TestMiddlewareUserPrincipalRateLimited429(t *testing.T) {
+	d := testDB(t)
+	users := NewUserStore(d)
+	owner, err := users.CreateUser(context.Background(), NewUser{
+		Org: model.DefaultOrgID, Login: "cap.user", Password: "correct-horse-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := NewSessionStore(d, []byte("pepper"), users, 0)
+	tok, _, err := sessions.MintBearer(context.Background(), owner.ID, "memory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mw, _, c := mwEnv(t, ModeKeys, func(cfg *MiddlewareConfig) {
+		cfg.Sessions = sessions
+		cfg.Limiter = NewRateLimiter(2, 1000) // 2 writes/min
+	})
+	_ = mw
+	var last *http.Response
+	for i := 0; i < 3; i++ {
+		last = c.do("POST", "/api/v1/projects/ci/testruns", tok)
+	}
+	if last.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("third session write = %d, want 429 (user principals ride the per-key caps)", last.StatusCode)
+	}
+	if ra := last.Header.Get("Retry-After"); ra == "" {
+		t.Fatal("429 must carry Retry-After")
+	}
+	// reads unaffected by the write bucket
+	if resp := c.do("GET", "/api/v1/projects/ci/testruns", tok); resp.StatusCode != 200 {
+		t.Fatalf("session read throttled by write bucket: %d", resp.StatusCode)
+	}
+	// the admin token stays uncapped (the operator plane)
+	for i := 0; i < 5; i++ {
+		if resp := c.do("POST", "/api/v1/projects/ci/testruns", "tor_adminsecret"); resp.StatusCode != 200 {
+			t.Fatalf("admin write rate-limited: %d", resp.StatusCode)
+		}
+	}
+}

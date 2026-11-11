@@ -253,15 +253,19 @@ func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
 	eventually(t, "open suggestion absorbed", func() bool {
 		return len(e.sigQueueOpen(t)) == 0
 	})
-	if n := mnum(t, e.sigDefect(t, defectID), "occurrences"); n != 3 {
-		t.Fatalf("absorb-attach: the current-run failure must be an occurrence (3 want), got %v", n)
-	}
+	// THE RE-TRIAGE PASS (fix-defect-runs-parity, the owner's ask #3):
+	// the save kicks the async replay, so the abandoned-shape failure
+	// that only aggregated the suggestion becomes an occurrence too.
+	// The Queue drained; the Runs tab grew by BOTH failures.
+	eventually(t, "re-triage claims the Queue-only failure", func() bool {
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 4
+	})
 	if code, ub := e.upload(t, failedResult("b5000000-0000-0000-0000-000000000001",
 		"hist-own-d", "OtherTests.regression covers checkout", sigMsgDeclined, traceShapeB)); code != 200 {
 		t.Fatalf("upload B3: %d %v", code, ub)
 	}
 	eventually(t, "broadened override absorbs future failures", func() bool {
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 4
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 5
 	})
 	if got := len(e.sigQueueOpen(t)); got != 0 {
 		t.Fatalf("absorbed shape must not duplicate queue entries: %d open", got)
@@ -280,14 +284,11 @@ func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
 		t.Fatalf("upload A3: %d %v", code, ub)
 	}
 	eventually(t, "computed fingerprint claims again", func() bool {
-		// 5 = A + A2 (override tier) + the absorbed suggestion's
-		// current-run attach (design A9) + B3 + A3's computed-fingerprint
-		// claim. The old expectation (4) predates the A9 absorb-attach
-		// (+1 to the whole chain) and passed VACUOUSLY until the
-		// ingest-time defect stamp (add-defect-view-refactoring B3) made
-		// A3's occurrence land at upload — before that, the async claim
-		// never moved a count the poll could see in its window.
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 5
+		// 6 = A + A2 (override tier) + the absorbed suggestion's
+		// current-run attach (design A9) + the re-triage pass's claim of
+		// the Queue-only abandoned-shape failure (fix-defect-runs-parity)
+		// + B3 + A3's computed-fingerprint claim.
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 6
 	})
 	// Clear is rejecting when nothing is overridden.
 	if code, eb := e.del(t, "/api/v1/projects/proj/defects/"+defectID+"/pattern"); code != 409 {

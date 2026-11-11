@@ -85,10 +85,20 @@ func (s *Server) routesTemplates(m *http.ServeMux) {
 // --- template vars ------------------------------------------------------------
 
 func (s *Server) handleVarsList(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): template vars interpolate
+	// into EVERY org's rendered links/issues — the config family is
+	// instance-plane for org-stamped callers.
+	if !s.instancePlaneGate(w, r, "template vars") {
+		return
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": s.vars.Payload(r.Context())})
 }
 
 func (s *Server) handleVarsSet(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "template vars") {
+		return
+	}
 	var body struct {
 		Vars []struct {
 			Name        string `json:"name"`
@@ -126,6 +136,10 @@ func (s *Server) handleVarsSet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVarsDelete(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "template vars") {
+		return
+	}
 	name := r.PathValue("name")
 	p := auth.PrincipalFromContext(r.Context())
 	err := s.vars.Delete(r.Context(), name, p.Actor(), s.clientIP(r))
@@ -368,6 +382,11 @@ func (s *Server) effectiveLinks(ctx context.Context) ([]linkTemplate, error) {
 // --- link templates: API --------------------------------------------------------
 
 func (s *Server) handleRunLinksList(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the run-link template
+	// registry shapes every org's run surfaces.
+	if !s.instancePlaneGate(w, r, "run-link templates") {
+		return
+	}
 	links, err := s.effectiveLinks(r.Context())
 	if err != nil {
 		s.writeErr(w, err)
@@ -425,6 +444,10 @@ func (b linkBody) toTemplate() linkTemplate {
 // replace, all-or-nothing). links.yaml entries are the deployment's — a
 // PUT naming one is refused (locked wins, like template vars).
 func (s *Server) handleRunLinksReplace(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "run-link templates") {
+		return
+	}
 	var body struct {
 		Links []linkBody `json:"links"`
 	}
@@ -500,6 +523,10 @@ func (s *Server) replaceLinks(ctx context.Context, entries []linkTemplate) error
 }
 
 func (s *Server) handleRunLinksDelete(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "run-link templates") {
+		return
+	}
 	name := r.PathValue("name")
 	for _, l := range s.fileLinks() {
 		if l.Name == name {
@@ -538,6 +565,11 @@ func mustLinks(s *Server, r *http.Request) []linkTemplate {
 // most recent by default): unresolved placeholders are reported, not
 // failed — the config UI shows them while typing (PoC preview).
 func (s *Server) handleRunLinksPreview(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the preview is the links
+	// family's editor companion — same plane, same gate.
+	if !s.instancePlaneGate(w, r, "run-link templates") {
+		return
+	}
 	var body struct {
 		URLTemplate string `json:"url_template"`
 		TestRunID   string `json:"testrun_id"`

@@ -59,14 +59,14 @@ func TestKeyLifecycle(t *testing.T) {
 	}
 
 	// revocation is immediate, in-process
-	if ok, err := s.Revoke(ctx, rec.ID); err != nil || !ok {
+	if ok, err := s.Revoke(ctx, "", rec.ID); err != nil || !ok {
 		t.Fatalf("revoke: ok=%v err=%v", ok, err)
 	}
 	if r := s.Authenticate(tok); r != nil {
 		t.Fatal("revoked key still authenticates")
 	}
 	// idempotent: second revoke reports not-found
-	if ok, _ := s.Revoke(ctx, rec.ID); ok {
+	if ok, _ := s.Revoke(ctx, "", rec.ID); ok {
 		t.Fatal("double revoke reported success")
 	}
 }

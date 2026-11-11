@@ -675,10 +675,11 @@ func TestPATPlane(t *testing.T) {
 }
 
 // TestLoginRateLimit pins the dedicated per-IP login cap: a burst of
-// attempts from one IP hits 429 - even with the RIGHT password (the cap
-// is blind, which is the point). The limiter is a refilling token bucket
-// (capacity 10, +10/min), so the test bursts past the bucket's capacity
-// rather than counting exact attempts.
+// FAILURES from one IP hits 429 (fail-only consumption — the bucket
+// spends on failed credential checks, never pre-credential;
+// add-audit-fixes-4 finding 8). The limiter is a refilling token
+// bucket (capacity 10, +10/min), so the test bursts past the bucket's
+// capacity rather than counting exact attempts.
 func TestLoginRateLimit(t *testing.T) {
 	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, nil)
@@ -699,12 +700,17 @@ func TestLoginRateLimit(t *testing.T) {
 		}
 	}
 	if !limited {
-		t.Fatal("25 rapid attempts never hit the login cap")
+		t.Fatal("25 rapid failures never hit the login cap")
 	}
-	// With the RIGHT password the cap still refuses (blind bucket).
+	// With the RIGHT password the cap NEVER refuses (add-audit-fixes-4
+	// finding 8, the run-8 reproduction inverted): the bucket counts
+	// FAILURES only, so the honest user's correct password logs in on a
+	// bucket the attacker drained — the old blind pre-credential cap
+	// locked exactly that login out. The brute-force bound stays (the
+	// failures above still tripped the 429).
 	if status, _, _ := e.call("POST", "/api/v1/auth/login", "",
-		jsonBody(t, map[string]string{"login": "limited.user", "password": "password-one"}), nil); status != http.StatusTooManyRequests {
-		t.Fatalf("right password after cap = %d, want 429", status)
+		jsonBody(t, map[string]string{"login": "limited.user", "password": "password-one"}), nil); status != http.StatusOK {
+		t.Fatalf("right password after cap = %d, want 200 — the success path is never refused by a drained per-IP bucket", status)
 	}
 }
 

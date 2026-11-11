@@ -282,38 +282,38 @@ func TestRoleAssignment(t *testing.T) {
 	u, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "assignee"})
 	g, _ := s.CreateGroup(ctx, model.DefaultOrgID, "crew", "")
 
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "label.platform == im910", "admin"); err != nil {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "alpha", RoleViewer, "label.platform == im910", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	// Upsert: same (group, project) row changes role.
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleDeveloper, "", "admin"); err != nil {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "alpha", RoleDeveloper, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	roles, err := s.ListGroupProjectRoles(ctx, g.ID)
 	if err != nil || len(roles) != 1 || roles[0].Role != RoleDeveloper || roles[0].ProjectID != "alpha" {
 		t.Fatalf("group roles: %v %+v", err, roles)
 	}
-	if err := s.SetGroupProjectRole(ctx, g.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
 		t.Fatalf("role on unknown project = %v, want ErrProjectNotFound", err)
 	}
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", "boss", "", ""); err == nil {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "alpha", "boss", "", ""); err == nil {
 		t.Fatal("unknown role accepted")
 	}
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "field !!!", ""); err == nil {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "alpha", RoleViewer, "field !!!", ""); err == nil {
 		t.Fatal("invalid standing filter accepted")
 	}
 
-	if err := s.SetUserProjectRole(ctx, u.ID, "beta", RoleMaintainer, "env.stage == prod", "admin"); err != nil {
+	if err := s.SetUserProjectRole(ctx, "", u.ID, "beta", RoleMaintainer, "env.stage == prod", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserProjectRole(ctx, u.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
+	if err := s.SetUserProjectRole(ctx, "", u.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
 		t.Fatalf("user role on unknown project = %v", err)
 	}
 	uroles, err := s.ListUserProjectRoles(ctx, u.ID)
 	if err != nil || len(uroles) != 1 || uroles[0].Role != RoleMaintainer {
 		t.Fatalf("user roles: %v %+v", err, uroles)
 	}
-	if err := s.ClearUserProjectRole(ctx, u.ID, "beta"); err != nil {
+	if err := s.ClearUserProjectRole(ctx, "", u.ID, "beta"); err != nil {
 		t.Fatal(err)
 	}
 	if uroles, _ = s.ListUserProjectRoles(ctx, u.ID); len(uroles) != 0 {
@@ -346,12 +346,12 @@ func TestEffectiveAccessUnion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mustSet(s.SetGroupProjectRole(ctx, g1.ID, "alpha", RoleViewer, "label.platform == im910", "admin"))
-	mustSet(s.SetGroupProjectRole(ctx, g2.ID, "alpha", RoleDeveloper, "label.platform == elara", "admin"))
-	mustSet(s.SetGroupProjectRole(ctx, gEmpty.ID, "alpha", RoleViewer, "", "admin"))
+	mustSet(s.SetGroupProjectRole(ctx, "", g1.ID, "alpha", RoleViewer, "label.platform == im910", "admin"))
+	mustSet(s.SetGroupProjectRole(ctx, "", g2.ID, "alpha", RoleDeveloper, "label.platform == elara", "admin"))
+	mustSet(s.SetGroupProjectRole(ctx, "", gEmpty.ID, "alpha", RoleViewer, "", "admin"))
 	// Direct maintainer in beta (bypass) + user predicate narrowing alpha.
-	mustSet(s.SetUserProjectRole(ctx, u.ID, "beta", RoleMaintainer, "", "admin"))
-	mustSet(s.SetUserProjectRole(ctx, u.ID, "alpha", RoleViewer, "severity != trivial", "admin"))
+	mustSet(s.SetUserProjectRole(ctx, "", u.ID, "beta", RoleMaintainer, "", "admin"))
+	mustSet(s.SetUserProjectRole(ctx, "", u.ID, "alpha", RoleViewer, "severity != trivial", "admin"))
 
 	ea, err := s.EffectiveAccess(ctx, u.ID)
 	if err != nil {
@@ -471,7 +471,7 @@ func TestPrincipalForProjectIsolation(t *testing.T) {
 	scoped, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "scoped"})
 	g, _ := s.CreateGroup(ctx, model.DefaultOrgID, "editors", "")
 	_ = s.AddMember(ctx, g.ID, scoped.ID)
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleDeveloper, "", "admin"); err != nil {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "alpha", RoleDeveloper, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	p2, err := s.PrincipalFor(ctx, scoped.ID)
@@ -497,7 +497,7 @@ func TestPrincipalForProjectIsolation(t *testing.T) {
 	}
 
 	// Assignment change invalidates the cache in-process.
-	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "", "admin"); err != nil {
+	if err := s.SetGroupProjectRole(ctx, "", g.ID, "alpha", RoleViewer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	p3, err := s.PrincipalFor(ctx, scoped.ID)

@@ -366,6 +366,11 @@ func (s *Server) decodeMstSourceBody(w http.ResponseWriter, r *http.Request) (qu
 }
 
 func (s *Server) handleMstSourcesGlobalList(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1): the global plane is the
+	// base rule list every project in every org inherits.
+	if !s.instancePlaneGate(w, r, "milestone sources") {
+		return
+	}
 	items, aerr := s.q.ListGlobalMilestoneSources(r.Context())
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -375,6 +380,10 @@ func (s *Server) handleMstSourcesGlobalList(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleMstSourceGlobalCreate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW, before the body parses (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "milestone sources") {
+		return
+	}
 	body, ok := s.decodeMstSourceBody(w, r)
 	if !ok {
 		return
@@ -393,6 +402,10 @@ func (s *Server) handleMstSourceGlobalCreate(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleMstSourceGlobalUpdate(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "milestone sources") {
+		return
+	}
 	body, ok := s.decodeMstSourceBody(w, r)
 	if !ok {
 		return
@@ -412,6 +425,10 @@ func (s *Server) handleMstSourceGlobalUpdate(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleMstSourceGlobalDelete(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (fix-round MUST-1).
+	if !s.instancePlaneGate(w, r, "milestone sources") {
+		return
+	}
 	id := r.PathValue("id")
 	if aerr := s.q.DeleteGlobalMilestoneSource(r.Context(), id); aerr != nil {
 		s.writeErr(w, aerr)

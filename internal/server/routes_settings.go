@@ -394,6 +394,12 @@ func secretishSetting(name string) bool {
 }
 
 func (s *Server) handleGlobalSettingsExport(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (add-audit-fixes-4 finding 1): the global-plane
+	// export carries every non-secret runtime setting — the same plane
+	// as /api/v1/settings, the same gate.
+	if !s.instancePlaneGate(w, r, "settings export") {
+		return
+	}
 	doc := &query.SettingsExportDoc{SchemaVersion: query.SettingsSchemaVersion, Plane: "global",
 		Settings: map[string]json.RawMessage{}}
 	if views, err := s.settings.List(r.Context()); err == nil {
@@ -419,6 +425,11 @@ func (s *Server) handleGlobalSettingsExport(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleGlobalSettingsImport(w http.ResponseWriter, r *http.Request) {
+	// INSTANCE-PLANE LAW (finding 1): the import writes the same rows
+	// the set lane does — same plane, same gate, before any parsing.
+	if !s.instancePlaneGate(w, r, "settings import") {
+		return
+	}
 	doc, apply, aerr := s.decodeImportBody(w, r, "global")
 	if aerr != nil || doc == nil {
 		return

@@ -148,3 +148,50 @@ func TestFilesNamespaceIsolationIntegration(t *testing.T) {
 		t.Fatalf("unauthenticated meta ref = %d, want 401", code)
 	}
 }
+
+// TestFilesCacheControlPrivateNoStore (add-audit-fixes-4 finding 9):
+// /files/{ref} serves AUTHENTICATED user content — the response carries
+// Cache-Control: private, no-store on every deployment shape (no proxy
+// or browser cache may retain bytes that outlive the credential that
+// authorized them; the surface has no ETag, so nothing may be retained
+// at all — the serveAttachmentRow class one plane over).
+func TestFilesCacheControlPrivateNoStore(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	objDir := t.TempDir()
+	st, err := storage.NewFS(objDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const blobHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if _, err := st.Put(context.Background(), "blobs/"+blobHex,
+		strings.NewReader("CACHE-CONTROL-BYTES")); err != nil {
+		t.Fatal(err)
+	}
+	// The same second-server shape as the namespace guard above.
+	svc := ingest.NewService(e.dbh, st, ingest.Options{AutoCreateProjects: true})
+	cfg := &config.Config{
+		Addr: ":0", DBURL: "sqlite://files-cc", StorageURL: "fs://" + objDir, DiskCapRatio: 0.9,
+		AutoCreateProjects: true, AuthMode: config.AuthKeys, AdminToken: "",
+		KeyPepper: "integration-pepper",
+	}
+	srv := server.New(cfg, e.dbh, st, svc, ops.NewChecker(objDir))
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	_, key := e.createKey(keyBody("files-cc", []string{"cc"}, []string{"read:*"}, ""))
+	req, err := http.NewRequest("GET", ts.URL+"/files/blobs/"+blobHex, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("blob ref = %d, want 200", resp.StatusCode)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "private, no-store" {
+		t.Fatalf("Cache-Control = %q, want %q (finding 9: authenticated user content, never cached)", cc, "private, no-store")
+	}
+}
