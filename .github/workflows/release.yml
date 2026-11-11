@@ -1,6 +1,6 @@
 # Release automation (openspec: add-ci-release, add-ci-build-labels) —
 # triggered by `just release` pushing a tag. Two shapes, split in the ci
-# guard below (docs/how-to/release.md):
+# guard below (DEVELOPMENT.md):
 #   stable vX.Y.Z (full flow):
 #     ci (just check) → goreleaser (GitHub Release, folded-changelog notes)
 #     → docker (ghcr vX.Y.Z/X.Y/latest) → docs (Zensical → Pages)
@@ -46,7 +46,7 @@ jobs:
             echo "shape=prerelease" >> "$GITHUB_OUTPUT"
           else
             echo "::error::refusing '${tag}' — only vX.Y.Z or" \
-              "vX.Y.Z-(rc|beta|alpha).N tags (docs/how-to/release.md)"
+              "vX.Y.Z-(rc|beta|alpha).N tags (DEVELOPMENT.md)"
             exit 1
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

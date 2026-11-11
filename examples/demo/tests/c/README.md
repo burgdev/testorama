@@ -38,5 +38,4 @@ purpose**; results land in `.allure-results/` (gitignored).
 - `Makefile` — build + run + clean
 
 Upload into the demo server like any suite — see
-[the gallery README](../../../README.md) and the
-[examples how-to](../../../../docs/how-to/examples.md).
+[the gallery README](../../../README.md).

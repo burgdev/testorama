@@ -7,7 +7,7 @@
 # against the files on disk. The internal/ingest drift guard (allure-go
 # output parsed by our own parser, not handcrafted fixtures) already ran
 # inside the suite — see internal/dogfood/roundtrip_test.go and
-# docs/how-to/dogfood.md.
+# DEVELOPMENT.md.
 name: dogfood
 
 permissions:

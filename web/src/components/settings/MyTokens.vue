@@ -8,7 +8,8 @@
  *
  * The MCP endpoint row (add-mcp-oidc): the hosted /mcp URL an agent
  * client configures alongside a token minted here — copyable, with the
- * how-to pointer. Same-origin by default; split deployments read the
+ * docs pointer (through the docs link registry, never a raw href).
+ * Same-origin by default; split deployments read the
  * rewritten env.js apiBase.
  *
  * auth=none honesty: the server answers 503 login-unavailable in none
@@ -20,6 +21,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import { apiBase } from '@/lib/runtimeEnv'
+import { DOCS_LINKS } from '@/docs-links'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
@@ -212,7 +214,7 @@ function revokeCopy(t: PatToken): string {
     </header>
 
     <!-- the MCP endpoint row: what an agent client needs besides a
-         token — the hosted /mcp URL (copy button, how-to pointer) -->
+         token — the hosted /mcp URL (copy button, docs pointer) -->
     <div
       v-if="!unavailable"
       class="mcprow"
@@ -245,7 +247,7 @@ function revokeCopy(t: PatToken): string {
     >
       Point MCP clients (Claude, Cursor, pi…) at this URL with a token from
       below, or with your single sign-on session when the server has one
-      configured. See the <a href="/docs/developers/mcp">agent guide</a>.
+      configured. See the <a :href="DOCS_LINKS.myTokensMcp">agent guide</a>.
     </p>
 
     <p

@@ -346,7 +346,7 @@ export interface ResultDetail {
   parameters?: { name: string; value: unknown }[]
   links?: ViewerLink[]
   steps: ViewerStep[]
-  /** fixture setup stages (the staged carrier, docs/how-to/report-styles.md) */
+  /** fixture setup stages (the staged carrier, docs/guides/testruns.md) */
   setup?: ViewerStep[]
   /** fixture teardown stages */
   teardown?: ViewerStep[]

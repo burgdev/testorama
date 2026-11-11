@@ -17,7 +17,7 @@
 minimumReleaseAge: 2880
 
 # Exclusions need a named package and a written reason
-# (docs/how-to/dependencies.md > cooldown exclusions). Keep EMPTY unless
+# (DEVELOPMENT.md > cooldown exclusions). Keep EMPTY unless
 # an urgent security fix is newer than 48h; each entry is reviewed when
 # it lands and expires with the next dependency review.
 # minimumReleaseAgeExclude:

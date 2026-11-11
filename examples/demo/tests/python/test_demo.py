@@ -18,10 +18,10 @@ Attachments cover every type: text log, JSON body, CSV, and a PNG encoded
 with stdlib struct+zlib (demo_png.py) — no pillow anywhere. The metric
 producers also exercise all three metric carriers (long CSV via the
 `allure_metrics` helper, wide CSV declared `text/csv+metrics`, JSON
-envelope declared `application/json+metrics` — docs/how-to/metrics.md).
+envelope declared `application/json+metrics` — docs/guides/dashboards/).
 Run from this directory with `uv run pytest`; results land in
 .allure-results/ (gitignored). The live-upload demo wraps this suite:
-`just demo-all` (docs/how-to/demo.md).
+`just demo-all` (DEVELOPMENT.md).
 """
 
 from __future__ import annotations

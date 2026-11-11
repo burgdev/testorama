@@ -51,5 +51,4 @@ on event timing.
 
 Upload into the demo server like any suite (see
 [the gallery README](../../../README.md)); `just examples js` prints the
-upload command hint, and the [examples how-to](../../../../docs/how-to/examples.md)
-walks the whole loop.
+upload command hint.

@@ -3,10 +3,10 @@
 The session fixture writes ``environment.properties`` into the Allure
 results dir — Testorama picks it up during ingest and surfaces the entries
 as test run properties. ``DEMO_SEED`` (optional) seeds the RNG used by the
-flaky test so a whole run becomes deterministic; see docs/how-to/demo.md.
+flaky test so a whole run becomes deterministic; see DEVELOPMENT.md.
 
 ``allure_metrics`` attaches scalar measurements in Testorama's long-CSV
-metric carrier — see docs/how-to/metrics.md.
+metric carrier — see docs/guides/dashboards/.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def allure_metrics(
     The reserved header (``metric,value`` first two cells) is what
     Testorama auto-detects at ingest — no special MIME needed. ``dims`` ride
     along as extra columns; they only become identity/breakdown dims when
-    the project's dim allowlist names them (docs/how-to/metrics.md).
+    the project's dim allowlist names them (docs/guides/dashboards/).
     Units are guessed from ``_ms``/``_s``/``_mb``/… name suffixes.
     """
     body = io.StringIO()
@@ -129,7 +129,7 @@ def _merge_stage_containers() -> None:
     containers. Each result whose uuid appears in a container's children
     carries that container's stages as the STAGED CARRIER object
     ``{"testStage": [...], "beforeStages": [...], "afterStages": [...]}``
-    (docs/how-to/report-styles.md — the one shape that rides the existing
+    (docs/guides/testruns/ — the one shape that rides the existing
     ingest verbatim, no schema change). Stage attachment refs append to the
     result-level ``attachments`` array so the ingest links their bytes
     (stage-internal refs never reach the result file otherwise).

@@ -1,6 +1,6 @@
 # Label taxonomy — three orthogonal axes + flags
 # (openspec: add-ci-release, add-ci-build-labels; details in
-# docs/how-to/release.md)
+# DEVELOPMENT.md)
 #
 #   type:*     exactly one, REQUIRED on every PR — sets the changelog group
 #   BREAKING   optional flag (UPPERCASE — a modifier, not an axis value):

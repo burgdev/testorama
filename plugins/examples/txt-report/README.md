@@ -13,6 +13,6 @@ into the native allure-results layout in the host-created scratch dir.
   the plugin with BOTH a 1.0.0-shaped initialize frame (exact-echo law)
   and the current 1.1.0 frame (apiRange negotiation + format.* methods)
 
-See [Write a plugin](/how-to/write-a-plugin) for the authoring guide
+See [Write a plugin](/developers/write-a-plugin/) for the authoring guide
 and the [generated protocol reference](/reference/plugin-protocol) for
 every method's shapes.

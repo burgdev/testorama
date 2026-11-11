@@ -58,7 +58,7 @@ non-loopback binds).
 ## Hardening pointer
 
 If you operate a deployment, start with
-[Run the security gates](docs/how-to/security-scanning.md) - the same
+[Run the security gates](DEVELOPMENT.md (the security gates)) - the same
 scanner battery CI runs is one `just security` away - and keep your
 instance updated via the [self-host
 tutorial](docs/tutorials/self-host.md).

@@ -3,7 +3,7 @@
 # Every [[IgnoredVulns]] entry MUST carry a non-empty reason and an
 # ignoreUntil review date - `just _sec-deps` fails the gate once a date
 # expires, so baselines can never go stale silently
-# (docs/how-to/security-scanning.md > suppressions and baselines).
+# (DEVELOPMENT.md (the security gates) > suppressions and baselines).
 
 [[IgnoredVulns]]
 # govulncheck reports GO-2026-6865 (klauspost/compress < v1.20.2, panic

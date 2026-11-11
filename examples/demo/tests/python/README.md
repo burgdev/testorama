@@ -2,7 +2,7 @@
 
 Runner #1 of the [example gallery](../../../README.md) and the engine of the
 demo tour: `just demo all` runs this suite live against a local server
-([the demo how-to](../../../../docs/how-to/demo.md)).
+([the demo runbook](../../../../DEVELOPMENT.md#run-the-demo-suite)).
 
 A 13-item suite exercising the full status palette: stable passes, a
 deterministic failure, a broken (unexpected exception), a skip, a
@@ -42,4 +42,4 @@ CSV and JSON carriers) land with `add-metric-history`. The producers
 already exercise all three metric carriers in this suite (long CSV via
 the `allure_metrics` helper, wide CSV declared `text/csv+metrics`, JSON
 envelope declared `application/json+metrics` — see
-[the metrics how-to](../../../../docs/how-to/metrics.md)).
+[the dashboards guide](../../../../docs/guides/dashboards.md)).

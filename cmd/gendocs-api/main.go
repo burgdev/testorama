@@ -792,9 +792,43 @@ func renderIndex(p page) string {
 		}
 		fmt.Fprintf(&b, "| [%s](%s.md) | %d | %s |\n", r.Tag, r.Tag, r.Count, mdEscapeCell(desc))
 	}
+	b.WriteString(datasetsMD)
 	b.WriteString("\nWant to click through the spec instead? The [API explorer](/reference/api/explorer/) serves the same document interactively (self-hosted, no CDN).\n")
 	return b.String()
 }
+
+// datasetsMD documents the report-dataset URL grammar on the section
+// index (folded from the retired how-to/results-tree page, its last
+// unique content: the tree and report-status endpoints above cover the
+// rest). These GET URLs are viewer surface, not v1 JSON API, so the
+// OpenAPI spec cannot describe them; the section index is their home.
+var datasetsMD = strings.Join([]string{
+	"",
+	"## Filtered report datasets (`?dims=`)",
+	"",
+	"The report viewer's data files accept dimension filters over the",
+	"label / environment / parameter vocabulary shared with the filter",
+	"builder and the metrics series API:",
+	"",
+	"```sh",
+	`curl "http://localhost:8080/testruns/<runId>/report/awesome/widgets/statistic.json?dims=platform=android"`,
+	`curl "http://localhost:8080/testruns/<runId>/report/awesome/widgets/default/tree.json?dims=label:severity=blocker&dims=param:env=staging"`,
+	"```",
+	"",
+	"| Entry | Matches |",
+	"| --- | --- |",
+	"| `key=value` | a label or a parameter named `key` (Allure's `platform` / `serial` style) |",
+	"| `label:key=value` | a label, pinned |",
+	"| `param:key=value` | a test parameter, pinned |",
+	"| `env:key=value` | a run-level environment property (the testrun's environment) |",
+	"",
+	"Entries repeat (`?dims=a=1&dims=b=2`) or comma-separate (`?dims=a=1,b=2`);",
+	"values containing commas use the repeatable form. Filtered responses",
+	"carry their own ETag (a 304 is always the same bytes for the same",
+	"filter set). Requests without `dims=` are byte-identical to the",
+	"unfiltered dataset: filters are a derived view, never a rewrite.",
+	"",
+}, "\n")
 
 // --- writing -------------------------------------------------------------------
 

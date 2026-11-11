@@ -11,7 +11,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 # Results land in examples/demo/tests/python/.allure-results (gitignored) — the dir
-# `testorama agent --results-dir` watches in the demo (docs/how-to/demo.md).
+# `testorama agent --results-dir` watches in the demo (DEVELOPMENT.md, Run the demo suite).
 # Deliberately NO --clean-alluredir: the dir accumulates across sessions on
 # purpose — the uncleaned re-upload path is exactly what the server-side
 # cross-run content-hash dedup must make harmless (test it for real).

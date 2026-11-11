@@ -49,8 +49,7 @@ node generate.mjs [--seed 42] [--out .allure-results]
 
 Prereq: Node ≥ 18 (zero dependencies). Upload manually with the
 watcher (`testorama watch --once …`) — see
-[the gallery README](../../../README.md) and the
-[examples how-to](../../../../docs/how-to/examples.md).
+[the gallery README](../../../README.md).
 
 ## Files
 

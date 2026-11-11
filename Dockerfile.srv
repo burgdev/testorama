@@ -15,7 +15,7 @@
 #   - PORT is honored by the binary (0.0.0.0:$PORT when no address is
 #     configured) — the ENTRYPOINT is arg-less `serve` (no-arg = serve,
 #     the container contract; `jobs` runs the one-shot pass instead)
-# Deployment guide: docs/how-to/serverless.md (Scaleway Serverless
+# Deployment guide: docs/self-hosting/serverless/ (Scaleway Serverless
 # Containers canonical, Cloud Run parity).
 FROM golang:1.27-alpine AS build
 ARG VERSION=""

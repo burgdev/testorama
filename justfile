@@ -390,7 +390,7 @@ config-schema:
 ### demo ### — runnable example suite + live agent lane (openspec: add-demo-examples)
 #
 # One command from clean clone to a finished, queryable test run: `just demo all`
-# (docs/how-to/demo.md). Auth story: TESTORAMA_AUTH=none on a loopback bind
+# (DEVELOPMENT.md). Auth story: TESTORAMA_AUTH=none on a loopback bind
 # (spec 08 dev mode — the server refuses that mode on non-loopback binds),
 # so the agent needs no key. 8670 (not the crowded 8080); override with DEMO_PORT.
 
@@ -421,7 +421,7 @@ _demo-serve:
     echo "demo: server did not become ready — check .demo/serve.log" >&2; exit 1
 
 # Run the example suite once, local only (no server, no upload). Fails by
-# design: the suite ships a deterministic failure palette (docs/how-to/demo.md).
+# design: the suite ships a deterministic failure palette (DEVELOPMENT.md).
 [group('demo')]
 _demo-tests:
     @cd examples/demo/tests/python && uv sync && uv run pytest
@@ -509,7 +509,7 @@ _demo-all runs="1" non_clean="":
         curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/demo/tests/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
     @kill $(cat .demo/sse.pid) 2>/dev/null || true
-    @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see docs/how-to/demo.md > troubleshooting)"
+    @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see DEVELOPMENT.md > troubleshooting)"
     @echo "demo: done — browse the viewer URL above or stop everything with: just demo clean"
 
 # Stop the demo server (keeps .demo data — `just demo clean` wipes it).
@@ -560,7 +560,7 @@ _demo-clean:
 
 ### release ### — one-command release prep, CI does the publishing
 # (openspec: add-ci-release, add-ci-build-labels; full guide in
-# docs/how-to/release.md)
+# DEVELOPMENT.md)
 #
 # `just release [major|minor|patch] [--pre rc|beta|alpha]`:
 #   1. computes the next version from the latest strict vX.Y.Z tag
@@ -568,7 +568,7 @@ _demo-clean:
 #      Without --pre that's the stable vX.Y.Z; with --pre it is
 #      vX.Y.Z-<pre>.N where N = max existing prerelease number of the
 #      TARGET version + 1 (v0.3.0-rc.1 → v0.3.0-rc.2; fresh target →
-#      v0.3.0-rc.1) — see docs/how-to/release.md > Prereleases.
+#      v0.3.0-rc.1) — see DEVELOPMENT.md > Prereleases.
 #   2. git-cliff rewrites CHANGELOG.md and every non-empty changelogs/*.md
 #      for the new tag (labels come from the GitHub API — export
 #      GITHUB_TOKEN first), then scripts/changelog-prerelease.py applies
@@ -608,7 +608,7 @@ release *args:
     die() { echo "release: $*" >&2; exit 1; }
 
     command -v git-cliff >/dev/null 2>&1 || { \
-        echo "release: git-cliff is not installed — https://git-cliff.org (docs/how-to/release.md)"; exit 1; }
+        echo "release: git-cliff is not installed — https://git-cliff.org (DEVELOPMENT.md)"; exit 1; }
     command -v python3 >/dev/null 2>&1 || { \
         echo "release: python3 is not installed — the changelog prerelease lifecycle needs it"; exit 1; }
 
@@ -634,7 +634,7 @@ release *args:
     esac
     if [ -z "${GITHUB_TOKEN:-}" ]; then
         echo "release: GITHUB_TOKEN is not set — changelog labels are read from the GitHub API."
-        echo "         export GITHUB_TOKEN=\$(gh auth token), then retry (docs/how-to/release.md)"
+        echo "         export GITHUB_TOKEN=\$(gh auth token), then retry (DEVELOPMENT.md)"
         exit 1
     fi
 
@@ -815,7 +815,7 @@ _web-demo-seed:
 
 ### dogfood ### — Testorama tests itself with real allure-go output
 # (openspec: add-dogfood-tests; the local mirror of
-# .github/workflows/dogfood.yml — full guide in docs/how-to/dogfood.md)
+# .github/workflows/dogfood.yml — full guide in DEVELOPMENT.md)
 #
 # The adapter (internal/dogfood) is inert unless TESTORAMA_DOGFOOD=1, so
 # `just test` / `just ci` never write results and stay unchanged. The
@@ -896,7 +896,7 @@ dogfood-clean:
 # server — the embedded dist, seeded demo data, a SCRATCH port and a
 # SCRATCH DB (never the demo's 8670, never .demo/). Layer 2: the
 # catchup battery. Layer 5: the parity-pair chore. Docs:
-# docs/how-to/verification.md.
+# DEVELOPMENT.md.
 
 journey_port := env_var_or_default("JOURNEY_PORT", "8891")
 journey_base := "http://127.0.0.1:" + journey_port
@@ -1190,7 +1190,7 @@ _sec-go:
         fi
         # baseline ids from osv-scanner.toml (if present) are
         # report-only here too: one dated, reasoned baseline file serves
-        # both gates (docs/how-to/security-scanning.md)
+        # both gates (DEVELOPMENT.md (the security gates))
         local baseline=""
         [ -f osv-scanner.toml ] && baseline=osv-scanner.toml
         python3 - "$mainmod" "$json" "$baseline" <<'PY'
@@ -1233,7 +1233,7 @@ _sec-go:
             module_level.append(f)
     for f in sorted(set(f["osv"] for f in baselined)):
         osv = osvs.get(f, {})
-        print("security: REACHABLE but BASELINED %s %s - re-triage before the ignore_until date (%s)" % (f, osv.get("aliases", ["?"]), "docs/how-to/security-scanning.md"))
+        print("security: REACHABLE but BASELINED %s %s - re-triage before the ignore_until date (%s)" % (f, osv.get("aliases", ["?"]), "DEVELOPMENT.md (the security gates)"))
     for f in sorted(set(f["osv"] for f in reachable)):
         osv = osvs.get(f, {})
         print("security: REACHABLE %s %s - %s" % (f, osv.get("aliases", ["?"]), osv.get("summary", "")[:100]))
@@ -1241,7 +1241,7 @@ _sec-go:
         osv = osvs.get(f, {})
         print("security: report-only %s %s - %s" % (f, osvs.get(f, {}).get("aliases", ["?"]), osv.get("summary", "")[:100]))
     if reachable:
-        print("security: reachable vulnerabilities BLOCK the gate - bump the dependency or triage with a baseline (docs/how-to/dependencies.md)", file=sys.stderr)
+        print("security: reachable vulnerabilities BLOCK the gate - bump the dependency or triage with a baseline (DEVELOPMENT.md)", file=sys.stderr)
         sys.exit(1)
     PY
     }
@@ -1394,7 +1394,7 @@ _sec-web:
 # License + supply-chain gates (tasks 7.2/7.5): go-licenses over the
 # shipped binaries' closures, pnpm licenses over the web deps, and the
 # no-fork-replace audit. The allowlists live here (in-repo, one home);
-# additions need a reason per docs/how-to/dependencies.md. licenses/ +
+# additions need a reason per DEVELOPMENT.md. licenses/ +
 # NOTICE are regenerated by the dependency-review process described
 # there - this gate checks the DEPENDENCY SET, not the prose files.
 [group('security')]
@@ -1419,7 +1419,7 @@ _sec-licenses:
 
     # no fork replace directives without a documented exception (7.5)
     if grep -nE '^\s*replace\s' go.mod sdk/go/go.mod; then
-        echo "security: go.mod carries a replace directive - forks need a written justification in docs/how-to/dependencies.md and the owner's sign-off (task 7.5)" >&2
+        echo "security: go.mod carries a replace directive - forks need a written justification in DEVELOPMENT.md and the owner's sign-off (task 7.5)" >&2
         exit 1
     fi
 
@@ -1600,7 +1600,7 @@ security-browser:
 ### examples ### — the example-suite gallery (openspec: add-example-suites)
 #
 # The gallery index lives in examples/README.md; the how-to in
-# docs/how-to/examples.md. Four assets, one dispatcher:
+# examples/README.md. Four assets, one dispatcher:
 #
 #   just examples            # the gallery menu
 #   just examples python     # the demo suite, local (live tour: just demo all)

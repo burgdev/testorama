@@ -83,7 +83,7 @@ jobs:
       # v5.0.0 - fails the PR on HIGH+ advisories in the diff and on
       # new copyleft dependencies; comments the added-dependency list
       # (task 7.3). The judgment criteria live in
-      # docs/how-to/dependencies.md; this is the mechanical tier.
+      # DEVELOPMENT.md; this is the mechanical tier.
       - name: Dependency review
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:

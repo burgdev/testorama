@@ -2,7 +2,7 @@
 
 Emits a valid 8-bit RGB PNG in ~25 lines: enough to prove binary
 attachments survive the whole ingest pipeline (zip → storage → viewer)
-untouched. See docs/how-to/demo.md.
+untouched. See DEVELOPMENT.md.
 """
 
 from __future__ import annotations

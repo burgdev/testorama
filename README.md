@@ -76,8 +76,8 @@ TLS, Postgres, S3 and quotas are one config file away
 
 ## Learn more
 
-- [Documentation](https://burgdev.github.io/testorama/) — quickstart,
-  how-tos, reference
+- [Documentation](https://burgdev.github.io/testorama/): quick start,
+  guides, reference
 - [CLI handbook](https://burgdev.github.io/testorama/send-results/cli/) — run,
   watch, upload, query, triage from the terminal
 - [CI uploads](https://burgdev.github.io/testorama/send-results/ci/) —

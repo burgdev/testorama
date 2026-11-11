@@ -22,15 +22,10 @@ site_dir = "_site"
 strict = true
 
 # gitignore-style patterns — keep config + tooling README out of the site.
-# how-to/ and tutorials/ are the pre-redo pages: they stay on disk as the
-# fold source (the fold lanes delete them as they fold) but drop out of
-# the site and the nav now.
 exclude_docs = """
 zensical.toml
 README.md
 overrides/
-how-to/
-tutorials/
 """
 
 nav = [

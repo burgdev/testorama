@@ -7,7 +7,7 @@
 #   TESTORAMA_UI_MODE      static (default) | proxy
 #   TESTORAMA_API_URL      static mode: API base for split deployments
 #                          (UI origin ≠ API origin; needs CORS at the API
-#                          edge — docs/how-to/static-ui.md)
+#                          edge — docs/self-hosting/reverse-proxy/)
 #   TESTORAMA_REPORT_URL   static mode: report mount base
 #                          (default: the API base)
 #   TESTORAMA_UI_UPSTREAM  proxy mode: server address
