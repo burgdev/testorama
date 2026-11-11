@@ -827,3 +827,13 @@ BLOCKED/OWNER items: 9.1-9.4 the security-audit skill (BLOCKED: owner
 approval; 9.2's .claude symlink also conflicts with the repo's
 no-.claude law). 8.14's user-content domain DELIVERED by the 8.14/8.15
 slice (the knob + signed-URL plane + battery; see task 8.14).
+
+### 8.14/8.15 review verdict (claude-sonnet, FIX-FIRST 1 must 2026-11-11) - FIXED
+
+Must: contentURL escaped-path (refs with #/?/%/space minted truncated
+URLs - fails closed but broke real files) - fixed + table-pinned. The
+signature domain-binding, the no-API law, the TTL, the traversal
+canonicalization and the redirect-only-for-documents law all verified
+caught by mutation. Minors ledgered: the listing mints for ALL
+attachments (harmless - same serving laws); the ephemeral-pepper
+cross-replica caveat; the cross-replica signature note.
