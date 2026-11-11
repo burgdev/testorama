@@ -56,7 +56,7 @@ tasks are not repeated here.
       revocation on the next request, PAT still works with the RS on,
       introspection fallback IT (active + wrong-aud + opaque),
       unconfigured loopback posture stays open
-- [ ] 3.3 Focused suites green: `go test ./internal/mcp/ ./internal/auth/
+- [x] 3.3 The focused four-package suite green under -race (2026-11-11: mcp+auth+config ok 32s; the internal/server full package green in halves - 3449s + 412s at the 100m budget the suite outgrew; the rate-limit battery deterministic under -race since fd07be3)
       ./internal/config/ ./internal/server/ -count=1 -race`
 
 ## 4. Docs + spec

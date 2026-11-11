@@ -17,11 +17,11 @@ sensitivity guard, via the org-stamp seam in internal/auth), 4.7/4.9
 `_sec-fuzz` + `_sec-dast` verified live against a digest-pinned ZAP),
 6.3 (bcrypt cost 12), 6.5 (authz-deny audit rows), 8.4 (the link
 scheme allowlist both halves + the offender flag), 8.6 (the XSS
-fixture battery over the journey harness). STILL OPEN: 8.14 (SaaS
-plane), 8.15 (docs zone — dependency lifted, ready for the next
-slice), the 9.x skill set (owner approval), 10.3/10.4 (archive-time),
-plus two one-line security.yml stub-body swaps flagged to the
-orchestrator.
+fixture battery over the journey harness). STILL OPEN: the 9.x skill
+set (owner approval), 10.3/10.4 (archive-time), plus two one-line
+security.yml stub-body swaps flagged to the orchestrator. 8.14 (the
+user-content domain plane) + 8.15 (the deployment-modes docs) landed
+in the 8.14/8.15 slice.
       **FIX PASS (the security-batch-3 review verdict — FIX-FIRST,
       3 musts, all closed):** (1) ConfirmSuggestion's defect mint was
       the LAST ids.New() into defects.id VARCHAR(30) — 500 on PG;
@@ -685,27 +685,73 @@ orchestrator.
       server-side seam exists beyond Location headers (all pinned
       token-free by the battery); the e2e history assertion rides the
       journey suite's web lane
-- [ ] 8.14 User-content domain (SaaS setting): HTML/SVG attachments
+- [x] 8.14 User-content domain (SaaS setting): HTML/SVG attachments
       and raw report HTML served from a separate registrable domain
       via short-lived signed URLs, with no cookie and no API there;
       self-host falls back to same-origin with the sandbox CSP
-      — **BLOCKED (dependency, unchanged)**: the SaaS setting + signed
-      URL surface needs the orgs/SaaS plane to settle (orgs-finish is
-      the LIVE lane); nothing exists at HEAD (grep clean). The
-      self-host fallback half (sandbox CSP + disposition) is done and
-      pinned (8.5/6.4) — what remains is the SaaS-only domain setting
-      and its signed-URL mint.
-- [ ] 8.15 Docs: `docs/how-to/static-ui.md` + `tls-reverse-proxy.md`
+      — **DONE (the 8.14 slice)**: the knob is `[server]
+      user_content_domain` / `TESTORAMA_USER_CONTENT_DOMAIN`
+      (internal/config/config.go ValidateUserContentDomain — a bare
+      lowercase REGISTRABLE host that shares NO registrable domain
+      with the app: not the base_url host, not inside org_host_suffix;
+      validated on the merged view at boot, both spellings, env wins).
+      The plane is internal/server/usercontent.go: sig = HMAC-SHA256
+      (domain + "\n" + "GET" + "\n" + path + "\n" + exp) keyed by a
+      subkey derived from auth.key_pepper (HKDF-style info string —
+      never the raw pepper); TTL 5 minutes (contentSignTTL); the
+      mint is `s.contentURL` and rides THREE seams — the app-plane
+      redirect (document-capable HTML/XHTML/SVG bytes 302 to a fresh
+      signed URL on /files and BOTH viewer attachment styles; images/
+      video/zip stay same-origin, the scope law), the content-plane
+      middleware (Handler() chain, OUTSIDE cors+auth: Host-gated,
+      GET/HEAD only, path-family allowlist = exactly /files/{ref…} +
+      the viewer attachment mounts — an /api path 404s EVEN WITH a
+      valid signature — no cookie ever set or read there), and the
+      API listing rewrite (handleResultAttachments hands out signed
+      absolute URLs). The shared serving cores (serveFileBytes,
+      serveAttachmentRow — the disposition/CSP/nosniff laws) serve
+      both planes verbatim. CSP consumers carry the content origin
+      when on (SPA shell img-src/connect-src/frame-src via uiCSPWith,
+      viewer shell img-src/connect-src — byte-identical when OFF,
+      pinned). Adversarial battery it_security_usercontent_test.go:
+      expired refused, tampered path refused, cross-domain replay
+      refused BOTH halves (app plane signature-blind — 401 without
+      credentials; a mint from a DIFFERENT configured domain fails
+      this domain's MAC), signature grammar table, no-API (signed
+      /api still 404), cookie-is-not-auth, HEAD rides the GET mint,
+      the CORS handshake (exact app origins only, credentials, GET/
+      HEAD preflight — the fetch-follows-redirect flow), default-OFF
+      byte-stability, parseContentPath + documentCapable unit tables.
+      Config side: internal/config/usercontent_test.go (grammar +
+      separation table, env spelling, TOML spelling + env-wins).
+      SCHEMA NOTE: the knob rode the wrong split for an hour — the
+      serverless lane owns internal/config per batch-3's 8.10 note,
+      but this dispatch ZONES internal/config to this slice; the knob
+      follows the base_url/org-suffix precedent (file + env, merged-
+      view validation) and the schema goldens are regenerated
+      (schemas/config.v{1,latest}.json).
+- [x] 8.15 Docs: `docs/how-to/static-ui.md` + `tls-reverse-proxy.md`
       cover the three deployment modes, with a BFF note for cross-site;
       changelog notes the one-time logout
-      — **BLOCKED (zone — the dependency has since LIFTED)**: the
-      deployment modes now EXIST (8.8-8.11 landed: cookie default,
-      credentialed CORS split, opt-in bearer mode), so this is no
-      longer fiction — but docs/how-to/* + docs/zensical.toml + the
-      changelog are shared one-owner files outside this lane's zone.
-      READY TO IMPLEMENT for the next slice: the modes, the
-      TESTORAMA_UI_ORIGINS/TESTORAMA_BEARER_MODE knobs and the
-      one-time-logout breaking note all exist to document.
+      — **DONE (this slice)**: static-ui.md gained "Deployment modes
+      for browser auth" (same-origin / same-site split with
+      TESTORAMA_UI_ORIGINS — credentialed CORS emitted by the server,
+      the nginx block is GONE from api-edge.conf and the page says so /
+      cross-site TESTORAMA_BEARER_MODE with the memory-only token and
+      30-min idle) + the BFF alternative + the one-time-logout note
+      (BREAKING announcement guidance); the STALE bearer/localStorage
+      posture section is replaced wholesale (it predated 8.8-8.13).
+      "Serve user content from a separate domain (SaaS)" documents the
+      8.14 knob end to end (grammar, 5-minute TTL, domain/method/path
+      binding, no-API/no-cookie, pepper for stable signatures, boot
+      validation). tls-reverse-proxy.md gained "The three shapes behind
+      the proxy" (single origin / UI-API split with the no-proxy-CORS
+      warning / the user-content vhost example proxying to the SAME
+      process) with cross-links to static-ui.md. zensical nav: both
+      pages already carried entries — no new pages, nothing duplicated.
+      CHANGELOG: auto-generated (git-cliff, CHANGELOG.md header) — the
+      one-time-logout note rides the ORCHESTRATOR's commit message;
+      pasteable line flagged in the lane report.
 
 ## 9. security-audit skill
 
@@ -777,6 +823,7 @@ fd07be3/de43670): the Origin-decided delivery, the Origin middleware
 with the suffix-attack table, the UI-origin allowlist + credentialed
 CORS, the opt-in bearer mode (memory-only, idle timeout, migration),
 the SPA credentials/memory changes, and the tokens-never-in-URLs law.
-BLOCKED/OWNER items: 8.14 user-content domain (in flight), 9.1-9.4
-the security-audit skill (BLOCKED: owner approval; 9.2's .claude
-symlink also conflicts with the repo's no-.claude law).
+BLOCKED/OWNER items: 9.1-9.4 the security-audit skill (BLOCKED: owner
+approval; 9.2's .claude symlink also conflicts with the repo's
+no-.claude law). 8.14's user-content domain DELIVERED by the 8.14/8.15
+slice (the knob + signed-URL plane + battery; see task 8.14).
