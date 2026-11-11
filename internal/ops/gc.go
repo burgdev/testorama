@@ -51,6 +51,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -149,6 +150,25 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	}
 	if err := sweepBlobs(ctx, d, store, opts, s); err != nil {
 		return s, err
+	}
+	// Page reclaim (fix-db-bloat-and-storage-view, SQLite only): the
+	// sweep's DELETEs move pages to the free list; with
+	// auto_vacuum=INCREMENTAL (the default since that change, one-time
+	// VACUUM converts pre-existing files at Migrate) this hands them back
+	// to the OS so page_count*page_size — the storage view's DB-bytes
+	// probe and the operator's du — actually shrinks after retention
+	// purges instead of monotonically growing. Postgres reclaims via its
+	// own autovacuum; a failure here never fails the sweep (next run
+	// retries; bytes are already logically free).
+	if d.Dialect == db.DialectSQLite && !opts.DryRun {
+		// CHUNKED (advisor item 3): unbounded incremental_vacuum on a
+		// heavily-freed database can move the file's whole tail in one
+		// go — the serialized writer is then unavailable to ingest for
+		// the duration. 2048 pages (~8MiB) per sweep keeps each
+		// reclamation short; residue returns over the next sweeps.
+		if _, verr := d.Write.ExecContext(ctx, `PRAGMA incremental_vacuum(2048)`); verr != nil {
+			opts.Log.Warn("gc: incremental_vacuum failed (pages stay free-listed)", "err", verr.Error())
+		}
 	}
 	return s, nil
 }
@@ -588,8 +608,17 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			// orphan raw objects (raw/ paths are outside the blob sweep, so a
 			// row-less object leaks forever). Failed files keep their rows
 			// and the next sweep retries them.
+			// BLOB-KEYED registry rows (attachment bytes deduped onto the blob
+			// plane at ingest) skip the object delete — the blob sweep owns
+			// their bytes by refcount; deleting here would kill LIVE blobs
+			// (raw TTL < attachments TTL). Their registry rows still die with
+			// the run's raw: nothing leaks (the blob sweep is refcount-driven,
+			// registry-independent).
 			failed := false
 			for _, f := range refs {
+				if ingest.IsBlobKey(f.key) {
+					continue
+				}
 				if err := store.Delete(ctx, f.key); err != nil && !isMissing(err) {
 					failed = true
 					s.Errors++

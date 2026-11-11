@@ -64,9 +64,11 @@ async function load(): Promise<void> {
 
 const projects = computed<UsageProjectCard[]>(() => view.value?.projects ?? [])
 
-/** sparkline points from the snapshot trend (day → epoch ms) */
-function points(trend: UsageTrendPoint[]): { t: number; v: number }[] {
-  return trend.map(p => ({ t: Date.parse(`${p.day}T00:00:00Z`), v: p.blob_bytes }))
+/** sparkline points from the snapshot trend (day → epoch ms) — null
+ * tolerated (contract says array; a malformed payload must never
+ * white-screen the page) */
+function points(trend: UsageTrendPoint[] | null | undefined): { t: number; v: number }[] {
+  return (trend ?? []).map(p => ({ t: Date.parse(`${p.day}T00:00:00Z`), v: p.blob_bytes }))
 }
 
 const quota = computed(() => view.value?.quota)

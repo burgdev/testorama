@@ -32,6 +32,33 @@ func quarantineKey(projectID, testRunID, name string) string {
 
 func blobKey(orgID, hash string) string { return orgID + "/blobs/" + hash }
 
+// IsBlobKey reports whether a storage key is a content-addressed blob
+// reference ({org}/blobs/{sha256}) rather than a raw/quarantine path.
+// Raw keys are p/{project}/l/{run}/… and cannot contain a /blobs/
+// segment (project ids are slash-free by sanitizeName). purgeRaw uses
+// this to skip object deletion for blob-keyed registry rows: those
+// bytes belong to the blob plane's refcount sweep, whose TTL (the
+// attachments ladder) is the honest lifetime for attachment bytes
+// (fix-db-bloat-and-storage-view: one copy, one TTL).
+//
+// STRICT grammar (review fix): exactly {org}/blobs/{64 lowercase hex},
+// three segments. Raw keys are p/{project}/l/{run}/raw/{name} where
+// {name} is client-chosen and MAY contain "/blobs/" — a substring test
+// let a crafted filename make purgeRaw skip the delete forever (an
+// unbounded raw-object leak that outlives retention).
+func IsBlobKey(key string) bool {
+	parts := strings.Split(key, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[0] == "p" || parts[1] != "blobs" || len(parts[2]) != 64 {
+		return false
+	}
+	for _, c := range parts[2] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // Deterministic id minting (openspec add-orgs-tenancy rules 1-2, via
 // internal/model): the 48-bit ms timestamp prefix keeps inserts
 // time-sortable, the 80-bit sha over the identity inputs keeps re-ingest

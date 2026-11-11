@@ -146,4 +146,41 @@ describe('StorageView', () => {
     expect(w.find('table').exists()).toBe(false)
     w.unmount()
   })
+
+  it('renders the retention ladder with day numbers (never bare d)', async () => {
+    apiMock.mockResolvedValue({ data: view() })
+    const w = mount(StorageView)
+    await flushPromises()
+    const ladder = w.find('.ladder dd').text()
+    // the ladder renders every rung with its NUMBER — the owner saw
+    // "d large attachments" (missing keys render empty in Vue)
+    expect(ladder).toContain('7d large attachments')
+    expect(ladder).toContain('30d attachments')
+    expect(ladder).toContain('14d raw, passed')
+    expect(ladder).toContain('180d raw, failed')
+    expect(ladder).toContain('30d result grace')
+    expect(ladder).toContain('365d run rows')
+    expect(ladder).not.toMatch(/(^|· )d /)
+    w.unmount()
+  })
+
+  it('survives a null trend on a project card (mid-first-upload shape)', async () => {
+    // Owner crash: fresh DB + active upload — no usage_snapshots exist
+    // yet and the server once marshaled the nil trend as null; the
+    // view must render "no snapshots yet", never throw reading .map
+    const broken = view()
+    for (const p of broken.projects!) {
+      // @ts-expect-error deliberately malformed payload (server bug shape)
+      p.trend = null
+    }
+    // @ts-expect-error deliberately malformed payload (server bug shape)
+    broken.trend = null
+    apiMock.mockResolvedValue({ data: broken })
+    const w = mount(StorageView)
+    await flushPromises()
+    expect(w.text()).toContain('no snapshots yet')
+    expect(w.text()).toContain('pa')
+    expect(w.text()).toContain('pb')
+    w.unmount()
+  })
 })

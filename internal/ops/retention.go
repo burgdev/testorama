@@ -29,14 +29,19 @@ import (
 
 // Ladder is the retention ladder (spec 03 table). Days are positive ints;
 // a zero field means "unset" while resolving (see ResolveRetention).
+// The JSON tags are the WIRE CONTRACT (OpenAPI usage envelope, the web
+// client's UsageRetention, the TUI api struct): the fields are consumed
+// snake_case everywhere — without tags the Go encoder emits capitalized
+// names and every reader sees zero values (the "d large attachments"
+// render bug: missing keys render empty in Vue text interpolation).
 type Ladder struct {
-	AttachmentsLargeDays int // blobs over LargeSizeBytes (default 7)
-	AttachmentsDays      int // all attachment blobs (default 30)
-	RawPassedDays        int // raw of passed/skipped results (default 14)
-	RawFailedDays        int // raw of failed/broken/unknown results (default 180)
-	ResultGraceDays      int // result rows live their raw TTL + grace (default 30)
-	TestRunDays          int // testRun metadata rows (default 365)
-	LargeSizeBytes       int64
+	AttachmentsLargeDays int   `json:"attachments_large_days"` // blobs over LargeSizeBytes (default 7)
+	AttachmentsDays      int   `json:"attachments_days"`       // all attachment blobs (default 30)
+	RawPassedDays        int   `json:"raw_passed_days"`        // raw of passed/skipped results (default 14)
+	RawFailedDays        int   `json:"raw_failed_days"`        // raw of failed/broken/unknown results (default 180)
+	ResultGraceDays      int   `json:"result_grace_days"`      // result rows live their raw TTL + grace (default 30)
+	TestRunDays          int   `json:"testrun_days"`           // testRun metadata rows (default 365)
+	LargeSizeBytes       int64 `json:"large_size_bytes"`
 }
 
 // Spec-03 defaults.

@@ -124,7 +124,23 @@ func ProjectDBBytes(ctx context.Context, d *db.DB) (map[string]int64, error) {
 // figure above; this query exists so the analytics surface can label how
 // much of the bill is pin-protected. Dedupe-aware: a hash counts once per
 // scope however many pinned runs reference it.
+//
+// Ref-heavy shapes (owner evidence: ~300k live refs) made the two
+// distinct scans the storage view's second-slowest read even with ZERO
+// pinned runs — the attachments scan cannot be skipped by the planner
+// (pinned-ness lives on testruns). The pinned-set EXISTS gate runs first
+// (ix_testruns_pinned, one probe): no pinned runs anywhere answers both
+// queries as all-zeros without touching attachments at all — the 99%
+// shape — and a pinned instance pays the honest scan it always did.
 func PinnedUsageAll(ctx context.Context, d *db.DB) (map[string]int64, error) {
+	var anyPinned bool
+	if err := d.Read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM testruns WHERE pinned = 1)`).
+		Scan(&anyPinned); err != nil {
+		return nil, fmt.Errorf("usage: pinned gate: %w", err)
+	}
+	if !anyPinned {
+		return map[string]int64{"": 0}, nil
+	}
 	// Per-project: distinct hashes under the project's pinned-run refs.
 	per := map[string]int64{}
 	rows, err := d.Read.QueryContext(ctx, `
@@ -287,7 +303,12 @@ func UsageHistory(ctx context.Context, d *db.DB, projectID string, days int) ([]
 		return nil, fmt.Errorf("usage: history scan: %w", err)
 	}
 	defer rows.Close()
-	var out []UsageTrendPoint
+	// Non-nil ALWAYS: an empty window marshals as [], never null — the
+	// OpenAPI contract (trend: array) and every consumer (the storage
+	// view's sparkline pass, the TUI) map the slice; a nil here rendered
+	// as JSON null and crashed the view mid-first-upload (no snapshots
+	// exist until the quota job's first daily write).
+	out := make([]UsageTrendPoint, 0, 8)
 	for rows.Next() {
 		var p UsageTrendPoint
 		if err := rows.Scan(&p.Day, &p.BlobBytes, &p.DBBytes, &p.ResultRows, &p.AttachmentCount, &p.PinnedBlobBytes); err != nil {

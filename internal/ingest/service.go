@@ -305,6 +305,15 @@ func (st stagedFile) registryKey() string {
 	return st.key
 }
 
+// attachmentClassFile reports whether the staged file parsed as
+// NOTHING structured (parseFile's default branch — attachments and
+// unknown payloads): its bytes are content-addressed blob material, not
+// result/props/globals input. Such a file referenced by a same-batch
+// result skips its raw copy (the blob plane owns the bytes).
+func attachmentClassFile(p parsedFile) bool {
+	return p.err == nil && len(p.results) == 0 && len(p.props) == 0 && len(p.globals) == 0
+}
+
 // parsedFile is one batch file's parse outcome. Parsing is pure and runs
 // before the write transaction; staging decides which results get indexed.
 type parsedFile struct {
@@ -670,7 +679,14 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// The pass carries its own stage name — "emit" belongs to the outbox
 	// writes above, not to the blob pass.
 	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
-	metricAtts := s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results)
+	metricAtts, attErr := s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results)
+	if attErr != nil {
+		// The blob plane is the ONLY copy for deduped attachment files; a
+		// failed store must fail the batch so the client retries (the
+		// idempotent re-run heals: PutIfAbsent + ON CONFLICT DO NOTHING).
+		obs.EndErr(attSpan, attErr)
+		return nil, s.internalErr(attErr)
+	}
 	obs.EndOK(attSpan)
 
 	// --- 5a. Run-artifact globals (add-run-artifacts): fill PENDING global
@@ -998,6 +1014,27 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// concurrent identical uploads collapse to a noop, concurrent
 	// changed-content uploads get sequential versions (never a silent
 	// overwrite), and bytes always match the registry hash.
+	//
+	// BLOB-PLANE DEDUPE (fix-db-bloat-and-storage-view): an
+	// attachment-class file (parseFile's default branch — the binary
+	// payloads results reference) referenced by a result IN THIS BATCH
+	// skips its raw copy: its bytes are content-addressed into the blob
+	// plane by storeAttachmentBlob in this same commit flow, and the
+	// registry row's storage_key points at the blob ({org}/blobs/{hash}
+	// — served by /files, read back by attachmentFromRegistry, swept by
+	// the BLOB plane's refcount, not by purgeRaw). One copy of the bytes,
+	// one TTL — the owner-shape evidence showed every attachment landing
+	// TWICE on the object plane (raw + blob) at ~474MiB extra. Files NOT
+	// referenced this batch (late arrivals, orphans, context files, raw
+	// inputs for re-parse) keep their raw copies exactly as before.
+	blobBases := make(map[string]bool)
+	for i := range p.parsed {
+		for _, r := range p.parsed[i].results {
+			for _, att := range r.Attachments {
+				blobBases[path.Base(att.Source)] = true
+			}
+		}
+	}
 	out.staged = make([]stagedFile, len(p.files))
 	for i := range p.files {
 		f := p.files[i]
@@ -1022,7 +1059,9 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			st.replaced = true
 		}
 		if st.version > 0 {
-			if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
+			if blobBases[path.Base(f.Name)] && attachmentClassFile(p.parsed[i]) {
+				st.key = blobKey(p.org, st.hash)
+			} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
 				return out, fmt.Errorf("store raw: %w", perr)
 			}
 		}
@@ -1727,7 +1766,7 @@ type attLink struct {
 // extraction hook (add-metric-history) — content plus declared mime with
 // the +metrics marker preserved verbatim (its job is ingest-side).
 func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunID string,
-	staged []stagedFile, parsed []parsedFile, results []model.Result) []mh.Attachment {
+	staged []stagedFile, parsed []parsedFile, results []model.Result) ([]mh.Attachment, error) {
 	now := nowMillis()
 	byBase := map[string]int{} // base name → staged index
 	for i := range staged {
@@ -1759,10 +1798,15 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 			}
 			resultID, err := s.resultIDForFile(ctx, testRunID, r.Source)
 			if err != nil {
-				continue
+				// The blob plane is the ONLY copy for this file (the raw Put
+				// was skipped at write time): a failed result lookup must fail
+				// the batch, not silently orphan the registry row's blob key.
+				return nil, fmt.Errorf("attachment result link %s: %w", r.Source, err)
 			}
-			s.storeAttachmentBlob(ctx, org, projectID, testRunID, content, hash,
-				att.Name, att.Type, resultID, r.Source, now)
+			if err := s.storeAttachmentBlob(ctx, org, projectID, testRunID, content, hash,
+				att.Name, att.Type, resultID, r.Source, now); err != nil {
+				return nil, fmt.Errorf("attachment blob store %s: %w", att.Source, err)
+			}
 			collected(r.Source, att.Source, att.Name, att.Type, content)
 		}
 	}
@@ -1776,20 +1820,25 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	for i := range staged {
 		st := &staged[i]
 		base := path.Base(st.input.Name)
-		if len(parsed[i].results) > 0 || parsed[i].err != nil || st.version == 0 ||
+		if len(parsed[i].results) > 0 || parsed[i].err != nil || (st.version == 0 && !IsBlobKey(st.prevKey)) ||
 			IsAllure2Context(base) {
 			continue
 		}
+		// NOTE: a version-0 no-op whose registry key IS a blob key flows
+		// through: the dedupe skipped its raw copy, so the blob store is
+		// the retryable half — an earlier transient failure heals here.
 		if refIndex == nil {
 			refIndex = s.buildAttRefIndex(ctx, testRunID)
 		}
 		for _, link := range refIndex.linksFor(base) {
-			s.storeAttachmentBlob(ctx, org, projectID, testRunID, st.input.Content, st.hash,
-				link.name, link.mime, link.resultID, link.resultFile, now)
+			if err := s.storeAttachmentBlob(ctx, org, projectID, testRunID, st.input.Content, st.hash,
+				link.name, link.mime, link.resultID, link.resultFile, now); err != nil {
+				return nil, fmt.Errorf("late attachment blob store %s: %w", base, err)
+			}
 			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
 		}
 	}
-	return metricAtts
+	return metricAtts, nil
 }
 
 // storeAttachmentBlob puts the content-addressed blob (rewrite-always
@@ -1800,16 +1849,16 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 // ref row was inserted (the (result_id, name, hash) unique ref dedupes;
 // a conflict means no new ref, no increment).
 func (s *Service) storeAttachmentBlob(ctx context.Context, org, projectID, testRunID string,
-	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) {
+	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) error {
 	orgID := org // the resolved request org (slice 2: never the literal default)
 	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(orgID, hash), strings.NewReader(string(content)))
 	if err != nil {
-		return
+		return fmt.Errorf("blob put %s: %w", hash[:12], err)
 	}
 	mime := effectiveMime(content, declaredMime)
 	tx, terr := s.db.Write.BeginTx(ctx, nil)
 	if terr != nil {
-		return
+		return fmt.Errorf("attachments tx %s: %w", hash[:12], terr)
 	}
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
 	res, ierr := tx.ExecContext(ctx, q(`
@@ -1836,14 +1885,15 @@ func (s *Service) storeAttachmentBlob(ctx context.Context, org, projectID, testR
 	}
 	if ierr != nil {
 		_ = tx.Rollback()
-		return
+		return fmt.Errorf("attachment rows %s: %w", name, ierr)
 	}
 	if cerr := tx.Commit(); cerr != nil {
-		return
+		return fmt.Errorf("attachment commit %s: %w", name, cerr)
 	}
 	s.emitStandalone(ctx, events.New(events.AttachmentStored, projectID, testRunID,
 		map[string]any{"name": name, "hash": hash,
 			"ref": blobKey(orgID, hash), "dedup": existed, "resultFile": resultFile}))
+	return nil
 }
 
 // resultIDForFile resolves the latest result row for a source filename.

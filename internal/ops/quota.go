@@ -143,6 +143,9 @@ func GlobalUsage(ctx context.Context, d *db.DB) (int64, error) {
 // DISTINCT hashes the project's live attachment rows reference. A blob
 // shared with another project counts fully here — per-project ceilings are
 // independent; dedup only collapses the GLOBAL bill (and the disk).
+// The LEDGER is the size truth by law (TestQuotaLedgerSizeHealed-
+// Enforcement): legacy zero-size attachment rows are healed in blobs
+// only — usage must read blobs.size, never attachments.size.
 func ProjectUsage(ctx context.Context, d *db.DB, project string) (int64, error) {
 	var n int64
 	if err := d.Read.QueryRowContext(ctx, d.Rebind(`
@@ -156,7 +159,13 @@ func ProjectUsage(ctx context.Context, d *db.DB, project string) (int64, error) 
 }
 
 // ProjectUsageAll returns every project's usage in one grouped query (the
-// job's per-scope pass and the status snapshot share it).
+// job's per-scope pass and the status snapshot share it). The DISTINCT
+// (project_id, org_id, hash) projection is covered in scan order by the
+// partial ix_attachments_live index (migration 00041) — no DISTINCT
+// sort; the size comes from the LEDGER join (the size-truth law above).
+// Owner-shape evidence: 14.0s pre-index → ~1.8s with the index at
+// ~300k live refs (the remaining cost is ~300k blobs PK dives — the
+// precompute follow-up in the change's design.md).
 func ProjectUsageAll(ctx context.Context, d *db.DB) (map[string]int64, error) {
 	rows, err := d.Read.QueryContext(ctx, `
 		SELECT live.project_id, COALESCE(SUM(b.size), 0)

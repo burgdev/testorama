@@ -60,6 +60,9 @@ type DB struct {
 	Read    *sql.DB
 	Write   *sql.DB
 	Dialect string
+	// path is the SQLite file (empty on Postgres) — the auto_vacuum
+	// conversion's disk guard and WAL checkpoint need it.
+	path string
 }
 
 // Open connects to the database named by raw ("sqlite://path" or
@@ -97,7 +100,24 @@ func openSQLite(path string) (*DB, error) {
 		"?_pragma=journal_mode(WAL)" +
 		"&_pragma=busy_timeout(30000)" +
 		"&_pragma=foreign_keys(ON)" +
-		"&_pragma=synchronous(NORMAL)"
+		"&_pragma=synchronous(NORMAL)" +
+		// auto_vacuum=INCREMENTAL (fix-db-bloat-and-storage-view): purged
+		// rows' pages return to the OS on PRAGMA incremental_vacuum (the gc
+		// sweep runs it after its delete passes). On a FRESH file this flag
+		// applies at creation; on a database created before this change the
+		// connection-level pragma is inert until Migrate's one-time VACUUM
+		// converts the file — see Migrate.
+		"&_pragma=auto_vacuum(INCREMENTAL)" +
+		// WAL hygiene + read-path working set (advisor items 3/7,
+		// fix-db-bloat-and-storage-view): without journal_size_limit a
+		// post-VACUUM (or any large-write) WAL stays at its high-water mark
+		// on disk — the shrink would make the disk WORSE; 64MiB bounds it
+		// (checkpoints truncate it back). The default 2MB page cache is
+		// tiny for 1GB databases — 64MB keeps the usage scans off the OS
+		// page cache round-trips; a modest mmap lets reads share pages.
+		"&_pragma=journal_size_limit(67108864)" +
+		"&_pragma=cache_size(-65536)" +
+		"&_pragma=mmap_size(134217728)"
 	// The write pool takes the write lock at BEGIN (_txlock=immediate):
 	// no deferred read-to-write upgrade window, hence no SQLITE_BUSY_
 	// SNAPSHOT from a second process's interleaved commit. See the package
@@ -116,7 +136,7 @@ func openSQLite(path string) (*DB, error) {
 	}
 	read.SetMaxOpenConns(8)
 	read.SetConnMaxLifetime(0)
-	return &DB{Read: read, Write: write, Dialect: DialectSQLite}, nil
+	return &DB{Read: read, Write: write, Dialect: DialectSQLite, path: path}, nil
 }
 
 func openPostgres(ctx context.Context, raw string) (*DB, error) {
@@ -189,6 +209,59 @@ func (d *DB) Migrate(ctx context.Context) error {
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("db: migrate up: %w", err)
+	}
+	// One-time auto_vacuum conversion (fix-db-bloat-and-storage-view):
+	// databases created before INCREMENTAL was the default keep the NONE
+	// flag in their header until a VACUUM rewrites the file — without it,
+	// retention purges free pages internally but page_count (the DB-bytes
+	// probe, and the file on disk) NEVER shrinks: the owner-shape report's
+	// "DB only grows" half. Fresh databases carry the flag from creation
+	// (openSQLite's DSN) and skip this in one cheap pragma read.
+	if d.Dialect == DialectSQLite {
+		var mode int
+		if err := d.Read.QueryRowContext(ctx, `PRAGMA auto_vacuum`).Scan(&mode); err == nil && mode != 2 {
+			// The conversion rewrites the whole file under an exclusive
+			// lock: guard the DISK first (advisor item 3) — VACUUM needs
+			// roughly a second copy of the database free, and in WAL mode
+			// the rewrite streams through the -wal; without enough headroom
+			// the attempt fails (and, unguarded, would retry that rewrite
+			// at EVERY boot). Free-space unknown (non-statfs platforms) →
+			// decline: no conversion rather than an unguarded rewrite.
+			var pages, pageSize int64
+			perr1 := d.Read.QueryRowContext(ctx, `PRAGMA page_count`).Scan(&pages)
+			perr2 := d.Read.QueryRowContext(ctx, `PRAGMA page_size`).Scan(&pageSize)
+			dbBytes := uint64(pages * pageSize)
+			free, ferr := freeBytes(filepath.Dir(d.path))
+			if perr1 != nil || perr2 != nil {
+				// An unknown size would zero the guard's requirement — decline.
+				slog.Warn("db: auto_vacuum conversion skipped — size probe failed", "page_count_err", fmt.Sprint(perr1), "page_size_err", fmt.Sprint(perr2))
+			} else if ferr != nil {
+				slog.Warn("db: auto_vacuum conversion skipped — free-space probe failed", "err", ferr.Error())
+			} else if free < 2*dbBytes+(64<<20) {
+				slog.Warn("db: auto_vacuum conversion skipped — not enough free disk (needs ~2x the database; run `testorama db compact`-class maintenance with headroom, or free space and restart)",
+					"db_bytes", dbBytes, "free_bytes", free)
+			} else {
+				start := time.Now()
+				// Two statements, two Execs: VACUUM cannot run inside a
+				// transaction, and a multi-statement Exec under
+				// _txlock=immediate wraps in one.
+				if _, perr := d.Write.ExecContext(ctx, `PRAGMA auto_vacuum = INCREMENTAL`); perr != nil {
+					slog.Warn("db: auto_vacuum conversion failed; retaining NONE mode (retried on the next boot)", "err", perr.Error())
+				} else if _, verr := d.Write.ExecContext(ctx, `VACUUM`); verr != nil {
+					slog.Warn("db: auto_vacuum conversion failed; retaining NONE mode (retried on the next boot)", "err", verr.Error())
+				} else {
+					// The rewrite streamed through the WAL: truncate it back
+					// NOW or the -wal keeps the whole-database high-water mark
+					// on disk (the shrink would otherwise make disk worse).
+					if _, cerr := d.Write.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); cerr != nil {
+						slog.Warn("db: post-conversion WAL checkpoint failed (wal truncates on the next one)", "err", cerr.Error())
+					}
+					slog.Info("db: converted to auto_vacuum=INCREMENTAL (pages now return after purges)",
+						"took", time.Since(start).Round(time.Millisecond).String(),
+						"db_bytes", dbBytes)
+				}
+			}
+		}
 	}
 	return nil
 }
