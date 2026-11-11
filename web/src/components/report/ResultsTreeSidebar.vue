@@ -34,6 +34,14 @@
  * exposed refresh() re-reads the tree (SSE true-up while a run streams
  * live) preserving open branches AND the selection highlight.
  *
+ * fix-live-tree-merge: refresh is a MERGE, never a rebuild — fetched
+ * levels merge into the loaded tree (treeMerge: existing nodes patch
+ * IN PLACE behind stable row keys, new children append, removals
+ * prune), and the open/collapsed set lives in the treeState STORE
+ * scoped per run+grouper, so no fetch lifecycle can reset what the
+ * user has open. Collapsed groups stay collapsed across upload waves;
+ * counts tick in place; row components never remount.
+ *
  * Parity law (allure-parity SKILL): Awesome's tree builder SKIPS
  * absent/unknown parent levels — never a synthesized "Unknown" node.
  * Since add-grouping-settings the SERVER enforces the same law
@@ -52,13 +60,17 @@
  * (1000 max): truncated levels surface a "showing N of M" indicator
  * with load-more (TreeLevelCap — never silent truncation). Custom-label
  * typing debounces (~300ms). User-opened expansion SURVIVES filter
- * changes (the open paths are refetched); the initial-expansion law
- * applies on the first load of a run/grouping only.
+ * changes (the open paths' levels merge under the new filter) AND live
+ * refresh waves (the treeState store owns the open set — see
+ * fix-live-tree-merge above); the initial-expansion law applies on the
+ * first load of a run/grouping only.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
 import { orderLeavesByStart } from '@/lib/treeOrder'
+import { mergeLevel, treeRowKey } from '@/lib/treeMerge'
+import { treeScopeKey, useTreeStateStore } from '@/stores/treeState'
 import TreeNodeRow from './TreeNodeRow.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -199,7 +211,18 @@ const leafParentOf = reactive(new Map<string, TreeNode>())
 /** cap state per expanded level path ('' = the root level): what the API
  *  returned vs what exists — truncated levels render the indicator. */
 const capOf = reactive(new Map<string, TreeLevelCap>())
-const expanded = ref(new Set<string>())
+/** EXPANSION LIFTED (fix-live-tree-merge): the open/collapsed set lives
+ *  in the treeState STORE, scoped `${project}/${testrun}/${group-by}` —
+ *  a data refresh merges node data (treeMerge) and can no longer reset
+ *  what the user has open; a run/grouper switch switches scope (a fresh
+ *  tree), and switching BACK restores that scope's open state. Keyed by
+ *  node path (the groups' stable expansion tokens — the same identity
+ *  the row keys use); a node NOT in the set is collapsed, which is also
+ *  the NEW-node default (children inherit their parent's collapsed
+ *  state until opened). */
+const treeState = useTreeStateStore()
+const scopeKey = computed(() => treeScopeKey(props.project, props.testrunId, effectiveGroupBy.value))
+const expanded = computed(() => treeState.setFor(scopeKey.value))
 const selectedPath = ref('')
 /** the selected RESULT's id (leaf-precise selection — leaves share the
  *  level's path, see TreeNodeRow's selectedResultId) */
@@ -378,18 +401,64 @@ function sortLevelChildren(children: TreeNode[]): TreeNode[] {
  *  ancestor walk at the immediate parent; sibling leaves also shared
  *  :key=path). Leaves arrive in ingest-seq order — the active sort key
  *  (start by default: EXECUTION order, the sort-bug fix) re-slots them
- *  before they land. */
+ *  before they land.
+ *
+ *  MERGE, NOT REPLACE (fix-live-tree-merge): the fetched level merges
+ *  into whatever is loaded — existing nodes update IN PLACE (stable
+ *  object identity: the keyed row components patch, they never
+ *  rebuild), new children append, removals prune on COMPLETE levels
+ *  (a truncated fetch's absent tail is pagination, not removal). The
+ *  first load of a level (nothing cached) degenerates to a plain set —
+ *  same call site for boot, toggles, load-more, and refresh waves. */
 function setLevel(node: string, res: TreeResult, limit: number, parentNode?: TreeNode) {
-  const children = sortLevelChildren(res.children)
+  const prev = node === '' ? root.value : childrenOf.get(node)
+  const complete = res.children.length >= res.totalChildren
+  const merged = mergeLevel(prev, res.children, complete)
+  // the merged level re-sorts only when structure moved (appends/
+  // prunes): an in-place counter tick keeps the array identity, so the
+  // list never re-renders for the rows' own sake
+  const children = merged.changed ? sortLevelChildren(merged.children) : merged.children
   if (node === '') root.value = children
   else childrenOf.set(node, children)
   if (parentNode) {
     for (const child of children) {
       if (child.type === 'result' && child.result) leafParentOf.set(child.result.id, parentNode)
-      else parentOf.set(child.path, parentNode)
+      else if (child.type === 'group') parentOf.set(child.path, parentNode)
     }
   }
   capOf.set(node, { loaded: res.children.length, total: res.totalChildren, limit })
+  // removals prune CLEANLY: a gone group's cached subtree, links, caps,
+  // and open state go with it (the store entry drops — the row is gone)
+  for (const g of merged.prunedGroups) {
+    pruneSubtree(g)
+    parentOf.delete(g)
+  }
+  for (const id of merged.prunedLeaves) leafParentOf.delete(id)
+}
+
+/** drop a pruned group's cached subtree: its level, its descendants'
+ *  levels, every parent link under it, and the open state the store
+ *  holds for any of those paths (a hidden/purged group takes its
+ *  subtree's expansion with it). */
+function pruneSubtree(path: string) {
+  const stack = [path]
+  while (stack.length) {
+    const p = stack.pop()!
+    const kids = childrenOf.get(p)
+    if (kids) {
+      for (const k of kids) {
+        if (k.type === 'group') {
+          stack.push(k.path)
+          parentOf.delete(k.path)
+        } else if (k.result) {
+          leafParentOf.delete(k.result.id)
+        }
+      }
+      childrenOf.delete(p)
+    }
+    capOf.delete(p)
+    treeState.collapse(scopeKey.value, p)
+  }
 }
 
 /** the initial-expansion law (task 4.1): level 1 always opens; with
@@ -434,11 +503,65 @@ async function quietExpand(node: TreeNode) {
       return
     }
   }
-  expanded.value.add(node.path)
-  expanded.value = new Set(expanded.value)
+  treeState.expand(scopeKey.value, node.path)
 }
 
-async function load() {
+/** top-down relink of the parent chains: every loaded level's children
+ *  point at their parent node object (merge keeps identities stable, so
+ *  this is cheap hygiene after a wave — a REMOUNT's refill has no
+ *  toggle-context to thread parents through, and prunes delete links;
+ *  this pass restores the ancestor chains selection walks). */
+function relinkParents() {
+  const visit = (nodes: TreeNode[], parent: TreeNode | undefined) => {
+    for (const child of nodes) {
+      if (child.type === 'result' && child.result) {
+        if (parent) leafParentOf.set(child.result.id, parent)
+      } else if (child.type === 'group') {
+        if (parent) parentOf.set(child.path, parent)
+        const kids = childrenOf.get(child.path)
+        if (kids) visit(kids, child)
+      }
+    }
+  }
+  visit(root.value, undefined)
+}
+
+/** post-wave hygiene (fix-live-tree-merge): the open set keeps only
+ *  groups still PRESENT in the loaded tree — a group the server pruned
+ *  took its subtree with it (setLevel's pruneSubtree); a path whose
+ *  fetch merely failed keeps its state on its cached rows until a
+ *  later wave. Loaded caches PERSIST across waves — open or collapsed
+ *  — because every loaded level rides every wave (see load): a
+ *  collapsed group can never serve stale rows, and an open path under
+ *  a collapsed ancestor keeps both its state and its fresh cache, so
+ *  re-expanding the ancestor reveals it instantly, open, current. */
+function retainLoadedState() {
+  const present = new Set<string>()
+  const add = (nodes: TreeNode[]) => {
+    for (const n of nodes) if (n.type === 'group') present.add(n.path)
+  }
+  add(root.value)
+  for (const kids of childrenOf.values()) add(kids)
+  treeState.retain(scopeKey.value, present)
+}
+
+/** load the tree — MERGE, NOT REPLACE (fix-live-tree-merge). The old
+ *  law (wipe childrenOf/parentOf/leafParentOf/capOf, reset the open
+ *  set, re-expand path by path) rebuilt the DOM wholesale on every
+ *  SSE wake: collapsed groups reopened mid-wave, every row component
+ *  remounted, scroll jumped. Now the fetched root MERGES into the
+ *  loaded one (existing rows patch in place), every OPEN level
+ *  refetches and merges (parallel — one round trip per wave), and the
+ *  open set survives structurally: it lives in the treeState store and
+ *  a wave only prunes entries whose groups the server dropped.
+ *
+ *  `keepSelection` (the SSE refresh path) keeps the selection + roving
+ *  tab stop — a stream refresh must never yank the row the reader is
+ *  on; a plain load (boot, filter/grouper move) resets them as before.
+ *  User-opened expansion SURVIVES filter changes (the open paths'
+ *  levels merge under the new filter); the initial-expansion law still
+ *  applies on the first load of a run/grouping only. */
+async function load(opts: { keepSelection?: boolean } = {}) {
   // boot pending (project unresolved): the tree URL is project-scoped —
   // skip; the watcher below re-fires when boot lands.
   if (!props.project) return
@@ -447,31 +570,37 @@ async function load() {
   // there is no tree to fetch there, and group_by=flat would 404
   if (isFlatMode.value) return
   const mySeq = ++seq
-  // preserve the user's opened paths across filter moves: the open set
-  // is refetched after the new root lands (a filter change must not
-  // collapse the branch a user is reading).
   const keepOpen = [...expanded.value]
   const firstLoad = keepOpen.length === 0 && root.value.length === 0
   loading.value = true
   error.value = ''
-  // the reloaded rows carry fresh keys: a tracked key from the previous
-  // tree state would strand the tab stop
-  activeTreeKey.value = ''
+  const keepId = opts.keepSelection ? selectedResultId.value : undefined
   try {
     const res = await fetchLevel('', TREE_PAGE)
     if (mySeq !== seq) return
-    childrenOf.clear()
-    parentOf.clear()
-    leafParentOf.clear()
-    capOf.clear() // stale per-path caps belong to the old grouper/filter
+    if (!opts.keepSelection) {
+      // an explicit load (boot, FILTER/grouper move) is a new QUERY, not
+      // a live wave: a truncated level's absent tail must not linger as
+      // filtered-out rows, so the caches drop and refill (the open set
+      // lives in the store and survives; only SSE waves merge)
+      root.value = []
+      childrenOf.clear()
+      parentOf.clear()
+      leafParentOf.clear()
+      capOf.clear()
+    }
     setLevel('', res, TREE_PAGE)
     // the run's result total (post-filter): TreeStatusBar's scale
     // denominator — every group's bar is proportional to THIS
     runTotal.value = res.results
-    selectedPath.value = ''
-    selectedResultId.value = undefined
-    selectedAncestors.value = new Set()
-    expanded.value = new Set()
+    if (!opts.keepSelection) {
+      // the reloaded rows carry fresh keys: a tracked key from the
+      // previous tree state would strand the tab stop
+      activeTreeKey.value = ''
+      selectedPath.value = ''
+      selectedResultId.value = undefined
+      selectedAncestors.value = new Set()
+    }
     if (firstLoad) {
       const mode = props.initialExpansion ?? 'auto-single'
       if (mode === 'auto-single') {
@@ -482,19 +611,32 @@ async function load() {
         await applyInitialExpansion(mode)
       }
     } else {
-      for (const path of keepOpen) {
-        if (expanded.value.has(path)) continue
-        // the path may not exist under the new grouper — a miss is a
-        // no-op (the map simply never fills; the row stays collapsed)
-        try {
-          const r = await fetchLevel(path, TREE_PAGE)
-          if (mySeq !== seq) return
-          setLevel(path, r, TREE_PAGE)
-          expanded.value.add(path)
-          expanded.value = new Set(expanded.value)
-        } catch {
-          /* a stale path under the new filter: drop it silently */
-        }
+      // refill every LOADED level by MERGE (never wipe): the OPEN paths
+      // (their rows are on screen) plus every loaded-COLLAPSED level
+      // (its cache rides the wave too — a collapsed group can never
+      // serve stale rows, and re-expanding it is instant). Parallel — a
+      // wave of uploads settles in one round trip per level, not a
+      // waterfall; one path's failure disturbs nothing (its cached rows
+      // stay until a later wave; an absent path prunes below)
+      const targets = new Set<string>([...expanded.value, ...childrenOf.keys()])
+      await Promise.all(
+        [...targets].map(async (path) => {
+          try {
+            const r = await fetchLevel(path, TREE_PAGE)
+            if (mySeq !== seq) return
+            setLevel(path, r, TREE_PAGE)
+          } catch {
+            /* a stale path under the new filter: the retain pass drops it */
+          }
+        }),
+      )
+      if (mySeq !== seq) return
+      relinkParents()
+      retainLoadedState()
+      // a live wave must not yank the reader's row: the selection kept
+      // its id — rebuild the ancestor chain against the merged links
+      if (keepId && selectedResultId.value === keepId) {
+        selectedAncestors.value = ancestorChainOf(keepId)
       }
     }
   } catch (err) {
@@ -652,14 +794,15 @@ watch(
     // (review F6: switching group_by used to leave the stale list up).
     emit('select', null)
     root.value = [] // a grouper switch is a fresh tree: first-load law
-    // …and the open set belongs to the OLD TREE: keepOpen would refetch
-    // stale paths under the new grouper — every miss is a 404 the
-    // zero-failed-fetch law sees (caught in the grouping journey); a
-    // fresh tree expands from its own root (keepOpen is for FILTER
-    // moves, where paths stay valid)
-    expanded.value = new Set()
-    // FLAT mode (add-report-refinements item 9): no tree to fetch — the
-    // host renders its flat list under the dropdown; announce and stop
+    // …and the loaded LEVELS belong to the old grouper too — they drop
+    // with the root (the open set is STORE-SCOPED per run+grouper and
+    // switches universe on its own; restoring a remembered scope later
+    // refills its open paths fresh — the same remember-last mercy the
+    // grouping pick itself gets, session-scoped)
+    childrenOf.clear()
+    parentOf.clear()
+    leafParentOf.clear()
+    capOf.clear()
     if (effectiveGroupBy.value === 'flat') return
     void load()
   },
@@ -701,19 +844,16 @@ function ancestorChainOf(resultId: string): Set<string> {
   return chain
 }
 
-/** SSE true-up (report-v3 item 7): re-read the tree (new results + new
- *  counters) while KEEPING the user's open branches (load's keepOpen)
- * and the selection highlight — a stream refresh must never yank the
- * row the reader is on. No select emit: the host's selection (the
- * route hash) is unchanged. */
+/** SSE true-up (report-v3 item 7, MERGE since fix-live-tree-merge):
+ *  re-read the tree (new results + new counters) while KEEPING the
+ *  user's open branches (they merge in place — rows patch, never
+ *  rebuild; the open set lives in the store and a wave cannot reset
+ *  it) and the selection highlight — a stream refresh must never yank
+ *  the row the reader is on. No select emit: the host's selection (the
+ *  route hash) is unchanged. */
 async function refresh() {
   if (effectiveGroupBy.value === 'flat') return // no tree to refresh
-  const keepId = selectedResultId.value
-  await load()
-  if (keepId) {
-    selectedResultId.value = keepId
-    selectedAncestors.value = ancestorChainOf(keepId)
-  }
+  await load({ keepSelection: true })
 }
 
 defineExpose({ refresh })
@@ -739,8 +879,7 @@ watch(customLabel, () => {
 async function toggle(node: TreeNode) {
   if (!node.expandable) return
   if (expanded.value.has(node.path)) {
-    expanded.value.delete(node.path)
-    expanded.value = new Set(expanded.value)
+    treeState.collapse(scopeKey.value, node.path)
     // the collapsed subtree unmounts: a tracked row inside it would
     // strand the tab stop (roving falls back to selection/first root)
     activeTreeKey.value = ''
@@ -755,8 +894,7 @@ async function toggle(node: TreeNode) {
       return
     }
   }
-  expanded.value.add(node.path)
-  expanded.value = new Set(expanded.value)
+  treeState.expand(scopeKey.value, node.path)
 }
 
 /** the run's result total (post-filter) — the status-bar scale */
@@ -954,7 +1092,7 @@ function select(node: TreeNode) {
       >
         <TreeNodeRow
           v-for="n in rootNodes"
-          :key="n.type === 'result' && n.result ? `r:${n.result.id}` : n.path"
+          :key="treeRowKey(n)"
           :node="n"
           :depth="0"
           :children-of="childrenOf"

@@ -17,6 +17,7 @@ import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/TorIcon.vue'
+import { treeRowKey } from '@/lib/treeMerge'
 import type { TreeNode } from '@/api/types'
 
 export interface TreeStateMaps {
@@ -78,11 +79,12 @@ const emit = defineEmits<{
   'load-more': [parent: string]
 }>()
 
-/** the row's identity in the roving scheme: the result id on leaves
- *  (their path is shared with the group), the group path otherwise */
-const rowKey = computed(() =>
-  props.node.type === 'result' && props.node.result ? `r:${props.node.result.id}` : props.node.path,
-)
+/** the row's identity: the ONE stable-key definition (treeMerge's
+ *  treeRowKey) — the result id on leaves (their path is shared with
+ *  the group), the group path otherwise; the SAME key the v-for :key
+ *  and the roving tab stop use, so a merge (in-place node updates)
+ *  never re-keys a row */
+const rowKey = computed(() => treeRowKey(props.node))
 /** the tab stop: the roving target when the scheme is on, else 0 */
 const rowTabindex = computed(() =>
   props.rovingKey === undefined || props.rovingKey === rowKey.value ? 0 : -1,
@@ -341,7 +343,7 @@ function leafOrder(child: TreeNode): number | undefined {
   >
     <TreeNodeRow
       v-for="child in children"
-      :key="child.type === 'result' && child.result ? `r:${child.result.id}` : child.path"
+      :key="treeRowKey(child)"
       :node="child"
       :depth="props.depth + 1"
       :children-of="props.childrenOf"
