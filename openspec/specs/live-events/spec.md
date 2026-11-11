@@ -20,10 +20,16 @@ event outbox.
 outbox/Redis constraint lands with T2 (spec 05).
 
 ### Requirement: Finish detection
-Test run finish SHALL occur via explicit finish (primary), implicit batch finish, or heartbeat
-timeout; executor.json is a hint only.
 
-#### Scenario: Abandoned live test run
-- **WHEN** no heartbeat or upload arrives for HEARTBEAT_TIMEOUT
-- **THEN** the test run finishes with reason `timeout` and a testrun.finished event is emitted
+The staleness finisher's activity inputs MUST include the upload lease
+refresh timestamp alongside creation, latest batch completion, and
+heartbeat; the heartbeat endpoint MUST also refresh an open upload lease
+(an open lease is uploader liveness — a heartbeating uploader keeps its
+lease warm through long quiet phases).
+
+#### Scenario: A dead uploader lapses
+
+- **WHEN** an uploader dies mid-session and its lease stops refreshing
+- **THEN** the staleness finisher fires the timeout inside the grace
+  window and the run ends with finish_reason timeout
 

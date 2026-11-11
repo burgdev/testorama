@@ -22,11 +22,11 @@ uploader finishes explicitly (the lease handshake's close).
 - **THEN** the test run stays `live` (the upload session continues) and
   the batch's own response reports `lifecycle: live`
 
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Upload lease (the uploader handshake)
 
-A live test run MAY carry an upload lease — a per-run "an uploader
+A live test run SHALL support an upload lease — a per-run "an uploader
 session is in flight" signal — scoped by run id (external_ref resolution
 unchanged), with the lifecycle: explicit begin opens it (or the first
 lease-carrying batch opens it), every lease-carrying batch refreshes it,
@@ -71,8 +71,8 @@ heartbeat timeout (one inactivity law, one knob).
 
 ### Requirement: Lease lapse is honest
 
-A lease that stops being refreshed goes cold after the grace window and
-the existing heartbeat/timeout law takes over: the staleness finisher
+A lease that stops being refreshed SHALL go cold after the grace window
+and hand over to the existing heartbeat/timeout law: the staleness finisher
 finishes the run with reason `timeout` — never a forever-live zombie.
 While the lease is warm the timeout finisher MUST NOT fire: the lease
 refresh counts as testrun activity, so an upload paused between batches

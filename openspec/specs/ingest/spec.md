@@ -31,12 +31,26 @@ two registries share result identities but not sniffing logic.
   path as batch results
 
 ### Requirement: Test run resolution and finish
-Uploads MUST carry a resolvable external_ref (else 400 with guidance); project-level batch
-uploads auto-finish the test run unless `?live=1`.
+
+Uploads MUST carry a resolvable external_ref (else 400 with guidance);
+project-level batch uploads auto-finish the test run unless `?live=1` —
+EXCEPT while the run's upload lease is warm (the ADDED lease requirement
+below): the implicit batch finish never fires under a warm lease; the
+uploader finishes explicitly (the lease handshake's close).
 
 #### Scenario: Batch upload finishes test run
-- **WHEN** a batch upload succeeds without `?live=1`
-- **THEN** the test run lifecycle becomes `finished` with reason `implicit-batch`
+
+- **WHEN** a batch upload succeeds without `?live=1` and the run has no
+  warm upload lease
+- **THEN** the test run lifecycle becomes `finished` with reason
+  `implicit-batch`
+
+#### Scenario: Warm lease suppresses the implicit batch finish
+
+- **WHEN** a batch upload succeeds without `?live=1` on a live run whose
+  upload lease was refreshed within the lease grace
+- **THEN** the test run stays `live` (the upload session continues) and
+  the batch's own response reports `lifecycle: live`
 
 ### Requirement: Raw storage
 Uploaded file bytes SHALL be staged to the run's raw plane append-only (immutable
@@ -70,4 +84,72 @@ exactly as before.
 - **THEN** blob-keyed rows lose their registry rows but their blob objects are
   untouched (refcount-governed), while raw-keyed rows delete their objects as
   before
+
+### Requirement: Upload lease (the uploader handshake)
+
+A live test run SHALL support an upload lease — a per-run "an uploader
+session is in flight" signal — scoped by run id (external_ref resolution
+unchanged), with the lifecycle: explicit begin opens it (or the first
+lease-carrying batch opens it), every lease-carrying batch refreshes it,
+every batch refreshes it while open, tus activity (creation, PATCH,
+completion) refreshes it where the tus path feeds the same run, the
+heartbeat endpoint refreshes it while open, and the uploader's explicit
+finish (or lease lapse) ends it. The lease grace MUST equal the
+heartbeat timeout (one inactivity law, one knob).
+
+#### Scenario: Explicit begin opens the lease
+
+- **WHEN** `POST /api/v1/projects/{p}/testruns/{t}/upload-lease` hits a
+  live run of that project
+- **THEN** the run's lease refresh timestamp is stamped, the response
+  carries the grace window in ms (so clients pick a refresh cadence),
+  and a `testrun.upload_started` event lands on the SSE stream
+
+#### Scenario: Begin refuses non-live runs
+
+- **WHEN** the lease endpoint hits an unknown run, a run of another
+  project, or a finished/closed run
+- **THEN** the answer is 404 (unknown/foreign run) or 409
+  `testRun-not-live` (finished/closed) — the heartbeat endpoint's
+  refusal shape
+
+#### Scenario: Lease-carrying batch opens or refreshes
+
+- **WHEN** a batch POST carries `X-Testrun-Lease: 1`
+- **THEN** the resolved run's lease refresh timestamp is stamped in the
+  same transaction (opening the lease when none was open) while the run
+  is live
+
+#### Scenario: Batch without the header refreshes a warm lease
+
+- **WHEN** any batch lands on a live run with a warm lease (no header)
+- **THEN** the lease refresh timestamp advances (batch activity is
+  uploader activity of a live session); a COLD lease is not refreshed
+  by a headerless batch — that upload runs the classic lane (implicit
+  finish included) and never resurrects a dead session into a
+  live-forever run; on a finished run nothing changes (straggler
+  semantics unchanged)
+
+### Requirement: Lease lapse is honest
+
+A lease that stops being refreshed SHALL go cold after the grace window
+and hand over to the existing heartbeat/timeout law: the staleness finisher
+finishes the run with reason `timeout` — never a forever-live zombie.
+While the lease is warm the timeout finisher MUST NOT fire: the lease
+refresh counts as testrun activity, so an upload paused between batches
+longer than every batch-derived timeout stays live and `uploading` for
+as long as its uploader keeps the lease refreshed.
+
+#### Scenario: Killed uploader lapses inside the grace window
+
+- **WHEN** an uploader dies mid-session and its lease is not refreshed
+  for longer than the heartbeat timeout
+- **THEN** the finisher finishes the run with `finish_reason: timeout`
+  within the timeout plus one sweep interval
+
+#### Scenario: Refreshed lease outlives batch-quiet periods
+
+- **WHEN** a live leased run's last batch is older than the heartbeat
+  timeout but its lease was refreshed within the grace
+- **THEN** the finisher leaves the run live (lease refresh is activity)
 

@@ -2,8 +2,9 @@
 
 ### Requirement: `testo upload` speaks the lease handshake
 
-Every upload lane (plain batch, tus-routed, URL streaming — including
-the `--resume` path and the static-report snapshot) MUST begin the
+Every upload lane SHALL begin the lease handshake (plain batch,
+tus-routed, URL streaming — including the `--resume` path and the
+static-report snapshot):
 upload lease on the resolved run, ride the refresh on its batches
 (`X-Testrun-Lease: 1`), keep the lease warm with a background refresh
 during quiet phases (fetch, zip build, between batches), and close the
