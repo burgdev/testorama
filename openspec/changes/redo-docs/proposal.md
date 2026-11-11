@@ -1,0 +1,49 @@
+# Redo the documentation
+
+## Owner ask (verbatim, 2026-11-11)
+
+"Review the docu, it is too complicated and too much.
+Refactor, redo it.
+
+Remove all the specs in explanation.
+
+See https://www.mintlify.com/library/developer-documentation-best-practices as help (dont ise mintlify as tool).
+
+We should have a quick start/overview, guides, references (api, plugins, ..), something else?
+
+Try to embed code directly, e.g. from examples.
+
+Keep it user orientated, we also need to explain how to use the page (e.g. compare, defects, ...) But keep this short an precise.
+We can then link from the web ui.
+
+So docu is first for users, how web ui and tui works, how to upload tests, 2nd for self hoster, how to install it, cobfigure, and so ond and then developers, how to use api, write plugins and so on..
+
+First define a good new docu structure, let it review by claude opus. Then write new docu.
+
+Auto generate api and if possible plugin reference.
+For api embed swagger or something similiar?
+Check how other go projects (e.g. zitadel) do their api and code docu .."
+
+## Research findings
+
+Current state: 52 how-to guides, 13 explanation specs (1,808 lines, to be
+REMOVED), architecture.md at 784 lines, ~22.7k total doc lines. Structure
+is Diátaxis in name but bloated in practice - one nav of 70+ entries.
+
+Mintlify best practices (fetched): structure by content type and task
+(getting started / quickstart / task guides / API reference / concepts /
+troubleshooting / changelog); ONE PURPOSE per page; quickstart is the
+first page tried (ship a working result fast); generate the API reference
+from the OpenAPI spec; runnable copy-paste code samples with real
+responses; docs-as-code (reviewed with the code); AI-readable output.
+
+Zitadel (Go, fetched): Get Started / Key Concepts / Use Cases (task
+guides) / Deploy & Operate (self-hosting) / Architecture & Concepts /
+APIs (REST+gRPC reference) / versioned docs. Self-hosting its own top
+section - the same audience split the owner asked for.
+
+Mechanics available: Zensical supports pymdownx snippets with base paths
+OUTSIDE docs/ (embed examples/ files directly) and {% include %}; the
+repo already generates api/openapi-v1.json (just openapi); config
+schema goldens exist (schemas/config.latest.json) for config reference
+generation.
