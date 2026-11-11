@@ -1,0 +1,2243 @@
+{
+ "landing@light1440": {
+  "url": "/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+  "title": "Testorama",
+  "h": [
+   "H1:Trends"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 35,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "a:Dashboards",
+   "!NOFOCUS div:Trends",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently"
+  ]
+ },
+ "projects@light1440": {
+  "url": "/projects",
+  "title": "Testorama",
+  "h": [
+   "H1:Projects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:Select project",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "button:New project",
+   "button:Card view"
+  ]
+ },
+ "dashboards@light1440": {
+  "url": "/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+  "title": "Testorama",
+  "h": [
+   "H1:Trends"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 35,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "a:Dashboards",
+   "!NOFOCUS div:Trends",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently"
+  ]
+ },
+ "dashManage@light1440": {
+  "url": "/projects/demo/dashboards/manage",
+  "title": "Testorama",
+  "h": [
+   "H1:Dashboards",
+   "H2:Project 1",
+   "H2:Personal 1",
+   "H2:New from template"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 3,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Trends, default dashboar",
+   "button:More 2"
+  ]
+ },
+ "runs@light1440": {
+  "url": "/projects/demo/testruns",
+  "title": "Testorama",
+  "h": [
+   "H1:Test runs"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-b9d58688=\"\" class=\"fb-input\" type=\"text\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"fb-suggest\" "
+  ],
+  "small": {},
+  "lowContrast": [
+   "1.80 14px \"Auto\" rgb(39, 202, 133)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 22,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "button:Add filter condition",
+   "input:",
+   "button:Templates 0",
+   "button:group"
+  ]
+ },
+ "run@light1440": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/report",
+  "title": "Testorama",
+  "h": [
+   "H1:Python demo suite #1",
+   "H1:Python demo suite #1",
+   "H2:Summary",
+   "H2:Trend",
+   "H2:Executor"
+  ],
+  "h1count": 2,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "aside",
+   "header",
+   "nav[Breadcrumb]",
+   "nav[Results tree]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "22: ▾ | 2 | 1 | 9 | 3 | 4 | 5 | 6"
+  },
+  "lowContrast": [
+   "3.74 12px \"2\" rgb(255, 255, 255)",
+   "4.16 12px \"1\" rgb(254, 244, 243)",
+   "3.74 11px \"2\" rgb(255, 255, 255)",
+   "4.16 11px \"1\" rgb(254, 244, 243)"
+  ],
+  "lowContrastCount": 4,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 4,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Projects",
+   "a:demo",
+   "button:Switch to another test r",
+   "button:Overview"
+  ]
+ },
+ "report@light1440": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/report",
+  "title": "Testorama",
+  "h": [
+   "H1:Python demo suite #1",
+   "H1:Python demo suite #1",
+   "H2:Summary",
+   "H2:Trend",
+   "H2:Executor"
+  ],
+  "h1count": 2,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "aside",
+   "header",
+   "nav[Breadcrumb]",
+   "nav[Results tree]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "22: ▾ | 2 | 1 | 9 | 3 | 4 | 5 | 6"
+  },
+  "lowContrast": [
+   "3.74 12px \"2\" rgb(255, 255, 255)",
+   "4.16 12px \"1\" rgb(254, 244, 243)",
+   "3.74 11px \"2\" rgb(255, 255, 255)",
+   "4.16 11px \"1\" rgb(254, 244, 243)"
+  ],
+  "lowContrastCount": 4,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 4,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Projects",
+   "a:demo",
+   "button:Switch to another test r",
+   "button:Overview"
+  ]
+ },
+ "compare@light1440": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/compare",
+  "title": "Testorama",
+  "h": [
+   "H2:test_login_matrix[firefox-bob]"
+  ],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]",
+   "aside[Change list]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "10: Base | Current | / | test_demo#test_login_m | test_demo#test_payment | test_demo#test_checkou | test_demo#test_cart_ex"
+  },
+  "lowContrast": [
+   "3.74 12px \"3\" rgb(255, 255, 255)",
+   "3.74 12px \"Failed\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 3,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 5,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Projects",
+   "a:demo",
+   "a:Python demo suite #1",
+   "button:Choose the compare base "
+  ]
+ },
+ "cases@light1440": {
+  "url": "/projects/demo/testcases",
+  "title": "Testorama",
+  "h": [
+   "H1:Test cases"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-b9d58688=\"\" class=\"fb-input\" type=\"text\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"fb-suggest\" "
+  ],
+  "small": {},
+  "lowContrast": [
+   "1.97 14px \"–\" rgb(170, 181, 181)"
+  ],
+  "lowContrastCount": 16,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "button:Add filter condition",
+   "input:",
+   "button:Templates 0",
+   "button:group"
+  ]
+ },
+ "case@light1440": {
+  "url": "/projects/demo/testcases/c29e9fa1e5d81d575eaffc31c",
+  "title": "Testorama",
+  "h": [
+   "H1:test_bar_chart",
+   "H3:Last 10 runs",
+   "H2:Runs over time",
+   "H2:History 11"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "4.25 13px \"passed\" rgb(21, 128, 61)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 13,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "button:Hide",
+   "button:Delete"
+  ]
+ },
+ "defects@light1440": {
+  "url": "/projects/demo/defects",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Overview",
+   "H3:Occurrences per run",
+   "H3:Latest open defects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "8: ▾ | merge candidate | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "3.74 12px \"1\" rgb(255, 255, 255)",
+   "2.96 12px \"5\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 2,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 22,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Projects",
+   "a:demo",
+   "button:Keyboard shortcuts",
+   "button:Registry menu"
+  ]
+ },
+ "defect@light1440": {
+  "url": "/projects/demo/defects/d7b63e79350b0bad3c920822d97fdda4",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Failed: firefox x bob: session cookie mi",
+   "H2:Lifecycle",
+   "H3:Latest failure",
+   "H3:Last 11 runs, 2 with this defect",
+   "H3:Provenance",
+   "H3:Closes when",
+   "H3:Signature",
+   "H3:Issues"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "8: ▾ | merge candidate | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "3.74 12px \"1\" rgb(255, 255, 255)",
+   "2.96 12px \"5\" rgb(255, 255, 255)",
+   "4.49 12px \"Open\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 3,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 37,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Projects",
+   "a:demo",
+   "button:Keyboard shortcuts",
+   "button:Registry menu"
+  ]
+ },
+ "milestones@light1440": {
+  "url": "/projects/demo/milestones",
+  "title": "Testorama",
+  "h": [
+   "H1:Milestones"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 3,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:demo",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "button:Re-derive",
+   "button:New milestone"
+  ]
+ },
+ "settings@light1440": {
+  "url": "/settings",
+  "title": "Testorama",
+  "h": [
+   "H1:Settings",
+   "H2:Report defaults",
+   "H2:Metrics extraction",
+   "H3:Export / import"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "nav[Settings sections]",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-ecc8b5ef=\"\" class=\"tor-sr\" type=\"file\" accept=\"application/json,.json\" style=\"\">"
+  ],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 6,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:Select project",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "button:Project",
+   "!NOFOCUS div:demo"
+  ]
+ },
+ "storage@light1440": {
+  "url": "/storage",
+  "title": "Testorama",
+  "h": [
+   "H1:Storage",
+   "H2:Projects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:Select project",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "main:Storage  External blobs ",
+   "BODY"
+  ]
+ },
+ "login@light1440": {
+  "url": "/login",
+  "title": "Testorama",
+  "h": [
+   "H1:Sign in"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "main"
+  ],
+  "skipLink": [],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "tabWalk": [
+   "a:Continue as anonymous",
+   "BODY",
+   "a:Continue as anonymous",
+   "BODY",
+   "a:Continue as anonymous",
+   "BODY",
+   "a:Continue as anonymous",
+   "BODY",
+   "a:Continue as anonymous",
+   "BODY",
+   "a:Continue as anonymous",
+   "BODY",
+   "a:Continue as anonymous",
+   "BODY"
+  ]
+ },
+ "notfound@light1440": {
+  "url": "/projects/demo/nope",
+  "title": "Testorama",
+  "h": [],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "a:Projects",
+   "!NOFOCUS div:Select project",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "button:Go to projects",
+   "BODY"
+  ]
+ },
+ "badrun@light1440": {
+  "url": "/projects/demo/testruns/run_bogus/report",
+  "title": "Testorama",
+  "h": [],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "4.09 14px \"Cannot load this report: no su\" rgb(220, 38, 38)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 1,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects (1 open defect)",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "button:Retry",
+   "BODY",
+   "a:Skip to content",
+   "a:Testorama home (all proj"
+  ]
+ },
+ "emptyproj@light1440": {
+  "url": "/projects/examples-c/defects",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Overview",
+   "H3:Latest open defects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "7: ▾ | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "2.96 12px \"4\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 18,
+  "errors": [],
+  "tabWalk": [
+   "a:Testorama home (all proj",
+   "button:Collapse to icons",
+   "a:Dashboards",
+   "a:Test runs",
+   "a:Test cases",
+   "a:Defects",
+   "a:Storage",
+   "a:Settings",
+   "button:anonymous: open settings",
+   "button:Theme: system (currently",
+   "a:Projects",
+   "a:examples-c",
+   "button:Keyboard shortcuts",
+   "button:Registry menu"
+  ]
+ },
+ "landing@dark1440": {
+  "url": "/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+  "title": "Testorama",
+  "h": [
+   "H1:Trends"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 35,
+  "errors": []
+ },
+ "projects@dark1440": {
+  "url": "/projects",
+  "title": "Testorama",
+  "h": [
+   "H1:Projects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "dashboards@dark1440": {
+  "url": "/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+  "title": "Testorama",
+  "h": [
+   "H1:Trends"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 35,
+  "errors": []
+ },
+ "dashManage@dark1440": {
+  "url": "/projects/demo/dashboards/manage",
+  "title": "Testorama",
+  "h": [
+   "H1:Dashboards",
+   "H2:Project 1",
+   "H2:Personal 1",
+   "H2:New from template"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 3,
+  "errors": []
+ },
+ "runs@dark1440": {
+  "url": "/projects/demo/testruns",
+  "title": "Testorama",
+  "h": [
+   "H1:Test runs"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-b9d58688=\"\" class=\"fb-input\" type=\"text\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"fb-suggest\" "
+  ],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 22,
+  "errors": []
+ },
+ "run@dark1440": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/report",
+  "title": "Testorama",
+  "h": [
+   "H1:Python demo suite #1",
+   "H1:Python demo suite #1",
+   "H2:Summary",
+   "H2:Trend",
+   "H2:Executor"
+  ],
+  "h1count": 2,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "aside",
+   "header",
+   "nav[Breadcrumb]",
+   "nav[Results tree]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "22: ▾ | 2 | 1 | 9 | 3 | 4 | 5 | 6"
+  },
+  "lowContrast": [
+   "3.12 12px \"2\" rgb(255, 255, 255)",
+   "2.58 12px \"1\" rgb(42, 25, 23)",
+   "3.12 11px \"2\" rgb(255, 255, 255)",
+   "2.58 11px \"1\" rgb(42, 25, 23)"
+  ],
+  "lowContrastCount": 4,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 4,
+  "errors": []
+ },
+ "report@dark1440": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/report",
+  "title": "Testorama",
+  "h": [
+   "H1:Python demo suite #1",
+   "H1:Python demo suite #1",
+   "H2:Summary",
+   "H2:Trend",
+   "H2:Executor"
+  ],
+  "h1count": 2,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "aside",
+   "header",
+   "nav[Breadcrumb]",
+   "nav[Results tree]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "22: ▾ | 2 | 1 | 9 | 3 | 4 | 5 | 6"
+  },
+  "lowContrast": [
+   "3.12 12px \"2\" rgb(255, 255, 255)",
+   "2.58 12px \"1\" rgb(42, 25, 23)",
+   "3.12 11px \"2\" rgb(255, 255, 255)",
+   "2.58 11px \"1\" rgb(42, 25, 23)"
+  ],
+  "lowContrastCount": 4,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 4,
+  "errors": []
+ },
+ "compare@dark1440": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/compare",
+  "title": "Testorama",
+  "h": [
+   "H2:test_login_matrix[firefox-bob]"
+  ],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]",
+   "aside[Change list]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "10: Base | Current | / | test_demo#test_login_m | test_demo#test_payment | test_demo#test_checkou | test_demo#test_cart_ex"
+  },
+  "lowContrast": [
+   "3.12 12px \"3\" rgb(255, 255, 255)",
+   "3.12 12px \"Failed\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 3,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 5,
+  "errors": []
+ },
+ "cases@dark1440": {
+  "url": "/projects/demo/testcases",
+  "title": "Testorama",
+  "h": [
+   "H1:Test cases"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-b9d58688=\"\" class=\"fb-input\" type=\"text\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"fb-suggest\" "
+  ],
+  "small": {},
+  "lowContrast": [
+   "2.33 14px \"–\" rgb(71, 88, 88)"
+  ],
+  "lowContrastCount": 16,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "case@dark1440": {
+  "url": "/projects/demo/testcases/c29e9fa1e5d81d575eaffc31c",
+  "title": "Testorama",
+  "h": [
+   "H1:test_bar_chart",
+   "H3:Last 10 runs",
+   "H2:Runs over time",
+   "H2:History 11"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 13,
+  "errors": []
+ },
+ "defects@dark1440": {
+  "url": "/projects/demo/defects",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Overview",
+   "H3:Occurrences per run",
+   "H3:Latest open defects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "8: ▾ | merge candidate | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "3.12 12px \"1\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 22,
+  "errors": []
+ },
+ "defect@dark1440": {
+  "url": "/projects/demo/defects/d7b63e79350b0bad3c920822d97fdda4",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Failed: firefox x bob: session cookie mi",
+   "H2:Lifecycle",
+   "H3:Latest failure",
+   "H3:Last 11 runs, 2 with this defect",
+   "H3:Provenance",
+   "H3:Closes when",
+   "H3:Signature",
+   "H3:Issues"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "8: ▾ | merge candidate | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "3.12 12px \"1\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 37,
+  "errors": []
+ },
+ "milestones@dark1440": {
+  "url": "/projects/demo/milestones",
+  "title": "Testorama",
+  "h": [
+   "H1:Milestones"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 3,
+  "errors": []
+ },
+ "settings@dark1440": {
+  "url": "/settings",
+  "title": "Testorama",
+  "h": [
+   "H1:Settings",
+   "H2:Report defaults",
+   "H2:Metrics extraction",
+   "H3:Export / import"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "nav[Settings sections]",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-ecc8b5ef=\"\" class=\"tor-sr\" type=\"file\" accept=\"application/json,.json\" style=\"\">"
+  ],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 6,
+  "errors": []
+ },
+ "storage@dark1440": {
+  "url": "/storage",
+  "title": "Testorama",
+  "h": [
+   "H1:Storage",
+   "H2:Projects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "login@dark1440": {
+  "url": "/login",
+  "title": "Testorama",
+  "h": [
+   "H1:Sign in"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "main"
+  ],
+  "skipLink": [],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ]
+ },
+ "notfound@dark1440": {
+  "url": "/projects/demo/nope",
+  "title": "Testorama",
+  "h": [],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "badrun@dark1440": {
+  "url": "/projects/demo/testruns/run_bogus/report",
+  "title": "Testorama",
+  "h": [],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 1,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ "emptyproj@dark1440": {
+  "url": "/projects/examples-c/defects",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Overview",
+   "H3:Latest open defects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "7: ▾ | fingerprint suggestion"
+  },
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 18,
+  "errors": []
+ },
+ "landing@light375": {
+  "url": "/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+  "title": "Testorama",
+  "h": [
+   "H1:Trends"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [
+   "NAV.crumbs r=645",
+   "A.router-link-active.crumb-section r=473",
+   "svg.styles_icon__peopu.styles_size-s__nGH-V r=382",
+   "path. r=380"
+  ],
+  "smallTargets": 35,
+  "errors": []
+ },
+ "projects@light375": {
+  "url": "/projects",
+  "title": "Testorama",
+  "h": [
+   "H1:Projects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "dashboards@light375": {
+  "url": "/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+  "title": "Testorama",
+  "h": [
+   "H1:Trends"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [
+   "NAV.crumbs r=645",
+   "A.router-link-active.crumb-section r=473",
+   "svg.styles_icon__peopu.styles_size-s__nGH-V r=382",
+   "path. r=380"
+  ],
+  "smallTargets": 35,
+  "errors": []
+ },
+ "dashManage@light375": {
+  "url": "/projects/demo/dashboards/manage",
+  "title": "Testorama",
+  "h": [
+   "H1:Dashboards",
+   "H2:Project 1",
+   "H2:Personal 1",
+   "H2:New from template"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [
+   "NAV.crumbs r=438",
+   "SPAN.crumb-section r=438"
+  ],
+  "smallTargets": 2,
+  "errors": []
+ },
+ "runs@light375": {
+  "url": "/projects/demo/testruns",
+  "title": "Testorama",
+  "h": [
+   "H1:Test runs"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-b9d58688=\"\" class=\"fb-input\" type=\"text\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"fb-suggest\" "
+  ],
+  "small": {},
+  "lowContrast": [
+   "1.80 14px \"Auto\" rgb(39, 202, 133)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [
+   "NAV.crumbs r=419",
+   "SPAN.crumb-section r=419",
+   "TABLE.ltable r=847",
+   "THEAD. r=847"
+  ],
+  "smallTargets": 22,
+  "errors": []
+ },
+ "run@light375": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/report",
+  "title": "Testorama",
+  "h": [
+   "H1:Python demo suite #1",
+   "H1:Python demo suite #1",
+   "H2:Summary",
+   "H2:Trend",
+   "H2:Executor"
+  ],
+  "h1count": 2,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "aside",
+   "header",
+   "nav[Breadcrumb]",
+   "nav[Results tree]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "22: ▾ | 2 | 1 | 9 | 3 | 4 | 5 | 6"
+  },
+  "lowContrast": [
+   "3.74 12px \"2\" rgb(255, 255, 255)",
+   "4.16 12px \"1\" rgb(254, 244, 243)",
+   "3.74 11px \"2\" rgb(255, 255, 255)",
+   "4.16 11px \"1\" rgb(254, 244, 243)"
+  ],
+  "lowContrastCount": 4,
+  "hscroll": false,
+  "wideEls": [
+   "BUTTON.rp-pane-tab r=456",
+   "SPAN.rp-pane-tab-label r=426",
+   "DIV.preact-island r=448",
+   "SMALL.ui-text-s-ui-bold.styles_counter__chRZ- r=448"
+  ],
+  "smallTargets": 4,
+  "errors": []
+ },
+ "report@light375": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/report",
+  "title": "Testorama",
+  "h": [
+   "H1:Python demo suite #1",
+   "H1:Python demo suite #1",
+   "H2:Summary",
+   "H2:Trend",
+   "H2:Executor"
+  ],
+  "h1count": 2,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "aside",
+   "header",
+   "nav[Breadcrumb]",
+   "nav[Results tree]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "22: ▾ | 2 | 1 | 9 | 3 | 4 | 5 | 6"
+  },
+  "lowContrast": [
+   "3.74 12px \"2\" rgb(255, 255, 255)",
+   "4.16 12px \"1\" rgb(254, 244, 243)",
+   "3.74 11px \"2\" rgb(255, 255, 255)",
+   "4.16 11px \"1\" rgb(254, 244, 243)"
+  ],
+  "lowContrastCount": 4,
+  "hscroll": false,
+  "wideEls": [
+   "BUTTON.rp-pane-tab r=456",
+   "SPAN.rp-pane-tab-label r=426",
+   "DIV.preact-island r=448",
+   "SMALL.ui-text-s-ui-bold.styles_counter__chRZ- r=448"
+  ],
+  "smallTargets": 4,
+  "errors": []
+ },
+ "compare@light375": {
+  "url": "/projects/demo/testruns/run_01M70YN72Q0T1RJ3DYVJ37NDA4/compare",
+  "title": "Testorama",
+  "h": [
+   "H2:test_login_matrix[firefox-bob]"
+  ],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]",
+   "aside[Change list]",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "10: Base | Current | / | test_demo#test_login_m | test_demo#test_payment | test_demo#test_checkou | test_demo#test_cart_ex"
+  },
+  "lowContrast": [
+   "3.74 12px \"3\" rgb(255, 255, 255)",
+   "3.74 12px \"Failed\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 3,
+  "hscroll": false,
+  "wideEls": [
+   "SECTION.cv-right r=582",
+   "HEADER.ph r=582",
+   "DIV.ph-lin1 r=570",
+   "SPAN.ph-statuses r=465"
+  ],
+  "smallTargets": 5,
+  "errors": []
+ },
+ "cases@light375": {
+  "url": "/projects/demo/testcases",
+  "title": "Testorama",
+  "h": [
+   "H1:Test cases"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-b9d58688=\"\" class=\"fb-input\" type=\"text\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"fb-suggest\" "
+  ],
+  "small": {},
+  "lowContrast": [
+   "1.97 14px \"–\" rgb(170, 181, 181)"
+  ],
+  "lowContrastCount": 16,
+  "hscroll": false,
+  "wideEls": [
+   "NAV.crumbs r=428",
+   "SPAN.crumb-section r=428",
+   "TABLE.ctable r=771",
+   "THEAD. r=771"
+  ],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "case@light375": {
+  "url": "/projects/demo/testcases/c29e9fa1e5d81d575eaffc31c",
+  "title": "Testorama",
+  "h": [
+   "H1:test_bar_chart",
+   "H3:Last 10 runs",
+   "H2:Runs over time",
+   "H2:History 11"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "4.25 13px \"passed\" rgb(21, 128, 61)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": true,
+  "wideEls": [
+   "NAV.crumbs r=428",
+   "SPAN.crumb-section r=428",
+   "BUTTON.ctab r=404",
+   "LI.cell r=417"
+  ],
+  "smallTargets": 13,
+  "errors": []
+ },
+ "defects@light375": {
+  "url": "/projects/demo/defects",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Overview",
+   "H3:Occurrences per run",
+   "H3:Latest open defects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "8: ▾ | merge candidate | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "3.74 12px \"1\" rgb(255, 255, 255)",
+   "2.96 12px \"5\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 2,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 22,
+  "errors": []
+ },
+ "defect@light375": {
+  "url": "/projects/demo/defects/d7b63e79350b0bad3c920822d97fdda4",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Failed: firefox x bob: session cookie mi",
+   "H2:Lifecycle",
+   "H3:Latest failure",
+   "H3:Last 11 runs, 2 with this defect",
+   "H3:Provenance",
+   "H3:Closes when",
+   "H3:Signature",
+   "H3:Issues"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "8: ▾ | merge candidate | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "3.74 12px \"1\" rgb(255, 255, 255)",
+   "2.96 12px \"5\" rgb(255, 255, 255)",
+   "4.49 12px \"Open\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 3,
+  "hscroll": false,
+  "wideEls": [
+   "DIV.state-pop r=421",
+   "DIV.ltrack r=410",
+   "DIV.ltrack-row r=410",
+   "SPAN.ltrack-node r=406"
+  ],
+  "smallTargets": 25,
+  "errors": []
+ },
+ "milestones@light375": {
+  "url": "/projects/demo/milestones",
+  "title": "Testorama",
+  "h": [
+   "H1:Milestones"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": true,
+  "wideEls": [
+   "TABLE.tbl r=489",
+   "THEAD. r=489",
+   "TR. r=489",
+   "TH.tor-nums r=439"
+  ],
+  "smallTargets": 3,
+  "errors": []
+ },
+ "settings@light375": {
+  "url": "/settings",
+  "title": "Testorama",
+  "h": [
+   "H1:Settings",
+   "H2:Report defaults",
+   "H2:Metrics extraction",
+   "H3:Export / import"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header",
+   "nav[Settings sections]",
+   "header",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [
+   "<input data-v-ecc8b5ef=\"\" class=\"tor-sr\" type=\"file\" accept=\"application/json,.json\" style=\"\">"
+  ],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [
+   "BUTTON.tabsave r=388",
+   "DIV.n-select r=464",
+   "DIV.n-base-selection.n-base-selection--selected r=464",
+   "DIV.n-base-selection-label r=464"
+  ],
+  "smallTargets": 6,
+  "errors": []
+ },
+ "storage@light375": {
+  "url": "/storage",
+  "title": "Testorama",
+  "h": [
+   "H1:Storage",
+   "H2:Projects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main",
+   "header"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [
+   "DL.ladder r=409",
+   "DIV.ladder-row r=409",
+   "DD.tor-nums r=409",
+   "SPAN. r=387"
+  ],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "login@light375": {
+  "url": "/login",
+  "title": "Testorama",
+  "h": [
+   "H1:Sign in"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "main"
+  ],
+  "skipLink": [],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [],
+  "lowContrastCount": 0,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ]
+ },
+ "notfound@light375": {
+  "url": "/projects/demo/nope",
+  "title": "Testorama",
+  "h": [],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "nav[Breadcrumb]",
+   "main"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "1.51 14px \"Select project\" rgb(194, 194, 194)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 0,
+  "errors": []
+ },
+ "badrun@light375": {
+  "url": "/projects/demo/testruns/run_bogus/report",
+  "title": "Testorama",
+  "h": [],
+  "h1count": 0,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {},
+  "lowContrast": [
+   "4.09 14px \"Cannot load this report: no su\" rgb(220, 38, 38)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 1,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ "emptyproj@light375": {
+  "url": "/projects/examples-c/defects",
+  "title": "Testorama",
+  "h": [
+   "H1:Defects",
+   "H2:Overview",
+   "H3:Latest open defects"
+  ],
+  "h1count": 1,
+  "landmarks": [
+   "nav[Primary]",
+   "header",
+   "main",
+   "header",
+   "nav[Breadcrumb]"
+  ],
+  "skipLink": [
+   "Skip to content"
+  ],
+  "unlabeled": 0,
+  "unlabeledSample": [],
+  "unlabeledInputs": [],
+  "small": {
+   "11px": "7: ▾ | fingerprint suggestion"
+  },
+  "lowContrast": [
+   "2.96 12px \"4\" rgb(255, 255, 255)"
+  ],
+  "lowContrastCount": 1,
+  "hscroll": false,
+  "wideEls": [],
+  "smallTargets": 18,
+  "errors": []
+ }
+}

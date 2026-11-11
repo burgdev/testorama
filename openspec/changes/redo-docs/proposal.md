@@ -97,3 +97,16 @@ screen-reader shape), and architecture coherence (nav/IA consistency,
 the three-audience model in the product itself). Findings ranked
 CRITICAL/MAJOR/MINOR - the standing fix-lane mandate (anything not
 smooth gets a fix lane).
+
+## Audit outcome (2026-11-11, claude-opus, evidence/ux-architecture-audit.md)
+
+3 CRITICAL, 12 MAJOR, 11 minors, 5 TUI findings from 57 Playwright
+captures (19 routes x light/dark x 1440/375) + live TUI walks. The
+fix-wave order: A honest verdicts (C1: 0-result runs show PASSED -
+product truth bug; M6 new/known derivation; T2 empty) -> B status
+contrast + glyphs (M1 AA failures, M2 hue-only counters, M11 n-select
+focus, M12 hit targets) -> C one shell (M4 two chrome grammars, M5
+clipped tabs, M10 orphans, C2 bare 404) -> D mobile collapse (C3 top
+bar + hscroll, M9 stacked defects) -> E readable charts + triage list
+(M3 red-at-75% ring, M7 axes, M8 title truncation) -> F TUI triage
+parity (T1 no defects view!, T2 RUN ids, T3-5) -> the minors sweep.
