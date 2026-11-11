@@ -1,5 +1,5 @@
 // lib/allure_reporter.mjs — a node:test reporter that writes allure2
-// result JSONs (examples/demo/tests/js — openspec: add-example-suites).
+// result JSONs (examples/demo/tests/js).
 //
 // Run:
 //   node --test --test-isolation=none \

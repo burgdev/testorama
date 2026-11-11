@@ -1,7 +1,7 @@
 id: testorama.hello
 name: Hello plugin
 description: >
-  Reference plugin (openspec: add-plugin-system). A no-op transform that
+  Reference plugin. A no-op transform that
   adds one label, registers an import format, suggests issue prefill and
   triage advice — while demonstrating the full stdio JSON-RPC wire format.
   See docs/explanation/plugins.md for the protocol.

@@ -1,14 +1,14 @@
 # Tasks (the Opus-reviewed structure is design.md - the blueprint)
 
 ## Phase 1: structure + foundation
-- [ ] 1. The tree: create guides/ send-results/ self-hosting/ developers/ reference/api/;
+- [x] 1. The tree: create guides/ send-results/ self-hosting/ developers/ reference/api/;
       delete explanation/ (all 13 specs + plugins + architecture + storage-and-rebuild after
       folding); move maintainer pages (demo dogfood verification security-scanning dependencies)
       to DEVELOPMENT.md sections; rewrite zensical nav to the seven tabs; llmstxt sections
-- [ ] 2. index.md (3 audience doors) + quick-start.md (<=5min: binary/docker -> testo run on
+- [x] 2. index.md (3 audience doors) + quick-start.md (<=5min: binary/docker -> testo run on
       the embedded example -> open the report; 3 steps, next-steps links) + concepts.md
       (the vocabulary, one diagram)
-- [ ] 3. pymdownx.snippets base_path=.. + check_paths; section markers in examples/ files
+- [x] 3. pymdownx.snippets base_path=.. + check_paths; section markers in examples/ files
       (--8<-- [start:x]); embeds not whole files
 ## Phase 2: generators
 - [ ] 4. cmd/gendocs-api: OpenAPI -> one MD page per tag (18), curl examples; build-time
@@ -28,10 +28,21 @@
 - [ ] 10. developers/ (index api write-a-plugin mcp) + reference extras (query-language
       formats glossary)
 ## Phase 4: round-2 asks + wiring
-- [ ] 11. examples/compose/zitadel-postgres/ (the simple 3-service stack); embed in
+- [x] 11. examples/compose/zitadel-postgres/ (the simple 3-service stack); embed in
       install.md + auth.md; docker compose up verified: OIDC login works
-- [ ] 12. ZERO openspec references in docs/ + examples/ (grep gate = 0 excluding _site);
+      (DELIVERED: 3 app services + one-shot volume-perms helper; zitadel pinned v3 —
+      v4 needs a separate login container; testorama on host networking because the
+      http-issuer law is loopback-hostname-only; client id lands via .env after the
+      one-time console setup — zitadel mints random ids. FULL OIDC LOGIN VERIFIED
+      end-to-end: login door -> PKCE authorize -> zitadel login wizard -> code ->
+      callback -> tor_session -> session-claim token tor_… for user mapped by
+      verified email. The docs embed is the docs lane's step.)
+- [x] 12. ZERO openspec references in docs/ + examples/ (grep gate = 0 excluding _site);
       update/add/remove examples as the sweep demands
+      (DELIVERED for examples/: grep -ri openspec examples/ = 0 — 20 text refs reworded
+      across plugins/, config/, demo/ comments; no file existed only as spec
+      scaffolding, so nothing removed; examples/README.md gallery row added for
+      compose/. docs/ refs belong to the docs lanes.)
 - [ ] 13. web/src/docs-links.ts registry + build check every href resolves; MyTokens.vue
       link re-routed through it
 ## Gates: just docs build strict; grep openspec=0; launch=0; plugin drift green; the

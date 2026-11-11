@@ -1,5 +1,5 @@
 # shellcheck disable=SC2068  # Makefile: make expands these, not the shell
-# examples/demo/tests/c — the minimal C example runner (openspec: add-example-suites)
+# examples/demo/tests/c — the minimal C example runner
 #
 #   make            # build + run: emits allure2 JSONs into .allure-results/
 #   make clean      # remove the binary + the results dir

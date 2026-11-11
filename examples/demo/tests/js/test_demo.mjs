@@ -1,5 +1,4 @@
-// test_demo.mjs — the Testorama JS example suite (examples/demo/tests/js —
-// openspec: add-example-suites).
+// test_demo.mjs — the Testorama JS example suite (examples/demo/tests/js).
 //
 // The python parity palette (examples/demo/tests/python/test_demo.py): 13 items —
 //

@@ -1,4 +1,4 @@
-# Split deployment: separate UI and API origins (openspec: add-static-ui)
+# Split deployment: separate UI and API origins
 
 The `ui` container runs in **static** mode — it serves only the SPA,
 and `TESTORAMA_API_URL` is rewritten into `/env.js` at container start

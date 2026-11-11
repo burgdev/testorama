@@ -1,5 +1,5 @@
 // Command ai-verdict is the AI-verdict ingest contract's format doc in
-// executable form (openspec: add-analytics-foundations, section 1).
+// executable form.
 //
 // THE CONTRACT (see README.md): a result MAY carry
 //

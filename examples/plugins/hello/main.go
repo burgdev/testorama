@@ -1,5 +1,4 @@
-// Command hello is Testorama's reference plugin (openspec:
-// add-plugin-system, slice 1). It implements the documented stdio
+// Command hello is Testorama's reference plugin. It implements the documented stdio
 // JSON-RPC wire protocol (docs/explanation/plugins.md) using ONLY the Go
 // standard library — no Testorama imports — so it doubles as a template
 // for plugins in any language: read a JSON-RPC line from stdin, dispatch

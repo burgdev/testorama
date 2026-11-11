@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// generate.mjs — the Testorama large example suite (examples/demo/tests/large —
-// openspec: add-example-suites).
+// generate.mjs — the Testorama large example suite (examples/demo/tests/large).
 //
 // A deterministic generator: hundreds of test cases across SIX
 // hierarchy label levels, mixed statuses, parameterized axes, retry

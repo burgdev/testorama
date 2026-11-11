@@ -9,7 +9,7 @@ everything here is *read*, not run.
 
 - **`ui-split/`** — the split-UI variant: static UI origin + a plain
   api-edge nginx proxy; the server emits the credentialed CORS itself
-  from `TESTORAMA_UI_ORIGINS` (openspec add-security-gates 8.10).
+  from `TESTORAMA_UI_ORIGINS`.
 
 Both are deploy wiring, not suites and not the demo — they live here
 while the demo app (its test suites and its reference

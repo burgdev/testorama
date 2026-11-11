@@ -1,6 +1,6 @@
 /*
  * allure_emit.h — a minimal single-header allure2 emitter for C test
- * runners (examples/c — openspec: add-example-suites).
+ * runners (examples/demo/tests/c).
  *
  * Proves the Testorama ingest format is runner-agnostic: no framework,
  * no dependency — stdio only, C99. A runner describes each case as an

@@ -22,6 +22,7 @@ the python suite end-to-end; `just examples <runner>` runs any of them.
 | [`demo/tests/large/`](demo/tests/large/) — a deterministic generator | the volume suite: **396 cases across 6 hierarchy levels**, mixed statuses, parameterized axes, retry chains — pagination, keyset cursors, lazy tree, report under load | `just examples large` (generate + upload + report URL) · `node generate.mjs` (local) | `300 passed, 35 failed, 19 broken, 42 skipped, 12 flaky — total 396` (seed 42) |
 | [`demo/testorama.toml`](demo/testorama.toml) — the demo app's config | `testorama.toml` with **every schema knob**, commented, grouped, env twins named | read it · `testorama --config examples/demo/testorama.toml doctor` | — |
 | [`config/`](config/) — the deploy wiring | the docker-compose wiring examples (separate-UI deployments — server wiring, not the demo) | read them · [Serve the web UI separately](../docs/how-to/static-ui.md) | — |
+| [`compose/zitadel-postgres/`](compose/zitadel-postgres/) — the complete self-hosting stack | Zitadel (external OIDC login) + one shared Postgres + Testorama — `docker compose up --build` on localhost | [the stack README](compose/zitadel-postgres/README.md) | — |
 | [`plugins/`](plugins/) — example server plugins | hello-world and an ai-verdict emitter (the plugin protocol) | see [docs/how-to/write-a-plugin](../docs/how-to/write-a-plugin.md) | — |
 
 The three runner suites are **format-parity twins**: same status

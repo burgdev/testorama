@@ -1,0 +1,142 @@
+# Testorama with external single sign-on: Zitadel (the OIDC identity
+# provider) and one Postgres shared by both — the complete self-hosting
+# stack in three services.
+#
+#   zitadel    the identity provider: its own Postgres database, the
+#              browser login UI embedded in the container (v3 — from
+#              v4 on Zitadel ships the login UI as a separate service,
+#              which this stack deliberately avoids)
+#   postgres   the shared backend: one login role + database per
+#              service, created by initdb/ on first start
+#   testorama  the server image built from this repository, wired for
+#              Postgres and Zitadel-backed single sign-on
+#
+#   docker compose up --build
+#   Testorama → http://localhost:8081   (UI + API)
+#   Zitadel   → http://localhost:8080   (Console: the one-time SSO setup)
+#
+# Single sign-on needs an OIDC client registered AT Zitadel, and
+# Zitadel mints a random client id at creation time — so first start
+# comes up with SSO off: do the one-time Zitadel setup (README), put
+# issuer + client id in .env, recreate testorama. Demo credentials
+# throughout; the README lists what to change for a real deployment.
+services:
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v3.4.15
+    # start-from-init sets up the schema and the default instance on
+    # first start; the masterkey encrypts data at rest — exactly 32
+    # characters, generate your own BEFORE first start (it cannot be
+    # changed later without losing the encrypted data). TLS is env-off
+    # so the built-in healthcheck probes over plain http too.
+    command: start-from-init --masterkey "MasterkeyNeedsToHave32Characters"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # the external address the instance answers on — plain http on
+      # localhost: external secure off, TLS off (a real deployment
+      # runs https on a real domain and flips both)
+      ZITADEL_EXTERNALDOMAIN: localhost
+      ZITADEL_EXTERNALPORT: 8080
+      ZITADEL_EXTERNALSECURE: "false"
+      ZITADEL_TLS_ENABLED: "false"
+      # database: the zitadel role + database exist already (initdb/);
+      # the admin role is the maintenance superuser, used only by the
+      # first-start setup
+      ZITADEL_DATABASE_POSTGRES_HOST: postgres
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+    ports:
+      # loopback publish: the browser AND the host-network testorama
+      # reach the issuer at http://localhost:8080
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+
+  testorama:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    # the image entrypoint is the bare binary — serve is the argument
+    command: serve
+    # host networking (Linux): the OIDC issuer is http://localhost:8080
+    # and http issuers are loopback-only by config law, so the server
+    # process itself must resolve localhost:8080 to the HOST — on a
+    # bridge network a container's localhost is only itself. The
+    # server binds the host loopback directly (TESTORAMA_ADDR below),
+    # which is also why this service has no ports: mapping.
+    network_mode: host
+    depends_on:
+      postgres:
+        condition: service_healthy
+      volume-perms:
+        condition: service_completed_successfully
+    environment:
+      # the host loopback is the bind (host networking): tight, and
+      # auth=none would even allow it — single-admin still on because
+      # SSO needs the user login plane
+      TESTORAMA_ADDR: 127.0.0.1:8081
+      # stable across restarts — otherwise every recreate mints a new
+      # ephemeral one and all sessions die (demo value: change it)
+      TESTORAMA_KEY_PEPPER: demo-key-pepper-change-me
+      # non-loopback bind refuses auth=none at boot — set a real mode
+      TESTORAMA_AUTH: single-admin
+      TESTORAMA_ADMIN_TOKEN: change-me-before-anything-real
+      # the shared Postgres (role + database from initdb/; loopback
+      # publish because this container is on the host network — 5433
+      # so the stack never fights a local postgres on 5432)
+      TESTORAMA_DB: postgres://testorama:testorama@localhost:5433/testorama?sslmode=disable
+      TESTORAMA_STORAGE: fs:///data
+      # the externally visible origin (links, report URLs)
+      TESTORAMA_BASE_URL: http://localhost:8081
+      # single sign-on: set BOTH in .env after the one-time Zitadel
+      # setup — the law is both-or-neither (empty = SSO off, set
+      # together = on, a lone half refuses to boot). Public client,
+      # PKCE: no client secret exists anywhere.
+      TESTORAMA_OIDC_ISSUER_URL: ${TESTORAMA_OIDC_ISSUER_URL:-}
+      TESTORAMA_OIDC_CLIENT_ID: ${TESTORAMA_OIDC_CLIENT_ID:-}
+    volumes:
+      - testorama-data:/data
+
+  # one-shot: named volumes are created root-owned and the server runs
+  # as nonroot (uid 65532) — hand the data volume over once per up
+  volume-perms:
+    image: alpine:3.21
+    command: ["chown", "-R", "65532:65532", "/data"]
+    volumes:
+      - testorama-data:/data
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      # the maintenance superuser (Zitadel's first-start setup uses it);
+      # the applications connect with their own initdb/ roles
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      # loopback publish: the host-network testorama connects through
+      # it (Zitadel stays on the compose network, as postgres:5432) —
+      # 5433 so the stack never fights a local postgres on 5432
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres-data:
+  testorama-data:

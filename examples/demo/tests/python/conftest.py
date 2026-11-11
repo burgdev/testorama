@@ -1,4 +1,4 @@
-"""Shared fixtures for the Testorama demo suite (openspec: add-demo-examples).
+"""Shared fixtures for the Testorama demo suite.
 
 The session fixture writes ``environment.properties`` into the Allure
 results dir — Testorama picks it up during ingest and surfaces the entries
@@ -6,7 +6,7 @@ as test run properties. ``DEMO_SEED`` (optional) seeds the RNG used by the
 flaky test so a whole run becomes deterministic; see docs/how-to/demo.md.
 
 ``allure_metrics`` attaches scalar measurements in Testorama's long-CSV
-metric carrier (openspec: add-metric-history) — see docs/how-to/metrics.md.
+metric carrier — see docs/how-to/metrics.md.
 """
 
 from __future__ import annotations

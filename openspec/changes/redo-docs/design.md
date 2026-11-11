@@ -84,6 +84,21 @@ That is about 45 pages against about 70 today, and the user-facing ones get much
 
 **Embedding:** set `pymdownx.snippets.base_path = [".."]` and `check_paths = true`, so a missing file fails the strict build. Add section markers (`# --8<-- [start:upload]` … `[end:upload]`) in the `examples/` files and embed excerpts, not whole files. New example: `examples/compose/zitadel-postgres/` (the round-2 ask), embedded in install.md and auth.md.
 
+**Compose topology findings (delivered stack, verified):** zitadel is pinned
+**v3** — v4 ships the browser login UI as a separate container, which breaks the
+minimal single-container setup. The OIDC issuer is `http://localhost:8080`:
+config law accepts plain-http issuers **only on loopback hostnames**
+(`internal/config/cfgfile.ValidateOIDCIssuer` — exact `localhost`/`127.0.0.1`/
+`::1`; `zitadel.localhost` refuses), so testorama runs with `network_mode: host`
+(a bridge container's localhost is itself, never the published zitadel port).
+Follow-up candidate for the product: widen the loopback check to `*.localhost`
+(RFC 6761) and the stack could drop host networking. Zitadel mints random
+client ids, so SSO turns on via `.env` (both-or-neither pair) after the one-time
+console setup; the distroless image needs a one-shot volume-perms helper (named
+volumes are root-owned, the server runs as uid 65532) and `command: serve`
+(the image entrypoint is the bare binary) — the latter two also fixed in the
+existing `examples/config/ui-*` stacks, which had the same latent bugs.
+
 ## (3) API reference mechanism
 **Recommendation: generated Markdown (primary) plus a vendored, self-hosted explorer (secondary). Don't link out.**
 - **Why Markdown first:** Mintlify says generate from the spec and make docs searchable and AI-readable. Only Markdown pages reach Zensical search, `llms.txt`/`llms-full.txt`, the "edit"/review flow and strict-build link checks. A Swagger UI page is a black box to all four. Zitadel does the same: it generates one docs page per endpoint from its OpenAPI (docusaurus-plugin-openapi-docs) instead of only embedding a viewer.

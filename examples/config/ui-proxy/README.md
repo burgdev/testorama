@@ -1,4 +1,4 @@
-# Serve the UI separately: proxy bundle (openspec: add-static-ui)
+# Serve the UI separately: proxy bundle
 
 One origin for everything — the RECOMMENDED separate-UI deployment.
 The `ui` container serves the SPA and reverse-proxies `/api`, the

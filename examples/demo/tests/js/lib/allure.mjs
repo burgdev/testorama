@@ -1,5 +1,5 @@
 // lib/allure.mjs — a zero-dependency allure2 adapter for node:test
-// (examples/demo/tests/js — openspec: add-example-suites).
+// (examples/demo/tests/js).
 //
 // Tests import describe/test plus the metadata helpers from here; the
 // custom reporter (lib/allure_reporter.mjs) imports the SAME module

@@ -1,6 +1,5 @@
 /*
- * test_demo.c — the Testorama C example runner (examples/c — openspec:
- * add-example-suites).
+ * test_demo.c — the Testorama C example runner (examples/demo/tests/c).
  *
  * A minimal runner around allure_emit.h: no framework, no dependency —
  * the case table below drives the whole suite. It emits the python

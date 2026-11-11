@@ -1,7 +1,7 @@
 # ai-verdict — the AI-verdict ingest contract (format doc)
 
 This plugin IS the format documentation for the **AI-verdict ingest
-contract** (openspec `add-analytics-foundations`, section 1): how an
+contract**: how an
 EXTERNAL AI runner contributes a free-text **verdict** and a suggested
 **next action** per test result. It is a plugin example, **never a
 runner** — Testorama never runs tests (the scope law); it stores what
