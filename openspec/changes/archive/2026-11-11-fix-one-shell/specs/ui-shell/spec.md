@@ -66,7 +66,7 @@ same grammar.
 
 ### Requirement: Tab strips scroll with an overflow affordance
 
-Horizontally scrolling tab strips with hidden scrollbars (the report's
+Horizontally scrolling tab strips with hidden scrollbars SHALL share one overflow-affordance composable (the report's
 summary tabs, the defect detail's tabs) MUST share ONE composable
 (`useScrollFades`) keying a `data-scroll` state (`none` / `start` /
 `middle` / `end`) from the strip's live overflow position (scroll
@@ -107,8 +107,8 @@ Settings' configuration.
 
 ### Requirement: One shared not-found / error state for resources
 
-Every surface whose resource (a test run, a test case, a defect, a
-project) failed to load SHALL render the ONE shared `ResourceState`
+Every surface whose resource failed to load SHALL render the one shared
+component (a test run, a test case, a defect, a project are all in scope): the ONE shared `ResourceState`
 component instead of a per-surface variant: the EmptyState grammar
 (watermark, title, hint) with the page's h1 and a back link to the
 section list. The mode derives from the captured error's status
