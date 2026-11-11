@@ -8,6 +8,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -267,5 +268,80 @@ func TestSanitizeStyledDropsNonSGREscapes(t *testing.T) {
 	clean := "\x1b[38;2;255;0;0merror\x1b[0m plain"
 	if got := sanitizeStyled(clean); got != clean {
 		t.Fatalf("clean styled line mutated: %q", got)
+	}
+}
+
+// --- run-8 finding 6: the dashboard sparkline caption (last.Title) -----------
+// The caption's last-run title is uploader-controlled (testruns.title
+// via POST /dashboards/data) and rides NO truncate gate at the pane
+// layer — boxedWFill's cut is width-conditional and escapes are
+// zero-width, so a short hostile title sailed through raw (OSC 52 =
+// clipboard write from the viewer's terminal).
+
+func TestSparklineCaptionHostileTitleSanitized(t *testing.T) {
+	m := newTestModel()
+	// benign newest title: the caption renders it verbatim
+	benign := m.sparkline([]TrendPoint{
+		{TestRunID: "r1", Title: "nightly #42", Counts: Counts{Passed: 9, Total: 12}},
+	})
+	if !strings.Contains(benign, "last: nightly #42") {
+		t.Fatalf("benign title must render unchanged: %q", benign)
+	}
+	// hostile newest title (OSC 52 clipboard write + SGR + CSI
+	// wipe/cursor-move): no sequence byte may reach the caption; the
+	// title's VISIBLE text survives
+	hostile := m.sparkline([]TrendPoint{
+		{TestRunID: "r1", Title: "clean run", Counts: Counts{Passed: 9, Total: 12}},
+		{TestRunID: "r2", Title: "ok\x1b]52;c;aGVsbG8=\x07\x1b[31mred\x1b[2Jpwn\x1b[5;10H", Counts: Counts{Failed: 3, Total: 12}},
+	})
+	for _, banned := range []string{"\x1b]", "aGVsbG8=", "\x1b[2J", "\x1b[5;10H"} {
+		if strings.Contains(hostile, banned) {
+			t.Fatalf("sparkline caption carries %q raw: %q", banned, hostile)
+		}
+	}
+	if !strings.Contains(hostile, "last: okredpwn") {
+		t.Fatalf("hostile title's visible text must survive: %q", hostile)
+	}
+	// an escape-only title sanitizes to empty → the honest em dash
+	empty := m.sparkline([]TrendPoint{
+		{TestRunID: "r1", Title: "\x1b]52;c;aGVsbG8=\x07", Counts: Counts{Passed: 1, Total: 1}},
+	})
+	if !strings.Contains(empty, "last: —") {
+		t.Fatalf("escape-only title must render the em dash: %q", empty)
+	}
+}
+
+func TestViewDashSparklineHostileLastTitleSanitized(t *testing.T) {
+	m := loadedModel(t)
+	m.openDashboards() // the read-only dashboards screen (fetch cmd not driven: the RENDER path is under test)
+	m = update(m, dashListMsg{boards: []DashBoard{{ID: "b1", Name: "Trend board", Scope: "template"}}})
+	m.dash.boards[0].Doc.Widgets = []DashWidget{
+		{ID: "w1", Type: "verdict-trend", Title: "Trend"},
+	}
+	m = update(m, key("enter")) // open the board (cursor 0)
+	if m.dash.openID != "b1" {
+		t.Fatalf("board did not open: %q", m.dash.openID)
+	}
+	// the widget data a real fetch would deliver: the NEWEST point's
+	// title is the uploader-controlled sink — OSC 52 clipboard write,
+	// SGR, CSI clear/cursor-move
+	trend := []TrendPoint{
+		{TestRunID: "r1", Title: "clean run", CreatedAt: 1, Counts: Counts{Passed: 9, Total: 12}},
+		{TestRunID: "r2", Title: "ok\x1b]52;c;aGVsbG8=\x07\x1b[31mred\x1b[2Jpwn\x1b[5;10H", CreatedAt: 2, Counts: Counts{Failed: 3, Broken: 1, Total: 12}},
+	}
+	data, err := json.Marshal(trend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(m, dashDataMsg{boardID: "b1", widgets: []WidgetDataResult{
+		{Ref: "w1", Type: "verdict-trend", Data: data},
+	}})
+	v := m.View()
+	sanitizeViewInvariants(t, v)
+	if !strings.Contains(v, "2 runs") {
+		t.Fatalf("sparkline caption missing from the frame:\n%s", v)
+	}
+	if !strings.Contains(v, "last: okredpwn") {
+		t.Fatalf("the newest title's VISIBLE text must survive sanitization:\n%s", v)
 	}
 }

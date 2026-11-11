@@ -428,7 +428,11 @@ func (m *Model) dashWidgetLines(w DashWidget, wd *WidgetDataResult) []string {
 }
 
 // sparkline renders a verdict trend as stacked bar glyphs (one per
-// run, newest right): passed green, fails red, skips dim.
+// run, newest right): passed green, fails red, skips dim. The caption's
+// last-run title is a server string (testruns.title via the dashboards
+// data API) and rides the run-5 sanitize law: sanitizeText + the
+// truncateRunes gate — the pane's width-conditional cut never fires on
+// escapes (zero-width), so the caption must be clean at the source.
 func (m *Model) sparkline(pts []TrendPoint) string {
 	const maxPts = 60
 	if len(pts) > maxPts {
@@ -447,7 +451,7 @@ func (m *Model) sparkline(pts []TrendPoint) string {
 	}
 	last := pts[len(pts)-1]
 	return b.String() + m.theme.dim.Render(fmt.Sprintf("  ← %d runs · last: %s",
-		len(pts), orDash(last.Title)))
+		len(pts), truncateRunes(orDash(sanitizeText(last.Title)), maxInt(m.boxInteriorW()-len(pts)-24, 8))))
 }
 
 // runsPane: the testrun overview in its box. Empty/error states stay
