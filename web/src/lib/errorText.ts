@@ -38,6 +38,7 @@ export interface ErrorCopy {
 interface ErrorLike {
   message?: unknown
   guidance?: unknown
+  status?: unknown
 }
 
 /** Extract message + guidance from any thrown value. Never throws. */
@@ -86,7 +87,20 @@ export function failText(what: string, err: unknown): string {
 }
 
 /**
- * The inline-error one-liner (fix-round MUST 1): `errRef.value =
+ * The HTTP status of a failed fetch, when it carried one (C2,
+ * fix-one-shell): `errorStatus(err) === 404` is the missing-resource
+ * signal — ResourceState derives its not-found branch from it (a 404
+ * gets a back link, never a Retry button; retrying a missing resource
+ * is pointless). Network-level failures carry status 0, strings and
+ * plain Errors carry null.
+ */
+export function errorStatus(err: unknown): number | null {
+  if (err == null || typeof err !== 'object') return null
+  const s = (err as ErrorLike).status
+  return typeof s === 'number' && Number.isFinite(s) ? s : null
+}
+
+/** The inline-error one-liner (fix-round MUST 1): `errRef.value =
  * errorLine(err, 'Did not load')` — the same never-mashed join as
  * failText without the operation prefix (the surrounding surface
  * already names it). `fallback` replaces the honest default only when

@@ -468,10 +468,13 @@ describe('the V3 state presentation (§3): the pill, the next-step sentence, the
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1') // new: found, untriaged
     let next = wrapper.find('[data-testid="defect-next-step"]')
-    expect(next.text()).toBe('Found 1m ago. Nobody has triaged it yet.')
+    // the fixture is module-scoped (now - 100s): under a loaded suite
+    // the minute rolls 1m -> 2m between fixture and assert, so the
+    // SENTENCE contract pins the words and tolerates the rolled minute
+    expect(next.text()).toMatch(/^Found \d+m ago\. Nobody has triaged it yet\.$/)
     await openDetail(wrapper, 'd2') // known
     next = wrapper.find('[data-testid="defect-next-step"]')
-    expect(next.text()).toBe('Open since 1m ago. Mark it fixed when a fix ships.')
+    expect(next.text()).toMatch(/^Open since \d+m ago\. Mark it fixed when a fix ships\.$/)
     // no regressed marker on a plain known defect
     expect(next.find('.regressed-mark').exists()).toBe(false)
     wrapper.unmount()

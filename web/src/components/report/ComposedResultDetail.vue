@@ -109,8 +109,15 @@ const props = withDefaults(
      *  the token into the search bar; bare embeds (external view, compare)
      *  get Copy-only popups */
     offerFilterTags?: boolean
+    /** the test-name heading's tag (fix-one-shell M4, the h1 law): every
+     *  split-view mount renders this detail in a RIGHT pane, so the
+     *  default is h2 — the page's single h1 lives in the pane/frame that
+     *  owns the page (the report's run title, the registry's "Defects").
+     *  The one bare page that hosts this component as its primary
+     *  heading (ReportExternalView) passes h1. */
+    headingTag?: 'h1' | 'h2'
   }>(),
-  { neighbors: undefined, offerFilterTags: false },
+  { neighbors: undefined, offerFilterTags: false, headingTag: 'h2' },
 )
 
 // --- the ONE doc fetch per selection ----------------------------------------
@@ -933,7 +940,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         <PreactIsland
           class="info-name"
           :comp="Heading"
-          :island-props="{ tag: 'h1', size: 's', children: heading }"
+          :island-props="{ tag: headingTag, size: 's', children: heading }"
         />
         <div class="info-data">
           <span

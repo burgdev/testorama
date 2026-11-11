@@ -56,6 +56,7 @@ import {
   Terminal,
   TextWrap,
   BellOff,
+  Milestone,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -143,6 +144,11 @@ const LUCIDE: Record<string, Component> = {
   gauge: Gauge,
   terminal: Terminal,
   'text-wrap': TextWrap,
+  // MILESTONES (fix-one-shell, the audit's M10): allureIcons has no
+  // milestone/signpost concept (checked: only lineHelpersFlag, which is
+  // the flag/marker concept) - Lucide's Milestone is the concept-exact
+  // glyph, so the concept lives on the fallback side
+  milestone: Milestone,
 }
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }

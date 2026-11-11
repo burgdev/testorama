@@ -199,7 +199,7 @@ describe('ComposedResultDetail — the one-fetch contract', () => {
 })
 
 describe('ComposedResultDetail — composed sections', () => {
-  it('info header: TrStatus parity — TreeItemIcon + capitalized status, severity/flaky tags, h1 name', async () => {
+  it('info header: TrStatus parity — TreeItemIcon + capitalized status, severity/flaky tags, h2 name (fix-one-shell M4: split panes own no h1)', async () => {
     const w = await mountDetail()
     const verdict = w.find('[data-testid="composed-verdict"]')
     expect(verdict.exists()).toBe(true)
@@ -208,8 +208,19 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(verdict.text()).toContain('Failed') // capitalized, icon + text
     // flaky rides as a Tag island in the meta row
     expect(verdict.text()).toContain('flaky')
-    // the name is its own h1 heading island
+    // the name is its own heading island at the DEFAULT h2 (every live
+    // mount renders this detail in a split-view RIGHT pane — the page's
+    // single h1 lives in the pane that owns the page)
+    expect(verdict.find('h2').exists()).toBe(true)
+    expect(verdict.find('h1').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('headingTag overrides the tag: the bare mount (ReportExternalView) passes h1 — the page\'s primary heading', async () => {
+    const w = await mountDetail({ headingTag: 'h1' })
+    const verdict = w.find('[data-testid="composed-verdict"]')
     expect(verdict.find('h1').exists()).toBe(true)
+    expect(verdict.find('h2').exists()).toBe(false)
     w.unmount()
   })
 

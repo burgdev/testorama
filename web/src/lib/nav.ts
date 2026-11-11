@@ -1,8 +1,8 @@
 /**
  * Primary nav (add-dashboard-refactoring §1.1): Dashboards · Test runs ·
- * Test cases · Defects (+ Storage below the fold, Settings below the
- * separator). Projects has NO nav item (the user's call: "Drop Projects
- * from the left menu, it can be selected in the navbar. Open with
+ * Test cases · Defects · Milestones (+ Storage below the fold, Settings
+ * below the separator). Projects has NO nav item (the user's call: "Drop
+ * Projects from the left menu, it can be selected in the navbar. Open with
  * dashboards.") — the projects overview stays a route (`dashboard`, the
  * breadcrumb root + the switcher footer action) and the app LANDING is
  * the dashboards section (routes.ts AppLanding). Reports is NOT a
@@ -67,6 +67,10 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'testruns', label: 'Test runs', icon: 'play' },
   { name: 'cases', label: 'Test cases', icon: 'layers' },
   { name: 'defects', label: 'Defects', icon: 'shield' },
+  // MILESTONES joins the rail (fix-one-shell, the audit's M10): the
+  // page existed with no nav entry - reachable only through Settings'
+  // config. It is a project-scoped section like its siblings.
+  { name: 'milestones', label: 'Milestones', icon: 'milestone' },
   // storage analytics (add-storage-analytics-retention): org-plane,
   // admin-scoped (the view degrades to a guidance state on 403)
   { name: 'storage', label: 'Storage', icon: 'database', global: true },
@@ -77,8 +81,8 @@ export const NAV_ITEMS: NavItem[] = [
  *  other route (the spaces overview `/spaces/:spaceId`, the projects
  *  overview, settings, storage, an unknown name) has no :project scope
  *  to swap, so the switch opens the new project at FIRST_SECTION
- *  (§1.2, ux-overhaul #4). milestones is a project-scoped section
- *  without a rail item — it keeps its scope. */
+ *  (§1.2, ux-overhaul #4). milestones now carries its rail item
+ *  (fix-one-shell); it stays in the set either way. */
 export const PROJECT_SECTIONS: ReadonlySet<string> = new Set([
   ...NAV_ITEMS.flatMap((i) => (i.global ? [] : [i.name])),
   'milestones',

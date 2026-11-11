@@ -5,7 +5,7 @@
  * doubled periods).
  */
 import { describe, expect, it } from 'vitest'
-import { errorLine, errorText, failText } from '@/lib/errorText'
+import { errorLine, errorStatus, errorText, failText } from '@/lib/errorText'
 import { ApiError } from '@/api/client'
 
 describe('errorText', () => {
@@ -40,6 +40,27 @@ describe('errorText', () => {
     const c = errorText(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.'))
     expect(c.message).toBe('Testorama is unreachable')
     expect(c.guidance).toBe('Check the server is running and reload.')
+  })
+})
+
+describe('errorStatus (the missing-resource signal — fix-one-shell C2)', () => {
+  it('an ApiError carries its HTTP status: 404 is the not-found mode', () => {
+    expect(errorStatus(new ApiError(404, 'not-found', 'no such test run'))).toBe(404)
+    expect(errorStatus(new ApiError(500, 'boom', 'exploded'))).toBe(500)
+  })
+
+  it('a network-level failure carries 0, never a fake 404', () => {
+    expect(errorStatus(new ApiError(0, 'network', 'unreachable'))).toBe(0)
+  })
+
+  it('strings, plain Errors and null carry no status', () => {
+    expect(errorStatus(null)).toBeNull()
+    expect(errorStatus(undefined)).toBeNull()
+    expect(errorStatus('boom')).toBeNull()
+    expect(errorStatus(new Error('boom'))).toBeNull()
+    expect(errorStatus({ message: 'duck-typed, no status' })).toBeNull()
+    expect(errorStatus({ status: NaN })).toBeNull()
+    expect(errorStatus({ status: '404' })).toBeNull()
   })
 })
 

@@ -179,9 +179,9 @@ const durationText = computed(() => {
            host page's run-management buttons: hide/unhide/delete live
            here on the overview, NOT in the report) -->
       <header class="ov-head">
-        <h1 class="ov-title">
+        <h2 class="ov-title">
           {{ run.title || run.externalRef || testrunId }}
-        </h1>
+        </h2>
         <span
           class="ov-verdict"
           :class="run.verdict"

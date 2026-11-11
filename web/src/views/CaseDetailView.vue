@@ -13,7 +13,7 @@ import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
-import { errorText, failText } from '@/lib/errorText'
+import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
@@ -21,7 +21,7 @@ import { runStripPoints } from '@/lib/caseHealth'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import ErrorState from '@/components/ErrorState.vue'
+import ResourceState from '@/components/ResourceState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
@@ -42,8 +42,11 @@ const detail = ref<CaseItem | null>(null)
 const history = ref<HistoryItem[]>([])
 const mutes = ref<Mute[]>([])
 const loading = ref(false)
-/** ux-overhaul F1: message + guidance through the shared helper */
-const error = ref<ReturnType<typeof errorText> | null>(null)
+/** the load error (fix-one-shell C2): the error OBJECT is captured so
+ *  the shared ResourceState derives its mode from the status — a 404
+ *  reads "Test case not found" with the way back (retrying a missing
+ *  case is pointless), anything else keeps Retry */
+const error = ref<unknown>(null)
 /** fix-round minor #6: the mutes fetch degrades ALONE — a mutes outage
  *  no longer blanks the case page (the timeline renders; the muted
  *  badge falls back to the case row's own flag, which may be stale) */
@@ -75,7 +78,7 @@ async function loadAll() {
     if (h.status === 'fulfilled') {
       history.value = h.value.data
     } else {
-      error.value = errorText(h.reason)
+      error.value = h.reason
       loading.value = false
       return
     }
@@ -102,7 +105,7 @@ async function loadAll() {
     }
   } catch (err) {
     if (mySeq !== seq) return
-    error.value = errorText(err)
+    error.value = err
   } finally {
     if (mySeq === seq) loading.value = false
   }
@@ -268,10 +271,17 @@ async function onMembersChanged() {
          stacked duplicate of the shell crumb. Section navigation rides
          the nav rail and the browser history. -->
     <LoadingSkeleton v-if="loading && !history.length" />
-    <ErrorState
+    <!-- fix-one-shell C2: the ONE resource state — a missing case reads
+         "Test case not found" with the way back to the section list
+         (never a Retry: retrying a 404 is pointless); other failures
+         keep Retry beside the back link. The state's title is the
+         page's h1 (it replaces the page content — the h1 law) -->
+    <ResourceState
       v-else-if="error"
-      :message="error.message"
-      :guidance="error.guidance"
+      kind="Test case"
+      :error="error"
+      back-label="Back to test cases"
+      :back-to="{ name: 'cases', params: { project } }"
       @retry="loadAll()"
     />
     <template v-else>

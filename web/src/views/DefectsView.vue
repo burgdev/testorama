@@ -1156,6 +1156,7 @@ onBeforeUnmount(() => {
         :bulk-mute-cases="bulkMuteCases"
         :bulk-mute-loading="bulkMuteLoading"
         :view="laneView"
+        :bare="standalone"
         :timelines="timelines"
         @chip="onChipToggle"
         @chip-clear="onChipClear"

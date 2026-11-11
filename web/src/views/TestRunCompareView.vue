@@ -64,15 +64,14 @@ import {
   type TransitionClass,
 } from '@/components/report/compare/comparePage'
 import { reapplyTheme } from '@/composables/useTheme'
-import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
-import { projectLabel } from '@/lib/nav'
-import { useProjectsStore } from '@/stores/projects'
+import ResourceState from '@/components/ResourceState.vue'
+import { useRunContextStore } from '@/stores/runContext'
 
 reapplyTheme()
 
 const route = useRoute()
 const router = useRouter()
-const projectsStore = useProjectsStore()
+const runContext = useRunContextStore()
 
 // --- route state -------------------------------------------------------------------
 
@@ -106,7 +105,11 @@ const PAGE_LIMIT = 200
 const MAX_AUTO_WALKS = 12
 
 const loading = ref(false)
-const loadError = ref('')
+/** C2 (fix-one-shell): the error OBJECT is captured (not just its
+ * message) so the shared ResourceState can derive its mode from the
+ * status — a bogus run renders "Test run not found" + the way back,
+ * never a bare one-line error; other failures keep Retry. */
+const loadError = ref<unknown>(null)
 const loadGuidance = ref('')
 const rows = ref<ComparePairW[]>([])
 const delta = ref<CompareEnvelope['delta'] | null>(null)
@@ -162,7 +165,7 @@ async function fetchComparePage(cursor = ''): Promise<CompareEnvelope> {
 async function loadCompare() {
   const my = ++pairSeq
   loading.value = true
-  loadError.value = ''
+  loadError.value = null
   loadGuidance.value = ''
   resetPairing()
   clearSelection()
@@ -176,7 +179,7 @@ async function loadCompare() {
     if (e.code === 'no-eligible-base' || e.code === 'base-equals-current') {
       loadGuidance.value = e.guidance || e.message || 'Pick a base run explicitly.'
     } else {
-      loadError.value = e.message || 'the comparison could not be loaded'
+      loadError.value = err
     }
   } finally {
     if (my === pairSeq) loading.value = false
@@ -328,6 +331,9 @@ async function loadContext() {
     if (my !== ctxSeq) return
     currentDetail.value = cur?.data ?? null
     baseDetail.value = b?.data ?? null
+    // the shell's compare trail names this run (fix-one-shell M4):
+    // id-keyed runContext, the same seam the report writes to
+    if (cur?.data) runContext.setRun(cur.data)
     baseNames.value = buildNameIndex(baseRes?.data ?? [])
     currentNames.value = buildNameIndex(curRes?.data ?? [])
     // base names first, the CURRENT side's win (the run being viewed)
@@ -788,30 +794,12 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
   removed: 0,
 }
 
-const reportHref = computed(() => ({
-  name: 'testrun-report',
-  params: { project: project.value, testrunId: testrunId.value },
-}))
-
-// --- ux-overhaul #7: the trail renders through the ONE crumb component
-//     (components/nav/Breadcrumbs); the project segment reads the NAME
-//     (lib/nav.ts projectLabel), never the raw id -------------------------------
-const projectName = computed(() => projectLabel(project.value, projectsStore.items))
-const crumbSegments = computed<CrumbSegment[]>(() => [
-  { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
-  {
-    label: projectName.value,
-    to: { name: 'testruns', params: { project: project.value } },
-    title: `Test runs of ${projectName.value}`,
-  },
-  {
-    label: currentDetail.value?.title || currentDetail.value?.externalRef || testrunId.value,
-    to: reportHref.value,
-    title: `Open the report of ${currentDetail.value?.title || testrunId.value}`,
-    testid: 'compare-crumb-run',
-  },
-  { label: 'Compare' },
-])
+// --- ONE SHELL (fix-one-shell M4): the trail lives in the app shell's
+//     top bar (Projects › project › Test runs › this run › Compare —
+//     App.vue renders it from the runContext store this view feeds),
+//     so the pane carries no second breadcrumb. The page's single h1
+//     names the surface; the two selectors below name the subjects.
+const pageTitle = 'Compare'
 </script>
 
 <template>
@@ -820,16 +808,14 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
     data-testid="testrun-compare"
     :data-mode="mode"
   >
-    <!-- the header: breadcrumb + the two selectors + swap + delta strip.
-         ux-overhaul #7: the trail renders through the ONE crumb component
-         (components/nav/Breadcrumbs) — Projects › project NAME › run › Compare -->
+    <!-- the header: the page's h1 + the two selectors + swap + delta
+         strip. ONE SHELL (fix-one-shell M4): the trail lives in the
+         shell's top bar; the pane starts here, below it. -->
     <header class="cv-head">
-      <Breadcrumbs
-        testid="compare-breadcrumb"
-        :segments="crumbSegments"
-      />
-
       <div class="cv-selectors">
+        <h1 class="cv-title">
+          {{ pageTitle }}
+        </h1>
         <span class="cv-side">
           <span class="cv-side-label">Base</span>
           <RunSwitcher
@@ -936,19 +922,16 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
     </div>
     <div
       v-else-if="loadError"
-      class="cv-state bad"
-      role="alert"
+      class="cv-statewrap"
       data-testid="compare-error"
     >
-      {{ loadError }}
-      <button
-        type="button"
-        class="cv-mini"
-        data-testid="compare-retry"
-        @click="loadCompare"
-      >
-        Retry
-      </button>
+      <ResourceState
+        kind="Test run"
+        :error="loadError"
+        back-label="Back to test runs"
+        :back-to="{ name: 'testruns', params: { project } }"
+        @retry="loadCompare"
+      />
     </div>
     <div
       v-else-if="loadGuidance"
@@ -1125,6 +1108,24 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
   gap: var(--tor-space-3);
   min-width: 0;
   flex-wrap: wrap;
+}
+/* the page's one h1 (fix-one-shell M4): the split-view title grammar
+ * (16px/600 — the report's run title and the registry's "Defects"
+ * speak the same step); it names the surface, the two selectors below
+ * name the subjects */
+.cv-title {
+  margin: 0;
+  font-size: var(--tor-text-md);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+/* C2: the shared ResourceState fills the pane below the header */
+.cv-statewrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .cv-side {
   display: inline-flex;

@@ -263,8 +263,10 @@ const ZONE_CONFLICT: Record<string, number> = {
   // shared scoped chrome, V3-0 follow-up micro-lane) — styles/*.css
   // sits outside this .vue scan by design (that dir is token
   // definitions; detail-chrome.css is the one consumer rules file
-  // there, flagged in the follow-up lane report)
-  'src/views/TestRunReportView.vue': 14,
+  // there, flagged in the follow-up lane report).
+  // fix-one-shell C2: 14 → 13 — the boot error became the shared
+  // ResourceState (neutral copy, no status hue; its 2 reads went away)
+  'src/views/TestRunReportView.vue': 13,
   'src/views/CasesView.vue': 3, // .badge.stale ledger + .flakebar-fill.zero
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,

@@ -1,38 +1,20 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-import EmptyState from '@/components/EmptyState.vue'
-
-const router = useRouter()
+/**
+ * NotFound (fix-one-shell C2): the catch-all renders through the ONE
+ * ResourceState — the missing resource here is the ADDRESS itself, so
+ * the title/hint are explicit (no fetch, no status to derive from).
+ * The state's title is the page's h1 (the h1 law: exactly one h1 per
+ * page), and the back link is the teal verb ("Go to projects").
+ */
+import ResourceState from '@/components/ResourceState.vue'
 </script>
 
 <template>
-  <EmptyState
+  <ResourceState
+    data-testid="not-found"
     title="Nothing at this address"
     hint="The link may be stale; the server serves the app shell for every path and the router could not match this one."
-  >
-    <button
-      class="home"
-      type="button"
-      @click="router.push('/')"
-    >
-      Go to projects
-    </button>
-  </EmptyState>
+    back-label="Go to projects"
+    :back-to="{ name: 'dashboard' }"
+  />
 </template>
-
-<style scoped>
-.home {
-  margin-top: var(--tor-space-2);
-  padding: 6px 16px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.home:hover {
-  background: var(--color-control-bg-hover);
-}
-</style>

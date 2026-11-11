@@ -98,6 +98,10 @@ const props = defineProps<{
   bulkMuteLoading: boolean
   /** 'list' = split pane rows; 'table' = the full-width table (A1) */
   view: 'list' | 'table'
+  /** ONE SHELL (fix-one-shell M4): the pane crumbbar renders ONLY on
+   *  the bare mount (?nav=0 — no app shell, no topbar trail); with the
+   *  shell present the breadcrumb lives in the top bar */
+  bare?: boolean
   /** the batched timeline feed (S0) — the rows' sparkline source */
   timelines: DefectTimelines
 }>()
@@ -672,9 +676,15 @@ const showExplainer = computed(
     <!-- R1: the PANE HEAD, the report's rp-head grammar — the canvas h1
          and its 3-line subtitle are gone (the left pane owns the
          header; the explainer moved to the empty state and the ?
-         sheet) -->
+         sheet). ONE SHELL (fix-one-shell M4): the crumbbar renders
+         only on the bare mount — with the app shell the top bar
+         carries Projects › project › Defects and the pane starts
+         below it. -->
     <header class="rl-head">
-      <div class="rl-crumbbar">
+      <div
+        v-if="bare"
+        class="rl-crumbbar"
+      >
         <Breadcrumbs
           testid="defects-breadcrumb"
           :segments="crumbSegments"

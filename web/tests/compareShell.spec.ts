@@ -1,10 +1,9 @@
 /**
- * The compare shell hook (openspec add-compare-structure, task 2 —
- * the Opus review's D4): the app-shell breadcrumb HIDES on the
- * run-compare route because the page carries its own richer crumb
- * (projects → run → Compare) — two stacked breadcrumbs read as
- * duplicated chrome. The rest of the topbar (theme toggle, identity
- * chip) stays; other routes keep the shell crumb.
+ * The compare shell contract (fix-one-shell M4, supersedes the Opus
+ * review's D4): ONE shell grammar — the app-shell breadcrumb renders
+ * on the compare route TOO (the trail's run tail lives in the top
+ * bar; the page's own breadcrumb is gone). The rest of the topbar
+ * (theme toggle, identity chip) stays as ever.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -44,8 +43,8 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('D4 — one breadcrumb: the shell hides its crumb on the compare route', () => {
-  it('the shell breadcrumb renders on an ordinary route and HIDES on testrun-compare', async () => {
+describe('ONE SHELL (M4): the trail renders on the compare route too', () => {
+  it('the shell breadcrumb renders on an ordinary route AND on testrun-compare', async () => {
     routeName = 'testruns'
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
@@ -57,8 +56,9 @@ describe('D4 — one breadcrumb: the shell hides its crumb on the compare route'
     const w2 = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
-    // the shell crumb is gone (the page's own richer breadcrumb stands)
-    expect(w2.find('.crumbs').exists()).toBe(false)
+    // the trail stays (the run tail + Compare leaf ride in the topbar
+    // — the page's own in-pane breadcrumb is gone)
+    expect(w2.find('.crumbs').exists()).toBe(true)
     // the topbar itself stays: theme toggle + identity chip remain
     expect(w2.find('.topbar').exists()).toBe(true)
     expect(w2.find('[data-testid="user-chip"], [data-testid="identity-chip"], [data-testid="signin-chip"]').exists()).toBe(true)

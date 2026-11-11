@@ -105,6 +105,7 @@ const title = computed(() => result.value?.name || result.value?.fullName || res
         :project="project"
         :testrun-id="testrunId"
         :result="result"
+        heading-tag="h1"
       />
     </div>
   </main>

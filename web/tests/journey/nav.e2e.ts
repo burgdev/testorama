@@ -56,6 +56,12 @@ test('nav: Dashboards leads the sidenav; Projects lives in the navbar only (slic
 })
 
 test('nav: the project switcher footer keeps All projects reachable', async ({ page, clean }) => {
+  // fix-one-shell M10: the switcher exists only IN PROJECT SCOPE — the
+  // journey starts on the global projects overview, so walk into a
+  // project first (the cards are the way in), then use the switcher's
+  // footer action to come back
+  await page.getByTestId('projects-cards').getByText('demo', { exact: true }).click()
+  await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
   await page.getByTestId('project-switcher').click()
   await page.getByTestId('switcher-all-projects').click()
   await expect(page).toHaveURL(/\/projects$/)

@@ -175,12 +175,13 @@ describe('DashboardView (promoted projects overview)', () => {
 })
 
 describe('nav contract (add-ui-refactor spine; add-dashboard-refactoring §1.1)', () => {
-  it('Dashboards leads, Projects is GONE from the menu (navbar-only), Test runs carries the play icon, Reports is gone', () => {
+  it('Dashboards leads, Projects is GONE from the menu (navbar-only), Test runs carries the play icon, Milestones is in (M10), Reports is gone', () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
       'Dashboards',
       'Test runs',
       'Test cases',
       'Defects',
+      'Milestones',
       'Storage',
   ])
     expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboards' })
@@ -188,6 +189,11 @@ describe('nav contract (add-ui-refactor spine; add-dashboard-refactoring §1.1)'
     // switcher footer), never a nav item
     expect(NAV_ITEMS.some((i) => i.name === 'dashboard')).toBe(false)
     expect(NAV_ITEMS.find((i) => i.name === 'testruns')?.icon).toBe('play')
+    // Milestones joins the rail (fix-one-shell, the audit's M10): the
+    // page existed with no nav entry; a project-scoped section like its
+    // siblings, Lucide milestone glyph (allureIcons has no such concept)
+    expect(NAV_ITEMS.find((i) => i.name === 'milestones')).toMatchObject({ icon: 'milestone' })
+    expect(NAV_ITEMS.find((i) => i.name === 'milestones')?.global).toBeUndefined()
     // storage analytics is org-plane + admin-scoped (add-storage-analytics-
     // retention): global, never project-scoped
     expect(NAV_ITEMS.find((i) => i.name === 'storage')).toMatchObject({ global: true, icon: 'database' })

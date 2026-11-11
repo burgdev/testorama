@@ -21,7 +21,7 @@
  * enabled (ruling Q8: an honest empty state for kinds whose feed has
  * not landed, never a disabled tab).
  */
-import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
@@ -43,8 +43,9 @@ import {
   type DeferredActionEngine,
 } from '@/composables/useDeferredAction'
 import { migrateDetailTab } from '@/composables/useDefectsRoute'
+import { useScrollFades } from '@/composables/useScrollFades'
 import EmptyState from '@/components/EmptyState.vue'
-import ErrorState from '@/components/ErrorState.vue'
+import ResourceState from '@/components/ResourceState.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
 import DefectComparePicker from '@/components/defects/compare/DefectComparePicker.vue'
@@ -151,11 +152,13 @@ const detail = ref<{
   rootCauseGroup?: RootCauseGroupView | null
 } | null>(null)
 const detailLoading = ref(false)
-/** the detail's load error, message + guidance (errorText): a failed
- *  fetch is an ERROR SURFACE with a retry, never the "Nothing
- *  selected" empty state (ux-overhaul #6 — the outage used to read as
- *  "pick a defect on the left") */
-const detailError = ref<ReturnType<typeof errorText> | null>(null)
+/** the detail's load error (fix-one-shell C2): the error OBJECT is
+ * captured so the shared ResourceState derives its mode — a 404
+ * renders "Defect not found" + the way back (retrying a missing
+ * defect is pointless), anything else keeps Retry. Still never the
+ * "Nothing selected" empty state (ux-overhaul #6 — the outage used
+ * to read as "pick a defect on the left") */
+const detailError = ref<unknown>(null)
 let dseq = 0
 
 /** the Activity feed's server total once its tab has loaded (per-defect
@@ -201,7 +204,7 @@ async function loadDetail(id: string) {
     if (mySeq !== dseq) return
     detail.value = res
   } catch (err) {
-    if (mySeq === dseq) detailError.value = errorText(err)
+    if (mySeq === dseq) detailError.value = err
   } finally {
     if (mySeq === dseq) detailLoading.value = false
   }
@@ -555,48 +558,10 @@ const tabsEl = ref<HTMLElement | null>(null)
  *  chrome already scrolls the strip horizontally with its bar hidden;
  *  the FADE MASKS are the affordance that says more sits past an edge —
  *  data-scroll lights the overflowing side(s), 'none' when all six
- *  tabs fit (re-read on scroll, on any strip/tab resize — counters
- *  change a tab's width — and on mount) */
-const tabsScroll = ref<'none' | 'start' | 'middle' | 'end'>('none')
-let tabsRo: ResizeObserver | null = null
-
-function readTabsScroll() {
-  const el = tabsEl.value
-  if (!el) return
-  const more = el.scrollWidth - el.clientWidth > 1
-  tabsScroll.value = !more
-    ? 'none'
-    : el.scrollLeft <= 1
-      ? 'start'
-      : el.scrollLeft >= el.scrollWidth - el.clientWidth - 1
-        ? 'end'
-        : 'middle'
-}
-
-/** the strip mounts AFTER the detail fetch resolves (the loading
- *  branch owns the pane first), so the listeners ride the ref itself:
- *  attach when the strip appears, re-attach if it ever remounts */
-watch(
-  tabsEl,
-  (el, prev) => {
-    prev?.removeEventListener('scroll', readTabsScroll)
-    tabsRo?.disconnect()
-    if (!el) return
-    el.addEventListener('scroll', readTabsScroll, { passive: true })
-    if (typeof ResizeObserver !== 'undefined') {
-      tabsRo = new ResizeObserver(readTabsScroll)
-      tabsRo.observe(el)
-      for (const t of el.children) tabsRo.observe(t as Element)
-    }
-    readTabsScroll()
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  tabsEl.value?.removeEventListener('scroll', readTabsScroll)
-  tabsRo?.disconnect()
-})
+ *  tabs fit. ONE implementation (fix-one-shell M5): the composable
+ *  the report's pane tabs share — scroll + resize re-reads, listeners
+ *  ride the ref (the strip mounts after the loading branch) */
+const tabsScroll = useScrollFades(tabsEl)
 
 function onTablistKeydown(e: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
@@ -1118,13 +1083,19 @@ function openStandalone() {
     >
       loading defect…
     </p>
-    <!-- the honest load error (ux-overhaul #6): a failed fetch is an
-         error surface with a retry, never the "Nothing selected" empty
-         state an outage used to disguise itself as -->
-    <ErrorState
+    <!-- the honest load error (ux-overhaul #6, + fix-one-shell C2): a
+         failed fetch renders the ONE resource state — a 404 reads
+         "Defect not found" with the way back to the registry (never a
+         Retry: retrying a missing defect is pointless), anything else
+         keeps Retry. Never the "Nothing selected" empty state an
+         outage used to disguise itself as -->
+    <ResourceState
       v-else-if="kind === 'defect' && detailError"
-      :message="`This defect did not load: ${detailError.message}`"
-      :guidance="detailError.guidance"
+      class="dv-detail-error"
+      kind="Defect"
+      :error="detailError"
+      back-label="Back to the registry"
+      :back-to="{ name: 'defects', params: { project } }"
       @retry="() => void loadDetail(defectId)"
     />
     <EmptyState

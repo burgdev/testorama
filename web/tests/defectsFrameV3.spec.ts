@@ -193,13 +193,12 @@ function pointer(el: Element, type: 'pointerdown' | 'pointermove', clientX: numb
 // ── R1: the pane owns the header ─────────────────────────────────────────────
 
 describe('R1: the left pane head (the canvas h1 is gone)', () => {
-  it('the head carries the crumb row, the title block and ONE count line', async () => {
+  it('the head carries the title block and ONE count line; the crumb row is the BARE mount\'s only (M4)', async () => {
     const w = await mountDefects()
-    // the crumb row renders through the ONE crumb component, ending in
-    // the aria-current leaf "Defects"
-    const crumb = w.find('[data-testid="defects-breadcrumb"]')
-    expect(crumb.exists()).toBe(true)
-    expect(crumb.find('[aria-current="page"]').text()).toBe('Defects')
+    // ONE SHELL (fix-one-shell M4): with the app shell present the
+    // trail lives in the top bar (Projects › project › Defects) — the
+    // pane head carries NO second breadcrumb
+    expect(w.find('[data-testid="defects-breadcrumb"]').exists()).toBe(false)
     // the title block: md/600 in the pane (the rp-title grammar)
     const title = w.find('.rl-title')
     expect(title.exists()).toBe(true)
@@ -211,6 +210,17 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     expect(w.find('.def-head').exists()).toBe(false)
     expect(w.text()).not.toContain('One registry: defects, triage suggestions and mutes')
     w.unmount()
+
+    // the BARE mount (?nav=0: no shell, the pane trail is the registry's
+    // only navigation context) keeps the crumb row through the ONE crumb
+    // component, ending in the aria-current leaf "Defects"
+    routeQuery.value = { nav: '0' }
+    const bare = await mountDefects()
+    const crumb = bare.find('[data-testid="defects-breadcrumb"]')
+    expect(crumb.exists()).toBe(true)
+    expect(crumb.find('[aria-current="page"]').text()).toBe('Defects')
+    bare.unmount()
+    routeQuery.value = {}
   })
 
   it('the explainer moved: the empty state carries it when no filter is active', async () => {

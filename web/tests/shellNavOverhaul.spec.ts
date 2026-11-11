@@ -13,10 +13,9 @@
  *   major #7    the nav highlight derives from DETAIL_SECTIONS
  *               (defect-detail, defect-compare, case-metrics and
  *               compare-results keep their section highlight + crumb
- *               leaf), the shell trail hides on crumb-owning surfaces
- *               (report + compare), and the ONE crumb component
- *               (components/nav/Breadcrumbs) renders context trails
- *               with the project NAME.
+ *               leaf) and, since fix-one-shell (M4), the shell trail
+ *               renders on EVERY app route (the split views no longer
+ *               own a second in-pane trail).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -196,13 +195,17 @@ describe('blocker #1 — every Settings entry point carries the current project'
   })
 })
 
-// ── blocker #4: the project switcher lands on legal section lists ─────────────
+// ── blocker #4 + M10 (fix-one-shell): the project switcher lands on
+// legal section lists, and it exists ONLY in project scope ──────────
 
 describe('blocker #4 — the project switch works on every surface', () => {
+  const findSwitcher = (w: Awaited<ReturnType<typeof mountApp>>) =>
+    w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'project-switcher')
+
   async function switchTo(id: string) {
     pushMock.mockReset()
     const w = await mountApp()
-    const sel = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'project-switcher')
+    const sel = findSwitcher(w)
     expect(sel).toBeTruthy()
     sel!.vm.$emit('update:value', id)
     await flushPromises()
@@ -210,10 +213,11 @@ describe('blocker #4 — the project switch works on every surface', () => {
     return pushMock.mock.calls.at(-1)?.[0]
   }
 
-  it('on /spaces/:spaceId the switch opens the new project at its landing section (no missing-param push)', async () => {
+  it('on /spaces/:spaceId there is NO project select at all (M10: global pages carry no fake placeholder — the rail and the project cards are the way in)', async () => {
     setRoute('space', { spaceId: 's1' })
-    const push = await switchTo('beta')
-    expect(push).toEqual({ name: 'dashboards', params: { project: 'beta' }, query: {} })
+    const w = await mountApp()
+    expect(findSwitcher(w)).toBeUndefined()
+    w.unmount()
   })
 
   it('on compare-results the switch lands on the testruns list (never an empty compare page)', async () => {
@@ -222,20 +226,22 @@ describe('blocker #4 — the project switch works on every surface', () => {
     expect(push).toEqual({ name: 'testruns', params: { project: 'beta' }, query: {} })
   })
 
-  it('detail views keep mapping to their section: case-metrics, board (defect-detail is a crumb-owning surface - no shell switcher, the D4/report treatment)', async () => {
+  it('detail views keep mapping to their section: case-metrics, board', async () => {
     setRoute('case-metrics', { project: 'demo', caseId: 'c1' })
     expect((await switchTo('beta'))?.name).toBe('cases')
     setRoute('board', { project: 'demo', dashboardId: 'b1' })
     expect((await switchTo('beta'))?.name).toBe('dashboards')
   })
 
-  it('project-scoped sections keep their scope (milestones); global and unknown names open the landing section', async () => {
+  it('project-scoped sections keep their scope (milestones); global pages have NO select (M10), so nothing to scope', async () => {
     setRoute('milestones', { project: 'demo' })
     expect((await switchTo('beta'))?.name).toBe('milestones')
-    setRoute('settings', {})
-    expect((await switchTo('beta'))?.name).toBe('dashboards')
-    setRoute('not-found', {})
-    expect((await switchTo('beta'))?.name).toBe('dashboards')
+    for (const name of ['settings', 'not-found']) {
+      setRoute(name, {})
+      const w = await mountApp()
+      expect(findSwitcher(w)).toBeUndefined()
+      w.unmount()
+    }
   })
 })
 
@@ -260,7 +266,7 @@ describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS
     w.unmount()
   })
 
-  it('the report keeps its NAV highlight even though the shell trail hides there (its own trail carries the page)', async () => {
+  it('the report keeps its NAV highlight (the shell trail carries the page now — the pane trail is bare-mount only)', async () => {
     setRoute('testrun-report', { project: 'demo', testrunId: 'r1' })
     const w = await mountApp()
     const active = activeNav(w)
@@ -282,7 +288,7 @@ describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS
     }
   })
 
-  it('the shell trail HIDES on crumb-owning surfaces (the report joins the compare page)', async () => {
+  it('the shell trail renders on EVERY app route (ONE SHELL, M4 — the split views no longer own their trail)', async () => {
     setRoute('testruns', { project: 'demo' })
     const w = await mountApp()
     expect(w.find('.crumbs').exists()).toBe(true)
@@ -291,7 +297,7 @@ describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS
     for (const owner of ['testrun-report', 'testrun-compare', 'defects', 'defect-detail']) {
       setRoute(owner, { project: 'demo', testrunId: 'r1', defectId: 'd1' })
       const w2 = await mountApp()
-      expect(w2.find('.crumbs').exists()).toBe(false)
+      expect(w2.find('.crumbs').exists()).toBe(true)
       // the topbar itself stays (theme toggle + identity chip)
       expect(w2.find('.topbar').exists()).toBe(true)
       w2.unmount()

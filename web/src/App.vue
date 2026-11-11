@@ -25,10 +25,12 @@ import ToastStack from '@/components/ToastStack.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
+import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useAuthStore } from '@/stores/auth'
+import { useRunContextStore } from '@/stores/runContext'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
@@ -45,6 +47,7 @@ const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const hasKey = ref(!!storedKey())
+const runContext = useRunContextStore()
 
 // ── nav badges (lane G6): ONE aggregate poll per effective project ──
 const badges = useNavBadgesStore()
@@ -118,15 +121,14 @@ function onRailMq(e: MediaQueryListEvent) {
 /** the topbar filter exists only on routes whose list reads ?filter= */
 const filterable = computed(() => route.meta.filterable === true)
 
-/** D4 (the Opus review, add-compare-structure): the compare page
- *  carries its OWN richer breadcrumb (projects → run → Compare), so
- *  the shell hides its crumb there — two stacked breadcrumbs read as
- *  duplicated chrome. ux-overhaul #7: the REPORT joins it — its trail
- *  ends in the run switcher, which the topbar cannot offer. Route meta
- *  `hideCrumbs` stays the general hook; these names are pinned here so
- *  the router file keeps its single owner. */
-const CRUMB_OWNERS = new Set(['testrun-compare', 'testrun-report', 'defects', 'defect-detail'])
-const hideCrumbs = computed(() => route.meta.hideCrumbs === true || CRUMB_OWNERS.has(String(route.name)))
+/** ONE SHELL (fix-one-shell, the audit's M4): the breadcrumb ALWAYS
+ *  lives in the top bar — the split views (report, compare, defects)
+ *  no longer hide it to carry their own in-pane trail; their panes
+ *  start BELOW the topbar, and the trail's run tail (the report's run
+ *  switcher) renders HERE as a peer of the project and dashboard
+ *  selects. `meta.hideCrumbs` stays as the general hook for a surface
+ *  that genuinely owns its whole chrome. */
+const hideCrumbs = computed(() => route.meta.hideCrumbs === true)
 
 /** embed mode (add-metric-history slice 2): ?embed=1 renders bare content
  *  — the tier-2 viewer augmentation iframes the metrics page same-origin
@@ -316,6 +318,35 @@ const boardOptions = computed(() => {
 function switchBoard(id: string | null) {
   if (!id || !project.value) return
   void router.push({ name: 'board', params: { project: project.value, dashboardId: id } })
+}
+
+// ── the run segment (fix-one-shell M4): the trail's tail on run-scoped
+// routes. The REPORT's tail is the RunSwitcher itself — a control, the
+// same grammar as the project/dashboard selects beside it; the COMPARE
+// trail names the current run as a link into its report, then the
+// Compare leaf. The run's loaded detail comes from the runContext
+// store (id-keyed: the views fetch it, the shell reads it; a failed
+// fetch honestly leaves the raw id).
+const onReport = computed(() => route.name === 'testrun-report')
+const onCompare = computed(() => route.name === 'testrun-compare')
+const showHiddenRoute = computed(() => (route.query.show as string) === 'hidden')
+const reportRunId = computed(() => (route.params.testrunId as string) ?? '')
+const reportRunDetail = computed(() => runContext.byId[reportRunId.value] ?? null)
+const compareRunTitle = computed(
+  () =>
+    runContext.byId[reportRunId.value]?.title ||
+    runContext.byId[reportRunId.value]?.externalRef ||
+    reportRunId.value,
+)
+function switchToRun(r: SwitchRun) {
+  if (r.id === reportRunId.value) return
+  // the query rides along explicitly (show=hidden keeps the maintainer
+  // view across the switch; vue-router does not inherit it)
+  void router.push({
+    name: 'testrun-report',
+    params: { project: project.value, testrunId: r.id },
+    query: { ...route.query },
+  })
 }
 
 /** theme overrides: surface/typography slots read the shared CSS vars
@@ -625,9 +656,10 @@ function initials(name: string): string {
       </nav>
 
       <header class="topbar">
-        <!-- breadcrumb: All projects → project (selector) → section.
-             HIDDEN on routes that carry their own richer crumb (D4:
-             the compare page) — never two stacked breadcrumbs. -->
+        <!-- breadcrumb: All projects → project (selector) → section →
+             the run tail on run-scoped routes. ONE SHELL (fix-one-shell
+             M4): this trail renders on EVERY app route — the split views
+             start below it, their panes carry no second breadcrumb. -->
         <nav
           v-if="!hideCrumbs"
           class="crumbs"
@@ -644,12 +676,18 @@ function initials(name: string): string {
             />
             <span>Projects</span>
           </router-link>
+          <!-- M10 (fix-one-shell): the project select exists ONLY where a
+               project is in scope — on global pages the old disabled-
+               looking "Select project" placeholder read as a broken
+               control (the audit measured 1.51 contrast); the trail there
+               is the root + the section leaf, and the rail/project cards
+               remain the way in -->
           <span
-            v-if="projectOptions.length"
+            v-if="projectOptions.length && project"
             class="crumb-sep"
             aria-hidden="true"
           >/</span>
-          <template v-if="projectOptions.length">
+          <template v-if="projectOptions.length && project">
             <span
               id="project-label"
               class="tor-sr"
@@ -680,7 +718,7 @@ function initials(name: string): string {
             </NSelect>
           </template>
           <span
-            v-if="project && sectionLabel"
+            v-if="sectionLabel"
             class="crumb-sep"
             aria-hidden="true"
           >/</span>
@@ -688,9 +726,11 @@ function initials(name: string): string {
                LINK into the dashboards section (charts icon, the same
                weight as the Projects root icon) and a FOURTH segment —
                the dashboard selector — carries the active board's name.
-               Other sections keep the plain aria-current leaf. -->
+               Other sections keep the plain aria-current leaf. The leaf
+               needs NO project in scope (M10): Settings and Storage name
+               themselves after the root. -->
           <router-link
-            v-if="project && sectionLabel && onBoard"
+            v-if="sectionLabel && onBoard"
             class="crumb-section link"
             :to="{ name: 'dashboards', params: { project } }"
           >
@@ -701,10 +741,50 @@ function initials(name: string): string {
             <span>{{ sectionLabel }}</span>
           </router-link>
           <span
-            v-else-if="project && sectionLabel"
+            v-else-if="sectionLabel"
             class="crumb-section"
             aria-current="page"
           >{{ sectionLabel }}</span>
+          <!-- the RUN TAIL (fix-one-shell M4): the report's trail ends in
+               the RunSwitcher (the history-adjacent navigation, lifted
+               from the report's own crumbbar — a control like the project
+               and dashboard selects); the compare trail names the run as
+               a link into its report, then the Compare leaf -->
+          <template v-if="project && onReport">
+            <span
+              class="crumb-sep"
+              aria-hidden="true"
+            >/</span>
+            <RunSwitcher
+              class="crumb-run"
+              :project="project"
+              :current="reportRunId"
+              :current-detail="reportRunDetail"
+              :ref-scope="reportRunDetail?.externalRef || ''"
+              :show-hidden="showHiddenRoute"
+              @select="switchToRun"
+            />
+          </template>
+          <template v-else-if="project && onCompare && reportRunId">
+            <span
+              class="crumb-sep"
+              aria-hidden="true"
+            >/</span>
+            <router-link
+              class="crumb-run-link"
+              :to="{ name: 'testrun-report', params: { project, testrunId: reportRunId } }"
+              :title="`Open the report of ${compareRunTitle}`"
+              data-testid="crumb-compare-run"
+            >{{ compareRunTitle }}</router-link>
+            <span
+              class="crumb-sep"
+              aria-hidden="true"
+            >/</span>
+            <span
+              class="crumb-section"
+              aria-current="page"
+            >Compare</span>
+          </template>
           <template v-if="onBoard && boardOptions.length">
             <span
               class="crumb-sep"
@@ -1071,6 +1151,35 @@ function initials(name: string): string {
   font-size: var(--tor-text-sm);
   font-weight: 500;
   white-space: nowrap;
+}
+/* the run tail (fix-one-shell M4): the RunSwitcher trigger adopts the
+ * trail's type grammar (sm, like the project select beside it) */
+.crumb-run {
+  min-width: 0;
+}
+.crumb-run :deep(.rs-trigger) {
+  font-size: var(--tor-text-sm);
+}
+.crumb-run-link {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: var(--tor-radius-control);
+  padding: 3px 8px;
+}
+.crumb-run-link:hover {
+  color: var(--color-link-text);
+  background: var(--color-control-bg-hover);
+}
+.crumb-run-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 /* UX batch 2b/4: the dashboards section segment as a LINK — the same
  * quiet style as the Projects root (icon + label, hover lift) */

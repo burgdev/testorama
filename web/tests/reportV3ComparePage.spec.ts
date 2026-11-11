@@ -449,25 +449,24 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     w.unmount()
   })
 
-  it('ux-overhaul #7: the trail renders through the ONE Breadcrumbs component — Projects › project NAME › run › Compare', async () => {
-    // the project segment reads the NAME (lib/nav.ts projectLabel) —
-    // seed the listing; the raw id stays only as the pre-load fallback
+  it('fix-one-shell M4: the page carries NO in-pane breadcrumb (the shell topbar owns the trail) and names itself with ONE h1', async () => {
     const { useProjectsStore } = await import('@/stores/projects')
     useProjectsStore().items = [{ id: PROJECT, name: 'Project demo', createdAt: 1, testruns: 1 }] as never
     const { w } = await mountView()
-    const nav = w.find('[data-testid="compare-breadcrumb"]')
-    expect(nav.exists()).toBe(true)
-    expect(nav.attributes('aria-label')).toBe('Breadcrumb')
-    const links = nav.findAll('a')
-    expect(links).toHaveLength(3)
-    expect(links[0]!.classes()).toContain('root')
-    expect(links[0]!.text()).toContain('Projects')
-    // the project segment: the NAME, never the raw id
-    expect(links[1]!.text()).toContain('Project demo')
-    expect(links[1]!.attributes('title')).toBe('Test runs of Project demo')
-    // the run segment is a link into the report, the leaf is not
-    expect(links[2]!.attributes('data-testid')).toBe('compare-crumb-run')
-    expect(nav.find('[aria-current="page"]').text()).toBe('Compare')
+    // the old in-pane crumb is GONE — Projects › project › run › Compare
+    // lives in the app shell's top bar (oneShell.spec pins that law);
+    // the view also feeds the shell's run segment (runContext store)
+    expect(w.find('[data-testid="compare-breadcrumb"]').exists()).toBe(false)
+    expect(w.findComponent({ name: 'Breadcrumbs' }).exists()).toBe(false)
+    // the page's single h1 names the surface (the h1 law); the two
+    // selectors below it name the subjects
+    const h1 = w.find('h1')
+    expect(h1.exists()).toBe(true)
+    expect(h1.text()).toBe('Compare')
+    expect(h1.classes()).toContain('cv-title')
+    // the loaded run's detail feeds the shell's trail (id-keyed)
+    const { useRunContextStore } = await import('@/stores/runContext')
+    expect(useRunContextStore().byId[CUR]?.title).toBeTruthy()
     w.unmount()
   })
 
@@ -843,12 +842,28 @@ describe('C4 — recovery states', () => {
   it('a hard error is honest and Retry recovers', async () => {
     behavior.failCompare = { code: 'boom', status: 500 }
     const { w } = await mountView()
-    expect(w.find('[data-testid="compare-error"]').text()).toContain('mock failure')
+    // fix-one-shell C2: the ONE resource state — error mode (500 is no
+    // 404), so the h1 reads "Test run did not load" with the message
+    // and BOTH affordances (Retry + the way back)
+    const err = w.find('[data-testid="compare-error"]')
+    expect(err.text()).toContain('Test run did not load')
+    expect(err.text()).toContain('mock failure')
+    expect(err.find('h1').exists()).toBe(true)
     behavior.failCompare = false
-    await w.find('[data-testid="compare-retry"]').trigger('click')
+    await err.find('[data-testid="rstate-retry"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="compare-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="compare-change-list"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a missing run renders the NOT-FOUND mode: no Retry, the way back instead (C2)', async () => {
+    behavior.failCompare = { code: 'not-found', status: 404 }
+    const { w } = await mountView()
+    const err = w.find('[data-testid="compare-error"]')
+    expect(err.text()).toContain('Test run not found')
+    expect(err.find('[data-testid="rstate-retry"]').exists()).toBe(false)
+    expect(err.text()).toContain('Back to test runs')
     w.unmount()
   })
 })

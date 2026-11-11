@@ -1,9 +1,11 @@
 /**
  * report-v3 L4 spec (openspec add-report-v3, item 6): the run context.
  *
- *   the breadcrumb — inside a report the trail shows it (Projects ›
- *           project › RunSwitcher), quiet crumb vocabulary, the run
- *           list LAZY (opening the report fetches no run list)
+ *   the breadcrumb — the BARE mount (?nav=0) trail shows it inside
+ *           the report (Projects › project › RunSwitcher); with the
+ *           app shell present the trail lives in the TOP BAR instead
+ *           (fix-one-shell M4 — the shell contract is oneShell.spec;
+ *           the run list stays LAZY either way)
  *   the RunSwitcher — the run dropdown (like the project switcher):
  *           status + labels + dates per row, a quick filter, the
  *           same-ref lineage first (the history-adjacent navigation,
@@ -208,11 +210,13 @@ afterEach(() => {
 
 describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
   it('renders the trail: Projects › project NAME › the run switcher, the trigger carrying the current run; the list is LAZY', async () => {
-    // ux-overhaul #7: the trail renders through the ONE crumb component
-    // and the project segment reads the NAME — seed the listing first
+    // fix-one-shell M4: the in-pane trail is the BARE mount's (no app
+    // shell — ?nav=0); ux-overhaul #7: the trail renders through the
+    // ONE crumb component and the project segment reads the NAME
+    // — seed the listing first
     const { useProjectsStore } = await import('@/stores/projects')
     useProjectsStore().items = [{ id: PROJECT, name: 'Project demo', createdAt: 1, testruns: 1 }] as never
-    const { w } = await mountReport()
+    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     const nav = w.find('[data-testid="report-breadcrumb"]')
     expect(nav.exists()).toBe(true)
     expect(nav.attributes('aria-label')).toBe('Breadcrumb')
@@ -233,13 +237,13 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
   })
 
   it('before the listing loads the project segment degrades to the id (never an empty label)', async () => {
-    const { w } = await mountReport()
+    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     expect(w.find('[data-testid="report-crumb-project"]').text()).toBe(PROJECT)
     w.unmount()
   })
 
   it('the project crumb links to the project runs', async () => {
-    const { w, router } = await mountReport()
+    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     await w.find('[data-testid="report-crumb-project"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testruns')
@@ -248,7 +252,7 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
   })
 
   it('a switch is ONE route navigation: the view re-boots onto the new run', { timeout: 15000 }, async () => {
-    const { w, router } = await mountReport()
+    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     await w.find('[data-testid="run-switcher"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="run-switcher-opt-r-prev"]').trigger('click')

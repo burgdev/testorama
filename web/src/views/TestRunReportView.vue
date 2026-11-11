@@ -98,11 +98,14 @@ import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
+import ResourceState from '@/components/ResourceState.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { projectLabel } from '@/lib/nav'
 import { useProjectsStore } from '@/stores/projects'
+import { useRunContextStore } from '@/stores/runContext'
+import { useScrollFades } from '@/composables/useScrollFades'
 
 /** the OVERVIEW dashboard (report-ux-refinements item 2): composed,
  *  never duplicated — the same RunOverviewView the retired run-detail
@@ -114,6 +117,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
 const projectsStore = useProjectsStore()
+const runContext = useRunContextStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const testrunId = computed(() => (route.params.testrunId as string) ?? '')
@@ -163,8 +167,11 @@ const run = ref<TestRunDetail | null>(null)
 const runGlobals = ref<RunGlobalsSection | null>(null)
 const runLoading = ref(false)
 /** BOOT failure: nothing is loaded for THIS run (route id ≠ any
- *  loaded run) → the honest full-page error (with retry). */
-const runError = ref('')
+ *  loaded run) → the shared resource state (fix-one-shell C2: a 404
+ * renders "Test run not found" + the way back — retrying a missing
+ * run is pointless; anything else keeps Retry). The error OBJECT is
+ * captured so the state can derive its mode from the status. */
+const runError = ref<unknown>(null)
 /** REFRESH failure while a run for this route IS loaded (ux-overhaul
  *  blocker #2): the loaded report STAYS; this rides as the inline
  *  stale note above the data, never a tree-emptying error state. */
@@ -175,7 +182,7 @@ let bseq = 0
 async function fetchRun() {
   const mySeq = ++bseq
   runLoading.value = true
-  runError.value = ''
+  runError.value = null
   runStale.value = ''
   try {
     const env = await api<TestRunDetailEnvelope>(
@@ -183,6 +190,10 @@ async function fetchRun() {
       { params: showHidden.value ? { show: 'hidden' } : {} },
     )
     if (mySeq !== bseq) return
+    // the shell's trail reads the SAME loaded detail (fix-one-shell
+    // M4): the runContext store is id-keyed, so a stale detail never
+    // renders under another run's URL
+    runContext.setRun(env.data)
     // NO-FLICKER (3.2): a byte-identical run keeps the old identity —
     // no header re-render, no [run, results] watcher re-fan-out
     if (!sameRun(run.value, env.data)) run.value = env.data
@@ -192,13 +203,12 @@ async function fetchRun() {
     if (stableJson(runGlobals.value) !== stableJson(nextGlobals)) runGlobals.value = nextGlobals
   } catch (err) {
     if (mySeq !== bseq) return
-    const msg = (err as Error).message
     // blocker #2: a failed refresh keeps the loaded report (inline
     // stale note); the full-page error is reserved for a run this
     // route has NOTHING loaded for (boot, or a run switch whose new
     // run never landed — the old run must never show under the new id)
-    if (run.value && run.value.id === testrunId.value) runStale.value = msg
-    else runError.value = msg
+    if (run.value && run.value.id === testrunId.value) runStale.value = (err as Error).message
+    else runError.value = err
   } finally {
     if (mySeq === bseq) runLoading.value = false
   }
@@ -935,6 +945,12 @@ watch(paneTab, (v) => {
  *  guidance for short strips). The buttons keep native Enter/Space.
  *  Real ids + aria-labelledby link strip and panel. */
 const paneTabsEl = ref<HTMLElement | null>(null)
+/** M5 (fix-one-shell): the strip's overflow affordance — the C3
+ *  edge-fade pattern (a passive scroll listener + ResizeObserver key
+ *  `data-scroll`; the CSS masks fade the edge(s) that hold more tabs,
+ *  so "A…" never clips with no sign more exists). Shared logic with
+ *  the defect detail's tab strip: composables/useScrollFades. */
+const paneTabsFade = useScrollFades(paneTabsEl)
 function onPaneTabsKeydown(e: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
   e.preventDefault()
@@ -1284,11 +1300,16 @@ async function confirmHide() {
 /** switching runs is ONE route navigation (same route, new params): the
  * boot watcher re-boots everything and clears the selection — the old
  * #rid belongs to the old run. The query (show=hidden, nav=0) rides
- * along; vue-router writes the new URL without the old hash, which is
- * exactly the reset we want. */
+ * along EXPLICITLY (vue-router does not inherit it — a bare mount
+ * that lost nav=0 on a switch lost its only trail, fix-one-shell M4);
+ * the new URL drops the old hash, which is exactly the reset we want. */
 function switchRun(r: SwitchRun) {
   if (r.id === testrunId.value) return
-  void router.push({ name: 'testrun-report', params: { project: project.value, testrunId: r.id } })
+  void router.push({
+    name: 'testrun-report',
+    params: { project: project.value, testrunId: r.id },
+    query: { ...route.query },
+  })
 }
 
 // --- the 3-dot menu -------------------------------------------------------------------
@@ -1731,26 +1752,20 @@ const durationText = computed(() => {
 </script>
 
 <template>
-  <div
+  <!-- C2 (fix-one-shell): the ONE resource state — a missing run
+       renders the empty-state grammar with the page's h1 and the way
+       back (never a bare one-line error); a 5xx/network failure keeps
+       Retry beside the back link -->
+  <ResourceState
     v-if="runError"
     class="rp-boot-error"
-    role="alert"
     data-testid="rp-boot-error"
-  >
-    <TorIcon
-      name="alert"
-      :size="16"
-    />
-    <span>Cannot load this report: {{ runError }}</span>
-    <button
-      type="button"
-      class="rp-inline-retry"
-      data-testid="rp-boot-retry"
-      @click="fetchRun"
-    >
-      Retry
-    </button>
-  </div>
+    kind="Test run"
+    :error="runError"
+    back-label="Back to test runs"
+    :back-to="{ name: 'testruns', params: { project } }"
+    @retry="fetchRun"
+  />
 
   <!-- link-mode testruns never embed anything (spec 06) -->
   <div
@@ -1794,14 +1809,16 @@ const durationText = computed(() => {
     <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
     <aside class="rp-left">
       <header class="rp-head">
-        <!-- ITEM 6 (report-v3) + ux-overhaul #7: the report's trail renders
-             through the ONE crumb component (components/nav/Breadcrumbs)
-             — Projects › project NAME › RunSwitcher. It earns its place
-             by ENDING in the run dropdown (the topbar cannot), and the
-             shell hides its own trail here (App.vue hideCrumbs), so the
-             page never stacks two breadcrumbs; bare (?nav=0) it is the
-             only nav context the report has. -->
-        <div class="rp-crumbbar">
+        <!-- ITEM 6 (report-v3) + ONE SHELL (fix-one-shell M4): with the
+             app shell present the trail lives in the TOP BAR (Projects ›
+             project › Test runs › the RunSwitcher tail — App.vue renders
+             it), so this pane crumbbar renders ONLY on the bare mount
+             (?nav=0: no shell, this trail is the report's only nav
+             context). -->
+        <div
+          v-if="!shellPresent"
+          class="rp-crumbbar"
+        >
           <Breadcrumbs
             testid="report-breadcrumb"
             :segments="crumbSegments"
@@ -2030,6 +2047,7 @@ const durationText = computed(() => {
           class="rp-pane-tabs"
           role="tablist"
           aria-label="Run summary sections"
+          :data-scroll="paneTabsFade"
           @keydown="onPaneTabsKeydown"
         >
           <button
@@ -3031,17 +3049,14 @@ const durationText = computed(() => {
 }
 
 /* boot error + link card */
+/* C2 (fix-one-shell): the boot error is the shared ResourceState —
+ * it carries its own grammar (centered watermark state with the h1,
+ * the back link, Retry only when retryable); this only places it in
+ * the report's uncapped, unpadded frame so it centers in the pane's
+ * full height and scrolls on very short viewports */
 .rp-boot-error {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  margin: var(--tor-space-4);
-  padding: var(--tor-space-3);
-  border: 1px solid var(--color-status-failed);
-  border-radius: var(--tor-radius-card);
-  color: var(--color-status-failed-text);
-  font-size: var(--tor-text-sm);
-  height: fit-content;
+  height: 100%;
+  overflow-y: auto;
 }
 .rp-linkcard {
   display: flex;
@@ -3250,6 +3265,28 @@ const durationText = computed(() => {
 }
 .rp-pane-tabs::-webkit-scrollbar {
   display: none;
+}
+/* M5 (fix-one-shell): the overflow affordance — the strip scrolls
+ * with the bar hidden and the fade masks (keyed to data-scroll /
+ * useScrollFades, the C3 pattern the defect detail ships) mark the
+ * edge(s) that hold more tabs; smooth scroll is motion-safe only */
+.rp-pane-tabs[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.rp-pane-tabs[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.rp-pane-tabs[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 24px),
+    linear-gradient(to left, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rp-pane-tabs {
+    scroll-behavior: smooth;
+  }
 }
 .rp-pane-tab {
   display: inline-flex;

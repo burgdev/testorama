@@ -67,6 +67,9 @@ const PROJECT = 'demo'
 let runState: TestRunDetail
 let rows: ResultItem[]
 let failAll = false
+/** the run detail endpoint 404s (the badrun case — a missing resource,
+ * not an outage; fix-one-shell C2's not-found mode) */
+let failMissing = false
 /** only the flat-set endpoint fails (the run detail still answers) */
 let failResults = false
 /** the defects/attachments fan-out never settles: loading stays true */
@@ -98,6 +101,8 @@ function mockReportApi() {
   apiMock.mockImplementation(async (url: string | URL) => {
     const u = typeof url === 'string' ? url : url.toString()
     if (failAll) throw new Error('server unreachable')
+    if (failMissing && u.includes(`/testruns/${TESTRUN}`) && u.includes('api') && !u.includes('/report'))
+      throw Object.assign(new Error('no such test run: ' + TESTRUN), { status: 404 })
     if (failResults && u.endsWith(`/testruns/${TESTRUN}/results`)) throw new Error('results quota exceeded')
     if (u.includes('/results/groupings')) return { data: [{ key: 'suite', label: 'Suites' }] }
     if (u.includes('/results/tree')) return treeRoot()
@@ -148,6 +153,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   setActivePinia(createPinia())
   failAll = false
+  failMissing = false
   failResults = false
   hangTabData = false
   runState = {
@@ -216,21 +222,37 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
     w.unmount()
   })
 
-  it('a boot failure shows the full-page error WITH retry; the retry recovers', async () => {
+  it('a boot failure shows the shared resource state WITH retry (C2, fix-one-shell); the retry recovers', async () => {
     failAll = true
     const { w } = await mountReport()
     const boot = w.find('[data-testid="rp-boot-error"]')
     expect(boot.exists()).toBe(true)
-    expect(boot.text()).toContain('Cannot load this report')
+    // the ONE resource state in ERROR mode (a plain network Error carries
+    // no 404 status): the h1 + the honest message + Retry + the way back
+    expect(boot.text()).toContain('Test run did not load')
+    expect(boot.text()).toContain('server unreachable')
+    expect(boot.find('h1').exists()).toBe(true)
+    expect(boot.text()).toContain('Back to test runs')
     expect(w.find('[data-testid="testrun-report"]').exists()).toBe(false)
-    expect(boot.find('[data-testid="rp-boot-retry"]').exists()).toBe(true)
+    expect(boot.find('[data-testid="rstate-retry"]').exists()).toBe(true)
 
     failAll = false
-    await boot.find('[data-testid="rp-boot-retry"]').trigger('click')
+    await boot.find('[data-testid="rstate-retry"]').trigger('click')
     await settle()
     await vi.advanceTimersByTimeAsync(300)
     expect(w.find('[data-testid="rp-boot-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="testrun-report"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a missing run (404) renders the NOT-FOUND mode: no Retry, the way back instead (C2)', async () => {
+    failMissing = true
+    const { w } = await mountReport()
+    const boot = w.find('[data-testid="rp-boot-error"]')
+    expect(boot.exists()).toBe(true)
+    expect(boot.text()).toContain('Test run not found')
+    expect(boot.find('[data-testid="rstate-retry"]').exists()).toBe(false)
+    expect(boot.text()).toContain('Back to test runs')
     w.unmount()
   })
 
