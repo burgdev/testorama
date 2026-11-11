@@ -5,6 +5,21 @@
 # reports a bare "dev" from a published image. buildx sets TARGETARCH so
 # the Go toolchain cross-compiles instead of running under QEMU (openspec:
 # add-ci-release). /out/testo is a symlink → the testo CLI alias.
+#
+# The SPA is built in-image (webdist stage): web/dist is gitignored, so a
+# fresh checkout cannot satisfy the go:embed all:dist pattern — compose
+# examples, edge images, and release images all build from this one file.
+FROM node:24-alpine AS webdist
+WORKDIR /web
+RUN corepack enable
+# layer-cacheable install, then sources + the fresh build + the embed bridge
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY web/ .
+RUN apk add --no-cache bash \
+    && pnpm build \
+    && bash scripts/gen-embed.sh
+
 FROM golang:1.27-alpine AS build
 ARG VERSION=""
 ARG TARGETARCH
@@ -12,6 +27,9 @@ WORKDIR /src
 COPY go.* ./
 RUN go mod download
 COPY . .
+# the in-image SPA build overlays the (ignored, absent-on-fresh-clones) dist
+COPY --from=webdist /web/dist ./web/dist
+COPY --from=webdist /web/distembed_gen.go ./web/distembed_gen.go
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -trimpath \
     -ldflags="-s -w -X github.com/burgdev/testorama/internal/version.Version=${VERSION}" \
     -o /out/testorama ./cmd/testorama \
