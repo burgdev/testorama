@@ -62,3 +62,22 @@ SIMPLE docker compose with three services: zitadel (the OIDC identity
 provider), testorama, and postgres - the complete self-hosting stack
 demonstrating external auth, landing under examples/ and referenced by
 the self-hosting docs.
+
+## Owner round 3 (verbatim, 2026-11-11)
+
+"Check also other go projects as example how to do.. docu needs to be
+mobile friendly as well (swagger is not, but ithers, redoc and more) .."
+
+DECISIONS: (a) more Go precedents researched (Gitea: plain-task
+installation/admin split, one page per concern, their API reference is
+a SWAGGER.JSON served at /api/swagger - the Zitadel + Mintlify set
+already recorded; MinIO: Installation-by-platform -> Administration ->
+Developers -> Operations -> Reference, the same audience ladder);
+(b) MOBILE-FRIENDLY IS A HARD REQUIREMENT - Swagger UI is not
+mobile-friendly (the owner checked); the explorer choice becomes
+Scalar or ReDoc (both responsive by design; Scalar is the modern
+pick, ReDoc the read-only classic); the generated-markdown API pages
+are the PRIMARY reference (markdown renders fine on mobile - the
+Zensical theme is responsive); the explorer is secondary and must
+pass a mobile viewport check (the docs QA gate gains a 375px
+screenshot pass).
