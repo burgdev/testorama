@@ -48,6 +48,55 @@ func TestViewListShowsVerdictsAndSplit(t *testing.T) {
 	}
 }
 
+// TestViewListRunShortIDAndNoResults (fix-honest-verdicts, audit C1+
+// T2): the runs table carries the RUN- short-id column — two
+// same-titled runs stay distinguishable by their ULID tails — and a
+// finished empty run reads the NEUTRAL "no results" word, never a
+// green passed (same word every web surface shows).
+func TestViewListRunShortIDAndNoResults(t *testing.T) {
+	rows := []RunRow{
+		{ID: "run_01M6VZA2NM02VB4BP69STV7QT7", Title: "Python demo suite #1", Lifecycle: "finished", Verdict: "no-results",
+			Counters: Counts{}},
+		{ID: "run_01M6VZA2NM02VB4BP69STV7AAA", Title: "Python demo suite #1", Lifecycle: "finished", Verdict: "passed",
+			Counters: Counts{Passed: 3, Total: 3}},
+	}
+	wide := update(newTestModel(), tea.WindowSizeMsg{Width: 120, Height: 30})
+	wide = update(wide, runsMsg{rows: rows, total: 2, fetched: time.Now()})
+	v := wide.View()
+	// the short-id column: both ULID tails render (same-titled runs
+	// distinguishable), full ids never do.
+	for _, want := range []string{"RUN-STV7QT7", "RUN-STV7AAA"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("wide list missing short id %q", want)
+		}
+	}
+	if strings.Contains(v, "run_01M6VZA2NM02VB4BP69STV7QT7") {
+		t.Error("wide list must not render the full id")
+	}
+	// the empty run reads the neutral word, and it is not a passed.
+	if !strings.Contains(v, "no results") {
+		t.Error("wide list missing the no-results word")
+	}
+	if i := strings.Index(v, "no results"); i >= 0 && strings.Contains(v[i:i+14], "passed") {
+		t.Error("no-results row must never render passed")
+	}
+
+	// narrow width: the run column drops (title keeps its space), the
+	// no-results word stays.
+	narrow := update(newTestModel(), tea.WindowSizeMsg{Width: 52, Height: 24})
+	if tw := narrow.tableWidth(); tw >= 60 {
+		t.Fatalf("setup: table width %d must sit under the run-column budget", tw)
+	}
+	narrow = update(narrow, runsMsg{rows: rows, total: 2, fetched: time.Now()})
+	nv := narrow.View()
+	if strings.Contains(nv, "RUN-") {
+		t.Error("narrow list must drop the run column")
+	}
+	if !strings.Contains(nv, "no results") {
+		t.Error("narrow list missing the no-results word")
+	}
+}
+
 func TestViewDetailShowsFacts(t *testing.T) {
 	m := loadedModel(t)
 	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30}) // the single-pane facts layout

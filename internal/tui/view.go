@@ -1709,7 +1709,14 @@ func (m *Model) rebuildTable() {
 	rows := m.filteredRuns()
 	w := m.tableWidth()
 	withAge, withKN, withCounts, withLife, withDur := w >= 76, w >= 64, w >= 48, w >= 52, w >= 88
-	titleW := w - 10 // verdict ("unstable" untruncated)
+	// the RUN- short id column (audit T2, fix-honest-verdicts): same-titled
+	// runs are indistinguishable by name — the short id is the identity.
+	// 12 = RUN-XXXXXXX (11) + the column's trailing space.
+	withRun := w >= 60
+	titleW := w - 11 // verdict ("no results" untruncated — 10 chars + the column's trailing space)
+	if withRun {
+		titleW -= 12
+	}
 	if withLife {
 		titleW -= 10 // "finished" untruncated
 	}
@@ -1729,7 +1736,10 @@ func (m *Model) rebuildTable() {
 	mk := func(base string, width int, key string) tcol {
 		return tcol{title: m.sortMarker(base, key), width: width, key: key}
 	}
-	cols := []tcol{mk("testrun", titleW, "testrun"), mk("verdict", 10, "verdict")}
+	cols := []tcol{mk("testrun", titleW, "testrun"), mk("verdict", 11, "verdict")}
+	if withRun {
+		cols = append(cols, mk("run", 12, "run"))
+	}
 	if withLife {
 		cols = append(cols, mk("life", 10, "life"))
 	}
@@ -1754,7 +1764,10 @@ func (m *Model) rebuildTable() {
 	trows := make([][]string, 0, len(rows))
 	for _, r := range rows {
 		cellsRow := []string{cell(r.Name(), titleW)}
-		cellsRow = append(cellsRow, m.theme.VerdictColor(cell(r.Verdict, 10)))
+		cellsRow = append(cellsRow, m.theme.VerdictColor(cell(verdictWord(r.Verdict), 11)))
+		if withRun {
+			cellsRow = append(cellsRow, cell(shortRunID(r.ID), 12))
+		}
 		if withLife {
 			cellsRow = append(cellsRow, cell(r.Lifecycle, 10))
 		}

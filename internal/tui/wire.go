@@ -5,7 +5,10 @@
 // (knownFails/newFails, add-run-verdict-known-fails) the list renders.
 package tui
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // Counts mirrors the API counters object including the defect-aware
 // verdict split (knownFails = fails linked to open defects at the finish
@@ -58,6 +61,42 @@ func (r RunRow) Name() string {
 		return sanitizeText(r.ExternalRef)
 	}
 	return sanitizeText(r.ID)
+}
+
+// shortRunID renders the run short-id display form (DESIGN.md law,
+// add-run-identity-labels — the Go twin of the web's runIdentity.ts
+// shortRunId): RUN- + the LAST 7 chars of the ULID body, uppercase
+// (`run_01M6VZA2NM02VB4BP69STV7QT7` → `RUN-STV7QT7`). The leading body
+// chars are a timestamp concurrent runs share, so a prefix cut is
+// ambiguous exactly when many tests run at once — the entropy suffix
+// is the distinguishing part, so the short form keeps it. Non-run ids
+// and short bodies pass through unchanged. Display-only (same-titled
+// runs stay distinguishable, audit T2); no lookup by short id ever
+// happens — the full id stays the key everywhere. Sanitized like every
+// rendered server string (run-5).
+func shortRunID(id string) string {
+	if id == "" {
+		return ""
+	}
+	if len(id) <= 4 || !strings.EqualFold(id[:4], "run_") {
+		return sanitizeText(id)
+	}
+	body := id[4:]
+	if len(body) < 7 {
+		return sanitizeText(id)
+	}
+	return sanitizeText("RUN-" + strings.ToUpper(body[len(body)-7:]))
+}
+
+// verdictWord maps a wire verdict to its display word. Only
+// no-results differs today (fix-honest-verdicts, audit C1): the wire's
+// hyphenated value reads "no results" on every surface — the same
+// word the web's StatusLabel renders.
+func verdictWord(v string) string {
+	if v == "no-results" {
+		return "no results"
+	}
+	return v
 }
 
 // runListDoc is the list envelope ({"data": […], "page": {…}}).

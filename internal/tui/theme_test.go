@@ -63,10 +63,11 @@ func TestVerdictChipsRenderWords(t *testing.T) {
 	r, _ := plainRenderer()
 	th := NewTheme("dark", r)
 	for verdict, want := range map[string]string{
-		"passed":   "passed",
-		"unstable": "unstable",
-		"failed":   "failed",
-		"":         "—",
+		"passed":     "passed",
+		"unstable":   "unstable",
+		"failed":     "failed",
+		"no-results": "no results",
+		"":           "—",
 	} {
 		got := th.VerdictChip(verdict)
 		if !strings.Contains(got, want) {

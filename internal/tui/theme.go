@@ -162,7 +162,10 @@ func (t *Theme) Mode() string { return t.mode }
 func (t *Theme) Plain() bool { return t.plain }
 
 // VerdictChip renders one verdict as a chip: failed (red), unstable
-// (amber — every fail links to an open defect), passed (green).
+// (amber — every fail links to an open defect), passed (green),
+// no-results (NEUTRAL — the run uploaded nothing, audit C1/
+// fix-honest-verdicts: an empty run must never read green; the chip
+// is the plain dim badge, no status hue anywhere).
 func (t *Theme) VerdictChip(verdict string) string {
 	switch strings.ToLower(verdict) {
 	case "passed":
@@ -171,6 +174,8 @@ func (t *Theme) VerdictChip(verdict string) string {
 		return t.chipUnstable.Render("unstable")
 	case "failed":
 		return t.chipFailed.Render("failed")
+	case "no-results":
+		return t.chipPlain.Render("no results")
 	case "":
 		return t.chipPlain.Render("—")
 	default:
@@ -209,6 +214,8 @@ func (t *Theme) Status(s string) string {
 }
 
 // VerdictColor renders a verdict word in its token color (no chip).
+// no-results rides the dim token — neutral by law (fix-honest-verdicts:
+// an empty finished run is an observation, never a status hue).
 func (t *Theme) VerdictColor(s string) string {
 	switch strings.ToLower(s) {
 	case "passed":
@@ -217,6 +224,8 @@ func (t *Theme) VerdictColor(s string) string {
 		return t.broken.Render(s)
 	case "failed":
 		return t.failed.Render(s)
+	case "no-results", "no results":
+		return t.dim.Render(s)
 	default:
 		return s
 	}

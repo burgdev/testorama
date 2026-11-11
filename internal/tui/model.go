@@ -1965,6 +1965,11 @@ func sortRuns(rows []RunRow, s columnSort) {
 	switch s.key {
 	case "testrun":
 		less = func(i, j int) bool { return rows[i].Name() < rows[j].Name() }
+	case "run":
+		// the short-id column sorts by the FULL id: ULID bodies lead with
+		// the mint timestamp, so id order ≈ creation order (the identity
+		// law's display twin never inverts the server's ordering keys).
+		less = func(i, j int) bool { return rows[i].ID < rows[j].ID }
 	case "verdict":
 		less = func(i, j int) bool { return rows[i].Verdict < rows[j].Verdict }
 	case "life":
