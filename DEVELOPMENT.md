@@ -12,6 +12,108 @@ short-flag table and the rendered group helps live there. Old flat
 spellings must keep dispatching as hidden aliases (alias matrix pinned
 in `cmd/testorama/testo_e2e_test.go`).
 
+## Maintainer workflows
+
+These five workflows lived as user-doc pages until the docs redo; they
+are maintainer-only, so they live here now as the short form (commands
+and pointers). The long-form pages are preserved in git history:
+`git log -p -- docs/how-to/<page>.md`.
+
+### Run the demo suite
+
+`just demo all` takes a clean clone to a finished, queryable test run:
+`demo serve` starts an auth-free loopback server (port 8670, `DEMO_PORT`
+overrides; SQLite + fs under `.demo/`), `demo live` runs the bundled
+pytest suite (`examples/demo/tests/python`) through the live upload
+lane, `demo all` adds a counter check, an SSE sample and the report
+viewer URL. `demo tests` is local only (exits non-zero on purpose: the
+suite ships a failure palette), `demo clean` wipes `.demo/`. Determinism:
+`DEMO_SEED` (default 3) pins the flaky draw. The server migrates the DB
+automatically at boot; `just demo rebuild` swaps in a fresh binary.
+Migrations run explicitly with `testorama migrate`.
+
+### Dogfooding (Testorama on its own tests)
+
+`internal/dogfood` wraps [allure-go](https://github.com/ozontech/allure-go)
+so Testorama's own Go tests emit real adapter output, ingested by the
+production parser and upload lanes:
+
+```sh
+just dogfood-test    # suite only (writes internal/dogfood/allure-results/)
+just dogfood-loop    # suite -> ephemeral server -> testo upload -> REST verify
+just dogfood-clean
+```
+
+Opt in per package with `dogfood.Main(m)` in `TestMain` (inert without
+`TESTORAMA_DOGFOOD=1`). CI runs the loop on every PR
+(`dogfood.yml`). The round-trip test asserts parser parity with real
+adapter output: all four statuses, retry chains, hook steps,
+`executor.json`/`environment.properties`. If an adapter drifts, this
+fails before a user notices. `DOGFOOD_PORT` moves the ephemeral server
+off 18086.
+
+### The verification battery
+
+Layered gates, each seeing what the others cannot:
+
+| Layer | Command | What it catches |
+| --- | --- | --- |
+| Journey suite | `just journey` | Playwright reachability of every section on a seeded scratch server (port 8891, `.journey/`), zero failed fetches on every page |
+| Catchup battery | `just check committed-full` | build + vet + lint + race suite + web gates + token lint on a clean `git archive` of HEAD |
+| Token lint | `just check web` | every `var(--tor-*)` used in `web/` is defined in `tokens.css`/`brand.css` |
+| Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + Settings → About) |
+| Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
+
+First journey run on a machine: `cd web && pnpm exec playwright install
+chromium` once. `just journey-clean` stops the scratch server and wipes
+state.
+
+### Security gates
+
+One aggregate command, run by lanes, the orchestrator and CI alike:
+
+```sh
+just security           # every gate, exit codes collected
+just security semgrep   # one gate, fail-fast (go|deps|secrets|semgrep|actions|web|licenses)
+just security-setup     # one-time: install the pinned scanners
+```
+
+Gates: govulncheck (reachable Go CVEs), osv-scanner (npm HIGH+),
+gitleaks (full history), semgrep (ERROR rules; repo rules cover SQL
+building, timeouts, cookie flags, `InsecureSkipVerify`, `v-html`),
+zizmor (workflow hardening), `pnpm audit`, license checks. Scanner
+versions are pinned in the justfile security section on purpose: an
+upgrade changes gate results, so it must be a deliberate commit. No
+blanket excludes: suppressions are inline and specific, baselines carry
+a review date, gitleaks allowlists name one fixture file each. CI adds
+blocking `dependency-review` on PRs, nightly Trivy, weekly CodeQL +
+Scorecard; SARIF lands in the Code scanning view. Private reporting:
+SECURITY.md.
+
+### Dependency policy
+
+Every new dependency (Go module, npm package, GitHub Action) answers
+five questions before it ships, recorded in the lane's report:
+
+1. **Need**: what does it do that ~100 lines of our own cannot? Runtime
+   or build-time only?
+2. **License**: inside the allowlist (MIT/BSD/ISC/Apache-2.0/MPL-2.0
+   class; no strong copyleft as a dependency; `licenses/` + `NOTICE`
+   updated when the set changes)?
+3. **Maintenance health**: recent releases, triaged issues, reputable
+   org for Actions.
+4. **Footprint**: what lands transitively (`go-licenses report`, pnpm
+   licenses) before/after.
+5. **Reach and install behavior**: lifecycle scripts (pnpm
+   `onlyBuiltDependencies` is the curated allowlist), phone-home,
+   surfaces it can touch.
+
+Mechanical enforcement rides in `just security` (license gates,
+dependency-review on PRs) plus supply-chain hardening: pnpm
+`minimumReleaseAge` 48h cooldown, no fork `replace` directives in
+`go.mod` (`GOFLAGS=-mod=readonly` in every gate), SHA-pinned Actions.
+Dependabot keeps everything fresh (weekly, grouped, 2-day cooldown).
+
 ## Cutting a release
 
 One command prepares a release locally, one push publishes it. Changelog

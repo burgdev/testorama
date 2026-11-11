@@ -242,6 +242,7 @@ def test_cart_export_csv(dashboard_session):
 # --- failed: assertion mismatch -------------------------------------------
 
 
+# --8<-- [start:quickstart]
 @allure.epic("Demo")
 @allure.feature("Checkout")
 @allure.story("Totals")
@@ -256,6 +257,7 @@ def test_checkout_total_is_summed():
         attachment_type=allure.attachment_type.TEXT,
     )
     assert actual == expected, f"checkout total {actual} != expected {expected} (qty ignored?)"
+# --8<-- [end:quickstart]
 
 
 # --- broken: unexpected exception (not an assertion) ----------------------

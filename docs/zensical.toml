@@ -21,76 +21,81 @@ site_dir = "_site"
 # Fail builds on warnings even without --strict (Zensical ≥ 0.0.53)
 strict = true
 
-# gitignore-style patterns — keep config + tooling README out of the site
+# gitignore-style patterns — keep config + tooling README out of the site.
+# how-to/ and tutorials/ are the pre-redo pages: they stay on disk as the
+# fold source (the fold lanes delete them as they fold) but drop out of
+# the site and the nav now.
 exclude_docs = """
 zensical.toml
 README.md
 overrides/
+how-to/
+tutorials/
+"""
+
+# Generated today by `go generate ./internal/plugin`; still linked from
+# reference/formats.md. The generators lane re-homes it to
+# reference/plugins.md and takes this entry out.
+not_in_nav = """
+reference/plugin-protocol.md
 """
 
 nav = [
-  "index.md",
-  { "Tutorials" = [
-    { "Quickstart" = "tutorials/quickstart.md" },
-    { "Self-host" = "tutorials/self-host.md" },
+  { "Get started" = [
+    "index.md",
+    { "Quick start" = "quick-start.md" },
+    { "Concepts" = "concepts.md" },
   ] },
-  { "How-to guides" = [
-    { "Overview" = "how-to/index.md" },
-    { "Run the demo suite" = "how-to/demo.md" },
-    { "Explore the example suites" = "how-to/examples.md" },
-    { "Verify like the battery does (journeys, catchup, tokens, badge, parity)" = "how-to/verification.md" },
-    { "Run the security gates" = "how-to/security-scanning.md" },
-    { "Test Testorama with itself (dogfood)" = "how-to/dogfood.md" },
-    { "Collect metric history" = "how-to/metrics.md" },
-    { "Build custom dashboards" = "how-to/dashboards.md" },
-    { "Share and embed dashboards" = "how-to/share-a-dashboard.md" },
-    { "Read reports in the UI" = "how-to/reports-ui.md" },
-    { "Compare runs and results" = "how-to/compare-runs.md" },
-    { "Query the results tree and report URLs" = "how-to/results-tree.md" },
-    { "Report styles" = "how-to/report-styles.md" },
-    { "Upload results" = "how-to/upload-results.md" },
-    { "Capture run-level globals (errors, stdout, attachments)" = "how-to/run-globals.md" },
-    { "Import from a URL" = "how-to/remote-import.md" },
-    { "Schedule recurring imports" = "how-to/scheduled-jobs.md" },
-    { "Ingest from mounted volumes" = "how-to/volume-mount.md" },
-    { "Configure link templates" = "how-to/link-templates.md" },
-    { "Route notifications to people" = "how-to/notifications.md" },
-    { "Automate defect resolution" = "how-to/defect-automation.md" },
-    { "Verify defects on evidence (resolution policies)" = "how-to/resolution-policies.md" },
-    { "Read and edit defect match signatures" = "how-to/triage-signatures.md" },
-    { "Gate your runs with quality-gate policies" = "how-to/quality-gates.md" },
-    { "Post CI feedback from run verdicts" = "how-to/ci-feedback.md" },
-    { "Collaborate on test cases (comments, members, changelog)" = "how-to/case-collaboration.md" },
-    { "Hide and delete runs, results and cases" = "how-to/hiding.md" },
-    { "Watch storage usage and steer retention" = "how-to/storage-analytics.md" },
-    { "Settings planes: project, user, global" = "how-to/settings-planes.md" },
-    { "Route orgs and read the URL grammar (subdomain, path, single-org)" = "how-to/org-url-routing.md" },
-    { "Understand roles and permissions (org roles, instance admin, scopes)" = "how-to/roles-permissions.md" },
-    { "Manage users, groups and roles" = "how-to/users.md" },
-    { "Combine projects into a virtual project" = "how-to/virtual-projects.md" },
-    { "Track requirements and coverage" = "how-to/requirements.md" },
-    { "Connect issue trackers" = "how-to/trackers.md" },
-    { "Manage plugins" = "how-to/plugins.md" },
-    { "Write a plugin" = "how-to/write-a-plugin.md" },
-    { "Choose and manage dependencies" = "how-to/dependencies.md" },
-    { "Add analytics and error tracking" = "how-to/analytics.md" },
-    { "Publish from CI" = "how-to/ci-upload.md" },
-    { "Capture git context in CI" = "how-to/ci-git-capture.md" },
-    { "Use the CLI" = "how-to/cli.md" },
-    { "Run the terminal dashboard" = "how-to/tui-dashboard.md" },
-    { "Connect LLM agents (MCP)" = "how-to/mcp.md" },
-    { "Configure the server" = "how-to/configure-server.md" },
-    { "Run on serverless containers" = "how-to/serverless.md" },
-    { "Configure with testorama.toml" = "how-to/configuration.md" },
-    { "Back up and restore" = "how-to/backup-restore.md" },
-    { "TLS and reverse proxies" = "how-to/tls-reverse-proxy.md" },
-    { "Serve the web UI separately" = "how-to/static-ui.md" },
-    { "Inspect uploads and health" = "how-to/seed-and-inspect.md" },
+  { "Guides" = [
+    { "Overview" = "guides/index.md" },
+    { "Test runs" = "guides/testruns.md" },
+    { "Compare runs" = "guides/compare.md" },
+    { "Test cases" = "guides/testcases.md" },
+    { "Defects" = "guides/defects.md" },
+    { "Dashboards" = "guides/dashboards.md" },
+    { "Requirements" = "guides/requirements.md" },
+    { "Issue trackers" = "guides/issue-trackers.md" },
+    { "Notifications" = "guides/notifications.md" },
+    { "Projects and settings" = "guides/projects-settings.md" },
+    { "Terminal dashboard" = "guides/tui.md" },
+  ] },
+  { "Send results" = [
+    { "Pick a lane" = "send-results/index.md" },
+    { "CLI" = "send-results/cli.md" },
+    { "CI" = "send-results/ci.md" },
+    { "Import from a URL" = "send-results/import.md" },
+    { "Mounted volumes" = "send-results/volume.md" },
+  ] },
+  { "Self-hosting" = [
+    { "Install" = "self-hosting/install.md" },
+    { "Configuration" = "self-hosting/configuration.md" },
+    { "Database and storage" = "self-hosting/database-storage.md" },
+    { "Authentication" = "self-hosting/auth.md" },
+    { "Organizations" = "self-hosting/organizations.md" },
+    { "Reverse proxies" = "self-hosting/reverse-proxy.md" },
+    { "Serverless" = "self-hosting/serverless.md" },
+    { "Plugins" = "self-hosting/plugins.md" },
+    { "Monitoring" = "self-hosting/monitoring.md" },
+    { "Upgrade" = "self-hosting/upgrade.md" },
+    { "How it works" = "self-hosting/how-it-works.md" },
+    { "Troubleshooting" = "self-hosting/troubleshooting.md" },
+  ] },
+  { "Developers" = [
+    { "Overview" = "developers/index.md" },
+    { "Use the API" = "developers/api.md" },
+    { "Write a plugin" = "developers/write-a-plugin.md" },
+    { "Connect LLM agents (MCP)" = "developers/mcp.md" },
   ] },
   { "Reference" = [
     { "Overview" = "reference/index.md" },
+    { "HTTP API" = "reference/api/index.md" },
+    { "API explorer" = "reference/api/explorer.md" },
+    { "CLI" = "reference/cli.md" },
+    { "Configuration" = "reference/config.md" },
+    { "Plugins" = "reference/plugins.md" },
+    { "Query language" = "reference/query-language.md" },
     { "Result formats" = "reference/formats.md" },
-    { "Plugin protocol" = "reference/plugin-protocol.md" },
+    { "Glossary" = "reference/glossary.md" },
   ] },
   { "Changelog" = [
     # Main changelog stays on GitHub (not embedded): one file, all surfaces.
@@ -101,27 +106,6 @@ nav = [
     { "CLI" = "changelog/cli.md" },
     { "Plugin system" = "changelog/plugin.md" },
     { "Web UI" = "changelog/web.md" },
-  ] },
-  { "Explanation" = [
-    { "Architecture" = "explanation/architecture.md" },
-    { "Plugins" = "explanation/plugins.md" },
-    { "Storage and rebuild" = "explanation/storage-and-rebuild.md" },
-    { "Spec suite" = [
-      { "Index" = "explanation/specs/INDEX.md" },
-      { "01 core-concepts" = "explanation/specs/01-core-concepts.md" },
-      { "02 ingest" = "explanation/specs/02-ingest.md" },
-      { "03 storage" = "explanation/specs/03-storage.md" },
-      { "04 query" = "explanation/specs/04-query.md" },
-      { "05 live" = "explanation/specs/05-live.md" },
-      { "06 reports" = "explanation/specs/06-reports.md" },
-      { "07 plugins" = "explanation/specs/07-plugins.md" },
-      { "08 auth-tenancy" = "explanation/specs/08-auth-tenancy.md" },
-      { "09 config-ops" = "explanation/specs/09-config-ops.md" },
-      { "10 api-versioning" = "explanation/specs/10-api-versioning.md" },
-      { "11 observability" = "explanation/specs/11-observability.md" },
-      { "12 integrations" = "explanation/specs/12-integrations.md" },
-      { "13 documentation" = "explanation/specs/13-documentation.md" },
-    ] },
   ] },
 ]
 
@@ -185,6 +169,12 @@ line_spans = "__span"
 pygments_lang_class = true
 [project.markdown_extensions.pymdownx.inlinehilite]
 [project.markdown_extensions.pymdownx.snippets]
+# Snippet paths resolve against the process CWD (`just docs` runs from the
+# repo root; `zensical build` run from docs/ needs ".."). Both entries are
+# tried, so either CWD embeds from examples/ etc. Inline snippet references
+# must quote the path: --8<-- "path/to/file.ext:section"
+base_path = ["..", "."]
+check_paths = true
 [project.markdown_extensions.pymdownx.superfences]
 custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
@@ -207,11 +197,13 @@ enabled = true
 full_output = "llms-full.txt"
 
 [project.plugins.llmstxt.sections]
-"Getting started" = ["index.md", "tutorials/*.md"]
-"How-to guides" = ["how-to/*.md"]
-"Reference" = ["reference/*.md"]
+"Get started" = ["index.md", "quick-start.md", "concepts.md"]
+"Guides" = ["guides/*.md"]
+"Send results" = ["send-results/*.md"]
+"Self-hosting" = ["self-hosting/*.md"]
+"Developers" = ["developers/*.md"]
+"Reference" = ["reference/*.md", "reference/api/*.md"]
 "Changelog" = ["changelog/*.md"]
-"Explanation" = ["explanation/*.md"]
 
 # Social/OG cards — built-in since 0.0.67 (free here; was Insiders-only in Material)
 [project.plugins.social]

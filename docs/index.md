@@ -1,58 +1,63 @@
 # Testorama
 
-Self-hosted, Allure-native test results platform. Aggregate every run from any CI,
-query anything across runs, watch test runs live, and read Allure reports inline,
-all from one small Go binary with SQLite and a data directory.
+Self-hosted, Allure-native test results platform. One small Go binary
+keeps every test run from every CI job: the results, the history, and the
+workflow around them (triage, defects, mutes, issue links), on
+infrastructure you own.
 
-Built for teams whose test results currently die inside per-job report artifacts:
-Testorama keeps the results, the history, and the workflow around them (triage,
-mutes, issue links) on infrastructure you own.
+Built for teams whose test results die inside per-job report artifacts.
+Testorama ingests the Allure results format (plus JUnit and friends),
+stores the raw files immutably, and gives you the query, compare and
+triage surface a CI job never had.
 
-## Start here
+## Three doors
+
+Pick the one that matches what you are here for:
 
 <div class="grid cards" markdown>
 
--   **[Quickstart](tutorials/quickstart.md)**
+-   **Use it**
 
-    Build the server, upload an Allure results bundle, and see your first test run
-    with live counters. Ten minutes, one binary.
+    You upload test runs and read them: the web UI, the reports, the
+    terminal dashboard, triage and defects.
 
--   **[Self-host guide](tutorials/self-host.md)**
+    [Quick start](quick-start.md) · [Concepts](concepts.md) ·
+    [Guides](guides/index.md) · [Send results](send-results/index.md)
 
-    One container, one volume. Backups, upgrades, and what lives where on disk.
+-   **Host it**
 
-- **[Run the demo suite](how-to/demo.md)**
+    You run the server: install, configure, back up, upgrade, put it
+    behind your identity provider.
 
-    One command — `just demo all` — takes you from clean clone to a
-    finished, queryable test run using the bundled pytest example suite.
+    [Install](self-hosting/install.md) ·
+    [Configuration](self-hosting/configuration.md) ·
+    [Authentication](self-hosting/auth.md) ·
+    [How it works](self-hosting/how-it-works.md)
+
+-   **Build on it**
+
+    You extend it: API clients, plugins, LLM agents.
+
+    [Use the API](developers/api.md) ·
+    [Write a plugin](developers/write-a-plugin.md) ·
+    [Connect LLM agents](developers/mcp.md)
 
 </div>
 
 ## What you can do
 
-* **Ingest anything** — the Allure results format (v2 and v3 share it) plus JUnit,
-  from any CI: a curl-and-zip script, a static agent binary, or a shared volume.
-* **Ask anything** — filter test runs by branch, environment, device, or any custom
-  property with RSQL queries; group, facet, and export to CSV.
-* **Watch live** — test runs stream results over SSE while tests run; finish
-  detection tolerates dying agents.
-* **Read reports inline** — Allure 3's viewer embedded per test run, fed by
-  synthesized data including cross-branch history. No report build step anywhere.
-* **Triage that sticks** — fingerprint matching stops re-triage of known
-  failures; mutes carry a reason and an expiry; defects verify themselves when
-  tests go green.
-* **Own your data** — raw results immutable in S3 or local storage, the database
-  a rebuildable index, configuration in git.
-
-## Go deeper
-
-[How-to guides](how-to/index.md) cover upload lanes, test run references,
-idempotency semantics, and server configuration. The
-[reference](reference/index.md) section documents the HTTP API and result
-formats, and [explanation](explanation/architecture.md) covers the storage
-model, the decision log, and the full spec suite.
-
-!!! note "Status"
-    Pre-1.0, under active development. Shipped so far: ingest data plane,
-    query API, live SSE, API versioning, auth keys, and the case layer.
-    Track progress in the [OpenSpec changes](https://github.com/burgdev/testorama/tree/main/openspec/changes).
+- **Ingest anything**: Allure results (v2 and v3 share the format), JUnit,
+  and more through format plugins, from any CI: one CLI command, a curl
+  script, a URL import, or a shared volume.
+- **Ask anything**: filter test runs by branch, environment, device, or
+  any custom property with RSQL queries; group, facet, and export to CSV.
+- **Watch live**: test runs stream results over SSE while tests run, with
+  finish detection that tolerates dying agents.
+- **Read reports inline**: the Allure viewer embedded per test run, fed by
+  synthesized data including cross-run history. No report build step
+  anywhere.
+- **Triage that sticks**: fingerprint matching stops re-triage of known
+  failures, mutes carry a reason and an expiry, defects verify themselves
+  when tests go green.
+- **Own your data**: raw results immutable in S3 or local storage, the
+  database a rebuildable index, configuration in git.

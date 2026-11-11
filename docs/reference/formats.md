@@ -148,7 +148,7 @@ go build -o <plugins-dir>/xcresult/xcresult  ./plugins/xcresult
 ```
 
 (the `plugin.yaml` manifests copy along from each plugin directory;
-see [Manage plugins](../how-to/plugins.md))
+see [Manage plugins](../self-hosting/plugins.md))
 
 ## Shared behavior
 
@@ -162,4 +162,4 @@ see [Manage plugins](../how-to/plugins.md))
   (`ingest.quarantine`), the rest indexes.
 - Uploads are content-hashed per filename: identical bytes → `noop`; changed
   bytes → new immutable version (`-v2`) and re-index. See
-  [Upload results](../how-to/upload-results.md).
+  [Send results](../send-results/index.md).

@@ -15,5 +15,7 @@ dependencies = [
 # Deliberately NO --clean-alluredir: the dir accumulates across sessions on
 # purpose — the uncleaned re-upload path is exactly what the server-side
 # cross-run content-hash dedup must make harmless (test it for real).
+# --8<-- [start:quickstart]
 addopts = "--alluredir=.allure-results"
 testpaths = ["."]
+# --8<-- [end:quickstart]
