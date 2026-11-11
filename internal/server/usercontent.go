@@ -170,7 +170,12 @@ func (p *contentPlane) signMAC(method, path, exp string) []byte {
 func (s *Server) contentURL(path string) string {
 	exp := strconv.FormatInt(time.Now().Add(contentSignTTL).Unix(), 10)
 	sig := hex.EncodeToString(s.content.signMAC(http.MethodGet, path, exp))
-	return "https://" + s.content.domain + path + "?exp=" + exp + "&sig=" + sig
+	// the MAC stays over the DECODED path (what the verifier's r.URL.Path
+	// sees); the URL must carry the ESCAPED path or a ref containing ?, #,
+	// % or a space would parse truncated on the content host (the review
+	// must: 'report #2.html' minted a path ending at 'report' with the sig
+	// lost in the fragment - fails closed, but real files broke)
+	return "https://" + s.content.domain + (&url.URL{Path: path}).EscapedPath() + "?exp=" + exp + "&sig=" + sig
 }
 
 // contentRedirect answers an app-plane byte request with a 302 to the

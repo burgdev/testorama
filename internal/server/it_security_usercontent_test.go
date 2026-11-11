@@ -497,6 +497,50 @@ func TestSecurityUserContentTamperedPathRefused(t *testing.T) {
 //  2. A token minted by a DIFFERENT configured content domain (same
 //     pepper, same path, same exp) fails THIS domain's verification:
 //     the configured host is inside the MAC.
+//
+// TestSecurityUserContentEscapedPathNames: refs containing URL-significant
+// characters (?, #, %, spaces, non-ASCII) mint WORKING signed URLs - the
+// URL carries the escaped path while the MAC stays over the decoded one
+// (the review must: 'report #2.html' used to mint a path ending at
+// 'report' with the sig lost in the fragment - fails closed, but real
+// files broke).
+func TestSecurityUserContentEscapedPathNames(t *testing.T) {
+	e := ucBoot(t, func(cfg *config.Config) {
+		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
+	})
+	id := ucSeed(t, e, "ucesc", "esc-run")
+
+	for _, name := range []string{
+		"report #2.html",        // the fragment character
+		"query?mark.html",       // the query separator
+		"pct%41enc.html",        // a percent escape (decodes to pctAenc)
+		"space name.html",       // a literal space
+		"r\u00e9sum\u00e9.html", // non-ASCII
+	} {
+		path := "/testruns/" + id + "/report/testorama/data/attachments/" + name
+		loc := e.srv.contentURL(path)
+		u, err := url.Parse(loc)
+		if err != nil {
+			t.Fatalf("%s: minted URL unparseable: %v", name, err)
+		}
+		if u.Fragment != "" || u.RawQuery == "" {
+			t.Fatalf("%s: name leaked into fragment or lost the query: %s", name, loc)
+		}
+		// the verifier sees the DECODED path; the MAC covered exactly that
+		if u.Path != path {
+			t.Fatalf("%s: minted path %q != the ref %q (decode round-trip broken)", name, u.Path, path)
+		}
+		// the verify: request the minted URL on the content host - the
+		// name may not exist as an attachment (404 is honest) but NEVER
+		// a 403 signature failure
+		full := u.EscapedPath() + "?" + u.RawQuery
+		status, _, body := ucGet(t, e, ucDomain, full, nil)
+		if status == http.StatusForbidden {
+			t.Errorf("%s: content host = 403 (%s) - the signature broke on the escaped name", name, body)
+		}
+	}
+}
+
 func TestSecurityUserContentCrossDomainReplayRefused(t *testing.T) {
 	// Half 1: the app plane is signature-blind.
 	e := ucBoot(t, func(cfg *config.Config) {
