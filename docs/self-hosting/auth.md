@@ -86,6 +86,14 @@ binds the issuer's subject to the account whose verified email
 matched; later logins follow that binding (an email change at the
 IdP can never silently remap SSO).
 
+With SSO configured, the login page **redirects to the issuer
+automatically**: `GET /login` answers a 302 into the OIDC flow
+(state + PKCE) instead of rendering the local form first. The
+redirect target comes from the configured issuer only, never from
+the request. The local password form stays reachable at `/login?local=1`
+while local password logins exist; with only SSO available there is
+no local form at all.
+
 ### The Zitadel walkthrough
 
 The compose stack in `examples/compose/zitadel-postgres/` is this
@@ -97,21 +105,25 @@ section, runnable. The server's single sign-on block:
 
 1. `docker compose up --build`; SSO comes up off (Zitadel mints its
    client id only when you create it).
-2. One-time Zitadel Console setup (`http://localhost:8080`): project
-   → Web application → **PKCE**, redirect
-   `http://localhost:8081/api/v1/auth/oidc/callback`, **Development
-   Mode** on (permits plain-http redirects). Create the human who
-   logs in, **Email verified** checked.
-3. Put both knobs in `.env` next to the compose file and recreate
-   (`TESTORAMA_OIDC_ISSUER_URL=http://localhost:8080` plus the
-   Client ID; `docker compose up -d testorama`).
+2. One-shot setup — no Console clicking:
+   `docker compose run --rm sso-setup` (from the stack directory,
+   `sh sso-setup.sh` also writes `.env` with both knobs). The helper
+   registers org/project/app with fixed defaults (public client,
+   PKCE, development mode for the plain-http redirect) and the first
+   human user with a generated password printed once; it
+   authenticates as a first-boot service user whose token Zitadel
+   provisioned into a volume — re-runs reuse whatever exists.
+3. Recreate testorama with SSO on (`docker compose up -d testorama`;
+   the helper wrote `.env` — `TESTORAMA_OIDC_ISSUER_URL=http://localhost:8080`
+   plus the minted Client ID).
 4. Create the matching Testorama user with the same admin call, email
    identical to the Zitadel user's verified email, no password:
    `-d '{"login":"dev","email":"dev@example.test"}'` (the first user
    on an empty install becomes instance admin).
-5. Open `http://localhost:8081` → **Continue with single sign-on** →
-   Zitadel's login page → back, signed in (local password login stays
-   available).
+5. Open `http://localhost:8081` — the login page **redirects to
+   Zitadel automatically** when SSO is on; the Zitadel credentials
+   sign you straight back in (the local password form stays at
+   `/login?local=1` while local password logins exist).
 
 Host networking exists because plain-http issuers are accepted on
 loopback hostnames only; a real https deployment needs none of it.

@@ -19,58 +19,55 @@ see the note at the end).
 ## 1. Start the stack
 
 ```sh
-docker compose up --build
+docker compose up --build -d
 ```
 
 Testorama comes up with single sign-on **off** — an OIDC client must
 be registered at Zitadel first, and Zitadel mints its (random) client
-id only when you create it.
+id only when you create it. That registration is the helper's job:
 
-## 2. One-time Zitadel setup
-
-Open http://localhost:8080 and sign in to the Console as
-`zitadel-admin@zitadel.localhost` / `Password1!` (Zitadel's documented
-default; change it in the Console for anything non-demo).
-
-1. **Projects → New** — name it `Testorama`.
-2. In the project: **New Application → Web**, name it `testorama`.
-3. Authentication method: **PKCE** — a public client, no secret,
-   which is exactly what Testorama expects.
-4. Redirect URI (the browser returns here after login):
-
-   ```
-   http://localhost:8081/api/v1/auth/oidc/callback
-   ```
-
-5. Enable **Development Mode** for the application — it permits
-   plain `http://` redirect URIs, which localhost needs (a real
-   deployment runs https and leaves it off).
-6. **Create**, then copy the generated **Client ID**.
-
-Then create the human who will log in: **Users → Add Human** — a
-username (e.g. `dev`), a password, and **Email verified** checked
-(Testorama's first SSO login refuses unverified emails by design).
-
-## 3. Wire Testorama to Zitadel
-
-Next to the compose file, create `.env` with both single sign-on
-knobs — they are a both-or-neither pair at boot:
+## 2. One-shot SSO setup
 
 ```sh
-cat > .env <<'EOF'
-TESTORAMA_OIDC_ISSUER_URL=http://localhost:8080
-TESTORAMA_OIDC_CLIENT_ID=<paste the Client ID here>
-EOF
-docker compose up -d testorama   # recreate with SSO on
+docker compose run --rm sso-setup
 ```
 
-## 4. Create the matching Testorama user
+(or, equivalently: `sh sso-setup.sh` from this directory — it wraps
+the same service and additionally writes `.env`)
+
+The helper does the one-time Zitadel setup through the API with fixed
+defaults, no prompts: org `testorama`, project `testorama`, OIDC app
+`testorama-web` (public client, PKCE, development mode for the
+plain-http localhost redirect), and the human user `dev` — with a
+generated password **printed once**. It authenticates as the
+`testorama-setup` service user that Zitadel provisioned on its first
+start (`zitadel-steps.yaml` sets that up; its personal access token
+lands in the `zitadel-setup` volume — no Console clicking, no admin
+password on the wire). Re-runs are idempotent: everything that exists
+is reused, and an existing user's password is never changed.
+
+`sh sso-setup.sh` also writes `.env` next to the compose file with
+both single sign-on knobs (the both-or-neither pair from boot):
+
+```sh
+TESTORAMA_OIDC_ISSUER_URL=http://localhost:8080
+TESTORAMA_OIDC_CLIENT_ID=<the helper printed it>
+```
+
+Then recreate testorama so it boots with SSO on:
+
+```sh
+docker compose up -d testorama
+```
+
+## 3. Create the matching Testorama user
 
 SSO maps onto an **existing** account, pinned by verified email —
 there is no auto-provisioning. On the empty install the first user
 you create becomes `instance_admin` and owner of the default org, so
 one account is all the setup needs (no password: this principal only
-ever acts through the identity provider):
+ever acts through the identity provider). The helper prints this
+ready to paste:
 
 ```sh
 curl -X POST http://localhost:8081/api/v1/admin/users \
@@ -84,13 +81,26 @@ first login binds the issuer's subject to this account; later logins
 follow that binding, so an email change at the IdP can never silently
 remap SSO onto another account).
 
-## 5. Log in
+## 4. Log in
 
-Open http://localhost:8081 → **Continue with single sign-on** →
-Zitadel's login page (the Zitadel username + password; a one-time
-two-factor offer may appear — **Skip** is fine for the demo) → back
-in Testorama, signed in. Local password login stays available for
-users that have one.
+Open http://localhost:8081 — with single sign-on on, the login page
+**redirects to Zitadel automatically**. Sign in as the helper's user
+(`dev` + the password it printed; a one-time two-factor offer may
+appear — **Skip** is fine for the demo) → back in Testorama, signed
+in. The Zitadel login (its own page, asking the IdP's credentials)
+and the Testorama session (a Testorama bearer) are two different
+things — you only see the Zitadel form during the redirect; inside
+Testorama you are just signed in. A local password form stays
+reachable at `http://localhost:8081/login?local=1` while local
+password logins exist.
+
+### If your stack predates the helper
+
+The `testorama-setup` service user and its token are provisioned at
+Zitadel's FIRST start only. A stack first started before this helper
+existed has no token; the helper will say so. For a demo stack,
+recreate it fresh: `docker compose down -v && docker compose up --build -d`
+(this wipes the demo stack's data), then run the helper.
 
 ## Why testorama uses host networking
 
@@ -115,12 +125,18 @@ network, and needs none of this.
 
 - `ZITADEL_MASTERKEY` (in the compose `command`) — generate your own
   32 characters **before first start**; it cannot be changed later.
+- **Revoke the setup token**: the `testorama-setup` service user's
+  personal access token (in the `zitadel-setup` volume) is an
+  IAM_OWNER credential — fine for a demo, not for a real deployment.
+  Revoke it in the Console (testorama-setup → Tokens) or remove the
+  user once the setup ran, and drop the `--steps` flag + `sso-setup`
+  service from the compose file.
 - Every password/token in the stack is a demo value: the Postgres
   roles (`initdb/01-roles.sql` + compose), `TESTORAMA_ADMIN_TOKEN`,
   `TESTORAMA_KEY_PEPPER`, and the Zitadel admin login.
 - Serve both origins over **https** (set `ZITADEL_EXTERNALDOMAIN` /
-  `ZITADEL_EXTERNALSECURE`, drop Development Mode, use an https
-  issuer) — `http` issuers are accepted on loopback hosts only.
+  `ZITADEL_EXTERNALSECURE`, drop the app's Development Mode, use an
+  https issuer) — `http` issuers are accepted on loopback hosts only.
 - Pinned to Zitadel **v3**: from v4 on, the login UI ships as a
   separate container and the minimal single-container setup shown
   here no longer applies.

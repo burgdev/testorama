@@ -872,6 +872,143 @@ func TestOIDCMissingVerifiedClaimRefused(t *testing.T) {
 	}
 }
 
+// TestLoginDoorAutoRedirect (add-sso-onboarding task 3): the front
+// door redirects into the SSO flow when single sign-on is on — and the
+// redirect regression sits here beside the hygiene tables above: the
+// chain's every hop is server-named, the authorize hop's host is the
+// CONFIGURED issuer and nothing else, and the suffix-attack ?next=
+// values from the table never surface in any Location. The escape
+// hatch (?local=1) and the callback landing (?sso=…) serve the SPA
+// shell — the landing must never bounce back to the issuer. Each
+// followed chain draws the per-IP login budget once at the flow start
+// (six chains here against the 10/min cap).
+func TestLoginDoorAutoRedirect(t *testing.T) {
+	idp := newIdpStub(t)
+	e := newOIDCEnv(t, idp)
+
+	// loginDoorChain walks /login → flow start → issuer and returns the
+	// authorize hop's URL (not followed further) plus every Location
+	// seen on the chain.
+	loginDoorChain := func(target string) (*url.URL, []string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", e.ts.URL+target, nil)
+		resp, err := noFollow().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusFound {
+			t.Fatalf("GET %s = %d, want the 302 into the SSO flow", target, resp.StatusCode)
+		}
+		first := resp.Header.Get("Location")
+		if first != "/api/v1/auth/oidc/login" && !strings.HasPrefix(first, "/api/v1/auth/oidc/login?") {
+			t.Fatalf("GET %s redirects to %q, want the server's own flow start", target, first)
+		}
+		req2, _ := http.NewRequest("GET", e.ts.URL+first, nil)
+		resp2, err2 := noFollow().Do(req2)
+		if err2 != nil {
+			t.Fatal(err2)
+		}
+		io.Copy(io.Discard, resp2.Body)
+		resp2.Body.Close()
+		if resp2.StatusCode != http.StatusFound {
+			t.Fatalf("flow start = %d, want 302 to the issuer", resp2.StatusCode)
+		}
+		au, err := url.Parse(resp2.Header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return au, []string{first, resp2.Header.Get("Location")}
+	}
+
+	// shellDoor asserts the door serves the SPA shell (200, no redirect).
+	shellDoor := func(target string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", e.ts.URL+target, nil)
+		resp, err := noFollow().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d, want the SPA shell (no redirect)", target, resp.StatusCode)
+		}
+	}
+
+	// The plain door: chain ends on the CONFIGURED issuer's authorize
+	// endpoint with PKCE and the client id — never anywhere else.
+	au, _ := loginDoorChain("/login")
+	if !strings.HasPrefix(au.String(), idp.issuer) {
+		t.Fatalf("authorize hop %q does not name the configured issuer %q", au.String(), idp.issuer)
+	}
+	q := au.Query()
+	if q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
+		t.Fatalf("authorize params lack S256 PKCE: %v", q)
+	}
+	if q.Get("code_verifier") != "" {
+		t.Fatal("the PKCE verifier leaked onto the authorize URL")
+	}
+	if q.Get("client_id") != "testorama" || q.Get("response_type") != "code" {
+		t.Fatalf("authorize params = %v", q)
+	}
+
+	// The suffix-attack table rides the door too: none of these values
+	// may surface in ANY Location of the chain — the only origin the
+	// chain ever names is the configured issuer.
+	for _, bad := range []string{"//evil.example.com", "https://evil.example.com", "/\\evil", "/dash\x00x"} {
+		au, locs := loginDoorChain("/login?next=" + url.QueryEscape(bad))
+		if !strings.HasPrefix(au.String(), idp.issuer) {
+			t.Fatalf("next=%q bent the chain to %q", bad, au.String())
+		}
+		for _, loc := range locs {
+			if strings.Contains(loc, "evil") {
+				t.Fatalf("next=%q leaked into a Location: %q", bad, loc)
+			}
+		}
+	}
+
+	// A good next rides the chain through to the flow start's own
+	// ?next= (the callback's resume path — pinned end-to-end in the
+	// flow test above; here the hop must carry it, sanitized).
+	req, _ := http.NewRequest("GET", e.ts.URL+"/login?next=/dashboard", nil)
+	resp, err := noFollow().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if loc := resp.Header.Get("Location"); !strings.Contains(loc, url.QueryEscape("/dashboard")) {
+		t.Fatalf("good next dropped by the door: %q", loc)
+	}
+
+	// The local-form escape hatch serves the shell while local password
+	// logins exist (this env: auth=keys, alice has a password).
+	shellDoor("/login?local=1")
+	// The callback landing never bounces back to the issuer — both the
+	// success shape and the error shape report on the shell.
+	shellDoor("/login?sso=ok&next=/dashboard")
+	shellDoor("/login?sso=err&reason=state")
+}
+
+// TestLoginDoorSSOOffServesShell (add-sso-onboarding task 3): with no
+// issuer configured the door is the SPA's own login page — a 200 shell,
+// no redirect, exactly as before the change.
+func TestLoginDoorSSOOffServesShell(t *testing.T) {
+	e := newMCPEnv(t, nil)
+	req, _ := http.NewRequest("GET", e.ts.URL+"/login", nil)
+	resp, err := noFollow().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /login with SSO off = %d, want the SPA shell", resp.StatusCode)
+	}
+}
+
 // TestOIDCNextControlChars (fix round finding 7): control characters
 // in ?next= (NUL, tab, DEL — arriving percent-encoded, rejected after
 // decode) never ride into a Location header. Own env: its own login

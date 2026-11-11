@@ -23,6 +23,10 @@
 //	                                 tor_session cookie for the same
 //	                                 token in its Bearer slot
 //	                                 (same-origin only)
+//	GET /login                       the front door (add-sso-onboarding):
+//	                                 302 into the flow when SSO is on,
+//	                                 the SPA shell otherwise (?sso=…
+//	                                 landing, ?local=1 hatch, SSO off)
 //
 // The flow diagram and the credential fallback matrix live in
 // openspec/changes/add-mcp-oidc/design.md and docs/developers/mcp/.
@@ -51,6 +55,12 @@ func (s *Server) routesOIDC(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
 	m.HandleFunc("GET /api/v1/auth/oidc/callback", s.handleOIDCCallback)
 	m.HandleFunc("POST /api/v1/auth/oidc/session", s.handleOIDCClaim)
+	// The SPA login path's front door (add-sso-onboarding task 3):
+	// registered as an exact pattern so it wins over the shell's "GET /"
+	// catch-all — the door either redirects into the SSO flow or serves
+	// the shell itself. It stays in shellPathExact (routes_ui.go): the
+	// shell path IS still a client route whenever this handler delegates.
+	m.HandleFunc("GET /login", s.handleLoginDoor)
 }
 
 // oidcUnavailable is the honest OFF answer: OIDC is opt-in, so the
@@ -147,6 +157,50 @@ func (s *Server) oidcBase(r *http.Request) string {
 // base_url, so https there means https outside.
 func (s *Server) oidcSecure(r *http.Request) bool {
 	return strings.HasPrefix(s.oidcBase(r), "https://")
+}
+
+// handleLoginDoor is the front door (add-sso-onboarding task 3, the
+// owner ask: "should not the testorama login automatically redirect to
+// SSO if enabled?"). With single sign-on configured it answers 302 into
+// the flow instead of rendering the local form first — the browser ends
+// up on the CONFIGURED issuer's authorize endpoint with state + PKCE,
+// exactly the hand the SSO button deals.
+//
+// The redirect target is issuer-config-only BY CONSTRUCTION: the door
+// 302s to the server's own flow start (/api/v1/auth/oidc/login), and
+// only that handler builds an authorize URL — from the operator's
+// issuer, never from the request. No parameter on /login can bend the
+// chain anywhere else; ?next= rides sanitized (oidcNext) as a
+// same-origin relative resume path. The door draws no limiter budget
+// itself; the flow start does, once, like any SSO begin.
+//
+// Three shapes serve the SPA shell instead of redirecting:
+//
+//   - the callback landing (?sso=…): the issuer just returned the
+//     browser here to finish the session claim — redirecting again
+//     would bounce a completed flow straight back to the issuer;
+//   - the local-form escape hatch (?local=1) while local password
+//     logins exist (the user login plane on). When only SSO exists the
+//     hatch is refused: no local-form surface at all;
+//   - single sign-on off (no issuer configured): the door stays the
+//     SPA's own, exactly as before this change.
+func (s *Server) handleLoginDoor(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	localHatch := q.Get("local") == "1" && s.sessions != nil
+	if s.oidc != nil && s.sessions != nil && !q.Has("sso") && !localHatch {
+		flow := "/api/v1/auth/oidc/login"
+		if next := oidcNext(q.Get("next")); next != "" {
+			flow += "?next=" + url.QueryEscape(next)
+		}
+		// Per-request door: whether SSO answers is boot config, but the
+		// hop itself must never be served from any cache that outlives a
+		// restart or a config flip (the shell document itself is
+		// no-cache for the same reason).
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, flow, http.StatusFound)
+		return
+	}
+	s.handleUIShell(w, r)
 }
 
 // handleOIDCLogin starts the flow. Operator-facing failures (limiter,

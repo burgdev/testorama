@@ -13,13 +13,15 @@
 #
 #   docker compose up --build
 #   Testorama → http://localhost:8081   (UI + API)
-#   Zitadel   → http://localhost:8080   (Console: the one-time SSO setup)
+#   Zitadel   → http://localhost:8080   (Console; demo credentials)
 #
 # Single sign-on needs an OIDC client registered AT Zitadel, and
 # Zitadel mints a random client id at creation time — so first start
-# comes up with SSO off: do the one-time Zitadel setup (README), put
-# issuer + client id in .env, recreate testorama. Demo credentials
-# throughout; the README lists what to change for a real deployment.
+# comes up with SSO off: run the one-shot setup helper (README §2,
+# `docker compose run --rm sso-setup`) which registers
+# org/project/app + the first user with fixed defaults, writes .env,
+# then recreate testorama. Demo credentials throughout; the README
+# lists what to change for a real deployment.
 services:
   zitadel:
     image: ghcr.io/zitadel/zitadel:v3.4.15
@@ -27,11 +29,20 @@ services:
     # first start; the masterkey encrypts data at rest — exactly 32
     # characters, generate your own BEFORE first start (it cannot be
     # changed later without losing the encrypted data). TLS is env-off
-    # so the built-in healthcheck probes over plain http too.
-    command: start-from-init --masterkey "MasterkeyNeedsToHave32Characters"
+    # so the built-in healthcheck probes over plain http too. The steps
+    # file (zitadel-steps.yaml) adds the first-boot service user whose
+    # PAT the auto-setup helper authenticates with.
+    command: start-from-init --masterkey "MasterkeyNeedsToHave32Characters" --steps /zitadel-steps.yaml
+    volumes:
+      - ./zitadel-steps.yaml:/zitadel-steps.yaml:ro
+      # where the first-boot PAT lands (uid 1000 — volume-perms hands
+      # the volume over); the one-shot sso-setup service reads it back
+      - zitadel-setup:/setup
     depends_on:
       postgres:
         condition: service_healthy
+      volume-perms:
+        condition: service_completed_successfully
     environment:
       # the external address the instance answers on — plain http on
       # localhost: external secure off, TLS off (a real deployment
@@ -112,15 +123,38 @@ services:
       - testorama-data:/data
   # --8<-- [end:sso]
 
-  # one-shot: named volumes are created root-owned and the server runs
-  # as nonroot (uid 65532) — hand the data volume over once per up
+  # one-shot: named volumes are created root-owned and the servers run
+  # as nonroot — hand each data volume over once per up
   # --8<-- [start:volume-perms]
   volume-perms:
     image: alpine:3.21
-    command: ["chown", "-R", "65532:65532", "/data"]
+    command: ["sh", "-c", "chown -R 65532:65532 /data && chown -R 1000:1000 /setup"]
     volumes:
       - testorama-data:/data
+      - zitadel-setup:/setup
   # --8<-- [end:volume-perms]
+
+  # one-shot: the SSO auto-setup (README §2) — registers
+  # org/project/OIDC app + the first human at Zitadel with FIXED
+  # DEFAULTS through the API (authenticating as the first-boot
+  # testorama-setup service user), prints the generated Zitadel
+  # password ONCE, and emits the KEY=VALUE lines the host-side
+  # sso-setup.sh turns into .env. Never part of plain `up`: the
+  # `setup` profile keeps it out unless `docker compose run` names it.
+  sso-setup:
+    profiles: ["setup"]
+    image: alpine:3.21
+    depends_on:
+      zitadel:
+        condition: service_healthy
+    environment:
+      # the compose-network endpoint (not the loopback issuer the
+      # browser and the host-network testorama use)
+      ZITADEL_URL: http://zitadel:8080
+    volumes:
+      - ./sso-setup.sh:/sso-setup.sh:ro
+      - zitadel-setup:/setup:ro
+    command: ["sh", "/sso-setup.sh", "--container"]
 
   postgres:
     image: postgres:17-alpine
@@ -146,3 +180,4 @@ services:
 volumes:
   postgres-data:
   testorama-data:
+  zitadel-setup:
