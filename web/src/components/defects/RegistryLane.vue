@@ -1926,8 +1926,12 @@ const showExplainer = computed(
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-/* the filled count badge: the tree-row pill vocabulary (stadium, filled
- * status pair, bold numeral — the badge IS the color) */
+/* the filled count badge: the tree-row pill vocabulary (stadium, bold
+ * numeral — the badge IS the color). fix-status-contrast M1: the solid
+ * -bg/-on-bg pairs measured 3.74 (open, white on failed fill) and 2.96
+ * (queue, white on the violet unknown fill) light — the TINTED grammar
+ * (-bg-subtle + -text, the run header's verdict pill precedent) reads
+ * AA in both themes; the stadium + bold numeral stay */
 .chipbadge {
   display: inline-flex;
   align-items: center;
@@ -1946,18 +1950,18 @@ const showExplainer = computed(
 }
 .chipbadge.open,
 .chipbtn.open .chipbadge {
-  background: var(--color-status-failed-bg);
-  color: var(--color-status-failed-on-bg);
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
 }
 .chipbadge.closed,
 .chipbtn.closed .chipbadge {
-  background: var(--color-status-skipped-bg);
-  color: var(--color-status-skipped-on-bg);
+  background: var(--color-status-skipped-bg-subtle);
+  color: var(--color-status-skipped-text);
 }
 .chipbadge.queue,
 .chipbtn.queue .chipbadge {
-  background: var(--color-status-unknown-bg);
-  color: var(--color-status-unknown-on-bg);
+  background: var(--color-status-unknown-bg-subtle);
+  color: var(--color-status-unknown-text);
 }
 .chipbadge.muted,
 .chipbtn.muted .chipbadge {

@@ -92,6 +92,15 @@ describe('StatusLabel fallback', () => {
     expect(wrapper.find('[data-status="interrupted"]').exists()).toBe(true)
     wrapper.unmount()
   })
+
+  // fix-honest-verdicts (audit C1): the derived no-results verdict has
+  // its OWN word — not the raw hyphenated wire value, not a fallback.
+  it('the no-results verdict renders the spaced word on its neutral class', () => {
+    const wrapper = mount(StatusLabel, { props: { status: 'no-results' } })
+    expect(wrapper.text()).toBe('no results')
+    expect(wrapper.find('[data-status="no-results"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })
 
 describe('DashboardView (promoted projects overview)', () => {

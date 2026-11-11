@@ -239,22 +239,26 @@ describe('C2: the state pill', () => {
     expect(base).toContain('padding: 2px 10px 2px 3px')
   })
 
-  it('every tone still fills solid -bg with an on-bg word (the StatusLabel pairing)', () => {
+  it('every tone reads the TINTED pair: -bg-subtle fill, -text word (fix-status-contrast M1)', () => {
+    // the solid -bg/-on-bg fills measured 4.49 (broken/Open), 3.74
+    // (failed/New) and 2.96 (unknown/Suggested) light, 2.58 dark — the
+    // UX audit's M1 moved every status chip to the tinted grammar
+    // (-bg-subtle + -text, the run header's verdict pill precedent)
     for (const tone of ['tone-failed', 'tone-passed', 'tone-skipped', 'tone-unknown']) {
       const r = rule(GlyphRaw, `.statepill.${tone} {`)
-      expect(r).toContain('--sp-bg: var(--color-status-')
-      expect(r).toMatch(/--sp-fg: var\(--color-status-[\w-]+-on-bg\)/)
+      expect(r).toMatch(/--sp-bg: var\(--color-status-[\w-]+-bg-subtle\)/)
+      expect(r).toMatch(/--sp-fg: var\(--color-status-[\w-]+-text\)/)
     }
   })
 
-  it('the Open (broken) pill pairs the salmon fill with the report\'s white on-bg word', () => {
-    // our dark broken-on-bg (#2a1917) was minted for the package's
-    // bright amber: 2.6:1 over the darker salmon fill. The white on-bg
-    // (failed's, what the report's red labels use) measures 6.5:1.
+  it('the Open (broken) pill pairs the salmon subtle fill with the broken text word', () => {
+    // the tinted pair measures 5.7 light / 6.0 dark — the old white
+    // word on the salmon fill read 4.49 light (AA fail, the sweep's
+    // defect-route finding)
     const r = rule(GlyphRaw, '.statepill.tone-broken {')
-    expect(r).toContain('--sp-bg: var(--color-status-broken-bg)')
-    expect(r).toContain('--sp-fg: var(--color-status-failed-on-bg)')
-    expect(r).not.toContain('--sp-fg: var(--color-status-broken-on-bg)')
+    expect(r).toContain('--sp-bg: var(--color-status-broken-bg-subtle)')
+    expect(r).toContain('--sp-fg: var(--color-status-broken-text)')
+    expect(r).not.toContain('--sp-fg: var(--color-status-failed-on-bg)')
   })
 
   it('renders the whole word inside the info line (no truncation attributes)', async () => {

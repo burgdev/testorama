@@ -128,6 +128,14 @@
   --color-status-broken-on-bg: #fef4f3;
   --color-status-broken-chart-fill: #c25450;
 
+  /* failed/passed text AA nudges (fix-status-contrast M1): one step
+   * down Allure's own ramp, lightness-only (the muted/skipped nudge
+   * pattern) — the tinted chip pairs measured 4.18/4.25 light and
+   * now read >= 4.9 on every surface and on the composited tint.
+   * Synced from web/src/styles/brand.css (the sync law). */
+  --color-status-failed-text: var(--palette-red-day-darken-5);
+  --color-status-passed-text: var(--palette-green-day-darken-6);
+
   /* skipped text lightness nudge over AA: the package's slate measured
    * 4.46/4.03 on primary/canvas — same hue, one step darker */
   --color-status-skipped-text: #55647a;
@@ -188,6 +196,84 @@
   /* rail separation: canvas and pane sit one step apart on dark — the
    * default border vanished; the rail earns the strong step */
   --tor-rail-border: var(--color-border-strong);
+}
+
+/* ── STATUS COUNT/LABEL CHIPS AT THE SEAM (fix-status-contrast M1,
+ * the UX audit's lane B) ────────────────────────────────────────────
+ *
+ * The package prints status counts and status label chips as SOLID
+ * -bg fills with -on-bg words: white on the failed fill measures
+ * 3.74 light / 3.12 dark, the broken pair 4.16 / 2.58 (dark salmon on
+ * salmon) — the audit's M1. Our grammar for every status chip is the
+ * TINTED pair (-bg-subtle + -text; the run header's verdict pill is
+ * the in-repo precedent), so the package's chips are rebound HERE —
+ * through the seam, never a fork:
+ *   • StatusLabel rebinds through its OWN --status-label-bg/-fg
+ *     custom properties (its public theming seam);
+ *   • Counter, the TreeStatusBar item and the metadata color badge
+ *     take hash-robust [class*='styles_…'] attribute selectors — the
+ *     hashed suffixes churn between package releases, the compound
+ *     prefix selector survives them at the version pin. The compound
+ *     form (counter AND status) can never over-match a plain status
+ *     class on another element.
+ * The tree counter's 11px (the package's --font-size-xs) lifts to
+ * --tor-text-min: a count is content, not auxiliary metadata.
+ */
+[class*='styles_status-label__'][class*='styles_status-failed__'] {
+  --status-label-bg: var(--color-status-failed-bg-subtle);
+  --status-label-fg: var(--color-status-failed-text);
+}
+[class*='styles_status-label__'][class*='styles_status-broken__'] {
+  --status-label-bg: var(--color-status-broken-bg-subtle);
+  --status-label-fg: var(--color-status-broken-text);
+}
+[class*='styles_status-label__'][class*='styles_status-passed__'] {
+  --status-label-bg: var(--color-status-passed-bg-subtle);
+  --status-label-fg: var(--color-status-passed-text);
+}
+[class*='styles_status-label__'][class*='styles_status-skipped__'] {
+  --status-label-bg: var(--color-status-skipped-bg-subtle);
+  --status-label-fg: var(--color-status-skipped-text);
+}
+[class*='styles_status-label__'][class*='styles_status-unknown__'] {
+  --status-label-bg: var(--color-status-unknown-bg-subtle);
+  --status-label-fg: var(--color-status-unknown-text);
+}
+[class*='styles_counter__'][class*='styles_status-failed__'],
+[class*='styles_metadata-color-badge__'][class*='styles_status-failed__'],
+[class*='styles_tree-status-bar-item__'][class*='styles_failed__'] {
+  background-color: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+[class*='styles_counter__'][class*='styles_status-broken__'],
+[class*='styles_metadata-color-badge__'][class*='styles_status-broken__'],
+[class*='styles_tree-status-bar-item__'][class*='styles_broken__'] {
+  background-color: var(--color-status-broken-bg-subtle);
+  color: var(--color-status-broken-text);
+}
+[class*='styles_counter__'][class*='styles_status-passed__'],
+[class*='styles_metadata-color-badge__'][class*='styles_status-passed__'],
+[class*='styles_tree-status-bar-item__'][class*='styles_passed__'] {
+  background-color: var(--color-status-passed-bg-subtle);
+  color: var(--color-status-passed-text);
+}
+[class*='styles_counter__'][class*='styles_status-skipped__'],
+[class*='styles_metadata-color-badge__'][class*='styles_status-skipped__'],
+[class*='styles_tree-status-bar-item__'][class*='styles_skipped__'] {
+  background-color: var(--color-status-skipped-bg-subtle);
+  color: var(--color-status-skipped-text);
+}
+[class*='styles_counter__'][class*='styles_status-unknown__'],
+[class*='styles_metadata-color-badge__'][class*='styles_status-unknown__'],
+[class*='styles_tree-status-bar-item__'][class*='styles_unknown__'] {
+  background-color: var(--color-status-unknown-bg-subtle);
+  color: var(--color-status-unknown-text);
+}
+/* a count is content: the tree status bar's numerals lift off the
+ * package's 11px --font-size-xs to the content floor (the audit's
+ * size finding rides M1) */
+[class*='styles_tree-status-bar__'] {
+  font-size: var(--tor-text-min, 12px);
 }
 
 /* --- design-system seam fixes (never modify the package — override) ---

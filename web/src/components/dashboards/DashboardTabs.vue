@@ -845,13 +845,15 @@ a[role='tab'][aria-selected='true']::after {
   color: var(--color-nav-item-text-active);
   opacity: 0.75;
 }
+/* M12 (fix-status-contrast): the ⋮ action gets a 24px minimum HIT
+ * area (WCAG 2.5.8) — padding grows the box, the icon never does */
 .dtab-menu {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-left: 2px;
+  width: 24px;
+  height: 24px;
+  margin-left: 1px;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;

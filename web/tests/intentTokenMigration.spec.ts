@@ -106,6 +106,11 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.lbl.failed': 'pass/fail/broken count labels — the hue names the count',
     '.lbl.broken': 'pass/fail/broken count labels — the hue names the count',
     '.lbl.passed': 'pass/fail/broken count labels — the hue names the count',
+    // fix-status-contrast M2: the compact counters' status GLYPH prefix —
+    // the stroke hue names the count's status (never hue-only)
+    '.cglyph.failed': 'compact counter status glyph — the stroke hue names the count',
+    '.cglyph.broken': 'compact counter status glyph — the stroke hue names the count',
+    '.cglyph.passed': 'compact counter status glyph — the stroke hue names the count',
   },
   // the projects-overview verdict ring (owner round 2026-11-09): the
   // arc hue IS the latest run's verdict — status-TRUE by construction

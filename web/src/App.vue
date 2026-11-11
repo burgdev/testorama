@@ -1337,6 +1337,24 @@ function initials(name: string): string {
 /* the project switcher's footer action (§1.2): the NSelect #action slot
  * portals into the dropdown menu — UNSCOPED like the whoami header, and
  * styled as a full-width menu row (Naive already pads the action slot) */
+
+/* M11 (fix-status-contrast, the UX audit's lane B): the breadcrumb
+ * switchers (project / dashboard / scope — every n-select) get NO
+ * visible focus from Naive; the audit's 14-step tab walk flagged
+ * them on every page (!NOFOCUS div:demo, div:Trends, div:Select
+ * project). Keyboard focus lands on the selection's INNER label
+ * input (n-base-selection-label), which Naive leaves at
+ * outline-style: none — so the ring covers the focusable inner
+ * elements AND the root: 2px --color-focus-ring, 2px offset, the
+ * grammar every other focusable control already speaks. */
+.n-base-selection:focus-visible,
+.n-base-selection-label:focus-visible,
+.n-base-selection-input:focus-visible,
+.n-base-selection-tags:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 .switcher-all {
   display: flex;
   align-items: center;

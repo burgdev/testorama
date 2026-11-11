@@ -193,14 +193,17 @@ function chipTitle(c: FilterChip): string {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -1px;
 }
+/* M12 (fix-status-contrast): the clear ✕ gets a 24px minimum HIT area
+ * (WCAG 2.5.8) — the box grows, the 12px icon never does; it rides
+ * the field's right edge, absolutely positioned as before */
 .cfb-clear {
   position: absolute;
-  right: 2px;
+  right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;

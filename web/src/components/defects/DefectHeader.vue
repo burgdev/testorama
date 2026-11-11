@@ -1054,6 +1054,14 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 .info-history-item {
   display: flex;
   align-items: center;
+  justify-content: center;
+  /* M12 (fix-status-contrast): a 24x24 HIT AREA around the 14px dot
+ * (WCAG 2.5.8, the audit's lifecycle dot strip finding) — the box
+ * grows, the dot never does; the negative margin keeps the strip's
+ * visual rhythm unchanged */
+  min-width: 24px;
+  min-height: 24px;
+  margin: -5px 0;
   border-radius: 2px;
   color: var(--color-text-secondary);
 }

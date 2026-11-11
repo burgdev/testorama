@@ -62,7 +62,10 @@ const PROJECT = 'demo'
 const CLEAN_RUN = 'l4c'
 
 const run: TestRunDetail = {
-  id: TESTRUN, projectId: PROJECT, lifecycle: 'live', verdict: 'unknown',
+  id: TESTRUN, projectId: PROJECT, lifecycle: 'live',
+  // live run: the wire OMITS the verdict (nothing derived yet) — the
+  // render fallback owns the 'unknown' word (fix-honest-verdicts:
+  // run verdicts are never result statuses).
   externalRef: 'l3-1', title: 'L3 suite',
   createdAt: 100, startedAt: 90, endedAt: 0, resultSeq: 6,
   counters: { passed: 2, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 4, flaky: 0, newFails: 0 },

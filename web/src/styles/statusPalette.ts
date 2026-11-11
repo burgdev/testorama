@@ -11,10 +11,15 @@
  * statuses are the shared language of reports and must stay Allure-true 1:1
  * (DESIGN.md). broken is lightness-distinct from failed, never hue-only.
  *
- * failed  light --palette-red-day-darken-4    dark --palette-red-night-base
+ * failed  light --palette-red-day-darken-5    dark --palette-red-night-base
  * broken  light OVERRIDE #a23b38              dark OVERRIDE #e68a80
- * passed  light --palette-green-day-darken-5  dark --palette-green-night-base
+ * passed  light --palette-green-day-darken-6  dark --palette-green-night-base
  * skipped light --palette-slate-day-darken-3  dark --palette-gray-neutral-300
+ *
+ * failed/passed light are one step DOWN the package's own ramp
+ * (fix-status-contrast M1 AA nudges, lightness-only — same values
+ * brand.css binds): the tinted chip pairs measured 4.18/4.25 light
+ * and now read >= 4.9 on every surface and on the composited tint.
  */
 export type Scheme = 'light' | 'dark'
 
@@ -32,9 +37,9 @@ export interface StatusPalette {
 
 export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
   light: {
-    failed: '#dc2626',
+    failed: '#b50f21',
     broken: '#a23b38',
-    passed: '#15803d',
+    passed: '#006f2d',
     skipped: '#64748b',
     unknown: '#7e22ce',
     unstable: '#b45309',

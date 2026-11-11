@@ -1098,8 +1098,12 @@ onBeforeUnmount(() => loadSeq++)
   font-size: var(--tor-text-sm);
   cursor: pointer;
 }
+/* minor 1 (fix-status-contrast): the ON word read 1.80 light
+ * (spring-500 on control-bg) — the word rides the accent TEXT pair
+ * (teal-700 light / spring-500 dark, AA in both themes); the pulsing
+ * spring DOT stays the live brand moment */
 .live-pill.on {
-  color: var(--tor-live-pulse);
+  color: var(--color-intent-primary-text);
   border-color: var(--color-border-default);
 }
 .live-pill.paused {

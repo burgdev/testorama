@@ -234,9 +234,12 @@
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-/* the filled count badge: the tree-row pill vocabulary (stadium, filled
- * status pair, bold numeral — the dot next to the label is gone; the
- * badge IS the color) */
+/* the count badge (fix-status-contrast M1): the TINTED chip grammar —
+ * -bg-subtle + -text, the run header's verdict pill precedent
+ * (.ov-verdict). The solid -bg/-on-bg fills measured 3.74/4.16 light
+ * and 3.12/2.58 dark (the audit's M1); the stadium shape + bold
+ * numeral stay — the badge still IS the color, now with a word that
+ * passes AA in both themes */
 .rp-badge {
   display: inline-flex;
   align-items: center;
@@ -254,18 +257,18 @@
   color: var(--color-text-primary);
 }
 .rp-badge.failed {
-  background: var(--color-status-failed-bg);
-  color: var(--color-status-failed-on-bg);
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
 }
 .rp-badge.broken {
-  background: var(--color-status-broken-bg);
-  color: var(--color-status-broken-on-bg);
+  background: var(--color-status-broken-bg-subtle);
+  color: var(--color-status-broken-text);
 }
 .rp-badge.passed {
-  background: var(--color-status-passed-bg);
-  color: var(--color-status-passed-on-bg);
+  background: var(--color-status-passed-bg-subtle);
+  color: var(--color-status-passed-text);
 }
 .rp-badge.skipped {
-  background: var(--color-status-skipped-bg);
-  color: var(--color-status-skipped-on-bg);
+  background: var(--color-status-skipped-bg-subtle);
+  color: var(--color-status-skipped-text);
 }

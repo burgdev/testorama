@@ -82,7 +82,7 @@ const listRun = (over: Partial<TestRunItem> & { properties?: Record<string, stri
   ...over,
 })
 const R_PREV = listRun({ id: 'r-prev', title: 'Nightly #141', externalRef: REF, verdict: 'passed', createdAt: now - 3_600_000, startedAt: now - 3_600_000 })
-const R_OLD = listRun({ id: 'r-old', title: 'Nightly #140', externalRef: REF, verdict: 'broken', createdAt: now - 86_400_000, startedAt: now - 86_400_000, properties: { branch: 'main', 'env.browser': 'firefox' } })
+const R_OLD = listRun({ id: 'r-old', title: 'Nightly #140', externalRef: REF, verdict: 'failed', createdAt: now - 86_400_000, startedAt: now - 86_400_000, properties: { branch: 'main', 'env.browser': 'firefox' } })
 const R_FOREIGN = listRun({ id: 'r-foreign', title: 'Feature CI #9', externalRef: 'feature-9', verdict: 'failed', createdAt: now - 7200_000 })
 const CURRENT_LISTED = listRun({ id: TESTRUN, title: 'L4 suite', externalRef: REF, verdict: 'failed', createdAt: now - 60_000, startedAt: now - 60_000, counters: run.counters })
 const ALL_RUNS = [CURRENT_LISTED, R_PREV, R_FOREIGN, R_OLD]

@@ -511,8 +511,11 @@ async function assignMe(c: CaseItem) {
   text-overflow: ellipsis;
   color: var(--color-text-secondary);
 }
+/* minor 2 (fix-status-contrast): the empty-cell dash measured 1.97
+ * light / 2.33 dark on border-strong — the muted text token reads AA
+ * in both themes (the aria-label already names it) */
 .owner-none {
-  color: var(--color-border-strong);
+  color: var(--color-text-muted);
 }
 .assign-quick {
   display: inline-flex;

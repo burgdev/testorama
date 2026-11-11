@@ -233,12 +233,15 @@ function onKeydown(e: KeyboardEvent) {
   align-items: center;
   gap: 4px;
 }
+/* M12 (fix-status-contrast): the pair stepper gets a 24x24 minimum
+ * HIT area (WCAG 2.5.8, the audit's compare prev/next finding) — the
+ * box grows, the arrow icon never does */
 .ph-pager-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);

@@ -232,35 +232,35 @@ span.statepill {
   font-weight: 600;
   line-height: 1.2;
 }
+/* fix-status-contrast M1: the five status tones read the TINTED pair
+ * (-bg-subtle + -text) like every other status chip this lane touches
+ * — the solid fills measured 4.49 (broken/Open), 3.74 (failed/New)
+ * and 2.96 (unknown/Suggested) light, 2.58 dark; the pill ANATOMY
+ * stays (the filled-disc + word grammar, owner ruling §3.2), only
+ * the color pair moves. The tone crossfade (200ms) is unchanged. */
 .statepill.tone-failed {
-  --sp-bg: var(--color-status-failed-bg);
-  --sp-fg: var(--color-status-failed-on-bg);
+  --sp-bg: var(--color-status-failed-bg-subtle);
+  --sp-fg: var(--color-status-failed-text);
   --sp-icon: var(--color-status-failed-text);
 }
-/* Open (broken tone): the fill stays the solid salmon -bg, and the
- * word rides failed's on-bg white — the report's StatusLabel pairing,
- * which the parity shot proves. Our dark broken-on-bg (#2a1917) was
- * minted for the package's BRIGHT amber fill; over the darker salmon
- * override it measured 2.6:1 (red-on-dark-red, the sweep's C2), while
- * the white on-bg measures 6.5:1 dark / 4.6:1 light */
 .statepill.tone-broken {
-  --sp-bg: var(--color-status-broken-bg);
-  --sp-fg: var(--color-status-failed-on-bg);
+  --sp-bg: var(--color-status-broken-bg-subtle);
+  --sp-fg: var(--color-status-broken-text);
   --sp-icon: var(--color-status-broken-text);
 }
 .statepill.tone-passed {
-  --sp-bg: var(--color-status-passed-bg);
-  --sp-fg: var(--color-status-passed-on-bg);
+  --sp-bg: var(--color-status-passed-bg-subtle);
+  --sp-fg: var(--color-status-passed-text);
   --sp-icon: var(--color-status-passed-text);
 }
 .statepill.tone-skipped {
-  --sp-bg: var(--color-status-skipped-bg);
-  --sp-fg: var(--color-status-skipped-on-bg);
+  --sp-bg: var(--color-status-skipped-bg-subtle);
+  --sp-fg: var(--color-status-skipped-text);
   --sp-icon: var(--color-status-skipped-text);
 }
 .statepill.tone-unknown {
-  --sp-bg: var(--color-status-unknown-bg);
-  --sp-fg: var(--color-status-unknown-on-bg);
+  --sp-bg: var(--color-status-unknown-bg-subtle);
+  --sp-fg: var(--color-status-unknown-text);
   --sp-icon: var(--color-status-unknown-text);
 }
 /* fixed/unstable carries no filled -bg role in the shared palette: the

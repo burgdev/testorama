@@ -7,6 +7,8 @@
  * screen-reader order equals the visual order.
  */
 import { computed } from 'vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { TreeItemIcon } from '@allurereport/web-components/core'
 import type { Counts } from '@/api/types'
 
 const props = withDefaults(
@@ -69,14 +71,27 @@ const summary = computed(() =>
           v-for="(r, i) in runs"
           :key="r.key"
           class="run"
-        ><span
-          class="lbl"
+        ><!-- M2 (fix-status-contrast): in COMPACT mode each count is
+             prefixed with its status GLYPH — Allure's own TreeItemIcon,
+             its disc quieted to a bare stroke in the status -text color
+             (never hue-only; the TUI's check12 cross2 grammar, the
+             web's icon vocabulary). aria-hidden: the container's
+             role=img summary already names every count. --><span
+          v-if="compact"
+          class="cglyph"
           :class="r.key"
-          :title="r.label"
-        >{{ compact ? r.n : `${r.label} ${r.n}` }}</span><span
-          v-if="i < runs.length - 1"
-          class="sep"
-        >·</span></span>
+          aria-hidden="true"
+        ><PreactIsland
+            :comp="TreeItemIcon"
+            :island-props="{ status: r.key }"
+          /></span><span
+            class="lbl"
+            :class="r.key"
+            :title="r.label"
+          >{{ compact ? r.n : `${r.label} ${r.n}` }}</span><span
+            v-if="i < runs.length - 1"
+            class="sep"
+          >·</span></span>
       </template>
       <span
         v-else
@@ -201,6 +216,35 @@ const summary = computed(() =>
 }
 .nums.compact .run .lbl {
   font-weight: 600;
+}
+/* the compact glyph prefix (M2): Allure's TreeItemIcon with its disc
+ * quieted (transparent bg, status -text stroke) — a bare check/cross/
+ * alert/arrow before the numeral, the row keeps its density */
+.cglyph {
+  --tree-item-icon-padding: 0;
+  --tree-item-icon-bg: transparent;
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+}
+.cglyph.passed {
+  --tree-item-icon-fg: var(--color-status-passed-text);
+}
+.cglyph.failed {
+  --tree-item-icon-fg: var(--color-status-failed-text);
+}
+.cglyph.broken {
+  --tree-item-icon-fg: var(--color-status-broken-text);
+}
+.cglyph.skipped {
+  --tree-item-icon-fg: var(--color-status-skipped-text);
+}
+.cglyph.unknown {
+  --tree-item-icon-fg: var(--color-status-unknown-text);
+}
+.cglyph :deep(svg) {
+  width: 14px;
+  height: 14px;
 }
 .nums.compact .flaky {
   margin-left: 2px;
