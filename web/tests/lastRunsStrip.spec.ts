@@ -20,6 +20,18 @@ vi.mock('@/api/client', () => ({
 const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, runIdentityOf } = await import('@/lib/lastRuns')
 const LastRunsStrip = (await import('@/components/analytics/LastRunsStrip.vue')).default
 
+// the strip's cells are ROUTER-LINKS whose targets carry route.query
+// (the 85a3f48 query-keep law — backContract.spec.ts pins the flags);
+// the component reads useRoute(), so every mount installs a real
+// memory router parked at a report-shaped path
+const { createRouter, createMemoryHistory } = await import('vue-router')
+const { routes } = await import('@/router/routes')
+async function stripRouter(path = '/projects/demo/testruns/run_A/report') {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(path)
+  return router
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -128,17 +140,19 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
 
 // ── the component ────────────────────────────────────────────────────────────
 
-function mountStrip(props: Record<string, unknown>) {
-  return mount(LastRunsStrip, {
+async function mountStrip(props: Record<string, unknown>, path?: string) {
+  const w = mount(LastRunsStrip, {
     props: { project: 'demo', ...props },
-    global: { stubs: { RouterLink: RouterLinkStub } },
+    global: { plugins: [await stripRouter(path)], stubs: { RouterLink: RouterLinkStub } },
     attachTo: document.body,
   })
+  await flushPromises()
+  return w
 }
 
 describe('LastRunsStrip: data-in mode (zero fetches)', () => {
   it('renders one linked cell per run with status + label, the viewed run marked', async () => {
-    const w = mountStrip({
+    const w = await mountStrip({
       history: [
         historyItem({ id: 'old', status: 'passed', createdAt: 1, startMs: 1, testrun: run('run_A', '#1') }),
         historyItem({ id: 'now', status: 'failed', createdAt: 2, startMs: 2, testrun: run('run_B', '#2') }),
@@ -157,7 +171,7 @@ describe('LastRunsStrip: data-in mode (zero fetches)', () => {
   })
 
   it('says first run plainly for a single-cell history', async () => {
-    const w = mountStrip({ history: [historyItem({ testrun: run('run_A', '#1') })], currentRunId: 'run_A' })
+    const w = await mountStrip({ history: [historyItem({ testrun: run('run_A', '#1') })], currentRunId: 'run_A' })
     expect(w.find('[data-testid="lrs-count"]').text()).toContain('first run: this one')
   })
 })
@@ -170,7 +184,7 @@ describe('LastRunsStrip: fetch mode (the routed case-history endpoint)', () => {
         historyItem({ id: 'n0', createdAt: 1, startMs: 1, testrun: run('run_A', '#1') }),
       ],
     })
-    const w = mountStrip({ caseId: 'case_1', currentRunId: 'run_B' })
+    const w = await mountStrip({ caseId: 'case_1', currentRunId: 'run_B' })
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/testcases/case_1/results',
@@ -183,19 +197,19 @@ describe('LastRunsStrip: fetch mode (the routed case-history endpoint)', () => {
 
   it('shows the honest error and empty states, never a dead spinner', async () => {
     apiMock.mockRejectedValue(new Error('route gone'))
-    const w = mountStrip({ caseId: 'case_1' })
+    const w = await mountStrip({ caseId: 'case_1' })
     await flushPromises()
     expect(w.find('[data-testid="lrs-error"]').text()).toContain('route gone')
 
     apiMock.mockResolvedValue({ data: [] })
-    const w2 = mountStrip({ caseId: 'case_1' })
+    const w2 = await mountStrip({ caseId: 'case_1' })
     await flushPromises()
     expect(w2.find('[data-testid="lrs-empty"]').text()).toContain('No history yet')
   })
 
   it('clears the previous case\u2019s cells when the caseId changes or empties (review fix 7)', async () => {
     apiMock.mockResolvedValue({ data: [historyItem({ id: 'a', createdAt: 1, startMs: 1, testrun: run('run_A', '#1') })] })
-    const w = mountStrip({ caseId: 'case_1' })
+    const w = await mountStrip({ caseId: 'case_1' })
     await flushPromises()
     expect(w.findAll('[data-testid^="lrs-cell-"]')).toHaveLength(1)
 
@@ -216,7 +230,7 @@ describe('LastRunsStrip: fetch mode (the routed case-history endpoint)', () => {
 
   it('surfaces the endpoint\u2019s purged state, never "never ran" (review fix 8)', async () => {
     apiMock.mockResolvedValue({ data: [], page: { state: 'purged' } })
-    const w = mountStrip({ caseId: 'case_1' })
+    const w = await mountStrip({ caseId: 'case_1' })
     await flushPromises()
     expect(w.find('[data-testid="lrs-empty"]').exists()).toBe(false)
     const p = w.find('[data-testid="lrs-purged"]')
@@ -230,7 +244,7 @@ describe('LastRunsStrip: fetch-mode races and partial data (review fix 11)', () 
     let resolveFirst!: (v: unknown) => void
     apiMock.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r }))
     apiMock.mockResolvedValueOnce({ data: [historyItem({ id: 'b', createdAt: 2, startMs: 2, testrun: run('run_B', '#2') })] })
-    const w = mountStrip({ caseId: 'case_a' })
+    const w = await mountStrip({ caseId: 'case_a' })
     await flushPromises()
     await w.setProps({ caseId: 'case_b' } as never)
     await flushPromises()
@@ -245,7 +259,7 @@ describe('LastRunsStrip: fetch-mode races and partial data (review fix 11)', () 
 
   it('aborts the in-flight fetch on unmount', async () => {
     apiMock.mockImplementation(() => new Promise(() => {}))
-    const w = mountStrip({ caseId: 'case_1' })
+    const w = await mountStrip({ caseId: 'case_1' })
     await flushPromises()
     const signal = (apiMock.mock.calls.at(-1)?.[1] as { signal?: AbortSignal } | undefined)?.signal
     expect(signal?.aborted).toBe(false)
@@ -254,7 +268,7 @@ describe('LastRunsStrip: fetch-mode races and partial data (review fix 11)', () 
   })
 
   it('renders partial rows without a crash: no createdAt/startMs, or no testrun at all', async () => {
-    const w = mountStrip({
+    const w = await mountStrip({
       history: [
         historyItem({ id: 'no-dates', createdAt: undefined, startMs: undefined, testrun: run('run_A', '#1') }),
         historyItem({ id: 'no-run', testrun: undefined }),
@@ -271,7 +285,7 @@ describe('LastRunsStrip: fetch-mode races and partial data (review fix 11)', () 
 
 describe('LastRunsStrip: never color alone (review fix 6)', () => {
   it('pairs every cell\u2019s hue with the report\u2019s per-status glyph (TreeItemIcon)', async () => {
-    const w = mountStrip({
+    const w = await mountStrip({
       history: [
         historyItem({ status: 'passed', createdAt: 1, startMs: 1, testrun: run('run_A', '#1') }),
         historyItem({ status: 'failed', createdAt: 2, startMs: 2, testrun: run('run_B', '#2') }),

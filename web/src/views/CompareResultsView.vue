@@ -24,7 +24,7 @@
  */
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
 import { absTime, humanDuration } from '@/lib/format'
@@ -40,7 +40,6 @@ import { pairAttachments, type AttachmentSide } from '@/components/report/compar
 reapplyTheme()
 
 const route = useRoute()
-const router = useRouter()
 
 /** the testrun for each result — the doc fetch needs it; the compare
  *  deep link carries only result ids, so the parent view passes them
@@ -259,6 +258,43 @@ const attachmentPairs = computed(() => {
   return pairAttachments(sides(l, p.leftRun, p.left), sides(r, p.rightRun, p.right))
 })
 
+// --- the back affordance ------------------------------------------------------------
+
+/** THE deterministic back (the back-link law, fix round 2026-11-12:
+ *  the owner report "On a test detail the < back button does not
+ *  work"). This URL is a SHAREABLE deep link (the detail pane's vs
+ *  links, the two-row pick, pasted links); opened directly (new tab,
+ *  bookmark) the history stack is empty and router.back() did
+ *  NOTHING — a back button must never depend on how the page was
+ *  entered. Every sibling surface already goes to a deterministic
+ *  destination (ResourceState → the section list; DefectCompareView
+ *  → the defect; the report's (< back) → the run overview): this one
+ *  goes to the pair's run report — the surface the pair came from —
+ *  and falls back to the runs list (the section list) when no run is
+ *  resolvable, guidance and error states included.
+ *
+ *  QUERY: the session flags (?nav=0, ?show=hidden) ride along (the
+ *  85a3f48 query-keep law) — but the compare's OWN pair params
+ *  (left/right/leftRun/rightRun/run/case) are dropped: they belong
+ *  to this page, not to the report. */
+const COMPARE_OWN_KEYS = new Set(['left', 'right', 'leftRun', 'rightRun', 'run', 'case'])
+/** the pair's run: the same-run ?run= first, then the loaded pair's
+ *  left side (the run being viewed — vs links set left = current),
+ *  then ?leftRun (resolvable before the docs land) */
+const backRun = computed(() => routeQuery('run') || pair.value?.leftRun || routeQuery('leftRun'))
+const backTarget = computed(() => {
+  const query: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (COMPARE_OWN_KEYS.has(k)) continue
+    const first = Array.isArray(v) ? v[0] : v
+    if (first !== null && first !== undefined) query[k] = String(first)
+  }
+  return backRun.value
+    ? { name: 'testrun-report', params: { project: project.value, testrunId: backRun.value }, query }
+    : { name: 'testruns', params: { project: project.value }, query }
+})
+const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Back to test runs'))
+
 </script>
 
 <template>
@@ -276,18 +312,18 @@ const attachmentPairs = computed(() => {
         Compare results
       </h1>
       <span class="cmp-spacer" />
-      <button
-        type="button"
+      <router-link
         class="cmp-close"
-        title="Back"
-        @click="router.back()"
+        data-testid="cmp-back"
+        :to="backTarget"
+        :title="backTitle"
       >
         <PreactIsland
           :comp="SvgIcon"
           :island-props="{ id: allureIcons.lineArrowsArrowLeft, size: 'xs' }"
         />
         Back
-      </button>
+      </router-link>
     </header>
 
     <!-- guidance (empty entry point) / error / loading -->
@@ -520,6 +556,10 @@ const attachmentPairs = computed(() => {
   font-size: var(--tor-text-sm);
   padding: 4px 12px;
   cursor: pointer;
+  /* a router-link now, not a button (the deterministic-back fix):
+     the anchor carries the button's look, never the UA's link dress */
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .cmp-close:hover {
   background: var(--color-control-bg-hover);

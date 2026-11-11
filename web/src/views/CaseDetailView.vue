@@ -596,7 +596,15 @@ async function onMembersChanged() {
               <div class="tmain">
                 <router-link
                   class="ttestrun tor-mono"
-                  :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrun.id }, hash: `#${h.id}` }"
+                  :to="{
+                    name: 'testrun-report',
+                    params: { project: project, testrunId: h.testrun.id },
+                    hash: `#${h.id}`,
+                    // the query-keep law (85a3f48): the report deep link
+                    // carries the session flags (?show=hidden maintainer
+                    // deep links keep their flag across the jump)
+                    query: { ...route.query },
+                  }"
                   :title="`open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
                 >{{ h.testrun.externalRef || h.testrun.title || shortRunId(h.testrun.id) }}</router-link>
                 <span

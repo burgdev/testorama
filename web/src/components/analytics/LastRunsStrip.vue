@@ -23,6 +23,7 @@
  * (the endpoint's explicit state), never "No history yet".
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope } from '@/api/types'
@@ -44,6 +45,8 @@ const props = withDefaults(
   }>(),
   { caseId: '', history: undefined, currentRunId: '', limit: 10 },
 )
+
+const route = useRoute()
 
 const FETCH_WINDOW = 100 // attempts: covers 10 runs with retries, the case view's own bound
 
@@ -191,7 +194,17 @@ function titleOf(cell: LastRunCell): string {
       >
         <router-link
           class="cell-link"
-          :to="{ name: 'testrun-report', params: { project, testrunId: c.entry.testrun?.id ?? '' }, hash: `#${c.entry.id}` }"
+          :to="{
+            name: 'testrun-report',
+            params: { project, testrunId: c.entry.testrun?.id ?? '' },
+            hash: `#${c.entry.id}`,
+            // the query-keep law (85a3f48): a hash-only location makes
+            // vue-router re-derive the query from this location alone —
+            // it would silently drop ?nav=0 (the bare embed would grow
+            // the app shell mid-session) and ?show=hidden (a hidden
+            // run's deep link would lose its maintainer flag)
+            query: { ...route.query },
+          }"
           :title="titleOf(c)"
           :aria-label="titleOf(c)"
           :data-testid="`lrs-cell-${i}`"

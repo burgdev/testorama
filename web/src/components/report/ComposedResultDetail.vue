@@ -95,6 +95,21 @@ reapplyTheme()
 const router = useRouter()
 const route = useRoute()
 
+/** the session flags a compare-bound vs link must carry (the
+ *  85a3f48 query-keep law, narrowed to the flags the compare page
+ *  respects): ?nav=0 keeps a bare report bare on the round trip
+ *  through compare and Back; ?show=hidden keeps the maintainer flag.
+ *  Everything else in route.query belongs to the hosting view, not
+ *  to the compare link. */
+function sessionFlags(): Record<string, string> {
+  const out: Record<string, string> = {}
+  const nav = Array.isArray(route.query.nav) ? route.query.nav[0] : route.query.nav
+  const show = Array.isArray(route.query.show) ? route.query.show[0] : route.query.show
+  if (nav !== null && nav !== undefined) out.nav = String(nav)
+  if (show !== null && show !== undefined) out.show = String(show)
+  return out
+}
+
 const props = withDefaults(
   defineProps<{
     project: string
@@ -1636,7 +1651,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             <router-link
               v-if="h.id !== result.id"
               class="row-compare"
-              :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId } }"
+              :to="{
+                name: 'compare-results',
+                params: { project: project },
+                query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId, ...sessionFlags() },
+              }"
               title="Compare this result with the current one"
             >vs</router-link>
             <!-- the pair critic's P2-1: the current attempt carries no vs
@@ -1720,7 +1739,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             <span class="row-meta tor-nums">{{ humanDuration(m.duration) }} · seq {{ m.seq }}</span>
             <router-link
               class="row-compare"
-              :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, right: m.id, run: testrunId } }"
+              :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, right: m.id, run: testrunId, ...sessionFlags() } }"
               :title="`Compare this parameter combination with ${result.name || result.id}`"
               :data-testid="`matrix-vs-${m.id}`"
             >vs</router-link>
