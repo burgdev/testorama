@@ -1,6 +1,6 @@
 # ingest Specification
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Raw storage
 Uploaded file bytes SHALL be staged to the run's raw plane append-only (immutable
