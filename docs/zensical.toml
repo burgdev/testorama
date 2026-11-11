@@ -77,7 +77,7 @@ nav = [
   { "Reference" = [
     { "Overview" = "reference/index.md" },
     { "HTTP API" = [
-      { "Overview" = "reference/api/index.md" },
+      "reference/api/index.md",
       { "admin" = "reference/api/admin.md" },
       { "analytics" = "reference/api/analytics.md" },
       { "config" = "reference/api/config.md" },
@@ -97,7 +97,6 @@ nav = [
       { "uploads" = "reference/api/uploads.md" },
       { "users" = "reference/api/users.md" },
     ] },
-    { "API explorer" = "reference/api/explorer.md" },
     { "CLI" = "reference/cli.md" },
     { "Configuration" = "reference/config.md" },
     { "Plugins" = "reference/plugins.md" },

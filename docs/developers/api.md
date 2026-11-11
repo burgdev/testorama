@@ -89,9 +89,9 @@ the known/new-fail split is frozen at finish. Details:
 
 - **Ingest** without the CLI: the raw HTTP lanes (zip, multipart,
   JSON), [Send results](../send-results/index.md).
-- **Browse every endpoint**: one page per tag, curl examples included
-  ([generated](../reference/api/index.md)), or the interactive
-  [explorer](../reference/api/explorer.md).
+- **Browse every endpoint**: the [HTTP API page](../reference/api/index.md)
+  is the interactive explorer over the live spec; the per-tag
+  [reference pages](../reference/api/query.md) carry the curl examples.
 - **The machine-readable spec**: `api/openapi-v1.json` (`just openapi`
   regenerates; `testo admin openapi` prints it); the golden test in
   CI keeps it honest.

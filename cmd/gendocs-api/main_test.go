@@ -116,8 +116,8 @@ func TestCurlExamplesRendered(t *testing.T) {
 }
 
 // TestRunWritesPagesAndCleansOrphans: a full run into a temp root
-// produces index + one page per tag with exact include wrappers, and a
-// second run after a planted stale page removes the orphan.
+// produces one page per tag with exact include wrappers, and a second
+// run after a planted stale page removes the orphan.
 func TestRunWritesPagesAndCleansOrphans(t *testing.T) {
 	tmp := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tmp, "api"), 0o750); err != nil {
@@ -142,10 +142,13 @@ func TestRunWritesPagesAndCleansOrphans(t *testing.T) {
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".md") {
 			pages++
+			if e.Name() == "index.md" {
+				t.Error("the generator still writes a staged section index (the landing page is hand-written)")
+			}
 		}
 	}
-	if pages < 11 { // index + >=10 tags
-		t.Errorf("staged %d pages, want index + one per tag", pages)
+	if pages < 10 { // one per tag, no index
+		t.Errorf("staged %d pages, want one per tag", pages)
 	}
 
 	// Orphan cleanup: plant a stale tag page in BOTH dirs, rerun, both
@@ -161,17 +164,52 @@ func TestRunWritesPagesAndCleansOrphans(t *testing.T) {
 		t.Error("stale staged page survived the rerun")
 	}
 
-	// The explorer page is hand-written in the same dir: never touched.
-	exp := filepath.Join(tmp, "docs", "reference", "api", "explorer.md")
-	if err := os.WriteFile(exp, []byte("hand-written"), 0o644); err != nil {
+	// The landing page is hand-written in the same dir (the full-bleed
+	// Scalar explorer): never touched by the generator.
+	idx := filepath.Join(tmp, "docs", "reference", "api", "index.md")
+	if err := os.WriteFile(idx, []byte("hand-written"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(tmp, "api/openapi-v1.json"); err != nil {
 		t.Fatalf("third run: %v", err)
 	}
-	got, err := os.ReadFile(exp)
+	got, err := os.ReadFile(idx)
 	if err != nil || string(got) != "hand-written" {
-		t.Error("the generator touched the hand-written explorer page")
+		t.Error("the generator touched the hand-written index page")
+	}
+}
+
+// TestDescriptionsRendered: every route-table Desc (the behavioral
+// detail the short summaries displaced, fix-api-explorer-page) reaches
+// the tag pages — nothing lost in the sweep.
+func TestDescriptionsRendered(t *testing.T) {
+	s := specForTest(t)
+	pages, err := renderPages(s)
+	if err != nil {
+		t.Fatalf("renderPages: %v", err)
+	}
+	withDesc := 0
+	for _, p := range pages {
+		for _, e := range p.Endpoints {
+			if e.Op.Description != "" {
+				withDesc++
+				if !strings.Contains(p.MD, e.Op.Description) {
+					t.Errorf("tag %q: %s %s description missing from the page", p.Tag, e.Method, e.Path)
+				}
+			}
+			if len(e.Op.Summary) > 44 {
+				t.Errorf("%s %s summary too long for a sidebar name (%d): %q", e.Method, e.Path, len(e.Op.Summary), e.Op.Summary)
+			}
+		}
+	}
+	if withDesc < 300 {
+		t.Errorf("suspiciously few operations carry descriptions: %d", withDesc)
+	}
+	// The datasets grammar moved from the retired index onto reports.
+	for _, p := range pages {
+		if p.Tag == "reports" && !strings.Contains(p.MD, "?dims=") {
+			t.Error("the filtered-datasets grammar is missing from the reports page")
+		}
 	}
 }
 
@@ -186,10 +224,7 @@ func TestCommittedWrappersNotDrifted(t *testing.T) {
 	}
 	pageDir := filepath.Join(root, "docs", "reference", "api")
 	for _, p := range pages {
-		name := "index.md"
-		if p.Tag != "" {
-			name = p.Tag + ".md"
-		}
+		name := p.Tag + ".md"
 		want := "<!-- GENERATED wrapper (just docs api) — the content lives in _docs-api/" + name + " -->\n\n{% include \"../../_docs-api/" + name + "\" %}\n"
 		raw, err := os.ReadFile(filepath.Join(pageDir, name))
 		if err != nil {
@@ -200,8 +235,15 @@ func TestCommittedWrappersNotDrifted(t *testing.T) {
 			t.Errorf("wrapper %s drifted (run `just docs api` and commit it)", name)
 		}
 	}
-	// And the hand-written explorer page is still there, still ours.
-	if _, err := os.Stat(filepath.Join(pageDir, "explorer.md")); err != nil {
-		t.Errorf("explorer.md missing from docs/reference/api: %v", err)
+	// And the hand-written landing page is still there, still ours.
+	idx, err := os.ReadFile(filepath.Join(pageDir, "index.md"))
+	if err != nil {
+		t.Errorf("index.md missing from docs/reference/api: %v", err)
+	} else if !strings.Contains(string(idx), "api-reference") {
+		t.Error("index.md is not the hand-written explorer page anymore (api-reference embed missing)")
+	}
+	// The retired explorer page must not come back.
+	if _, err := os.Stat(filepath.Join(pageDir, "explorer.md")); err == nil {
+		t.Error("explorer.md still exists (the landing page IS the explorer now)")
 	}
 }

@@ -5,8 +5,7 @@ wherever the source of truth is a machine artifact.
 
 | Page | What it holds |
 | --- | --- |
-| [HTTP API](api/index.md) | Every endpoint, one page per tag, with curl examples (generated from the OpenAPI spec) |
-| [API explorer](api/explorer.md) | The interactive explorer over the live OpenAPI spec |
+| [HTTP API](api/index.md) | The interactive OpenAPI explorer (the section landing page), with every endpoint one page per tag, curl examples included (generated from the OpenAPI spec) |
 | [CLI](cli.md) | Every command and flag (generated from the binary) |
 | [Configuration](config.md) | Every `testorama.toml` key and `TESTORAMA_*` env var (generated from the config schema) |
 | [Plugins](plugins.md) | The plugin protocol reference (generated from the Go source) |
