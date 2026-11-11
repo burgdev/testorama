@@ -38,6 +38,7 @@ type apiRoute struct {
 	SSE        bool   // text/event-stream stream
 	Accepted   bool   // 202 async export job alternate
 	Attachment bool   // response streams one attachment blob (typed by the serving allowlist), not JSON
+	Example    string // request-body example (raw JSON, guides' endpoints first; "" = schema-derived placeholder in the docs generator)
 }
 
 // apiRoutes is the route table — the single source the OpenAPI artifact is
@@ -53,14 +54,17 @@ func apiRoutes() []apiRoute {
 	settags := []string{"settings"}
 	return []apiRoute{
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns", Summary: "Create a testRun (external_ref required; idempotent re-create answers 200)",
-			Tags: ingest, BodyRef: "TestRunCreate", RespRef: "TestRun", Status: 201},
+			Tags: ingest, BodyRef: "TestRunCreate", RespRef: "TestRun", Status: 201,
+			Example: `{"external_ref": "ci-42", "title": "main #42"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/uploads", Summary: "Upload results/attachments to an explicit live testRun (zip | multipart | JSON)",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
 			Headers: []apiParam{{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "Post one or many result JSONs to a live testRun (per-result lane)",
-			Tags: ingest, BodyRef: "ResultPost", RespRef: "BatchResult"},
+			Tags: ingest, BodyRef: "ResultPost", RespRef: "BatchResult",
+			Example: `{"name": "login rejects a bad password", "status": "failed", "stage": "finished", "start": 1762900000000, "stop": 1762900000250}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/finish", Summary: "Explicitly finish a testRun (body {executor?, status?, finish_reason?})",
-			Tags: ingest, BodyRef: "FinishBody", RespRef: "TestRun"},
+			Tags: ingest, BodyRef: "FinishBody", RespRef: "TestRun",
+			Example: `{"status": 1, "finish_reason": "explicit"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/close", Summary: "Close a finished testRun (further uploads quarantine with 409)",
 			Tags: ingest, RespRef: "TestRun"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/testruns/{testRun}/storage", Summary: "Manually delete the testRun's stored objects (disk hygiene; content-addressed blobs are shared and kept)",
@@ -251,7 +255,7 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/schedules/{id}/enable", Summary: "Enable a schedule (next run recomputed from now — no catch-up for the disabled span; streak reset)", Tags: query, NoBody: true, Status: 200, RespRef: "Schedule"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/schedules/{id}/disable", Summary: "Disable a schedule (an in-flight fire still settles)", Tags: query, NoBody: true, Status: 200, RespRef: "Schedule"},
 		{Method: "GET", Path: "/api/v1/exports/{id}", Summary: "Async export job status", Tags: query, RespRef: "ExportJob"},
-		{Method: "GET", Path: "/api/v1/exports/{id}/download", Summary: "Download a finished export (CSV)", Tags: query, CSV: true},
+		{Method: "GET", Path: "/api/v1/exports/{id}/download", Summary: "Download a finished export (CSV)", Tags: query, CSV: true, RespRef: "ExportJob"},
 
 		// triage/defects/mutes (spec 12, tracker-free tier)
 		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue", Summary: "Triage queue: failure-signature and scope-link suggestions (fingerprint misses aggregate per signature)",
@@ -262,7 +266,8 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue/{id}", Summary: "Suggestion detail (the v2 view's suggestion subject): the row plus its root-cause sibling defects (each a Merge-into-this-defect target, V2-B1) and the effective signature anchor (V2 minor)",
 			Tags: triage, RespRef: "SuggestionDetail"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect",
-			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome"},
+			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome",
+			Example: `{"note": "same 500 as DEF-12", "targetDefectId": "DEF-12"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion (no action)", Tags: triage, BodyRef: "QueueDismiss", NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue/{id}/occurrences", Summary: "The suggestion's own occurrence feed (V2-B2, Q7): the results it aggregates as flat occurrence rows (group by test run client-side). Fingerprint kind = exact-fingerprint matches across test cases when case_scoped is off (indexed message_key prefilter, per-row fingerprint recompute under the effective config); scope kind = the case's failed/broken results; verify kind = honest empty. bodyDiffers is always false (a suggestion has no first-occurrence anchor); total is the aggregator's counter for fingerprint kind (hidden/retention rows hide from the list, not the counter) and exact for scope",
 			Tags: triage, RespRef: "OccurrenceList",
@@ -274,7 +279,8 @@ func apiRoutes() []apiRoute {
 			Tags: triage, RespRef: "DefectList",
 			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"result", "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects", Summary: "Create a defect manually (state new; optional case links and scopes)",
-			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201},
+			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201,
+			Example: `{"title": "login rejects a bad password — 500", "category": "product", "note": "seen on main #42"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/bulk", Summary: "Bulk transition or re-categorize defects", Tags: triage, BodyRef: "DefectBulk", RespRef: "BulkCounts"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects/resolution-policy", Summary: "The project's effective resolution policy with per-field provenance (global > space (future) > project > per-defect override; ?defect= resolves one defect's chain)",
 			Tags: triage, RespRef: "EffectiveResolution"},
@@ -893,9 +899,14 @@ func buildPaths() map[string]any {
 			op["parameters"] = params
 		}
 		if rt.BodyRef != "" {
+			content := map[string]any{"schema": ref(rt.BodyRef)}
+			if rt.Example != "" {
+				// The example must be valid JSON — the generator asserts it.
+				content["example"] = json.RawMessage(rt.Example)
+			}
 			op["requestBody"] = map[string]any{
 				"required": true,
-				"content":  map[string]any{"application/json": map[string]any{"schema": ref(rt.BodyRef)}},
+				"content":  map[string]any{"application/json": content},
 			}
 		} else if rt.Binary {
 			op["requestBody"] = map[string]any{
@@ -1018,6 +1029,19 @@ func obj(desc string, props map[string]any, required ...string) map[string]any {
 }
 
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+
+// mapof is the free-form map obj() cannot express: EVERY key holds the
+// same item schema (key → items), not a set of named properties. Passing
+// a {"type":"object", …} schema map as obj()'s props argument produced
+// invalid JSON Schema (a bare string under properties) — this is the
+// correct spelling for key→value planes.
+func mapof(desc string, items map[string]any) map[string]any {
+	m := map[string]any{"type": "object", "description": desc}
+	if items != nil {
+		m["additionalProperties"] = items
+	}
+	return m
+}
 func num(desc string) map[string]any {
 	return map[string]any{"type": "integer", "format": "int64", "description": desc}
 }
@@ -1148,7 +1172,7 @@ func buildSchemas() map[string]any {
 		}),
 		"TestRun": obj("TestRun view", testRunProps),
 		"TestRunDetail": obj("TestRun + public properties + report ref", map[string]any{
-			"properties": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+			"properties": mapof("public run properties (key→value)", map[string]any{"type": "string"}),
 			"reportRef":  obj("stored report link from executor.json", map[string]any{"name": str(""), "url": str("")}),
 		}),
 		"TestRunCreate": obj("Create-testRun body", map[string]any{
@@ -1268,6 +1292,9 @@ func buildSchemas() map[string]any {
 		"ProjectCreated": obj("The created project (the list shape, zero runs)", map[string]any{
 			"data": obj("", map[string]any{"id": str(""), "name": str(""), "description": str(""), "createdAt": num("unix ms")}),
 		}),
+		"ProjectView": obj("One project row (the listing's one-row sibling; virtual ids answer 404)", map[string]any{
+			"data": obj("", map[string]any{"id": str(""), "name": str(""), "description": str(""), "createdAt": num("unix ms")}),
+		}),
 		"PageInfo": obj("", map[string]any{
 			"limit": num(""), "offset": num(""), "total": num(""),
 		}),
@@ -1291,7 +1318,7 @@ func buildSchemas() map[string]any {
 			"testrun": obj("", map[string]any{
 				"id": str(""), "externalRef": str(""), "title": str(""),
 				"lifecycle": str(""), "verdict": str("presented verdict"), "createdAt": num(""),
-				"properties": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "public run properties (key→value, last source wins, _-prefixed internal keys stripped)"},
+				"properties": mapof("public run properties (key→value, last source wins, _-prefixed internal keys stripped)", map[string]any{"type": "string"}),
 			}),
 			"labels": arr(obj("", map[string]any{"name": str("label kind"), "value": str("")})),
 		}),
@@ -1391,7 +1418,7 @@ func buildSchemas() map[string]any {
 			"retriesCount":  num("prior attempts of the same case"),
 			"order":         num("ingest seq (stable execution order)"),
 			"labels":        arr(obj("", map[string]any{"name": str(""), "value": str("")})),
-			"groupedLabels": obj("label name → values", map[string]any{"type": "object", "additionalProperties": arr(map[string]any{"type": "string"})}),
+			"groupedLabels": mapof("label name → values", arr(map[string]any{"type": "string"})),
 			"parameters":    arr(obj("", map[string]any{"name": str(""), "value": str(""), "excluded": boo("")})),
 			"links":         arr(map[string]any{"type": "string"}),
 			"steps": arr(obj("step node or attachment link ({type:'attachment', link:{…}}); result-level attachments fold in after the last top-level step (CLI parity)", map[string]any{
@@ -1469,7 +1496,7 @@ func buildSchemas() map[string]any {
 					"filters": str("RSQL over the testRun grammar — validated at save; ANDs with the caller's standing filter at read"),
 					"groupBy": str("counts-bar: a registry key (runs) or label kind (results); metric-line: series group key"),
 					"metric":  str("metric-line: the metric name; kpi: pass_rate|new_fails|known_fails|flaky|total|passed|failed"),
-					"dims":    obj("metric-line dimension filters", map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}),
+					"dims":    mapof("metric-line dimension filters", map[string]any{"type": "string"}),
 					"window":  obj("", map[string]any{"from": num("epoch ms, run start lower bound"), "to": num("epoch ms, upper bound"), "limit": num("runs (trends, default 30), buckets (counts-bar, default 20) or points (metric-line)")}),
 				}),
 				"option": obj("raw ECharts option override — merged client-side over the generated chart (advanced lane; opaque JSON, ≤16 KB)", nil),
@@ -1527,7 +1554,7 @@ func buildSchemas() map[string]any {
 		"WidgetQuery": obj("", map[string]any{
 			"source": str("runs | results | metric"), "filters": str("RSQL over the testRun grammar"),
 			"groupBy": str(""), "metric": str(""),
-			"dims":   obj("", map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}),
+			"dims":   mapof("", map[string]any{"type": "string"}),
 			"window": obj("", map[string]any{"from": num(""), "to": num(""), "limit": num("")}),
 		}),
 		"WidgetData": obj("Per-query outcomes aligned on ref — a bad query answers its own error, never fails the batch; visibility failures fail the whole request", map[string]any{
@@ -1552,7 +1579,7 @@ func buildSchemas() map[string]any {
 			}),
 		}, "new_testruns", "new_testcases", "open_defects"),
 		"SettingsSet": obj("", map[string]any{
-			"values": obj("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated", map[string]any{"type": "object"}),
+			"values": mapof("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated", nil),
 		}, "values"),
 		"LabelKind": obj("", map[string]any{
 			"kind": str("label kind (e.g. suite, epic, owner)"), "displayName": str("display name (empty = the kind)"),
@@ -1670,7 +1697,7 @@ func buildSchemas() map[string]any {
 		"SettingsDoc": obj("Schema-versioned export document (plane: project | global | user)", map[string]any{
 			"schema_version": num("the one version this build understands; imports refuse others"),
 			"plane":          str("project | global | user"), "project": str("project-plane docs carry the project id"),
-			"settings":    obj("KV plane contents", map[string]any{"type": "object"}),
+			"settings":    mapof("KV plane contents", nil),
 			"label_kinds": arr(ref("LabelKind")), "filter_groups": arr(ref("FilterGroup")),
 			"vars": arr(obj("", map[string]any{"name": str(""), "value": str(""), "description": str("")})),
 			"requirement_sources": arr(obj("project-plane traceability sources (add-settings-ux); portable by name", map[string]any{
@@ -1683,7 +1710,7 @@ func buildSchemas() map[string]any {
 		}),
 		"ImportBody": obj("", map[string]any{
 			"apply": boo("false (default) = preview the diff; true = apply"),
-			"doc":   obj("the export document (strictly validated; unknown shapes refused)", map[string]any{"type": "object"}),
+			"doc":   mapof("the export document (strictly validated; unknown shapes refused)", nil),
 		}, "doc"),
 		"GatePolicy": obj("The project's gate policy: one ordered rule list + the downgrade opt-in (openspec add-quality-gates)", map[string]any{
 			"projectId": str("owning project"),
@@ -1713,7 +1740,7 @@ func buildSchemas() map[string]any {
 				"section": str("settings | label_kinds | filter_groups | vars | requirement_sources | requirement_hidden | requirements_config | metrics_settings | gates"),
 				"key":     str(""), "op": str("add | update"), "before": map[string]any{"type": "object"}, "after": map[string]any{"type": "object"},
 			})),
-			"counts":   obj("per-section add/update/keep counts", map[string]any{"type": "object"}),
+			"counts":   mapof("per-section add/update/keep counts", map[string]any{"type": "integer"}),
 			"warnings": arr(str("entries the import refused (locked, secret-shaped)")),
 		}),
 		"ExportJob": obj("Async export job status", map[string]any{
@@ -2152,7 +2179,7 @@ func buildSchemas() map[string]any {
 				"createdAt":     num("epoch ms (scope=runs: the run created time)"),
 				"matchState":    str("matched | ran | passed | skipped, the honest derivation (scope=runs; plain rows are always matched; ran = failed/broken without a match, the dot's ranNoMatch law; skipped/unknown are neutral: neither pass nor failure)"),
 				"retries":       num("attempts behind this row minus one (scope=runs)"),
-				"runProperties": obj("the run's public properties (scope=runs): key→value, last source wins, _-prefixed internal keys stripped — the run group header's props line + popover (owner round 3, item 8)", map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}),
+				"runProperties": mapof("the run's public properties (scope=runs): key→value, last source wins, _-prefixed internal keys stripped — the run group header's props line + popover (owner round 3, item 8)", map[string]any{"type": "string"}),
 				"attempts": arr(obj("one attempt of the pair, ingest order (the retry law collapsible)", map[string]any{
 					"resultId": str(""), "status": str(""), "matched": boo("this attempt is an occurrence of the defect"),
 					"durationMs": num(""), "at": num("the attempt start, epoch ms"), "attemptNo": num("1-based, ingest order"),
@@ -2273,8 +2300,8 @@ func buildSchemas() map[string]any {
 			"data": arr(obj("one change", map[string]any{
 				"id": str("audit row id"), "actor": str("user:<id> | key:<id> | admin | system"),
 				"action":   str("case.comment.* | case.member.* | requirement.link/unlink | defect.link/unlink | …"),
-				"before":   obj("bounded JSON snapshot (field-level before)", map[string]any{"type": "object"}),
-				"after":    obj("bounded JSON snapshot (field-level after)", map[string]any{"type": "object"}),
+				"before":   mapof("bounded JSON snapshot (field-level before)", nil),
+				"after":    mapof("bounded JSON snapshot (field-level after)", nil),
 				"sourceIp": str(""), "createdAt": num("epoch ms"),
 			})),
 			"page": obj("paging envelope", map[string]any{"limit": num(""), "offset": num(""), "total": num("")}),
@@ -2288,7 +2315,7 @@ func buildSchemas() map[string]any {
 			"externalUrl": str("optional; code stubs fill it via the url template"),
 			"createdAt":   num("epoch ms"), "updatedAt": num("epoch ms"), "updatedBy": str(""),
 			"cases": num("distinct linked cases (any source)"), "passed": num("linked cases whose latest verdict passed"),
-			"coveragePct": obj("passed/cases*100; null when no cases (never-run)", map[string]any{"type": "number", "nullable": true}),
+			"coveragePct": map[string]any{"type": "number", "nullable": true, "description": "passed/cases*100; null when no cases (never-run)"},
 		}),
 		"RequirementList": obj("Paged requirements", map[string]any{
 			"data": arr(ref("RequirementView")),
@@ -2342,15 +2369,9 @@ func buildSchemas() map[string]any {
 				"id": str(""), "externalRef": str(""), "title": str(""), "createdAt": num("epoch ms"), "verdict": str(""),
 			})),
 			"requirements": arr(ref("RequirementView")),
-			"cells": obj("requirement id → run id → cell", map[string]any{
-				"type": "object", "additionalProperties": obj("run id → cell", map[string]any{
-					"type": "object", "additionalProperties": obj("cell", map[string]any{
-						"type": "object", "properties": map[string]any{
-							"cases": map[string]any{"type": "integer"}, "passed": map[string]any{"type": "integer"},
-						}, "description": "linked cases that ran in this run; how many of their in-run latest results passed",
-					}),
-				}),
-			}),
+			"cells": mapof("requirement id → run id → cell", mapof("", obj("linked cases that ran in this run; how many of their in-run latest results passed", map[string]any{
+				"cases": map[string]any{"type": "integer"}, "passed": map[string]any{"type": "integer"},
+			}))),
 		}),
 		"RequirementLinkBody": obj("Link cases to a requirement", map[string]any{
 			"caseIds": arr(str("case ids")), "caseId": str("single-case sugar"),

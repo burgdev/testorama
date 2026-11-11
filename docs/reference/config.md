@@ -1,5 +1,3 @@
-# Configuration reference
+<!-- GENERATED wrapper (just docs cli) — the content lives in _docs-cli/config.md -->
 
-The generated configuration table: key, env var, type, default, description.
-
-<!-- TODO(docs): placeholder page - the generators lane writes this page -->
+{% include "../_docs-cli/config.md" %}

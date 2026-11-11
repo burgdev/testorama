@@ -718,16 +718,10 @@
                 },
                 "after": {
                   "description": "bounded JSON snapshot (field-level after)",
-                  "properties": {
-                    "type": "object"
-                  },
                   "type": "object"
                 },
                 "before": {
                   "description": "bounded JSON snapshot (field-level before)",
-                  "properties": {
-                    "type": "object"
-                  },
                   "type": "object"
                 },
                 "createdAt": {
@@ -1379,13 +1373,10 @@
                   "description": "the guided config",
                   "properties": {
                     "dims": {
-                      "description": "metric-line dimension filters",
-                      "properties": {
-                        "additionalProperties": {
-                          "type": "string"
-                        },
-                        "type": "object"
+                      "additionalProperties": {
+                        "type": "string"
                       },
+                      "description": "metric-line dimension filters",
                       "type": "object"
                     },
                     "filters": {
@@ -3161,9 +3152,6 @@
           },
           "doc": {
             "description": "the export document (strictly validated; unknown shapes refused)",
-            "properties": {
-              "type": "object"
-            },
             "type": "object"
           }
         },
@@ -3207,10 +3195,10 @@
             "type": "array"
           },
           "counts": {
-            "description": "per-section add/update/keep counts",
-            "properties": {
-              "type": "object"
+            "additionalProperties": {
+              "type": "integer"
             },
+            "description": "per-section add/update/keep counts",
             "type": "object"
           },
           "plane": {
@@ -4777,13 +4765,10 @@
                   "type": "integer"
                 },
                 "runProperties": {
-                  "description": "the run's public properties (scope=runs): key→value, last source wins, _-prefixed internal keys stripped — the run group header's props line + popover (owner round 3, item 8)",
-                  "properties": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
+                  "additionalProperties": {
+                    "type": "string"
                   },
+                  "description": "the run's public properties (scope=runs): key→value, last source wins, _-prefixed internal keys stripped — the run group header's props line + popover (owner round 3, item 8)",
                   "type": "object"
                 },
                 "runTitle": {
@@ -5537,6 +5522,35 @@
                   "type": "object"
                 },
                 "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ProjectView": {
+        "description": "One project row (the listing's one-row sibling; virtual ids answer 404)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "createdAt": {
+                "description": "unix ms",
+                "format": "int64",
+                "type": "integer"
+              },
+              "description": {
+                "description": "",
+                "type": "string"
+              },
+              "id": {
+                "description": "",
+                "type": "string"
+              },
+              "name": {
+                "description": "",
+                "type": "string"
               }
             },
             "type": "object"
@@ -6309,33 +6323,23 @@
         "description": "Traceability matrix: requirement × testRun grid",
         "properties": {
           "cells": {
-            "description": "requirement id → run id → cell",
-            "properties": {
+            "additionalProperties": {
               "additionalProperties": {
-                "description": "run id → cell",
+                "description": "linked cases that ran in this run; how many of their in-run latest results passed",
                 "properties": {
-                  "additionalProperties": {
-                    "description": "cell",
-                    "properties": {
-                      "description": "linked cases that ran in this run; how many of their in-run latest results passed",
-                      "properties": {
-                        "cases": {
-                          "type": "integer"
-                        },
-                        "passed": {
-                          "type": "integer"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "object"
+                  "cases": {
+                    "type": "integer"
                   },
-                  "type": "object"
+                  "passed": {
+                    "type": "integer"
+                  }
                 },
                 "type": "object"
               },
+              "description": "",
               "type": "object"
             },
+            "description": "requirement id → run id → cell",
             "type": "object"
           },
           "requirements": {
@@ -6515,11 +6519,8 @@
           },
           "coveragePct": {
             "description": "passed/cases*100; null when no cases (never-run)",
-            "properties": {
-              "nullable": true,
-              "type": "number"
-            },
-            "type": "object"
+            "nullable": true,
+            "type": "number"
           },
           "createdAt": {
             "description": "epoch ms",
@@ -6685,16 +6686,13 @@
             "type": "string"
           },
           "groupedLabels": {
-            "description": "label name → values",
-            "properties": {
-              "additionalProperties": {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
+            "additionalProperties": {
+              "items": {
+                "type": "string"
               },
-              "type": "object"
+              "type": "array"
             },
+            "description": "label name → values",
             "type": "object"
           },
           "history": {
@@ -8088,9 +8086,6 @@
           },
           "settings": {
             "description": "KV plane contents",
-            "properties": {
-              "type": "object"
-            },
             "type": "object"
           },
           "vars": {
@@ -8122,9 +8117,6 @@
         "properties": {
           "values": {
             "description": "keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated",
-            "properties": {
-              "type": "object"
-            },
             "type": "object"
           }
         },
@@ -9083,6 +9075,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "public run properties (key→value)",
             "type": "object"
           },
           "reportRef": {
@@ -10452,13 +10445,10 @@
         "description": "",
         "properties": {
           "dims": {
-            "description": "",
-            "properties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
+            "additionalProperties": {
+              "type": "string"
             },
+            "description": "",
             "type": "object"
           },
           "filters": {
@@ -14361,7 +14351,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/"
+                  "$ref": "#/components/schemas/ExportJob"
                 }
               },
               "text/csv": {
@@ -16482,6 +16472,11 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "title": "login rejects a bad password — 500",
+                "category": "product",
+                "note": "seen on main #42"
+              },
               "schema": {
                 "$ref": "#/components/schemas/DefectCreate"
               }
@@ -23871,6 +23866,10 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "external_ref": "ci-42",
+                "title": "main #42"
+              },
               "schema": {
                 "$ref": "#/components/schemas/TestRunCreate"
               }
@@ -24977,6 +24976,10 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "status": 1,
+                "finish_reason": "explicit"
+              },
               "schema": {
                 "$ref": "#/components/schemas/FinishBody"
               }
@@ -25695,6 +25698,13 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "name": "login rejects a bad password",
+                "status": "failed",
+                "stage": "finished",
+                "start": 1762900000000,
+                "stop": 1762900000250
+              },
               "schema": {
                 "$ref": "#/components/schemas/ResultPost"
               }
@@ -26966,6 +26976,10 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "note": "same 500 as DEF-12",
+                "targetDefectId": "DEF-12"
+              },
               "schema": {
                 "$ref": "#/components/schemas/QueueConfirm"
               }

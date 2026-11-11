@@ -85,7 +85,7 @@ web what="" *rest:
         *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
     esac
 
-# Docs site: just docs [serve [port]|build|changelogs|schemas] (default serve)
+# Docs site: just docs [serve [port]|build|changelogs|schemas|api|cli] (default serve)
 [group('docs')]
 docs what="" *rest:
     #!/usr/bin/env bash
@@ -94,7 +94,9 @@ docs what="" *rest:
         build)      exec just _docs-build ;;
         changelogs) exec just _docs-changelogs ;;
         schemas)    exec just _docs-schemas ;;
-        *) echo "usage: just docs [serve [port]|build|changelogs|schemas]" >&2; exit 2 ;;
+        api)        exec just _docs-api ;;
+        cli)        exec just _docs-cli ;;
+        *) echo "usage: just docs [serve [port]|build|changelogs|schemas|api|cli]" >&2; exit 2 ;;
     esac
 
 # Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
@@ -325,14 +327,41 @@ _docs-schemas:
     cp schemas/config.*.json docs/schemas/
     echo "docs-schemas: served at /schemas/ (config.v*.json + config.latest.json)"
 
-# (internal) Zensical preview server — dispatcher: just docs [serve [port]|build|changelogs|schemas]
+# Generate the HTTP API reference: one markdown page per OpenAPI tag
+# (18 pages + index) from the committed api/openapi-v1.json into the
+# gitignored docs/_docs-api/ staging dir; committed include wrappers at
+# docs/reference/api/*.md consume them (the _docs-changelogs pattern).
+# The generator self-asserts (path count, one tag per endpoint, every
+# $ref resolves, every endpoint has an auth rule); main_test.go replays
+# the assertions in CI. Also refreshes the Scalar explorer's spec copy.
 [group('docs')]
-_docs-serve port="": _docs-changelogs _docs-schemas
+_docs-api:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    go run ./cmd/gendocs-api -root .
+    cp api/openapi-v1.json docs/assets/explorer/openapi-v1.json
+
+# Generate the two static reference pages: reference/cli.md (every
+# command's help captured from a freshly built binary — the pflag
+# FlagSets rendered through the usage plumbing, no registry exists to
+# walk) and reference/config.md (the testorama.toml key table from
+# schemas/config.latest.json). Staged into gitignored docs/_docs-cli/.
+[group('docs')]
+_docs-cli:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR/gendocs"
+    go build -o "$TMPDIR/gendocs/testorama" ./cmd/testorama
+    go run ./cmd/gendocs-cli -root . -bin "$TMPDIR/gendocs/testorama"
+
+# (internal) Zensical preview server — dispatcher: just docs [serve [port]|changelogs|schemas|api|cli]
+[group('docs')]
+_docs-serve port="": _docs-changelogs _docs-schemas _docs-api _docs-cli
     @port="{{ port }}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/zensical.toml --dev-addr 127.0.0.1:$port
 
 # Docs: strict build (CI gate, add-documentation-site)
 [group('docs')]
-_docs-build: _docs-changelogs _docs-schemas
+_docs-build: _docs-changelogs _docs-schemas _docs-api _docs-cli
     uv run zensical build -f docs/zensical.toml --strict
 
 # Everything CI runs

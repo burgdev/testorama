@@ -33,13 +33,6 @@ how-to/
 tutorials/
 """
 
-# Generated today by `go generate ./internal/plugin`; still linked from
-# reference/formats.md. The generators lane re-homes it to
-# reference/plugins.md and takes this entry out.
-not_in_nav = """
-reference/plugin-protocol.md
-"""
-
 nav = [
   { "Get started" = [
     "index.md",
@@ -88,7 +81,27 @@ nav = [
   ] },
   { "Reference" = [
     { "Overview" = "reference/index.md" },
-    { "HTTP API" = "reference/api/index.md" },
+    { "HTTP API" = [
+      { "Overview" = "reference/api/index.md" },
+      { "admin" = "reference/api/admin.md" },
+      { "analytics" = "reference/api/analytics.md" },
+      { "config" = "reference/api/config.md" },
+      { "imports" = "reference/api/imports.md" },
+      { "ingest" = "reference/api/ingest.md" },
+      { "live" = "reference/api/live.md" },
+      { "metrics" = "reference/api/metrics.md" },
+      { "notifications" = "reference/api/notifications.md" },
+      { "ops" = "reference/api/ops.md" },
+      { "plugins" = "reference/api/plugins.md" },
+      { "projects" = "reference/api/projects.md" },
+      { "query" = "reference/api/query.md" },
+      { "reports" = "reference/api/reports.md" },
+      { "requirements" = "reference/api/requirements.md" },
+      { "settings" = "reference/api/settings.md" },
+      { "triage" = "reference/api/triage.md" },
+      { "uploads" = "reference/api/uploads.md" },
+      { "users" = "reference/api/users.md" },
+    ] },
     { "API explorer" = "reference/api/explorer.md" },
     { "CLI" = "reference/cli.md" },
     { "Configuration" = "reference/config.md" },

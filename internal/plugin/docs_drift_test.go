@@ -2,7 +2,7 @@ package plugin
 
 // docs_drift_test.go — the generated-docs drift gate (openspec:
 // add-plugin-platform, task 6): the committed artifacts
-// (schemas/plugin-protocol.v1.json + docs/reference/plugin-protocol.md)
+// (schemas/plugin-protocol.v1.json + docs/reference/plugins.md)
 // must match plugin.ProtocolDocument() exactly. A stale artifact fails
 // the lane gate; regenerate with `go generate ./internal/plugin`.
 
@@ -42,7 +42,7 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 		t.Errorf("schemas/plugin-protocol.v1.json is stale: regenerate with `go generate ./internal/plugin`")
 	}
 
-	mdPath := filepath.Join("..", "..", "docs", "reference", "plugin-protocol.md")
+	mdPath := filepath.Join("..", "..", "docs", "reference", "plugins.md")
 	mdRaw, err := os.ReadFile(mdPath)
 	if err != nil {
 		t.Fatalf("generated reference missing (%s): %v — run `go generate ./internal/plugin` and commit the artifacts", mdPath, err)
@@ -53,16 +53,16 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 	// must appear in the committed markdown.
 	for _, m := range doc.Methods {
 		if !strings.Contains(md, "`"+m.Name+"`") {
-			t.Errorf("docs/reference/plugin-protocol.md is stale: method %q missing — regenerate with `go generate ./internal/plugin`", m.Name)
+			t.Errorf("docs/reference/plugins.md is stale: method %q missing — regenerate with `go generate ./internal/plugin`", m.Name)
 		}
 	}
 	for _, c := range doc.Capabilities {
 		if !strings.Contains(md, "`"+c.Grammar()+"`") {
-			t.Errorf("docs/reference/plugin-protocol.md is stale: capability %q missing — regenerate", c.Grammar())
+			t.Errorf("docs/reference/plugins.md is stale: capability %q missing — regenerate", c.Grammar())
 		}
 	}
 	if !strings.Contains(md, "**"+doc.API+"**") {
-		t.Errorf("docs/reference/plugin-protocol.md is stale: current API %s missing — regenerate", doc.API)
+		t.Errorf("docs/reference/plugins.md is stale: current API %s missing — regenerate", doc.API)
 	}
 	if !strings.Contains(md, doc.BareAliasRemovedIn) {
 		t.Errorf("docs/reference/plugin-protocol.md is stale: bare-alias removal version missing — regenerate")

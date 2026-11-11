@@ -79,7 +79,7 @@ format.
 
 Everything above is what a plain UPLOAD may contain. The IMPORT lanes
 (remote import, `testo` CLI) additionally classify and convert through
-the plugin platform ([the plugin protocol](plugin-protocol.md)): JUnit
+the plugin platform ([the plugin protocol](plugins.md)): JUnit
 XML and Open Test Reporting (OTR, schema 0.2.0 — both event-based and
 hierarchical XML) arrive as first-party format plugins
 (`testorama.junit`, `testorama.otr`) speaking the public protocol, and

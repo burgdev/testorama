@@ -11,12 +11,12 @@
 - [x] 3. pymdownx.snippets base_path=.. + check_paths; section markers in examples/ files
       (--8<-- [start:x]); embeds not whole files
 ## Phase 2: generators
-- [ ] 4. cmd/gendocs-api: OpenAPI -> one MD page per tag (18), curl examples; build-time
+- [x] 4. cmd/gendocs-api: OpenAPI -> one MD page per tag (18), curl examples; build-time
       gitignored _docs-api dependency of docs build; asserts path count vs the spec
-- [ ] 5. CLI reference from the pflag FlagSets via usage_render; config reference from
+- [x] 5. CLI reference from the pflag FlagSets via usage_render; config reference from
       schemas/config.latest.json; re-home the plugin gendocs to reference/plugins.md (update
       the drift test path)
-- [ ] 6. The vendored explorer (Scalar or Swagger UI in docs/assets/, no CDN) at
+- [x] 6. The vendored explorer (Scalar or Swagger UI in docs/assets/, no CDN) at
       reference/api/explorer.md
 ## Phase 3: the pages
 - [ ] 7. guides/ (11 pages: testruns compare testcases defects dashboards requirements

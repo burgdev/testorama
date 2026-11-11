@@ -2,7 +2,7 @@
 // the source of truth (plugin.ProtocolDocument):
 //
 //	schemas/plugin-protocol.v1.json    machine-readable method table
-//	docs/reference/plugin-protocol.md  the human reference
+//	docs/reference/plugins.md           the human reference (reference tab)
 //
 // Run via `go generate ./internal/plugin` (the directive lives in
 // protocol.go). The drift test (docs_drift_test.go) fails the lane gate
@@ -42,7 +42,7 @@ func run(root string) error {
 		return err
 	}
 	md := renderMarkdown(doc)
-	return write(filepath.Join(root, "docs", "reference", "plugin-protocol.md"), []byte(md))
+	return write(filepath.Join(root, "docs", "reference", "plugins.md"), []byte(md))
 }
 
 func write(path string, data []byte) error {
@@ -55,7 +55,7 @@ func write(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// renderMarkdown produces docs/reference/plugin-protocol.md — the human
+// renderMarkdown produces docs/reference/plugins.md — the human
 // reference. GENERATED FILE: never hand-edit.
 func renderMarkdown(doc plugin.DocDocument) string {
 	var b strings.Builder
@@ -67,7 +67,7 @@ func renderMarkdown(doc plugin.DocDocument) string {
 	fmt.Fprintf(&b, "Maximum wire line: **%s**.\n\n", doc.MaxWireLine)
 
 	b.WriteString("## Versioning\n\n")
-	b.WriteString("The plugin API is versioned with the [API versioning law](/how-to/write-a-plugin), adapted to the wire:\n\n")
+	b.WriteString("The plugin API is versioned with the [API versioning law](/developers/write-a-plugin/), adapted to the wire:\n\n")
 	b.WriteString("- The manifest declares the range of host plugin-API versions the plugin supports (`api:`).\n")
 	b.WriteString("- `initialize` carries the host's CURRENT version (`api`) and, since 1.1.0, its full range (`apiRange`).\n")
 	b.WriteString("- The plugin returns the version it WILL speak, inside both ranges; the host accepts it and speaks exactly that version (1.0.0's exact echo survives as the 1.0.0-era plugin's natural answer).\n")

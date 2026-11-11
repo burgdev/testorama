@@ -1,5 +1,3 @@
-# CLI
+<!-- GENERATED wrapper (just docs cli) — the content lives in _docs-cli/cli.md -->
 
-The generated CLI reference: every command and flag from the binary itself.
-
-<!-- TODO(docs): placeholder page - the generators lane writes this page -->
+{% include "../_docs-cli/cli.md" %}
