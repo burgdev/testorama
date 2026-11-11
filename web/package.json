@@ -46,6 +46,10 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "dompurify": ">=3.4.17",
+      "katex": ">=0.18.2"
+    }
   }
 }

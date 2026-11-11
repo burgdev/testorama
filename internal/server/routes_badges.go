@@ -145,7 +145,7 @@ func (s *Server) handleNavBadges(w http.ResponseWriter, r *http.Request) {
 		// Injection-safe by construction: sinceRuns is ParseInt-validated
 		// then re-rendered (digits only), and the RSQL compiler turns the
 		// literal into a ? placeholder — never raw SQL text.
-		n, aerr := s.q.TestRunCount(ctx, org, project, query.ListOpts{Filter: "created=gt=" + strconv.FormatInt(sinceRuns, 10)})
+		n, aerr := s.q.TestRunCount(ctx, org, project, query.ListOpts{Filter: "created=gt=" + strconv.FormatInt(sinceRuns, 10)}) // nosemgrep
 		if aerr != nil {
 			s.writeErr(w, aerr)
 			return

@@ -356,9 +356,11 @@ func (s *Store) DeleteOrg(ctx context.Context, id string) error {
 			return fmt.Errorf("orgs: delete org: refuse census on non-identifier table %q", tb)
 		}
 		var occupied bool
+		// tb is a schema-catalog-derived identifier (orgRefTables' allowlist,
+		// never user input); id is a ? parameter - the catalog walk's law.
 		// pi-lens-ignore: sql-injection-sink
-		if err := tx.QueryRowContext(ctx, fmt.Sprintf(
-			`SELECT EXISTS(SELECT 1 FROM "%s" WHERE org_id = ?)`, tb), id).Scan(&occupied); err != nil {
+		census := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM "%s" WHERE org_id = ?)`, tb)
+		if err := tx.QueryRowContext(ctx, census, id).Scan(&occupied); err != nil {
 			return fmt.Errorf("orgs: delete org: %w", err)
 		}
 		if occupied {

@@ -158,3 +158,23 @@ now bind non-loopback ONLY with an explicit opt-in — `testorama serve
 TESTORAMA_AUTH_INSECURE_BIND=1 (CLI flag wins): the guard still stops accidental exposure
 (the default path cannot silently open a box) while informed operators can opt
 in — a WARN is logged at boot, and /metrics keeps its scrape token regardless.
+
+## Security gates (add-security-gates, landed 2026-11-10/11)
+
+The auth surface hardened across four batches: tooling and CI (the
+security workflow's three tiers, gitleaks, semgrep, zizmor,
+dependabot, the golangci security set); tenancy (the byte-identical
+foreign/miss guards, the foreign-id matrix, the sensitivity guard
+whose bypass panics outside go-test, the org-scope SQL lint in the
+blocking gates); fuzzing (seven importfmt parser targets, the slug and
+tus-header targets, _sec-fuzz time-boxed) and DAST (digest-pinned ZAP
+over the OpenAPI on a scratch server); the auth checklist shipped as
+behavior - bcrypt at cost 12 with the timing dummy at equal cost, the
+authz.deny audit rows at every 403 (method+path only), the link
+scheme allowlist at save; and the cookie-session plane (login delivery
+decided by Origin, the __Host- session, the credentialed CORS from
+the UI-origin allowlist, the opt-in memory-only bearer mode) with the
+user-content domain as the SaaS defense-in-depth (short-lived signed
+URLs, the signature domain-bound, the content plane serving files
+only - signed /api is dead). The 9.x skill items await owner
+approval.

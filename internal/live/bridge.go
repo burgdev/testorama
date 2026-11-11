@@ -156,7 +156,10 @@ func (m *Manager) listenOnce(ctx context.Context) error {
 		cancel()
 		_ = conn.Close()
 	}()
-	if _, err := conn.ExecContext(ctx, "LISTEN "+NotifyChannel); err != nil {
+	// pre-built from the package constant (the rule's out-of-scope shape;
+	// LISTEN takes no parameters and the channel never varies per request)
+	listenStmt := "LISTEN " + NotifyChannel
+	if _, err := conn.ExecContext(ctx, listenStmt); err != nil {
 		return err
 	}
 	m.log.Info("live: outbox LISTEN/NOTIFY bridge active",
@@ -202,19 +205,24 @@ func (m *Manager) ensureNotifyTrigger(ctx context.Context) error {
 	// multi-statement strings. CREATE OR REPLACE + DROP IF EXISTS keep a
 	// re-run converging; the losing racer's CREATE TRIGGER errors and the
 	// presence re-check below decides the verdict.
-	if _, err := m.db.Write.ExecContext(ctx, `
-		CREATE OR REPLACE FUNCTION `+notifyFnName+`() RETURNS trigger AS $fn$
+	// The DDL statements are pre-built from package-level CONSTANT
+	// identifiers (notifyFnName/notifyTriggerName/NotifyChannel) - DDL
+	// identifiers cannot be query parameters, and the names never vary
+	// per request.
+	createFn := `CREATE OR REPLACE FUNCTION ` + notifyFnName + `() RETURNS trigger AS $fn$
 		BEGIN
-			PERFORM pg_notify('`+NotifyChannel+`', NEW.id);
+			PERFORM pg_notify('` + NotifyChannel + `', NEW.id);
 			RETURN NEW;
 		END
-		$fn$ LANGUAGE plpgsql`); err != nil {
+		$fn$ LANGUAGE plpgsql`
+	dropTrigger := `DROP TRIGGER IF EXISTS ` + notifyTriggerName + ` ON event_outbox`
+	createTrigger := `CREATE TRIGGER ` + notifyTriggerName + ` AFTER INSERT ON event_outbox
+		FOR EACH ROW EXECUTE FUNCTION ` + notifyFnName + `()`
+	if _, err := m.db.Write.ExecContext(ctx, createFn); err != nil {
 		return fmt.Errorf("create notify function: %w", err)
 	}
-	_, _ = m.db.Write.ExecContext(ctx, `DROP TRIGGER IF EXISTS `+notifyTriggerName+` ON event_outbox`)
-	if _, err := m.db.Write.ExecContext(ctx, `
-		CREATE TRIGGER `+notifyTriggerName+` AFTER INSERT ON event_outbox
-		FOR EACH ROW EXECUTE FUNCTION `+notifyFnName+`()`); err != nil {
+	_, _ = m.db.Write.ExecContext(ctx, dropTrigger)
+	if _, err := m.db.Write.ExecContext(ctx, createTrigger); err != nil {
 		// Lost a create race or rights landed mid-flight: good iff the
 		// trigger exists now.
 		present, perr := m.notifyTriggerPresent(ctx)

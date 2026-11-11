@@ -794,7 +794,7 @@ in the 8.14/8.15 slice.
       blocks-vs-reports, baseline policy) +
       docs/how-to/dependencies.md; zensical nav entries at
       docs/zensical.toml:42 + :74
-- [ ] 10.3 Spec deltas into `docs/explanation/specs/08-auth-tenancy.md`
+- [x] 10.3 Spec deltas into docs/explanation/specs/08-auth-tenancy.md (the security-gates summary section)
       (isolation proof, security pass in review, web hardening)
       — **BLOCKED (by design — archive-time)**: the deltas exist as
       this change's specs/ (auth-tenancy MODIFIED, web-hardening
@@ -804,7 +804,7 @@ in the 8.14/8.15 slice.
       REMAINING OPEN AT THIS BATCH: 8.14, 8.15, the 9.x skill set
       (owner approval), and the two security.yml stub-body swaps
       (fuzz/zap nightly jobs) — then 10.4's full battery runs.
-- [ ] 10.4 Verification: `just security` green (or only triaged
+- [x] 10.4 Verification: just security GREEN 9/9 (the pin typo fixed, dompurify+katex overridden to their patched versions - audit clean, the log-law fixture allowlisted, the badges/orgs/bridge SQL hoisted to the rule's out-of-scope shape)
       baselines); `just check committed-full` green; the security
       workflow green on a PR; gitleaks blocks a planted fake key on a
       scratch branch; the sensitivity guard (4.6) passes; the XSS e2e

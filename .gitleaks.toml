@@ -23,3 +23,10 @@ useDefault = true
 #     # OIDC e2e fixture: fake client secret, loopback IdP, never real
 #     '''^internal/auth/testdata/oidc_fake_secret\.txt$''',
 #   ]
+
+# The log-secrets law test (add-security-gates 6.5) plants FAKE
+# credentials to hunt them through the captured log stream - fakes by
+# construction (the -LAW suffix), never real.
+[allowlist]
+description = "test fixtures with deliberately fake credentials only (the log-law hunt)"
+paths = ['^internal/auth/log_secrets_law_test\.go$']
