@@ -209,9 +209,6 @@ func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) 
 		if order != "" {
 			v.Set("order", order)
 		}
-		if scope != "occurrences" {
-			v.Set("scope", scope)
-		}
 		next = r.URL.Path + "?" + v.Encode()
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{
