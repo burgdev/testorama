@@ -1,0 +1,26 @@
+# .github/workflows/tests.yml — publish results with the composite
+# action shipped in the Testorama repo (wraps scripts/testo.sh, which
+# needs only bash, zip and curl or wget: the stock runner toolset).
+# --8<-- [start:upload]
+name: tests
+on: [push]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        run: ./run-tests.sh   # writes allure-results/ as it goes
+
+      - name: Upload test results
+        uses: your-org/testorama/.github/actions/upload@main
+        with:
+          api-url: https://testorama.example.com
+          project: acme
+          results-dir: allure-results
+          live: true          # stream batches during the job, finish at the end
+        env:
+          TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
+          # testrun-ref defaults to <job>#<run_number> when omitted
+# --8<-- [end:upload]

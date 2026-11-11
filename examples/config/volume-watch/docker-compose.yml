@@ -1,0 +1,26 @@
+# The volume-watcher stack: the server watches ./watch/acme-nightly,
+# the CI job container writes its results straight into the same
+# directory. That shared mount is the whole integration.
+# --8<-- [start:compose]
+services:
+  testorama:
+    image: ghcr.io/burgdev/testorama:latest
+    command: serve --config-dir /etc/testorama
+    volumes:
+      - ./config:/etc/testorama:ro          # carries volumes.yaml
+      - ./watch:/watch                      # the mapped dirs live here
+    environment:
+      TESTORAMA_DB: sqlite:///data/testorama.db
+      TESTORAMA_STORAGE: fs:///data/objects
+      TESTORAMA_AUTH: none                  # loopback/intranet posture
+    ports: ["8080:8080"]
+
+  # Your CI job (or Jenkins agent) writes allure results straight into
+  # the shared volume; the watcher ingests them as they settle.
+  ci-job:
+    image: my-test-image
+    volumes:
+      - ./watch/acme-nightly:/work/allure-results
+    environment:
+      ALLURE_RESULTS_DIR: /work/allure-results
+# --8<-- [end:compose]

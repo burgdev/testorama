@@ -1,5 +1,95 @@
 # Test runs
 
-The run list, live runs, the results tree, report styles, and hiding or deleting runs.
+Selecting a test run opens **the report** directly: a two-panel,
+Allure-grade surface at `/projects/{project}/testruns/{id}/report/`.
+The results tree sits on the left, the selected test on the right.
+Selecting a test writes its id into the URL hash, so every view of a
+run is shareable and survives reloads.
 
-<!-- TODO(docs): placeholder page - the guides lane writes this page -->
+## The two panels
+
+**Left: run summary and tree**
+
+- Run-summary tabs: *Summary* (pass rate, counters, flaky/new/known
+  chips, rendered links), *Infos* (run properties), *Defects* (defects
+  linked to this run), *Attachments* (attachments on failing results).
+- A search bar that carries tags: plain words match test names,
+  `key:value` tokens match the run's labels.
+- Quick filters: *Retry*, *Flaky*, and a transition filter
+  (New / Fixed / Regressed / Malfunctioned, from each case's prior
+  run).
+- The status counts row (Total / Failed / Broken / Passed / Skipped):
+  click a count to filter.
+- The tree, with a hierarchy dropdown: Suites, Behaviors, Packages,
+  or any label key (the project's report defaults decide which tabs
+  exist; see [Projects and settings](projects-settings.md)). Changing
+  the order re-sorts open branches live.
+
+Search, a transition filter, or **Flat** in the hierarchy dropdown
+switch to the flat list: one row per test. A retried test collapses to
+its last attempt with a retry badge and its full ID as subtitle.
+
+**Right: the selected test**
+
+The test's details at full height, with prev/next buttons (`←`/`→`
+work too). Tabs: *Overview* (properties, links, error, and the three
+stage groups: Set up, Test body, Tear down), *History* (attempts
+across runs, filterable with the same `key:value` grammar, columns
+picker for labels and properties), *Retries* (the same-run chain),
+*Metrics* (the case's series, when the project collects them), and
+*Attachments* (every attachment of the result in one list).
+
+While a run is **live**, everything true-ups as results stream in:
+counters tick, rows slide into the open branches, and your selection
+is never yanked.
+
+## Beyond the two panels
+
+- **Full size** opens the details alone in a dialog.
+- **Open external** renders one test's details on a chrome-free page
+  made to be sent to someone.
+- **Open in Allure** opens the vendored Allure Awesome report for the
+  same run: the same data, the upstream rendering. It is always
+  available at `/testruns/{id}/report/awesome/`.
+- Runs imported from a published report can carry a **report
+  snapshot**: the run's report URL then serves the original report
+  as-is (a zip download), never re-hosted HTML.
+- **History deep-links** (the History tab, the dots beside a status)
+  open the exact same test in the target run.
+
+Keyboard: `↑`/`↓` walk tree rows, `→`/`←` expand and collapse,
+`Enter` selects. Dialogs close with `Esc`.
+
+## Hide and delete
+
+Bad data happens. Every level has a reversible **hide**: the run
+(3-dot menu), a single result (the run overview's results table), and
+the test case. A hidden entity disappears from every list, statistic
+and export; maintainers can still see it under `?show=hidden`.
+Hiding a result re-derives the run's counters; hiding a run leaves
+its stored snapshots untouched.
+
+**Delete** is hide plus purge: the entity disappears now, and the
+retention pass removes its raw data after a grace window (default
+7 days). Unhide before the pass and nothing is lost; after it, the
+data is gone for good. Hidden cases even resurrect themselves: when
+a hidden case appears again in a new ingest, it auto-unhides.
+
+The case list also flags **stale** cases ("not seen in 30d"), a facet
+over the project's `stale_after_days` window.
+
+## The run overview
+
+The **Overview** button opens the run's management page: identity
+cards (summary, trend, environment, executor), the properties strip,
+and the results table with per-result hide, filters, search and
+two-row compare picks (picking two rows opens the
+[direct result diff](compare.md)).
+
+## Read runs from scripts
+
+Everything above rides the public API: run lists, results, and the
+server-side results tree (one lazy level per request, group by suites,
+behaviors, packages, files, or any label key). See the
+[HTTP API reference](../reference/api/index.md); the query grammar is
+[RSQL](../reference/query-language.md).

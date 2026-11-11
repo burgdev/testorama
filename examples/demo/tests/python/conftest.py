@@ -72,6 +72,7 @@ def _unit_for(name: str) -> str:
     return ""
 
 
+# --8<-- [start:metrics-helper]
 def allure_metrics(
     values: dict[str, float | int | str],
     dims: dict[str, str | float | int] | None = None,
@@ -98,6 +99,7 @@ def allure_metrics(
     allure.attach(
         body.getvalue(), name="metrics", attachment_type=allure.attachment_type.CSV
     )
+# --8<-- [end:metrics-helper]
 
 
 def _stage_has_content(stage: dict) -> bool:
