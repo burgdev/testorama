@@ -47,3 +47,18 @@ OUTSIDE docs/ (embed examples/ files directly) and {% include %}; the
 repo already generates api/openapi-v1.json (just openapi); config
 schema goldens exist (schemas/config.latest.json) for config reference
 generation.
+
+## Owner round 2 (verbatim, 2026-11-11)
+
+"No openspec references in the docu and examples. If needed update or
+add/remove examples as well ..
+
+Add a simple zitadel/testorama/postgres docker compose."
+
+DECISIONS: (a) docs/ and examples/ carry ZERO openspec references -
+that is internal process tooling, meaningless to users; grep-sweep and
+clean (update or add/remove examples as the sweep demands); (b) a
+SIMPLE docker compose with three services: zitadel (the OIDC identity
+provider), testorama, and postgres - the complete self-hosting stack
+demonstrating external auth, landing under examples/ and referenced by
+the self-hosting docs.
