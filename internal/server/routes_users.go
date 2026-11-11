@@ -138,19 +138,33 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// (the per-IP and per-account caps stay) — brute-forcing THROUGH the
 	// org field is bounded like the login itself. Hint value as keyed:
 	// existing or not, failures spend it either way (no oracle).
+	// FAILURE-ONLY CONSUMPTION (add-audit-fixes-3 finding 5, mirroring
+	// failAccountBudget): the budget is spent AFTER a failed credential
+	// check, never before it — a pre-credential Allow let ten attacker
+	// failures lock the org's CORRECT-credential hinted logins out
+	// org-wide (the success path must never be refused by a bucket the
+	// attacker drained), and success RESETS the org budget beside the
+	// account reset.
 	orgHint := strings.ToLower(strings.TrimSpace(body.Org))
 	if orgHint != "" {
 		if len(orgHint) > 128 {
 			orgHint = orgHint[:128]
 		}
-		if ok, wait := s.orgLimiter.Allow(orgHint, auth.Now()); !ok {
-			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-			s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
-				Code: "rate-limited", Message: "too many failed login attempts for this org",
-				Guidance: "retry after the Retry-After interval (per-org failure cap, " +
-					strconv.Itoa(loginPerMin) + "/min)"})
-			return
+	}
+	failOrgBudget := func() bool {
+		if orgHint == "" {
+			return true
 		}
+		ok, wait := s.orgLimiter.Allow(orgHint, auth.Now())
+		if ok {
+			return true
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
+			Code: "rate-limited", Message: "too many failed login attempts for this org",
+			Guidance: "retry after the Retry-After interval (per-org failure cap, " +
+				strconv.Itoa(loginPerMin) + "/min)"})
+		return false
 	}
 	// DELIVERY BY ORIGIN (add-security-gates 8.8, design D11), decided
 	// BEFORE any credential work: browsers always send Origin on POST —
@@ -200,10 +214,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if token == "" {
 		// The credential check FAILED (unknown login, wrong password,
-		// disabled user, unset password): consume the account budget; a
-		// spent budget answers 429 instead of the 401 (the password was
-		// wrong either way - no oracle).
+		// disabled user, unset password): consume the account budget and
+		// the org-hint budget; a spent budget answers 429 instead of the
+		// 401 (the password was wrong either way - no oracle).
 		if !failAccountBudget() {
+			return
+		}
+		if !failOrgBudget() {
 			return
 		}
 		s.audit.Record(r.Context(), auth.AuditEntry{
@@ -217,8 +234,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Success: the identity proved itself - clear the failure budget so
-	// the account is exactly as fresh as before the attack.
+	// the account is exactly as fresh as before the attack, and the org
+	// hint's budget with it (finding 5: the attacker's failures must not
+	// outlive the legitimate login that disproved them).
 	s.accountLimiter.Reset(acctKey)
+	if orgHint != "" {
+		s.orgLimiter.Reset(orgHint)
+	}
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: "user:" + user.ID, Action: "user.login", Target: "session:" + session.ID,
 		After: map[string]any{"login": user.Login, "session_name": session.Name,

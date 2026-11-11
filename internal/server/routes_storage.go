@@ -131,7 +131,14 @@ func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
-	view, aerr := s.buildUsageView(ctx, scope, q.Get("project"), days)
+	// ORG BINDING (add-audit-fixes-3 finding 2): the org stamp the
+	// middleware resolved — "" is the instance plane (operator token,
+	// instance_admin flag) and keeps the whole-instance view; a
+	// non-empty stamp binds every figure to that org (project cards,
+	// blob/pinned unions, row counts — the per-project plane never
+	// answers outside the caller's tenant).
+	org := s.orgRootStamp(r)
+	view, aerr := s.buildUsageView(ctx, org, scope, q.Get("project"), days)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -144,8 +151,11 @@ func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": view})
 }
 
-// buildUsageView assembles the analytics payload (org or project scope).
-func (s *Server) buildUsageView(ctx context.Context, scope, project string, days int) (*usageView, *ingest.APIError) {
+// buildUsageView assembles the analytics payload (org or project
+// scope). org non-empty binds every figure to that org (an org-stamped
+// principal's view); "" is the whole-instance view (the operator
+// plane, unchanged).
+func (s *Server) buildUsageView(ctx context.Context, org, scope, project string, days int) (*usageView, *ingest.APIError) {
 	if scope != "org" && scope != "project" {
 		return nil, apiErrUsage(400, "bad-scope", "scope must be org or project, got "+strconv.Quote(scope))
 	}
@@ -156,7 +166,13 @@ func (s *Server) buildUsageView(ctx context.Context, scope, project string, days
 		return nil, apiErrUsage(503, "retention-unresolved", err.Error())
 	}
 	now := time.Now()
-	out := &usageView{Scope: scope, OrgID: nil, GeneratedAt: now.UnixMilli(), BlobAdditive: false}
+	out := &usageView{Scope: scope, GeneratedAt: now.UnixMilli(), BlobAdditive: false}
+	if org != "" {
+		// The stamp the finding demanded: the org view states its tenant
+		// (nil stays the instance plane's answer).
+		o := org
+		out.OrgID = &o
+	}
 
 	projects, err := ops.ProjectUsageAll(ctx, s.db)
 	if err != nil {
@@ -166,7 +182,7 @@ func (s *Server) buildUsageView(ctx context.Context, scope, project string, days
 	if err != nil {
 		return nil, apiErrUsage(500, "usage-scan", err.Error())
 	}
-	ids, err := s.projectIDs(ctx)
+	ids, err := s.projectIDs(ctx, org)
 	if err != nil {
 		return nil, apiErrUsage(500, "project-scan", err.Error())
 	}
@@ -194,26 +210,54 @@ func (s *Server) buildUsageView(ctx context.Context, scope, project string, days
 
 	// Org totals: the UNION of distinct hashes (GlobalUsage), never the
 	// sum of project rows — BlobAdditive=false is the label law (A3).
-	out.BlobBytes = global
-	out.PinnedBlobBytes = pinned[""]
-	out.DBBytes, out.DBBytesMethod = perDB[""], dbMethod
+	// ORG-BOUND principals (finding 2) get the same laws ONE TENANT
+	// DOWN: the org's blob/pinned unions (dedupe-aware inside the
+	// tenant), row counts over the org's projects only, and the
+	// row-share sum for DB bytes (the physical file is instance-wide —
+	// the label says so). The instance plane ("") is unchanged.
+	blobBill, pinnedBill := global, pinned[""]
+	dbBytes, dbLabel := perDB[""], dbMethod
+	if org != "" {
+		blobBill, err = s.orgBlobUnion(ctx, org)
+		if err != nil {
+			return nil, apiErrUsage(500, "usage-scan", err.Error())
+		}
+		pinnedBill, err = s.orgPinnedUnion(ctx, org)
+		if err != nil {
+			return nil, apiErrUsage(500, "usage-scan", err.Error())
+		}
+		dbBytes = 0
+		for _, p := range ids {
+			dbBytes += perDB[p]
+		}
+		dbLabel = dbMethod + " (org row-share estimate)"
+	}
+	out.BlobBytes = blobBill
+	out.PinnedBlobBytes = pinnedBill
+	out.DBBytes, out.DBBytesMethod = dbBytes, dbLabel
 	for _, p := range ids {
 		out.ResultRows += resultRows[p]
 		out.AttachmentCount += attCounts[p]
 	}
-	out.Quota = usageQuotaView{Bytes: retView.Quota.GlobalBytes, Used: global, SoftPct: ops.DefaultQuotaSoftPct,
+	out.Quota = usageQuotaView{Bytes: retView.Quota.GlobalBytes, Used: blobBill, SoftPct: ops.DefaultQuotaSoftPct,
 		Unreachable: unreachable["global"]}
 	if retView.Quota.GlobalBytes > 0 {
-		pct := float64(global) / float64(retView.Quota.GlobalBytes)
+		pct := float64(blobBill) / float64(retView.Quota.GlobalBytes)
 		out.Quota.Pct = &pct
 		out.Quota.OverSoft = pct >= ops.DefaultQuotaSoftPct
 	}
 	out.Retention = usageRetentionView{Ladder: retView.Global, Rules: len(retView.RulesFor(""))}
-	trend, err := ops.UsageHistory(ctx, s.db, "", days)
-	if err != nil {
-		return nil, apiErrUsage(500, "trend-scan", err.Error())
+	// The org-level trend rides the ""-sentinel snapshot series, which
+	// is the INSTANCE total — an org-bound principal gets no trend
+	// rather than the cross-tenant series (per-project card trends stay:
+	// they are keyed by project id, already org-filtered here).
+	if org == "" {
+		trend, terr := ops.UsageHistory(ctx, s.db, "", days)
+		if terr != nil {
+			return nil, apiErrUsage(500, "trend-scan", terr.Error())
+		}
+		out.Trend = trend
 	}
-	out.Trend = trend
 	if scope == "org" {
 		out.Projects = make([]usageProjectView, 0, len(ids))
 		for _, p := range ids {
@@ -375,8 +419,18 @@ func (s *Server) usageNextSweep(ctx context.Context, now time.Time) *usageNextSw
 }
 
 // projectIDs lists project ids (the org view iterates them in order).
-func (s *Server) projectIDs(ctx context.Context) ([]string, error) {
-	rows, err := s.db.Read.QueryContext(ctx, `SELECT id FROM projects ORDER BY id`)
+// org non-empty narrows the list to that org's projects — an
+// org-bound principal's view never names (nor counts) a foreign
+// project (add-audit-fixes-3 finding 2: project existence is tenant
+// metadata too).
+func (s *Server) projectIDs(ctx context.Context, org string) ([]string, error) {
+	q, args := `SELECT id FROM projects`, []any{}
+	if org != "" {
+		q += ` WHERE org_id = ?`
+		args = append(args, org)
+	}
+	q += ` ORDER BY id`
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -390,6 +444,40 @@ func (s *Server) projectIDs(ctx context.Context) ([]string, error) {
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// orgBlobUnion is the org-bound view's blob bill: SUM(blobs.size)
+// over the org's live blobs — dedupe-aware inside the tenant exactly
+// like GlobalUsage's instance union (blobs are (org_id, hash)-keyed
+// with org-scoped refcounts, so the org's union is one grouped scan,
+// never the sum of the non-additive per-project cards).
+func (s *Server) orgBlobUnion(ctx context.Context, org string) (int64, error) {
+	var n int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COALESCE(SUM(size), 0) FROM blobs WHERE org_id = ? AND refcount > 0`), org).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// orgPinnedUnion is the org-bound view's pinned bill: the ledger bytes
+// held by hashes with at least one LIVE ref on a pinned run INSIDE the
+// org, deduped across the org's projects (the same law as the instance
+// ""-key pinned union, scoped one tenant down).
+func (s *Server) orgPinnedUnion(ctx context.Context, org string) (int64, error) {
+	var n int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT COALESCE(SUM(b.size), 0)
+		FROM (SELECT DISTINCT a.org_id, a.hash FROM attachments a
+		      WHERE a.deleted_at IS NULL AND a.org_id = ?
+		        AND a.testrun_id IN (SELECT t.id FROM testruns t
+		                             JOIN projects p ON p.id = t.project_id
+		                             WHERE t.pinned = 1 AND p.org_id = ?)) live
+		JOIN blobs b ON b.hash = live.hash AND b.org_id = live.org_id`),
+		org, org).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func containsStr(ss []string, s string) bool {

@@ -380,6 +380,9 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 
 	projectNew := false
 	exists, err := s.projectExists(ctx, req.Project)
+	if errors.Is(err, errVirtualProject) {
+		return nil, virtualProjectRefusal(req.Project)
+	}
 	if err != nil {
 		return nil, s.internalErr(err)
 	}
@@ -408,7 +411,9 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 		// Concurrent first sighting won a unique index (Postgres path —
 		// SQLite is serialized): reload EVERYTHING the race may have settled
 		// (project and testRun) and redo the batch once.
-		if exists, perr := s.projectExists(ctx, req.Project); perr != nil {
+		if exists, perr := s.projectExists(ctx, req.Project); errors.Is(perr, errVirtualProject) {
+			return nil, virtualProjectRefusal(req.Project)
+		} else if perr != nil {
 			return nil, s.internalErr(perr)
 		} else {
 			projectNew = !exists
@@ -542,15 +547,40 @@ func (s *Service) loadTestRunByRef(ctx context.Context, org, projectID, ref stri
 	return l, err
 }
 
+// errVirtualProject marks a kind='virtual' project id on the ingest
+// lane (add-audit-fixes-3 finding 6, task 8 — the deferred
+// defense-in-depth half): the middleware's virtual enforcement arms
+// only when the resolver is healthy, so the ingest lane must refuse
+// virtual ids ITSELF — existence-only checks degraded a read-only
+// view to a writable target under a resolver failure.
+var errVirtualProject = errors.New("ingest: virtual project")
+
+// virtualProjectRefusal is the ingest lane's UNIFORM answer for a
+// virtual id — the same pointed 400 the middleware's read-only
+// surface table gives (code virtual-project-readonly), so the refusal
+// shape is identical whichever gate fires first.
+func virtualProjectRefusal(project string) *APIError {
+	return apiErr(400, "virtual-project-readonly",
+		fmt.Sprintf("virtual projects are read-only views: %q is a virtual project", project),
+		"open one of the member projects (see GET /api/v1/projects) - uploads, triage, defects, requirements, settings and every write stay in real projects")
+}
+
 func (s *Service) projectExists(ctx context.Context, id string) (bool, error) {
-	var one int
+	var kind string
 	err := s.db.Read.QueryRowContext(ctx,
-		s.db.Rebind(`SELECT 1 FROM projects WHERE id = ?`), id).Scan(&one)
+		s.db.Rebind(`SELECT kind FROM projects WHERE id = ?`), id).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	// Task 8 (finding 6): a virtual project EXISTS but never accepts
+	// writes — the kind refusal here, not an id-shape reservation (the
+	// 00021 law), and not only at the middleware (the resolver-failure
+	// downgrade path this finding rode).
+	if kind == "virtual" {
+		return false, errVirtualProject
 	}
 	return true, nil
 }
@@ -2051,7 +2081,9 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	if xerr != nil {
 		return nil, false, xerr
 	}
-	if exists, err := s.projectExists(ctx, projectID); err != nil {
+	if exists, err := s.projectExists(ctx, projectID); errors.Is(err, errVirtualProject) {
+		return nil, false, virtualProjectRefusal(projectID)
+	} else if err != nil {
 		return nil, false, s.internalErr(err)
 	} else if !exists && !s.opt.AutoCreateProjects {
 		return nil, false, apiErr(404, "project-not-found",
@@ -2088,6 +2120,9 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	emit := func(e events.Event) error {
 		e.ID = evSeq.Next()
 		return s.emit(ctx, tx, e)
+	}
+	if _, verr := s.projectExists(ctx, projectID); errors.Is(verr, errVirtualProject) {
+		return nil, false, virtualProjectRefusal(projectID)
 	}
 	if exists, _ := s.projectExists(ctx, projectID); !exists {
 		if _, err := tx.ExecContext(ctx, q(

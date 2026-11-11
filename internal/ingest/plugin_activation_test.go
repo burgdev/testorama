@@ -70,7 +70,9 @@ func buildPluginBins(t *testing.T) (hello, testp string) {
 // ingestTestPluginManifest is the testplugin manifest with a configurable
 // fail policy (mirrors internal/plugin's host-test fixture, including
 // the formats: declaration the 1.1.0 manifest law requires when the
-// import-format capability is declared).
+// provider:results.format capability is declared; capabilities are the
+// canonical registry spellings — the bare 1.0.0 names were dropped in
+// alpha).
 func ingestTestPluginManifest(fail string) string {
 	return `
 id: testorama.testplugin
@@ -78,7 +80,7 @@ name: Testplugin
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./testplugin
-capabilities: [transform, import-format, issue-template, request-event]
+capabilities: [hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate]
 formats: [testplugin.fmt]
 transforms:
   - hook: transform_results

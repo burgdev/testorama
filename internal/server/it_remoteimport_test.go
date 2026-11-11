@@ -1131,3 +1131,119 @@ func TestRemoteImportCapExceededGuidance(t *testing.T) {
 		t.Fatalf("guidance must name the setting and the flag: %q", guidance)
 	}
 }
+
+// TestRemoteImportSnapshotOrgBlobStamp (add-audit-fixes-3 finding 3):
+// report-snapshot blobs are registered under the IMPORTING PROJECT'S
+// org — two orgs importing byte-identical archives own two distinct
+// objects (never one shared default-org blob), and purging one org's
+// run (the raw-ladder GC's stored-key delete) leaves the other org's
+// live report intact (the pre-fix ErrArtifactStale coupling).
+func TestRemoteImportSnapshotOrgBlobStamp(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := importClient{t: t, base: e.ts.URL, client: e.client}
+
+	// ORG A (the default org the anonymous admin stamps): a run via the
+	// API on the auto-created project.
+	runA := createImportRun(t, c, "imp", "blob-snap-a")
+
+	// ORG B (direct seed): org + org-stamped project + open run.
+	orgB := "org_00000000000000000000000007"
+	must := func(q string, args ...any) {
+		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	must(`INSERT INTO orgs (id, slug, name, created_at) VALUES (?, 'snap-b', 'Snap B', 0)`, orgB)
+	must(`INSERT INTO projects (id, org_id, slug, name, created_at) VALUES ('snap-b-proj', ?, 'snap-b-proj', 'snap-b-proj', 1)`, orgB)
+	now := time.Now().UnixMilli()
+	must(`INSERT INTO testruns (id, org_id, project_id, external_ref, lifecycle, created_at)
+		VALUES ('snap-b-run', ?, 'snap-b-proj', 'blob-snap-b', 'live', ?)`, orgB, now)
+
+	// Byte-identical snapshot archives for both orgs.
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("widgets/summary.json")
+	_, _ = w.Write([]byte(`{"name":"shared-bytes"}`))
+	_ = zw.Close()
+	body := buf.Bytes()
+
+	postSnap := func(project, ref string) (int, map[string]any) {
+		req, err := http.NewRequest(http.MethodPost,
+			e.ts.URL+escapeImportPath("/api/v1/projects/"+project+"/testruns/"+ref+"/remote-import/snapshot"),
+			bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/zip")
+		resp, err := e.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		var parsed map[string]any
+		_ = json.Unmarshal(raw, &parsed)
+		return resp.StatusCode, parsed
+	}
+	if st, parsed := postSnap("imp", "blob-snap-a"); st != http.StatusCreated {
+		t.Fatalf("orgA snapshot: %d %v", st, parsed)
+	}
+	if st, parsed := postSnap("snap-b-proj", "blob-snap-b"); st != http.StatusCreated {
+		t.Fatalf("orgB snapshot: %d %v", st, parsed)
+	}
+
+	// The registry rows: SAME content hash, TWO org-keyed storage keys
+	// (never one default-org blob), org-stamped batches + files.
+	type row struct {
+		org, batchOrg, key, hash string
+	}
+	rowsOf := func(project string) row {
+		var r row
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(`
+			SELECT f.org_id, b.org_id, f.storage_key, f.content_hash
+			FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
+			WHERE f.project_id = ?`), project).Scan(&r.org, &r.batchOrg, &r.key, &r.hash); err != nil {
+			t.Fatalf("registry rows for %s: %v", project, err)
+		}
+		return r
+	}
+	ra, rb := rowsOf("imp"), rowsOf("snap-b-proj")
+	if ra.hash != rb.hash {
+		t.Fatalf("fixture drifted: hashes differ (%s vs %s) — the archives must be byte-identical", ra.hash, rb.hash)
+	}
+	defOrg := "org_00000000000000000000000001"
+	if ra.key != defOrg+"/blobs/"+ra.hash {
+		t.Fatalf("orgA key = %s, want %s/blobs/%s (the importing org's namespace)", ra.key, defOrg, ra.hash)
+	}
+	if rb.key != orgB+"/blobs/"+rb.hash {
+		t.Fatalf("orgB key = %s, want %s/blobs/%s — the importing project's org must own the blob (finding 3)", rb.key, orgB, rb.hash)
+	}
+	if ra.org != defOrg || rb.org != orgB || ra.batchOrg != defOrg || rb.batchOrg != orgB {
+		t.Fatalf("org stamps: files %s/%s batches %s/%s — rows must carry the importing org",
+			ra.org, rb.org, ra.batchOrg, rb.batchOrg)
+	}
+
+	// Both reports serve the exact bytes (the round-trip control).
+	for _, run := range []string{runA, "snap-b-run"} {
+		if st, _, got := getRaw(t, e, "/testruns/"+run+"/report/"); st != 200 || !bytes.Equal(got, body) {
+			t.Fatalf("report %s before purge: status=%d equal=%v", run, st, bytes.Equal(got, body))
+		}
+	}
+
+	// THE PURGE COUPLING: org A's run is deleted and the raw ladder GC
+	// removes its object BY STORED KEY (ops/gc.go's delete). Pre-fix the
+	// two orgs shared ONE default-org object and this delete starved
+	// org B's live report (ErrArtifactStale); post-fix org B owns its
+	// own object and survives byte-exact.
+	if err := e.store.Delete(ctx, ra.key); err != nil {
+		t.Fatalf("purge orgA object: %v", err)
+	}
+	if st, _, got := getRaw(t, e, "/testruns/snap-b-run/report/"); st != 200 || !bytes.Equal(got, body) {
+		t.Fatalf("orgB report after the orgA purge: status=%d equal=%v — the survivor must be intact (finding 3)", st, bytes.Equal(got, body))
+	}
+	// And org A's own report is gone (the purge really executed).
+	if st, _, _ := getRaw(t, e, "/testruns/"+runA+"/report/"); st == 200 {
+		t.Fatalf("orgA report still serves after its object purge: %d", st)
+	}
+}

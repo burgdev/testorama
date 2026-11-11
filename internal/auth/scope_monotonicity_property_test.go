@@ -211,7 +211,7 @@ func TestPATScopeMonotonicityProperty(t *testing.T) {
 			}
 			seedProject(t, users, m.space.project)
 			assignSeed(t, users, m.space.project, spRec.ID)
-			if err := users.SetUserSpaceRole(ctx, uid, spRec.ID, m.space.role, "", "test"); err != nil {
+			if err := users.SetUserSpaceRole(ctx, model.DefaultOrgID, uid, spRec.ID, m.space.role, "", "test"); err != nil {
 				t.Fatalf("space role: %v", err)
 			}
 		}

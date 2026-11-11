@@ -680,3 +680,262 @@ func TestOrgsCrossOrgExtendedSurfaces(t *testing.T) {
 			truncateForSweep(body, 160))
 	}
 }
+
+// --- add-audit-fixes-3 regressions ---------------------------------------------
+//
+// The run-7 findings the route-class sweep could not see: the spaces
+// settings/role lanes lived OUTSIDE /api/v1/projects/{project} and
+// outside the extended GET-only sweep — these are the WRITE-lane
+// cross-org probes with the audit's exact principal (an org-stamped
+// operator key with narrow explicit spaces scopes).
+
+// battMintOrgKey mints the audit's principal through the operator's
+// key surface: an ORG-STAMPED key with explicit scopes (rule B6 — the
+// stamp binds every use; the narrow scopes pass the star gate as
+// deliberate delegations).
+func (e *sweepEnv) battMintOrgKey(t *testing.T, name, org string, scopes []string) string {
+	t.Helper()
+	st, body := e.admin("POST", "/api/v1/admin/keys", map[string]any{
+		"name": name, "scopes": scopes, "org": org})
+	if st != http.StatusCreated {
+		t.Fatalf("mint %s: %d %v", name, st, body)
+	}
+	tok, _ := body["token"].(string)
+	if tok == "" {
+		t.Fatalf("mint %s: no token: %v", name, body)
+	}
+	return tok
+}
+
+// TestOrgsSpacesSettingsRoleLanesNoLeak (finding 1, HIGH): the seven
+// settings/role lanes carry the sibling CRUD lanes' org pre-check —
+// every cross-org probe answers the byte-identical no-leak 404 of the
+// ghost twin, the DB rows stay untouched, and the own-org controls
+// stay green.
+func TestOrgsSpacesSettingsRoleLanesNoLeak(t *testing.T) {
+	b := bootBattEnv(t)
+	e := b.sweepEnv
+	ctx := context.Background()
+
+	// ORG A's victim surface: a space with settings + a user/group the
+	// role lanes could grant onto.
+	aUser := e.createUser(t, "tena.spaces.orga", false)
+	aGroup := e.adminMustGroup(t, "tena-spaces-orga-group", model.DefaultOrgID)
+	aSt, aBody := e.admin("POST", "/api/v1/admin/spaces", map[string]any{"name": "tena-spaces-a"})
+	if aSt != http.StatusCreated {
+		t.Fatalf("orgA space: %d %v", aSt, aBody)
+	}
+	aSpace, _ := aBody["data"].(map[string]any)["id"].(string)
+	if st, body := e.admin("PUT", "/api/v1/admin/spaces/"+aSpace+"/settings",
+		map[string]any{"values": map[string]any{"theme": "dark"}}); st != http.StatusOK {
+		t.Fatalf("orgA settings seed: %d %v", st, body)
+	}
+
+	// ORG B's own surface (controls) + the audit's principal.
+	bGroup := e.adminMustGroup(t, "tena-spaces-orgb-group", orgB)
+	bSt, bBody := e.admin("POST", "/api/v1/admin/spaces", map[string]any{"name": "tena-spaces-b", "org": orgB})
+	if bSt != http.StatusCreated {
+		t.Fatalf("orgB space: %d %v", bSt, bBody)
+	}
+	bSpace, _ := bBody["data"].(map[string]any)["id"].(string)
+	spacesKey := e.battMintOrgKey(t, "batt-spaces", orgB, []string{"spaces:read", "spaces:write"})
+
+	ghost := "sp-sw-miss"
+	cast := []struct {
+		name  string
+		token string
+	}{
+		{"orgB-key(spaces:read+write)", spacesKey},
+		{"orgB-session(global-admin)", b.bSess},
+		{"orgB-PAT(wildcard)", b.bPAT},
+	}
+	probes := []struct {
+		name   string
+		method string
+		tpl    string // %s = the space segment
+		body   string
+	}{
+		{"settings get", http.MethodGet, "/api/v1/admin/spaces/%s/settings", ""},
+		{"settings set", http.MethodPut, "/api/v1/admin/spaces/%s/settings", `{"values":{"theme":"light"}}`},
+		{"settings delete", http.MethodDelete, "/api/v1/admin/spaces/%s/settings/theme", ""},
+		{"user space-role set", http.MethodPut, "/api/v1/admin/users/" + b.bUser + "/space-roles/%s", `{"role":"admin"}`},
+		{"user space-role clear", http.MethodDelete, "/api/v1/admin/users/" + b.bUser + "/space-roles/%s", ""},
+		{"group space-role set", http.MethodPut, "/api/v1/admin/groups/" + bGroup + "/space-roles/%s", `{"role":"maintainer"}`},
+		{"group space-role clear", http.MethodDelete, "/api/v1/admin/groups/" + bGroup + "/space-roles/%s", ""},
+	}
+	for _, pr := range probes {
+		t.Run(pr.name, func(t *testing.T) {
+			fPath := fmt.Sprintf(pr.tpl, aSpace)
+			mPath := fmt.Sprintf(pr.tpl, ghost)
+			for _, c := range cast {
+				fs, fb := e.raw(pr.method, fPath, c.token, pr.body, nil)
+				ms, mb := e.raw(pr.method, mPath, c.token, pr.body, nil)
+				if fs != ms || fb != mb {
+					t.Errorf("CROSS-ORG ORACLE [%s / %s]: foreign space = (%d, %s) but the ghost twin = (%d, %s) — a foreign-org space must be byte-identical to nonexistent",
+						pr.name, c.name, fs, truncateForSweep(fb, 200), ms, truncateForSweep(mb, 200))
+				}
+				if fs == http.StatusOK || fs == http.StatusNoContent {
+					t.Errorf("CROSS-ORG LEAK [%s / %s]: the org-A space answered %d to the org-B principal",
+						pr.name, c.name, fs)
+				}
+			}
+		})
+	}
+
+	// DB honesty: the attack legs mutated nothing in org A.
+	var theme, updatedBy string
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(
+		`SELECT value, updated_by FROM space_settings WHERE space_id = ? AND key = 'theme'`), aSpace).
+		Scan(&theme, &updatedBy); err != nil || string(theme) != `"dark"` {
+		t.Fatalf("orgA space_settings mutated: theme=%s err=%v (want \"dark\")", theme, err)
+	}
+	for _, q := range []string{
+		`SELECT COUNT(*) FROM user_space_roles WHERE space_id = ?`,
+		`SELECT COUNT(*) FROM group_space_roles WHERE space_id = ?`,
+	} {
+		var n int
+		if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(q), aSpace).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("orgA role rows after the attack: %d (err %v) — the lanes must not grant across orgs", n, err)
+		}
+	}
+	// The victims the role lanes named exist (the probes were real, not
+	// 404s-about-nothing): org A's user and group are in org A only.
+	_ = aUser
+	_ = aGroup
+
+	// OWN-ORG CONTROLS: the same key serves its own org's lanes fully.
+	if st, body := e.call("PUT", "/api/v1/admin/spaces/"+bSpace+"/settings", spacesKey,
+		map[string]any{"values": map[string]any{"theme": "light"}}); st != http.StatusOK {
+		t.Fatalf("own-org settings set: %d %v", st, body)
+	}
+	if st, body := e.call("GET", "/api/v1/admin/spaces/"+bSpace+"/settings", spacesKey, nil); st != http.StatusOK {
+		t.Fatalf("own-org settings get: %d %v", st, body)
+	}
+	if st, _ := e.call("PUT", "/api/v1/admin/users/"+b.bUser+"/space-roles/"+bSpace, spacesKey,
+		map[string]any{"role": "viewer"}); st != http.StatusOK {
+		t.Fatalf("own-org user space-role set: %d", st)
+	}
+	if st, _ := e.call("PUT", "/api/v1/admin/groups/"+bGroup+"/space-roles/"+bSpace, spacesKey,
+		map[string]any{"role": "viewer"}); st != http.StatusOK {
+		t.Fatalf("own-org group space-role set: %d", st)
+	}
+	if st, _ := e.call("DELETE", "/api/v1/admin/users/"+b.bUser+"/space-roles/"+bSpace, spacesKey, nil); st != http.StatusNoContent {
+		t.Fatalf("own-org user space-role clear: %d", st)
+	}
+	if st, _ := e.call("DELETE", "/api/v1/admin/groups/"+bGroup+"/space-roles/"+bSpace, spacesKey, nil); st != http.StatusNoContent {
+		t.Fatalf("own-org group space-role clear: %d", st)
+	}
+
+	// INSTANCE-PLANE CONTROL: the operator still reaches org A's space
+	// settings ("" stamp — the tenancy fix narrows only org-bound
+	// principals).
+	if st, _ := e.admin("GET", "/api/v1/admin/spaces/"+aSpace+"/settings", nil); st != http.StatusOK {
+		t.Fatalf("operator orgA settings read: %d — the instance plane must stay open", st)
+	}
+}
+
+// TestOrgsUsageViewOrgBound (finding 2, MED): an org-stamped usage:read
+// key sees ONLY its org's analytics — its own projects' cards, its own
+// blob union, a stated org_id — while a foreign project card is the
+// byte-identical 404 of a ghost project and the instance-plane
+// operator's view is unchanged.
+func TestOrgsUsageViewOrgBound(t *testing.T) {
+	b := bootBattEnv(t)
+	e := b.sweepEnv
+	ctx := context.Background()
+	must := func(q string, args ...any) {
+		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("usage seed: %v", err)
+		}
+	}
+	// One LIVE org-keyed blob per org: the unions are assertable
+	// (org A = 1000 bytes, org B = 4000 bytes, instance union = 5000).
+	hashA := strings.Repeat("aa", 32)
+	hashB := strings.Repeat("bb", 32)
+	must(`INSERT INTO blobs (org_id, hash, size, refcount, stored_at) VALUES (?, ?, 1000, 1, 1)`,
+		model.DefaultOrgID, hashA)
+	must(`INSERT INTO blobs (org_id, hash, size, refcount, stored_at) VALUES (?, ?, 4000, 1, 1)`,
+		orgB, hashB)
+
+	usageKey := e.battMintOrgKey(t, "batt-usage", orgB, []string{"usage:read"})
+
+	// ORG VIEW, org-bound: only org B's project card + org B's union.
+	st, body := e.call("GET", "/api/v1/admin/usage?scope=org", usageKey, nil)
+	if st != http.StatusOK {
+		t.Fatalf("orgB usage view: %d %v", st, body)
+	}
+	data, _ := body["data"].(map[string]any)
+	if orgID, _ := data["org_id"].(string); orgID != orgB {
+		t.Fatalf("org view org_id = %v, want %s (the stamp the finding demanded)", data["org_id"], orgB)
+	}
+	if blob := data["blob_bytes"].(float64); blob != 4000 {
+		t.Fatalf("org view blob_bytes = %v, want 4000 (org B's union only — the instance union is 5000)", blob)
+	}
+	cards, _ := data["projects"].([]any)
+	ids := map[string]bool{}
+	for _, c := range cards {
+		if m, ok := c.(map[string]any); ok {
+			ids[m["id"].(string)] = true
+		}
+	}
+	if !ids[orgBProj] || ids[orgAProj] {
+		t.Fatalf("org view cards = %v — org B's project must be the only card (org A's tena-a must be absent)", ids)
+	}
+
+	// ORG VIEW, instance plane: unchanged — every project, the instance
+	// union, org_id null. The expected union is read from the ledger
+	// itself (the boot bundle seeds its own blobs — the constant is not
+	// stable, the DELTA between the two views is the assertion).
+	var instanceUnion int64
+	if err := e.dbh.Read.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(size), 0) FROM blobs WHERE refcount > 0`).Scan(&instanceUnion); err != nil {
+		t.Fatal(err)
+	}
+	st, body = e.admin("GET", "/api/v1/admin/usage?scope=org", nil)
+	if st != http.StatusOK {
+		t.Fatalf("operator usage view: %d %v", st, body)
+	}
+	data, _ = body["data"].(map[string]any)
+	if data["org_id"] != nil {
+		t.Fatalf("operator org_id = %v, want null (instance plane unchanged)", data["org_id"])
+	}
+	if blob := data["blob_bytes"].(float64); int64(blob) != instanceUnion {
+		t.Fatalf("operator blob_bytes = %v, want the ledger union %d", blob, instanceUnion)
+	}
+	if instanceUnion <= 4000 {
+		t.Fatalf("ledger union = %d — the seeded blobs (1000+4000) must be live", instanceUnion)
+	}
+	cards, _ = data["projects"].([]any)
+	seen := map[string]bool{}
+	for _, c := range cards {
+		if m, ok := c.(map[string]any); ok {
+			seen[m["id"].(string)] = true
+		}
+	}
+	if !seen[orgAProj] || !seen[orgBProj] {
+		t.Fatalf("operator cards = %v — both orgs' projects must appear (control)", seen)
+	}
+
+	// PROJECT PROBE: the org-B key asking for org A's project is the
+	// byte-identical 404 of a ghost project (existence is tenant
+	// metadata; the echoed id is the requester's own string — normalized
+	// like the battery's project-segment legs); the operator's identical
+	// ask still answers.
+	fSt, fBody := e.raw(http.MethodGet, "/api/v1/admin/usage?scope=project&project="+orgAProj, usageKey, "", nil)
+	gSt, gBody := e.raw(http.MethodGet, "/api/v1/admin/usage?scope=project&project=proj-sw-miss", usageKey, "", nil)
+	fBody, gBody = strings.ReplaceAll(fBody, orgAProj, "<project>"), strings.ReplaceAll(gBody, "proj-sw-miss", "<project>")
+	if fSt != gSt || fBody != gBody {
+		t.Errorf("CROSS-ORG ORACLE [usage project]: org A's project = (%d, %s) but the ghost twin = (%d, %s)",
+			fSt, truncateForSweep(fBody, 200), gSt, truncateForSweep(gBody, 200))
+	}
+	if fSt != http.StatusNotFound {
+		t.Errorf("org A's project card answered %d to the org-B key, want the no-leak 404", fSt)
+	}
+	if st, _ := e.call("GET", "/api/v1/admin/usage?scope=project&project="+orgAProj, sweepAdminToken, nil); st != http.StatusOK {
+		t.Fatalf("operator project card: %d — the instance plane must stay open", st)
+	}
+	// The org-B key reads its OWN project's card (control).
+	if st, _ := e.call("GET", "/api/v1/admin/usage?scope=project&project="+orgBProj, usageKey, nil); st != http.StatusOK {
+		t.Fatalf("own-org project card: %d", st)
+	}
+}

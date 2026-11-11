@@ -120,7 +120,7 @@ func TestSpaceCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetGroupSpaceRole(ctx, g.ID, other.ID, RoleViewer, "", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, g.ID, other.ID, RoleViewer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	ok, err := s.DeleteSpace(ctx, other.ID)
@@ -174,7 +174,7 @@ func TestSpaceGrantResolution(t *testing.T) {
 	if err := s.AddMember(ctx, g.ID, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetGroupSpaceRole(ctx, g.ID, "sp-pay", RoleDeveloper, "", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, g.ID, "sp-pay", RoleDeveloper, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -254,7 +254,7 @@ func TestSpaceGrantResolution(t *testing.T) {
 	// B's grants — A's grant no longer fills it (the move is one hop:
 	// membership is replaced, the resolution re-reads it).
 	seedSpace(t, s, "sp-b")
-	if err := s.SetGroupSpaceRole(ctx, g.ID, "sp-b", RoleViewer, "", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, g.ID, "sp-b", RoleViewer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	// Back under sp-pay first (its editor grant fills), then the move.
@@ -332,13 +332,13 @@ func TestSpaceGrantStandingFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.SetGroupSpaceRole(ctx, ga.ID, "sp-pay", RoleViewer, "env == 'dev'", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, ga.ID, "sp-pay", RoleViewer, "env == 'dev'", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetGroupSpaceRole(ctx, gb.ID, "sp-pay", RoleViewer, "env == 'prod'", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, gb.ID, "sp-pay", RoleViewer, "env == 'prod'", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserSpaceRole(ctx, u.ID, "sp-pay", RoleViewer, "team == 'core'", "admin"); err != nil {
+	if err := s.SetUserSpaceRole(ctx, model.DefaultOrgID, u.ID, "sp-pay", RoleViewer, "team == 'core'", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	ea, err := s.EffectiveAccess(ctx, u.ID)
@@ -360,13 +360,13 @@ func TestSpaceGrantStandingFilters(t *testing.T) {
 	}
 
 	// Invalid roles and unknown principals refuse honestly.
-	if err := s.SetUserSpaceRole(ctx, u.ID, "sp-pay", "root", "", "admin"); err == nil {
+	if err := s.SetUserSpaceRole(ctx, model.DefaultOrgID, u.ID, "sp-pay", "root", "", "admin"); err == nil {
 		t.Fatal("unknown role accepted")
 	}
-	if err := s.SetUserSpaceRole(ctx, "ghost", "sp-pay", RoleViewer, "", "admin"); !errors.Is(err, ErrNotFound) {
+	if err := s.SetUserSpaceRole(ctx, model.DefaultOrgID, "ghost", "sp-pay", RoleViewer, "", "admin"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown user = %v", err)
 	}
-	if err := s.SetGroupSpaceRole(ctx, ga.ID, "ghost", RoleViewer, "", "admin"); !errors.Is(err, ErrSpaceNotFound) {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, ga.ID, "ghost", RoleViewer, "", "admin"); !errors.Is(err, ErrSpaceNotFound) {
 		t.Fatalf("unknown space = %v", err)
 	}
 }
@@ -389,10 +389,10 @@ func TestSpaceRolesList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetGroupSpaceRole(ctx, g.ID, rec.ID, RoleViewer, "", "admin"); err != nil {
+	if err := s.SetGroupSpaceRole(ctx, model.DefaultOrgID, g.ID, rec.ID, RoleViewer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserSpaceRole(ctx, u.ID, rec.ID, RoleMaintainer, "", "admin"); err != nil {
+	if err := s.SetUserSpaceRole(ctx, model.DefaultOrgID, u.ID, rec.ID, RoleMaintainer, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := s.GetSpace(ctx, "", rec.ID)
@@ -412,10 +412,10 @@ func TestSpaceRolesList(t *testing.T) {
 	if err != nil || len(own) != 1 || own[0].PrincipalID != rec.ID {
 		t.Fatalf("ListUserSpaceRoles = %+v %v", own, err)
 	}
-	if err := s.ClearUserSpaceRole(ctx, u.ID, rec.ID); err != nil {
+	if err := s.ClearUserSpaceRole(ctx, model.DefaultOrgID, u.ID, rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ClearGroupSpaceRole(ctx, g.ID, rec.ID); err != nil {
+	if err := s.ClearGroupSpaceRole(ctx, model.DefaultOrgID, g.ID, rec.ID); err != nil {
 		t.Fatal(err)
 	}
 	detail, err = s.GetSpace(ctx, "", rec.ID)

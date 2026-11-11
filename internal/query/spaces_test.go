@@ -32,7 +32,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 		`UPDATE projects SET space_id = 'sp-pay' WHERE id = 'proj'`); err != nil {
 		t.Fatal(err)
 	}
-	if aerr := s.SetSpaceSettings(ctx, "sp-pay", "admin", map[string]json.RawMessage{
+	if aerr := s.SetSpaceSettings(ctx, model.DefaultOrgID, "sp-pay", "admin", map[string]json.RawMessage{
 		"theme": mustJSON(t, "dark"),
 	}); aerr != nil {
 		t.Fatalf("space set: %v", aerr)
@@ -85,7 +85,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 
 	// Deleting the space key falls through to the ORG tier; deleting the
 	// project key exposes the space again.
-	if aerr := s.DeleteSpaceSetting(ctx, "sp-pay", "theme"); aerr != nil {
+	if aerr := s.DeleteSpaceSetting(ctx, model.DefaultOrgID, "sp-pay", "theme"); aerr != nil {
 		t.Fatalf("space delete: %v", aerr)
 	}
 	if aerr := s.DeleteProjectSetting(ctx, model.DefaultOrgID, "proj", "theme"); aerr != nil {
@@ -110,9 +110,38 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 		}
 	}
 
-	// Unknown space 404s on the KV surface (honest errors).
-	if _, aerr := s.ListSpaceSettings(ctx, "ghost"); aerr == nil || aerr.Status != 404 {
+	// Unknown space 404s on the KV surface (honest errors); a
+	// FOREIGN-ORG space is the same 404 through the (org, space) key
+	// (add-audit-fixes-3 finding 1 — the store seam never crosses
+	// tenants, matching the handler's GetSpace pre-check).
+	if _, aerr := s.ListSpaceSettings(ctx, model.DefaultOrgID, "ghost"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("unknown space list = %v, want 404", aerr)
+	}
+	seedSpaceRow(t, s, "sp-foreign", "Foreign", 0)
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO orgs (id, slug, name, created_at) VALUES ('org_00000000000000000000000002', 'foreign', 'Foreign', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`UPDATE spaces SET org_id = 'org_00000000000000000000000002' WHERE id = 'sp-foreign'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, aerr := s.ListSpaceSettings(ctx, model.DefaultOrgID, "sp-foreign"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("foreign-org space list = %v, want the same 404 as unknown", aerr)
+	}
+	if aerr := s.SetSpaceSettings(ctx, model.DefaultOrgID, "sp-foreign", "admin", map[string]json.RawMessage{
+		"theme": mustJSON(t, "dark"),
+	}); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("foreign-org space set = %v, want the same 404 as unknown", aerr)
+	}
+	if aerr := s.DeleteSpaceSetting(ctx, model.DefaultOrgID, "sp-foreign", "theme"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("foreign-org space delete = %v, want the same 404 as unknown", aerr)
+	}
+	// The instance plane ("") still reaches every org's space.
+	if entries, aerr := s.ListSpaceSettings(ctx, "", "sp-foreign"); aerr != nil {
+		t.Fatalf("instance-plane foreign read = %v, want the empty KV", aerr)
+	} else if len(entries) != 0 {
+		t.Fatalf("instance-plane foreign read = %v, want the empty KV", entries)
 	}
 }
 

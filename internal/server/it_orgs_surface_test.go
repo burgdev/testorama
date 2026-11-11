@@ -630,3 +630,88 @@ func TestOrgsSettingsGhostOrg404(t *testing.T) {
 		t.Fatalf("ghost org persisted %d settings row(s)", n)
 	}
 }
+
+// TestOrgsRootLanesOrgStampedKey (add-audit-fixes-3 finding 4, LOW):
+// the ROOT plane's list/create honor the key's org stamp — an
+// org-stamped orgs:read key lists ONLY its own org's metadata row
+// (the owner ruling: listing stays metadata-only discoverable, bound
+// to the stamp), an org-stamped orgs:write key never mints a NEW org
+// off the instance plane, and the instance plane (operator token,
+// instance_admin flag) keeps today's whole-instance behavior.
+func TestOrgsRootLanesOrgStampedKey(t *testing.T) {
+	// LEAN BOOT (race-suite budget): the battery env creates 3 users +
+	// 3 logins (six bcrypt ops); this test needs only the org plane, a
+	// second org, ONE instance-admin session (the sweep absorber) and
+	// the key store — bootSweepEnv + one login carries it at a third of
+	// the cost.
+	e := bootSweepEnv(t, func(cfg *config.Config) {})
+	secondOrg := "org_00000000000000000000000033"
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(
+		`INSERT INTO orgs (id, slug, name, created_at) VALUES (?, 'root-b', 'Root B', 0)`), secondOrg); err != nil {
+		t.Fatal(err)
+	}
+	instSess := e.login(t, "sweep.installer") // the absorber: instance_admin flag
+
+	// The audit's principal: operator-minted keys STAMPED to the second
+	// org with explicit orgs scopes (narrow scopes pass the star gate —
+	// the delegation the finding rode).
+	mint := func(name string, scopes []string) string {
+		st, body := e.admin("POST", "/api/v1/admin/keys", map[string]any{
+			"name": name, "scopes": scopes, "org": secondOrg})
+		if st != http.StatusCreated {
+			t.Fatalf("mint %s: %d %v", name, st, body)
+		}
+		tok, _ := body["token"].(string)
+		if tok == "" {
+			t.Fatalf("mint %s: no token: %v", name, body)
+		}
+		return tok
+	}
+	reader := mint("orgs-stamped-read", []string{"orgs:read"})
+	writer := mint("orgs-stamped-write", []string{"orgs:write"})
+
+	// LIST bound to the stamp: exactly the second org's metadata row —
+	// never the instance-wide census (org ids, slugs, member counts).
+	st, body := e.call("GET", "/api/v1/admin/orgs", reader, nil)
+	if st != http.StatusOK {
+		t.Fatalf("stamped list: %d %v", st, body)
+	}
+	rows, _ := body["data"].([]any)
+	if len(rows) != 1 {
+		t.Fatalf("stamped list rows = %d, want exactly the stamped org's row: %v", len(rows), body)
+	}
+	if row, _ := rows[0].(map[string]any); row["id"] != secondOrg {
+		t.Fatalf("stamped list row = %v, want the second org only", rows[0])
+	}
+
+	// INSTANCE-PLANE CONTROLS: the operator token and the instance_admin
+	// session still list every org (the ruling narrows only org-stamped
+	// principals, never the instance plane).
+	for name, tok := range map[string]string{"operator": sweepAdminToken, "instance-admin": instSess} {
+		st, body := e.call("GET", "/api/v1/admin/orgs", tok, nil)
+		if st != http.StatusOK {
+			t.Fatalf("%s list: %d %v", name, st, body)
+		}
+		if rows, _ = body["data"].([]any); len(rows) < 2 {
+			t.Fatalf("%s list rows = %d — the instance plane must keep every org (default + seeded second)", name, len(rows))
+		}
+	}
+
+	// CREATE refused off the instance plane: the org-stamped writer gets
+	// the pointed 403, and no org row lands.
+	st, body = e.call("POST", "/api/v1/admin/orgs", writer, map[string]any{
+		"slug": "stamped-no", "name": "Never Created"})
+	if st != http.StatusForbidden || body["error"] != "org-create-instance-plane" {
+		t.Fatalf("stamped create: %d %v, want the 403 org-create-instance-plane", st, body)
+	}
+	if n := countRows(t, &orgSurfaceEnv{sweepEnv: e}, `SELECT COUNT(*) FROM orgs WHERE slug = 'stamped-no'`); n != 0 {
+		t.Fatalf("stamped create landed %d row(s)", n)
+	}
+	// The operator's create still works (the control the lifecycle test
+	// pins; one green leg here proves the refusal was the stamp's, not a
+	// broken plane).
+	if st, _ := e.admin("POST", "/api/v1/admin/orgs", map[string]any{
+		"slug": "root-lane-control", "name": "Control"}); st != http.StatusCreated {
+		t.Fatalf("operator create after the refusal: %d", st)
+	}
+}

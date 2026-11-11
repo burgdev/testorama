@@ -416,8 +416,11 @@ func (s *UserStore) listSpaceRoles(ctx context.Context, spaceID string) ([]Space
 
 // SetGroupSpaceRole upserts a group's role (and standing filter) on one
 // space — the one-grant-covers-many lane. The space must be in the
-// GROUP's org.
-func (s *UserStore) SetGroupSpaceRole(ctx context.Context, groupID, spaceID, role, standingFilter, actor string) error {
+// GROUP's org, and (org non-empty) in the CALLER's org too — a
+// foreign-org space is the same ErrSpaceNotFound as an unknown one
+// (add-audit-fixes-3 finding 1: the role lanes never cross tenants,
+// and the miss is not an existence oracle).
+func (s *UserStore) SetGroupSpaceRole(ctx context.Context, org, groupID, spaceID, role, standingFilter, actor string) error {
 	gorg, err := s.groupOrg(ctx, groupID)
 	if err != nil {
 		return err
@@ -426,7 +429,7 @@ func (s *UserStore) SetGroupSpaceRole(ctx context.Context, groupID, spaceID, rol
 	if err != nil {
 		return err
 	}
-	if gorg != sorg {
+	if gorg != sorg || (org != "" && sorg != org) {
 		return ErrSpaceNotFound // no org-existence oracle
 	}
 	if err := s.validateAssignment(role, standingFilter); err != nil {
@@ -445,10 +448,21 @@ func (s *UserStore) SetGroupSpaceRole(ctx context.Context, groupID, spaceID, rol
 	return nil
 }
 
-// ClearGroupSpaceRole removes a group's grant on one space.
-func (s *UserStore) ClearGroupSpaceRole(ctx context.Context, groupID, spaceID string) error {
+// ClearGroupSpaceRole removes a group's grant on one space. org (when
+// non-empty) scopes the clear to the caller's tenant — a foreign-org
+// space is the same ErrSpaceNotFound as an unknown one.
+func (s *UserStore) ClearGroupSpaceRole(ctx context.Context, org, groupID, spaceID string) error {
 	if err := s.groupExists(ctx, groupID); err != nil {
 		return err
+	}
+	if org != "" {
+		sorg, err := s.spaceOrg(ctx, spaceID)
+		if err != nil {
+			return err
+		}
+		if sorg != org {
+			return ErrSpaceNotFound // no org-existence oracle
+		}
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
 		`DELETE FROM group_space_roles WHERE group_id = ? AND space_id = ?`), groupID, spaceID); err != nil {
@@ -459,8 +473,9 @@ func (s *UserStore) ClearGroupSpaceRole(ctx context.Context, groupID, spaceID st
 }
 
 // SetUserSpaceRole upserts the user's DIRECT grant on one space. The
-// space must be in the USER's org.
-func (s *UserStore) SetUserSpaceRole(ctx context.Context, userID, spaceID, role, standingFilter, actor string) error {
+// space must be in the USER's org, and (org non-empty) in the CALLER's
+// org too — the same no-oracle miss as the group lane.
+func (s *UserStore) SetUserSpaceRole(ctx context.Context, org, userID, spaceID, role, standingFilter, actor string) error {
 	u, err := s.GetUser(ctx, userID)
 	if err != nil {
 		return err
@@ -469,7 +484,7 @@ func (s *UserStore) SetUserSpaceRole(ctx context.Context, userID, spaceID, role,
 	if err != nil {
 		return err
 	}
-	if u.OrgID != sorg {
+	if u.OrgID != sorg || (org != "" && sorg != org) {
 		return ErrSpaceNotFound // no org-existence oracle
 	}
 	if err := s.validateAssignment(role, standingFilter); err != nil {
@@ -490,9 +505,19 @@ func (s *UserStore) SetUserSpaceRole(ctx context.Context, userID, spaceID, role,
 }
 
 // ClearUserSpaceRole removes the user's direct grant on one space.
-func (s *UserStore) ClearUserSpaceRole(ctx context.Context, userID, spaceID string) error {
+// org (when non-empty) scopes the clear like the set lane.
+func (s *UserStore) ClearUserSpaceRole(ctx context.Context, org, userID, spaceID string) error {
 	if _, err := s.GetUser(ctx, userID); err != nil {
 		return err
+	}
+	if org != "" {
+		sorg, err := s.spaceOrg(ctx, spaceID)
+		if err != nil {
+			return err
+		}
+		if sorg != org {
+			return ErrSpaceNotFound // no org-existence oracle
+		}
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
 		`DELETE FROM user_space_roles WHERE user_id = ? AND space_id = ?`), userID, spaceID); err != nil {

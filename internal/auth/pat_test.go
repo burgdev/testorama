@@ -276,7 +276,7 @@ func TestPATCeilingAdminPlaneWildcardRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserSpaceRole(context.Background(), u.ID, "sp1", RoleAdmin, "", "test"); err != nil {
+	if err := s.SetUserSpaceRole(context.Background(), model.DefaultOrgID, u.ID, "sp1", RoleAdmin, "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	spa, err := s.PrincipalFor(context.Background(), u.ID)

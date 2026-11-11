@@ -1659,7 +1659,20 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 		return "", "", 0, serr
 	}
 	hash = hex.EncodeToString(h.Sum(nil))
-	key = storage.BlobKey(model.DefaultOrgID, hash)
+	// ORG-STAMPED BLOB KEY (add-audit-fixes-3 finding 3): the importing
+	// project's org owns the snapshot object — never the schema default.
+	// Two orgs importing byte-identical archives must NOT share one
+	// default-org blob: the shared object couples their GC purges (one
+	// org's run delete would starve the other's live report). The
+	// detached job legs resolve through orgOfImport (request stamp, then
+	// the project chain); an unresolvable project (deleted mid-import)
+	// keeps the legacy default-org key rather than an empty-org one.
+	org := orgOfImport(ctx, s, project)
+	blobOrg := org
+	if blobOrg == "" {
+		blobOrg = model.DefaultOrgID
+	}
+	key = storage.BlobKey(blobOrg, hash)
 	obj, _, perr := s.store.PutIfAbsent(ctx, key, tmp)
 	if perr != nil {
 		return "", "", 0, perr
@@ -1668,8 +1681,8 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 	batchID := ids.New()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
 	if _, ierr := s.db.Write.ExecContext(ctx, q(
-		`INSERT INTO upload_batches (id, project_id, testrun_id, live, transform_skipped, created_at, completed_at)
-		 VALUES (?, ?, ?, 0, 0, ?, ?)`), batchID, project, testRunID, now, now); ierr != nil {
+		`INSERT INTO upload_batches (id, org_id, project_id, testrun_id, live, transform_skipped, created_at, completed_at)
+		 VALUES (?, ?, ?, ?, 0, 0, ?, ?)`), batchID, blobOrg, project, testRunID, now, now); ierr != nil {
 		return "", "", 0, fmt.Errorf("snapshot batch row: %w", ierr)
 	}
 	// Version assignment: MAX(version)+1 then INSERT races when two
@@ -1689,10 +1702,10 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 	version := nextVersion()
 	for attempt := 0; ; attempt++ {
 		_, ierr := s.db.Write.ExecContext(ctx, q(
-			`INSERT INTO upload_files (id, batch_id, testrun_id, project_id, filename, version,
+			`INSERT INTO upload_files (id, org_id, batch_id, testrun_id, project_id, filename, version,
 			 content_hash, size, storage_key, status, detail, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stored', 'report snapshot (remote import)', ?)`),
-			ids.New(), batchID, testRunID, project, "report-snapshot.zip", version,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stored', 'report snapshot (remote import)', ?)`),
+			ids.New(), blobOrg, batchID, testRunID, project, "report-snapshot.zip", version,
 			hash, size, key, now)
 		if ierr == nil {
 			break

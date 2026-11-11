@@ -354,11 +354,18 @@ func (s *Service) DeleteProjectSetting(ctx context.Context, org, project, key st
 // --- space plane (add-spaces) -----------------------------------------------------
 
 // spaceExistsRow is the shared existence check for the space KV plane
-// (404s unknown spaces — same posture as the project surface).
-func (s *Service) spaceExistsRow(ctx context.Context, spaceID string) *ingest.APIError {
+// (404s unknown spaces — same posture as the project surface). org
+// (when non-empty) keys the check on (org, space) — a foreign-org
+// space is the same 404 as an unknown one (add-audit-fixes-3 finding
+// 1: the KV plane never answers outside the caller's tenant).
+func (s *Service) spaceExistsRow(ctx context.Context, org, spaceID string) *ingest.APIError {
 	var one int
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM spaces WHERE id = ?`), spaceID).Scan(&one)
+	q, args := `SELECT 1 FROM spaces WHERE id = ?`, []any{spaceID}
+	if org != "" {
+		q += ` AND org_id = ?`
+		args = append(args, org)
+	}
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return notFound("space", spaceID)
 	}
@@ -369,8 +376,8 @@ func (s *Service) spaceExistsRow(ctx context.Context, spaceID string) *ingest.AP
 }
 
 // ListSpaceSettings reads the space-plane KV (absent space 404s).
-func (s *Service) ListSpaceSettings(ctx context.Context, spaceID string) ([]SettingEntry, *ingest.APIError) {
-	if aerr := s.spaceExistsRow(ctx, spaceID); aerr != nil {
+func (s *Service) ListSpaceSettings(ctx context.Context, org, spaceID string) ([]SettingEntry, *ingest.APIError) {
+	if aerr := s.spaceExistsRow(ctx, org, spaceID); aerr != nil {
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
@@ -397,23 +404,24 @@ func (s *Service) ListSpaceSettings(ctx context.Context, spaceID string) ([]Sett
 
 // SetSpaceSettings merges validated keys into the space KV (the middle
 // plane of the effective resolution — user > project > space > global).
-func (s *Service) SetSpaceSettings(ctx context.Context, spaceID, actor string,
+// org keys the write on (org, space) like the read.
+func (s *Service) SetSpaceSettings(ctx context.Context, org, spaceID, actor string,
 	values map[string]json.RawMessage) *ingest.APIError {
 	if aerr := validateKV(values); aerr != nil {
 		return aerr
 	}
-	if aerr := s.spaceExistsRow(ctx, spaceID); aerr != nil {
+	if aerr := s.spaceExistsRow(ctx, org, spaceID); aerr != nil {
 		return aerr
 	}
 	return s.writeSettingsKV(ctx, "space_settings", "space_id", spaceID, actor, values)
 }
 
 // DeleteSpaceSetting removes one space KV row (404 when absent).
-func (s *Service) DeleteSpaceSetting(ctx context.Context, spaceID, key string) *ingest.APIError {
+func (s *Service) DeleteSpaceSetting(ctx context.Context, org, spaceID, key string) *ingest.APIError {
 	if aerr := validateSettingKey(key); aerr != nil {
 		return aerr
 	}
-	if aerr := s.spaceExistsRow(ctx, spaceID); aerr != nil {
+	if aerr := s.spaceExistsRow(ctx, org, spaceID); aerr != nil {
 		return aerr
 	}
 	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
@@ -555,7 +563,7 @@ func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project
 		switch err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 			`SELECT space_id FROM projects WHERE id = ?`), project).Scan(&spaceID); {
 		case err == nil && spaceID.Valid && spaceID.String != "":
-			for _, e := range mustEntries(s.ListSpaceSettings(ctx, spaceID.String)) {
+			for _, e := range mustEntries(s.ListSpaceSettings(ctx, org, spaceID.String)) {
 				space[e.Key] = e.Value
 			}
 		case err == nil, errors.Is(err, sql.ErrNoRows):

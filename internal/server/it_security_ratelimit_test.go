@@ -22,7 +22,9 @@
 package server
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,6 +34,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // loginFire posts one login attempt and returns (status, body).
@@ -253,4 +256,79 @@ func stepAuthClock(t *testing.T) {
 		return base.Add(time.Duration(n.Add(1)) * time.Millisecond)
 	}
 	t.Cleanup(func() { auth.Now = prev })
+}
+
+// TestLoginRateLimitOrgHintCorrectSurvival (add-audit-fixes-3 finding
+// 5): the per-ORG bucket counts FAILURES only — an org bucket drained
+// to EMPTY (the attacker's ten failed hinted logins) must never lock
+// the org's CORRECT-credential hinted login out (the pre-credential
+// Allow did exactly that), and success RESETS the org budget beside
+// the account reset (the post-success failure answers the honest 401,
+// not the 429 an unreset empty bucket would give).
+//
+// The drain goes through the limiter seam directly (ten Allow
+// consumptions of the handler's own bucket — the WIRE-level failure
+// consumption stays pinned by TestLoginRateLimitPerOrgBucket, whose
+// 11th wire failure 429s only because failures spend the bucket);
+// survival and reset need exactly ONE correct login and ONE failure —
+// every bcrypt the battery can save keeps the race suite's budget.
+func TestLoginRateLimitOrgHintCorrectSurvival(t *testing.T) {
+	stepAuthClock(t)
+	srv, ts, _ := bootVirtualFailEnv(t) // keys-mode server the test can reach by value
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+		ts.URL+"/api/v1/admin/users", strings.NewReader(
+			`{"login":"hint.owner","password":"password-three"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+sweepAdminToken)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create user: %d %s", resp.StatusCode, raw)
+	}
+
+	// Drain the org-hint bucket to EMPTY through the same limiter the
+	// handler reads (keyed by the hint value the wire legs use below).
+	for i := 0; i < loginPerMin; i++ {
+		if ok, _ := srv.orgLimiter.Allow(model.DefaultOrgID, auth.Now()); !ok {
+			t.Fatalf("drain %d: the bucket emptied early", i+1)
+		}
+	}
+
+	fire := func(login, password string) (int, string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"login":%q,"password":%q,"org":%q}`, login, password, model.DefaultOrgID)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+			ts.URL+"/api/v1/auth/login", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw)
+	}
+
+	// THE LAW: the org's correct-credential hinted login SURVIVES the
+	// empty bucket — 200 + token, never the attacker-induced 429 (the
+	// pre-credential Allow answered 429 here).
+	if st, body := fire("hint.owner", "password-three"); st != http.StatusOK || !strings.Contains(body, `"token"`) {
+		t.Fatalf("correct hinted login over the drained org bucket = %d (want 200 + token): %s", st, rlTrunc(body, 160))
+	}
+	// Success RESET the org budget: the next hinted FAILURE is the
+	// honest 401 — an unreset empty bucket would 429 here (the
+	// reset-proof half of the fix).
+	if st, body := fire("hint.owner", "wrong-password"); st != http.StatusUnauthorized {
+		t.Fatalf("failure after the success reset = %d, want 401 (body %s) — the org budget must clear on success", st, rlTrunc(body, 160))
+	}
 }

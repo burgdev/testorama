@@ -68,6 +68,18 @@ func (s *Server) orgScope(w http.ResponseWriter, r *http.Request, id string) str
 	return id
 }
 
+// orgRootStamp resolves the tenant stamp that binds the ROOT plane
+// and the admin analytics surfaces for org-bound principals
+// (add-audit-fixes-3 findings 2+4): the principal's org stamp — ""
+// for the instance plane (the operator token, the instance_admin
+// operations flag — both keep today's whole-instance behavior).
+func (s *Server) orgRootStamp(r *http.Request) string {
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && p.InstanceAdmin {
+		return ""
+	}
+	return s.org(r)
+}
+
 // --- the root plane (instance scope) ----------------------------------------------
 
 type orgBody struct {
@@ -89,6 +101,21 @@ func (s *Server) orgsPlane(w http.ResponseWriter) bool {
 
 func (s *Server) handleOrgCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.orgsPlane(w) {
+		return
+	}
+	// ORG CREATION IS INSTANCE-PLANE (add-audit-fixes-3 finding 4): an
+	// org-stamped credential (an operator-issued orgs:write key) never
+	// mints a NEW tenant from inside an existing one — the star gate's
+	// narrow-scope carve-out ends here, at the handler.
+	if stamp := s.orgRootStamp(r); stamp != "" {
+		p := auth.PrincipalFromContext(r.Context())
+		s.audit.Record(r.Context(), auth.AuditEntry{
+			Actor: p.Actor(), Action: "org.create.denied", Target: "org-plane",
+			After: map[string]any{"reason": "org-bound principal", "org": stamp}, SourceIP: s.clientIP(r),
+		})
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403, Code: "org-create-instance-plane",
+			Message:  "org creation is the instance plane",
+			Guidance: "only the operator token, an instance_admin principal or an unstamped (instance) key may create orgs"})
 		return
 	}
 	var body orgBody
@@ -117,6 +144,20 @@ func (s *Server) handleOrgList(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.writeErr(w, err)
 		return
+	}
+	// METADATA-ONLY DISCOVERABILITY, BOUND TO THE STAMP (add-audit-
+	// fixes-3 finding 4; owner ruling: "org listing stays metadata-only
+	// discoverable"): an org-stamped principal still lists — but only
+	// their OWN org's metadata row, never the instance-wide census. The
+	// instance plane ("", operator/instance_admin) is unchanged.
+	if stamp := s.orgRootStamp(r); stamp != "" {
+		bound := make([]*orgs.OrgRecord, 0, 1)
+		for _, o := range rows {
+			if o.ID == stamp {
+				bound = append(bound, o)
+			}
+		}
+		rows = bound
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": rows})
 }

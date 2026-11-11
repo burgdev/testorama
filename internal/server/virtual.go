@@ -94,18 +94,23 @@ func (s *Server) invalidateVirtual(id string) { s.vcache.invalidate(id) }
 // and events admission. Virtual projects are projects rows
 // (kind='virtual', add-orgs-tenancy rule 6) — the old vp_ prefix test
 // retired; the kind lookup rides the TTL cache (real projects are
-// memoized misses, so the hot path stays one cache read). A store error
-// answers "real project" so the ordinary project check fails closed
-// with the same no-leak 404.
-func (s *Server) resolveVirtualMembers(ctx context.Context, id string) ([]string, bool) {
+// memoized misses, so the hot path stays one cache read). A store
+// error PROPAGATES (add-audit-fixes-3 finding 6): the middleware fails
+// closed with the uniform 503 instead of degrading the id to
+// real-project treatment — the write lanes would otherwise pass the
+// read-only virtual surface while the resolver is erroring.
+func (s *Server) resolveVirtualMembers(ctx context.Context, id string) ([]string, bool, error) {
 	if s.vstore == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	vp, err := s.virtualProject(ctx, auth.OrgFromContext(ctx), id)
-	if err != nil || vp == nil {
-		return nil, false
+	if err != nil {
+		return nil, false, err
 	}
-	return vp.Members, true
+	if vp == nil {
+		return nil, false, nil
+	}
+	return vp.Members, true, nil
 }
 
 // memberAllowed: the principal's reach covers this member (nil

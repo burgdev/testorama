@@ -97,8 +97,12 @@ type MiddlewareConfig struct {
 	// The middleware needs the raw list for the access check (≥1 member),
 	// the read-only surface enforcement and events-topic admission; the
 	// query plane separately resolves the per-principal EFFECTIVE set
-	// (access-gated, per-member standing boundaries).
-	ResolveVirtualProject func(ctx context.Context, id string) ([]string, bool)
+	// (access-gated, per-member standing boundaries). A non-nil error is
+	// a STORE failure and FAILS CLOSED (add-audit-fixes-3 finding 6): the
+	// request answers 503 — an unresolved id is never degraded to
+	// real-project treatment (the write lanes would sail past the
+	// read-only virtual surface on the real-project branch).
+	ResolveVirtualProject func(ctx context.Context, id string) ([]string, bool, error)
 	Log                   *slog.Logger
 }
 
@@ -269,11 +273,19 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		// Virtual-project resolution (add-virtual-projects): ONE lookup for
 		// the access check, the read-only surface enforcement and the scope
 		// check. The SSE + suggest lanes resolve their own ids in
-		// checkProject (topic- and query-param-keyed).
+		// checkProject (topic- and query-param-keyed). A resolver STORE
+		// failure fails CLOSED (503) — never the real-project fallback
+		// (finding 6: that downgrade armed writes on read-only views).
 		var vmembers []string
 		isVirtual := false
 		if route.Kind == KindProject && m.cfg.ResolveVirtualProject != nil {
-			if ms, ok := m.cfg.ResolveVirtualProject(r.Context(), project); ok {
+			ms, isvp, rerr := m.cfg.ResolveVirtualProject(r.Context(), project)
+			if rerr != nil {
+				m.log.Error("auth: virtual-project resolution failed; failing closed", "project", boundedHeader(project), "err", rerr.Error())
+				writeVirtualResolveErr(w)
+				return
+			}
+			if isvp {
 				vmembers, isVirtual = ms, true
 			}
 		}
@@ -557,7 +569,13 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 						// effective member topics; the frame gate then gates per
 						// member exactly as today.
 						if m.cfg.ResolveVirtualProject != nil {
-							if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
+							ms, vok, rerr := m.cfg.ResolveVirtualProject(r.Context(), pid)
+							if rerr != nil {
+								m.log.Error("auth: virtual-project resolution failed; failing closed", "project", boundedHeader(pid), "err", rerr.Error())
+								writeVirtualResolveErr(w)
+								return false
+							}
+							if vok {
 								if !virtualAccess(w, p, pid, ms) {
 									return false
 								}
@@ -612,7 +630,13 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				// Virtual ids ride the same ≥1-member law (the suggestion lane
 				// reads run data through the query seam).
 				if m.cfg.ResolveVirtualProject != nil {
-					if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
+					ms, vok, rerr := m.cfg.ResolveVirtualProject(r.Context(), pid)
+					if rerr != nil {
+						m.log.Error("auth: virtual-project resolution failed; failing closed", "project", boundedHeader(pid), "err", rerr.Error())
+						writeVirtualResolveErr(w)
+						return false
+					}
+					if vok {
 						if !virtualAccess(w, p, pid, ms) {
 							return false
 						}
@@ -843,6 +867,18 @@ func writeVirtualReadonly(w http.ResponseWriter, scope Scope) {
 	writeAuthErr(w, http.StatusBadRequest, "virtual-project-readonly",
 		"virtual projects are read-only views: "+scope.Resource+":"+scope.Action+" is a real-project surface",
 		"open one of the member projects (see GET /api/v1/projects) - uploads, triage, defects, requirements, settings and every write stay in real projects")
+}
+
+// writeVirtualResolveErr is the fail-closed answer when the virtual
+// resolver's store read fails (add-audit-fixes-3 finding 6): the
+// unresolved id is NEVER treated as a real project — the read-only
+// virtual surface (and the org/visibility gates behind it) cannot be
+// downgraded by a transient store failure. Same posture as the
+// org-resolution gate: 503, retryable, no existence oracle.
+func writeVirtualResolveErr(w http.ResponseWriter) {
+	writeAuthErr(w, http.StatusServiceUnavailable, "virtual-resolution-unavailable",
+		"the virtual-project resolution for this request could not be completed",
+		"retry; if this persists, an operator must check the database")
 }
 
 // virtualAccess admits a principal with access to at least one member

@@ -223,8 +223,25 @@ func (s *Server) handleSpaceProjectUnassign(w http.ResponseWriter, r *http.Reque
 
 // --- space settings KV (the middle plane) --------------------------------------
 
+// spaceOrgGate is the settings/role lanes' shared org pre-check
+// (add-audit-fixes-3 finding 1): the SAME GetSpace(s.org(r), id)
+// scoping the sibling CRUD lanes carry — an org-bound principal
+// naming a foreign-org space answers the byte-identical no-leak 404
+// (writeSpaceErr's ErrSpaceNotFound shape), never the store's
+// org-blind read/write. Returns false when the response was written.
+func (s *Server) spaceOrgGate(w http.ResponseWriter, r *http.Request, spaceID string) bool {
+	if _, serr := s.users.GetSpace(r.Context(), s.org(r), spaceID); serr != nil {
+		s.writeSpaceErr(w, serr)
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleSpaceSettingsGet(w http.ResponseWriter, r *http.Request) {
-	entries, aerr := s.q.ListSpaceSettings(r.Context(), r.PathValue("id"))
+	if !s.spaceOrgGate(w, r, r.PathValue("id")) {
+		return
+	}
+	entries, aerr := s.q.ListSpaceSettings(r.Context(), s.org(r), r.PathValue("id"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -246,7 +263,10 @@ func (s *Server) handleSpaceSettingsSet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	spaceID := r.PathValue("id")
-	if aerr := s.q.SetSpaceSettings(r.Context(), spaceID, settingsActor(r), body.Values); aerr != nil {
+	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	if aerr := s.q.SetSpaceSettings(r.Context(), s.org(r), spaceID, settingsActor(r), body.Values); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -254,7 +274,7 @@ func (s *Server) handleSpaceSettingsSet(w http.ResponseWriter, r *http.Request) 
 		Actor: settingsActor(r), Action: "space.settings.set", Target: "space-settings:" + spaceID,
 		After: map[string]any{"keys": sortedJSONKeys(body.Values)}, SourceIP: s.clientIP(r),
 	})
-	entries, aerr := s.q.ListSpaceSettings(r.Context(), spaceID)
+	entries, aerr := s.q.ListSpaceSettings(r.Context(), s.org(r), spaceID)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -264,7 +284,10 @@ func (s *Server) handleSpaceSettingsSet(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleSpaceSettingsDelete(w http.ResponseWriter, r *http.Request) {
 	spaceID, key := r.PathValue("id"), r.PathValue("key")
-	if aerr := s.q.DeleteSpaceSetting(r.Context(), spaceID, key); aerr != nil {
+	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	if aerr := s.q.DeleteSpaceSetting(r.Context(), s.org(r), spaceID, key); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
@@ -285,7 +308,10 @@ func (s *Server) handleUserSpaceRoleSet(w http.ResponseWriter, r *http.Request) 
 	}
 	id, spaceID := r.PathValue("id"), r.PathValue("space")
 	p := auth.PrincipalFromContext(r.Context())
-	if err := s.users.SetUserSpaceRole(r.Context(), id, spaceID, body.Role, body.StandingFilter, p.Actor()); err != nil {
+	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	if err := s.users.SetUserSpaceRole(r.Context(), s.org(r), id, spaceID, body.Role, body.StandingFilter, p.Actor()); err != nil {
 		s.writeSpaceErr(w, err)
 		return
 	}
@@ -301,7 +327,10 @@ func (s *Server) handleUserSpaceRoleSet(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleUserSpaceRoleClear(w http.ResponseWriter, r *http.Request) {
 	id, spaceID := r.PathValue("id"), r.PathValue("space")
-	if err := s.users.ClearUserSpaceRole(r.Context(), id, spaceID); err != nil {
+	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	if err := s.users.ClearUserSpaceRole(r.Context(), s.org(r), id, spaceID); err != nil {
 		s.writeSpaceErr(w, err)
 		return
 	}
@@ -321,7 +350,10 @@ func (s *Server) handleGroupSpaceRoleSet(w http.ResponseWriter, r *http.Request)
 	}
 	id, spaceID := r.PathValue("id"), r.PathValue("space")
 	p := auth.PrincipalFromContext(r.Context())
-	if err := s.users.SetGroupSpaceRole(r.Context(), id, spaceID, body.Role, body.StandingFilter, p.Actor()); err != nil {
+	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	if err := s.users.SetGroupSpaceRole(r.Context(), s.org(r), id, spaceID, body.Role, body.StandingFilter, p.Actor()); err != nil {
 		s.writeSpaceErr(w, err)
 		return
 	}
@@ -337,7 +369,10 @@ func (s *Server) handleGroupSpaceRoleSet(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleGroupSpaceRoleClear(w http.ResponseWriter, r *http.Request) {
 	id, spaceID := r.PathValue("id"), r.PathValue("space")
-	if err := s.users.ClearGroupSpaceRole(r.Context(), id, spaceID); err != nil {
+	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	if err := s.users.ClearGroupSpaceRole(r.Context(), s.org(r), id, spaceID); err != nil {
 		s.writeSpaceErr(w, err)
 		return
 	}
