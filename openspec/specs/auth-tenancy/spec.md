@@ -336,6 +336,52 @@ shape (session, org-stamped key, wildcard PAT). Store seams key on
   nonexistent space, org-B's rows are untouched, and the own-org control
   lane still succeeds
 
+#### Scenario: The instance planes refuse org-stamped principals
+
+- **WHEN** an org-stamped key with any narrow explicit scope (config:*,
+  settings:*, notify:*, plugins:*, status:read) calls any instance-plane
+  lane — the settings/config export-import family, admin config
+  status/reload, the global triage resolution policy, template vars,
+  run-link templates (including preview), the global requirement-source
+  and milestone-source planes, the notifications admin manage plane,
+  any plugin registry or plugin-credential lane (register, verify,
+  token mint/revoke, disable/enable, unregister), or GET /api/v1/status
+- **THEN** the answer is the uniform 403 instance-plane-only refusal,
+  byte-identical across every family modulo the surface name, written
+  before any body parse or wiring check; nothing the request carried is
+  mutated; the operator token and instance_admin principals keep the
+  whole surface; and the route-table inventory refuses any future lane
+  landing as "open"
+
+#### Scenario: /status is instance observability
+
+- **WHEN** any org-bound principal calls GET /api/v1/status
+- **THEN** the answer is the instance-plane refusal (the payload carries
+  config drift, plugin registry health and the instance-wide storage
+  usage ledger — every org's bytes mixed), and the principal's own
+  usage view remains available on the org-stamped usage surface
+  (admin/usage?scope=org)
+
+#### Scenario: The tracker config family is org-store scoped
+
+- **WHEN** an org-stamped config:read/write key lists, replaces, deletes
+  or previews tracker definitions
+- **THEN** the store resolves inside the caller's org layer (the preview's
+  by-name lookup included — a foreign org's tracker name is the
+  byte-identical 404 of a nonexistent name), the caller's replace lands
+  only its own org's rows, and the deployment's file layer stays visible
+  to every org exactly as the list lane shows it
+
+#### Scenario: The analytics proxy lanes are non-tenant by design
+
+- **WHEN** an org-bound session, PAT or narrow results:read key calls the
+  analytics active check or event lane
+- **THEN** the lanes serve every principal identically (the active check
+  answers exactly the three global fields with no org dimension,
+  byte-identical per principal) and the event lane forwards only the
+  closed event grammar — no tenant data can enter or leave the plane
+  (the payload law is the enforcement, not a gate)
+
 ### Requirement: Storage accounting carries the owning org
 
 Blob registration, upload rows, and attachment references SHALL stamp the
