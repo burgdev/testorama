@@ -395,7 +395,7 @@ config-schema:
 # so the agent needs no key. 8670 (not the crowded 8080); override with DEMO_PORT.
 
 demo_port := env_var_or_default("DEMO_PORT", "8670")
-demo_base := "http://127.0.0.1:" + demo_port
+demo_base := env_var_or_default("DEMO_BASE", "http://127.0.0.1") + ":" + demo_port
 
 # Build + start the demo server in the background (sqlite + fs storage under
 # .demo/, auth-free loopback). Idempotent: re-runs reuse a live server.
