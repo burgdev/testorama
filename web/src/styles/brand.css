@@ -48,6 +48,18 @@
   --color-border-focus: var(--color-focus-ring);
   --color-border: var(--color-border-default);
   --color-danger: var(--color-intent-danger-text);
+
+  /* THE ON-STATUS INK (fix-status-styles, owner round 2026-11-11): the
+   * white digits/labels every filled status capsule prints. Tinted
+   * near-white (never raw #fff — the neutral law), one value both
+   * schemes: it sits ON the opaque status fill, never on the page. */
+  --tor-status-on-fill: #f8fbfa;
+
+  /* the selected tree row's LEFT accent (fix-status-styles): the
+   * row's own status colors it (TreeNodeRow sets it inline per row —
+   * leaf status / worst subtree status); NEUTRAL default when a row
+   * carries no status at all. */
+  --tor-row-accent: var(--color-accent-border);
 }
 
 /* brand slots — LIGHT.
@@ -96,10 +108,10 @@
    * BOTH chart slots rebind, else history dots that read -chart go
    * amber while badges read salmon (ux-overhaul P1-4). */
   --color-status-broken-text: #a23b38;
-  --color-status-broken-bg: #c25450;
+  --color-status-broken-bg: #a23b38;
   --color-status-broken-bg-subtle: #fbeceb;
   --color-status-broken-border: #e8c4c0;
-  --color-status-broken-on-bg: #fef4f3;
+  --color-status-broken-on-bg: var(--tor-status-on-fill);
   --color-status-broken-chart: #c25450;
   --color-status-broken-chart-fill: #c25450;
 
@@ -114,6 +126,32 @@
    * (every dark tinted pair measures 6.0+). */
   --color-status-failed-text: var(--palette-red-day-darken-5);
   --color-status-passed-text: var(--palette-green-day-darken-6);
+
+  /* THE FILLED STATUS GRAMMAR (fix-status-styles, owner round 2026-11-11:
+   * "use the pass color as bg" — the awesome oracle prints every count
+   * chip as an opaque capsule in the status color with white numerals;
+   * ours printed dark digits and read muted). Bound HERE at the layer-2
+   * seam so every package component (Counter, StatusLabel, the tree
+   * status bar items, TreeItemIcon discs, metadata badges) and our own
+   * capsules wear ONE grammar. The raw awesome light fills measure
+   * UNDER 4.5 with white (failed #f43f3b = 3.59, passed #3bc95d ≈ 2.5,
+   * skipped #a5b7d1 ≈ 2.3, unknown #9473f1 = 3.37) — each fill takes the
+   * NEAREST step of Allure's own ramp that passes AA on the composite
+   * with --tor-status-on-fill (measured, in brackets): failed
+   * red-day-darken-4 [4.64], broken = the decided salmon #a23b38 [6.27],
+   * passed green-day-darken-5 [4.82], skipped slate-day-darken-4 [5.30]
+   * (darken-3 passed at 4.57 but the critic round read it lighter than
+   * the oracle's capsule — one step deeper is closer to awesome AND
+   * buys margin), unknown violet-day-darken-4 [5.03]. Hue never moves;
+   * total/neutral surfaces never take a status fill. */
+  --color-status-failed-bg: var(--palette-red-day-darken-4);
+  --color-status-failed-on-bg: var(--tor-status-on-fill);
+  --color-status-passed-bg: var(--palette-green-day-darken-5);
+  --color-status-passed-on-bg: var(--tor-status-on-fill);
+  --color-status-skipped-bg: var(--palette-slate-day-darken-4);
+  --color-status-skipped-on-bg: var(--tor-status-on-fill);
+  --color-status-unknown-bg: var(--palette-violet-day-darken-4);
+  --color-status-unknown-on-bg: var(--tor-status-on-fill);
 
   /* unstable / flaky (Testorama verdict + every flaky chip): amber —
    * the warning family, never a broken-red. One token set, every
@@ -183,7 +221,7 @@
   --color-status-broken-bg: #8f4a44;
   --color-status-broken-bg-subtle: #33211f;
   --color-status-broken-border: #5c332f;
-  --color-status-broken-on-bg: #2a1917;
+  --color-status-broken-on-bg: var(--tor-status-on-fill);
   --color-status-broken-chart: #8f4a44;
   --color-status-broken-chart-fill: #8f4a44;
 
@@ -216,6 +254,24 @@
   /* rail separation: canvas and pane sit one step apart on dark — the
    * default border vanished; the rail earns the strong step (review 4.6) */
   --tor-rail-border: var(--color-border-strong);
+
+  /* the filled status grammar on dark (fix-status-styles, owner round
+   * 2026-11-11): the raw awesome dark fills measure UNDER 4.5 with the
+   * on-fill white (failed #ff574f = 3.00, passed #49cb68 ≈ 2.3) — same
+   * law as light, the nearest AA step of Allure's own ramp (measured,
+   * in brackets): failed red-night-darken-6 [5.30], broken stays the
+   * decided salmon #8f4a44 [6.24 — the raw dark broken fill already
+   * passes], passed green-night-darken-7 [4.88], skipped stays the
+   * package's own gray-neutral-550 [5.44 — passes as-is], unknown stays
+   * purple-night-darken-7 [6.32 — passes as-is]. */
+  --color-status-failed-bg: var(--palette-red-night-darken-6);
+  --color-status-failed-on-bg: var(--tor-status-on-fill);
+  --color-status-passed-bg: var(--palette-green-night-darken-7);
+  --color-status-passed-on-bg: var(--tor-status-on-fill);
+  --color-status-skipped-bg: var(--palette-gray-neutral-550);
+  --color-status-skipped-on-bg: var(--tor-status-on-fill);
+  --color-status-unknown-bg: var(--palette-purple-night-darken-7);
+  --color-status-unknown-on-bg: var(--tor-status-on-fill);
 }
 
 /* ── SPLIT SEPARATOR TOKENS (add-report-ux-refinements item 1) ───────
@@ -254,80 +310,23 @@
   --tor-split-handle-h: 30px;
 }
 
-/* ── STATUS COUNT/LABEL CHIPS AT THE SEAM (fix-status-contrast M1,
- * the UX audit's lane B) ────────────────────────────────────────────
+/* ── STATUS COUNT CHIPS AT THE SEAM (fix-status-contrast M1 →
+ * SUPERSEDED by fix-status-styles, owner round 2026-11-11) ──────────
  *
- * The package prints status counts and status label chips as SOLID
- * -bg fills with -on-bg words: white on the failed fill measures
- * 3.74 light / 3.12 dark, the broken pair 4.16 / 2.58 (dark salmon on
- * salmon) — the audit's M1. Our grammar for every status chip is the
- * TINTED pair (-bg-subtle + -text; the run header's verdict pill is
- * the in-repo precedent), so the package's chips are rebound HERE —
- * through the seam, never a fork:
- *   • StatusLabel rebinds through its OWN --status-label-bg/-fg
- *     custom properties (its public theming seam);
- *   • Counter, the TreeStatusBar item and the metadata color badge
- *     take hash-robust [class*='styles_…'] attribute selectors — the
- *     hashed suffixes churn between package releases, the compound
- *     prefix selector survives them at the version pin. The compound
- *     form (counter AND status) can never over-match a plain status
- *     class on another element.
- * The tree counter's 11px (the package's --font-size-xs) lifts to
- * --tor-text-min: a count is content, not auxiliary metadata.
+ * M1 rebound the package's solid chips to the TINTED pair (-bg-subtle
+ * + -text) because the raw fills failed AA with the package's on-bg
+ * inks. The owner then compared ours with the vendored awesome report
+ * and ruled the OPPOSITE direction: the filled capsule with WHITE
+ * numerals is the grammar ("use the pass color as bg"); the answer to
+ * the contrast failure is not a quieter chip but an AA-passing FILL —
+ * which is what the -bg/-on-bg rebinds in the theme blocks above now
+ * carry (every package component reads those vars natively; no
+ * hashed-class selectors needed anymore, so the whole M1 rebind block
+ * is gone). The tinted pair (-bg-subtle + -text) stays alive for OUR
+ * quiet surfaces: table/tree dot+label presentations and the verdict
+ * pills that deliberately read soft. The tree counter's numeral floor
+ * stays: a count is content, not auxiliary metadata.
  */
-[class*='styles_status-label__'][class*='styles_status-failed__'] {
-  --status-label-bg: var(--color-status-failed-bg-subtle);
-  --status-label-fg: var(--color-status-failed-text);
-}
-[class*='styles_status-label__'][class*='styles_status-broken__'] {
-  --status-label-bg: var(--color-status-broken-bg-subtle);
-  --status-label-fg: var(--color-status-broken-text);
-}
-[class*='styles_status-label__'][class*='styles_status-passed__'] {
-  --status-label-bg: var(--color-status-passed-bg-subtle);
-  --status-label-fg: var(--color-status-passed-text);
-}
-[class*='styles_status-label__'][class*='styles_status-skipped__'] {
-  --status-label-bg: var(--color-status-skipped-bg-subtle);
-  --status-label-fg: var(--color-status-skipped-text);
-}
-[class*='styles_status-label__'][class*='styles_status-unknown__'] {
-  --status-label-bg: var(--color-status-unknown-bg-subtle);
-  --status-label-fg: var(--color-status-unknown-text);
-}
-[class*='styles_counter__'][class*='styles_status-failed__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-failed__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_failed__'] {
-  background-color: var(--color-status-failed-bg-subtle);
-  color: var(--color-status-failed-text);
-}
-[class*='styles_counter__'][class*='styles_status-broken__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-broken__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_broken__'] {
-  background-color: var(--color-status-broken-bg-subtle);
-  color: var(--color-status-broken-text);
-}
-[class*='styles_counter__'][class*='styles_status-passed__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-passed__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_passed__'] {
-  background-color: var(--color-status-passed-bg-subtle);
-  color: var(--color-status-passed-text);
-}
-[class*='styles_counter__'][class*='styles_status-skipped__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-skipped__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_skipped__'] {
-  background-color: var(--color-status-skipped-bg-subtle);
-  color: var(--color-status-skipped-text);
-}
-[class*='styles_counter__'][class*='styles_status-unknown__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-unknown__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_unknown__'] {
-  background-color: var(--color-status-unknown-bg-subtle);
-  color: var(--color-status-unknown-text);
-}
-/* a count is content: the tree status bar's numerals lift off the
- * package's 11px --font-size-xs to the content floor (the audit's
- * size finding rides M1) */
 [class*='styles_tree-status-bar__'] {
   font-size: var(--tor-text-min, 12px);
 }

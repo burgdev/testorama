@@ -253,42 +253,41 @@ a:hover {
 .tor-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 1px 8px;
-  border-radius: var(--tor-radius-control);
+  padding: 1px 9px;
+  border-radius: var(--tor-radius-pill);
   font-size: var(--tor-text-xs);
+  font-weight: 600;
   line-height: 18px;
-  background: var(--color-bg-primary);
-  border: 1px solid var(--tor-chip-border);
+  border: 1px solid transparent;
   white-space: nowrap;
 }
-/* subtle badge (never solid fill): bg-subtle + border + text, one of the
- * three status presentations — dot+label for tables/trees, this badge
- * for pane headers, counter-bar for aggregates (DESIGN.md v2 §2). */
+/* the BADGE grammar (fix-status-styles, owner round 2026-11-11): an
+ * opaque capsule in the status fill with the white label — the awesome
+ * report's anatomy ("use the pass color as bg"), one grammar both
+ * themes. The fill/text pair is the AA-measured -bg + on-fill binding
+ * from brand.css (>= 4.5:1 on the composite); the LABEL is the
+ * never-color-alone redundancy. The quiet presentations stay quiet:
+ * StatusLabel (dot + text) for tables/trees, CounterBar pills for
+ * counts. */
 .tor-status-chip.failed {
-  color: var(--color-status-failed-text);
-  background: var(--color-status-failed-bg-subtle);
-  border-color: var(--color-status-failed-border);
+  color: var(--tor-status-on-fill);
+  background: var(--color-status-failed-bg);
 }
 .tor-status-chip.broken {
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
-  border-color: var(--color-status-broken-border);
+  color: var(--tor-status-on-fill);
+  background: var(--color-status-broken-bg);
 }
 .tor-status-chip.passed {
-  color: var(--color-status-passed-text);
-  background: var(--color-status-passed-bg-subtle);
-  border-color: var(--color-status-passed-border);
+  color: var(--tor-status-on-fill);
+  background: var(--color-status-passed-bg);
 }
 .tor-status-chip.skipped {
-  color: var(--color-status-skipped-text);
-  background: var(--color-status-skipped-bg-subtle);
-  border-color: var(--color-status-skipped-border);
+  color: var(--tor-status-on-fill);
+  background: var(--color-status-skipped-bg);
 }
 .tor-status-chip.unknown {
-  color: var(--color-status-unknown-text);
-  background: var(--color-status-unknown-bg-subtle);
-  border-color: var(--color-status-unknown-border);
+  color: var(--tor-status-on-fill);
+  background: var(--color-status-unknown-bg);
 }
 .tor-status-chip.no-results {
   color: var(--color-text-muted);

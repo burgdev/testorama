@@ -1,8 +1,14 @@
 <script setup lang="ts">
 /**
- * Status/verdict chip: label always visible (color is never the only
- * signal — DESIGN.md a11y). Compact variant keeps the label; use StatusDot
- * for table density where the column header carries the meaning.
+ * Status/verdict chip — the BADGE presentation (fix-status-styles,
+ * owner round 2026-11-11): an opaque capsule in the status fill with
+ * the white label (the awesome report's grammar — "use the pass color
+ * as bg"). The label always rides along, so color is never the only
+ * signal; the fill/text pair is the AA-measured --color-status-*-bg +
+ * --tor-status-on-fill binding (brand.css). no-results stays NEUTRAL
+ * (an empty run is an observation, not a status). For the quiet
+ * table/tree presentation use StatusLabel (dot + colored text); for
+ * aggregates use CounterBar.
  */
 withDefaults(defineProps<{ status: string; compact?: boolean }>(), { compact: false })
 const LABEL: Record<string, string> = {
@@ -20,12 +26,5 @@ const LABEL: Record<string, string> = {
     class="tor-status-chip"
     :class="status"
     :data-status="status"
-  >
-    <span
-      class="tor-status-dot"
-      :class="status"
-      aria-hidden="true"
-    />
-    <span>{{ LABEL[status] ?? status }}</span>
-  </span>
+  >{{ LABEL[status] ?? status }}</span>
 </template>

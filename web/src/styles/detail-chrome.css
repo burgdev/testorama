@@ -234,12 +234,14 @@
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-/* the count badge (fix-status-contrast M1): the TINTED chip grammar —
- * -bg-subtle + -text, the run header's verdict pill precedent
- * (.ov-verdict). The solid -bg/-on-bg fills measured 3.74/4.16 light
- * and 3.12/2.58 dark (the audit's M1); the stadium shape + bold
- * numeral stay — the badge still IS the color, now with a word that
- * passes AA in both themes */
+/* the count badge (fix-status-styles, owner round 2026-11-11): the
+ * FILLED capsule grammar — opaque status fill + the WHITE numeral,
+ * both themes (the awesome oracle; "use the pass color as bg").
+ * fix-status-contrast M1 had tinted these (-bg-subtle + -text)
+ * because the raw awesome fills missed AA with their on-bg inks; the
+ * -bg slots now carry the measured AA fills (brand.css), so the
+ * badge IS the color AND the white numeral passes 4.5:1. The stadium
+ * shape + bold numeral stay; Total stays NEUTRAL (owner law). */
 .rp-badge {
   display: inline-flex;
   align-items: center;
@@ -252,23 +254,28 @@
   font-weight: 600;
   line-height: 1;
 }
+/* TOTAL stays NEUTRAL (owner law; critic round 1 P1): the package's
+ * dark --color-control-bg is a pale blue-slate wash that read
+ * green-teal beside the status capsules — the neutral recipe is now
+ * OUR surface ramp (10% text-primary over bg-primary), dark text in
+ * light / light text in dark, a charcoal capsule like the oracle's. */
 .rp-badge.total {
-  background: var(--color-control-bg);
+  background: color-mix(in oklab, var(--color-text-primary) 10%, var(--color-bg-primary));
   color: var(--color-text-primary);
 }
 .rp-badge.failed {
-  background: var(--color-status-failed-bg-subtle);
-  color: var(--color-status-failed-text);
+  background: var(--color-status-failed-bg);
+  color: var(--tor-status-on-fill);
 }
 .rp-badge.broken {
-  background: var(--color-status-broken-bg-subtle);
-  color: var(--color-status-broken-text);
+  background: var(--color-status-broken-bg);
+  color: var(--tor-status-on-fill);
 }
 .rp-badge.passed {
-  background: var(--color-status-passed-bg-subtle);
-  color: var(--color-status-passed-text);
+  background: var(--color-status-passed-bg);
+  color: var(--tor-status-on-fill);
 }
 .rp-badge.skipped {
-  background: var(--color-status-skipped-bg-subtle);
-  color: var(--color-status-skipped-text);
+  background: var(--color-status-skipped-bg);
+  color: var(--tor-status-on-fill);
 }

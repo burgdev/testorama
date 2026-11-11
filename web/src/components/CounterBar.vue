@@ -1,8 +1,12 @@
 <script setup lang="ts">
 /**
- * Counter bar (DESIGN.md v2 §2): ONE 3px segmented bar on a
- * border-subtle track + inline `label·count` runs — the aggregate
- * presentation that replaced the row of loud pills. Status hues only;
+ * Counter bar: ONE 3px segmented bar on a border-subtle track + the
+ * count runs — every count a FILLED CAPSULE in its status color with
+ * the white numeral (fix-status-styles, owner round 2026-11-11: the
+ * awesome report's grammar, "use the pass color as bg"; the AA fill/
+ * on-fill pair is bound in brand.css). Clusters read WORST FIRST
+ * (failed, broken, passed, skipped, unknown — the package's own
+ * TreeStatusBar order); total is never a pill. Status hues only;
  * tabular figures; zero counters render no segment and no run; the
  * screen-reader order equals the visual order.
  */
@@ -17,9 +21,9 @@ const props = withDefaults(
 )
 
 const SEGMENTS = [
-  { key: 'passed', label: 'passed' },
   { key: 'failed', label: 'failed' },
   { key: 'broken', label: 'broken' },
+  { key: 'passed', label: 'passed' },
   { key: 'skipped', label: 'skipped' },
   { key: 'unknown', label: 'unknown' },
 ] as const
@@ -68,30 +72,32 @@ const summary = computed(() =>
     >
       <template v-if="runs.length">
         <span
-          v-for="(r, i) in runs"
+          v-for="r in runs"
           :key="r.key"
           class="run"
-        ><!-- M2 (fix-status-contrast): in COMPACT mode each count is
-             prefixed with its status GLYPH — Allure's own TreeItemIcon,
-             its disc quieted to a bare stroke in the status -text color
-             (never hue-only; the TUI's check12 cross2 grammar, the
-             web's icon vocabulary). aria-hidden: the container's
-             role=img summary already names every count. --><span
-          v-if="compact"
-          class="cglyph"
+        ><!-- fix-status-styles: each count is a FILLED CAPSULE in the
+             status color with the WHITE numeral (the awesome grammar,
+             both themes; the label rides OUTSIDE the capsule — context,
+             never hue-alone). COMPACT mode (runs-list density) drops
+             the outside label and puts Allure's own TreeItemIcon INSIDE
+             the capsule, its stroke on the on-fill white — shape beside
+             the color where no label is visible. aria-hidden: the
+             container's role=img summary already names every count. --><span
+          v-if="!compact"
+          class="lbl"
           :class="r.key"
-          aria-hidden="true"
-        ><PreactIsland
+        >{{ r.label }}</span><span
+          class="pill"
+          :class="r.key"
+          :title="r.label"
+        ><span
+            v-if="compact"
+            class="pglyph"
+            aria-hidden="true"
+          ><PreactIsland
             :comp="TreeItemIcon"
             :island-props="{ status: r.key }"
-          /></span><span
-            class="lbl"
-            :class="r.key"
-            :title="r.label"
-          >{{ compact ? r.n : `${r.label} ${r.n}` }}</span><span
-            v-if="i < runs.length - 1"
-            class="sep"
-          >·</span></span>
+          /></span><span class="tor-nums">{{ r.n }}</span></span></span>
       </template>
       <span
         v-else
@@ -145,11 +151,13 @@ const summary = computed(() =>
 .seg.unknown {
   background: var(--color-status-unknown-chart-fill);
 }
-/* inline label·count runs: label in the status hue, count primary */
+/* the count runs: label in the status hue (context), count as a
+ * filled capsule with the white numeral (the awesome grammar —
+ * fix-status-styles) */
 .nums {
   display: inline-flex;
-  gap: 5px;
-  align-items: baseline;
+  gap: 6px;
+  align-items: center;
   font-size: var(--tor-text-sm);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -157,12 +165,8 @@ const summary = computed(() =>
 }
 .run {
   display: inline-flex;
-  gap: 4px;
-  align-items: baseline;
-}
-.n {
-  font-weight: 500;
-  color: var(--color-text-primary);
+  gap: 5px;
+  align-items: center;
 }
 .lbl {
   color: var(--color-text-secondary);
@@ -183,11 +187,58 @@ const summary = computed(() =>
 .lbl.unknown {
   color: var(--color-status-unknown-text);
 }
-.nums .sep {
-  color: var(--color-text-muted);
+/* THE COUNT CAPSULE (fix-status-styles): opaque status fill + the
+ * on-fill white numeral, pill radius (the awesome count pill). The
+ * fill/text pair is the AA binding from brand.css (>= 4.5:1 measured
+ * on the composite); the outside label (or the compact glyph + the
+ * container's role=img summary) is the never-hue-alone redundancy. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 18px;
+  padding: 0 7px;
+  border-radius: var(--tor-radius-pill);
+  font-size: var(--tor-text-min);
+  font-weight: 600;
+  color: var(--tor-status-on-fill);
 }
-.none {
-  color: var(--color-text-muted);
+.pill.failed {
+  background: var(--color-status-failed-bg);
+}
+.pill.broken {
+  background: var(--color-status-broken-bg);
+}
+.pill.passed {
+  background: var(--color-status-passed-bg);
+}
+.pill.skipped {
+  background: var(--color-status-skipped-bg);
+}
+.pill.unknown {
+  background: var(--color-status-unknown-bg);
+}
+/* the compact capsule's status glyph: Allure's TreeItemIcon with its
+ * disc quieted to a bare WHITE stroke inside the capsule — shape
+ * beside the color where no label is visible (runs-list density) */
+.pglyph {
+  --tree-item-icon-padding: 0;
+  --tree-item-icon-bg: transparent;
+  --tree-item-icon-fg: var(--tor-status-on-fill);
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+}
+.pglyph :deep(svg) {
+  width: 12px;
+  height: 12px;
+}
+.nums.compact {
+  gap: 4px;
+}
+.nums.compact .run {
+  gap: 0;
 }
 .flaky {
   margin-left: 4px;
@@ -208,43 +259,8 @@ const summary = computed(() =>
   white-space: nowrap;
   border: 0;
 }
-/* COMPACT readout (ux-overhaul P2, runs-list density): bare status-
- * colored counts, labels ride the title tooltip — one quiet line, no
- * wrap, the row keeps its 32px density */
-.nums.compact {
-  gap: 4px;
-}
-.nums.compact .run .lbl {
-  font-weight: 600;
-}
-/* the compact glyph prefix (M2): Allure's TreeItemIcon with its disc
- * quieted (transparent bg, status -text stroke) — a bare check/cross/
- * alert/arrow before the numeral, the row keeps its density */
-.cglyph {
-  --tree-item-icon-padding: 0;
-  --tree-item-icon-bg: transparent;
-  display: inline-flex;
-  flex: none;
-  align-self: center;
-}
-.cglyph.passed {
-  --tree-item-icon-fg: var(--color-status-passed-text);
-}
-.cglyph.failed {
-  --tree-item-icon-fg: var(--color-status-failed-text);
-}
-.cglyph.broken {
-  --tree-item-icon-fg: var(--color-status-broken-text);
-}
-.cglyph.skipped {
-  --tree-item-icon-fg: var(--color-status-skipped-text);
-}
-.cglyph.unknown {
-  --tree-item-icon-fg: var(--color-status-unknown-text);
-}
-.cglyph :deep(svg) {
-  width: 14px;
-  height: 14px;
+.none {
+  color: var(--color-text-muted);
 }
 .nums.compact .flaky {
   margin-left: 2px;

@@ -3,13 +3,15 @@
  * TreeNodeRow (tree rebuild, work-order items 1-3): flat Allure-style
  * rows — ~36px, NO dividers, hierarchy by indentation only (~30px/level).
  * Row recipe: [chevron 10px, rotates 90° expanded] [status icon 16px on
- * LEAVES only] [label] [flex-spacer] [count pills: red→green→gray stadium
+ * LEAVES only] [label] [flex-spacer] [count pills: worst-first stadium
  * aggregates] [duration on leaves, right-aligned, dim].
  *
- * Selection = full-width lighter band (rgba white .06 light / black .15
- * dark) — no accent border. Expanded/collapsed SOLELY by chevron rotation.
- * The tree shares the flat list's visual language (same family, not a
- * different widget).
+ * Selection (fix-status-styles, owner round 2026-11-11 — the awesome
+ * anatomy): a subtle LIGHTER fill (~8% white overlay) plus a thin
+ * status-colored accent on the LEFT edge (the row's own status; worst
+ * status for groups), text unchanged. Expanded/collapsed SOLELY by
+ * chevron rotation. The tree shares the flat list's visual language
+ * (same family, not a different widget).
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -126,6 +128,22 @@ function onLoadMore(parent: string) {
  *  the segmented bar IS their component — add-grouping-settings
  *  deep-dive folded the critic's P1 here) */
 const counters = computed(() => props.node.counters)
+
+/** SELECTION ACCENT (fix-status-styles): the worst status the row
+ * carries — the leaf's own result status, or the subtree's worst
+ * counter (failed > broken > passed > skipped > unknown, the
+ * severity order the clusters read). Colors the selected row's thin
+ * left accent line; no statuses → the neutral accent steps in. */
+const WORST = ['failed', 'broken', 'passed', 'skipped', 'unknown'] as const
+const accentStatus = computed<string | undefined>(() => {
+  if (isLeaf.value) return props.node.result?.status || undefined
+  const c = counters.value
+  if (!c) return undefined
+  return WORST.find((s) => (c as Record<string, number | undefined>)[s]) || undefined
+})
+const accentVar = computed(() =>
+  accentStatus.value ? `var(--color-status-${accentStatus.value}-bg)` : 'var(--color-accent-border)',
+)
 const statistic = computed(() => {
   const c = counters.value
   if (!c) return undefined
@@ -189,7 +207,7 @@ function leafOrder(child: TreeNode): number | undefined {
   <div
     class="trow"
     :class="{ selected: isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
-    :style="{ paddingLeft: `${props.depth * 30 + 8}px` }"
+    :style="{ paddingLeft: `${props.depth * 30 + 8}px`, '--tor-row-accent': accentVar }"
     role="treeitem"
     :aria-expanded="isBranch ? isExpanded : undefined"
     :aria-selected="isSelected"
@@ -373,17 +391,16 @@ function leafOrder(child: TreeNode): number | undefined {
 .trow:hover {
   background: var(--color-row-bg-hover);
 }
-/* BOLD selection (critic P1-1): a genuinely distinct band — stronger
- * surface tint than any ambient/hover tone + 1.5px inset ring + 600
- * label weight. Three signals, no side-stripe (impeccable ban).
- * LEAF-ONLY (P1-5): only a genuinely selected row (a leaf, or a group
- * the user explicitly clicked) ever wears this. */
+/* SELECTED (fix-status-styles, owner round 2026-11-11 — the awesome
+ * anatomy): subtle LIGHTER fill (~8% white overlay, both themes) + a
+ * thin 2px status-colored accent on the LEFT edge (the row's own
+ * status, worst-first for groups — --tor-row-accent), text unchanged.
+ * The accent is a SELECTION indicator the owner asked for by name, not
+ * a decorative side-stripe: 2px, inset, worn only by the genuinely
+ * selected row. Keyboard focus keeps its own ring below. */
 .trow.selected {
-  background: var(--tor-row-selected);
-  box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
-}
-.trow.selected .label {
-  font-weight: 600;
+  background: color-mix(in oklab, var(--color-bg-primary) 92%, #fff 8%);
+  box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
 }
 /* an ANCESTOR of the selected leaf: muted context, never a selection —
  * label steps up to primary + 500 weight, no band, no ring */
@@ -436,6 +453,9 @@ function leafOrder(child: TreeNode): number | undefined {
   flex: none;
   min-width: 16px;
   text-align: center;
+  /* 11px AUXILIARY (RECORDED USER RULING 2, reportTypeFloor ledger:
+   * tertiary row annotation — awesome's own tree-leaf-order is muted
+   * metadata, not reading text) */
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   user-select: none;

@@ -1066,6 +1066,9 @@ function select(node: TreeNode) {
 }
 .tree-menu-caret {
   flex: none;
+  /* 11px AUXILIARY (RECORDED USER RULING 2, reportTypeFloor ledger:
+   * glyphs/carets) — the fix-status-styles sweep initially bumped
+   * this; the ruling's own examples put carets back at 2xs */
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);

@@ -20,6 +20,22 @@
  * (fix-status-contrast M1 AA nudges, lightness-only — same values
  * brand.css binds): the tinted chip pairs measured 4.18/4.25 light
  * and now read >= 4.9 on every surface and on the composited tint.
+ *
+ * FILLED GRAMMAR (fix-status-styles, owner round 2026-11-11): the
+ * count/badge capsules print WHITE on the status fills; brand.css
+ * binds --color-status-*-bg to the nearest AA-with-white step of
+ * Allure's own ramps (measured vs #f8fbfa): light failed
+ * red-day-darken-4 #dc2626 [4.64] · broken #a23b38 [6.27] · passed
+ * green-day-darken-5 #15803d [4.82] · skipped slate-day-darken-4
+ * #596a81 [5.30 — darken-3 passed at 4.57 but the critic round read
+ * it lighter than the oracle's capsule; one step deeper buys parity
+ * AND margin] · unknown violet-day-darken-4 #7855d0 [5.03]; dark
+ * failed red-night-darken-6 #cc2028 [5.30] · broken #8f4a44 [6.24] ·
+ * passed green-night-darken-7 #008033 [4.88] · skipped
+ * gray-neutral-550 #5d6876 [5.44] · unknown purple-night-darken-7
+ * #873ba4 [6.32]. These hexes live in brand.css (the CSS seam) —
+ * this file feeds TEXT/chart consumers only; charts keep the values
+ * below (data, never the badge grammar).
  */
 export type Scheme = 'light' | 'dark'
 

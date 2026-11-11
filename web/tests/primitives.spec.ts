@@ -1,8 +1,10 @@
 /**
  * Primitive component tests (openspec add-ui-nav → add-ui-refactor,
  * relabel + view toggle add-report-refinements item 1):
- * - CounterBar renders segments in the fixed status order (screen-reader
- *   order equals visual order) and drops zero counters;
+ * - CounterBar renders segments in the severity order (failed first,
+ *   worst-never-buried — fix-status-styles) with every count on a
+ *   filled capsule; screen-reader order equals visual order and zero
+ *   counters drop;
  * - StatusLabel falls back to the raw status string when the vocabulary
  *   does not know it (ingested reports can carry anything);
  * - DashboardView (the promoted Projects overview) lists projects with
@@ -48,18 +50,22 @@ afterEach(() => {
 })
 
 describe('CounterBar order', () => {
-  it('renders non-zero segments in the fixed status order (passed→unknown)', () => {
+  it('renders non-zero segments in the severity order (failed→unknown, worst first)', () => {
     const wrapper = mount(CounterBar, {
       props: {
         counts: { passed: 2, failed: 1, broken: 1, skipped: 0, unknown: 3, total: 7, flaky: 0 },
       },
     })
     const segs = wrapper.findAll('.seg')
-    expect(segs.map((s) => classes(s))).toEqual(['passed', 'failed', 'broken', 'unknown'])
-    // the label run mirrors the visual order, zero counters absent
+    expect(segs.map((s) => classes(s))).toEqual(['failed', 'broken', 'passed', 'unknown'])
+    // the capsule runs mirror the visual order, zero counters absent
     expect(wrapper.text()).not.toContain('skipped')
     expect(wrapper.attributes('aria-label')).toContain('2 passed')
     expect(wrapper.attributes('aria-label')).toContain('7 total')
+    // fix-status-styles: every count rides a FILLED capsule (the
+    // awesome grammar — white numeral on the status fill)
+    const pills = wrapper.findAll('.pill')
+    expect(pills.map((p) => classes(p))).toEqual(['failed', 'broken', 'passed', 'unknown'])
     wrapper.unmount()
   })
 
@@ -74,8 +80,8 @@ describe('CounterBar order', () => {
 })
 
 function classes(el: { classes: () => string[] }): string {
-  // 'seg passed' → 'passed'
-  return el.classes().find((c) => c !== 'seg') ?? ''
+  // 'seg passed' / 'pill failed' → the status class
+  return el.classes().find((c) => c !== 'seg' && c !== 'pill') ?? ''
 }
 
 describe('StatusLabel fallback', () => {

@@ -3800,6 +3800,8 @@ const durationText = computed(() => {
   cursor: default;
 }
 .rp-caret {
+  /* 11px AUXILIARY (RECORDED USER RULING 2, reportTypeFloor ledger:
+   * glyphs/carets) */
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }

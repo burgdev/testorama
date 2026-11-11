@@ -154,8 +154,9 @@ before it is code).
 * Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 34 (`--tor-row-height`, up
   from 32 — 14px cells need the air); controls stay 32 (`--tor-control-h`).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report
-  surfaces · `8` popovers/dialogs · pill (`999`) reserved for status dots and toggles —
-  never chips. Elevation: 3 shadows (`sm/md/overlay`) + the 4-step surface ramp; panes
+  surfaces · `8` popovers/dialogs · pill (`999`) for status dots/toggles and the
+  status capsules (count/badge pills — the filled grammar, owner round 2026-11-11).
+  Elevation: 3 shadows (`sm/md/overlay`) + the 4-step surface ramp; panes
   lift with `sm` + a 1px border. Motion: 120/200/320ms, ease-out-quart; never animate
   layout properties; `prefers-reduced-motion` honored. Page never scrolls: the shell is
   a grid of panes and each pane scrolls itself (thin 8px scrollbars).
@@ -292,6 +293,22 @@ Allure report. Our own identity rides on teal (chrome/interaction) and type, nev
 status hue. Measured exceptions, all lightness-only (hue never moves):
 
 * `broken` → reddish salmon (lightness-distinct from failed — the decided v2 override).
+* **The filled status grammar (owner round 2026-11-11, fix-status-styles)**:
+  every count/badge capsule is an opaque status fill with the white
+  numeral/label, both themes — the awesome report's grammar ("use the
+  pass color as bg"), total/neutral never takes a status fill, clusters
+  read worst-first (failed, broken, passed, skipped, unknown). Because the
+  raw awesome fills miss AA with white, `--color-status-*-bg` binds the
+  NEAREST AA-passing step of Allure's own ramps (measured ≥ 4.5:1 against
+  the tinted near-white `--tor-status-on-fill`; light: red-day-darken-4,
+  salmon #a23b38, green-day-darken-5, slate-day-darken-4,
+  violet-day-darken-4; dark: red-night-darken-6, #8f4a44,
+  green-night-darken-7, gray-neutral-550, purple-night-darken-7) — hue
+  never moves. The quiet presentations stay quiet: the table/tree
+  dot+label (StatusLabel) and tinted verdict pills read -bg-subtle +
+  -text. Status capsules join dots/toggles at pill radius (999). The
+  selected tree row = subtle lighter fill + a thin 2px status-colored
+  left accent (the row's own status; worst-first for groups).
 * Light `text-muted` `#5f6b6a` and light `skipped` text `#55647a`: AA 4.5 nudges (the
   package values measured 4.40/3.97 and 4.46/4.03 on primary/canvas).
 * **Dark `text-secondary`/`text-muted` AA lift** (add-dashboard-refactoring §6.1):

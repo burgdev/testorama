@@ -362,9 +362,12 @@ const durationText = computed(() => {
   font-weight: 600;
   text-transform: capitalize;
 }
-.ov-verdict.passed { background: var(--color-status-passed-bg-subtle); color: var(--color-status-passed-text); }
-.ov-verdict.failed { background: var(--color-status-failed-bg-subtle); color: var(--color-status-failed-text); }
-.ov-verdict.broken { background: var(--color-status-broken-bg-subtle); color: var(--color-status-broken-text); }
+/* the verdict pill wears the FILLED grammar (fix-status-styles, owner
+ * round 2026-11-11): opaque status fill + the white label, both themes
+ * — the awesome anatomy; the -bg slots carry the AA-measured fills. */
+.ov-verdict.passed { background: var(--color-status-passed-bg); color: var(--tor-status-on-fill); }
+.ov-verdict.failed { background: var(--color-status-failed-bg); color: var(--tor-status-on-fill); }
+.ov-verdict.broken { background: var(--color-status-broken-bg); color: var(--tor-status-on-fill); }
 .ov-verdict.unstable { background: var(--tor-status-unstable-bg-subtle); color: var(--tor-status-unstable-text); }
 /* no-results (fix-honest-verdicts, audit C1): neutral — no tinted fill,
  * muted text, and sentence case rides the word itself (capitalize
