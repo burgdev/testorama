@@ -81,3 +81,19 @@ are the PRIMARY reference (markdown renders fine on mobile - the
 Zensical theme is responsive); the explorer is secondary and must
 pass a mobile viewport check (the docs QA gate gains a 375px
 screenshot pass).
+
+## Owner round 4 (verbatim, 2026-11-11)
+
+"Add also a lane with a proper review of the architecture, web ui and
+tui (also visually, user friendly, accessibale, ..)"
+
+DECISION: a full-product UX/architecture audit lane (claude-opus, plan
+mode - the design reviewer) walking the LIVE demo on 0.0.0.0:8670:
+the web UI (every surface: projects, runs, report, compare, defects,
+dashboards, settings) AND the TUI (the terminal dashboard, keys +
+views), judged visually (screenshots light+dark, desktop+375px),
+for user-friendliness, accessibility (contrast, focus, keyboard,
+screen-reader shape), and architecture coherence (nav/IA consistency,
+the three-audience model in the product itself). Findings ranked
+CRITICAL/MAJOR/MINOR - the standing fix-lane mandate (anything not
+smooth gets a fix lane).
