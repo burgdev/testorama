@@ -76,6 +76,11 @@ type Server struct {
 	cfgMgr         *config.Manager     // config precedence + hot reload (optional)
 	trust          *auth.ProxyTrust    // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
+	// contentPlane (add-security-gates 8.14): the user-content domain
+	// state — the registrable host, the derived signing key, the app-origin
+	// set for the content-plane CORS handshake. domain "" = OFF.
+	content contentPlane
+
 	// Template vars + run links (add-link-templates) - vars bind the
 	// settings DB (editable) with deployment locks winning; run links
 	// layer links.yaml (locked) over API-managed link_templates rows.
@@ -235,6 +240,12 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 			"the SPA holds the session token in memory only (re-login after every reload) and the session " +
 			"idles out quickly; prefer same-origin, or same-site split with TESTORAMA_UI_ORIGINS")
 	}
+	// User-content domain (add-security-gates 8.14): the separate
+	// registrable host for HTML/SVG attachment + raw-file bytes. Parsed
+	// from the CONFIG (validated at boot — env or testorama.toml), with
+	// the same UI-origin list feeding its CORS handshake. An unset key
+	// pepper means an ephemeral signing key (warned inside).
+	s.content = newContentPlane(cfg, s.browser.list, s.log)
 	// /metrics lives outside the auth middleware (Prometheus convention,
 	// non-/api/v1 path), so the middleware's pre-auth per-IP limiter cannot
 	// cover it - the scrape handler runs its own bucket (routes_obs.go).
@@ -524,7 +535,7 @@ func (s *Server) Handler() http.Handler {
 	// [FLAGGED shared-wiring mount: 1 wrap each — the security-gates lane]
 	// CORS (8.10) sits inside the header baseline but OUTSIDE auth: a
 	// preflight carries no credentials and must never meet the 404.
-	return s.securityHeaders(s.cors(s.errorsMiddleware(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux)))))))
+	return s.securityHeaders(s.contentDomain(s.cors(s.errorsMiddleware(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux))))))))
 }
 
 // Close stops the server's background planes - the loops NewWithOptions

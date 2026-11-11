@@ -127,6 +127,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 	if s := f.Server; s != nil {
 		setStr(s.Addr, "TESTORAMA_ADDR", &c.Addr)
 		setStr(s.BaseURL, "TESTORAMA_BASE_URL", &c.BaseURL)
+		// User-content domain (add-security-gates 8.14): file spelling of
+		// the SaaS content-host knob; applyEnv validates the merged view
+		// (env wins per knob, like base_url).
+		setStr(s.UserContentDomain, "TESTORAMA_USER_CONTENT_DOMAIN", &c.UserContentDomain)
 		setStr(s.APIVersion, "TESTORAMA_API_VERSION", &c.APIVersion)
 		setStr(s.Roles, "TESTORAMA_ROLES", &c.Roles)
 		setStr(s.ConfigDir, "TESTORAMA_CONFIG_DIR", &c.ConfigDir)

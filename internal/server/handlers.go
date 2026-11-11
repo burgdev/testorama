@@ -232,6 +232,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 // handleFiles is this spec's file-serving contract (spec 03): GET /files/{ref}
 // streams stored bytes. Disposition is attachment except for the strict
 // image/video/zip-report allowlist (spec 02 security notes).
+//
+// USER-CONTENT DOMAIN (add-security-gates 8.14): when the domain knob
+// is set, DOCUMENT-CAPABLE refs (HTML/XHTML/SVG — hint or extension)
+// redirect to a freshly minted signed URL on the content host instead
+// of streaming from here. This handler runs BEHIND the auth middleware
+// — the redirect mints only for principals who may read the ref. The
+// disposition laws follow the bytes to the content host (serveFileBytes
+// is the shared core); non-document bytes keep serving same-origin
+// (the scope law: only attacker-controllable document bytes move).
 func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 	ref := r.PathValue("ref")
 	if err := validateFileRef(ref); err != nil {
@@ -248,6 +257,18 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "not-found", Message: "no such object"})
 		return
 	}
+	if s.contentActive() && documentCapableFile(ref, r.URL.Query().Get("type")) {
+		s.contentRedirect(w, r, "/files/"+ref)
+		return
+	}
+	s.serveFileBytes(w, r, ref)
+}
+
+// serveFileBytes streams one servable-namespace ref with the serving
+// contract (mime + disposition laws). Shared by the app-plane
+// handleFiles (behind auth) and the user-content plane (behind the
+// signature) — one law, two authorization seams.
+func (s *Server) serveFileBytes(w http.ResponseWriter, r *http.Request, ref string) {
 	rc, err := s.store.Get(r.Context(), ref)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {

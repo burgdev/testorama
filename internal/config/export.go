@@ -336,6 +336,7 @@ func ExportTOML(c *Config) []byte {
 	line("event_window = %d", c.EventWindow)
 	line("rate_read_per_min = %d", c.RateReadPerMin)
 	line("public_attachments = %t", c.PublicAttachments)
+	line("user_content_domain = %s", tomlQuote(c.UserContentDomain))
 	line("migrate_on_boot = %t", c.MigrateOnBoot)
 	line("trusted_proxies = %s", tomlArray(c.TrustedProxies))
 	// TLS section only when configured: an always-on empty section would

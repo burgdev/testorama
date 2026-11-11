@@ -255,6 +255,16 @@ type Server struct {
 	// by this flag, and access control is unaffected either way. Boot-time
 	// only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.
 	PublicAttachments *bool `toml:"public_attachments"`
+	// User-content domain (add-security-gates 8.14): a separate
+	// REGISTRABLE host (like usercontent.example.com — lowercase DNS
+	// host, no scheme/port/path, at least one dot) that serves the
+	// user-content document bytes (HTML/SVG attachments, raw report
+	// files) via short-lived signed URLs, the githubusercontent.com
+	// model. Empty (default) = OFF, everything serves same-origin.
+	// The host must not share a registrable domain with the app
+	// (base_url host / org-host suffix) — validated at boot. Env:
+	// TESTORAMA_USER_CONTENT_DOMAIN.
+	UserContentDomain *string `toml:"user_content_domain"`
 	// Run the embedded DB migrations at boot. Default true — the
 	// zero-ops single-binary contract. Opting out (false) is the
 	// controlled-migration posture for cloud/rolling deploys: a migrate
@@ -507,7 +517,7 @@ type Errors struct {
 // KeySet is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var KeySet = map[string][]string{
-	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "migrate_on_boot", "trusted_proxies"},
+	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "user_content_domain", "migrate_on_boot", "trusted_proxies"},
 	"server.tls":    {"cert_file", "key_file", "redirect_http"},
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},
@@ -689,6 +699,11 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 				return fmt.Errorf("config: %s: server.api_version: %w", path, err)
 			}
 		}
+		// user_content_domain: no file-layer shape gate — an explicit empty
+		// is a legitimate "off" (the boot default), and the export template
+		// round-trips it; the registrable-grammar and separation law needs
+		// the MERGED view, so applyEnv runs it — one law for both the env and
+		// file spellings (the base_url scheme gate follows the same split).
 	}
 	if d := root.DB; d != nil {
 		if err := nonEmpty("db", "url", d.URL); err != nil {

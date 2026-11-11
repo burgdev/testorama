@@ -220,7 +220,11 @@ func (s *Server) renderExtendedCSP() string {
 	if len(connects) > 0 {
 		connectSrc += " " + strings.Join(connects, " ")
 	}
-	return uiBaseCSPWith(scriptSrc, connectSrc)
+	// s.uiCSP (not bare uiBaseCSPWith): the user-content-domain origin
+	// (add-security-gates 8.14) must ride the analytics rendering too —
+	// the shell that beacons analytics is the same shell whose attachment
+	// fetches follow the content redirect.
+	return s.uiCSP(scriptSrc, connectSrc)
 }
 
 // forwardLoop drains the forwarding queue: one worker, per-event

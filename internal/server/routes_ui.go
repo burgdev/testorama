@@ -177,10 +177,34 @@ const uiBaseCSP = "default-src 'self'; img-src 'self' data: blob:; font-src 'sel
 // connect-src source lists (the two directives an analytics provider
 // legitimately extends; callers pass "'self'" plus origins).
 func uiBaseCSPWith(scriptSrc, connectSrc string) string {
-	return "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; " +
+	return uiCSPWith(scriptSrc, connectSrc, "", "")
+}
+
+// uiCSPWith renders the CSP with parameterized source lists plus the
+// user-content-domain extras (add-security-gates 8.14): imgExtra and
+// connectExtra append to img-src / connect-src ("" = the base policy,
+// byte-identical). The extras carry the content origin when that plane
+// is on — document-capable bytes redirect there, so the shell's element
+// loads (SVG <img>), fetches (the credentialed attachment fetch
+// following the redirect) and any embedding surface must admit the
+// origin. The SANDBOX, not the origin, stays the render boundary.
+func uiCSPWith(scriptSrc, connectSrc, imgExtra, connectExtra string) string {
+	frameExtra := ""
+	if connectExtra != "" {
+		frameExtra = connectExtra // the content origin admits embedding too
+	}
+	return "default-src 'self'; img-src 'self' data: blob:" + imgExtra + "; font-src 'self' data:; " +
 		"style-src 'self' 'unsafe-inline'; script-src " + scriptSrc + "; " +
-		"connect-src " + connectSrc + "; frame-src 'self' blob:; frame-ancestors 'self'; " +
+		"connect-src " + connectSrc + connectExtra + "; frame-src 'self' blob:" + frameExtra + "; frame-ancestors 'self'; " +
 		"base-uri 'none'; form-action 'self'"
+}
+
+// uiCSP renders the shell CSP for THIS server: the base policy plus the
+// user-content-domain origin when that plane is configured (no-op —
+// byte-identical — when it is not; the shell drift test pins both).
+func (s *Server) uiCSP(scriptSrc, connectSrc string) string {
+	extra := s.contentCSPExtra()
+	return uiCSPWith(scriptSrc, connectSrc, extra, extra)
 }
 
 // serveUIFile streams one bundle file with the SPA cache contract:
@@ -200,7 +224,7 @@ func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name string
 	// provider's script tag + the error-DSN meta, injected before </head>
 	// at serve time from the boot-computed tags. Unconfigured: byte-
 	// identical to the bundle file (the zero-telemetry law).
-	csp := uiBaseCSP
+	csp := s.uiCSP("'self'", "'self'")
 	if name == "index.html" && s.analytics != nil {
 		if s.analytics.headHTML != "" {
 			data = injectHead(data, s.analytics.headHTML)

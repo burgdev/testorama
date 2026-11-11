@@ -88,6 +88,18 @@ type Config struct {
 	// Absolute http(s) URL, validated at boot; empty = the notice carries
 	// no redirect. Boot-time, env-only.
 	UIExternalURL string
+	// UserContentDomain moves user-content document bytes (HTML/SVG
+	// attachments, raw report files — add-security-gates task 8.14, env
+	// TESTORAMA_USER_CONTENT_DOMAIN or [server] user_content_domain) onto
+	// a separate registrable domain, the githubusercontent.com model: the
+	// app-plane routes for document-capable bytes redirect to short-lived
+	// HMAC-signed URLs on this host, and the host itself serves those two
+	// byte mounts under the signature's authority only — no session
+	// cookie, no PAT, no API. A bare lowercase registrable host (at least
+	// one dot, no scheme/port/path) that is neither the base_url host nor
+	// inside the org-host suffix; validated at boot. Empty = OFF, every
+	// route serves same-origin exactly as before (the default).
+	UserContentDomain string
 	// EventWindow is the event_outbox retention size (TESTORAMA_EVENT_WINDOW,
 	// default 4096; spec 05 resume window).
 	EventWindow int
@@ -958,6 +970,16 @@ func applyEnv(c *Config) error {
 	if err := ValidateUIExternalURL(c.UIExternalURL); err != nil {
 		return err
 	}
+	// User-content domain (add-security-gates task 8.14): a separate
+	// registrable host for HTML/SVG attachment and raw-file bytes, or
+	// empty = OFF (same-origin serving, today's behavior). Validated on
+	// the MERGED view against base_url and the org-host suffix so a
+	// same-site "separation" (the cookie-tossing / SameSite slip the
+	// knob exists to close) fails at boot, not at the first attachment.
+	c.UserContentDomain = strings.ToLower(strings.TrimSpace(envOr("TESTORAMA_USER_CONTENT_DOMAIN", c.UserContentDomain)))
+	if err := ValidateUserContentDomain(c.UserContentDomain, c.BaseURL, c.OrgHostSuffix); err != nil {
+		return err
+	}
 	c.RateIngestPerMin = rateIngest
 	c.RateReadPerMin = rateRead
 	c.Imports.Concurrency = importConcurrency
@@ -1011,6 +1033,48 @@ func ValidateOrgRouting(suffix, prefix string) error {
 	if prefix != "" {
 		if len(prefix) < 2 || prefix[0] != '/' || !isDNSLabel(prefix[1:]) {
 			return fmt.Errorf("config: TESTORAMA_ORG_PATH_PREFIX must be a /-rooted single lowercase segment like /o (got %q)", prefix)
+		}
+	}
+	return nil
+}
+
+// ValidateUserContentDomain checks the user-content domain knob
+// (add-security-gates task 8.14): empty = off; otherwise a bare
+// LOWERCASE REGISTRABLE host — every label RFC-1123 (isDNSLabel), at
+// least two labels (a registrable domain has a dot; a bare TLD or an
+// in-addr suffix is not one), no scheme, port or path — that shares NO
+// registrable domain with the app itself: not the base_url host, and
+// (when org hosts ride a suffix) not that suffix nor inside it. A
+// content host inside the app's site would defeat the knob's whole
+// point: script on it stays same-site with the app (cookie tossing,
+// SameSite slips — design D11 "User content on a separate site").
+func ValidateUserContentDomain(v, baseURL, orgHostSuffix string) error {
+	if v == "" {
+		return nil
+	}
+	labels := strings.Split(v, ".")
+	if len(labels) < 2 {
+		return fmt.Errorf("config: TESTORAMA_USER_CONTENT_DOMAIN must be a registrable domain with at least one dot like usercontent.example.com (got %q)", v)
+	}
+	if len(v) > 253 {
+		return fmt.Errorf("config: TESTORAMA_USER_CONTENT_DOMAIN exceeds the 253-byte DNS host limit")
+	}
+	for _, label := range labels {
+		if !isDNSLabel(label) {
+			return fmt.Errorf("config: TESTORAMA_USER_CONTENT_DOMAIN must be a lowercase DNS host like usercontent.example.com (got %q)", v)
+		}
+	}
+	if suffix := strings.TrimSpace(orgHostSuffix); suffix != "" {
+		if v == suffix || strings.HasSuffix(v, "."+suffix) {
+			return fmt.Errorf("config: TESTORAMA_USER_CONTENT_DOMAIN %q sits inside the org-host suffix %q — the content host must be a SEPARATE registrable domain, or its script stays same-site with the app (cookie tossing; design D11)", v, suffix)
+		}
+	}
+	if baseURL != "" {
+		if u, err := neturl.Parse(strings.TrimSpace(baseURL)); err == nil && u.Host != "" {
+			host := strings.ToLower(u.Hostname())
+			if v == host || strings.HasSuffix(v, "."+host) {
+				return fmt.Errorf("config: TESTORAMA_USER_CONTENT_DOMAIN %q must differ from the base_url host %q — the content host exists to get user content OFF the app's site", v, host)
+			}
 		}
 	}
 	return nil

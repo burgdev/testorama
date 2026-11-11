@@ -772,13 +772,20 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *report
 		BuildOrder:  parseI64(snap.Meta.Prop("build.order")),
 		Nonce:       nonce,
 	})
+	// USER-CONTENT DOMAIN (add-security-gates 8.14): when the plane is
+	// on, the shell's img-src and connect-src admit the content origin —
+	// document-capable attachment bytes redirect there (SVG <img>, the
+	// fetch-following flows), and the CSP must not turn that redirect
+	// into a broken preview. OFF (default): the policy is byte-identical
+	// to the pre-8.14 shell.
+	cspExtra := s.contentCSPExtra()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The shell is tiny and carries per-testRun options (cacheKey drives
 	// bustCache): always revalidate, never a stale shell.
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy",
-		"default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'")
+		"default-src 'self'; img-src 'self' data: blob:"+cspExtra+"; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'"+cspExtra)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(sh)
 }
@@ -793,7 +800,47 @@ func viewerNonce() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
 
-// serveAttachment streams one attachment blob (decompress-on-get is the
+// serveAttachment is the APP-PLANE entry (the viewer mounts): the
+// user-content redirect decision rides here (add-security-gates 8.14).
+// When the content domain is configured and the attachment is
+// DOCUMENT-CAPABLE (HTML/XHTML/SVG — declared mime or name), the
+// request redirects to a freshly minted signed URL on the content
+// host; the caller has already passed the viewer's auth + visibility
+// gates, so the mint is a capability grant to a principal who may
+// read the bytes. Non-document bytes and the OFF (default) mode serve
+// same-origin exactly as before. The content plane calls
+// serveAttachmentRow directly — the signature, not this seam,
+// authorizes there.
+func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun, id string) {
+	if s.contentActive() {
+		rc, att, ok := s.reports.AttachmentLive(r.Context(), testRun, id)
+		if !ok {
+			s.serveAttachmentMissing(w)
+			return
+		}
+		_ = rc.Close() // the redirect does not stream; the content fetch re-resolves
+		if documentCapableAttachment(att.Name, att.Mime) {
+			s.contentRedirect(w, r, r.URL.Path)
+			return
+		}
+	}
+	s.serveAttachmentRow(w, r, testRun, id)
+}
+
+// serveAttachmentMissing is the placeholder-404 both attachment
+// entries share (pruned/missing blob — honest, never fabricated bytes).
+func (s *Server) serveAttachmentMissing(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNotFound)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status": 404, "error": "report-attachment-unavailable",
+		"message":  "the attachment blob is pruned or missing from storage",
+		"guidance": "report data references it as a placeholder (missed); retention removed the underlying object",
+	})
+}
+
+// serveAttachmentRow streams one attachment blob (decompress-on-get is the
 // storage layer's contract) — LIVE-STATE (add-ui-complete fix): the row
 // and blob resolve from the CURRENT DB + storage, never a memoized
 // snapshot, so a blob that links to an already-counted result in a later
@@ -807,18 +854,13 @@ func viewerNonce() (string, error) {
 // strict allowlist as the /files tree applies (attachmentServeType below,
 // reusing serveType/inlineAllowed from spec 02/03): only image/video/zip
 // render inline, active types downgrade to inert text/plain, everything
-// else downloads.
-func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun, id string) {
+// else downloads. On the USER-CONTENT plane this helper is the server
+// too: the same laws, another origin — a misrender there can still never
+// execute on the application's site.
+func (s *Server) serveAttachmentRow(w http.ResponseWriter, r *http.Request, testRun, id string) {
 	rc, att, ok := s.reports.AttachmentLive(r.Context(), testRun, id)
 	if !ok {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusNotFound)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status": 404, "error": "report-attachment-unavailable",
-			"message":  "the attachment blob is pruned or missing from storage",
-			"guidance": "report data references it as a placeholder (missed); retention removed the underlying object",
-		})
+		s.serveAttachmentMissing(w)
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -1028,6 +1070,20 @@ func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request)
 	}
 	if items == nil {
 		items = []reports.AttachmentInfo{}
+	}
+	// USER-CONTENT DOMAIN (add-security-gates 8.14): when the plane is
+	// on, the handed-out viewer URLs become freshly minted SIGNED content-
+	// domain URLs (this route already sits behind the middleware's scope
+	// check — the mint is a capability grant to a reader). The SPA ignores
+	// this field today (it composes its own paths and meets the redirect
+	// seam); API consumers get the honest SaaS spelling. TTL is short —
+	// refetch the listing when links age out.
+	if s.contentActive() {
+		for i := range items {
+			if strings.HasPrefix(items[i].URL, "/") {
+				items[i].URL = s.contentURL(items[i].URL)
+			}
+		}
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{
 		"data": items,

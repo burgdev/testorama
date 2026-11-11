@@ -4,7 +4,9 @@ The recommended deployment puts a reverse proxy in front of Testorama:
 the proxy terminates TLS, and Testorama serves plain HTTP on loopback or
 a private network behind it. This page covers both directions — the
 proxy path (Caddy, nginx) and the built-in static-cert listener for
-proxy-less or airgapped boxes.
+proxy-less or airgapped boxes — plus the **three deployment shapes**
+you can put behind that proxy (single origin, UI/API split, and the
+user-content domain for hosted instances).
 
 ## Set `base_url`
 
@@ -17,6 +19,50 @@ base_url = "https://testorama.example"
 ```
 
 Env spelling: `TESTORAMA_BASE_URL=https://testorama.example`.
+
+## The three shapes behind the proxy
+
+**Single origin (the default and the recommendation).** One vhost
+proxies everything — UI, `/api`, `/testruns` report mounts, `/files`.
+Browser sessions ride the host-only `__Host-session` cookie with no
+CORS anywhere. This is the whole config:
+
+```caddyfile
+testorama.example {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+**UI/API split (same site, different hosts).** The SPA is served from
+its own host; the API host runs Testorama. Set
+`TESTORAMA_UI_ORIGINS=https://ui.example.test` on the server — it
+answers the credentialed CORS and the cookie-write Origin check itself
+(no CORS block at the proxy, and one must not be added back: a proxy
+blanket-echoing origins re-opens what the Origin check closes). The
+cookie stays host-only on the API host; the SPA's fetches send it
+cross-origin under the server's exact-origin CORS. Cross-**site**
+splits (different registrable domains) need opt-in bearer mode or a
+BFF — see [Serve the web UI separately](static-ui.md#deployment-modes-for-browser-auth)
+for the trade-offs.
+
+**User-content domain (hosted/SaaS).** A second vhost for
+`usercontent.example.com` proxying to the **same** Testorama process:
+
+```caddyfile
+testorama.example, usercontent.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+The server recognizes the content host by its `Host` header and serves
+only signed, short-lived content URLs there (no cookie, no API) — the
+`raw.githubusercontent.com` model for HTML/SVG attachments and raw
+report files. Configure it with `[server] user_content_domain =
+"usercontent.example.com"` and read the full contract in
+[Serve the web UI separately](static-ui.md#serve-user-content-from-a-separate-domain-saas).
+It must be a separate **registrable** domain (validated at boot
+against `base_url` and `org_host_suffix`) — same-site placement would
+defeat the point.
 
 ## Caddy (recommended)
 
