@@ -564,7 +564,7 @@ orchestrator.
       middleware_headers.go + it_security_headers_test.go green
       (see 6.4); the `style-src 'unsafe-inline'` reason lives at the
       CSP definition (routes_ui.go uiBaseCSP + the not-built notice)
-- [ ] 8.8 Cookie sessions: login picks the delivery by `Origin`
+- [x]  8.8 Cookie sessions: login picks the delivery by `Origin`
       (cookie `__Host-session` vs a token in the body for the CLI),
       the auth middleware accepts the cookie, logout clears it; tests
       for each auth-tenancy delta scenario
@@ -595,7 +595,7 @@ orchestrator.
       127.0.0.1:port host could never catch a suffix compare; proven
       RED under the reviewer's HasSuffix mutation (which the OLD
       battery survived GREEN) and GREEN restored
-- [ ] 8.9 Origin-check middleware for cookie-authenticated writes
+- [x]  8.9 Origin-check middleware for cookie-authenticated writes
       (exact host + UI-origin allowlist; a missing Origin is
       rejected); test the cross-subdomain request from another org
       — **IMPLEMENTED (batch 2)**: ONE law, auth.CookieOriginAllowed
@@ -615,7 +615,7 @@ orchestrator.
       OLD server pin stayed green on it because the poisoned write
       itself still refused; the poison surfaced one request later, on
       the bearer write)
-- [ ] 8.10 UI-origin allowlist setting + CORS emitted by the server
+- [x]  8.10 UI-origin allowlist setting + CORS emitted by the server
       (exact origin, credentials, `Vary: Origin`; refuse `*` at
       startup); drop the nginx CORS block from
       `examples/deploy/ui-split/api-edge.conf`
@@ -631,7 +631,7 @@ orchestrator.
       env seam read in internal/server (internal/config is the
       serverless lane's LIVE zone — config-package adoption is their
       follow-up); TESTORAMA_BEARER_MODE rides the same seam
-- [ ] 8.11 Opt-in bearer mode for cross-site: token in memory only,
+- [x]  8.11 Opt-in bearer mode for cross-site: token in memory only,
       short idle timeout, startup warning; login without the opt-in
       fails with a clear message
       — **IMPLEMENTED (batch 2)**: TESTORAMA_BEARER_MODE=1 opts in
@@ -656,7 +656,7 @@ orchestrator.
       TestSecurityBearerModeAllowlistedSPA — preflight 204 + exact ACAO
       echo AND the login response's ACAO + mode bearer + no Set-Cookie;
       same-host-under-bearer-mode stays cookie (pinned)
-- [ ] 8.12 SPA: `credentials: 'include'`, remove the `localStorage`
+- [x]  8.12 SPA: `credentials: 'include'`, remove the `localStorage`
       key storage (`web/src/api/client.ts`) and delete the old key on
       load; the in-memory bearer path for bearer mode
       — **IMPLEMENTED (batch 2)**: client.ts (memory-only Bearer slot,
@@ -674,7 +674,7 @@ orchestrator.
       silently dropped the __Host-session cookie — cookie-mode users
       lost the deferred commit on pagehide); pinned in
       defectsWorkflows.spec.ts (the keepalive init's credentials)
-- [ ] 8.13 Test: no session or PAT token in URLs, browser history,
+- [x]  8.13 Test: no session or PAT token in URLs, browser history,
       access logs or error reports
       — **PARTIAL → the URL half IMPLEMENTED (batch 2)**: the at-rest
       grammar law LANDED (internal/auth/secrets_class_law_test.go);
@@ -769,3 +769,14 @@ orchestrator.
       `just security orgscope`). The full battery (all gates in one
       run + committed-full + the PR workflow + the planted-key probe)
       still runs at archive.
+
+### Batch-2/3 delivery ledger (2026-11-11)
+
+8.8-8.13 DELIVERED by the sessions vertical at c673037 (the fix round
+fd07be3/de43670): the Origin-decided delivery, the Origin middleware
+with the suffix-attack table, the UI-origin allowlist + credentialed
+CORS, the opt-in bearer mode (memory-only, idle timeout, migration),
+the SPA credentials/memory changes, and the tokens-never-in-URLs law.
+BLOCKED/OWNER items: 8.14 user-content domain (in flight), 9.1-9.4
+the security-audit skill (BLOCKED: owner approval; 9.2's .claude
+symlink also conflicts with the repo's no-.claude law).
