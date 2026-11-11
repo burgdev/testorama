@@ -6,13 +6,20 @@
  * coordinates storage + tor:keychange); then ?next= (or the projects
  * landing) reloads under the new principal.
  *
- * OIDC single sign-on (add-mcp-oidc): when the server has an issuer
- * configured (GET /auth/oidc/status), a second door appears —
- * "Continue with single sign-on" navigates to /auth/oidc/login and the
- * IdP round-trip lands back here with ?sso=ok (the SPA claims the
- * httpOnly session cookie into its Bearer slot) or ?sso=err&reason=…
- * (an honest message per reason; the server maps every failure to a
- * reason slug). The password door stays primary; SSO is additive.
+ * OIDC single sign-on (add-mcp-oidc, add-sso-onboarding): when the
+ * server has an issuer configured, /login is the SSO FRONT DOOR. Full
+ * page loads are 302ed into the OIDC flow by the server; SPA-side
+ * navigations pass through the router's login door guard
+ * (router/loginDoor.ts) on the same signal. This view therefore
+ * renders on three surfaces only: the callback landing (?sso=ok, the
+ * SPA claims the httpOnly session cookie into its Bearer slot, or
+ * ?sso=err&reason=…, an honest message per reason; the server maps
+ * every failure to a reason slug), the local-form hatch (?local=1,
+ * honored while local password logins exist, which the same signal
+ * guarantees), and servers with SSO off, where the password door is
+ * the only door. The "Continue with single sign-on" button stays a
+ * live door on every rendered surface; it navigates to
+ * /auth/oidc/login and the IdP round-trip lands back here with ?sso=…
  *
  * Honest failure states, never an oracle:
  *  - 401 → "login failed" + the server guidance (wrong login/password,
@@ -27,6 +34,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorText } from '@/lib/errorText'
 import { api, storeKey } from '@/api/client'
+import { ssoStatus } from '@/lib/ssoDoor'
 import { apiBase } from '@/lib/runtimeEnv'
 import type { LoginResponse } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
@@ -135,15 +143,13 @@ onMounted(async () => {
     }
   }
   if (planeActive.value) {
-    // The OIDC probe is best-effort: OFF servers answer configured=false,
-    // a broken probe never blocks the password door.
-    try {
-      const res = await api<{ configured?: boolean; issuer?: string }>('/api/v1/auth/oidc/status')
-      oidcConfigured.value = !!res.configured
-      oidcIssuer.value = res.issuer ?? ''
-    } catch {
-      oidcConfigured.value = false
-    }
+    // The shared SSO signal (lib/ssoDoor): best-effort by contract, so
+    // OFF servers answer configured=false and a broken probe never
+    // blocks the password door. Page-session cached: the router guard's
+    // probe and this one are a single request.
+    const status = await ssoStatus()
+    oidcConfigured.value = status.configured
+    oidcIssuer.value = status.issuer ?? ''
     const sso = typeof route.query.sso === 'string' ? route.query.sso : ''
     if (sso === 'ok') {
       await claimSso()
@@ -286,8 +292,10 @@ async function submit() {
       </form>
 
       <!-- the OIDC door (add-mcp-oidc): rendered only when the server
-           configured an issuer — the divider keeps the password door
-           primary and SSO additive -->
+           configured an issuer. In the redirect world this view renders
+           via the ?sso=… landing, the ?local=1 hatch, or with SSO off;
+           on every one of those surfaces the button stays a live door
+           to the same flow start the server's front door uses -->
       <template v-if="oidcConfigured">
         <div
           class="divider"
@@ -475,7 +483,7 @@ h1 {
 }
 
 /* the OIDC door: full-width secondary button under a hairline divider
-   (the password form stays the primary path; SSO is the added door) */
+   (on every surface where this view renders, both doors are live) */
 .ghost.sso {
   align-self: stretch;
   justify-content: center;

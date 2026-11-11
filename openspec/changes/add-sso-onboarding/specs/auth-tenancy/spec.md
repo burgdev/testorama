@@ -41,3 +41,25 @@ all.
 #### Scenario: SSO off
 - **WHEN** /login is requested on a server with no issuer configured
 - **THEN** the SPA login surface renders exactly as before
+
+#### Scenario: Client-side navigation honors the same law (task 4)
+- **WHEN** the SPA navigates to /login in-app (the auth-guard bounce
+  after a 401, the sign-in chip, sign-out) on a server with single
+  sign-on configured, without an `sso` parameter or the local hatch
+- **THEN** the SPA does not render the local form: it performs a
+  full-page pass through the server's /login door so the server's
+  redirect chain applies, carrying only a sanitized same-origin
+  relative ?next= (the SPA names no issuer and builds no authorize
+  URL itself); the same three shapes that spare a full-page load
+  (`?sso=…`, `?local=1` while local password logins exist, SSO off)
+  render the SPA surface instead, and a failed SSO status probe
+  fails open so the password door stays reachable
+
+#### Scenario: One signal decides both halves
+- **WHEN** the SPA needs to know whether the door redirects (the
+  router guard) or whether the SSO button and the local hatch are
+  valid (the login view)
+- **THEN** both read the same server-provided signal
+  (GET /api/v1/auth/oidc/status), which answers configured only when
+  the user login plane is on: the exact condition under which
+  local password logins exist and the ?local=1 hatch is honored

@@ -33,6 +33,9 @@ vi.mock('vue-router', () => {
 
 const { useAuthStore } = await import('@/stores/auth')
 const LoginView = (await import('@/views/LoginView.vue')).default
+// the shared SSO probe cache (lib/ssoDoor) is page-session scoped;
+// specs reset it so one test's server never answers the next one's
+const { resetSsoStatusCache } = await import('@/lib/ssoDoor')
 // the router mock's shared query object (set per-test for ?sso=/?next=)
 const routerMock = (await import('vue-router')) as unknown as { _query: Record<string, string> }
 
@@ -55,6 +58,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   storedKeyMock.mockReturnValue('')
+  resetSsoStatusCache()
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -221,6 +225,15 @@ describe('LoginView — the OIDC door (add-mcp-oidc)', () => {
     const w = await mountLogin()
     expect(w.find('[data-testid="login-oidc-button"]').exists()).toBe(true)
     expect(w.text()).toContain('sso.example.com')
+  })
+
+  it('the ?local=1 hatch with SSO on renders the local form AND the live SSO button (both doors on that surface)', async () => {
+    mockPlane({ issuer: 'https://sso.example.com' })
+    _query.local = '1'
+    const w = await mountLogin()
+    expect(w.find('[data-testid="login-handle"]').exists()).toBe(true)
+    expect(w.find('[data-testid="login-oidc-button"]').exists()).toBe(true)
+    delete _query.local
   })
 
   it('the sso button navigates the browser to /auth/oidc/login (carrying ?next=)', async () => {
