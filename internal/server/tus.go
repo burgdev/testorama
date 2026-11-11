@@ -294,6 +294,10 @@ func (s *Server) tusCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.tus.validateBinding(w, r.Context(), project, testRun) {
 		return // response written (404/409, ingest-shaped)
 	}
+	// Creation is uploader activity on the bound run: refresh an open
+	// lease (openspec add-upload-lease) so the tus lane's create-PATCH-
+	// complete arc keeps a begun session warm at every step.
+	s.svc.TouchLeaseIfOpen(r.Context(), testRun)
 	// Inject the binding into Upload-Metadata: strip client copies of the
 	// reserved keys, then add ours — plus checksum normalization (hex is
 	// JSON-durable in the staged .info; raw digest bytes are not). The
@@ -358,6 +362,13 @@ func (s *Server) tusResource(w http.ResponseWriter, r *http.Request) {
 				Status: 404, Code: "upload-not-found", Message: "no such upload"})
 			return
 		}
+		// In-flight PATCH activity refreshes an open upload lease (openspec
+		// add-upload-lease): a multi-GB transfer PATCHes for hours and every
+		// chunk is uploader activity on the run this mount feeds. Conditional
+		// stamp — never OPENS a lease (tus clients that never began the
+		// handshake keep today's semantics); HEAD/DELETE ride the same path,
+		// harmless and rare next to the PATCH traffic.
+		s.svc.TouchLeaseIfOpen(r.Context(), testRun)
 	}
 	s.tus.delegate(w, r, id)
 }
@@ -768,6 +779,11 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 	// promote already happened; keeping them would double-process on the
 	// next boot's recovery pass).
 	promoted = true
+	// Completion is the strongest uploader activity there is: refresh an
+	// open lease on the run this transfer fed (openspec add-upload-lease).
+	// Conditional — never OPENS one; the handshake's begin is the only
+	// opener (the CLI's lease session or an X-Testrun-Lease batch).
+	p.srv.svc.TouchLeaseIfOpen(ctx, testRun)
 	p.srv.audit.Record(ctx, auth.AuditEntry{
 		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(org, hash),
 		After: map[string]any{"id": id, "name": base, "size": size, "testRun": testRun, "project": project},

@@ -104,6 +104,14 @@ func (z *ZipStream) Finish(reqErr error) {
 // auto-resolution), and any batch can be the first one that lands — and
 // attaches idempotently server-side.
 func (c *Client) PostUploadBatch(ctx context.Context, project, ref, title string, live bool, executor string, body io.Reader) (BatchResult, error) {
+	return c.PostUploadBatchWithHeaders(ctx, project, ref, title, live, executor, body, nil)
+}
+
+// PostUploadBatchWithHeaders is PostUploadBatch plus extra request
+// headers — the upload-lease handshake's per-batch refresh rides it
+// (X-Testrun-Lease: 1, openspec add-upload-lease): a carrying batch
+// opens-or-refreshes the resolved run's lease in its own transaction.
+func (c *Client) PostUploadBatchWithHeaders(ctx context.Context, project, ref, title string, live bool, executor string, body io.Reader, extra map[string]string) (BatchResult, error) {
 	var res BatchResult
 	q := url.Values{}
 	if title != "" {
@@ -119,6 +127,9 @@ func (c *Client) PostUploadBatch(ctx context.Context, project, ref, title string
 	hdrs := map[string]string{"X-Testrun-Ref": ref}
 	if executor != "" {
 		hdrs["X-Testrun-Executor"] = executor
+	}
+	for k, v := range extra {
+		hdrs[k] = v
 	}
 	if err := c.Call(ctx, http.MethodPost, path, "application/zip", body, &res, hdrs); err != nil {
 		return res, fmt.Errorf("upload batch: %w", err)

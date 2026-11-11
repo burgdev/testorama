@@ -262,10 +262,22 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 			w.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target, Before: before, After: after})
 		}
 	}
+	// Upload-lease grace lockstep (openspec add-upload-lease): the
+	// finisher's HeartbeatTimeout IS the lease grace — one inactivity
+	// law. Constructors that already set ingest.Options.LeaseGrace
+	// (tests pinning a tiny window on both) keep theirs; a defaulted
+	// service aligns with the configured timeout here so no wiring site
+	// can let the two drift apart.
+	if cfg.HeartbeatTimeout > 0 {
+		svc.AlignLeaseGrace(cfg.HeartbeatTimeout)
+	}
 	s.q = query.NewService(d, query.ExportOptions{
 		Cap:     cfg.ExportCapRows,
 		TTL:     cfg.ExportJobTTL,
 		MaxJobs: cfg.MaxExportJobs,
+		// Same lockstep on the read side: the derived uploading flag on
+		// the runs rows uses the same window the finisher does.
+		LeaseGrace: cfg.HeartbeatTimeout,
 	})
 	// Virtual projects (add-virtual-projects): the store + cache exist in
 	// every mode; the resolvers wire in routes() (routesQuery) and

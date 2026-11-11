@@ -450,6 +450,22 @@ function patchProgress(testrunId: string, data: Record<string, unknown>) {
   }
 }
 
+/** testrun.upload_started (add-upload-lease): an uploader session
+ *  began on a run — flip the row to uploading in place; a run not yet
+ *  in view arrives through the next refetch (same shape as
+ *  testrun.started). */
+function onUploadStarted(testrunId: string) {
+  if (!liveActive.value || groupBy.value) return
+  const row = items.value.find((l) => l.id === testrunId)
+  if (row && row.lifecycle === 'live') {
+    row.uploading = true
+    row.leaseRefreshedAt = Date.now()
+    flashRun(testrunId)
+    return
+  }
+  scheduleRefetch()
+}
+
 /** testrun.finished: flip lifecycle in place immediately, then settle
  *  verdict/counters/duration from one single-testrun fetch (bounded: one
  *  request per finished testrun). */
@@ -462,6 +478,7 @@ function onFinished(testrunId: string, data: Record<string, unknown>) {
   const row = items.value.find((l) => l.id === testrunId)
   if (!row || row.lifecycle !== 'live') return
   row.lifecycle = 'finished'
+  row.uploading = false // a finished run is not in flight (add-upload-lease)
   if (typeof data.reason === 'string' && data.reason) row.finishReason = data.reason
   // settle: debounce 800ms so a finish+final-counters burst costs one call.
   // Clear any pending timer first — testrun.finished can fire more than once
@@ -508,6 +525,7 @@ function liveConsumer(p: string) {
       if (!testrunId) return
       if (ev.event === 'testrun.progress') patchProgress(testrunId, ev.data)
       else if (ev.event === 'testrun.finished') onFinished(testrunId, ev.data)
+      else if (ev.event === 'testrun.upload_started') onUploadStarted(testrunId)
       else if (ev.event === 'testrun.started') scheduleRefetch()
     },
     onResume: scheduleRefetch, // connect established / polling fallback / resume:reset

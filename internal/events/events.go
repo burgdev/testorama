@@ -14,9 +14,14 @@ import (
 
 // Event types written by the data plane (canonical names).
 const (
-	ProjectCreated        = "project.created"
-	TestRunStarted        = "testrun.started"
-	TestRunFinished       = "testrun.finished" // reason: explicit|implicit-batch|heartbeat|timeout
+	ProjectCreated  = "project.created"
+	TestRunStarted  = "testrun.started"
+	TestRunFinished = "testrun.finished" // reason: explicit|implicit-batch|heartbeat|timeout
+	// TestRunUploadStarted fires when an upload lease is OPENED (NULL →
+	// set; refreshes never re-emit — every batch would flood the outbox).
+	// Payload: {uploading: true}. Lets live UIs flip a run to uploading
+	// the moment its uploader session begins (openspec add-upload-lease).
+	TestRunUploadStarted  = "testrun.upload_started"
 	ResultIngested        = "result.ingested"
 	TestCaseFirstSeen     = "testcase.first_seen"
 	TestCaseStatusChanged = "testcase.status_changed" // kind: regression|new_failure|recovered|flaky (canonical order, spec 01)

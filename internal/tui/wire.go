@@ -30,6 +30,8 @@ type Counts struct {
 func (c Counts) Fails() int64 { return c.Failed + c.Broken }
 
 // RunRow is one row of the testrun list document.
+// RunRow is one row of the runs list (the wire shape of
+// query.TestRunItem — the fields the TUI renders).
 type RunRow struct {
 	ID           string `json:"id"`
 	ProjectID    string `json:"projectId"`
@@ -43,9 +45,25 @@ type RunRow struct {
 	EndedAt      int64  `json:"endedAt,omitempty"`
 	FinishedAt   int64  `json:"finishedAt,omitempty"`
 	Counters     Counts `json:"counters"`
+	// Upload lease (openspec add-upload-lease): the server-derived
+	// in-flight flag + its raw stamp — a live run with a warm lease
+	// renders `uploading`, not `live`.
+	Uploading        bool  `json:"uploading,omitempty"`
+	LeaseRefreshedAt int64 `json:"leaseRefreshedAt,omitempty"`
 	// KnownFailsResolvedSince is the live badge: fails whose defects
 	// closed after the finish snapshot (read-time, never stored).
 	KnownFailsResolvedSince int64 `json:"knownFailsResolvedSince,omitempty"`
+}
+
+// LifeWord is the lifecycle word the TUI renders: `uploading` for a
+// live run under a warm lease (the handshake's positive signal — the
+// owner's "I am still uploading" made visible), the raw lifecycle
+// otherwise.
+func (r RunRow) LifeWord() string {
+	if r.Uploading && r.Lifecycle == "live" {
+		return "uploading"
+	}
+	return r.Lifecycle
 }
 
 // Name is the display name: title, else external ref, else id. Every

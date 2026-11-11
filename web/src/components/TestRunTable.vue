@@ -103,16 +103,23 @@ const hasDistinctTitle = (l: TestRunItem) =>
 /** live lifecycle WITH an ended_at is normal (ended_at is the last
  *  result time, not "testrun over"); what IS inconsistent is a live testrun
  *  whose last activity is over an hour stale — the seeded 10316h bug.
- *  Surfaced as a quiet inline flag instead of trusting either half. */
+ *  Surfaced as a quiet inline flag instead of trusting either half.
+ *  ADD-UPLOAD-LEASE: a warm lease is a POSITIVE in-flight signal — an
+ *  uploading run is exactly what it looks like, never `ended?`. The
+ *  flag stays reserved for genuinely inconsistent rows (live, no warm
+ *  lease, stale ended_at). */
 const LIVE_STALE_MS = 3_600_000
 
 function lifecycleInconsistent(l: TestRunItem): boolean {
-  return l.lifecycle === 'live' && !!l.endedAt && Date.now() - l.endedAt > LIVE_STALE_MS
+  return l.lifecycle === 'live' && !l.uploading && !!l.endedAt && Date.now() - l.endedAt > LIVE_STALE_MS
 }
 
 function duration(l: TestRunItem): string {
   if (!l.startedAt) return ''
-  const end = l.endedAt ?? Date.now()
+  // uploading runs keep ticking: results have landed (ended_at is the
+  // last result so far) but the session is in flight — the duration
+  // ages with the upload, exactly like a live run with no results yet
+  const end = l.uploading || !l.endedAt ? Date.now() : l.endedAt
   return humanDuration(end - l.startedAt)
 }
 
@@ -327,17 +334,21 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           <td>
             <!-- LIFECYCLE NOISE (ux-overhaul P2): 'finished' is the resting
                  state: spelling it on every row was noise. Only the
-                 EXCEPTIONS render: the live badge, stale/hidden flags, a
-                 non-explicit finish reason — and the row's STABILITY TAGS
-                 (new fails / flaky / duration deviation), the same
-                 exceptions-first family (glyph + label, never hue-only). -->
+                 EXCEPTIONS render: the live/uploading badge, stale/hidden
+                 flags, a non-explicit finish reason — and the row's STABILITY
+                 TAGS (new fails / flaky / duration deviation), the same
+                 exceptions-first family (glyph + label, never hue-only).
+                 UPLOADING (add-upload-lease): the live grammar's word for a
+                 warm-leased run — the pulsing dot + 'uploading', replacing
+                 both the bare live guess and the ended? flag. -->
             <span
               v-if="l.lifecycle === 'live'"
               class="lifecycle live"
+              :data-testid="l.uploading ? 'run-uploading' : 'run-live'"
             ><span
               class="tor-live-dot"
               aria-hidden="true"
-            /> live</span>
+            /> {{ l.uploading ? 'uploading' : 'live' }}</span>
             <span
               v-if="lifecycleInconsistent(l)"
               class="lifecycle-flag"

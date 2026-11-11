@@ -51,6 +51,12 @@ export interface TestRunItem {
   finishedAt?: number
   counters: Counts
   resultSeq: number
+  /** upload lease (add-upload-lease): server-derived — live AND the
+   * lease was refreshed within the grace window; replaces the live word
+   * and the ended? guess on these rows */
+  uploading?: boolean
+  /** the lease's last refresh (epoch ms; absent when never leased) */
+  leaseRefreshedAt?: number
   hidden?: HiddenState
   /** flattened flag-block fields as the API ships them */
   hiddenBy?: string

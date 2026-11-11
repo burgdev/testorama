@@ -1769,7 +1769,10 @@ func (m *Model) rebuildTable() {
 			cellsRow = append(cellsRow, cell(shortRunID(r.ID), 12))
 		}
 		if withLife {
-			cellsRow = append(cellsRow, cell(r.Lifecycle, 10))
+			// `uploading` (9) fits the 10-wide life column — the lease
+			// word replaces `live` for warm-leased runs (openspec
+			// add-upload-lease).
+			cellsRow = append(cellsRow, cell(r.LifeWord(), 10))
 		}
 		if withCounts {
 			cellsRow = append(cellsRow, cellStyled(m.symbolsCell(r.Counters), 15))

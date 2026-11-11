@@ -65,7 +65,19 @@ type Options struct {
 	// Metrics counts the ingest counters + durations (spec 11); nil =
 	// unmetered (bare-constructor tests). Wired via AttachMetrics.
 	Metrics *obs.Metrics
+	// LeaseGrace is how long an upload lease stays warm after its last
+	// refresh (openspec add-upload-lease): while warm, the implicit batch
+	// finish is suppressed and the run presents uploading=true. 0 =
+	// DefaultLeaseGrace. MUST stay in lockstep with the live manager's
+	// HeartbeatTimeout — one inactivity law, one knob (the server wires
+	// both from config.HeartbeatTimeout; TESTORAMA_HEARTBEAT_TIMEOUT).
+	LeaseGrace time.Duration
 }
+
+// DefaultLeaseGrace mirrors the live manager's default heartbeat
+// timeout (15m): a bare-constructor service (no LeaseGrace wired) keeps
+// the same inactivity law the finisher applies.
+const DefaultLeaseGrace = 15 * time.Minute
 
 // Service runs the ingest pipeline against the DB and storage.
 type Service struct {
@@ -190,6 +202,13 @@ type BatchRequest struct {
 	// service-wide AutoCreateProjects flag: the volume mapping's own
 	// decision (spec 02 failure table — "dir mapping config decides").
 	AutoCreateProject bool
+	// Lease says this batch carries the upload-lease handshake
+	// (X-Testrun-Lease: 1): the resolved run's lease refresh timestamp
+	// is stamped in the batch's transaction (opening the lease when none
+	// was open) while the run is live. Batches WITHOUT the flag still
+	// refresh an already-open lease — batch activity is uploader
+	// activity (openspec add-upload-lease).
+	Lease bool
 }
 
 // FileOutcome statuses.
@@ -644,7 +663,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		projectID: p.projectID, projectNew: p.projectNew,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
-		source: p.req.Source, executorProps: p.executorProps,
+		source: p.req.Source, executorProps: p.executorProps, lease: p.req.Lease,
 	})
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
@@ -853,6 +872,10 @@ type commitParams struct {
 	// source is the transport provenance (BatchRequest.Source) — the
 	// quarantine events inside this commit name it (spec 02).
 	source string
+	// lease is BatchRequest.Lease: this batch carries the upload-lease
+	// handshake (X-Testrun-Lease: 1) — the resolved run's lease opens
+	// or refreshes in this transaction (openspec add-upload-lease).
+	lease bool
 	// executorProps is the WRAPPER executor context (BatchRequest.Executor):
 	// stored on the testRun at arrival in ANY batch, first in the props
 	// section so the file-derived upserts below see the claimed keys.
@@ -1007,6 +1030,34 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	seq, err := s.currentSeq(ctx, tx, p.testRun.ID)
 	if err != nil {
 		return out, err
+	}
+
+	// Upload lease stamp (openspec add-upload-lease), in this batch's
+	// transaction. The law is asymmetetic by design:
+	//   - a LEASE-CARRYING batch (X-Testrun-Lease: 1) opens or refreshes
+	//     unconditionally while the run is live — the handshake's client
+	//     owns the session, and a --resume re-run re-warms even a cold
+	//     lease;
+	//   - a headerless batch refreshes only a WARM lease (batch activity
+	//     is uploader activity of a LIVE session). A COLD lease means the
+	//     session died: a headerless batch is then a classic lane upload
+	//     (implicit finish included) — it must not silently resurrect a
+	//     dead session into a live-forever run; the timeout finisher owns
+	//     that run's honest lapse.
+	// Finished runs keep straggler semantics untouched in both branches.
+	if p.lease {
+		if _, err := tx.ExecContext(ctx, q(`
+			UPDATE testruns SET lease_refreshed_at = ? WHERE id = ? AND lifecycle = 'live'`),
+			p.now, p.testRun.ID); err != nil {
+			return out, fmt.Errorf("lease stamp: %w", err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, q(`
+			UPDATE testruns SET lease_refreshed_at = ?
+			 WHERE id = ? AND lifecycle = 'live' AND lease_refreshed_at >= ?`),
+			p.now, p.testRun.ID, p.now-s.leaseGrace().Milliseconds()); err != nil {
+			return out, fmt.Errorf("lease refresh: %w", err)
+		}
 	}
 
 	// --- 1. Registry comparison + RAW storage first, unchanged
@@ -1418,8 +1469,9 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// (RefreshCounters) — counts may grow, the verdict never rewrites.
 	var counts model.Counts
 	var lifecycle string
-	if err := tx.QueryRowContext(ctx, q(`SELECT lifecycle FROM testruns WHERE id = ?`),
-		p.testRun.ID).Scan(&lifecycle); err != nil {
+	var leaseAt sql.NullInt64
+	if err := tx.QueryRowContext(ctx, q(`SELECT lifecycle, lease_refreshed_at FROM testruns WHERE id = ?`),
+		p.testRun.ID).Scan(&lifecycle, &leaseAt); err != nil {
 		return out, err
 	}
 	if lifecycle == string(model.LifecycleLive) {
@@ -1431,8 +1483,17 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		return out, err
 	}
 
+	// Warm-lease test (openspec add-upload-lease): the lease stamp above
+	// runs in THIS transaction, so a lease-carrying batch always sees its
+	// own warm lease; a batch without the handshake still refreshes an
+	// open lease. Warm = refreshed within LeaseGrace (the heartbeat
+	// timeout — one inactivity law): the uploader session is in flight.
+	leaseWarm := leaseAt.Valid && p.now-leaseAt.Int64 < s.leaseGrace().Milliseconds()
+
 	// Normative implicit batch finish (project-level uploads, unless ?live=1).
-	if p.autoFinish && p.testRun.Lifecycle == string(model.LifecycleLive) {
+	// NEVER fires under a warm upload lease — the uploader finishes
+	// explicitly (the lease handshake's close).
+	if p.autoFinish && p.testRun.Lifecycle == string(model.LifecycleLive) && !leaseWarm {
 		if _, err := tx.ExecContext(ctx, q(`
 			UPDATE testruns SET lifecycle='finished', finish_reason=?, finished_at=? WHERE id=?`),
 			events.ReasonImplicitBatch, p.now, p.testRun.ID); err != nil {

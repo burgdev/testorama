@@ -956,7 +956,7 @@ func (m *Model) detailHeadLines() []string {
 	name := truncateRunes(r.Name(), maxInt(m.width-30, 12))
 	line1 := m.theme.title.Render(name) + " " + m.theme.dim.Render(sanitizeText(r.ID))
 	lines = append(lines, truncateStyled(m, line1, m.width))
-	chips := m.theme.VerdictChip(r.Verdict) + " " + m.theme.LifecycleChip(r.Lifecycle)
+	chips := m.theme.VerdictChip(r.Verdict) + " " + m.theme.LifecycleChip(r.LifeWord())
 	if r.FinishReason != "" {
 		chips += " " + m.theme.dim.Render(sanitizeText(r.FinishReason))
 	}

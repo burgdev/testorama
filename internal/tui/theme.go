@@ -183,11 +183,14 @@ func (t *Theme) VerdictChip(verdict string) string {
 	}
 }
 
-// LifecycleChip renders lifecycle: live (accent), finished/closed (dim).
+// LifecycleChip renders lifecycle: live / uploading (accent),
+// finished/closed (dim). `uploading` is the lease-handshake word (openspec
+// add-upload-lease): a live run under a warm upload lease — same accent,
+// the honest word.
 func (t *Theme) LifecycleChip(lifecycle string) string {
 	switch strings.ToLower(lifecycle) {
-	case "live":
-		return t.chipLive.Render("live")
+	case "live", "uploading":
+		return t.chipLive.Render(lifecycle)
 	case "":
 		return t.chipPlain.Render("—")
 	default:

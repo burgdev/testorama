@@ -56,11 +56,18 @@ type ListOpts struct {
 }
 
 // ExportOptions tunes CSV exports; zero values take the defaults
-// (100k row cap, 15m job TTL, 2 live jobs).
+// (100k row cap, 15m job TTL, 2 live jobs). LeaseGrace carries the
+// upload-lease warmth window (openspec add-upload-lease): the server
+// wires it from the same config.HeartbeatTimeout the finisher and the
+// ingest lane use — one inactivity law decides warming everywhere.
 type ExportOptions struct {
 	Cap     int           // row cap; beyond it exports go async
 	TTL     time.Duration // export job lifetime (creation → eviction)
 	MaxJobs int           // live (non-evicted) export jobs; beyond → 429
+	// LeaseGrace is how long an upload lease stays warm after its last
+	// refresh; 0 = ingest.DefaultLeaseGrace. Powers the derived
+	// `uploading` flag on the runs rows.
+	LeaseGrace time.Duration
 }
 
 // Service serves the read API.
@@ -70,6 +77,10 @@ type Service struct {
 	exportCap int
 	exportTTL time.Duration
 	maxJobs   int
+	// leaseGrace is the upload-lease warmth window (ExportOptions.
+	// LeaseGrace, defaulted in NewService) — the same inactivity law the
+	// finisher applies (openspec add-upload-lease).
+	leaseGrace time.Duration
 
 	// Standing resolves the row-visibility boundary for one request in
 	// one project (add-user-management slice 3, the D5 seam): the server
@@ -97,8 +108,12 @@ func NewService(d *db.DB, eo ExportOptions) *Service {
 	if eo.MaxJobs <= 0 {
 		eo.MaxJobs = DefaultExportJobs
 	}
+	if eo.LeaseGrace <= 0 {
+		eo.LeaseGrace = ingest.DefaultLeaseGrace
+	}
 	return &Service{db: d, log: slog.Default(), exportCap: eo.Cap,
-		exportTTL: eo.TTL, maxJobs: eo.MaxJobs, jobs: map[string]*ExportJob{}}
+		exportTTL: eo.TTL, maxJobs: eo.MaxJobs, leaseGrace: eo.LeaseGrace,
+		jobs: map[string]*ExportJob{}}
 }
 
 // Envelope --------------------------------------------------------------------
@@ -206,6 +221,14 @@ type TestRunItem struct {
 	HiddenAt     int64  `json:"hiddenAt,omitempty"`
 	HiddenReason string `json:"hiddenReason,omitempty"`
 	Purge        bool   `json:"purge,omitempty"`
+	// Upload lease (openspec add-upload-lease): uploading is DERIVED —
+	// live AND the lease was refreshed within the grace window (the
+	// heartbeat timeout) — so the runs list, report header and TUI render
+	// the state with zero heuristics; ended?-class guesses stay reserved
+	// for genuinely inconsistent rows. LeaseRefreshedAt is the raw stamp
+	// (unix ms, omitted when no lease was ever opened).
+	Uploading        bool  `json:"uploading,omitempty"`
+	LeaseRefreshedAt int64 `json:"leaseRefreshedAt,omitempty"`
 }
 
 // TestRunGroup is one group_by bucket.
@@ -221,20 +244,22 @@ const testRunCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
 	l.cnt_total, l.cnt_flaky, l.result_seq, l.cnt_known_fails, l.cnt_new_fails,
 	l.gate_outcome, l.gate_json,
-	l.hidden, l.hidden_by, l.hidden_at, l.hidden_reason, l.purge`
+	l.hidden, l.hidden_by, l.hidden_at, l.hidden_reason, l.purge,
+	l.lease_refreshed_at`
 
-func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (TestRunItem, error) {
+func scanTestRunInto(scanner interface{ Scan(...any) error }, leaseGrace time.Duration, extra []any) (TestRunItem, error) {
 	var it TestRunItem
 	var ref, reason, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
 	var gateOutcome, gateJSON string
 	var hiddenAt sql.NullInt64
+	var leaseAt sql.NullInt64
 	targets := []any{&it.ID, &it.ProjectID, &ref, &it.Title, &it.Lifecycle, &reason, &verdict,
 		&it.CreatedAt, &started, &ended, &finished,
 		&it.Counters.Passed, &it.Counters.Failed, &it.Counters.Broken, &it.Counters.Skipped,
 		&it.Counters.Unknown, &it.Counters.Total, &it.Counters.Flaky, &it.ResultSeq,
 		&it.Counters.KnownFails, &it.Counters.NewFails, &gateOutcome, &gateJSON,
-		&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge}
+		&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge, &leaseAt}
 	targets = append(targets, extra...)
 	if err := scanner.Scan(targets...); err != nil {
 		return it, err
@@ -242,6 +267,13 @@ func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (Test
 	it.HiddenAt = hiddenAt.Int64
 	it.ExternalRef, it.FinishReason = ref.String, reason.String
 	it.StartedAt, it.EndedAt, it.FinishedAt = started.Int64, ended.Int64, finished.Int64
+	// Upload lease (openspec add-upload-lease): derived at read time —
+	// live AND refreshed within the grace window (the finisher's own
+	// inactivity law, one knob). Cold leases answer uploading=false and
+	// the finisher owns the honest timeout lapse.
+	it.LeaseRefreshedAt = leaseAt.Int64
+	it.Uploading = it.Lifecycle == "live" &&
+		ingest.LeaseWarm(leaseAt.Int64, time.Now().UnixMilli(), leaseGrace)
 	// Presented verdict (failed | unstable | passed | no-results) from the
 	// stored coarse verdict + fail counters — same mapping as the RSQL `verdict`
 	// expression and model.PresentedVerdict (add-run-verdict-known-fails;
@@ -427,7 +459,7 @@ func (s *Service) pageTestRuns(ctx context.Context, where string, baseArgs []any
 		for i := range extra {
 			ptrs[i] = &extra[i]
 		}
-		it, err := scanTestRunInto(rows, ptrs)
+		it, err := scanTestRunInto(rows, s.leaseGrace, ptrs)
 		if err != nil {
 			return nil, "", s.internalQ(err)
 		}
@@ -654,7 +686,7 @@ func (s *Service) GetTestRunDetailForView(ctx context.Context, org, project, tes
 	if !rows.Next() {
 		return nil, "", notFound("test run", testRun)
 	}
-	it, err := scanTestRunInto(rows, nil)
+	it, err := scanTestRunInto(rows, s.leaseGrace, nil)
 	if err != nil {
 		return nil, "", s.internalQ(err)
 	}
@@ -2321,7 +2353,7 @@ func (s *Service) GetTestRunItem(ctx context.Context, org, testRun string) (*Tes
 	if !rows.Next() {
 		return nil, sql.ErrNoRows
 	}
-	it, err := scanTestRunInto(rows, nil)
+	it, err := scanTestRunInto(rows, s.leaseGrace, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -2921,7 +2953,7 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, org, projec
 		if n >= s.exportCap {
 			break
 		}
-		it, err := scanTestRunInto(rows, nil)
+		it, err := scanTestRunInto(rows, s.leaseGrace, nil)
 		if err != nil {
 			return n, s.internalQ(err)
 		}

@@ -27,9 +27,13 @@ func (m *Manager) sweepOnce(ctx context.Context) error {
 }
 
 // finishTimedOut finishes live testRuns whose last activity (creation,
-// latest upload batch, or heartbeat) is older than HeartbeatTimeout.
-// Activity proxy: every upload writes an upload_batches row; heartbeat
-// POSTs write the _heartbeat_at testRun property.
+// latest upload batch, heartbeat, or upload-lease refresh) is older than
+// HeartbeatTimeout. Activity proxy: every upload writes an upload_batches
+// row; heartbeat POSTs write the _heartbeat_at testRun property; the
+// upload lease's refresh timestamp (openspec add-upload-lease) rides the
+// same MAX — a warm lease delays the timeout finish exactly one grace
+// window past its last refresh, and a lease that stops being refreshed
+// lapses into this same honest timeout (never a forever-live zombie).
 func (m *Manager) finishTimedOut(ctx context.Context) error {
 	cutoff := time.Now().UnixMilli() - m.opt.HeartbeatTimeout.Milliseconds()
 	// The scalar-max keyword differs by dialect (MAX on SQLite, GREATEST
@@ -43,7 +47,8 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 			          FROM upload_batches b WHERE b.testrun_id = l.id), 0),
 			COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
 			          FROM testrun_properties p
-			          WHERE p.testrun_id = l.id AND p.key = ?), 0)
+			          WHERE p.testrun_id = l.id AND p.key = ?), 0),
+			COALESCE(l.lease_refreshed_at, 0)
 		) < ?`
 	const postgresBody = `
 		SELECT l.id, l.project_id FROM testruns l
@@ -53,7 +58,8 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 			          FROM upload_batches b WHERE b.testrun_id = l.id), 0),
 			COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
 			          FROM testrun_properties p
-			          WHERE p.testrun_id = l.id AND p.key = ?), 0)
+			          WHERE p.testrun_id = l.id AND p.key = ?), 0),
+			COALESCE(l.lease_refreshed_at, 0)
 		) < ?`
 	body := sqliteBody
 	if m.db.Dialect == "postgres" {
@@ -214,6 +220,16 @@ func (m *Manager) Heartbeat(ctx context.Context, projectID, testRunID string) (i
 		VALUES (?, ?, ?, 'heartbeat')
 		ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`),
 		testRunID, HeartbeatPropKey, strconv.FormatInt(now, 10)); err != nil {
+		return 0, err
+	}
+	// An OPEN upload lease refreshes with the heartbeat (openspec
+	// add-upload-lease): a heartbeating uploader keeps its lease warm
+	// through long quiet phases (multi-minute tus transfers, fetch
+	// phases) — the conditional WHERE keeps heartbeats on lease-less runs
+	// (watch agents, plain clients) from ever OPENING one.
+	if _, err := m.db.Write.ExecContext(ctx, m.db.Rebind(`
+		UPDATE testruns SET lease_refreshed_at = ?
+		 WHERE id = ? AND lease_refreshed_at IS NOT NULL`), now, testRunID); err != nil {
 		return 0, err
 	}
 	return now, nil

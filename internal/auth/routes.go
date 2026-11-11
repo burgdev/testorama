@@ -114,7 +114,11 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")),       // management: finished → closed
 		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("storage")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("heartbeat")), // agent liveness
-		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
+		// Upload lease begin/refresh (openspec add-upload-lease): the
+		// uploader handshake rides the ingest write plane like the batches
+		// it guards — results:write, not a scope of its own.
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("upload-lease")),
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")), // report viewer status (add-reports)
 
 		// Deletion & hiding (openspec add-deletion-hiding): run/result
 		// actions need testruns:hide (the maintainer+admin bundles; a

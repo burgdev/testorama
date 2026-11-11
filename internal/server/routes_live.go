@@ -127,6 +127,11 @@ func (g *sseGate) allow(ctx context.Context, f live.Frame) bool {
 func (s *Server) routesLive(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/events", s.handleEvents)
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/heartbeat", s.handleHeartbeat)
+	// Upload lease begin/refresh (openspec add-upload-lease): the
+	// uploader handshake's one endpoint — first call opens the lease,
+	// every call refreshes it. Mounted with the live family: the same
+	// live-runs-only posture as the heartbeat next to it.
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/upload-lease", s.handleUploadLease)
 }
 
 // handleEvents is the one multiplexed SSE stream (spec 05 transport):
@@ -276,5 +281,29 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		"data": map[string]any{"testrunId": r.PathValue("testRun"), "heartbeatAt": at},
+	})
+}
+
+// handleUploadLease is the uploader handshake's one endpoint (openspec
+// add-upload-lease): the first POST opens a live testRun's upload lease,
+// every POST refreshes it — begin and heartbeat are the same call, so
+// clients hold no state machine. The response carries the server's
+// grace window (ms): refresh at ~grace/3 keeps a session warm through
+// arbitrarily long quiet phases (the adversarial case — pauses between
+// batches longer than every timeout stay uploading). Refusals mirror
+// the heartbeat endpoint: 404 unknown/foreign run, 409 not-live.
+func (s *Server) handleUploadLease(w http.ResponseWriter, r *http.Request) {
+	at, _, aerr := s.svc.RefreshUploadLease(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{
+		"data": map[string]any{
+			"testrunId":        r.PathValue("testRun"),
+			"uploading":        true,
+			"leaseRefreshedAt": at,
+			"graceMs":          s.svc.LeaseGraceMs(),
+		},
 	})
 }

@@ -26,7 +26,7 @@ const emit = defineEmits<{ open: [id: string] }>()
       ><span
         class="tor-live-dot"
         aria-hidden="true"
-      /> live</span>
+      /> {{ testrun.uploading ? 'uploading' : 'live' }}</span>
       <span class="time tor-nums">{{ relTime(testrun.startedAt || testrun.createdAt, now) }}</span>
     </header>
     <h3 class="card-ref tor-mono">
@@ -47,7 +47,7 @@ const emit = defineEmits<{ open: [id: string] }>()
       <span
         v-if="testrun.startedAt"
         class="dur"
-      >{{ humanDuration((testrun.endedAt ?? Date.now()) - testrun.startedAt) }}</span>
+      >{{ humanDuration((testrun.uploading || !testrun.endedAt ? Date.now() : testrun.endedAt) - testrun.startedAt) }}</span>
       <span
         v-if="testrun.lifecycle === 'live'"
         class="seq"

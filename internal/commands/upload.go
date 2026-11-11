@@ -420,6 +420,10 @@ func Upload(args []string) error {
 // publishBatchLane is the plain batch POST lane (zips root, one request,
 // auto-resolve by ref, auto-finish server-side): the tail of the dir
 // upload path, shared with the URL source (which spools first).
+// Lease handshake (openspec add-upload-lease): resolve the ref's run,
+// begin the lease, refresh rides the batch header, close with the
+// explicit finish — a degraded (nil) lease keeps exactly today's
+// one-shot flow (implicit finish server-side).
 func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, reportURL,
 	format string, retries int, envProps map[string]string) (batchResult, error) {
 	q := url.Values{}
@@ -439,19 +443,38 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		// clean (the plain Spinner is a silent no-op until Stop's final line).
 		spin = ui.Spinner("uploading " + root)
 	}
+	note := func(f string, a ...any) { ui.Note(cli.LevelVerbose, f, a...) }
+
+	// Handshake open: the resolve is idempotent (201 fresh / 200 reuse —
+	// the tus lane's step 1); a failed resolve proceeds leaseless: the
+	// batch's own ref header auto-resolves/creates exactly as before.
+	// TESTORAMA_UPLOAD_LEASE=0 skips the whole block — the classic lane,
+	// zero extra calls.
+	var lease *uploadLease
+	var lv testRunView
+	if !uploadLeaseDisabled() {
+		if v, _, rerr := resolveTestRun(ctx, cl, proj, ref, FirstNonEmpty(title, ref), executorFromEnv()); rerr == nil {
+			lv = v
+			lease, _ = beginUploadLease(ctx, cl, proj, lv.ID, note)
+			defer lease.Close()
+		}
+	}
 
 	var res batchResult
 	// Wrapper executor context rides EVERY batch (idempotent server-side):
 	// the first batch that lands creates the run, and it must never be
 	// blank — even a zip with no environment.properties carries the CI
 	// context here (X-Testrun-Ref auto-resolution + X-Testrun-Executor).
+	hdrs := map[string]string{"X-Testrun-Ref": ref, "X-Testrun-Executor": executorHeaderJSON()}
+	for k, v := range lease.batchHeaders() {
+		hdrs[k] = v
+	}
 	err := Retry(ctx, retries, time.Second, func() error {
 		body, errBody := zipDirStream(ctx, root, reportURL, envProps)
 		if errBody != nil {
 			return errBody
 		}
-		return cl.Call(ctx, "POST", path, "application/zip", body, &res,
-			map[string]string{"X-Testrun-Ref": ref, "X-Testrun-Executor": executorHeaderJSON()})
+		return cl.Call(ctx, "POST", path, "application/zip", body, &res, hdrs)
 	})
 	if format != "json" {
 		if err != nil {
@@ -469,13 +492,26 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		os.Exit(2)
 	}
 
+	out := res
+	if lease != nil {
+		// The warm lease suppressed the server's implicit finish — close
+		// the session explicitly and print the finished view (parity with
+		// what the implicit path printed: lifecycle, verdict, counters).
+		fin, ferr := finishRunView(ctx, cl, proj, lv.ID, executorFromEnv(), lv)
+		if ferr != nil {
+			return out, fmt.Errorf("upload: %w", ferr)
+		}
+		out.Lifecycle, out.Verdict, out.Counts = fin.Lifecycle, fin.Verdict, fin.Counts
+		out.TestRunTitle = fin.Title
+		lease.Close() // stops the keeper before the outcome line
+	}
 	if format == "json" {
 		enc := json.NewEncoder(os.Stdout)
-		_ = enc.Encode(res)
+		_ = enc.Encode(out)
 	} else {
-		printUploadOutcome(res)
+		printUploadOutcome(out)
 	}
-	return res, nil
+	return out, nil
 }
 
 // printUploadOutcome renders the final counters line(s) (TTY-colored
@@ -613,6 +649,27 @@ func uploadLaneFail(stage string, err error) error {
 func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlStreamArgs) error {
 	spoolRoot := filepath.Join(importSpoolParent(), urlSpoolKey(a.srcURL))
 
+	// Upload lease (openspec add-upload-lease): resolve + begin BEFORE
+	// the fetch — the fetch phase can outlast every server timeout with
+	// no batch in sight, exactly the silence the handshake exists for.
+	// The keeper refreshes through fetch, pauses between batches and the
+	// snapshot; the batch header rides every POST; the explicit finish
+	// at the tail closes the session. Degraded (nil): today's flow. The
+	// resolve is kept regardless of the begin's outcome — the zero-batch
+	// tail reuses it (one resolve per invocation, leased or not).
+	var lease *uploadLease
+	var leasedView testRunView
+	var leasedCreated bool
+	if !uploadLeaseDisabled() {
+		if lv, st, rerr := resolveTestRun(ctx, cl, a.project, a.ref, FirstNonEmpty(a.title, a.ref), executorFromEnv()); rerr == nil {
+			leasedView = lv
+			leasedCreated = st == http.StatusCreated
+			lease, _ = beginUploadLease(ctx, cl, a.project, lv.ID,
+				func(f string, args ...any) { fmt.Fprintf(os.Stderr, "testorama upload: "+f+"\n", args...) })
+		}
+	}
+	defer lease.Close()
+
 	var (
 		batches int
 		upBytes int64
@@ -675,7 +732,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			var res batchResult
 			perr := Retry(ctx, a.retries, time.Second, func() error {
 				body := apiclient.ZipFiles(ctx, b.Dir, files)
-				r, perr := cl.PostUploadBatch(ctx, a.project, a.ref, a.title, !b.Last, executorHeaderJSON(), body)
+				r, perr := cl.PostUploadBatchWithHeaders(ctx, a.project, a.ref, a.title, !b.Last, executorHeaderJSON(), body, lease.batchHeaders())
 				body.Finish(perr)
 				if perr == nil {
 					res = r
@@ -724,9 +781,28 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 	if batches == 0 {
 		fmt.Fprintf(os.Stderr, "testorama upload: nothing to upload — %d files of this source already landed in a previous run (%s)\n",
 			res.Resumed, spoolRoot)
-		out, zerr := finishStreamedRun(ctx, cl, a)
-		if zerr != nil {
-			return zerr
+		var out batchResult
+		if leasedView.ID != "" {
+			// The upfront resolve already answered the create — finish from
+			// it (one resolve per invocation).
+			fin, ferr := finishRunView(ctx, cl, a.project, leasedView.ID, executorFromEnv(), leasedView)
+			if ferr != nil {
+				return uploadLaneFail("finish", ferr)
+			}
+			out = batchResult{
+				ProjectID: a.project, TestRunID: fin.ID, TestRunTitle: fin.Title,
+				ExternalRef: fin.ExternalRef, Lifecycle: fin.Lifecycle, Verdict: fin.Verdict,
+				Counts: fin.Counts, Created: leasedCreated,
+			}
+		} else {
+			// The upfront resolve itself failed (transport): the old
+			// resolve+finish path — the contract stands: a successful URL
+			// upload always leaves the ref's run existing and finished.
+			o, zerr := finishStreamedRun(ctx, cl, a)
+			if zerr != nil {
+				return zerr
+			}
+			out = o
 		}
 		if a.format == "json" {
 			_ = json.NewEncoder(os.Stdout).Encode(out)
@@ -747,15 +823,43 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 	}
 	fmt.Fprintf(os.Stderr, "testorama upload: imported %d results, %d attachments (%s, %d ignored) in %d batches\n",
 		res.Results, res.Attachments, skippedNote, res.Ignored, batches)
-	if a.format == "json" {
-		_ = json.NewEncoder(os.Stdout).Encode(lastRes)
-	} else {
-		printUploadOutcome(lastRes)
+	if lease == nil {
+		// Leaseless (older server / refused begin): the last batch's
+		// implicit finish already landed — print and snapshot exactly as
+		// before.
+		if a.format == "json" {
+			_ = json.NewEncoder(os.Stdout).Encode(lastRes)
+		} else {
+			printUploadOutcome(lastRes)
+		}
+		if res.Snapshot != nil {
+			if uerr := res.Snapshot.Upload(ctx, cl, a.project, a.ref, a.format); uerr != nil {
+				return fmt.Errorf("upload: report snapshot: %w", uerr)
+			}
+		}
+		return nil
 	}
+	// Leased session close: the warm lease suppressed the last batch's
+	// implicit finish — snapshot first (still inside the open session),
+	// then the explicit finish, then ONE outcome line from the finished
+	// view (parity with the implicit path it replaces).
 	if res.Snapshot != nil {
 		if uerr := res.Snapshot.Upload(ctx, cl, a.project, a.ref, a.format); uerr != nil {
 			return fmt.Errorf("upload: report snapshot: %w", uerr)
 		}
+	}
+	fin, ferr := finishRunView(ctx, cl, a.project, leasedView.ID, executorFromEnv(), leasedView)
+	if ferr != nil {
+		return uploadLaneFail("finish", ferr)
+	}
+	out := lastRes
+	out.Lifecycle, out.Verdict, out.Counts = fin.Lifecycle, fin.Verdict, fin.Counts
+	out.TestRunTitle = fin.Title
+	lease.Close() // session closed: stop the keeper before the outcome line
+	if a.format == "json" {
+		_ = json.NewEncoder(os.Stdout).Encode(out)
+	} else {
+		printUploadOutcome(out)
 	}
 	return nil
 }
@@ -1400,6 +1504,15 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	}
 	pg.event("testrun", "testrunId", lv.ID, "externalRef", ref, "lifecycle", lv.Lifecycle)
 
+	// 1a. Upload lease (openspec add-upload-lease): the session begins
+	// here, the side heartbeater below keeps it warm through long tus
+	// transfers (the heartbeat endpoint refreshes open leases), the small
+	// batch carries the header, and step 4's explicit finish closes it.
+	// Degraded (nil): exactly today's flow.
+	lease, _ := beginUploadLease(ctx, cl, project, lv.ID,
+		func(f string, a ...any) { pg.event("lease", "message", fmt.Sprintf(f, a...)) })
+	defer lease.Close()
+
 	// The offline journal doubles as the tus location store: a killed
 	// re-run of the SAME command resumes from the server offset.
 	jr, jerr := openJournal(ref)
@@ -1426,7 +1539,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 		var zipped []string
 		perr := Retry(ctx, retries, time.Second, func() error {
 			zs := zipSelectedStream(ctx, root, present, reportURL, envProps)
-			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, nil)
+			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, lease.batchHeaders())
 			zipped = zs.finish(err)
 			return err
 		})
@@ -1495,7 +1608,8 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 		return fail("tus", upErr)
 	}
 
-	// 4. Explicit finish (executor context rides like the agent lanes).
+	// 4. Explicit finish (executor context rides like the agent lanes) —
+	// also the lease session's close (openspec add-upload-lease).
 	fbody, _ := json.Marshal(map[string]any{"executor": executorFromEnv()})
 	var fin testRunView
 	if ferr := Retry(ctx, 5, time.Second, func() error {
@@ -1506,6 +1620,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	}); ferr != nil {
 		return fail("finish", ferr)
 	}
+	lease.Close() // session closed: stop the keeper before the outcome line
 	pg.event("finish", "testrunId", fin.ID, "lifecycle", fin.Lifecycle, "verdict", fin.Verdict)
 
 	// 5. Output parity: batchResult shape carrying the post-finish view.

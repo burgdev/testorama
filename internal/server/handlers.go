@@ -30,6 +30,7 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 			Live:        r.URL.Query().Get("live") == "1",
 			Files:       files,
 			Executor:    executorHeader(r),
+			Lease:       leaseHeader(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -53,6 +54,7 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 			TestRunID: testRun,
 			Files:     files,
 			Executor:  executorHeader(r),
+			Lease:     leaseHeader(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -78,6 +80,7 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 			TestRunID: testRun,
 			Files:     files,
 			Executor:  executorHeader(r),
+			Lease:     leaseHeader(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -113,6 +116,12 @@ func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, view)
 	}
 }
+
+// leaseHeader reads the upload-lease handshake flag off an upload
+// request (openspec add-upload-lease): X-Testrun-Lease: 1 says this
+// batch opens-or-refreshes the resolved run's lease in its own
+// transaction — the uploader session's per-batch refresh.
+func leaseHeader(r *http.Request) bool { return r.Header.Get("X-Testrun-Lease") == "1" }
 
 // executorHeader reads the wrapper's executor context off an upload
 // request: zip POSTs carry no form fields, so X-Testrun-Executor (the JSON

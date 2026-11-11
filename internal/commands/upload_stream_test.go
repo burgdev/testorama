@@ -33,6 +33,11 @@ type fakeImportServer struct {
 	zipped   [][]string
 	created  int
 	finished int
+	// Upload-lease handshake (add-upload-lease): begins counted, and
+	// whether each batch POST carried X-Testrun-Lease.
+	begins     int
+	leaseHdr   []bool
+	noLeaseMux bool // simulate an older server: no upload-lease route
 }
 
 func newFakeImportServer(t *testing.T) *fakeImportServer {
@@ -49,6 +54,7 @@ func newFakeImportServer(t *testing.T) *fakeImportServer {
 	mux.HandleFunc("POST /api/v1/projects/{p}/uploads", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.uploads = append(f.uploads, r.URL.Query().Get("live"))
+		f.leaseHdr = append(f.leaseHdr, r.Header.Get("X-Testrun-Lease") == "1")
 		f.mu.Unlock()
 		var names []string
 		if body, err := io.ReadAll(r.Body); err == nil {
@@ -82,6 +88,19 @@ func newFakeImportServer(t *testing.T) *fakeImportServer {
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(view("finished", "passed"))
+	})
+	// The lease endpoint (openspec add-upload-lease): begin and refresh
+	// are one idempotent call; the response carries the grace window the
+	// CLI paces its keeper against.
+	mux.HandleFunc("POST /api/v1/projects/{p}/testruns/{id}/upload-lease", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.begins++
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{"testrunId": "tr-1", "uploading": true,
+				"leaseRefreshedAt": 1794429600000, "graceMs": 300000},
+		})
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -183,8 +202,53 @@ func TestUploadURLStreamingBatches(t *testing.T) {
 		f.zipped[1][0] != "c-result.json" {
 		t.Fatalf("batch zips wrong: %v / %v", f.zipped[0], f.zipped[1])
 	}
+	// The lease handshake (add-upload-lease): ONE begin, the header on
+	// EVERY batch, and the session's explicit close (the implicit finish
+	// the last batch used to carry is suppressed under a warm lease).
+	if f.begins != 1 {
+		t.Fatalf("upload-lease begins = %d, want 1", f.begins)
+	}
+	for i, hdr := range f.leaseHdr {
+		if !hdr {
+			t.Fatalf("batch %d carried no X-Testrun-Lease: %v", i+1, f.leaseHdr)
+		}
+	}
+	if f.created != 1 || f.finished != 1 {
+		t.Fatalf("handshake create/finish = %d/%d, want 1/1 (idempotent resolve + explicit close)", f.created, f.finished)
+	}
+}
+
+// TestUploadURLStreamingLeaselessDegrade: TESTORAMA_UPLOAD_LEASE=0 runs
+// the PRE-handshake wire contract exactly — no begin, no header, no
+// explicit create/finish (the implicit finish rides the last batch). The
+// old-client shape the handshake must never change.
+func TestUploadURLStreamingLeaselessDegrade(t *testing.T) {
+	t.Setenv("TESTORAMA_UPLOAD_LEASE", "0")
+	f := newFakeImportServer(t)
+	fs := &fakeStream{}
+	fs.install(t)
+
+	_, _ = captureOutput(t, func() error {
+		return Upload([]string{
+			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
+			"--format", "text", "--retries", "1", "http://src.test/report.zip",
+		})
+	})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.begins != 0 {
+		t.Fatalf("lease begins = %d, want 0", f.begins)
+	}
+	for i, hdr := range f.leaseHdr {
+		if hdr {
+			t.Fatalf("batch %d carried X-Testrun-Lease despite the disable", i+1)
+		}
+	}
 	if f.created != 0 || f.finished != 0 {
-		t.Fatalf("explicit create/finish on a batched import: created=%d finished=%d", f.created, f.finished)
+		t.Fatalf("classic-lane create/finish = %d/%d, want 0/0 (implicit finish on the last batch)", f.created, f.finished)
+	}
+	if len(f.uploads) != 2 || f.uploads[0] != "1" || f.uploads[1] != "" {
+		t.Fatalf("live params = %v, want [1 ]", f.uploads)
 	}
 }
 

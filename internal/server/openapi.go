@@ -61,7 +61,8 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/uploads", Summary: "Upload to a live testRun",
 			Desc: "Upload results/attachments to an explicit live testRun (zip | multipart | JSON)",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
-			Headers: []apiParam{{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival"}}},
+			Headers: []apiParam{{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival"},
+				{"X-Testrun-Lease", "1 = open-or-refresh the run's upload lease in this batch's transaction (the lease handshake's per-batch refresh)"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "Post results to a testRun",
 			Desc: "Post one or many result JSONs to a live testRun (per-result lane)",
 			Tags: ingest, BodyRef: "ResultPost", RespRef: "BatchResult",
@@ -124,11 +125,12 @@ func apiRoutes() []apiRoute {
 			Desc: "Unpin a testRun (the retention ladder resumes at the next sweep)",
 			Tags: ingest, BodyRef: "PinBody", RespRef: "PinOutcome"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/uploads", Summary: "Batch upload results",
-			Desc: "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1",
+			Desc: "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1 (a warm upload lease suppresses the auto-finish — the uploader finishes explicitly)",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
 			Query: []apiParam{{"live", "1 = keep the testRun live for streaming agents"}, {"title", "testRun title when the testRun is auto-created"}},
 			Headers: []apiParam{{"X-Testrun-Ref", "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)"},
-				{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival — the first batch may create the run"}}},
+				{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival — the first batch may create the run"},
+				{"X-Testrun-Lease", "1 = open-or-refresh the resolved run's upload lease in this batch's transaction (the lease handshake's per-batch refresh)"}}},
 		{Method: "GET", Path: "/api/v1/uploads/{id}", Summary: "Get upload batch status",
 			Desc: "Upload batch status with per-file outcomes (agent acks)",
 			Tags: ingest, RespRef: "BatchView"},
@@ -749,6 +751,9 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/heartbeat", Summary: "Record a testRun heartbeat",
 			Desc: "Record testRun activity for the timeout finisher (crashed-agent detection)",
 			Tags: live, RespRef: "Heartbeat"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/upload-lease", Summary: "Begin or refresh the upload lease",
+			Desc: "Uploader handshake (idempotent): the first POST opens a live testRun's upload lease, every POST refreshes it; while warm the run presents uploading and the implicit/timeout finishes hold off. The response carries the grace window — refresh at ~grace/3",
+			Tags: live, RespRef: "UploadLease"},
 
 		// admin surface (specs 08/09) — admin-surface scopes (keys:read/write,
 		// settings:read/write, audit:read, config:read/write); the middleware
@@ -2069,6 +2074,10 @@ func buildSchemas() map[string]any {
 		}),
 		"Heartbeat": obj("", map[string]any{
 			"data": obj("", map[string]any{"testrunId": str(""), "heartbeatAt": num("epoch ms")}),
+		}),
+		"UploadLease": obj("", map[string]any{
+			"data": obj("", map[string]any{"testrunId": str(""), "uploading": boo("true while the lease is warm"),
+				"leaseRefreshedAt": num("epoch ms — the stamp this call wrote"), "graceMs": num("warmth window; refresh at ~grace/3 to keep a session alive through quiet phases")}),
 		}),
 		"KeyCreate": obj("Create-key body (scopes XOR role; both empty = the spec-08 default results:write read:*)", map[string]any{
 			"name":               str("key name (audit rows, last-used reports)"),
