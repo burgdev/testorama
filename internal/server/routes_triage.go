@@ -196,17 +196,8 @@ func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) 
 			Message: "order must be asc or desc, got " + strconv.Quote(order)})
 		return
 	}
-	scope := q.Get("scope")
-	if scope == "" {
-		scope = "occurrences"
-	}
-	if scope != "occurrences" && scope != "runs" {
-		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-scope",
-			Message: "scope must be occurrences or runs, got " + strconv.Quote(scope)})
-		return
-	}
 	page, err := s.tri.ListSuggestionOccurrences(r.Context(), r.PathValue("project"),
-		r.PathValue("id"), scope, order, q.Get("cursor"), limit)
+		r.PathValue("id"), order, q.Get("cursor"), limit)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
