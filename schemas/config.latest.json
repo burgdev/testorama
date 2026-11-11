@@ -459,6 +459,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "user_content_domain": {
+          "description": "User-content domain (add-security-gates 8.14): a separate REGISTRABLE host (like usercontent.example.com — lowercase DNS host, no scheme/port/path, at least one dot) that serves the user-content document bytes (HTML/SVG attachments, raw report files) via short-lived signed URLs, the githubusercontent.com model. Empty (default) = OFF, everything serves same-origin. The host must not share a registrable domain with the app (base_url host / org-host suffix) — validated at boot. Env: TESTORAMA_USER_CONTENT_DOMAIN.",
+          "type": "string"
         }
       },
       "type": "object"
