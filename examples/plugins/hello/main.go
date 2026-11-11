@@ -34,7 +34,7 @@ var (
 	// it to what the host proposed (the version law: answer the version
 	// you WILL speak, within both ranges).
 	apiMax = "1.1.0"
-	caps   = []string{"transform", "import-format", "issue-template", "request-event"}
+	caps   = []string{"hook:results.transform", "provider:results.format", "provider:defects.template", "hook:requests.gate"}
 )
 
 func main() {

@@ -17,7 +17,7 @@ The plugin API is versioned with the [API versioning law](/developers/write-a-pl
 - `initialize` carries the host's CURRENT version (`api`) and, since 1.1.0, its full range (`apiRange`).
 - The plugin returns the version it WILL speak, inside both ranges; the host accepts it and speaks exactly that version (1.0.0's exact echo survives as the 1.0.0-era plugin's natural answer).
 - The wire ignores unknown fields in BOTH directions; the manifest stays strict (`KnownFields`) — new manifest keys ship behind a min-protocol gate.
-- Deprecations last TWO protocol minors (bare capability names, `importFormats.list`).
+- Deprecations last TWO protocol minors (`importFormats.list`).
 
 ## Capability grammar
 
@@ -38,24 +38,11 @@ Every capability is `role:resource[.qualifier]`. Roles are delivery semantics: *
 | Capability | Since | Methods | Description |
 | --- | --- | --- | --- |
 | `provider:results.format` | 1.1.0 | `format.describe`, `format.detect`, `format.convert` | Supplies result import formats: describe (id, display name, detection hints, priority), detect (verdict + confidence, bounded), convert (path + host-created scratch dir → native allure-results layout written to disk; small JSON summary on the wire). Replaces importFormats.list (deprecated). |
-| `provider:defects.template` | 1.0.0 | `issueTemplate.prefill` | Advisory issue prefill (title/body/labels) for a result. Bare alias since 1.0.0: issue-template. |
-| `provider:analytics.collector` | 1.1.0 | `analytics.describe`, `analytics.forwardEvent` | Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event. Bare alias since 1.1.0: analytics-provider. |
-| `hook:results.transform` | 1.0.0 | `transform.apply` | In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy. Bare alias since 1.0.0: transform. |
-| `hook:requests.gate` | 1.0.0 | `requestEvent.handle` | In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline. Bare alias since 1.0.0: request-event. |
-| `observer:events` | 1.0.0 | `event.deliver` | Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals). Bare alias since 1.0.0: events. |
-
-### Bare 1.0.0 names (aliases)
-
-The pre-grammar vocabulary still works on the manifest and the wire, removed at plugin API **1.3.0**:
-
-| Bare name | Canonical |
-| --- | --- |
-| `analytics-provider` | `provider:analytics.collector` |
-| `events` | `observer:events` |
-| `import-format` | `provider:results.format` |
-| `issue-template` | `provider:defects.template` |
-| `request-event` | `hook:requests.gate` |
-| `transform` | `hook:results.transform` |
+| `provider:defects.template` | 1.0.0 | `issueTemplate.prefill` | Advisory issue prefill (title/body/labels) for a result. |
+| `provider:analytics.collector` | 1.1.0 | `analytics.describe`, `analytics.forwardEvent` | Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event. |
+| `hook:results.transform` | 1.0.0 | `transform.apply` | In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy. |
+| `hook:requests.gate` | 1.0.0 | `requestEvent.handle` | In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline. |
+| `observer:events` | 1.0.0 | `event.deliver` | Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals). |
 
 Manifest `id`s are dotted reverse-DNS (`testorama.hello`); capabilities are dotted AFTER the colon (`provider:results.format`) — unrelated namespaces, never confused by the parser.
 
@@ -76,7 +63,7 @@ The circuit breaker (3 consecutive failures) still applies; a convert that keeps
 
 Since plugin API **1.0.0**. 
 
-Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities normalize: bare 1.0.0 names alias canonical grammar forms (removed at 1.3.0). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.
+Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities are the registry's canonical grammar names (the pre-grammar 1.0.0 bare names were dropped in alpha). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.
 
 ```json
 {"host": {"name", "version"}, "api": "1.1.0", "apiRange": ">=1.0.0 <2.0.0", "capabilities": ["provider:results.format", …]}

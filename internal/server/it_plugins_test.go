@@ -141,7 +141,7 @@ name: Hello plugin
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./hello
-capabilities: [transform, import-format, issue-template, request-event]
+capabilities: [hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate]
 formats: [hello.fmt]
 transforms:
   - hook: transform_results
@@ -632,7 +632,7 @@ name: Hello plugin
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./hello
-capabilities: [transform, import-format, issue-template, request-event]
+capabilities: [hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate]
 formats: [hello.fmt]
 transforms:
   - hook: transform_results
@@ -657,7 +657,7 @@ name: Hung
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./testplugin
-capabilities: [transform, import-format, issue-template, request-event]
+capabilities: [hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate]
 formats: [hello.fmt]
 transforms:
   - hook: transform_results

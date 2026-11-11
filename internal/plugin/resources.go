@@ -16,16 +16,15 @@ package plugin
 // Resources come from ONE registry (this file): capabilities, and later
 // token scopes / event topics, all name the same resource vocabulary.
 // The registry is the SOURCE OF TRUTH for the generated docs
-// (docs/reference/plugin-protocol.md + schemas/plugin-protocol.v1.json
-// via internal/plugin/gendocs) — a drift test fails the lane gate when
+// (docs/reference/plugins.md + schemas/plugin-protocol.v1.json via
+// internal/plugin/gendocs) — a drift test fails the lane gate when
 // the artifacts go stale.
 //
-// BARE NAMES (the 1.0.0 vocabulary: transform, import-format, …) alias
-// their canonical grammar forms and are accepted on the wire and in
-// manifests for TWO protocol minors (removed at 1.3.0 — the deprecation
-// law): a 1.1 host normalizes them at every boundary. The alias map and
-// the removal version are part of the contract, not an implementation
-// detail.
+// Alpha law (owner ruling 2026-11-11: "We are in alpha and dont need
+// backwards compatibility"): ONLY the canonical grammar forms are
+// accepted, on the manifest and on the wire. The pre-grammar 1.0.0
+// bare names (transform, import-format, …) were dropped outright —
+// they never shipped outside the tree.
 
 import (
 	"fmt"
@@ -40,8 +39,8 @@ const (
 	RoleObserver = "observer"
 )
 
-// Capability grammar names (canonical forms). These are what the host
-// speaks and what new plugins SHOULD declare.
+// Capability grammar names (the ONLY accepted spellings — canonical
+// forms on the manifest and the wire; alpha: no compat aliases).
 const (
 	CapResultsFormat      = "provider:results.format"      // junit, OTR, …
 	CapDefectsTemplate    = "provider:defects.template"    // advisory issue prefill
@@ -50,29 +49,6 @@ const (
 	CapRequestsGate       = "hook:requests.gate"           // allow/deny/suggest
 	CapEventsObserve      = "observer:events"              // event consumers
 )
-
-// Bare 1.0.0 capability names and their canonical aliases. Accepted on
-// the manifest and in the handshake while the negotiated plugin API is
-// below BareAliasRemovedIn; CanonicalCapability resolves them.
-const (
-	CapTransform       = "transform"          // → hook:results.transform
-	CapImportFormat    = "import-format"      // → provider:results.format
-	CapIssueTemplate   = "issue-template"     // → provider:defects.template
-	CapRequestEvent    = "request-event"      // → hook:requests.gate
-	CapEvents          = "events"             // → observer:events
-	CapAnalyticsBare   = "analytics-provider" // → provider:analytics.collector
-	BareAliasRemovedIn = "1.3.0"              // aliases die at this protocol minor
-)
-
-// bareAliases maps a 1.0.0 bare name to its canonical grammar form.
-var bareAliases = map[string]string{
-	CapTransform:     CapResultsTransform,
-	CapImportFormat:  CapResultsFormat,
-	CapIssueTemplate: CapDefectsTemplate,
-	CapRequestEvent:  CapRequestsGate,
-	CapEvents:        CapEventsObserve,
-	CapAnalyticsBare: CapAnalyticsCollector,
-}
 
 // Resource is one entry of the resource registry — the shared
 // vocabulary capabilities (and, later, scopes and event topics) name.
@@ -126,31 +102,31 @@ var registryCapabilities = []CapabilitySpec{
 		Role: RoleProvider, Resource: "defects", Qualifier: "template",
 		Methods:     []string{MethodIssuePrefill},
 		Since:       "1.0.0",
-		Description: "Advisory issue prefill (title/body/labels) for a result. Bare alias since 1.0.0: issue-template.",
+		Description: "Advisory issue prefill (title/body/labels) for a result.",
 	},
 	{
 		Role: RoleProvider, Resource: "analytics", Qualifier: "collector",
 		Methods:     []string{MethodAnalyticsDescribe, MethodAnalyticsForwardEvent},
 		Since:       "1.1.0",
-		Description: "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event. Bare alias since 1.1.0: analytics-provider.",
+		Description: "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event.",
 	},
 	{
 		Role: RoleHook, Resource: "results", Qualifier: "transform",
 		Methods:     []string{MethodTransformApply},
 		Since:       "1.0.0",
-		Description: "In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy. Bare alias since 1.0.0: transform.",
+		Description: "In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy.",
 	},
 	{
 		Role: RoleHook, Resource: "requests", Qualifier: "gate",
 		Methods:     []string{MethodRequestEvent},
 		Since:       "1.0.0",
-		Description: "In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline. Bare alias since 1.0.0: request-event.",
+		Description: "In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline.",
 	},
 	{
 		Role: RoleObserver, Resource: "events",
 		Methods:     []string{MethodEventDeliver},
 		Since:       "1.0.0",
-		Description: "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals). Bare alias since 1.0.0: events.",
+		Description: "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals).",
 	},
 }
 
@@ -188,38 +164,19 @@ func knownResource(name string) bool {
 	return false
 }
 
-// CanonicalCapability normalizes one capability name: a bare 1.0.0
-// alias resolves to its grammar form; a registry grammar form returns
-// itself; anything else returns "" and false. Aliases are accepted only
-// below BareAliasRemovedIn (apiMinor gates the check; pass the host's
-// current PluginAPI for load-time validation, or the NEGOTIATED version
-// for wire-time validation).
-func CanonicalCapability(name string, apiMinor string) (string, bool) {
-	if _, ok := capabilityByGrammar(name); ok {
-		return name, true
+// ValidateCapabilityString validates one declared capability against
+// the registry (manifest gate: strict, canonical grammar forms ONLY —
+// the pre-grammar 1.0.0 bare names were dropped in alpha and are
+// refused like any other unknown capability).
+func ValidateCapabilityString(s string) (canonical string, err error) {
+	if _, ok := capabilityByGrammar(s); ok {
+		return s, nil
 	}
-	if canonical, ok := bareAliases[name]; ok {
-		if !aliasesStillValid(apiMinor) {
-			return "", false
-		}
-		return canonical, true
+	if _, _, _, gerr := parseCapabilityGrammar(s); gerr == nil {
+		return "", fmt.Errorf("capabilities: %q is grammar-shaped but not in the capability registry (registry: %s)", s, grammarCapabilityNames())
 	}
-	return "", false
-}
-
-// aliasesStillValid reports whether bare-name aliases are still
-// accepted at the given plugin API version (they are removed at
-// BareAliasRemovedIn per the deprecation law).
-func aliasesStillValid(api string) bool {
-	v, err := parseSemver(api)
-	if err != nil {
-		return true // unparseable (future?): stay tolerant
-	}
-	rem, err := parseSemver(BareAliasRemovedIn)
-	if err != nil {
-		return true
-	}
-	return v.compare(rem) < 0
+	return "", fmt.Errorf("capabilities: %q is not a known capability (known: %s)",
+		s, grammarCapabilityNames())
 }
 
 // parseCapabilityGrammar splits role:resource[.qualifier] without
@@ -253,20 +210,6 @@ func parseCapabilityGrammar(s string) (role, resource, qualifier string, err err
 		}
 	}
 	return role, resource, qualifier, nil
-}
-
-// ValidateCapabilityString validates one declared capability against
-// the registry (manifest gate: strict). It accepts canonical grammar
-// forms and (below the alias removal minor) bare 1.0.0 names.
-func ValidateCapabilityString(s string, api string) (canonical string, err error) {
-	if c, ok := CanonicalCapability(s, api); ok {
-		return c, nil
-	}
-	if _, _, _, gerr := parseCapabilityGrammar(s); gerr == nil {
-		return "", fmt.Errorf("capabilities: %q is grammar-shaped but not in the capability registry (registry: %s)", s, grammarCapabilityNames())
-	}
-	return "", fmt.Errorf("capabilities: %q is not a known capability (known: %s; bare 1.0 names are aliases, removed at plugin API %s)",
-		s, grammarCapabilityNames(), BareAliasRemovedIn)
 }
 
 // grammarCapabilityNames renders the canonical capability set, sorted.

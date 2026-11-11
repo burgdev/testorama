@@ -37,17 +37,15 @@ type DocTimeout struct {
 
 // DocDocument is the whole rendered contract.
 type DocDocument struct {
-	API                string            `json:"api"`
-	APIRange           string            `json:"apiRange"`
-	Transport          string            `json:"transport"`
-	MaxWireLine        string            `json:"maxWireLine"`
-	Capabilities       []CapabilitySpec  `json:"capabilities"`
-	Resources          []Resource        `json:"resources"`
-	BareAliases        map[string]string `json:"bareAliases"`
-	BareAliasRemovedIn string            `json:"bareAliasRemovedIn"`
-	Timeouts           []DocTimeout      `json:"timeouts"`
-	Methods            []DocMethod       `json:"methods"`
-	Scratch            string            `json:"scratch"`
+	API          string           `json:"api"`
+	APIRange     string           `json:"apiRange"`
+	Transport    string           `json:"transport"`
+	MaxWireLine  string           `json:"maxWireLine"`
+	Capabilities []CapabilitySpec `json:"capabilities"`
+	Resources    []Resource       `json:"resources"`
+	Timeouts     []DocTimeout     `json:"timeouts"`
+	Methods      []DocMethod      `json:"methods"`
+	Scratch      string           `json:"scratch"`
 }
 
 // ProtocolDocument builds the contract description (the generator and
@@ -60,15 +58,6 @@ func ProtocolDocument() DocDocument {
 		MaxWireLine:  "64 MiB",
 		Capabilities: Capabilities(),
 		Resources:    Resources(),
-		BareAliases: map[string]string{
-			CapTransform:     CapResultsTransform,
-			CapImportFormat:  CapResultsFormat,
-			CapIssueTemplate: CapDefectsTemplate,
-			CapRequestEvent:  CapRequestsGate,
-			CapEvents:        CapEventsObserve,
-			CapAnalyticsBare: CapAnalyticsCollector,
-		},
-		BareAliasRemovedIn: BareAliasRemovedIn,
 		Timeouts: []DocTimeout{
 			{Name: "handshake", Default: DefaultHandshakeTO.String(), Description: "initialize exchange, per attempt"},
 			{Name: "call (default)", Default: DefaultCallTimeout.String(), Description: "health.check, transform.apply, issueTemplate.prefill, requestEvent.handle, event.deliver, format.describe, analytics.*"},
@@ -79,7 +68,7 @@ func ProtocolDocument() DocDocument {
 			{Name: MethodInitialize, Kind: "request", Direction: "host→plugin", Since: "1.0.0",
 				Params:      `{"host": {"name", "version"}, "api": "1.1.0", "apiRange": ">=1.0.0 <2.0.0", "capabilities": ["provider:results.format", …]}`,
 				Result:      `{"plugin": {"id", "name", "version"}, "api": "1.1.0", "capabilities": ["provider:results.format", …]}`,
-				Description: "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities normalize: bare 1.0.0 names alias canonical grammar forms (removed at " + BareAliasRemovedIn + "). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict."},
+				Description: "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities are the registry's canonical grammar names (the pre-grammar 1.0.0 bare names were dropped in alpha). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict."},
 			{Name: NotifInitialized, Kind: "notification", Direction: "host→plugin", Since: "1.0.0", Params: "{}",
 				Description: "Handshake acceptance; normal hook traffic may begin."},
 			{Name: NotifConfigDeliver, Kind: "notification", Direction: "host→plugin", Since: "1.0.0",
@@ -93,7 +82,7 @@ func ProtocolDocument() DocDocument {
 				Description: "In-line ingest transform. Plugins may add labels/properties, never rewrite identities, never add or drop results. Declared in the manifest transforms[] with a fail policy."},
 			{Name: MethodImportFormatsList, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Status: "deprecated", Capability: CapResultsFormat, Timeout: "call (default)",
 				Params: `{}`, Result: `{"formats": [{"id", "name"}]}`,
-				Description: "DEPRECATED (removed at " + BareAliasRemovedIn + "): id/name-only format registration. The host calls it only on plugins negotiated at 1.0.x (the one-cycle compat adapter); format.describe replaces it."},
+				Description: "DEPRECATED (removed at " + MethodDeprecationsRemovedIn + "): id/name-only format registration. The host calls it only on plugins negotiated at 1.0.x (the one-cycle compat adapter); format.describe replaces it."},
 			{Name: MethodFormatDescribe, Kind: "request", Direction: "host→plugin", Since: "1.1.0", Capability: CapResultsFormat, Timeout: "call (default)",
 				Params: `{}`, Result: `{"formats": [{"id", "name", "priority?", "hints?": ["…"]}]}`,
 				Description: "Registration-time descriptor list. Priority orders plugin detection (higher first; ties by plugin id). One call per plugin at start."},

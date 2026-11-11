@@ -32,10 +32,10 @@ import (
 const ManifestFile = "plugin.yaml"
 
 // The capability vocabulary lives in resources.go: the registry (role:
-// resource[.qualifier]) plus the bare 1.0.0 aliases (transform,
-// import-format, …), accepted below BareAliasRemovedIn. The manifest
-// stays STRICT: unknown capabilities are rejected at load (the wire is
-// the tolerant side — see protocol.go).
+// resource[.qualifier]) — canonical grammar names only (alpha law:
+// the bare 1.0.0 aliases were dropped). The manifest stays STRICT:
+// unknown capabilities are rejected at load (the wire is the tolerant
+// side — see protocol.go).
 
 // SubscribableEvents is the closed set of event types a manifest may
 // subscribe to (add-notifications). The names come from the canonical
@@ -163,7 +163,7 @@ func (m Manifest) Validate() error {
 	}
 	seen := map[string]bool{}
 	for i, c := range m.Capabilities {
-		canonical, err := ValidateCapabilityString(c, PluginAPI)
+		canonical, err := ValidateCapabilityString(c)
 		if err != nil {
 			return err
 		}
@@ -255,17 +255,13 @@ func (m Manifest) EntrypointPath() string {
 	return filepath.Join(m.dir, filepath.Clean(m.Entrypoint))
 }
 
-// HasCapability reports a declared capability. Both the canonical
-// grammar form and (below the alias removal minor) the bare 1.0.0 name
-// match: post-Validate manifests hold canonical forms, and callers
-// may pass either spelling.
+// HasCapability reports a declared capability. Manifests are
+// canonical post-Validate (load normalizes nothing — it REFUSES
+// non-grammar names), so a plain equality against the declared list
+// is the whole check; callers pass the canonical spelling.
 func (m Manifest) HasCapability(cap string) bool {
-	canonical, ok := CanonicalCapability(cap, PluginAPI)
-	if !ok {
-		return false
-	}
 	for _, c := range m.Capabilities {
-		if c == canonical || c == cap {
+		if c == cap {
 			return true
 		}
 	}

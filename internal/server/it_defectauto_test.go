@@ -90,7 +90,7 @@ name: Defect automation
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./defect-automation
-capabilities: [events]
+capabilities: [observer:events]
 subscriptions:
   - testrun.finished
   - defect.created

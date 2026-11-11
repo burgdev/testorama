@@ -41,7 +41,6 @@
 //
 // TESTPLUGIN_FORMATS=1        enable; caps gain provider:results.format
 // TESTPLUGIN_API=1.1.0        initialize answer api (default 1.0.0)
-// TESTPLUGIN_GRAMMAR=1        report grammar-named capabilities
 // TESTPLUGIN_EXTRA_CAPS=cap1,cap2
 //
 //	report EXTRA capabilities beyond the
@@ -104,39 +103,20 @@ func main() {
 			time.Sleep(time.Hour) // only a process-group kill reaches us
 		}
 	}
-	caps := []string{"transform", "import-format", "issue-template", "request-event"}
+	// Alpha law: canonical grammar names only (the bare 1.0.0 aliases
+	// were dropped; a manifest or handshake carrying them is refused).
+	caps := []string{
+		"hook:results.transform",
+		"provider:results.format",
+		"provider:defects.template",
+		"hook:requests.gate",
+	}
 	if os.Getenv("TESTPLUGIN_EVENTS") == "1" {
-		caps = append(caps, "events")
+		caps = append(caps, "observer:events")
 	}
-	if os.Getenv("TESTPLUGIN_FORMATS") == "1" {
-		caps = append(caps, "provider:results.format")
-	}
-	if os.Getenv("TESTPLUGIN_GRAMMAR") == "1" {
-		// canonical spellings only (grammar law)
-		for i, c := range caps {
-			switch c {
-			case "transform":
-				caps[i] = "hook:results.transform"
-			case "import-format":
-				caps[i] = "provider:results.format"
-			case "issue-template":
-				caps[i] = "provider:defects.template"
-			case "request-event":
-				caps[i] = "hook:requests.gate"
-			case "events":
-				caps[i] = "observer:events"
-			}
-		}
-		seen := map[string]bool{}
-		out := caps[:0]
-		for _, c := range caps {
-			if !seen[c] {
-				seen[c] = true
-				out = append(out, c)
-			}
-		}
-		caps = out
-	}
+	// TESTPLUGIN_FORMATS=1 keeps its format-surface meaning
+	// (describe/detect/convert answer); provider:results.format is
+	// always in the capability list under the canonical vocabulary.
 	// Extra capabilities beyond the manifest declaration: the handshake
 	// tolerance path (a process reporting MORE than it declared is
 	// warned-at, not refused; the manifest side stays strict).

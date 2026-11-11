@@ -164,11 +164,13 @@ func TestPythonPluginPreviousMinorHostFrame(t *testing.T) {
 		t.Skip("python3 not available")
 	}
 	// EXACTLY the 1.0.0-era frame: no apiRange, api 1.0.0. The plugin
-	// must answer the 1.0.0 exact-echo law.
+	// must answer the 1.0.0 exact-echo law. (Capabilities are the
+	// canonical registry spellings: the pre-grammar bare names were
+	// dropped in alpha.)
 	api, _ := drivePython(t, map[string]any{
 		"host":         map[string]any{"name": "testorama", "version": "0.9.0"},
 		"api":          "1.0.0",
-		"capabilities": []any{"transform", "import-format", "issue-template", "request-event"},
+		"capabilities": []any{"hook:results.transform", "provider:results.format", "provider:defects.template", "hook:requests.gate"},
 	})
 	if api != "1.0.0" {
 		t.Fatalf("previous-minor host got api %q, want the 1.0.0 exact echo", api)

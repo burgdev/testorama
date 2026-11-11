@@ -24,7 +24,7 @@
         "issueTemplate.prefill"
       ],
       "Since": "1.0.0",
-      "Description": "Advisory issue prefill (title/body/labels) for a result. Bare alias since 1.0.0: issue-template."
+      "Description": "Advisory issue prefill (title/body/labels) for a result."
     },
     {
       "Role": "provider",
@@ -35,7 +35,7 @@
         "analytics.forwardEvent"
       ],
       "Since": "1.1.0",
-      "Description": "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event. Bare alias since 1.1.0: analytics-provider."
+      "Description": "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event."
     },
     {
       "Role": "hook",
@@ -45,7 +45,7 @@
         "transform.apply"
       ],
       "Since": "1.0.0",
-      "Description": "In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy. Bare alias since 1.0.0: transform."
+      "Description": "In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy."
     },
     {
       "Role": "hook",
@@ -55,7 +55,7 @@
         "requestEvent.handle"
       ],
       "Since": "1.0.0",
-      "Description": "In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline. Bare alias since 1.0.0: request-event."
+      "Description": "In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline."
     },
     {
       "Role": "observer",
@@ -65,7 +65,7 @@
         "event.deliver"
       ],
       "Since": "1.0.0",
-      "Description": "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals). Bare alias since 1.0.0: events."
+      "Description": "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals)."
     }
   ],
   "resources": [
@@ -90,15 +90,6 @@
       "Description": "Server events (observer): fire-and-forget delivery with an ack (notification channels)."
     }
   ],
-  "bareAliases": {
-    "analytics-provider": "provider:analytics.collector",
-    "events": "observer:events",
-    "import-format": "provider:results.format",
-    "issue-template": "provider:defects.template",
-    "request-event": "hook:requests.gate",
-    "transform": "hook:results.transform"
-  },
-  "bareAliasRemovedIn": "1.3.0",
   "timeouts": [
     {
       "name": "handshake",
@@ -128,7 +119,7 @@
       "direction": "host→plugin",
       "params": "{\"host\": {\"name\", \"version\"}, \"api\": \"1.1.0\", \"apiRange\": \"\u003e=1.0.0 \u003c2.0.0\", \"capabilities\": [\"provider:results.format\", …]}",
       "result": "{\"plugin\": {\"id\", \"name\", \"version\"}, \"api\": \"1.1.0\", \"capabilities\": [\"provider:results.format\", …]}",
-      "description": "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities normalize: bare 1.0.0 names alias canonical grammar forms (removed at 1.3.0). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.",
+      "description": "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities are the registry's canonical grammar names (the pre-grammar 1.0.0 bare names were dropped in alpha). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.",
       "since": "1.0.0"
     },
     {

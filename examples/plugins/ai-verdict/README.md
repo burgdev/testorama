@@ -59,7 +59,7 @@ cd examples/plugins/ai-verdict
 go build -o ai-verdict .
 
 ./ai-verdict <<'EOF'
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"host":{"name":"testorama","version":"dev"},"api":"1.0.0","capabilities":["transform"]}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"host":{"name":"testorama","version":"dev"},"api":"1.0.0","capabilities":["hook:results.transform"]}}
 {"jsonrpc":"2.0","id":2,"method":"transform.apply","params":{"results":[{"uuid":"r1","status":"failed","parameters":[{"name":"aiVerdict","value":"{\"verdict\":\"flaky infra\",\"nextAction\":\"rerun once\"}"}]}]}}
 {"jsonrpc":"2.0","method":"shutdown","params":{}}
 EOF

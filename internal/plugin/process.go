@@ -510,12 +510,12 @@ func (p *proc) handshake(ctx context.Context, m Manifest, host HostInfo) error {
 	p.mu.Lock()
 	p.negotiated = got
 	p.mu.Unlock()
-	// Capabilities: normalize both sides (aliases below 1.3.0). The
-	// process must implement everything the manifest declares; extras
-	// are tolerated (warning) — unknown future capabilities ride the
-	// wire-tolerant side of the strictness split.
-	declared := normalizedCapabilities(m.Capabilities, got.String())
-	reported := normalizedCapabilities(res.Capabilities, got.String())
+	// Capabilities: the process must implement everything the manifest
+	// declares; extras are tolerated (warning) — unknown future
+	// capabilities ride the wire-tolerant side of the strictness split.
+	// Both sides speak canonical grammar names (alpha: no aliases).
+	declared := uniqueCapabilities(m.Capabilities)
+	reported := uniqueCapabilities(res.Capabilities)
 	for _, want := range declared {
 		if !containsStr(reported, want) {
 			return &ProtocolError{PluginID: m.ID, Detail: fmt.Sprintf(
@@ -532,16 +532,14 @@ func (p *proc) handshake(ctx context.Context, m Manifest, host HostInfo) error {
 	return p.notify(ctx, NotifInitialized, map[string]any{})
 }
 
-// normalizedCapabilities canonicalizes one capability list against the
-// negotiated plugin API version: bare 1.0.0 aliases resolve to grammar
-// names, unknown names pass through unchanged (the caller decides
-// tolerance — manifest declarations were already validated at load).
-func normalizedCapabilities(caps []string, api string) []string {
+// uniqueCapabilities deduplicates one capability list in order.
+// Canonicalization is gone with the aliases (alpha law): a name is
+// either the registry spelling or the caller's tolerance decision —
+// manifest declarations were already validated at load, and reported
+// handshake capabilities pass through so the caller can warn.
+func uniqueCapabilities(caps []string) []string {
 	out := make([]string, 0, len(caps))
 	for _, c := range caps {
-		if canonical, ok := CanonicalCapability(c, api); ok {
-			c = canonical
-		}
 		if !containsStr(out, c) {
 			out = append(out, c)
 		}

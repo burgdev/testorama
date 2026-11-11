@@ -64,8 +64,16 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 	if !strings.Contains(md, "**"+doc.API+"**") {
 		t.Errorf("docs/reference/plugins.md is stale: current API %s missing — regenerate", doc.API)
 	}
-	if !strings.Contains(md, doc.BareAliasRemovedIn) {
-		t.Errorf("docs/reference/plugin-protocol.md is stale: bare-alias removal version missing — regenerate")
+	// Alpha law: the bare 1.0.0 aliases are gone — their names must NOT
+	// appear anywhere in the committed reference (canonical forms only).
+	// Only the four unambiguous spellings are asserted: "transform" and
+	// "events" collide with legitimate registry tokens (the resource
+	// `events`, `transforms[]` manifest keys) and cannot be grepped
+	// safely in rendered markdown.
+	for _, bare := range []string{"analytics-provider", "import-format", "issue-template", "request-event"} {
+		if strings.Contains(md, "`"+bare+"`") {
+			t.Errorf("docs/reference/plugins.md still mentions bare 1.0.0 name %q — regenerate", bare)
+		}
 	}
 }
 

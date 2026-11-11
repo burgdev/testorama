@@ -216,7 +216,7 @@ name: Email channel
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./email
-capabilities: [events]
+capabilities: [observer:events]
 subscriptions:
   - testrun.finished
   - defect.created

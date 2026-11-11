@@ -34,7 +34,7 @@ var (
 	name    = "AI verdict ingest"
 	version = "1.0.0"
 	apiMax  = "1.0.0"
-	caps    = []string{"transform"}
+	caps    = []string{"hook:results.transform"}
 )
 
 // aiVerdictMax mirrors the host-side payload bound (model.AIVerdictMaxLen):

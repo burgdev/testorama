@@ -14,7 +14,7 @@ description: exercised by tests
 version: 1.2.3
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./good
-capabilities: [transform, import-format]
+capabilities: [hook:results.transform, provider:results.format]
 formats: [good.fmt]
 transforms:
   - hook: transform_results
@@ -40,7 +40,7 @@ func TestManifestLoadValid(t *testing.T) {
 	if m.ID != "testorama.good" || m.Version != "1.2.3" || m.API != ">=1.0.0 <2.0.0" {
 		t.Fatalf("manifest mis-parsed: %+v", m)
 	}
-	if !m.HasCapability(CapTransform) || !m.HasCapability(CapImportFormat) || m.HasCapability(CapEvents) {
+	if !m.HasCapability(CapResultsTransform) || !m.HasCapability(CapResultsFormat) || m.HasCapability(CapEventsObserve) {
 		t.Fatalf("capabilities: %+v", m.Capabilities)
 	}
 	if m.DefaultFailPolicy() != FailClosed {
@@ -72,8 +72,8 @@ func TestManifestInvalid(t *testing.T) {
 		"abs entry":     strings.Replace(goodManifest, "entrypoint: ./good", "entrypoint: /bin/good", 1),
 		"traversal":     strings.Replace(goodManifest, "entrypoint: ./good", "entrypoint: ../good", 1),
 		"missing entry": strings.Replace(goodManifest, "entrypoint: ./good", "", 1),
-		"unknown cap":   strings.Replace(goodManifest, "capabilities: [transform, import-format]", "capabilities: [telepathy]", 1),
-		"dup cap":       strings.Replace(goodManifest, "capabilities: [transform, import-format]", "capabilities: [transform, transform]", 1),
+		"unknown cap":   strings.Replace(goodManifest, "capabilities: [hook:results.transform, provider:results.format]", "capabilities: [telepathy]", 1),
+		"dup cap":       strings.Replace(goodManifest, "capabilities: [hook:results.transform, provider:results.format]", "capabilities: [hook:results.transform, hook:results.transform]", 1),
 		"bad hook":      strings.Replace(goodManifest, "hook: transform_results", "hook: transform_vibes", 1),
 		"bad fail":      strings.Replace(goodManifest, "fail: fail-closed", "fail: fail-sideways", 1),
 		"bad scope":     strings.Replace(goodManifest, `scopes: ["defects:write"]`, `scopes: ["two words"]`, 1),

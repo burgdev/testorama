@@ -62,10 +62,16 @@ const (
 	// MethodImportFormatsList is DEPRECATED (add-plugin-platform):
 	// replaced by format.describe. The host calls it only on plugins
 	// negotiated at 1.0.x (the one-cycle compat adapter); it is removed
-	// on the standard schedule (two protocol minors: 1.3.0).
+	// on the standard schedule (two protocol minors: MethodDeprecationsRemovedIn).
 	MethodImportFormatsList = "importFormats.list"    // request (deprecated)
 	MethodIssuePrefill      = "issueTemplate.prefill" // request
 	MethodRequestEvent      = "requestEvent.handle"   // request
+	// MethodDeprecationsRemovedIn is the plugin API minor where deprecated
+	// WIRE METHODS die (the deprecation law: two protocol minors after
+	// the deprecation). importFormats.list is the only deprecated method
+	// today. Capability-name aliases are NOT covered: they were dropped
+	// outright in alpha (resources.go).
+	MethodDeprecationsRemovedIn = "1.3.0"
 	// MethodEventDeliver pushes one routed event to a subscribed plugin
 	// (add-notifications). A REQUEST, not a notification: the response is
 	// the plugin's ack — the router's audit trail needs "the channel took

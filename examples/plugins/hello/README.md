@@ -16,7 +16,7 @@ go build -o hello .
 
 # speak the protocol by hand:
 ./hello <<'EOF'
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"host":{"name":"testorama","version":"dev"},"api":"1.0.0","capabilities":["transform"]}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"host":{"name":"testorama","version":"dev"},"api":"1.0.0","capabilities":["hook:results.transform"]}}
 {"jsonrpc":"2.0","id":2,"method":"health.check","params":{}}
 {"jsonrpc":"2.0","method":"shutdown","params":{}}
 EOF

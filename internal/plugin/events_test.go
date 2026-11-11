@@ -24,7 +24,7 @@ func eventManifest(id string, subs ...string) string {
 	// (the host enforces manifest/handshake capability parity).
 	fmt.Fprintf(&b, "\nid: %s\nname: Testplugin\nversion: 1.0.0\n"+
 		"api: \">=1.0.0 <2.0.0\"\nentrypoint: ./testplugin\n"+
-		"capabilities: [transform, import-format, issue-template, request-event, events]\n"+
+		"capabilities: [hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate, observer:events]\n"+
 		"formats: [testplugin.fmt]\n"+
 		"transforms:\n  - hook: transform_results\n    fail: fail-open\n"+
 		"subscriptions:\n", id)
@@ -88,7 +88,7 @@ func TestManifestSubscriptionsValidate(t *testing.T) {
 	}
 	t.Run("without events cap", func(t *testing.T) {
 		m := base
-		m.Capabilities = []string{"transform"}
+		m.Capabilities = []string{"hook:results.transform"}
 		m.Subscriptions = []string{"testrun.finished"}
 		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "capability") {
 			t.Fatalf("want capability error, got %v", err)
@@ -96,7 +96,7 @@ func TestManifestSubscriptionsValidate(t *testing.T) {
 	})
 	t.Run("unknown event", func(t *testing.T) {
 		m := base
-		m.Capabilities = []string{"events"}
+		m.Capabilities = []string{"observer:events"}
 		m.Subscriptions = []string{"testrun.exploded"}
 		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "not a subscribable") {
 			t.Fatalf("want unknown-event error, got %v", err)
@@ -104,7 +104,7 @@ func TestManifestSubscriptionsValidate(t *testing.T) {
 	})
 	t.Run("duplicate", func(t *testing.T) {
 		m := base
-		m.Capabilities = []string{"events"}
+		m.Capabilities = []string{"observer:events"}
 		m.Subscriptions = []string{"testrun.finished", "testrun.finished"}
 		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "twice") {
 			t.Fatalf("want duplicate error, got %v", err)
@@ -112,7 +112,7 @@ func TestManifestSubscriptionsValidate(t *testing.T) {
 	})
 	t.Run("valid set", func(t *testing.T) {
 		m := base
-		m.Capabilities = []string{"events"}
+		m.Capabilities = []string{"observer:events"}
 		m.Subscriptions = []string{"testrun.finished", "defect.created", "defect.state_changed"}
 		if err := m.Validate(); err != nil {
 			t.Fatalf("valid subscriptions rejected: %v", err)
@@ -126,7 +126,7 @@ func TestManifestSubscriptionsValidate(t *testing.T) {
 	// not. A plugin may subscribe to comment events without any run scope.
 	t.Run("case comment trio", func(t *testing.T) {
 		m := base
-		m.Capabilities = []string{"events"}
+		m.Capabilities = []string{"observer:events"}
 		m.Subscriptions = []string{"case.comment.created", "case.comment.edited", "case.comment.deleted"}
 		if err := m.Validate(); err != nil {
 			t.Fatalf("case comment subscriptions rejected: %v", err)

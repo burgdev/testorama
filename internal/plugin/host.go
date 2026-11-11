@@ -1016,21 +1016,21 @@ func (h *Host) find(id string) *pluginState {
 // transform capability, id-sorted (deterministic chain order).
 func (h *Host) TransformHooks() []Transform {
 	return collect(h, func(p *pluginState) bool {
-		return p.curState() == StateRunning && p.manifest.HasCapability(CapTransform)
+		return p.curState() == StateRunning && p.manifest.HasCapability(CapResultsTransform)
 	}, func(p *pluginState) Transform { return transformHook{p: p} })
 }
 
 // IssueTemplateHooks returns running issue-template plugins.
 func (h *Host) IssueTemplateHooks() []IssueTemplate {
 	return collect(h, func(p *pluginState) bool {
-		return p.curState() == StateRunning && p.manifest.HasCapability(CapIssueTemplate)
+		return p.curState() == StateRunning && p.manifest.HasCapability(CapDefectsTemplate)
 	}, func(p *pluginState) IssueTemplate { return issueTemplateHook{p: p} })
 }
 
 // RequestEventHooks returns running request-event plugins.
 func (h *Host) RequestEventHooks() []RequestEventHook {
 	return collect(h, func(p *pluginState) bool {
-		return p.curState() == StateRunning && p.manifest.HasCapability(CapRequestEvent)
+		return p.curState() == StateRunning && p.manifest.HasCapability(CapRequestsGate)
 	}, func(p *pluginState) RequestEventHook { return requestEventHook{p: p} })
 }
 
@@ -1039,7 +1039,7 @@ func (h *Host) RequestEventHooks() []RequestEventHook {
 func (h *Host) EventSubscribers(eventType string) []EventHook {
 	return collect(h, func(p *pluginState) bool {
 		return p.curState() == StateRunning &&
-			p.manifest.HasCapability(CapEvents) && p.manifest.SubscribesTo(eventType)
+			p.manifest.HasCapability(CapEventsObserve) && p.manifest.SubscribesTo(eventType)
 	}, func(p *pluginState) EventHook { return eventHook{p: p} })
 }
 
@@ -1049,7 +1049,7 @@ func (h *Host) EventSubscribers(eventType string) []EventHook {
 // up AND subscribed before pushing).
 func (h *Host) EventCapabilityPlugins() []EventHook {
 	return collect(h, func(p *pluginState) bool {
-		return p.curState() == StateRunning && p.manifest.HasCapability(CapEvents)
+		return p.curState() == StateRunning && p.manifest.HasCapability(CapEventsObserve)
 	}, func(p *pluginState) EventHook { return eventHook{p: p} })
 }
 

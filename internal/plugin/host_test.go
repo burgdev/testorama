@@ -60,7 +60,7 @@ func TestMain(m *testing.M) {
 
 // --- fixtures -------------------------------------------------------------------
 
-const testCaps = `[transform, import-format, issue-template, request-event]`
+const testCaps = `[hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate]`
 
 const testPluginManifest = `
 id: testorama.testplugin

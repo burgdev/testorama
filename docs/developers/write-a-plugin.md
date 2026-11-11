@@ -38,8 +38,9 @@ Every capability is `role:resource[.qualifier]`:
 | `observer:*` | fire-and-forget with an ack (`observer:events`) |
 
 Resources come from one registry, rendered into the generated
-reference. The 1.0.0 bare names (`transform`, `import-format`, …)
-still work as aliases; write canonical names in new manifests.
+reference. Use the canonical names (`hook:results.transform`,
+`provider:results.format`, …): they are the only accepted spellings
+(we are in alpha; no compatibility aliases).
 
 ## The lifecycle and the version law
 

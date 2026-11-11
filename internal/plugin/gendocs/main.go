@@ -72,7 +72,7 @@ func renderMarkdown(doc plugin.DocDocument) string {
 	b.WriteString("- `initialize` carries the host's CURRENT version (`api`) and, since 1.1.0, its full range (`apiRange`).\n")
 	b.WriteString("- The plugin returns the version it WILL speak, inside both ranges; the host accepts it and speaks exactly that version (1.0.0's exact echo survives as the 1.0.0-era plugin's natural answer).\n")
 	b.WriteString("- The wire ignores unknown fields in BOTH directions; the manifest stays strict (`KnownFields`) — new manifest keys ship behind a min-protocol gate.\n")
-	b.WriteString("- Deprecations last TWO protocol minors (bare capability names, `importFormats.list`).\n\n")
+	b.WriteString("- Deprecations last TWO protocol minors (`importFormats.list`).\n\n")
 
 	b.WriteString("## Capability grammar\n\n")
 	b.WriteString("Every capability is `role:resource[.qualifier]`. Roles are delivery semantics: **provider** (host-initiated request/response supplying a capability), **hook** (in-line pipeline participation, can alter or veto, carries a fail policy), **observer** (fire-and-forget with an ack).\n\n")
@@ -85,12 +85,6 @@ func renderMarkdown(doc plugin.DocDocument) string {
 	b.WriteString("| Capability | Since | Methods | Description |\n| --- | --- | --- | --- |\n")
 	for _, c := range doc.Capabilities {
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", c.Grammar(), c.Since, "`"+strings.Join(c.Methods, "`, `")+"`", c.Description)
-	}
-	b.WriteString("\n### Bare 1.0.0 names (aliases)\n\n")
-	b.WriteString("The pre-grammar vocabulary still works on the manifest and the wire, removed at plugin API **" + doc.BareAliasRemovedIn + "**:\n\n")
-	b.WriteString("| Bare name | Canonical |\n| --- | --- |\n")
-	for _, bare := range sortedKeys(doc.BareAliases) {
-		fmt.Fprintf(&b, "| `%s` | `%s` |\n", bare, doc.BareAliases[bare])
 	}
 	b.WriteString("\nManifest `id`s are dotted reverse-DNS (`testorama.hello`); capabilities are dotted AFTER the colon (`provider:results.format`) — unrelated namespaces, never confused by the parser.\n\n")
 
@@ -130,19 +124,6 @@ func renderMarkdown(doc plugin.DocDocument) string {
 	b.WriteString("## Scratch dir contract (format.convert)\n\n")
 	b.WriteString(doc.Scratch + "\n\n")
 	return b.String()
-}
-
-func sortedKeys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j] < out[j-1]; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
 }
 
 var _ = time.Now

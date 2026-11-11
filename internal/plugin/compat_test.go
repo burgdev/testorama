@@ -8,8 +8,9 @@ package plugin
 //
 //   - previous-minor PLUGIN against the current host: a stub process
 //     answering with RECORDED 1.0.0 fixture bytes (initialize
-//     exact-echo, importFormats.list registration, bare capability
-//     names, no apiRange awareness) driven through the real Host.
+//     exact-echo, importFormats.list registration, canonical
+//     capability names, no apiRange awareness) driven through the real
+//     Host.
 //   - previous-minor HOST against the current plugins: raw stdio
 //     frames shaped exactly like a 1.0.0 host's (no apiRange field,
 //     api 1.0.0) driven into the current testplugin — the answer must
@@ -39,9 +40,11 @@ import (
 
 // fixtureInitializeResult100 is a RECORDED 1.0.0-era initialize result
 // (a real plugin's bytes from before 1.1.0 existed): exact-echo api,
-// bare capability names, no extra fields. A current host MUST accept
-// this plugin and negotiate 1.0.0.
-const fixtureInitializeResult100 = `{"plugin":{"id":"testorama.testplugin","name":"Testplugin","version":"1.0.0"},"api":"1.0.0","capabilities":["transform","import-format","issue-template","request-event"]}`
+// canonical capability names (the alpha law erased the pre-grammar
+// bare vocabulary — these stand-in bytes speak the registry spelling),
+// no extra fields. A current host MUST accept this plugin and
+// negotiate 1.0.0.
+const fixtureInitializeResult100 = `{"plugin":{"id":"testorama.testplugin","name":"Testplugin","version":"1.0.0"},"api":"1.0.0","capabilities":["hook:results.transform","provider:results.format","provider:defects.template","hook:requests.gate"]}`
 
 // fixtureImportFormatsList100 is the recorded 1.0.0 registration
 // answer (id/name only — the deprecated shape the adapter still
@@ -51,7 +54,7 @@ const fixtureImportFormatsList100 = `{"formats":[{"id":"testplugin.fmt","name":"
 // fixtureInitializeParams100 is a RECORDED 1.0.0-era host's initialize
 // params: no apiRange field (it did not exist). Current plugins MUST
 // tolerate its absence and answer the 1.0.0 law (exact echo).
-const fixtureInitializeParams100 = `{"host":{"name":"testorama","version":"0.9.0"},"api":"1.0.0","capabilities":["transform","import-format","issue-template","request-event"]}`
+const fixtureInitializeParams100 = `{"host":{"name":"testorama","version":"0.9.0"},"api":"1.0.0","capabilities":["hook:results.transform","provider:results.format","provider:defects.template","hook:requests.gate"]}`
 
 // decodeInto unmarshals a fixture into a wire type — the fixtures stay
 // honest (they must parse as the shapes they claim to be).
@@ -148,7 +151,8 @@ func TestPreviousMinorPluginAgainstCurrentHost(t *testing.T) {
 	if runtimeGOOS() == "windows" {
 		t.Skip("sh stub: unix only")
 	}
-	// The manifest a 1.0.0-era plugin shipped: bare names, a 1.0.0-only
+	// The manifest a 1.0.0-era plugin shipped: canonical capability
+	// names (the only vocabulary under the alpha law), a 1.0.0-only
 	// api range (apiRange awareness did not exist).
 	manifest := `
 id: testorama.testplugin
@@ -156,7 +160,7 @@ name: Testplugin
 version: 1.0.0
 api: "=1.0.0"
 entrypoint: ./testplugin
-capabilities: [import-format]
+capabilities: [provider:results.format]
 `
 	h, err := startCompatHost(t, manifest, stub100Script(t))
 	if err != nil {
@@ -208,7 +212,7 @@ name: Testplugin
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./testplugin
-capabilities: [import-format]
+capabilities: [provider:results.format]
 formats: [testplugin.fmt]
 `
 
@@ -258,7 +262,7 @@ func TestHandshakeOutsideRangeRefused(t *testing.T) {
 		// version is the highest COMMON one, and registration rides the
 		// 1.1.0 surface (format.describe).
 		h, err := compatEnvHost(t, compatManifest, map[string]string{
-			"TESTPLUGIN_API": "1.1.0", "TESTPLUGIN_FORMATS": "1", "TESTPLUGIN_GRAMMAR": "1"})
+			"TESTPLUGIN_API": "1.1.0", "TESTPLUGIN_FORMATS": "1"})
 		if err != nil {
 			t.Fatalf("highest-common negotiation must start: %v", err)
 		}
@@ -336,7 +340,7 @@ func TestCurrentHostFrameAgainstCurrentPlugin(t *testing.T) {
 	defer cmd2.close()
 	cmd2.send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": InitializeParams{
 		Host: HostInfo{Name: "testorama", Version: "0.9.0"},
-		API:  "1.0.0", Capabilities: []string{CapImportFormat},
+		API:  "1.0.0", Capabilities: []string{CapResultsFormat},
 	}})
 	resp2 := cmd2.recv(t, 1)
 	decodeInto(t, string(resp2.Result), &res)

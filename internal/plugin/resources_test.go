@@ -13,34 +13,32 @@ import (
 	"testing"
 )
 
-func TestCanonicalCapability(t *testing.T) {
-	cases := []struct {
-		in     string
-		api    string
-		want   string
-		wantOK bool
-	}{
-		{CapResultsFormat, PluginAPI, CapResultsFormat, true},
-		{CapResultsTransform, PluginAPI, CapResultsTransform, true},
-		{CapTransform, PluginAPI, CapResultsTransform, true},
-		{CapImportFormat, PluginAPI, CapResultsFormat, true},
-		{CapIssueTemplate, PluginAPI, CapDefectsTemplate, true},
-		{CapRequestEvent, PluginAPI, CapRequestsGate, true},
-		{CapEvents, PluginAPI, CapEventsObserve, true},
-		{CapAnalyticsBare, PluginAPI, CapAnalyticsCollector, true},
-		// Aliases die at BareAliasRemovedIn.
-		{CapTransform, "1.3.0", "", false},
-		{CapImportFormat, "1.2.9", CapResultsFormat, true}, // last alias minor
-		// Unknown grammar-shaped and garbage names.
-		{"provider:future.thing", PluginAPI, "", false},
-		{"hook:results", PluginAPI, "", false}, // qualifier-less: not in registry
-		{"total-garbage", PluginAPI, "", false},
-		{"", PluginAPI, "", false},
+func TestValidateCapabilityStringCanonicalOnly(t *testing.T) {
+	// The registry's canonical grammar forms are the ONLY accepted
+	// spellings (alpha law: the pre-grammar 1.0.0 bare names were
+	// dropped — no compat shims, no version window).
+	for _, canonical := range []string{
+		CapResultsFormat, CapDefectsTemplate, CapAnalyticsCollector,
+		CapResultsTransform, CapRequestsGate, CapEventsObserve,
+	} {
+		got, err := ValidateCapabilityString(canonical)
+		if err != nil || got != canonical {
+			t.Errorf("ValidateCapabilityString(%q) = (%q, %v), want (%q, nil)", canonical, got, err, canonical)
+		}
 	}
-	for _, tc := range cases {
-		got, ok := CanonicalCapability(tc.in, tc.api)
-		if ok != tc.wantOK || got != tc.want {
-			t.Errorf("CanonicalCapability(%q, %s) = (%q, %v), want (%q, %v)", tc.in, tc.api, got, ok, tc.want, tc.wantOK)
+	// EVERY bare 1.0.0 name is refused like any other unknown name.
+	for _, bare := range []string{
+		"transform", "import-format", "issue-template",
+		"request-event", "events", "analytics-provider",
+	} {
+		if _, err := ValidateCapabilityString(bare); err == nil {
+			t.Errorf("bare 1.0.0 name %q must be refused (alpha: no compat aliases)", bare)
+		}
+	}
+	// Unknown grammar-shaped and garbage names.
+	for _, bad := range []string{"provider:future.thing", "hook:results", "total-garbage", ""} {
+		if _, err := ValidateCapabilityString(bad); err == nil {
+			t.Errorf("%q must be refused", bad)
 		}
 	}
 }
@@ -69,7 +67,30 @@ func TestParseCapabilityGrammarShape(t *testing.T) {
 	}
 }
 
-func TestManifestCapabilityNormalization(t *testing.T) {
+func TestManifestBareNamesRefused(t *testing.T) {
+	// Alpha law: a manifest declaring a bare 1.0.0 name is REFUSED at
+	// load (no alias resolution, no version window). Every bare name.
+	for _, bare := range []string{
+		"transform", "import-format", "issue-template",
+		"request-event", "events", "analytics-provider",
+	} {
+		dir := t.TempDir()
+		manifest := "id: testorama.bare\nname: Bare\nversion: 1.0.0\napi: \">=1.0.0 <2.0.0\"\nentrypoint: ./x\ncapabilities: [" + bare + "]\n"
+		if err := writeManifestDir(dir, manifest); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadManifest(dir)
+		if err == nil {
+			t.Errorf("manifest with bare 1.0.0 capability %q must be refused", bare)
+			continue
+		}
+		if !strings.Contains(err.Error(), bare) {
+			t.Errorf("refusal should name the capability: %v", err)
+		}
+	}
+}
+
+func TestManifestCanonicalCapabilitiesLoad(t *testing.T) {
 	dir := t.TempDir()
 	manifest := `
 id: testorama.mixed
@@ -77,26 +98,30 @@ name: Mixed
 version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./x
-capabilities: [transform, provider:analytics.collector, events]
+capabilities: [hook:results.transform, provider:analytics.collector, observer:events]
 `
 	if err := writeManifestDir(dir, manifest); err != nil {
 		t.Fatal(err)
 	}
 	m, err := LoadManifest(dir)
 	if err != nil {
-		t.Fatalf("mixed bare + grammar capabilities must load: %v", err)
+		t.Fatalf("canonical capabilities must load: %v", err)
 	}
 	want := []string{CapResultsTransform, CapAnalyticsCollector, CapEventsObserve}
 	if len(m.Capabilities) != len(want) {
-		t.Fatalf("normalized caps wrong: %v", m.Capabilities)
+		t.Fatalf("capabilities wrong: %v", m.Capabilities)
 	}
 	for i, w := range want {
 		if m.Capabilities[i] != w {
-			t.Fatalf("normalized caps wrong: %v (want %v)", m.Capabilities, want)
+			t.Fatalf("capabilities wrong: %v (want %v)", m.Capabilities, want)
 		}
 	}
-	if !m.HasCapability(CapTransform) || !m.HasCapability(CapResultsTransform) {
-		t.Fatal("HasCapability must accept both spellings post-normalization")
+	if !m.HasCapability(CapResultsTransform) {
+		t.Fatal("HasCapability must accept the canonical spelling")
+	}
+	// The dropped bare name must NOT match (canonical-only lookups).
+	if m.HasCapability("transform") {
+		t.Fatal("HasCapability(transform) must be false: bare names are gone")
 	}
 }
 

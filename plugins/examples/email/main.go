@@ -47,7 +47,7 @@ var (
 	name    = "Email channel"
 	version = "1.0.0"
 	api     = "1.0.0" // MUST echo the api the host sent in initialize
-	caps    = []string{"events"}
+	caps    = []string{"observer:events"}
 )
 
 // eventMessage / eventNotification mirror the event.deliver params shape
