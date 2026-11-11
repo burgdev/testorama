@@ -85,6 +85,30 @@ func (e *matchEnv) defectByTitle(t *testing.T, needle string) *Defect {
 	return &items[0]
 }
 
+// awaitRetriage waits for the defect's async re-triage pass to finish
+// (fix-defect-runs-parity): every save kicks one, and the world's
+// assertions must read the CONVERGED state, never race the goroutine.
+func (e *matchEnv) awaitRetriage(t *testing.T, defectID string) *ReTriageStatus {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, err := e.svc.ReTriageStatusOf(context.Background(), "p1", defectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.State != ReTriageRunning {
+			if st.State == ReTriageFailed {
+				t.Fatalf("re-triage pass failed: %s", st.Error)
+			}
+			return st
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("re-triage pass did not finish in 5s")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // TestMatchTiers: full tier attaches; message-only tier (same normalized
 // message, different surviving trace) suggests medium-confidence with
 // the candidate defect linked — NEVER attaches; empty-trace results land
@@ -267,9 +291,18 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	// becomes an occurrence NOW (attachTx + linkCaseTx, the confirm-merge
 	// path) — broadening must surface the current runs' failures on the
 	// defect, not just drain the Queue.
+	// AND THE RE-TRIAGE PASS (fix-defect-runs-parity, the owner's ask):
+	// the save kicks the async replay over the project's failures, so
+	// r5 — the abandoned-shape failure that only sat in the Queue before —
+	// ATTACHES through the broadened pattern too. The world converges to
+	// what the matcher would say if every result arrived again today.
 	out, err = e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, `boom\s+alpha`, "", "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	st := e.awaitRetriage(t, d.ID)
+	if st.Attached != 1 || st.Moved != 0 {
+		t.Fatalf("re-triage pass must attach exactly r5 (attached=%d moved=%d): %+v", st.Attached, st.Moved, st)
 	}
 	if out.Detached != 0 {
 		t.Fatalf("broadened override must detach nothing, got %d", out.Detached)
@@ -289,10 +322,15 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	if got := e.count(t, `SELECT COUNT(*) FROM triage_suggestions WHERE state = 'open'`); got != 0 {
 		t.Fatalf("broadened override must absorb the open suggestion, %d open", got)
 	}
+	// the pass attached r5 (the Queue-only failure the broadened pattern
+	// covers): the defect's universe now holds r1, r3, r5 and r6
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 4 {
+		t.Fatalf("re-triage must claim the Queue-only failure: occurrences = %d, want 4", got)
+	}
 	e.seedResultFull(t, "r7", "c5", "failed", msg, traceB)
 	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 4 {
-		t.Fatalf("broadened override must absorb future failures: occurrences = %d, want 4", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 5 {
+		t.Fatalf("broadened override must absorb future failures: occurrences = %d, want 5", got)
 	}
 	if sg := e.openFingerprintSuggestion(t); sg != nil {
 		t.Fatalf("no duplicate suggestion may open for an absorbed shape: %+v", sg)
@@ -311,8 +349,8 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	}
 	e.seedResultFull(t, "r8", "c6", "failed", msg, traceA)
 	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 5 {
-		t.Fatalf("cleared defect must claim its fingerprint again: occurrences = %d, want 5", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 6 {
+		t.Fatalf("cleared defect must claim its fingerprint again: occurrences = %d, want 6", got)
 	}
 	// Clearing is idempotent-rejecting: no override → conflict.
 	if _, err := e.svc.ClearPatternOverride(ctx, "human", "p1", d.ID, ""); err == nil {
@@ -429,7 +467,13 @@ func TestOverridePrecedenceOnOverlap(t *testing.T) {
 	}
 	d1 := e.defectByTitle(t, "boom shared")
 
-	// A manual defect with an override claiming the same shape.
+	// A manual defect with an override claiming the same shape. The
+	// save's re-triage pass MOVES the historical occurrence: the override
+	// is ordered first, so under the updated matcher r1 belongs to D2 —
+	// the replay converges the occurrence links with the matcher's own
+	// answer (fix-defect-runs-parity: full-confidence attachments move
+	// with audit; the first-match stamp stays frozen by the snapshot
+	// law).
 	d2, err := e.svc.CreateDefect(ctx, "human", "p1", "boom shared (manual)", "product", "", nil, nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -437,15 +481,29 @@ func TestOverridePrecedenceOnOverlap(t *testing.T) {
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d2.ID, `boom\s+shared`, `own\.code\.first`, ""); err != nil {
 		t.Fatal(err)
 	}
+	st := e.awaitRetriage(t, d2.ID)
+	if st.Moved != 1 {
+		t.Fatalf("the pass must move the overlapping occurrence (moved=%d): %+v", st.Moved, st)
+	}
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d1.ID); got != 0 {
+		t.Fatalf("the moved occurrence must leave D1: occurrences = %d, want 0", got)
+	}
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d2.ID); got != 1 {
+		t.Fatalf("the moved occurrence must land on D2: occurrences = %d, want 1", got)
+	}
+	// the frozen-snapshot law: the stamp keeps its FIRST match (D1)
+	if got := e.count(t, `SELECT COUNT(*) FROM test_results WHERE id = 'r1' AND defect_id = ?`, d1.ID); got != 1 {
+		t.Fatalf("the first-match stamp must stay frozen on D1, got %d", got)
+	}
 
 	// A fresh failure of that shape: override first → D2, not D1.
 	e.seedResultFull(t, "r2", "c2", "failed", msg, trace)
 	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d2.ID); got != 1 {
-		t.Fatalf("override must win on overlap: D2 occurrences = %d, want 1", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d2.ID); got != 2 {
+		t.Fatalf("override must win on overlap: D2 occurrences = %d, want 2", got)
 	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d1.ID); got != 1 {
-		t.Fatalf("computed defect must not also claim: D1 occurrences = %d, want 1", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d1.ID); got != 0 {
+		t.Fatalf("computed defect must not also claim: D1 occurrences = %d, want 0", got)
 	}
 }
 

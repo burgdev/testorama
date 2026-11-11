@@ -336,7 +336,7 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     )
     // the A9 scope note is permanently in sight under the editor
     expect(wrapper.find('[data-testid="pattern-scope-note"]').text()).toBe(
-      "Applies to new uploads, this defect's own occurrences, and open Queue suggestions. Failures owned by other defects stay there: use Merge.",
+"Applies to new uploads, this defect\u2019s own occurrences, open Queue suggestions, and, through the re-triage pass a save triggers, the project\u2019s failures: matches attach, and occurrences this pattern now outranks move here (with audit).",
     )
     wrapper.unmount()
   })
@@ -394,7 +394,7 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     expect(strip.text()).toContain('Narrow the pattern of "login 500s".')
     expect(strip.text()).toContain('goes back to the Queue as new suggestions.')
     expect(strip.text()).toContain('would also match 3 failures of the last 20 runs owned by 2 other defects.')
-    expect(strip.text()).toContain('They stay there: use Merge.')
+    expect(strip.text()).toContain('the ones this pattern claims first move here (the audit records every move).')
     expect(strip.text()).toContain('no resurrection')
     expect(strip.text()).not.toContain('browser cannot')
     expect(strip.find('[data-testid="pattern-save-confirm-ok"]').text()).toBe('Save and split')

@@ -176,6 +176,10 @@ func (s *Server) handleQueueGet(w http.ResponseWriter, r *http.Request) {
 // (V2-B2, Q7): the suggestion's own occurrence feed — the results it
 // aggregates, flat OccurrenceView rows (run title/branch, case name,
 // duration, message first line, run total) the web groups by test run.
+// fix-defect-runs-parity adds ?scope=runs: the suggestion's runs
+// UNIVERSE on the defect runs scope's exact wire (the shared Test runs
+// surface — a suggestion is a defect that is not confirmed yet, the
+// surfaces must not fork).
 // ?cursor= (keyset), ?limit= (default 50, cap 200), ?order=asc|desc
 // (the flat walk only).
 func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) {
@@ -196,8 +200,17 @@ func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) 
 			Message: "order must be asc or desc, got " + strconv.Quote(order)})
 		return
 	}
+	scope := q.Get("scope")
+	if scope == "" {
+		scope = "occurrences"
+	}
+	if scope != "occurrences" && scope != "runs" {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-scope",
+			Message: "scope must be occurrences or runs, got " + strconv.Quote(scope)})
+		return
+	}
 	page, err := s.tri.ListSuggestionOccurrences(r.Context(), r.PathValue("project"),
-		r.PathValue("id"), order, q.Get("cursor"), limit)
+		r.PathValue("id"), scope, order, q.Get("cursor"), limit)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -208,6 +221,9 @@ func (s *Server) handleQueueOccurrences(w http.ResponseWriter, r *http.Request) 
 		v.Set("cursor", page.Cursor)
 		if order != "" {
 			v.Set("order", order)
+		}
+		if scope != "occurrences" {
+			v.Set("scope", scope)
 		}
 		next = r.URL.Path + "?" + v.Encode()
 	}
@@ -333,10 +349,16 @@ func (s *Server) handleDefectGet(w http.ResponseWriter, r *http.Request) {
 	if d.Signature != nil {
 		status = d.Signature.Status
 	}
-	project := r.PathValue("project")
+	project, id := r.PathValue("project"), r.PathValue("id")
+	retriage, rerr := s.tri.ReTriageStatusOf(r.Context(), project, id)
+	if rerr != nil {
+		s.writeErr(w, asAPIErr(rerr))
+		return
+	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes,
 		"resolutionPolicy": eff, "rootCauseGroup": rcg,
+		"retriage":        retriage,
 		"signatureAnchor": s.tri.SignatureAnchorFor(r.Context(), project, status)}})
 }
 

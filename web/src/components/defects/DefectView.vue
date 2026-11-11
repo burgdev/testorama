@@ -53,12 +53,11 @@ import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
 import OverviewTab from '@/components/defects/tabs/OverviewTab.vue'
-import RunsTab from '@/components/defects/tabs/RunsTab.vue'
+import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 import CasesTab from '@/components/defects/tabs/CasesTab.vue'
 import IssuesTab from '@/components/defects/tabs/IssuesTab.vue'
 import SignatureTab from '@/components/defects/tabs/SignatureTab.vue'
 import ActivityTab from '@/components/defects/tabs/ActivityTab.vue'
-import CaseResultsTab from '@/components/defects/tabs/CaseResultsTab.vue'
 import SuggestionOverview from '@/components/defects/tabs/SuggestionOverview.vue'
 import MuteOverview from '@/components/defects/tabs/MuteOverview.vue'
 import { actionTier, transitionAllowed, announcementFor } from '@/components/defects/workflow'
@@ -1521,17 +1520,17 @@ function openStandalone() {
           @open-defect="(id) => emit('open-defect', id)"
         />
 
-        <RunsTab
-          v-else-if="activeTab === 'testruns' && kind === 'defect' && detail"
+        <!-- fix-defect-runs-parity: the ONE Test runs surface — the same
+             component family for every subject kind (a suggestion is a
+             defect that is not confirmed yet; a mute suppresses a case:
+             all three mount RunsSurface, never three forks) -->
+        <RunsSurface
+          v-else-if="activeTab === 'testruns' && (kind !== 'defect' || detail)"
           :project="project"
-          :defect-id="detail.defect.id"
-          :attached-result-id="attachedResultId"
-        />
-        <CaseResultsTab
-          v-else-if="activeTab === 'testruns' && kind !== 'defect'"
-          :project="project"
-          :case-id="suggestion?.caseId ?? mute?.caseId ?? ''"
-          :muted="kind === 'mute'"
+          :subject-kind="kind"
+          :subject-id="kind === 'defect' ? (detail?.defect.id ?? '') : kind === 'suggestion' ? (suggestion?.id ?? '') : (mute?.id ?? '')"
+          :subject-case-id="kind === 'mute' ? (mute?.caseId ?? '') : undefined"
+          :attached-result-id="kind === 'defect' ? attachedResultId : undefined"
         />
 
         <CasesTab

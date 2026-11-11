@@ -20,7 +20,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import RunsTab from '@/components/defects/tabs/RunsTab.vue'
+import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 import { useHistoryPrefs } from '@/stores/historyPrefs'
 
 const apiMock = vi.fn()
@@ -111,8 +111,8 @@ function mountTab(page: unknown = PAGE, chosen: string[] = []) {
   apiMock.mockImplementation(() => Promise.resolve(page))
   const pinia = createPinia()
   setActivePinia(pinia)
-  const wrapper = mount(RunsTab, {
-    props: { project: 'p1', defectId: 'd1' },
+  const wrapper = mount(RunsSurface, {
+    props: { project: 'p1', subjectKind: 'defect', subjectId: 'd1' },
     global: {
       plugins: [pinia],
       components: {
@@ -149,8 +149,8 @@ const byTid = (w: Awaited<ReturnType<typeof mountTab>>, tid: string) =>
 describe('the Group-by toggle (owner round 3, item 7)', () => {
   it('renders the two options with Test runs the landing posture', async () => {
     const w = await mountTab()
-    expect(byTid(w, 'runs-groupby-runs').attributes('aria-pressed')).toBe('true')
-    expect(byTid(w, 'runs-groupby-tests').attributes('aria-pressed')).toBe('false')
+    expect(byTid(w, 'runs-groupby-runs').attributes('aria-checked')).toBe('true')
+    expect(byTid(w, 'runs-groupby-tests').attributes('aria-checked')).toBe('false')
     // the landing grouping: run group headers with the RUN- link
     expect(byTid(w, `runs-group-${RUN_B}`).exists()).toBe(true)
     expect(byTid(w, `runs-case-case-1`).exists()).toBe(false)
@@ -168,9 +168,10 @@ describe('the Group-by toggle (owner round 3, item 7)', () => {
     const c1 = byTid(w, 'runs-case-case-1')
     expect(c1.exists()).toBe(true)
     expect(c1.text()).toContain('tests.LoginTests.test_login_fails')
-    expect(c1.text()).toContain('1 of 2 runs matched')
+    expect(byTid(w, 'runs-count-case-1').attributes('aria-label')).toBe('1 of 2 runs matched')
+    expect(c1.text()).toContain('of 2 runs matched')
     const c3 = byTid(w, 'runs-case-case-3')
-    expect(c3.text()).toContain('1 of 1 runs matched')
+    expect(c3.text()).toContain('of 1 runs matched')
     // the rows under a case carry their per-run matchState badges and
     // the RUN identity as context (the case is the group now)
     expect(byTid(w, 'runs-match-res_b1matched000000000000000').classes()).toContain('matched')
@@ -195,7 +196,7 @@ describe('the Group-by toggle (owner round 3, item 7)', () => {
     expect(sessionStorage.getItem('tor.defects.runsGroupBy')).toBe('tests')
     w.unmount()
     const w2 = await mountTab()
-    expect(byTid(w2, 'runs-groupby-tests').attributes('aria-pressed')).toBe('true')
+    expect(byTid(w2, 'runs-groupby-tests').attributes('aria-checked')).toBe('true')
     expect(byTid(w2, 'runs-case-case-1').exists()).toBe(true)
     w2.unmount()
   })
@@ -326,12 +327,13 @@ describe('the run properties surface (owner round 3, item 8)', () => {
     await byTid(w, 'runs-groupby-tests').trigger('click')
     const c1 = byTid(w, 'runs-case-case-1')
     expect(c1.exists()).toBe(true)
-    expect(c1.text()).toContain('1 of 2 runs matched')
+    expect(byTid(w, 'runs-count-case-1').attributes('aria-label')).toBe('1 of 2 runs matched')
+    expect(c1.text()).toContain('of 2 runs matched')
     await byTid(w, 'runs-chip-match').trigger('click')
     await flushPromises()
     const c1f = byTid(w, 'runs-case-case-1')
     expect(c1f.exists()).toBe(true)
-    expect(c1f.text()).toContain('1 of 2 runs matched')
+    expect(c1f.text()).toContain('of 2 runs matched')
     w.unmount()
   })
 

@@ -100,6 +100,82 @@ const serverError = ref<string | null>(null)
  *  today), so the honest reading is exactly that in-place lifetime. */
 const savedResult = ref<{ detached: number; attached: number; absorbed: number; alsoMatch: number } | null>(null)
 
+// --- the re-triage progress surface (fix-defect-runs-parity, ask #3):
+//     the save kicks an async pass over the project's failures; the
+//     editor polls the defect detail's retriage field and states it
+//     here (done/total while running, the counts when finished), plus
+//     the manual re-run verb (the same save with the current pattern —
+//     the pass is idempotent through the wrote-gates) ------------------
+const retriage = ref<{
+  state: string
+  total: number
+  scanned: number
+  attached: number
+  moved: number
+} | null>(null)
+const rerunning = ref(false)
+let retriageTimer: ReturnType<typeof setTimeout> | null = null
+
+function stopRetriagePoll() {
+  if (retriageTimer) {
+    clearTimeout(retriageTimer)
+    retriageTimer = null
+  }
+}
+
+async function pollRetriage() {
+  stopRetriagePoll()
+  try {
+    const res = await api<{ data: { retriage?: { state: string; total: number; scanned: number; attached: number; moved: number } } }>(
+      `/api/v1/projects/${props.project}/defects/${props.defect.id}`,
+    )
+    const st = res.data.retriage ?? null
+    retriage.value = st
+    if (st && st.state === 'running') {
+      retriageTimer = setTimeout(() => void pollRetriage(), 1000)
+    }
+  } catch {
+    /* the poll is decoration over the pass — a failed read just stops it */
+  }
+}
+
+/** the manual re-run: PUT the CURRENT pattern — the same verb as a
+ *  save (idempotent for an unchanged pair) with the pass re-kicked */
+async function rerunRetriage() {
+  if (rerunning.value) return
+  rerunning.value = true
+  try {
+    await api(`/api/v1/projects/${props.project}/defects/${props.defect.id}/pattern`, {
+      method: 'PUT',
+      body: { message: current.value.message, trace: current.value.trace },
+    })
+    toastStore.success('Re-triage pass started over the project’s failures.')
+    emit('changed')
+    void pollRetriage()
+  } catch (err) {
+    toastStore.error(`Re-triage not started: ${(err as Error).message}`)
+  } finally {
+    rerunning.value = false
+  }
+}
+
+const retriageCopy = computed(() => {
+  const st = retriage.value
+  if (!st) return ''
+  if (st.state === 'running')
+    return `Re-triage: ${st.scanned}/${st.total} failure${st.total === 1 ? '' : 's'} re-checked…`
+  if (st.state === 'failed') return 'Re-triage pass failed. Run it again.'
+  if (st.state === 'done') {
+    const bits: string[] = []
+    if (st.attached) bits.push(`${st.attached} attached`)
+    if (st.moved) bits.push(`${st.moved} moved here from other defects`)
+    return bits.length
+      ? `Re-triage finished: ${bits.join(', ')} under the saved pattern.`
+      : 'Re-triage finished: the project’s failures already agree with the saved pattern.'
+  }
+  return ''
+})
+
 const rows = ref<OccurrenceRow[]>([])
 const rowsLoading = ref(false)
 const previewRows = ref<PreviewRow[]>([])
@@ -176,13 +252,16 @@ const consequence = computed(() => {
     )
   if (also.count > 0)
     bits.push(
-      `• would also match ${also.count} failure${also.count === 1 ? '' : 's'} of the last 20 runs owned by ${also.defects === 1 ? '1 other defect' : `${also.defects} other defects`}. They stay there: use Merge.`,
+      `• would also match ${also.count} failure${also.count === 1 ? '' : 's'} of the last 20 runs owned by ${also.defects === 1 ? '1 other defect' : `${also.defects} other defects`}. Saving re-triages the project: the ones this pattern claims first move here (the audit records every move).`,
     )
   if (!overridden.value) {
     bits.push(
       'This defect stops fingerprint-matching: from now on the human pattern is authoritative and the abandoned fingerprint shape is unclaimed (no resurrection).',
     )
   }
+  bits.push(
+    'Saving re-triages the project’s failures through the updated pattern: unattached matches attach, and occurrences it now outranks move here with audit.',
+  )
   if (props.defect.occurrences > 5000)
     bits.push(
       `This defect has ${props.defect.occurrences} occurrences; saving may take a while and briefly delays imports.`,
@@ -259,6 +338,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (debounceTimer) clearTimeout(debounceTimer)
+  stopRetriagePoll()
 })
 
 watch(
@@ -424,7 +504,7 @@ async function save() {
   if (!canSave.value || previewStale.value) return
   saving.value = true
   try {
-    const res = await api<{ data: { detached: number; absorbed: number; attached: number } }>(
+    const res = await api<{ data: { detached: number; absorbed: number; attached: number; retriageStarted?: boolean } }>(
       `/api/v1/projects/${props.project}/defects/${props.defect.id}/pattern`,
       { method: 'PUT', body: { message: draftMsg.value, trace: draftTrace.value } },
     )
@@ -435,6 +515,7 @@ async function save() {
       attached,
       alsoMatch: serverPreview.value?.wouldAlsoMatch.count ?? 0,
     }
+    if (res.data.retriageStarted) void pollRetriage()
     // the §1.3 #13 after-copy: where the detached rows went + the jump
     if (detached)
       toastStore.success(`${detached} occurrence${detached === 1 ? '' : 's'} went to the Queue.`, {
@@ -530,8 +611,10 @@ async function clearOverride() {
       class="pat-scope"
       data-testid="pattern-scope-note"
     >
-      Applies to new uploads, this defect's own occurrences, and open Queue
-      suggestions. Failures owned by other defects stay there: use Merge.
+      Applies to new uploads, this defect’s own occurrences, open Queue
+      suggestions, and, through the re-triage pass a save triggers, the
+      project’s failures: matches attach, and occurrences this pattern
+      now outranks move here (with audit).
     </p>
 
     <!-- LIVE layer: the browser's own evaluation, debounced -->
@@ -704,6 +787,41 @@ async function clearOverride() {
     >
       {{ savedCopy }}
     </p>
+
+    <!-- the re-triage progress surface (fix-defect-runs-parity): the
+         pass the save kicked, done/total while running, the counts when
+         finished; the manual re-run verb rides the same strip -->
+    <div
+      v-if="retriage && retriage.state !== 'idle'"
+      class="pat-retriage"
+      data-testid="pattern-retriage"
+      role="status"
+    >
+      <template v-if="retriage.state === 'running'">
+        <span class="pat-reti-copy">{{ retriageCopy }}</span>
+        <span
+          class="pat-reti-bar"
+          role="progressbar"
+          :aria-valuenow="retriage.scanned"
+          :aria-valuemax="Math.max(retriage.total, 1)"
+          aria-label="Re-triage progress"
+        ><span
+          class="pat-reti-fill"
+          :style="{ width: `${Math.min(100, Math.round((retriage.scanned / Math.max(retriage.total, 1)) * 100))}%` }"
+        /></span>
+      </template>
+      <template v-else>
+        <span class="pat-reti-copy">{{ retriageCopy }}</span>
+        <button
+          class="btn"
+          type="button"
+          :disabled="rerunning"
+          data-testid="pattern-retriage-rerun"
+          title="Replay the project's failures through the saved pattern (idempotent): matches attach, moves carry audit"
+          @click="rerunRetriage"
+        >{{ rerunning ? 'Starting…' : 'Re-run re-triage' }}</button>
+      </template>
+    </div>
 
     <!-- inline confirms (never a modal): the copy is the SERVER's count -->
     <ConsequenceStrip
@@ -900,5 +1018,40 @@ async function clearOverride() {
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-xs);
+}
+/* the re-triage progress strip: the pass's live state + the manual
+ * re-run; the bar animates width only, motion-safe */
+.pat-retriage {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-canvas);
+  font-size: var(--tor-text-xs);
+}
+.pat-reti-copy {
+  color: var(--color-text-secondary);
+}
+.pat-reti-bar {
+  flex: none;
+  width: 160px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-control-bg);
+  overflow: hidden;
+}
+.pat-reti-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-intent-primary-bg);
+  transition: width 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pat-reti-fill {
+    transition: none;
+  }
 }
 </style>

@@ -25,6 +25,10 @@ type PatternOverrideResult struct {
 	Detached int     `json:"detached"` // occurrences split off (re-entered triage)
 	Absorbed int     `json:"absorbed"` // open suggestions the broadened pattern resolved confirmed (would-be merges that already happened)
 	Attached int     `json:"attached"` // occurrences WRITTEN by the absorb (the fix for the "I don't see current runs" bug: absorb attaches, like confirm-merge)
+	// RetriageStarted says the async re-triage pass over the project's
+	// failures was kicked (fix-defect-runs-parity): the pattern editor
+	// surfaces its progress; re-running it later is the same save verb.
+	RetriageStarted bool `json:"retriageStarted"`
 }
 
 // SavePatternOverride stores a human pattern override for one defect and
@@ -85,7 +89,14 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	if err != nil {
 		return nil, err
 	}
-	return &PatternOverrideResult{Defect: reloaded, Detached: detached, Absorbed: absorbed, Attached: attached}, nil
+	// The re-triage pass (the owner's ask #3): replay the project's
+	// failures through the updated matcher — unattached matches attach,
+	// foreign occurrences the override now claims first MOVE, the rest
+	// no-op through the wrote-gates. Async with progress; the editor
+	// polls the defect detail.
+	started, serr := s.StartReTriage(ctx, actor, project, d.ID, "save")
+	return &PatternOverrideResult{Defect: reloaded, Detached: detached, Absorbed: absorbed,
+		Attached: attached, RetriageStarted: serr == nil && started.State == ReTriageRunning}, nil
 }
 
 // applyOverrideTx writes one pattern override and re-matches the

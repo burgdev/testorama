@@ -93,7 +93,7 @@ func TestSubjectSuggestionOccurrencesFingerprintFeed(t *testing.T) {
 		t.Fatalf("aggregator count = %d, want 2 (the near-miss is another suggestion)", sg.Occurrences)
 	}
 
-	page, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", 50)
+	page, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", "", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,14 +121,14 @@ func TestSubjectSuggestionOccurrencesFingerprintFeed(t *testing.T) {
 
 	// Keyset paging: one row per page, cursor walks the second, the
 	// final page advertises no next (limit+1 probe semantics).
-	p1, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", 1)
+	p1, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", "", 1)
 	if err != nil || len(p1.Items) != 1 {
 		t.Fatalf("page 1: %v %d", err, len(p1.Items))
 	}
 	if p1.Cursor == "" {
 		t.Fatal("page 1 must advertise a next cursor")
 	}
-	p2, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", p1.Cursor, 1)
+	p2, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", p1.Cursor, 1)
 	if err != nil || len(p2.Items) != 1 || p2.Cursor != "" {
 		t.Fatalf("page 2: %v rows=%d cursor=%q (want the last row, no next)", err, len(p2.Items), p2.Cursor)
 	}
@@ -137,7 +137,7 @@ func TestSubjectSuggestionOccurrencesFingerprintFeed(t *testing.T) {
 	}
 
 	// Foreign project / unknown id: the honest 404, never an oracle.
-	if _, err := e.svc.ListSuggestionOccurrences(context.Background(), "other", sg.ID, "", "", 50); err == nil ||
+	if _, err := e.svc.ListSuggestionOccurrences(context.Background(), "other", sg.ID, "", "", "", 50); err == nil ||
 		!strings.Contains(err.Error(), "no such suggestion") {
 		t.Fatalf("foreign project: want 404, got %v", err)
 	}
@@ -163,7 +163,7 @@ func TestSubjectSuggestionOccurrencesScopeAndVerify(t *testing.T) {
 		`UPDATE triage_suggestions SET kind = 'scope' WHERE id = ?`, sg.ID); err != nil {
 		t.Fatal(err)
 	}
-	page, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", 50)
+	page, err := e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", "", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestSubjectSuggestionOccurrencesScopeAndVerify(t *testing.T) {
 		`UPDATE triage_suggestions SET kind = 'verify' WHERE id = ?`, sg.ID); err != nil {
 		t.Fatal(err)
 	}
-	page, err = e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", 50)
+	page, err = e.svc.ListSuggestionOccurrences(context.Background(), "p1", sg.ID, "", "", "", 50)
 	if err != nil || len(page.Items) != 0 || page.Total != 0 {
 		t.Fatalf("verify feed must be honestly empty, got %v (total %d, err %v)", page.Items, page.Total, err)
 	}

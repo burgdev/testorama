@@ -299,16 +299,26 @@ describe('F3: the tab set; disabled tabs carry their reason; Q8: Activity never 
     wm.unmount()
   })
 
-  it('a suggestion disables Issues with the one-sentence reason (Q5); Test runs opens the case feed', async () => {
+  it('a suggestion disables Issues with the one-sentence reason (Q5); Test runs mounts the SAME surface as a defect', async () => {
     const w = await mountView({ defectId: '', suggestion: SUG_MERGE })
     const issues = w.find('[data-testid="detail-tab-issues"]')
     expect(issues.attributes('disabled')).toBeDefined()
     expect(issues.attributes('title')).toBe('Issues attach to defects. Confirm first.')
-    // Test runs: the case results feed, grouped by run
+    // Test runs: the ONE runs surface (fix-defect-runs-parity — a
+    // suggestion is a defect that is not confirmed yet), fed by the
+    // queue occurrences' runs scope, never a forked case feed
     await w.find('[data-testid="detail-tab-testruns"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="triage-affected"]').exists()).toBe(true)
-    expect(w.findAll('[data-testid="triage-affected"] .c-group')).toHaveLength(2)
+    expect(w.find('[data-testid="runs-tab"]').exists()).toBe(true)
+    const feed = apiMock.mock.calls.find(
+      (c) =>
+        typeof c[0] === 'string' &&
+        (c[0] as string).endsWith('/triage/queue/sug-m/occurrences') &&
+        (c[1] as { params?: { scope?: string } } | undefined)?.params?.scope === 'runs',
+    )
+    expect(feed, 'the suggestion rides the queue occurrences runs scope').toBeTruthy()
+    // the honest empty state names its subject
+    expect(w.find('[data-testid="runs-tab"]').text()).toContain('this suggestion')
     w.unmount()
   })
 
@@ -318,9 +328,14 @@ describe('F3: the tab set; disabled tabs carry their reason; Q8: Activity never 
     expect(w.find('[data-testid="detail-tab-signature"]').attributes('disabled')).toBeDefined()
     await w.find('[data-testid="detail-tab-testruns"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="triage-affected"]').exists()).toBe(true)
-    // the failed row carries the muted tag (word, never color alone)
-    expect(w.find('[data-testid="triage-affected"]').text()).toContain('muted')
+    // the SAME runs surface over the query-plane case history
+    expect(w.find('[data-testid="runs-tab"]').exists()).toBe(true)
+    // the failed row carries the muted chip (bell-off glyph + word,
+    // never color alone)
+    const muted = w.find('[data-testid="runs-match-rid-a"]')
+    expect(muted.exists()).toBe(true)
+    expect(muted.classes()).toContain('muted')
+    expect(muted.text()).toContain('muted')
     w.unmount()
   })
 

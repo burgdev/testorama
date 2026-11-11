@@ -148,7 +148,7 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   // family, passed = the case passed), paired with SHAPE (filled /
   // hollow / check) so it is never color alone; 'ran' is the hollow
   // NEUTRAL chip (no status hue, no ledger entry needed)
-  'src/components/defects/tabs/RunsTab.vue': {
+  'src/components/defects/runs/RunsRow.vue': {
     '.r-match.matched': "match badge: the fill names the row's match state (this defect matched the failure)",
     '.r-match.passed': "match badge: the fill names the row's match state (the case passed in this run)",
   },

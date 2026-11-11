@@ -198,10 +198,36 @@ func TestStampPersistentFailureAcrossRuns(t *testing.T) {
 	}
 }
 
+// awaitRetriage waits for the defect's async re-triage pass (the
+// broadening kicks one — fix-defect-runs-parity): the assertions read
+// the CONVERGED world, never the goroutine's mid-flight state.
+func (e *stampEnv) awaitRetriage(t *testing.T, defectID string) *ReTriageStatus {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, err := e.tri.ReTriageStatusOf(context.Background(), "p1", defectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.State != ReTriageRunning {
+			if st.State == ReTriageFailed {
+				t.Fatalf("re-triage pass failed: %s", st.Error)
+			}
+			return st
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("re-triage pass did not finish in 5s")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // TestStampPatternBroadenedMidStream — a second shape (same message,
 // different surviving trace) stays unstamped until the human broadens
 // the defect's pattern; after SavePatternOverride the SAME shape stamps
-// via the override tier on live ingest.
+// via the override tier on live ingest — and the save's re-triage pass
+// claims the shape-B failure that had only sat in the Queue (the
+// owner's ask #3: "It should add to the new defect").
 func TestStampPatternBroadenedMidStream(t *testing.T) {
 	e := newStampEnv(t)
 	msg := "boom payment gateway timeout"
@@ -222,8 +248,20 @@ func TestStampPatternBroadenedMidStream(t *testing.T) {
 	}
 
 	// Broaden: message-only override (trace wildcard) absorbs the shape.
+	// The save's re-triage pass claims the ci#2 failure too (the
+	// Queue-only shape-B result the broadened pattern now covers) — the
+	// stamp keeps its first-match law (ci#2 stays unstamped: its stamp
+	// column was frozen empty... no: an empty stamp is FILLED by the
+	// pass's attach — the stamp-once law fills empty columns).
 	if _, err := e.tri.SavePatternOverride(context.Background(), "human", "p1", d.ID, `boom payment gateway`, "", ""); err != nil {
 		t.Fatalf("broaden: %v", err)
+	}
+	st := e.awaitRetriage(t, d.ID)
+	if st.Attached != 1 || st.Moved != 0 {
+		t.Fatalf("the pass must claim exactly the Queue-only shape-B failure: %+v", st)
+	}
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 2 {
+		t.Fatalf("post-broadening occurrences (with the pass) = %d, want 2 (seed + the claimed shape-B)", got)
 	}
 
 	// The same shape now stamps on ingest — through the OVERRIDE tier
@@ -231,13 +269,13 @@ func TestStampPatternBroadenedMidStream(t *testing.T) {
 	for i := 3; i <= 4; i++ {
 		e.upload(t, fmt.Sprintf("ci#%d", i), "checkout pays", "failed", msg, traceB)
 	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 3 {
-		t.Fatalf("post-broadening attaches: occurrences = %d, want 3 (seed + 2)", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 4 {
+		t.Fatalf("post-broadening attaches: occurrences = %d, want 4 (seed + claimed + 2)", got)
 	}
 	if got := e.count(t, `SELECT COUNT(*) FROM test_results r
 		JOIN defect_occurrences o ON o.result_id = r.id
-		WHERE r.trace LIKE '%Pay.Gateway.second%' AND o.defect_id = ?`, d.ID); got != 2 {
-		t.Fatalf("traceB results stamped via override: %d, want 2", got)
+		WHERE r.trace LIKE '%Pay.Gateway.second%' AND o.defect_id = ?`, d.ID); got != 3 {
+		t.Fatalf("traceB results attached: %d, want 3 (the claimed one + 2 fresh)", got)
 	}
 }
 

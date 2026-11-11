@@ -49,6 +49,12 @@ type Service struct {
 	// defect lifecycle reads through); nil = stamping disabled (unit tests
 	// without the query plane; the columns stay NULL).
 	MilestoneOfRun func(ctx context.Context, testRunID string) (string, error)
+	// retriMu + retri hold the pattern re-triage passes' live state
+	// (fix-defect-runs-parity): one in-memory run per defect, the
+	// pattern editor's progress surface reads it through the defect
+	// detail. Lazy map (hand-built test services never start a pass).
+	retriMu sync.Mutex
+	retri   map[string]*reTriageRun
 }
 
 // NewService builds the service.

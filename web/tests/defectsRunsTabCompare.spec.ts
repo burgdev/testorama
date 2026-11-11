@@ -21,7 +21,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import RunsTab from '@/components/defects/tabs/RunsTab.vue'
+import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -85,8 +85,8 @@ function mountTab(page: unknown = PAGE) {
   apiMock.mockImplementation(() => Promise.resolve(page))
   const pinia = createPinia()
   setActivePinia(pinia)
-  const wrapper = mount(RunsTab, {
-    props: { project: 'p1', defectId: 'd1' },
+  const wrapper = mount(RunsSurface, {
+    props: { project: 'p1', subjectKind: 'defect', subjectId: 'd1' },
     global: {
       plugins: [pinia],
       components: {
@@ -263,7 +263,7 @@ describe('the shared CompareFilterBar (client-side filters over the loaded group
     const w = await mountTab()
     await byTid(w, 'runs-chip-broken').trigger('click')
     expect(byTid(w, 'runs-row-rid-b1').exists()).toBe(false)
-    await w.setProps({ defectId: 'd2' } as never)
+    await w.setProps({ subjectId: 'd2' } as never)
     await flushPromises()
     expect(byTid(w, 'runs-row-rid-b1').exists()).toBe(true)
     w.unmount()

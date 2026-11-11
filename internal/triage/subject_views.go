@@ -78,6 +78,11 @@ func messageKeyOfFirstLine(sig SignatureInfo) string {
 // against (the sample is a shape, not a row); the differs mark is a
 // defect-tab feature.
 //
+// scope "runs" (fix-defect-runs-parity) swaps the row set for the
+// shared runs universe (listSuggestionRuns): the suggestion mounts the
+// SAME Test runs surface a confirmed defect mounts, wire for wire —
+// every other value keeps this flat occurrence walk.
+//
 //   - kind fingerprint: the project's failed/broken results whose
 //     computed fingerprint equals the suggestion's stored hash — across
 //     test cases when case_scoped is off (Q7's ruling). Candidates are
@@ -91,10 +96,13 @@ func messageKeyOfFirstLine(sig SignatureInfo) string {
 //   - kind scope: the case's failed/broken results (the human judges
 //     the case's failures against the defect's scope); exact total.
 //   - kind verify: no result set is its subject — an honest empty feed.
-func (s *Service) ListSuggestionOccurrences(ctx context.Context, project, id, order, cursor string, limit int) (*OccurrencePage, error) {
+func (s *Service) ListSuggestionOccurrences(ctx context.Context, project, id, scope, order, cursor string, limit int) (*OccurrencePage, error) {
 	sg, err := s.GetSuggestion(ctx, project, id)
 	if err != nil {
 		return nil, err
+	}
+	if scope == "runs" {
+		return s.listSuggestionRuns(ctx, sg, cursor, limit)
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50

@@ -25,7 +25,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import RunsTab from '@/components/defects/tabs/RunsTab.vue'
+import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 import DefectView from '@/components/defects/DefectView.vue'
 
 const apiMock = vi.fn()
@@ -185,8 +185,8 @@ function mountTab(page: unknown = PAGE) {
   apiMock.mockImplementation(() => Promise.resolve(page))
   const pinia = createPinia()
   setActivePinia(pinia)
-  const wrapper = mount(RunsTab, {
-    props: { project: 'p1', defectId: 'd1' },
+  const wrapper = mount(RunsSurface, {
+    props: { project: 'p1', subjectKind: 'defect', subjectId: 'd1' },
     global: {
       plugins: [pinia],
       components: {
@@ -251,20 +251,27 @@ describe('the match badge (the honest derivations)', () => {
 
   it('the run group count reads the MATCHED rows; a green run honestly reads 0', async () => {
     const w = await mountTab()
-    expect(byTid(w, `runs-group-${RUN_B}`).text()).toContain('2 of 412 failed with this defect')
-    expect(byTid(w, `runs-group-${RUN_C}`).text()).toContain('0 of 412 failed with this defect')
+    // opus 1.6: the count reads the tree-group anatomy — Counter
+    // island + muted 'of N'; the FULL sentence rides title/aria
+    const cb = byTid(w, `runs-count-${RUN_B}`)
+    expect(cb.attributes('title')).toBe('2 of 412 failed with this defect')
+    expect(cb.text()).toContain('of 412')
+    const cc = byTid(w, `runs-count-${RUN_C}`)
+    expect(cc.attributes('title')).toBe('0 of 412 failed with this defect')
+    expect(cc.text()).toContain('of 412')
     w.unmount()
   })
 })
 
 // ── item 3: the match chips, whole-set counts that never move ────────────────
 
-describe('the match chips (Match / No match / No passed)', () => {
+describe('the match chips (Match / No match / the Passed inclusion toggle)', () => {
   it('carry whole-set counts over the loaded rows', async () => {
     const w = await mountTab()
     expect(byTid(w, 'runs-chip-match').text()).toContain('3') // b1, b3, a3
     expect(byTid(w, 'runs-chip-nomatch').text()).toContain('1') // b2
-    expect(byTid(w, 'runs-chip-nopassed').text()).toContain('4') // every non-pass
+    // the Passed toggle counts the passed rows (the toggled set)
+    expect(byTid(w, 'runs-chip-passed').text()).toContain('2') // a1 + c1
     w.unmount()
   })
 
@@ -278,10 +285,11 @@ describe('the match chips (Match / No match / No passed)', () => {
     // numbers stay put while the filter narrows the view
     expect(byTid(w, 'runs-chip-match').text()).toContain('3')
     expect(byTid(w, 'runs-chip-nomatch').text()).toContain('1')
-    expect(byTid(w, 'runs-chip-nopassed').text()).toContain('4')
-    // No passed = everything that is not green: matches AND no-matches
+    expect(byTid(w, 'runs-chip-passed').text()).toContain('2')
+    // Passed is an INCLUSION toggle (owner ruling 2026-11-11): ON by
+    // default (passed rows visible); OFF hides exactly the green rows
     await byTid(w, 'runs-chip-match').trigger('click')
-    await byTid(w, 'runs-chip-nopassed').trigger('click')
+    await byTid(w, 'runs-chip-passed').trigger('click')
     expect(byTid(w, 'runs-row-res_b1latest0000000000000000').exists()).toBe(true)
     expect(byTid(w, 'runs-row-res_b2ran0000000000000000000').exists()).toBe(true)
     expect(byTid(w, 'runs-row-res_a1passed00000000000000000').exists()).toBe(false)

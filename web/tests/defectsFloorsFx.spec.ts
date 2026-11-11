@@ -84,7 +84,7 @@ function stripComments(text: string): string {
  *   CaseResultsTab     .c-meta (duration · time attribution bundle)
  *   IssuesTab          .iss-meta (source · state · addedBy · time)
  *   OverviewTab        .ov-issue-link (issueRef/url id chip)
- *   RunsTab            .r-branch (branch ref chip) + .r-when (time)
+ *   RunsGroupHeader    .r-branch (branch ref chip) + .r-when (time)
  *                      + .r-vs (the M8 per-row vs verb, auxiliary
  *                      like row-compare 'vs' and the base mark)
  *                      + .r-rid (the owner round 2026-11-10: the
@@ -108,7 +108,7 @@ function stripComments(text: string): string {
  *   CasesTab           .hint (the mutes guidance sentence)
  *   CaseResultsTab     .c-muted-tag ("muted" state word) + .c-msg
  *                      (the failure message line)
- *   RunsTab            .r-status-word ("failed") + .r-dur (duration
+ *   RunsRow            .r-status-word ("failed") + .r-dur (duration
  *                      value) + .r-msg (message line) + .r-changed
  *                      ("changed"/"attached" data marks) + the owner
  *                      round's .r-match (the match-state words) +
@@ -145,15 +145,17 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/RegistryLane.vue': [2, 2],
   'components/defects/RegistryRow.vue': [2, 1],
   'components/defects/tabs/ActivityTab.vue': [2, 0],
-  'components/defects/tabs/CaseResultsTab.vue': [1, 2],
   'components/defects/tabs/CasesTab.vue': [0, 1],
   'components/defects/tabs/IssuesTab.vue': [1, 0],
   'components/defects/tabs/OverviewTab.vue': [1, 0],
-  // owner round 3 items 7+8 grew the tab: .r-runctx joins the aux
-  // 2xs ids (the RUN- short id context, the .r-rid precedent); the
-  // props line chips (.r-prop), the +N overflow (.r-props-more) and
-  // the popover's keys/values ride min as content
-  'components/defects/tabs/RunsTab.vue': [6, 10],
+  // fix-defect-runs-parity: the runs surface extraction (opus 4.3) —
+  // RunsTab's ledger split across the family: RunsRow keeps the aux
+  // ids (.r-rid, .r-runctx, .r-att-latest, .r-vs) and the content
+  // floor marks (match/status/duration/message/props/changed/retry/
+  // attempt words); RunsGroupHeader's branch chip + when read aux,
+  // its prop chips + overflow + popover keys ride min as content
+  'components/defects/runs/RunsRow.vue': [4, 8],
+  'components/defects/runs/RunsGroupHeader.vue': [2, 3],
   'components/defects/tabs/SignatureTab.vue': [4, 6],
 }
 
@@ -225,21 +227,21 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     expect(block('components/defects/DefectHeader.vue', '.state-item-tag {')).toContain(
       'var(--tor-text-min)',
     )
-    expect(block('components/defects/tabs/RunsTab.vue', '.r-status-word {')).toContain(
+    expect(block('components/defects/runs/RunsRow.vue', '.r-status-word {')).toContain(
       'var(--tor-text-min)',
     )
-    expect(block('components/defects/tabs/RunsTab.vue', '.r-dur {')).toContain(
+    expect(block('components/defects/runs/RunsRow.vue', '.r-dur {')).toContain(
       'var(--tor-text-min)',
     )
     // the owner round 2026-11-10: the match-state words + the retry
     // count + the attempt words read the floor, never the 11px step
-    expect(block('components/defects/tabs/RunsTab.vue', '.r-match {')).toContain(
+    expect(block('components/defects/runs/RunsRow.vue', '.r-match {')).toContain(
       'var(--tor-text-min)',
     )
-    expect(block('components/defects/tabs/RunsTab.vue', '.r-retrycount {')).toContain(
+    expect(block('components/defects/runs/RunsRow.vue', '.r-retrycount {')).toContain(
       'var(--tor-text-min)',
     )
-    expect(block('components/defects/tabs/RunsTab.vue', '.r-att-no {')).toContain(
+    expect(block('components/defects/runs/RunsRow.vue', '.r-att-no {')).toContain(
       'var(--tor-text-min)',
     )
     // actions

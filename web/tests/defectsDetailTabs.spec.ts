@@ -708,9 +708,11 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
     await flushPromises()
     const groups = wrapper.findAll('[data-testid^="runs-group-"]')
     expect(groups).toHaveLength(2)
-    // newest run first; no runTotal (D0 pending) → the degrade sentence
+    // newest run first; no runTotal (D0 pending) → the visible tail
+    // degrades to 'failures' and the FULL sentence rides the count's
+    // title (opus 1.6, fix-defect-runs-parity)
     expect(groups[0]!.text()).toContain('RUN-STV7QT7')
-    expect(groups[0]!.text()).toContain('1 failed with this defect')
+    expect(groups[0]!.find('[data-testid^="runs-count-"]').attributes('title')).toBe('1 failed with this defect')
     expect(groups[0]!.text()).not.toContain('of 412')
     // child rows are visible (first 3 groups expand by default): the
     // newest row carries the message first line + the changed tag, and
@@ -785,7 +787,7 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
     const wrapper = await mountDetail()
     await wrapper.find('[data-testid="detail-tab-testruns"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid^="runs-group-"]').text()).toContain('1 of 412 failed with this defect')
+    expect(wrapper.find('[data-testid^="runs-count-"]').attributes('title')).toBe('1 of 412 failed with this defect')
     wrapper.unmount()
   })
 
@@ -827,8 +829,8 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
     expect(wrapper.find('[data-testid="runs-row-rid-x"]').exists()).toBe(true)
     // and the group count counts DISTINCT results, not raw rows
     const groupA = wrapper.find('[data-testid="runs-group-run_01M6VZA2NM02VB4BP69AAAAAAA"]')
-    expect(groupA.text()).toContain('2 failed with this defect')
-    expect(groupA.text()).not.toContain('3 failed')
+    expect(groupA.find('[data-testid^="runs-count-"]').attributes('title')).toBe('2 failed with this defect')
+    expect(groupA.find('[data-testid^="runs-count-"]').attributes('title')).not.toContain('3 failed')
     // the last page: Load more retires
     expect(wrapper.find('[data-testid="runs-load-more"]').exists()).toBe(false)
     wrapper.unmount()
