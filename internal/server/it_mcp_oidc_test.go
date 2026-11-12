@@ -480,54 +480,6 @@ func TestMCPOIDCCrossOrgReplay(t *testing.T) {
 	}
 }
 
-// TestMCPOIDCScopeParity: the mapped user's tool calls enforce the
-// API's own scopes — a viewer's JWT gets the same 403 missing-scope
-// refusal a viewer's PAT gets (no new permission model).
-func TestMCPOIDCScopeParity(t *testing.T) {
-	t.Parallel()
-	idp := newJwksIdp(t)
-	e := newMCPOIDCEnv(t, idp, "")
-	seedProj(t, e.dbh, "alpha")
-	uid := apiCreateUserWithEmail(t, e, "mcp.viewer", "viewer@example.com", "password-one")
-	apiSetRole(t, e, "/api/v1/admin/users/"+uid+"/roles/alpha", "viewer", "")
-	tok := idp.mint(t, "sub-viewer", "viewer@example.com", nil)
-
-	mcpCall := func(tool string, args map[string]any) *mcp.CallToolResult {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		c, err := client.NewStreamableHttpClient(e.ts.URL+"/mcp",
-			transport.WithHTTPHeaders(map[string]string{"Authorization": "Bearer " + tok}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		var ireq mcp.InitializeRequest
-		ireq.Params.ProtocolVersion = mcp.LATEST_PROTOCOL_VERSION
-		ireq.Params.ClientInfo = mcp.Implementation{Name: "testorama-oidc-it", Version: "0"}
-		if _, err := c.Initialize(ctx, ireq); err != nil {
-			t.Fatalf("initialize: %v", err)
-		}
-		res, err := c.CallTool(ctx, mcp.CallToolRequest{Params: mcp.CallToolParams{Name: tool, Arguments: args}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	// Read passes (the org viewer floor).
-	if res := mcpCall("list_testruns", map[string]any{"project": "alpha", "limit": 3}); res.IsError {
-		t.Fatalf("viewer list_testruns failed: %+v", res.Content)
-	}
-	// Write is refused by the API's scope middleware — the same verdict
-	// a viewer PAT receives.
-	res := mcpCall("confirm_suggestion", map[string]any{"project": "alpha", "id": "s-none", "note": "it"})
-	if !res.IsError {
-		t.Fatalf("viewer confirm_suggestion unexpectedly succeeded: %+v", res.Content)
-	}
-	if txt := toolText(t, res); !strings.Contains(txt, "missing scope: triage:write") {
-		t.Fatalf("JWT scope verdict differs from the PAT's: %s", txt)
-	}
-}
-
 // TestMCPOIDCDisabledUser: disabling the mapped account takes effect
 // on the NEXT /mcp request (the in-process cache invalidates at the
 // mutation).

@@ -96,7 +96,10 @@ func streamingEnv(t *testing.T, cfgFn func(*config.Config)) (*env, importClient)
 
 // TestRemoteImportPreflightRefuses pins the spec scenario: a source
 // projecting over the file-count cap refuses with the projected
-// numbers BEFORE any report body is fetched.
+// numbers BEFORE any report body is fetched — via the DEPLOYMENT
+// cap AND via a per-job override that differs from it (folded from
+// the deleted TestRemoteImportMaxFilesOverrideLowersCap: the refusal
+// must carry the REQUEST's cap, not the deployment's).
 func TestRemoteImportPreflightRefuses(t *testing.T) {
 	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
@@ -133,6 +136,36 @@ func TestRemoteImportPreflightRefuses(t *testing.T) {
 	}
 	// The run never finished — nothing landed (a fresh run is live).
 	assertRunLifecycle(t, e, "imp", final["testrunId"].(string), "live", "")
+
+	// The per-job override leg (folded): a request max_files that
+	// DIFFERS from the deployment cap (2 vs the env's 3) must refuse
+	// with the REQUEST's cap in the message — "4 files > cap 2", never
+	// the deployment cap 3. A regression that ignores the override
+	// would print "cap 3" and fail this check — the distinction the
+	// deleted test existed to pin.
+	createImportRun(t, c, "imp", "maxfiles-lower#1")
+	status, parsed = c.post("/api/v1/projects/imp/testruns/maxfiles-lower#1/remote-import",
+		`{"url":"`+src.URL+`/","max_files":2}`)
+	if status != http.StatusAccepted {
+		t.Fatalf("lower-cap POST = %d: %v", status, parsed)
+	}
+	data, _ = parsed["data"].(map[string]any)
+	jobID2, _ := data["jobId"].(string)
+	final2 := importStatus(t, c, "imp", "maxfiles-lower#1", jobID2, "error", 15*time.Second)
+	errObj2, _ := final2["error"].(map[string]any)
+	if code, _ := errObj2["code"].(string); code != "cap-exceeded" {
+		t.Fatalf("lower-cap error code = %v, want cap-exceeded (%v)", errObj2, final2)
+	}
+	msg2, _ := errObj2["message"].(string)
+	// cap 2 projects ~3 (the listing walk aborts at cap+1 entries, one
+	// past the limit) — the REQUEST's cap, never the deployment's 3.
+	if !strings.Contains(msg2, "3") || !strings.Contains(msg2, "cap 2") {
+		t.Fatalf("refusal must carry the REQUEST's cap (~3 files > cap 2), not the deployment cap 3: %q", msg2)
+	}
+	// Still zero result-file bodies across BOTH legs.
+	if n := atomic.LoadInt64(bodyFetches); n != 0 {
+		t.Fatalf("cap refusals fetched %d result-file bodies, want 0", n)
+	}
 }
 
 // TestRemoteImportStreamingBatches pins the batched landing: 300 files

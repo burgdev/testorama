@@ -1,6 +1,9 @@
 // The orgs-slice-2 law pointed at the S0 defect-view surfaces: lives in
 // the internal test package beside bootBattEnv and the sweep helpers it
-// borrows (add-defect-view-refactoring S0, orgs slice 2).
+// borrows (add-defect-view-refactoring S0, orgs slice 2). The D0
+// surfaces' pointed pins (pattern preview + case-runs, formerly the
+// deleted TestDefectD0CrossOrgNoLeak in it_defectview_d0_orgs_test.go)
+// are folded into the same boot — identical invariant, one env.
 package server
 
 import (
@@ -23,9 +26,9 @@ func TestDefectS0CrossOrgNoLeak(t *testing.T) {
 	e := b.sweepEnv
 	s := b.victimA
 
-	// CLASS ORG-2: the foreign-ORG project law's core — every S0 surface
-	// answers the byte-exact no-leak project 404 for org A's project and
-	// never org-A data. (The ghost twin's byte-identity is only stable
+	// CLASS ORG-2: the foreign-ORG project law's core — every S0/D0
+	// surface answers the byte-exact no-leak project 404 for org A's project
+	// and never org-A data. (The ghost twin's byte-identity is only stable
 	// for org-bound non-wildcard principals; this env's cast is owner +
 	// wildcard PAT, for which a ghost project legitimately reaches
 	// handlers — the pre-existing AllProjects nuance, not this change's
@@ -39,6 +42,9 @@ func TestDefectS0CrossOrgNoLeak(t *testing.T) {
 		{"merge", "/defects/" + s.defect + "/merge"},
 		{"patch", "/defects/" + s.defect},
 		{"batch timeline", "/defects/timeline?ids=" + s.defect},
+		// The D0 pair (folded): the refactored view's two read surfaces.
+		{"pattern preview", "/defects/" + s.defect + "/pattern/preview"},
+		{"case-runs", "/defects/" + s.defect + "/case-runs"},
 	} {
 		method := http.MethodGet
 		body := ""
@@ -47,6 +53,10 @@ func TestDefectS0CrossOrgNoLeak(t *testing.T) {
 		}
 		if probe.name == "patch" {
 			method, body = http.MethodPatch, `{"title":"x"}`
+		}
+		if probe.name == "pattern preview" {
+			// The D0 preview is the POST shape (the folded probe's body).
+			method, body = http.MethodPost, `{"message":"sw"}`
 		}
 		fSt, fRaw := e.raw(method, "/api/v1/projects/"+orgAProj+probe.suffix, b.bSess, body, nil)
 		if fSt != 404 || !strings.Contains(fRaw, `"project-not-found"`) {
@@ -64,17 +74,23 @@ func TestDefectS0CrossOrgNoLeak(t *testing.T) {
 	}
 
 	// CLASS ORG-1: org-A defect ids under the caller's OWN org-B project
-	// are byte-identical to miss twins (modulo echoed ids).
+	// are byte-identical to miss twins (modulo echoed ids) — the S0
+	// surfaces plus the folded D0 pair.
 	for _, probe := range []struct{ name, suffix, missSuffix string }{
 		{"occurrences", "/defects/" + s.defect + "/occurrences", "/defects/id-sw-miss/occurrences"},
 		{"compare", "/defects/" + s.defect + "/compare", "/defects/id-sw-miss/compare"},
 		{"merge", "/defects/" + s.defect + "/merge", "/defects/id-sw-miss/merge"},
+		{"pattern preview", "/defects/" + s.defect + "/pattern/preview", "/defects/id-sw-miss/pattern/preview"},
+		{"case-runs", "/defects/" + s.defect + "/case-runs", "/defects/id-sw-miss/case-runs"},
 	} {
 		method, body := http.MethodGet, ""
 		if probe.name == "merge" {
 			// into != the path id (the self-merge guard must not fire
 			// before the ownership 404 does — the sweep's body shape).
 			method, body = http.MethodPost, `{"into":"org1-other-target"}`
+		}
+		if probe.name == "pattern preview" {
+			method, body = http.MethodPost, `{"message":"sw"}`
 		}
 		fSt, fRaw := e.raw(method, "/api/v1/projects/"+orgBProj+probe.suffix, b.bSess, body, nil)
 		mSt, mRaw := e.raw(method, "/api/v1/projects/"+orgBProj+probe.missSuffix, b.bSess, body, nil)

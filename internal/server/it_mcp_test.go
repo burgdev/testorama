@@ -269,7 +269,10 @@ func TestMCPHostedHandshakeAndTools(t *testing.T) {
 // BY THE API's scope middleware (403 naming the missing scope), while the
 // same call with an unrestricted credential passes the scope check and
 // fails on the resource instead — proof the tools/call executes with the
-// caller's principal, not the server's.
+// caller's principal, not the server's. The folded JWT leg (formerly the
+// deleted TestMCPOIDCScopeParity) proves the parity half: an OIDC-mapped
+// viewer's tool calls get the SAME verdict a viewer PAT gets — no new
+// permission model behind the JWT lane.
 func TestMCPHostedCallerScopesEnforced(t *testing.T) {
 	t.Parallel()
 	e := newMCPEnv(t, nil)
@@ -338,6 +341,51 @@ func TestMCPHostedCallerScopesEnforced(t *testing.T) {
 	}
 	if !res.IsError || !strings.Contains(toolText(t, res), "404") {
 		t.Fatalf("admin confirm_suggestion = %+v — want the resource 404 (scope passed)", res.Content)
+	}
+
+	// SCOPE PARITY (folded from TestMCPOIDCScopeParity): an OIDC-mapped
+	// viewer gets exactly the PAT viewer's verdicts on the same surface —
+	// reads pass, writes carry the same missing-scope refusal.
+	idp := newJwksIdp(t)
+	eJWT := newMCPOIDCEnv(t, idp, "")
+	seedProj(t, eJWT.dbh, "alpha")
+	uidJ := apiCreateUserWithEmail(t, eJWT, "mcp.jwtviewer", "jwtviewer@example.com", "password-one")
+	apiSetRole(t, eJWT, "/api/v1/admin/users/"+uidJ+"/roles/alpha", "viewer", "")
+	jwt := idp.mint(t, "sub-jwt-viewer", "jwtviewer@example.com", nil)
+
+	mcpCallJWT := func(tool string, args map[string]any) *mcp.CallToolResult {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		c, cerr := client.NewStreamableHttpClient(eJWT.ts.URL+"/mcp",
+			transport.WithHTTPHeaders(map[string]string{"Authorization": "Bearer " + jwt}))
+		if cerr != nil {
+			t.Fatal(cerr)
+		}
+		defer c.Close()
+		var ireq mcp.InitializeRequest
+		ireq.Params.ProtocolVersion = mcp.LATEST_PROTOCOL_VERSION
+		ireq.Params.ClientInfo = mcp.Implementation{Name: "testorama-oidc-it", Version: "0"}
+		if _, ierr := c.Initialize(ctx, ireq); ierr != nil {
+			t.Fatalf("initialize: %v", ierr)
+		}
+		cres, cerr2 := c.CallTool(ctx, mcp.CallToolRequest{Params: mcp.CallToolParams{Name: tool, Arguments: args}})
+		if cerr2 != nil {
+			t.Fatal(cerr2)
+		}
+		return cres
+	}
+	// Read passes (the org viewer floor).
+	if res := mcpCallJWT("list_testruns", map[string]any{"project": "alpha", "limit": 3}); res.IsError {
+		t.Fatalf("JWT viewer list_testruns failed: %+v", res.Content)
+	}
+	// Write is refused by the API's scope middleware — the same verdict a
+	// viewer PAT receives.
+	resJ := mcpCallJWT("confirm_suggestion", map[string]any{"project": "alpha", "id": "s-none", "note": "it"})
+	if !resJ.IsError {
+		t.Fatalf("JWT viewer confirm_suggestion unexpectedly succeeded: %+v", resJ.Content)
+	}
+	if txt := toolText(t, resJ); !strings.Contains(txt, "missing scope: triage:write") {
+		t.Fatalf("JWT scope verdict differs from the PAT's: %s", txt)
 	}
 }
 

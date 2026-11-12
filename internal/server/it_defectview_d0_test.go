@@ -733,12 +733,12 @@ func d0JSON(t *testing.T, uuid, historyID, fullName, status, message, trace stri
 
 // --- 5. the scope planes: defects:read gating + org-admin 403 + cross-org 404 ---------
 
-func TestDefectD0AuthScopes(t *testing.T) {
+func TestDefectViewAuthScopes(t *testing.T) {
 	t.Parallel()
 	e := newTriageEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys
 		c.AdminToken = adminToken
-		c.KeyPepper = "d0-pepper"
+		c.KeyPepper = "view-pepper"
 		c.RateReadPerMin = 0
 	}, nil)
 	adminHdr := map[string]string{"Authorization": "Bearer " + adminToken}
@@ -750,9 +750,9 @@ func TestDefectD0AuthScopes(t *testing.T) {
 		}
 		return map[string]string{"Authorization": "Bearer " + mstr(t, kb, "token")}
 	}
-	viewer := mkKey("viewer")
+	viewer, triager := mkKey("viewer"), mkKey("triager")
 
-	// Seed the defect the previews target.
+	// Seed the defect the D0/S0 probes target.
 	if code, ub := e.uploadResult(t, failedResult("57400000-0000-0000-0000-00000000000f",
 		"hist-d0s", "Auth.d0", msgTimeout, "TimeoutError: t"), adminHdr); code != 200 {
 		t.Fatalf("seed: %d %v", code, ub)
@@ -766,8 +766,8 @@ func TestDefectD0AuthScopes(t *testing.T) {
 	}
 	defectID := mstr(t, cb["data"].(map[string]any), "defectId")
 
-	// defects:read reaches both new surfaces (viewer via read:*): the
-	// POST preview is a read (writes nothing) and case-runs is a GET.
+	// --- D0 surfaces: defects:read reaches both (the POST preview is a
+	// read — writes nothing); the pattern PUT stays defects:write.
 	if code, pv := e.post(t, "/api/v1/projects/proj/defects/"+defectID+"/pattern/preview",
 		map[string]any{"message": "timeout"}, viewer); code != 200 {
 		t.Fatalf("viewer preview: %d %v", code, pv)
@@ -775,28 +775,59 @@ func TestDefectD0AuthScopes(t *testing.T) {
 	if code, cr := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/case-runs", viewer); code != 200 {
 		t.Fatalf("viewer case-runs: %d %v", code, cr)
 	}
-	// The write plane the fix rides stays defects:write: a viewer 403s
-	// on the pattern PUT (the absorb path is never a viewer action).
 	if c := e.reqStatus(t, http.MethodPut, "/api/v1/projects/proj/defects/"+defectID+"/pattern",
 		map[string]any{"message": "timeout"}, viewer); c != 403 {
 		t.Fatalf("viewer pattern put: %d", c)
 	}
 
-	// Org admin: governance is content-blind (the user ruling) — reads
-	// ride the org viewer floor, the write plane 403s at the middleware
-	// BEFORE any handler (never a 404 existence leak).
+	// --- S0 surfaces (folded from TestDefectS0AuthScopes): viewer
+	// (read:*) reaches every new GET; viewer 403s on every new write.
+	for _, path := range []string{
+		"/occurrences", "/timeline", "/activity", "/compare",
+	} {
+		if code, rb := e.get(t, "/api/v1/projects/proj/defects/"+defectID+path, viewer); code != 200 {
+			t.Fatalf("viewer read %s: %d %v", path, code, rb)
+		}
+	}
+	if code, bb := e.get(t, "/api/v1/projects/proj/defects/timeline?ids="+defectID, viewer); code != 200 {
+		t.Fatalf("viewer batch timeline: %d %v", code, bb)
+	}
+	if c := e.reqStatus(t, http.MethodPatch, "/api/v1/projects/proj/defects/"+defectID,
+		map[string]any{"title": "x"}, viewer); c != 403 {
+		t.Fatalf("viewer patch: %d", c)
+	}
+	if c := e.reqStatus(t, http.MethodPost, "/api/v1/projects/proj/defects/"+defectID+"/merge",
+		map[string]any{"into": "other"}, viewer); c != 403 {
+		t.Fatalf("viewer merge: %d", c)
+	}
+	if c := e.reqStatus(t, http.MethodPost, "/api/v1/projects/proj/mutes",
+		map[string]any{"caseId": "c1", "reason": "r", "defectId": defectID}, viewer); c != 403 {
+		t.Fatalf("viewer defect mute: %d", c)
+	}
+	// Developer (triager) writes land — BEFORE the audit count below.
+	if c := e.reqStatus(t, http.MethodPatch, "/api/v1/projects/proj/defects/"+defectID,
+		map[string]any{"title": "renamed by triager"}, triager); c != 200 {
+		t.Fatalf("triager patch: %d", c)
+	}
+
+	// --- Org admin (one login, the D0+S0 pair of rulings): governance
+	// is content-blind BOTH ways — the write plane 403s at the middleware
+	// BEFORE any handler (never a 404 existence leak), and (the D0
+	// ruling) so do content reads: the org-admin bundle carries no
+	// content scopes at all. The throwaway first user absorbs the empty
+	// install's bootstrap (the first-user law).
 	code, fb := e.post(t, "/api/v1/admin/users",
-		map[string]any{"login": "d0.installer", "password": "password-one", "org_role": "developer"}, adminHdr)
+		map[string]any{"login": "view.installer", "password": "password-one", "org_role": "developer"}, adminHdr)
 	if code != 201 {
 		t.Fatalf("first-user absorber: %d %v", code, fb)
 	}
 	code, ab := e.post(t, "/api/v1/admin/users",
-		map[string]any{"login": "d0.orgadmin", "password": "password-one", "org_role": "admin"}, adminHdr)
+		map[string]any{"login": "view.orgadmin", "password": "password-one", "org_role": "admin"}, adminHdr)
 	if code != 201 {
 		t.Fatalf("create org admin: %d %v", code, ab)
 	}
 	code, lb := e.post(t, "/api/v1/auth/login",
-		map[string]any{"login": "d0.orgadmin", "password": "password-one", "session_name": "d0"}, nil)
+		map[string]any{"login": "view.orgadmin", "password": "password-one", "session_name": "view"}, nil)
 	if code != 200 {
 		t.Fatalf("org admin login: %d %v", code, lb)
 	}
@@ -805,14 +836,38 @@ func TestDefectD0AuthScopes(t *testing.T) {
 		map[string]any{"message": "timeout"}, orgAdmin); c != 403 {
 		t.Fatalf("org admin pattern put: %d (content-blind 403)", c)
 	}
-	// The org-admin bundle is content-blind BOTH ways (the user ruling:
-	// governance carries no content scopes) — reads 403 at the
-	// middleware too, never a 404 existence leak.
 	if c := e.reqStatus(t, http.MethodGet, "/api/v1/projects/proj/defects/"+defectID+"/case-runs", nil, orgAdmin); c != 403 {
 		t.Fatalf("org admin case-runs read: %d (content-blind 403, not a 404 leak)", c)
 	}
+	if c := e.reqStatus(t, http.MethodPatch, "/api/v1/projects/proj/defects/"+defectID,
+		map[string]any{"title": "x"}, orgAdmin); c != 403 {
+		t.Fatalf("org admin patch: %d", c)
+	}
+	if c := e.reqStatus(t, http.MethodPost, "/api/v1/projects/proj/defects/"+defectID+"/merge",
+		map[string]any{"into": "dfc_nope"}, orgAdmin); c != 403 {
+		t.Fatalf("org admin merge: %d", c)
+	}
 
-	// Pre-auth: 401 on both new surfaces, never data.
+	// --- Audit single-row (S0 fix-round finding 7): the landed PATCH
+	// wrote EXACTLY one defect.update row — the service layer's auditf
+	// is the single writer. (Runs before the V2 confirm-into below,
+	// which adds its own defect writes.)
+	code, audit := e.get(t, "/api/v1/admin/audit?limit=200", adminHdr)
+	if code != 200 {
+		t.Fatalf("audit list: %d %v", code, audit)
+	}
+	updates := 0
+	for _, r := range audit["data"].([]any) {
+		rm := r.(map[string]any)
+		if mstr(t, rm, "action") == "defect.update" && mstr(t, rm, "target") == "defect:"+defectID {
+			updates++
+		}
+	}
+	if updates != 1 {
+		t.Fatalf("PATCH must write exactly one defect.update audit row, got %d", updates)
+	}
+
+	// --- Pre-auth (D0): 401 on both D0 surfaces, never data.
 	if c := e.reqStatus(t, http.MethodPost, "/api/v1/projects/proj/defects/"+defectID+"/pattern/preview",
 		map[string]any{"message": "x"}, nil); c != 401 {
 		t.Fatalf("unauthenticated preview: %d", c)
@@ -820,10 +875,84 @@ func TestDefectD0AuthScopes(t *testing.T) {
 	if c := e.reqStatus(t, http.MethodGet, "/api/v1/projects/proj/defects/"+defectID+"/case-runs", nil, nil); c != 401 {
 		t.Fatalf("unauthenticated case-runs: %d", c)
 	}
+
+	// --- V2 surfaces (folded from TestDefectV2AnchorAndAuthScopes):
+	// the anchor defect, its subject reads, the confirm-into write lane,
+	// and the mutes activity read.
+	if code, ub := e.uploadResult(t, failedResult("64000000-0000-0000-0000-000000000001",
+		"hist-v2auth", "Auth.v2", "AUTH anchor", "at auth.A (a.py:1)\nat auth.B (b.py:2)"), adminHdr); code != 200 {
+		t.Fatalf("seed v2: %d %v", code, ub)
+	}
+	var sg map[string]any
+	eventually(t, "suggestion v2", func() bool {
+		for _, s := range e.queueSuggestionsAdmin(t) {
+			if strings.Contains(mstr(t, s, "sampleMessage"), "AUTH anchor") {
+				sg = s
+				return true
+			}
+		}
+		return false
+	})
+	code, cb2 := e.post(t, "/api/v1/projects/proj/triage/queue/"+mstr(t, sg, "id")+"/confirm",
+		map[string]any{}, adminHdr)
+	if code != 200 {
+		t.Fatalf("confirm v2: %d %v", code, cb2)
+	}
+	defectID2 := mstr(t, cb2["data"].(map[string]any), "defectId")
+
+	// The anchor rides the defect detail (default posture: top/default).
+	code, db := e.get(t, "/api/v1/projects/proj/defects/"+defectID2, adminHdr)
+	if code != 200 {
+		t.Fatalf("detail: %d %v", code, db)
+	}
+	if sa, ok := db["data"].(map[string]any)["signatureAnchor"].(map[string]any); !ok ||
+		mstr(t, sa, "anchor") != "top" || mstr(t, sa, "effectiveAnchor") != "top" || mstr(t, sa, "plane") != "default" {
+		t.Fatalf("defect signatureAnchor = %v", db["data"].(map[string]any)["signatureAnchor"])
+	}
+	// Viewer (read:*) reaches every new subject GET; the writes stay
+	// triager-plane.
+	for _, path := range []string{
+		"/api/v1/projects/proj/triage/queue/" + mstr(t, sg, "id"),
+		"/api/v1/projects/proj/triage/queue/" + mstr(t, sg, "id") + "/occurrences",
+		"/api/v1/projects/proj/triage/queue/" + mstr(t, sg, "id") + "/activity",
+	} {
+		if code, rb := e.get(t, path, viewer); code != 200 {
+			t.Fatalf("viewer read %s: %d %v", path, code, rb)
+		}
+	}
+	// A second suggestion for the confirm-into write probes.
+	if code, ub := e.uploadResult(t, failedResult("64000000-0000-0000-0000-000000000002",
+		"hist-v2auth2", "Auth.v2b", "AUTH anchor two", "at auth.C (c.py:1)\nat auth.D (d.py:2)"), adminHdr); code != 200 {
+		t.Fatalf("seed v2 2: %d %v", code, ub)
+	}
+	var sg2 map[string]any
+	eventually(t, "suggestion v2 2", func() bool {
+		for _, s := range e.queueSuggestionsAdmin(t) {
+			if strings.Contains(mstr(t, s, "sampleMessage"), "anchor two") {
+				sg2 = s
+				return true
+			}
+		}
+		return false
+	})
+	sg2Path := "/api/v1/projects/proj/triage/queue/" + mstr(t, sg2, "id") + "/confirm"
+	if code, vb := e.post(t, sg2Path, map[string]any{"targetDefectId": defectID2}, viewer); code != 403 {
+		t.Fatalf("viewer confirm-into: %d %v", code, vb)
+	}
+	if code, tb := e.post(t, sg2Path, map[string]any{"targetDefectId": defectID2}, triager); code != 200 {
+		t.Fatalf("triager confirm-into: %d %v", code, tb)
+	}
+	// The mutes activity read rides mutes:read (viewer via read:*).
+	code, ml := e.get(t, "/api/v1/projects/proj/mutes?limit=1", viewer)
+	if code != 200 || len(ml["data"].([]any)) == 0 {
+		t.Fatalf("mutes list (viewer): %d %v", code, ml)
+	}
+	muteID := mstr(t, mapify(t, ml["data"].([]any)[0]), "id")
+	if code, ma := e.get(t, "/api/v1/projects/proj/mutes/"+muteID+"/activity", viewer); code != 200 {
+		t.Fatalf("viewer mute activity: %d %v", code, ma)
+	}
 }
 
-// reqStatus fires one request and answers only the status (the scope
-// probes' shape — the S0 battery's req403, renamed for both verbs).
 func (e *triageEnv) reqStatus(t *testing.T, method, path string, body any, hdr map[string]string) int {
 	t.Helper()
 	var raw []byte

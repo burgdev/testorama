@@ -49,8 +49,12 @@ func executorSource(t *testing.T, dir string) string {
 }
 
 // TestRemoteImportRefSaltExecutorDerived: global knob ON — the
-// executor-derived ref carries the URL hash suffix, and the run row's
-// external_ref matches it (the salted ref rode every batch).
+// executor-derived ref carries the URL hash suffix, the run row's
+// external_ref matches it (the salted ref rode every batch), and
+// (folded from the deleted TestRemoteImportRefSaltSameURLConvergence)
+// re-imports of the SAME URL still converge on ONE run: the salt is
+// deterministic — same hash → same salted ref → resolve-or-create hits
+// the existing run.
 func TestRemoteImportRefSaltExecutorDerived(t *testing.T) {
 	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
@@ -77,70 +81,16 @@ func TestRemoteImportRefSaltExecutorDerived(t *testing.T) {
 	if got, _ := listData(t, body)["externalRef"].(string); got != ref {
 		t.Errorf("run externalRef = %q, want the salted %q", got, ref)
 	}
-}
 
-// TestRemoteImportRefSaltExplicitUnsalted: the salt knob must not touch
-// the explicit tier — an executor-bearing source imported with an
-// explicit ref binds under that ref verbatim.
-func TestRemoteImportRefSaltExplicitUnsalted(t *testing.T) {
-	t.Parallel()
-	e, c := streamingEnv(t, func(cfg *config.Config) {
-		allowPrivateCfg(cfg)
-		saltOnCfg(cfg)
-	})
-	createIdentityProject(t, e, "imp")
-	src := executorSource(t, t.TempDir())
-
-	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src+`", "ref":"ci-manual#7"}`)
-	final := projectImportStatus(t, c, "imp", jobID, "done", 30*time.Second)
-	if got, _ := final["ref"].(string); got != "ci-manual#7" {
-		t.Fatalf("explicit ref = %q, want ci-manual#7 unsalted: %v", got, final)
-	}
-}
-
-// TestRemoteImportRefSaltAssignedUnchanged: the salt knob must not touch
-// the UP- assignment — an executor-less source keeps the bare UP-<8hex>
-// shape (which already carries the URL hash).
-func TestRemoteImportRefSaltAssignedUnchanged(t *testing.T) {
-	t.Parallel()
-	e, c := streamingEnv(t, func(cfg *config.Config) {
-		allowPrivateCfg(cfg)
-		saltOnCfg(cfg)
-	})
-	createIdentityProject(t, e, "imp")
-	dir := t.TempDir()
-	genIdentityResultsDir(t, dir, "aaa-%04d-result.json", 3, "")
-	src, _ := listingSource(t, dir)
-
-	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src.URL+`/"}`)
-	final := projectImportStatus(t, c, "imp", jobID, "done", 30*time.Second)
-	ref, _ := final["ref"].(string)
-	if !upRefPattern.MatchString(ref) {
-		t.Fatalf("assigned ref = %q, want a bare UP-<8hex> (never salted): %v", ref, final)
-	}
-}
-
-// TestRemoteImportRefSaltSameURLConvergence: under salt, re-imports of
-// the SAME URL must still converge on ONE run (same hash → same salted
-// ref → resolve-or-create hits the existing run).
-func TestRemoteImportRefSaltSameURLConvergence(t *testing.T) {
-	t.Parallel()
-	e, c := streamingEnv(t, func(cfg *config.Config) {
-		allowPrivateCfg(cfg)
-		saltOnCfg(cfg)
-	})
-	createIdentityProject(t, e, "imp")
-	src := executorSource(t, t.TempDir())
-
-	job1, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src+`"}`)
-	first := projectImportStatus(t, c, "imp", job1, "done", 30*time.Second)
+	// Convergence under salt (folded leg): a second import of the SAME
+	// URL derives the identical ref and lands on the SAME run.
 	job2, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src+`"}`)
 	second := projectImportStatus(t, c, "imp", job2, "done", 30*time.Second)
-	if r1, r2 := first["ref"].(string), second["ref"].(string); r1 != r2 {
-		t.Fatalf("same URL derived refs %q vs %q — salt must be deterministic", r1, r2)
+	if r2, _ := second["ref"].(string); r2 != ref {
+		t.Fatalf("same URL derived refs %q vs %q — salt must be deterministic", r2, ref)
 	}
-	if t1, t2 := first["testrunId"].(string), second["testrunId"].(string); t1 != t2 || t1 == "" {
-		t.Errorf("same URL landed on runs %q vs %q — want convergence on one run", t1, t2)
+	if t2, _ := second["testrunId"].(string); t2 != runID {
+		t.Errorf("same URL landed on runs %q vs %q — want convergence on one run", t2, runID)
 	}
 	var n int
 	if err := e.dbh.Read.QueryRow(
@@ -149,6 +99,41 @@ func TestRemoteImportRefSaltSameURLConvergence(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("testruns = %d, want 1 (convergence)", n)
+	}
+}
+
+// TestRemoteImportRefSaltExplicitAndAssignedUnsalted: the salt knob
+// must not touch the OTHER two tiers (merged from the deleted
+// ExplicitUnsalted/AssignedUnchanged pair — one env, both tiers): an
+// executor-bearing source imported with an explicit ref binds under
+// that ref verbatim, and an executor-less source keeps the bare
+// UP-<8hex> assignment (which already carries the URL hash).
+func TestRemoteImportRefSaltExplicitAndAssignedUnsalted(t *testing.T) {
+	t.Parallel()
+	e, c := streamingEnv(t, func(cfg *config.Config) {
+		allowPrivateCfg(cfg)
+		saltOnCfg(cfg)
+	})
+	createIdentityProject(t, e, "imp")
+
+	// Explicit tier: salt never touches it.
+	src := executorSource(t, t.TempDir())
+	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src+`", "ref":"ci-manual#7"}`)
+	final := projectImportStatus(t, c, "imp", jobID, "done", 30*time.Second)
+	if got, _ := final["ref"].(string); got != "ci-manual#7" {
+		t.Fatalf("explicit ref = %q, want ci-manual#7 unsalted: %v", got, final)
+	}
+
+	// Assigned tier: the bare UP-<8hex> shape (which already carries the
+	// URL hash — salting it would be a no-op twice over).
+	dir := t.TempDir()
+	genIdentityResultsDir(t, dir, "aaa-%04d-result.json", 3, "")
+	src2, _ := listingSource(t, dir)
+	jobID2, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src2.URL+`/"}`)
+	final2 := projectImportStatus(t, c, "imp", jobID2, "done", 30*time.Second)
+	ref2, _ := final2["ref"].(string)
+	if !upRefPattern.MatchString(ref2) {
+		t.Fatalf("assigned ref = %q, want a bare UP-<8hex> (never salted): %v", ref2, final2)
 	}
 }
 

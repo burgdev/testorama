@@ -10,7 +10,6 @@
 package server_test
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -40,91 +39,45 @@ func TestRemoteImportMaxFilesOverrideRaisesPastDefault(t *testing.T) {
 	}
 }
 
-// TestRemoteImportMaxFilesOverrideLowersCap pins that a per-job value
-// is actually HONORED when it lowers the cap too (not merely ignored in
-// favor of the deployment default) — the refusal must carry the
-// request's number, not the deployment's.
-func TestRemoteImportMaxFilesOverrideLowersCap(t *testing.T) {
-	t.Parallel()
-	_, c := streamingEnv(t, func(cfg *config.Config) {
-		cfg.Imports.AllowPrivateHosts = true
-		cfg.Imports.MaxFiles = 100 // generous deployment default
-	})
-	dir := t.TempDir()
-	genImportResultsDir(t, dir, 8)
-	src, _ := listingSource(t, dir)
-	createImportRun(t, c, "imp", "maxfiles-lower#1")
-
-	status, parsed := c.post("/api/v1/projects/imp/testruns/maxfiles-lower#1/remote-import",
-		`{"url":"`+src.URL+`/","max_files":3}`)
-	if status != http.StatusAccepted {
-		t.Fatalf("POST = %d: %v", status, parsed)
-	}
-	data, _ := parsed["data"].(map[string]any)
-	jobID, _ := data["jobId"].(string)
-
-	final := importStatus(t, c, "imp", "maxfiles-lower#1", jobID, "error", 15*time.Second)
-	errObj, _ := final["error"].(map[string]any)
-	if code, _ := errObj["code"].(string); code != "cap-exceeded" {
-		t.Fatalf("error code = %v, want cap-exceeded (%v)", errObj, final)
-	}
-	// The preflight walk stops counting at cap+1 (honest partial count,
-	// same shape TestRemoteImportPreflightRefuses pins) — "4 files > cap
-	// 3", never the deployment default 100.
-	msg, _ := errObj["message"].(string)
-	if !strings.Contains(msg, "4") || !strings.Contains(msg, "cap 3") {
-		t.Fatalf("refusal must carry the REQUEST's cap (4 files > cap 3), not the deployment default 100: %q", msg)
-	}
-}
-
-// TestRemoteImportMaxFilesNegativeRefused pins the same negative-value
-// posture the attachment gate already has: a negative file count is a
-// pointed 400, synchronous (no job, no fetch).
-func TestRemoteImportMaxFilesNegativeRefused(t *testing.T) {
+// TestRemoteImportMaxFilesValidationRefused pins the synchronous
+// validation refusals (merged from the deleted Negative/Ceiling/
+// UnknownField trio — one env, one table): a negative file count is a
+// pointed 400 bad-max-files; a request past the hard ceiling refuses
+// honestly (never silently clamped), naming both numbers; and a typo'd
+// sibling key gets the known-field list that includes max_files. All
+// refuse BEFORE any job is created or fetch made.
+func TestRemoteImportMaxFilesValidationRefused(t *testing.T) {
 	t.Parallel()
 	_, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
-	createImportRun(t, c, "imp", "maxfiles-neg#1")
 
+	// Negative value: the attachment gate's negative-value posture.
+	createImportRun(t, c, "imp", "maxfiles-neg#1")
 	status, parsed := c.post("/api/v1/projects/imp/testruns/maxfiles-neg#1/remote-import",
 		`{"url":"http://example.test/x","max_files":-1}`)
 	if status != 400 || errCode(t, parsed) != "bad-max-files" {
-		t.Fatalf("status/code = %d/%v, want 400/bad-max-files", status, parsed)
+		t.Fatalf("negative: status/code = %d/%v, want 400/bad-max-files", status, parsed)
 	}
-}
 
-// TestRemoteImportMaxFilesCeilingRefused pins the hard ceiling: a
-// request past it refuses honestly (never silently clamped), naming
-// both numbers, before any job is created.
-func TestRemoteImportMaxFilesCeilingRefused(t *testing.T) {
-	t.Parallel()
-	_, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
+	// Past the hard ceiling: honest refusal naming request and ceiling.
 	createImportRun(t, c, "imp", "maxfiles-ceiling#1")
-
-	status, parsed := c.post("/api/v1/projects/imp/testruns/maxfiles-ceiling#1/remote-import",
+	status, parsed = c.post("/api/v1/projects/imp/testruns/maxfiles-ceiling#1/remote-import",
 		`{"url":"http://example.test/x","max_files":300000}`)
 	if status != 400 || errCode(t, parsed) != "cap-exceeded" {
-		t.Fatalf("status/code = %d/%v, want 400/cap-exceeded", status, parsed)
+		t.Fatalf("ceiling: status/code = %d/%v, want 400/cap-exceeded", status, parsed)
 	}
 	msg, _ := parsed["message"].(string)
 	if !strings.Contains(msg, "300000") || !strings.Contains(msg, "200000") {
 		t.Fatalf("refusal must name both the request and the ceiling: %q", msg)
 	}
-}
 
-// TestRemoteImportMaxFilesUnknownFieldMentionsIt pins that max_files
-// joined the known-field list (a typo'd sibling key must not get a
-// known-field list that is already stale).
-func TestRemoteImportMaxFilesUnknownFieldMentionsIt(t *testing.T) {
-	t.Parallel()
-	_, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
+	// A typo'd sibling key: the known-field list must include max_files.
 	createImportRun(t, c, "imp", "maxfiles-unknown#1")
-
-	status, parsed := c.post("/api/v1/projects/imp/testruns/maxfiles-unknown#1/remote-import",
+	status, parsed = c.post("/api/v1/projects/imp/testruns/maxfiles-unknown#1/remote-import",
 		`{"url":"http://example.test/x","bogus_field":1}`)
 	if status != 400 {
-		t.Fatalf("status = %d, want 400: %v", status, parsed)
+		t.Fatalf("unknown-field: status = %d, want 400: %v", status, parsed)
 	}
-	msg, _ := parsed["message"].(string)
+	msg, _ = parsed["message"].(string)
 	if !strings.Contains(msg, "max_files") {
 		t.Fatalf("known-field list must mention max_files: %q", msg)
 	}

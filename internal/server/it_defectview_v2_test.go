@@ -11,8 +11,6 @@ package server_test
 import (
 	"strings"
 	"testing"
-
-	"github.com/burgdev/testorama/internal/config"
 )
 
 // v2Trace builds an N-frame trace: `extra` frames first, then a shared
@@ -335,95 +333,3 @@ func TestDefectV2SubjectActivity(t *testing.T) {
 }
 
 // --- the anchor on the defect wire + scope boundaries ------------------------------------
-
-func TestDefectV2AnchorAndAuthScopes(t *testing.T) {
-	t.Parallel()
-	e := newTriageEnv(t, func(c *config.Config) {
-		c.AuthMode = config.AuthKeys
-		c.AdminToken = adminToken
-		c.KeyPepper = "v2-pepper"
-		c.RateReadPerMin = 0
-	}, nil)
-	adminHdr := map[string]string{"Authorization": "Bearer " + adminToken}
-	mkKey := func(role string) map[string]string {
-		code, kb := e.post(t, "/api/v1/admin/keys",
-			map[string]any{"name": role, "projects": []string{"proj"}, "role": role}, adminHdr)
-		if code != 201 {
-			t.Fatalf("create %s key: %d %v", role, code, kb)
-		}
-		return map[string]string{"Authorization": "Bearer " + mstr(t, kb, "token")}
-	}
-	viewer, triager := mkKey("viewer"), mkKey("triager")
-
-	if code, ub := e.uploadResult(t, failedResult("64000000-0000-0000-0000-000000000001",
-		"hist-v2auth", "Auth.v2", "AUTH anchor", "at auth.A (a.py:1)\nat auth.B (b.py:2)"), adminHdr); code != 200 {
-		t.Fatalf("seed: %d %v", code, ub)
-	}
-	var sg map[string]any
-	eventually(t, "suggestion", func() bool {
-		rows := e.queueSuggestionsAdmin(t)
-		if len(rows) == 0 {
-			return false
-		}
-		sg = rows[0]
-		return true
-	})
-	code, cb := e.post(t, "/api/v1/projects/proj/triage/queue/"+mstr(t, sg, "id")+"/confirm",
-		map[string]any{}, adminHdr)
-	if code != 200 {
-		t.Fatalf("confirm: %d %v", code, cb)
-	}
-	defectID := mstr(t, cb["data"].(map[string]any), "defectId")
-
-	// The anchor rides the defect detail (default posture: top/default).
-	code, db := e.get(t, "/api/v1/projects/proj/defects/"+defectID, adminHdr)
-	if code != 200 {
-		t.Fatalf("detail: %d %v", code, db)
-	}
-	if sa, ok := db["data"].(map[string]any)["signatureAnchor"].(map[string]any); !ok ||
-		mstr(t, sa, "anchor") != "top" || mstr(t, sa, "effectiveAnchor") != "top" || mstr(t, sa, "plane") != "default" {
-		t.Fatalf("defect signatureAnchor = %v", db["data"].(map[string]any)["signatureAnchor"])
-	}
-
-	// Viewer (read:*) reaches every new subject GET; the writes stay
-	// triager-plane.
-	for _, path := range []string{
-		"/api/v1/projects/proj/triage/queue/" + mstr(t, sg, "id"),
-		"/api/v1/projects/proj/triage/queue/" + mstr(t, sg, "id") + "/occurrences",
-		"/api/v1/projects/proj/triage/queue/" + mstr(t, sg, "id") + "/activity",
-	} {
-		if code, rb := e.get(t, path, viewer); code != 200 {
-			t.Fatalf("viewer read %s: %d %v", path, code, rb)
-		}
-	}
-	// A second suggestion for the write probes.
-	if code, ub := e.uploadResult(t, failedResult("64000000-0000-0000-0000-000000000002",
-		"hist-v2auth2", "Auth.v2b", "AUTH anchor two", "at auth.C (c.py:1)\nat auth.D (d.py:2)"), adminHdr); code != 200 {
-		t.Fatalf("seed 2: %d %v", code, ub)
-	}
-	var sg2 map[string]any
-	eventually(t, "suggestion 2", func() bool {
-		for _, s := range e.queueSuggestionsAdmin(t) {
-			if strings.Contains(mstr(t, s, "sampleMessage"), "anchor two") {
-				sg2 = s
-			}
-		}
-		return sg2 != nil
-	})
-	sg2Path := "/api/v1/projects/proj/triage/queue/" + mstr(t, sg2, "id") + "/confirm"
-	if code, vb := e.post(t, sg2Path, map[string]any{"targetDefectId": defectID}, viewer); code != 403 {
-		t.Fatalf("viewer confirm-into: %d %v", code, vb)
-	}
-	if code, tb := e.post(t, sg2Path, map[string]any{"targetDefectId": defectID}, triager); code != 200 {
-		t.Fatalf("triager confirm-into: %d %v", code, tb)
-	}
-	// The mutes activity read rides mutes:read (viewer via read:*).
-	code, ml := e.get(t, "/api/v1/projects/proj/mutes?limit=1", viewer)
-	if code != 200 || len(ml["data"].([]any)) == 0 {
-		t.Fatalf("mutes list (viewer): %d %v", code, ml)
-	}
-	muteID := mstr(t, mapify(t, ml["data"].([]any)[0]), "id")
-	if code, ma := e.get(t, "/api/v1/projects/proj/mutes/"+muteID+"/activity", viewer); code != 200 {
-		t.Fatalf("viewer mute activity: %d %v", code, ma)
-	}
-}

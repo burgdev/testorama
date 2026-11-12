@@ -418,7 +418,10 @@ func TestOIDCFlowEndToEnd(t *testing.T) {
 
 // TestOIDCOffIsHonest: with no issuer configured the surfaces stay
 // mounted and explain themselves (503 + configured=false) — OIDC is
-// OFF by default, never a silent dead door.
+// OFF by default, never a silent dead door — and (folded from the
+// deleted TestLoginDoorSSOOffServesShell) the /login door is the
+// SPA's own login page: a 200 shell, no redirect, exactly as before
+// the SSO change.
 func TestOIDCOffIsHonest(t *testing.T) {
 	t.Parallel()
 	e := newMCPEnv(t, nil)
@@ -429,6 +432,17 @@ func TestOIDCOffIsHonest(t *testing.T) {
 	status, _, body = e.call("GET", "/api/v1/auth/oidc/login", "", nil, nil)
 	if status != http.StatusServiceUnavailable || body["error"] != "oidc-unavailable" {
 		t.Fatalf("login when off = %d %v, want 503 oidc-unavailable", status, body)
+	}
+	// The front door with SSO off (folded leg): the SPA shell, 200.
+	req, _ := http.NewRequest("GET", e.ts.URL+"/login", nil)
+	resp, err := noFollow().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /login with SSO off = %d, want the SPA shell", resp.StatusCode)
 	}
 }
 
@@ -622,7 +636,10 @@ func TestOIDCExpiredSessionMCPCookie(t *testing.T) {
 }
 
 // TestOIDCHygiene: open-redirect resistance (?next= is same-origin
-// relative or dropped) and the cross-origin claim refusal.
+// relative or dropped, control chars never ride a Location — the
+// control-char table folded from the deleted TestOIDCNextControlChars
+// on a FRESH env: each flow draws the per-IP login budget twice) and
+// the cross-origin claim refusal.
 func TestOIDCHygiene(t *testing.T) {
 	t.Parallel()
 	idp := newIdpStub(t)
@@ -658,6 +675,20 @@ func TestOIDCHygiene(t *testing.T) {
 	resp2.Body.Close()
 	if resp2.StatusCode != http.StatusForbidden {
 		t.Fatalf("cross-origin claim = %d, want 403", resp2.StatusCode)
+	}
+
+	// Control characters in ?next= (folded leg — fresh env for its own
+	// login-limiter budget): NUL, tab, DEL — arriving percent-encoded,
+	// rejected after decode — never ride into a Location header.
+	idp2 := newIdpStub(t)
+	e2 := newOIDCEnv(t, idp2)
+	for _, bad := range []string{"/dash\x00x", "/dash\tx", "/dash\x7fx"} {
+		cAu, cCookie := oidcStart(t, e2, bad)
+		cCb := oidcComplete(t, idp2, cAu, "alice@example.com")
+		cResp := oidcCallback(t, e2, cCb, cCookie)
+		if loc := cResp.Header.Get("Location"); strings.Contains(loc, "dash") {
+			t.Fatalf("next=%q (control char) leaked into the redirect: %q", bad, loc)
+		}
 	}
 }
 
@@ -1004,40 +1035,4 @@ func TestLoginDoorAutoRedirect(t *testing.T) {
 	// success shape and the error shape report on the shell.
 	shellDoor("/login?sso=ok&next=/dashboard")
 	shellDoor("/login?sso=err&reason=state")
-}
-
-// TestLoginDoorSSOOffServesShell (add-sso-onboarding task 3): with no
-// issuer configured the door is the SPA's own login page — a 200 shell,
-// no redirect, exactly as before the change.
-func TestLoginDoorSSOOffServesShell(t *testing.T) {
-	t.Parallel()
-	e := newMCPEnv(t, nil)
-	req, _ := http.NewRequest("GET", e.ts.URL+"/login", nil)
-	resp, err := noFollow().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /login with SSO off = %d, want the SPA shell", resp.StatusCode)
-	}
-}
-
-// TestOIDCNextControlChars (fix round finding 7): control characters
-// in ?next= (NUL, tab, DEL — arriving percent-encoded, rejected after
-// decode) never ride into a Location header. Own env: its own login
-// limiter budget.
-func TestOIDCNextControlChars(t *testing.T) {
-	t.Parallel()
-	idp := newIdpStub(t)
-	e := newOIDCEnv(t, idp)
-	for _, bad := range []string{"/dash\x00x", "/dash\tx", "/dash\x7fx"} {
-		au, cookie := oidcStart(t, e, bad)
-		cb := oidcComplete(t, idp, au, "alice@example.com")
-		resp := oidcCallback(t, e, cb, cookie)
-		if loc := resp.Header.Get("Location"); strings.Contains(loc, "dash") {
-			t.Fatalf("next=%q (control char) leaked into the redirect: %q", bad, loc)
-		}
-	}
 }

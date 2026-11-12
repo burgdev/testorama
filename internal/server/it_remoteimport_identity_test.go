@@ -231,7 +231,10 @@ func TestRemoteImportIdentityAssigned(t *testing.T) {
 // two jobs, ONE run. The second import dedupes every file (imported 0),
 // the project's run list holds exactly one run, and RSQL filtering by the
 // assigned external_ref finds it (the query plane is unchanged for
-// assigned refs).
+// assigned refs). The folded-in re-POST leg (formerly the deleted
+// TestRemoteImportIdentityIdempotentRePOST) pins the same contract on
+// the EXPLICIT-ref lane: two enqueues under one ref, two jobs, one
+// finished run, unchanged counts.
 func TestRemoteImportIdentitySameURLConvergence(t *testing.T) {
 	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
@@ -280,6 +283,39 @@ func TestRemoteImportIdentitySameURLConvergence(t *testing.T) {
 	filtered, _ := fbody["data"].([]any)
 	if len(filtered) != 1 {
 		t.Fatalf("RSQL externalRef==%s found %d runs: %v", ref1, len(filtered), fbody)
+	}
+
+	// The EXPLICIT-ref re-POST contract (folded leg): enqueueing the same
+	// explicit-ref import twice runs two jobs but leaves ONE finished run
+	// with unchanged counts. A FRESH source dir — the convergence phases
+	// above already imported src, so reusing it would make job3 itself
+	// import 0 and "job4 imported 0" would prove nothing about the
+	// re-POST dedupe. The fresh dir gives this phase its own real first
+	// landing (job3 imports 4), so job4's 0 genuinely pins the dedupe.
+	dir2 := t.TempDir()
+	genIdentityResultsDir(t, dir2, "bbb-%04d-result.json", 4, "")
+	src2, _ := listingSource(t, dir2)
+	body := `{"url":"` + src2.URL + `/", "ref":"repost#1"}`
+	job3, _ := enqueueProjectImport(t, c, "imp", body)
+	final3 := projectImportStatus(t, c, "imp", job3, "done", 20*time.Second)
+	counts3, _ := final3["counts"].(map[string]any)
+	if imported, _ := counts3["imported"].(float64); imported != 4 {
+		t.Fatalf("re-POST phase's first landing imported %v, want 4 (the fresh source's real landing): %v", imported, counts3)
+	}
+	job4, _ := enqueueProjectImport(t, c, "imp", body)
+	final4 := projectImportStatus(t, c, "imp", job4, "done", 20*time.Second)
+	if job3 == job4 {
+		t.Fatalf("re-POST returned the same job id %s", job3)
+	}
+	run3, _ := final3["testrunId"].(string)
+	run4, _ := final4["testrunId"].(string)
+	if run3 != run4 {
+		t.Fatalf("re-POST landed on a different run: %s vs %s", run3, run4)
+	}
+	assertRunLifecycle(t, e, "imp", run3, "finished", "implicit-batch")
+	countsRe, _ := final4["counts"].(map[string]any)
+	if imported, _ := countsRe["imported"].(float64); imported != 0 {
+		t.Fatalf("re-POST imported %v, want 0 (idempotent dedupe): %v", imported, countsRe)
 	}
 }
 
@@ -479,7 +515,11 @@ func TestRemoteImportIdentityExplicitBeatsExecutor(t *testing.T) {
 // TestRemoteImportIdentityStatusBinding pins the project-scoped status
 // route's ownership: a job answers on ITS project and 404s with the
 // anti-oracle envelope on any other; once the run resolved, the
-// RUN-scoped status route serves the same job (one shared plane).
+// RUN-scoped status route serves the same job (one shared plane) —
+// and a fresh process (empty in-memory plane) answers done from the
+// durable fallback (the folded-in durability leg: one boot covers
+// binding AND restart-safety for the late-bound job whose accepted
+// audit row carries no testrun).
 func TestRemoteImportIdentityStatusBinding(t *testing.T) {
 	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
@@ -528,66 +568,21 @@ func TestRemoteImportIdentityStatusBinding(t *testing.T) {
 	if resp3.StatusCode != 200 || !strings.Contains(string(raw3), `"done"`) {
 		t.Fatalf("run-scoped status of a project-scoped job = %d: %s", resp3.StatusCode, raw3)
 	}
-}
 
-// TestRemoteImportIdentityDurability pins the project-scoped durable
-// status: a fresh process (empty in-memory plane) answers done from the
-// durable fallbacks for a late-bound job whose accepted audit row carries
-// no testrun.
-func TestRemoteImportIdentityDurability(t *testing.T) {
-	t.Parallel()
-	e, c := streamingEnv(t, allowPrivateCfg)
-	createIdentityProject(t, e, "imp")
-	dir := t.TempDir()
-	genIdentityResultsDir(t, dir, "aaa-%04d-result.json", 2, "")
-	src, _ := listingSource(t, dir)
-
-	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src.URL+`/"}`)
-	projectImportStatus(t, c, "imp", jobID, "done", 20*time.Second)
-
+	// Durability (folded from the deleted TestRemoteImportIdentity-
+	// Durability): a fresh process answers done from the durable
+	// fallbacks for this late-bound job.
 	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
 	ts2 := httptest.NewServer(srv2.Handler())
 	t.Cleanup(ts2.Close)
-	resp, err := http.Get(ts2.URL + "/api/v1/projects/imp/remote-import/" + jobID)
+	resp4, err := http.Get(ts2.URL + "/api/v1/projects/imp/remote-import/" + jobID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(raw), `"done"`) {
-		t.Fatalf("durable project-scoped status = %d: %s", resp.StatusCode, raw)
-	}
-}
-
-// TestRemoteImportIdentityScope pins the imports:write scope on the
-// project-scoped routes: a results:write key gets 403; an imports:write
-// key passes the middleware.
-func TestRemoteImportIdentityScope(t *testing.T) {
-	t.Parallel()
-	e := newAuthEnv(t, nil)
-	_, ingestKey := e.createKey(`{"name":"ci","scopes":["results:write"],"projects":["imp"]}`)
-	_, importKey := e.createKey(`{"name":"ci-imports","scopes":["imports:write"],"projects":["imp"]}`)
-
-	body := `{"url":"http://127.0.0.1:9/r"}` // IP literal: the post-gate refusal is deterministic (no DNS)
-	hdr := map[string]string{"Content-Type": "application/json"}
-	status, _, _ := e.call(http.MethodPost, "/api/v1/projects/imp/remote-import",
-		ingestKey, strings.NewReader(body), hdr)
-	if status != 403 {
-		t.Fatalf("results:write key = %d, want 403", status)
-	}
-	// imports:write passes the middleware AND the auto-create-aware
-	// project gate (unknown project, auto-create ON — the enqueue lane's
-	// seam) and fails at the deterministic destination pre-check (400
-	// ssrf-refused: loopback is private) — the scope gate is what's tested.
-	status, _, parsed := e.call(http.MethodPost, "/api/v1/projects/imp/remote-import",
-		importKey, strings.NewReader(body), hdr)
-	if status != 400 || errCode(t, parsed) != "ssrf-refused:private-ip" {
-		t.Fatalf("imports:write key = %d: %v", status, parsed)
-	}
-	status, _, _ = e.call(http.MethodGet, "/api/v1/projects/imp/remote-import/some-id",
-		ingestKey, nil, nil)
-	if status != 403 {
-		t.Fatalf("GET with results:write = %d, want 403", status)
+	raw4, _ := io.ReadAll(resp4.Body)
+	_ = resp4.Body.Close()
+	if resp4.StatusCode != 200 || !strings.Contains(string(raw4), `"done"`) {
+		t.Fatalf("durable project-scoped status = %d: %s", resp4.StatusCode, raw4)
 	}
 }
 
@@ -624,38 +619,6 @@ func TestRemoteImportIdentityUPNormalization(t *testing.T) {
 	// The normalized form itself is the canonical URL string.
 	if got := server.NormalizeImportURLForTest("https://CI.Example.Test:443/r?b=2&a=1"); got != "https://ci.example.test/r?a=1&b=2" {
 		t.Fatalf("normalize = %q", got)
-	}
-}
-
-// TestRemoteImportIdentityIdempotentRePOST pins the re-POST contract on
-// the project-scoped lane: enqueueing the same explicit-ref import twice
-// runs two jobs but leaves ONE finished run with unchanged counts.
-func TestRemoteImportIdentityIdempotentRePOST(t *testing.T) {
-	t.Parallel()
-	e, c := streamingEnv(t, allowPrivateCfg)
-	createIdentityProject(t, e, "imp")
-	dir := t.TempDir()
-	genIdentityResultsDir(t, dir, "aaa-%04d-result.json", 3, "")
-	src, _ := listingSource(t, dir)
-	body := `{"url":"` + src.URL + `/", "ref":"repost#1"}`
-
-	job1, _ := enqueueProjectImport(t, c, "imp", body)
-	final1 := projectImportStatus(t, c, "imp", job1, "done", 20*time.Second)
-	job2, _ := enqueueProjectImport(t, c, "imp", body)
-	final2 := projectImportStatus(t, c, "imp", job2, "done", 20*time.Second)
-
-	if job1 == job2 {
-		t.Fatalf("re-POST returned the same job id %s", job1)
-	}
-	run1, _ := final1["testrunId"].(string)
-	run2, _ := final2["testrunId"].(string)
-	if run1 != run2 {
-		t.Fatalf("re-POST landed on a different run: %s vs %s", run1, run2)
-	}
-	assertRunLifecycle(t, e, "imp", run1, "finished", "implicit-batch")
-	counts, _ := final2["counts"].(map[string]any)
-	if imported, _ := counts["imported"].(float64); imported != 0 {
-		t.Fatalf("re-POST imported %v, want 0 (idempotent dedupe): %v", imported, counts)
 	}
 }
 

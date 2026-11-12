@@ -433,8 +433,12 @@ func TestRemoteImportCredentialMatrix(t *testing.T) {
 	_ = runID
 }
 
-// TestRemoteImportScope pins the imports:write scope (D3): a
-// results:write key gets 403; an imports:write key passes the middleware.
+// TestRemoteImportScope pins the imports:write scope (D3) on BOTH
+// remote-import route shapes — the run-scoped route + its snapshot
+// lane, and the project-scoped identity route (POST + GET, the lane
+// formerly pinned by the deleted TestRemoteImportIdentityScope): a
+// results:write key gets 403 on every shape; an imports:write key
+// passes the middleware and fails at the handler's own gate.
 func TestRemoteImportScope(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t, nil)
@@ -462,52 +466,33 @@ func TestRemoteImportScope(t *testing.T) {
 	if status != 403 {
 		t.Fatalf("snapshot lane with results:write = %d, want 403", status)
 	}
-}
-
-// TestRemoteImportStatusDurability pins the restart-safe status: a fresh
-// process (empty in-memory plane) answers from the durable jobs-table
-// row, and unknown ids 404.
-func TestRemoteImportStatusDurability(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
-		cfg.Imports.AllowPrivateHosts = true
-	})
-	c := importClient{t: t, base: e.ts.URL, client: e.client}
-	fixture, _ := serveImportFixture(t)
-	createImportRun(t, c, "imp", "restart#1")
-	data := waitForImportDone(t, c, "imp", "restart#1", fixture.URL+"/report/", "", 20*time.Second)
-	jobID, _ := data["id"].(string)
-
-	// A fresh server over the same DB: the in-memory plane is empty, the
-	// status route falls back to the durable jobs-table row.
-	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
-	ts2 := httptest.NewServer(srv2.Handler())
-	t.Cleanup(ts2.Close)
-	c2 := importClient{t: t, base: ts2.URL, client: ts2.Client()}
-	resp, err := c2.client.Get(ts2.URL + escapeImportPath("/api/v1/projects/imp/testruns/restart#1/remote-import/"+jobID))
-	if err != nil {
-		t.Fatal(err)
+	// The PROJECT-SCOPED identity route (folded from the identity lane's
+	// scope test): same verdicts. IP-literal URL: the post-gate refusal
+	// is deterministic (no DNS).
+	status, _, _ = e.call(http.MethodPost, "/api/v1/projects/imp/remote-import",
+		ingestKey, strings.NewReader(`{"url":"http://127.0.0.1:9/r"}`), hdr)
+	if status != 403 {
+		t.Fatalf("project-scoped with results:write = %d, want 403", status)
 	}
-	raw, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(raw), `"done"`) {
-		t.Fatalf("durable status = %d: %s", resp.StatusCode, raw)
+	// imports:write passes the middleware AND the auto-create-aware
+	// project gate (unknown project, auto-create ON — the enqueue lane's
+	// seam) and fails at the deterministic destination pre-check (400
+	// ssrf-refused: loopback is private) — the scope gate is what's tested.
+	status, _, parsed = e.call(http.MethodPost, "/api/v1/projects/imp/remote-import",
+		importKey, strings.NewReader(`{"url":"http://127.0.0.1:9/r"}`), hdr)
+	if status != 400 || errCode(t, parsed) != "ssrf-refused:private-ip" {
+		t.Fatalf("project-scoped with imports:write = %d: %v", status, parsed)
 	}
-	// Unknown job id: 404 with the pointed code.
-	resp2, err := c2.client.Get(ts2.URL + escapeImportPath("/api/v1/projects/imp/testruns/restart#1/remote-import/unknown-job"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp2.Body.Close()
-	raw2, _ := io.ReadAll(resp2.Body)
-	if resp2.StatusCode != 404 || !strings.Contains(string(raw2), "import-job-unknown") {
-		t.Fatalf("unknown job = %d: %s", resp2.StatusCode, raw2)
+	status, _, _ = e.call(http.MethodGet, "/api/v1/projects/imp/remote-import/some-id",
+		ingestKey, nil, nil)
+	if status != 403 {
+		t.Fatalf("project-scoped GET with results:write = %d, want 403", status)
 	}
 }
 
-// TestRemoteImportSnapshotUploadLane pins the client-side snapshot route:
-// a bounded zip upload registers the artifact + property and the report
-// mount serves the exact bytes back (D5 round-trip).
+// TestRemoteImportSnapshotUploadLane pins the client-side snapshot
+// route: a bounded zip upload registers the artifact + property and
+// the report mount serves the exact bytes back (D5 round-trip).
 func TestRemoteImportSnapshotUploadLane(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
@@ -693,7 +678,10 @@ func TestRemoteImportFinishSemantics(t *testing.T) {
 // TestRemoteImportStatusBinding pins review fix 5: the job status route
 // is bound to the owning (project, run) — a global job id is not a
 // cross-run handle. Wrong project or wrong ref answers the SAME 404 as
-// an unknown id, live and after a restart.
+// an unknown id, live and after a restart. Folds the deleted durability
+// and unknown-id legs: the durable fallback's restart-safety and the
+// unknown-id 404 + import-job-unknown code run alongside the binding so
+// one boot exercises all of it.
 func TestRemoteImportStatusBinding(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
@@ -724,6 +712,12 @@ func TestRemoteImportStatusBinding(t *testing.T) {
 	if status, _, _ = getImportStatus(t, c, "other", "bind#1", jobID); status != 404 {
 		t.Fatalf("wrong-project status read = %d", status)
 	}
+	// Unknown job id: the same 404 envelope (the folded durability leg's
+	// unknown-id assert — live here, durable below).
+	if status, _, parsed := getImportStatus(t, c, "imp", "bind#1", "unknown-job"); status != 404 ||
+		errCode(t, parsed) != "import-job-unknown" {
+		t.Fatalf("unknown-id status read = %d: %v", status, parsed)
+	}
 
 	// After a restart (empty in-memory plane) the durable fallbacks are
 	// bound the same way through the accepted audit row.
@@ -739,6 +733,11 @@ func TestRemoteImportStatusBinding(t *testing.T) {
 	}
 	if status, _, _ := getImportStatus(t, c2, "other", "bind#1", jobID); status != 404 {
 		t.Fatalf("durable wrong-project read = %d", status)
+	}
+	// Durable unknown-id 404: the pointed code survives the fallback.
+	if status, _, parsed := getImportStatus(t, c2, "imp", "bind#1", "unknown-job"); status != 404 ||
+		errCode(t, parsed) != "import-job-unknown" {
+		t.Fatalf("durable unknown-id read = %d: %v", status, parsed)
 	}
 }
 
