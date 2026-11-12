@@ -54,7 +54,16 @@ func (s *Server) handleResultDocument(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
-	snap, err := s.reports.SnapshotFor(r.Context(), project, testRun)
+	// Virtual projects own no runs — resolve the run's REAL member
+	// project for the synthesis (the synthesisProject law from
+	// routes_reports.go: the gate above proved visibility through the
+	// virtual scope; this only redirects the build key).
+	buildProject, serr := s.synthesisProject(r, project, testRun)
+	if serr != nil {
+		s.writeErr(w, serr)
+		return
+	}
+	snap, err := s.reports.SnapshotFor(r.Context(), buildProject, testRun)
 	if err != nil {
 		if errors.Is(err, reports.ErrTestRunNotFound) {
 			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "testrun-not-found",
