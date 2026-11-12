@@ -155,7 +155,44 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 	if err := dd.registerQuota(r); err != nil {
 		return err
 	}
-	return dd.registerAnalytics(r)
+	if err := dd.registerAnalytics(r); err != nil {
+		return err
+	}
+	return dd.registerUsageRefresh(r)
+}
+
+// registerUsageRefresh adds the throttled usage-recompute listener
+// (openspec fix-usage-freshness): testrun.finished outbox events arm a
+// recompute of the usage rollup at most one window later, never
+// starved by sustained traffic (the owner's throttle law — see
+// usage_refresh.go). The state-snapshot job is the pattern: a registry
+// job at UsageRefreshPollInterval whose Run is one Tick, single-writer
+// behind the DB lease. TESTORAMA_USAGE_REFRESH_DEBOUNCE resolves the
+// window (default 60s); "0" disables the listener entirely — the
+// hourly analytics-rollup pass stays the usage floor either way.
+func (dd DefaultDeps) registerUsageRefresh(r *Registry) error {
+	window, err := UsageRefreshWindowFromEnv(nil)
+	if err != nil {
+		return err
+	}
+	if window <= 0 {
+		r.log.Info("usage-refresh: listener disabled (TESTORAMA_USAGE_REFRESH_DEBOUNCE=0); " +
+			"the hourly analytics job remains the usage floor")
+		return nil
+	}
+	ref := NewUsageRefresher(dd.DB, window, UsageRefreshOptions{Now: dd.Now})
+	return r.Register(Job{
+		Name:     JobUsageRefresh,
+		Interval: UsageRefreshPollInterval,
+		// QuietWhen (the audit-noise law): a pass with no recompute
+		// writes no audit row — audit volume equals recompute volume
+		// (≤ 1/window), like the snapshot debouncer's quiet polls.
+		QuietWhen: func(summary map[string]any) bool {
+			fired, _ := summary["recomputed"].(bool)
+			return !fired
+		},
+		Run: ref.Tick,
+	})
 }
 
 // QuotaIntervalFromEnv resolves TESTORAMA_QUOTA_INTERVAL (Go duration,
