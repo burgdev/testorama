@@ -111,21 +111,33 @@ A re-import of the same external_ref SHALL land as a new run — never a resurre
 A scheduled job SHALL snapshot the existing blobs-ledger usage (plus DB bytes and row
 counts) into a daily per-project and org-total series; the analytics read
 (GET /api/v1/admin/usage, admin scope usage:read, audited) SHALL serve org and project
-views from the ledger, the snapshots and DB probes — zero storage-backend calls — and
-SHALL label the two laws: per-project blob bytes are non-additive (the org total is the
-union of distinct hashes) and per-project DB bytes are row-proportional estimates (the
-org total is measured). The view SHALL carry quota state (incl. quota_unreachable), the
-effective retention ladder per scope, a labeled next-sweep estimate, and the snapshot
-trend.
+views from the rollup (the latest usage_snapshots bucket), the snapshots series and DB
+probes — zero storage-backend calls — and SHALL label the two laws: per-project blob
+bytes are non-additive (the org total is the union of distinct hashes) and per-project
+DB bytes are row-proportional estimates (the org total is measured). The view SHALL
+carry quota state (incl. quota_unreachable), the effective retention ladder per scope,
+a labeled next-sweep estimate, and the snapshot trend.
+
+The rollup SHALL be maintained by the existing scheduled jobs — the quota job's
+snapshot write and the analytics-rollup job's per-pass write (one cadence family, no
+second scheduler) — and by a manual refresh verb (POST
+/api/v1/admin/usage/refresh, usage:read plane, audited) that recomputes the rollup
+from the live ledger on demand and returns the fresh view. The read at open SHALL NOT
+aggregate the ledger live: every byte/row figure is the rollup's state, stamped with
+its as-of time (as_of, epoch ms; 0 = the live fallback answered because no rollup
+exists yet — small databases answer live once, and the next scheduled pass or a
+manual refresh writes the first rollup). Org-bound principals keep the live unions
+until the tenancy plane gets its own precompute. The view read SHALL answer within
+the interactive budget (<500ms at the owner shape) and one rollup maintenance pass
+SHALL stay under its maintenance budget (<2s at that shape).
 
 The retention ladder in the payload SHALL serialize its rungs snake_case
 (attachments_large_days, attachments_days, raw_passed_days, raw_failed_days,
 result_grace_days, testrun_days, large_size_bytes) — the embedded ops.Ladder struct's
 JSON tags ARE the wire contract shared by the OpenAPI schema, the web client and the
 TUI; trend arrays SHALL serialize as arrays (never null) on an empty snapshot series;
-and the read path SHALL answer within the interactive budget at ref-heavy shapes (the
-pinned-usage pass SHALL gate on the existence of pinned runs before scanning
-attachments).
+and the pinned-usage pass inside the rollup build SHALL gate on the existence of
+pinned runs before scanning attachments.
 
 #### Scenario: The shared blob counts once at the org
 - **WHEN** two projects reference the same content-addressed blob
@@ -145,11 +157,30 @@ attachments).
 #### Scenario: First open during the first upload
 - **WHEN** the storage view is opened before the first usage snapshot exists
 - **THEN** the trend is an empty array, the sparkline pass degrades to "no snapshots
-  yet", and the page renders without error
+  yet", the figures answer live with as_of 0, and the page renders without error
 
 #### Scenario: No pinned runs anywhere
 - **WHEN** the pinned-usage pass runs and no testRun is pinned
 - **THEN** both pinned unions answer zero without scanning the attachments table
+
+#### Scenario: The view reads the rollup, not the ledger
+- **WHEN** the storage view is opened and the ledger has changed since the last
+      rollup pass
+- **THEN** every byte/row figure matches the latest rollup bucket, the payload stamps
+      its as_of time, and the ledger changes appear only after the next scheduled
+      pass or a manual refresh
+
+#### Scenario: The manual refresh verb
+- **WHEN** an admin triggers refresh on the storage view
+- **THEN** the rollup is recomputed from the live ledger, the response carries the
+      fresh figures with an advanced as_of stamp, the action is audited, and a
+      failure leaves the previously rendered figures in place
+
+#### Scenario: The hourly cadence carries the rollup
+- **WHEN** the analytics-rollup job passes
+- **THEN** today's usage snapshot is rewritten from the ledger (best effort — a
+      failure never fails the analytics pass) alongside the quota job's existing
+      write
 
 ### Requirement: Database pages return after retention purges
 The SQLite database SHALL run with auto_vacuum=INCREMENTAL (fresh databases from
