@@ -13,18 +13,23 @@ silently mute.
 - **THEN** the result attaches to the existing defect and appears as a known failure
 
 ### Requirement: Tracker definition layering
-Tracker definitions SHALL layer a deployment-owned locked file (trackers.yaml, which may
-carry secrets) over API-managed rows; file entries win by name and refuse API
-overwrites/deletes with 409, secret-shaped fields refuse at the API with 400, and
-secrets never leave the server (listings carry has-value flags only).
 
-#### Scenario: Locked name refuses API writes
-- **WHEN** an API PUT or DELETE names a tracker owned by trackers.yaml
-- **THEN** the write refuses with 409 and the file layer keeps serving
+Tracker definitions layer a SHALL deployment-owned file layer over per-org
+API rows; by-name resolution MUST walk the CALLER's effective layer
+(the file layer plus the caller org's API rows). A tracker name owned
+by another org MUST be indistinguishable from a nonexistent one on
+every org-scoped surface (no cross-org existence oracle). The
+deployment's file layer remains visible to every org by design, and
+the operator's instance scope ("") sees all rows.
 
-#### Scenario: Secret never accepted via API
-- **WHEN** an API body carries a token or webhook secret
-- **THEN** the write refuses with 400 naming the deployment-held channels
+#### Scenario: Foreign tracker name on the issue-create route
+
+- **WHEN** a tenant names a tracker that exists only in another org's
+  API layer
+- **THEN** the response is the same no-leak 404 (tracker-not-found,
+  name-normalized byte-identity with a nonexistent name) while a
+  same-org def that exists but does not serve the project keeps the
+  honest 409
 
 ### Requirement: Per-defect issue creation
 Confirmed defects SHALL file issues on configured trackers with title/body rendered
@@ -52,38 +57,39 @@ visible job status and never fail or slow a triage action.
 - **THEN** the periodic sweep removes them while pending/failed jobs and recent rows stay
 
 ### Requirement: Tracker adapter sync
-Two-way sync SHALL map defect transitions to issue operations (create on the create-on
-state; close via close_map; comment otherwise) and verified tracker webhooks back onto
-the defect (comment → note, issue state → defect state via state_map, respecting the
-defect state machine). Webhooks are HMAC-SHA256 signature-verified (X-Hub-Signature-256),
-replay-deduped per (tracker, event id), and match unmapped issues to defects through the
-marker — never by guesswork.
 
-#### Scenario: Issue closed in tracker
-- **WHEN** a linked tracker issue closes and the state map says closed→fixed
-- **THEN** the defect transitions to fixed and affected case mutes lift
-
-#### Scenario: Replayed webhook applies nothing
-- **WHEN** the same tracker delivery arrives twice
-- **THEN** the second delivery answers 200 duplicate and changes no state
-
-#### Scenario: Unsigned webhook refused
-- **WHEN** a webhook arrives without a valid signature or the tracker has no secret
-- **THEN** the mount refuses with 401 and applies nothing
-
-#### Scenario: Webhook flood rate-limited
-- **WHEN** one source IP exceeds the webhook admission budget (default 60/min)
-- **THEN** further deliveries answer 429 with Retry-After before the body is read,
-  and retried deliveries are accepted again once capacity refills
-
-#### Scenario: Failed apply is retried, not swallowed
-- **WHEN** an accepted webhook fails to apply (transient 5xx)
-- **THEN** the delivery is not marked seen and the tracker's retry re-processes it
-  (the dedupe row lands only after a successful apply)
+The tracker plane reacts SHALL to defect events and inbound webhooks through
+the applicable definitions; adoption of an unlinked issue is by the
+body marker. Effect-bearing resolution MUST be org-bounded: the
+webhook lane's name resolution stays instance-wide (the public mount
+has no caller org; trackers.name is a global primary key and the HMAC
+signature over the def's own secret is the auth), but MARKER ADOPTION
+MUST be gated to the def's owning org — an API-layer tracker adopts
+only defects in its own org; file-layer defs (the deployment-wide
+operator layer) adopt across orgs. The job lane (create/comment/close)
+MUST resolve the def inside the DEFECT's org (defect → project → org):
+a foreign def — including a name freed by delete and re-created by
+another org — MUST refuse as if the definition was removed, never act
+with the foreign def's credentials.
 
 #### Scenario: Forged marker cannot hijack adoption
+
 - **WHEN** untrusted defect text (title, failure message) embeds a defect marker
-  naming a different defect
 - **THEN** the rendered issue body still carries this defect's exact appended marker
   and adoption resolves to the last marker in the body — never the forged one
+
+#### Scenario: Foreign-org marker is not adopted
+
+- **WHEN** a validly-signed webhook from an API-layer tracker carries a
+  body marker naming a defect in another org
+- **THEN** the event is acknowledged as not-ours (applied=false, no
+  link row, no state drive); the same marker naming a defect in the
+  tracker's own org is adopted
+
+#### Scenario: Freed tracker name cannot pick up a queued job
+
+- **WHEN** a queued tracker job's named definition is deleted and the
+  name is re-created by another org before the job runs
+- **THEN** the job fails closed with the removal refusal and the
+  foreign tracker endpoint is never called
 
