@@ -144,6 +144,15 @@ func (p *schedulePlane) ensureScheduleJobs() {
 			Run: func(ctx context.Context) (map[string]any, error) {
 				return p.sched.Tick(ctx)
 			},
+			// The audit-noise law (add-audit-followups): a 30 s tick with
+			// nothing due and nothing fired is clock noise — ~2.9k audit
+			// rows/day said nothing. due>0 (or any failure) still audits;
+			// the job.finished event still lands (windowed, metrics-fed).
+			QuietWhen: func(sum map[string]any) bool {
+				due, _ := sum["due"].(int)
+				fired, _ := sum["fired"].(int)
+				return due == 0 && fired == 0
+			},
 		}); err != nil {
 			p.log.Error("schedule: tick job registration failed", "err", err.Error())
 		}

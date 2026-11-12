@@ -421,7 +421,7 @@ func (p *Plane) tailOnce(ctx context.Context) error {
 	if cursor != "" {
 		var one int
 		err := p.db.Read.QueryRowContext(ctx,
-			`SELECT 1 FROM event_outbox WHERE id = ?`, cursor).Scan(&one)
+			p.db.Rebind(`SELECT 1 FROM event_outbox WHERE id = ?`), cursor).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			cursor = "" // pruned window — restart from the oldest retained
 			p.mu.Lock()
@@ -700,7 +700,21 @@ func truncateErr(s string) string {
 
 // runJob executes one claimed job against its tracker.
 func (p *Plane) runJob(ctx context.Context, tracker, defectID, op, payloadRaw string) error {
-	def, ok := p.store.Def(ctx, tracker)
+	// ORG-SCOPED RESOLUTION (audit-4 residual, add-audit-followups): the
+	// def lookup walks the DEFECT's org layer (the defect → project → org
+	// chain), never the whole instance. trackers.name is a global PK, so
+	// a name freed by delete can be RE-CREATED by another org — the
+	// instance-wide lookup would then run this org's queued job through
+	// the foreign def (its repo, its token). Foreign → "was removed":
+	// fail closed exactly like a deleted definition.
+	org, haveOrg, oerr := p.store.DefectOrg(ctx, defectID)
+	if oerr != nil {
+		return oerr // store failure: fail the job (retried), never act blind
+	}
+	if !haveOrg {
+		return nil // defect (or its project) gone — nothing to act on
+	}
+	def, ok := p.store.Def(ctx, org, tracker)
 	if !ok {
 		return fmt.Errorf("tracker definition %q was removed", tracker)
 	}

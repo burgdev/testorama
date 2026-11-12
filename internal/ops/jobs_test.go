@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -179,6 +180,81 @@ func TestRunOnceUnknownJob(t *testing.T) {
 	r := registry(t, d, time.Minute, time.Now)
 	if _, err := r.RunOnce(context.Background(), "nope"); err == nil {
 		t.Fatal("unknown job must error")
+	}
+}
+
+// TestQuietWhenAuditNoiseLaw (add-audit-followups): a QuietWhen no-op
+// OK run writes NO job.run audit row but KEEPS the job.finished event;
+// a doing-work run and a FAILED run (even when QuietWhen would match)
+// both keep their audit row. The law exists because the 30 s
+// schedule.tick audited ~2.9k due=0 rows/day of clock noise.
+func TestQuietWhenAuditNoiseLaw(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	r := registry(t, d, time.Minute, time.Now)
+
+	quiet := func(sum map[string]any) bool {
+		due, _ := sum["due"].(int)
+		return due == 0
+	}
+	noop := func(context.Context) (map[string]any, error) {
+		return map[string]any{"due": 0, "fired": 0}, nil // the no-op tick shape
+	}
+	if err := r.Register(Job{Name: "tick-quiet", Run: noop, QuietWhen: quiet}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Register(Job{Name: "tick-busy", Run: func(context.Context) (map[string]any, error) {
+		return map[string]any{"due": 1, "fired": 1}, nil // a firing pass
+	}, QuietWhen: quiet}); err != nil {
+		t.Fatal(err)
+	}
+	failErr := errors.New("tick store read failed")
+	if err := r.Register(Job{Name: "tick-dead", Run: func(context.Context) (map[string]any, error) {
+		return map[string]any{"due": 0, "fired": 0}, failErr // fails AS a no-op shape
+	}, QuietWhen: quiet}); err != nil {
+		t.Fatal(err)
+	}
+
+	countAudit := func() int {
+		var n int
+		if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	countEvents := func() int {
+		var n int
+		if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM event_outbox`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// No-op OK pass: no audit row, event row present.
+	if _, err := r.RunOnce(ctx, "tick-quiet"); err != nil {
+		t.Fatal(err)
+	}
+	if n := countAudit(); n != 0 {
+		t.Fatalf("quiet no-op pass must write no job.run audit row, got %d", n)
+	}
+	if n := countEvents(); n != 1 {
+		t.Fatalf("quiet no-op pass still writes its job.finished event, got %d", n)
+	}
+
+	// Doing-work pass: audited.
+	if _, err := r.RunOnce(ctx, "tick-busy"); err != nil {
+		t.Fatal(err)
+	}
+	if n := countAudit(); n != 1 {
+		t.Fatalf("a firing pass must keep its job.run audit row, got %d", n)
+	}
+
+	// Failed pass: ALWAYS audited, QuietWhen notwithstanding.
+	if _, err := r.RunOnce(ctx, "tick-dead"); err == nil {
+		t.Fatal("tick-dead must fail")
+	}
+	if n := countAudit(); n != 2 {
+		t.Fatalf("a failed pass must keep its job.run audit row even in no-op shape, got %d", n)
 	}
 }
 

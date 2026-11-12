@@ -326,7 +326,13 @@ func (s *Server) resolveCreateTracker(w http.ResponseWriter, r *http.Request, pr
 			return &defs[i]
 		}
 	}
-	if d, ok := s.trkStore.Def(r.Context(), name); ok {
+	// ORG-SCOPED RESOLUTION (audit-4 residual, add-audit-followups — the
+	// landed Effective(s.org(r)) pattern): the by-name disambiguation
+	// walks the CALLER's org layer, so a foreign org's tracker name is
+	// byte-identical to a nonexistent one (the no-leak 404 below — no
+	// existence oracle across tenants; the file layer stays visible to
+	// every org, exactly as the list lane shows it).
+	if d, ok := s.trkStore.Def(r.Context(), s.org(r), name); ok {
 		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "tracker-not-applicable",
 			Message: fmt.Sprintf("tracker %q is disabled or does not serve project %s", d.Name, project)})
 		return nil

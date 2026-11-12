@@ -104,7 +104,7 @@ func (s *Store) APIDefs(ctx context.Context, org string) ([]Def, error) {
 		args = append(args, org)
 	}
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
-		`SELECT name, type, enabled, base_url, repo, project, projects, issue_title, issue_body,
+		`SELECT name, org_id, type, enabled, base_url, repo, project, projects, issue_title, issue_body,
 		        comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min
 		 FROM trackers`+where+` ORDER BY name`), args...)
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *Store) APIDefs(ctx context.Context, org string) ([]Def, error) {
 			enabled                              int
 			projects, labels, closeMap, stateMap string
 		)
-		if err := rows.Scan(&d.Name, &d.Type, &enabled, &d.BaseURL, &d.Repo, &d.Project, &projects,
+		if err := rows.Scan(&d.Name, &d.Org, &d.Type, &enabled, &d.BaseURL, &d.Repo, &d.Project, &projects,
 			&d.IssueTitle, &d.IssueBody, &d.CommentTpl, &labels, &d.CreateOn, &closeMap, &stateMap,
 			&d.TimeoutMS, &d.RatePerMin); err != nil {
 			return nil, err
@@ -186,10 +186,18 @@ func (s *Store) EffectiveFor(ctx context.Context, org, project string) ([]Def, e
 	return out, nil
 }
 
-// Def finds one effective definition by name (the webhook + issue
-// lanes: name-keyed, globally unique until slice 3's per-org names).
-func (s *Store) Def(ctx context.Context, name string) (*Def, bool) {
-	defs, err := s.Effective(ctx, "")
+// Def finds one definition by name inside org's effective layer (file
+// defs + org's API rows; "" = the operator's instance scope, which sees
+// every API row — the audit-4 round-2 residual, add-audit-followups:
+// the lookup used to walk the whole instance's merged layer, so an
+// org-scoped caller could confirm — and act through — a FOREIGN org's
+// tracker by name; trackers.name is a global PK today, so the rows are
+// unambiguous, and the scoping makes the isolation explicit until
+// slice 3's per-org names land). The returned def is org-stamped
+// (Def.Org) for effect-bearing callers that must bound cross-org
+// action.
+func (s *Store) Def(ctx context.Context, org, name string) (*Def, bool) {
+	defs, err := s.Effective(ctx, org)
 	if err != nil {
 		return nil, false
 	}
@@ -199,6 +207,22 @@ func (s *Store) Def(ctx context.Context, name string) (*Def, bool) {
 		}
 	}
 	return nil, false
+}
+
+// DefectOrg resolves the org owning a defect's project (the defect →
+// project → org chain). ok=false when the defect (or its project) is
+// gone — callers fail closed (nothing to act on); a store error
+// propagates and must never be treated as "gone" (ProjectOrg law).
+func (s *Store) DefectOrg(ctx context.Context, defectID string) (org string, ok bool, err error) {
+	var pid string
+	if err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT project_id FROM defects WHERE id = ?`), defectID).Scan(&pid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	return s.d.ProjectOrg(ctx, pid)
 }
 
 // ReplaceAPI swaps the API-managed layer (all-or-nothing, PoC PUT

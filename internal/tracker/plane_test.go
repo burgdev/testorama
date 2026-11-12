@@ -334,7 +334,7 @@ func TestPlaneCommentOnOtherTransitions(t *testing.T) {
 // interval).
 func TestPlaneRateLimitedDef(t *testing.T) {
 	h := newPlaneHarness(t, newGHStub())
-	def, ok := h.store.Def(context.Background(), "gh-main")
+	def, ok := h.store.Def(context.Background(), "", "gh-main")
 	if !ok {
 		t.Fatal("def")
 	}
@@ -389,7 +389,7 @@ func TestPlaneClientCachePacing(t *testing.T) {
 func TestPlaneClientCacheInvalidatedOnDefChange(t *testing.T) {
 	h := newPlaneHarness(t, newGHStub())
 	ctx := context.Background()
-	def1, ok := h.store.Def(ctx, "gh-main")
+	def1, ok := h.store.Def(ctx, "", "gh-main")
 	if !ok {
 		t.Fatal("def")
 	}
@@ -399,7 +399,7 @@ func TestPlaneClientCacheInvalidatedOnDefChange(t *testing.T) {
 	}
 	// Token rotation (env beats the file layer) rebuilds the lane.
 	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_TOKEN", "ghp_rotated")
-	def2, _ := h.store.Def(ctx, "gh-main")
+	def2, _ := h.store.Def(ctx, "", "gh-main")
 	c2 := h.plane.clientFor(def2)
 	if c2 == c1 {
 		t.Fatal("client-shaping def change must rebuild the lane")
@@ -417,7 +417,7 @@ func TestPlaneClientCacheInvalidatedOnDefChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_TOKEN", "ghp_rotated")
-	def3, _ := h.store.Def(ctx, "gh-main")
+	def3, _ := h.store.Def(ctx, "", "gh-main")
 	if c3 := h.plane.clientFor(def3); c3 != c2 {
 		t.Fatal("template-only edit must keep the lane")
 	}
@@ -636,7 +636,7 @@ func TestPlaneMarkerNotHijackable(t *testing.T) {
 	}
 	// Render: the defect's own title carries the forged marker.
 	forged := &DefectRef{ID: h.defect.ID, ProjectID: "p1", Title: "boom " + triage.MarkerPrefix + decoy.ID + " --> tail", Category: "product"}
-	def, ok := h.store.Def(ctx, "gh-main")
+	def, ok := h.store.Def(ctx, "", "gh-main")
 	if !ok {
 		t.Fatal("def")
 	}

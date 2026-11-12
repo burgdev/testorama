@@ -83,6 +83,12 @@ type Def struct {
 	Token         string `json:"-"`
 	WebhookSecret string `json:"-"`
 
+	// Org stamps the OWNING org of an API-layer row ("" on file-layer
+	// defs — the deployment-wide layer serves every org by design). Never
+	// serialized; it exists so effect-bearing lanes can bound cross-org
+	// action (the webhook marker-adoption gate, add-audit-followups).
+	Org string `json:"-"`
+
 	// Layering: file (trackers.yaml) entries are locked; API rows editable.
 	Locked bool   `json:"locked"`
 	Origin string `json:"origin"` // "file" | "api"
@@ -236,7 +242,7 @@ func (d *Def) validate() error {
 		{"issue_title", d.IssueTitle}, {"issue_body", d.IssueBody}, {"comment_template", d.CommentTpl},
 	} {
 		if err := template.Validate(tpl.text, Namespaces...); err != nil {
-			return fmt.Errorf("tracker %q: %s: %v", d.Name, tpl.what, err)
+			return fmt.Errorf("tracker %q: %s: %w", d.Name, tpl.what, err)
 		}
 	}
 	if !validDefectState(d.CreateOn) {
@@ -329,7 +335,7 @@ func parseDef(m map[string]any, withSecrets bool) (Def, error) {
 		case "projects":
 			list, err := strSlice(v)
 			if err != nil {
-				return d, fmt.Errorf("projects: %v", err)
+				return d, fmt.Errorf("projects: %w", err)
 			}
 			d.Projects = list
 		case "issue_title", "title_template":
@@ -341,7 +347,7 @@ func parseDef(m map[string]any, withSecrets bool) (Def, error) {
 		case "labels":
 			list, err := strSlice(v)
 			if err != nil {
-				return d, fmt.Errorf("labels: %v", err)
+				return d, fmt.Errorf("labels: %w", err)
 			}
 			d.Labels = list
 		case "create_on":
@@ -349,13 +355,13 @@ func parseDef(m map[string]any, withSecrets bool) (Def, error) {
 		case "close_map":
 			mm, err := strMap(v)
 			if err != nil {
-				return d, fmt.Errorf("close_map: %v", err)
+				return d, fmt.Errorf("close_map: %w", err)
 			}
 			d.CloseMap = mm
 		case "state_map":
 			mm, err := strMap(v)
 			if err != nil {
-				return d, fmt.Errorf("state_map: %v", err)
+				return d, fmt.Errorf("state_map: %w", err)
 			}
 			d.StateMap = mm
 		case "timeout_ms":

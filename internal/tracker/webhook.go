@@ -200,7 +200,14 @@ func ParseJira(body []byte) (*WebhookEvent, error) {
 // retry storms. The seen row lands only after a successful apply
 // (at-least-once — see the package note above).
 func (p *Plane) HandleWebhook(ctx context.Context, trackerName, sigHeader, delivery string, body []byte) (applied bool, duplicate bool, err error) {
-	def, ok := p.store.Def(ctx, trackerName)
+	// PUBLIC plane (no principal): the resolution stays name-keyed over
+	// the whole instance — trackers.name is a global primary key, so the
+	// match is unambiguous, and the HMAC signature over the def's own
+	// secret IS the auth (add-audit-followups' per-site ruling: no caller
+	// org exists to scope by; the cross-org bound lives in the marker
+	// adoption gate below — applyWebhook — and in the job lane's
+	// defect-org scoping — runJob).
+	def, ok := p.store.Def(ctx, "", trackerName)
 	if !ok || !def.Enabled {
 		return false, false, notFound("tracker", trackerName)
 	}
@@ -267,6 +274,23 @@ func (p *Plane) applyWebhook(ctx context.Context, def *Def, ev *WebhookEvent) (b
 		}
 		if derr != nil {
 			return false, false, derr
+		}
+		// ORG GATE (audit-4 residual, add-audit-followups): an API-layer
+		// tracker may only adopt defects in its OWN org — without this, a
+		// foreign tenant's tracker (valid signature, its own secret) could
+		// adopt ANY defect id via a forged marker and then drive its state
+		// through the mapped-link lane. File-layer defs (Org "") are the
+		// deployment-wide operator layer and adopt across orgs by design.
+		// A foreign marker is simply not-ours: 200, applied=false (the
+		// tracker did nothing wrong; no oracle for what exists elsewhere).
+		if def.Org != "" {
+			dorg, dok, oerr := p.store.DefectOrg(ctx, defectID)
+			if oerr != nil {
+				return false, false, oerr // store failure: fail closed
+			}
+			if !dok || dorg != def.Org {
+				return false, false, nil
+			}
 		}
 		link, err = p.store.SaveLink(ctx, &IssueLink{
 			ProjectID: d.ProjectID, Tracker: def.Name, DefectID: d.ID,

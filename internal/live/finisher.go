@@ -26,6 +26,38 @@ func (m *Manager) sweepOnce(ctx context.Context) error {
 	return m.pruneOutbox(ctx)
 }
 
+// stalePredSQLite / stalePredPostgres are the staleness predicate —
+// the LAST-ACTIVITY MAX (creation, latest upload batch, heartbeat
+// property, lease refresh) older than the cutoff — shared VERBATIM by
+// the stale SELECT and the finisher's claim UPDATE (add-audit-followups:
+// the upload-lease review's finisher note — the claim used to guard on
+// lifecycle='live' alone, so a lease/heartbeat refresh landing between
+// the stale SELECT and the claim still finished the run: a spurious
+// timeout. The same expression in both statements closes the window:
+// the claim re-proves staleness at UPDATE time, and a refresh that won
+// the race makes RowsAffected 0 — the run stays live). Written WITHOUT
+// a table alias (SQLite UPDATE targets cannot be aliased; bare columns
+// stay unambiguous — the statement touches exactly one table).
+const stalePredSQLite = `MAX(
+	created_at,
+	COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
+	          FROM upload_batches b WHERE b.testrun_id = testruns.id), 0),
+	COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
+	          FROM testrun_properties p
+	          WHERE p.testrun_id = testruns.id AND p.key = ?), 0),
+	COALESCE(lease_refreshed_at, 0)
+) < ?`
+
+const stalePredPostgres = `GREATEST(
+	created_at,
+	COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
+	          FROM upload_batches b WHERE b.testrun_id = testruns.id), 0),
+	COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
+	          FROM testrun_properties p
+	          WHERE p.testrun_id = testruns.id AND p.key = ?), 0),
+	COALESCE(lease_refreshed_at, 0)
+) < ?`
+
 // finishTimedOut finishes live testRuns whose last activity (creation,
 // latest upload batch, heartbeat, or upload-lease refresh) is older than
 // HeartbeatTimeout. Activity proxy: every upload writes an upload_batches
@@ -39,33 +71,13 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 	// The scalar-max keyword differs by dialect (MAX on SQLite, GREATEST
 	// on Postgres); both bodies are literals — every value is a bound
 	// parameter (no interpolation).
-	const sqliteBody = `
-		SELECT l.id, l.project_id FROM testruns l
-		WHERE l.lifecycle = 'live' AND MAX(
-			l.created_at,
-			COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
-			          FROM upload_batches b WHERE b.testrun_id = l.id), 0),
-			COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
-			          FROM testrun_properties p
-			          WHERE p.testrun_id = l.id AND p.key = ?), 0),
-			COALESCE(l.lease_refreshed_at, 0)
-		) < ?`
-	const postgresBody = `
-		SELECT l.id, l.project_id FROM testruns l
-		WHERE l.lifecycle = 'live' AND GREATEST(
-			l.created_at,
-			COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
-			          FROM upload_batches b WHERE b.testrun_id = l.id), 0),
-			COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
-			          FROM testrun_properties p
-			          WHERE p.testrun_id = l.id AND p.key = ?), 0),
-			COALESCE(l.lease_refreshed_at, 0)
-		) < ?`
-	body := sqliteBody
+	pred := stalePredSQLite
 	if m.db.Dialect == "postgres" {
-		body = postgresBody
+		pred = stalePredPostgres
 	}
-	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(body), HeartbeatPropKey, cutoff)
+	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(`
+		SELECT id, project_id FROM testruns
+		WHERE lifecycle = 'live' AND `+pred), HeartbeatPropKey, cutoff)
 	if err != nil {
 		return err
 	}
@@ -83,7 +95,7 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 		return err
 	}
 	for _, s := range stale {
-		if err := m.finishTestRun(ctx, s.project, s.id); err != nil {
+		if err := m.finishTestRun(ctx, s.project, s.id, cutoff); err != nil {
 			return err
 		}
 	}
@@ -91,12 +103,19 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 }
 
 // finishTestRun applies the guarded timeout finish + testrun.finished
-// event. The lifecycle claim runs FIRST (guarded on lifecycle='live') so
-// a run finished concurrently by another path never has its snapshot
-// recomputed by this loop — then the verdict snapshot (defect state at
+// event. The lifecycle claim runs FIRST — guarded on lifecycle='live'
+// AND the SAME staleness predicate that selected the run (add-audit-
+// followups: the claim-race fix; the cutoff is the finisher pass's own,
+// so a lease/heartbeat refresh that lands between the stale SELECT and
+// this claim makes RowsAffected 0 and the run stays live — never a
+// spurious timeout) — then the verdict snapshot (defect state at
 // the transition) is taken in the same transaction
 // (add-run-verdict-known-fails).
-func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string) error {
+func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string, cutoff int64) error {
+	pred := stalePredSQLite
+	if m.db.Dialect == "postgres" {
+		pred = stalePredPostgres
+	}
 	tx, err := m.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -104,12 +123,13 @@ func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, m.db.Rebind(
 		`UPDATE testruns SET lifecycle = 'finished', finish_reason = 'timeout', finished_at = ?
-		 WHERE id = ? AND lifecycle = 'live'`), time.Now().UnixMilli(), testRunID)
+		 WHERE id = ? AND lifecycle = 'live' AND `+pred),
+		time.Now().UnixMilli(), testRunID, HeartbeatPropKey, cutoff)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return tx.Commit() // finished concurrently; nothing to do
+		return tx.Commit() // finished concurrently or no longer stale — nothing to do
 	}
 	// Finish snapshot: verdict + fail counters from the defect state of
 	// this exact moment (best-effort on the timeout path — a failure

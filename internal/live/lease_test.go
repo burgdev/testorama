@@ -18,10 +18,14 @@ import (
 func seedLiveRun(t *testing.T, core *volumeCore, ref string) string {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := core.d.Write.ExecContext(ctx,
-		`INSERT INTO projects (id, name, created_at) VALUES ('acme', 'acme', ?)`,
-		time.Now().UnixMilli()); err != nil {
-		t.Fatal(err)
+	var one int
+	if err := core.d.Read.QueryRowContext(ctx,
+		`SELECT 1 FROM projects WHERE id = 'acme'`).Scan(&one); err != nil {
+		if _, err := core.d.Write.ExecContext(ctx,
+			`INSERT INTO projects (id, name, created_at) VALUES ('acme', 'acme', ?)`,
+			time.Now().UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	v, created, aerr := core.svc.CreateTestRun(ctx, model.DefaultOrgID, "acme", ref, "", nil)
 	if aerr != nil || !created {
@@ -97,5 +101,74 @@ func TestHeartbeatRefreshesOpenLease(t *testing.T) {
 	stamp := queryFirst(t, core.d, `SELECT lease_refreshed_at FROM testruns WHERE id = ?`, id)
 	if want := strconv.FormatInt(at, 10); stamp != want {
 		t.Fatalf("lease stamp after heartbeat = %s, want %s", stamp, want)
+	}
+}
+
+// TestClaimRespectsLateRefresh pins the finisher claim race (the
+// upload-lease review's finisher note, add-audit-followups): a lease
+// refresh landing BETWEEN the stale SELECT and the claim UPDATE must
+// stop the timeout finish. The interleave is driven deterministically —
+// the sweep's own cutoff is computed, the refresh lands, then the claim
+// runs with that cutoff: RowsAffected 0, the run stays live. The
+// pre-fix claim guarded on lifecycle='live' alone and finished the run
+// anyway (a spurious timeout against an actively-uploading run).
+func TestClaimRespectsLateRefresh(t *testing.T) {
+	// A LONG window on the core (10 s) so the harness's background
+	// finisher can never interfere: its cutoff (now−10 s) cannot see the
+	// test's 2 s backdate. The claim's staleness is driven by the
+	// EXPLICIT cutoff below, mirroring finishTimedOut's math for a
+	// 500 ms timeout.
+	core := newVolumeCore(t, 10*time.Second)
+	id := seedLiveRun(t, core, "lease-race#1")
+	ctx := context.Background()
+
+	// Backdate creation past the window: the run IS stale for the
+	// sweep's cutoff (fixed now).
+	backdated := time.Now().Add(-2 * time.Second).UnixMilli()
+	if _, err := core.d.Write.ExecContext(ctx,
+		core.d.Rebind(`UPDATE testruns SET created_at = ? WHERE id = ?`), backdated, id); err != nil {
+		t.Fatal(err)
+	}
+	cutoff := time.Now().UnixMilli() - 500
+
+	// The race's winning refresh: the uploader's lease lands AFTER the
+	// stale SELECT (the run was selected above, cutoff fixed) and BEFORE
+	// the claim — a fresh lease_refreshed_at above the cutoff.
+	if _, err := core.d.Write.ExecContext(ctx,
+		core.d.Rebind(`UPDATE testruns SET lease_refreshed_at = ? WHERE id = ?`),
+		time.Now().UnixMilli(), id); err != nil {
+		t.Fatal(err)
+	}
+
+	// The claim (what finishTimedOut runs per selected row): must NOT
+	// finish — the staleness predicate re-checked at UPDATE time sees the
+	// fresh lease.
+	if err := core.mgr.finishTestRun(ctx, "acme", id, cutoff); err != nil {
+		t.Fatalf("claim after late refresh: %v", err)
+	}
+	if lc := queryFirst(t, core.d, `SELECT lifecycle FROM testruns WHERE id = ?`, id); lc != "live" {
+		t.Fatalf("refresh that won the SELECT→claim race must keep the run live, lifecycle = %s", lc)
+	}
+	if n := queryFirst(t, core.d, `SELECT COUNT(*) FROM event_outbox WHERE testrun_id = ? AND event_type = 'testrun.finished'`, id); n != "0" {
+		t.Fatalf("no testrun.finished event may fire for the unclaimed run, got %s", n)
+	}
+
+	// Positive control: the same claim against a still-stale run (no
+	// refresh, cutoff unchanged) finishes with reason timeout — the
+	// predicate only blocks the raced case, never the honest one.
+	id2 := seedLiveRun(t, core, "lease-race#2")
+	backdated2 := time.Now().Add(-2 * time.Second).UnixMilli()
+	if _, err := core.d.Write.ExecContext(ctx,
+		core.d.Rebind(`UPDATE testruns SET created_at = ? WHERE id = ?`), backdated2, id2); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.mgr.finishTestRun(ctx, "acme", id2, cutoff); err != nil {
+		t.Fatalf("claim on stale run: %v", err)
+	}
+	if lc := queryFirst(t, core.d, `SELECT lifecycle FROM testruns WHERE id = ?`, id2); lc != "finished" {
+		t.Fatalf("stale run must finish, lifecycle = %s", lc)
+	}
+	if reason := queryFirst(t, core.d, `SELECT finish_reason FROM testruns WHERE id = ?`, id2); reason != "timeout" {
+		t.Fatalf("finish_reason = %q, want timeout", reason)
 	}
 }

@@ -96,7 +96,15 @@ type Job struct {
 	// RunOnStart fires the job shortly after Start (boot pass — e.g.
 	// audit-prune ages out a long-down deployment immediately).
 	RunOnStart bool
-	Run        func(ctx context.Context) (map[string]any, error)
+	// QuietWhen reports whether an OK run with this summary is a no-op
+	// pass that deserves NO job.run audit row (the audit-noise law,
+	// add-audit-followups: the 30 s schedule.tick audited ~2.9k due=0
+	// rows/day of clock noise). Failures ALWAYS audit (runErr bypasses
+	// the predicate); the job.finished event still fires either way —
+	// the outbox is windowed and metrics-fed, the audit log is not.
+	// Nil = audit every run.
+	QuietWhen func(summary map[string]any) bool
+	Run       func(ctx context.Context) (map[string]any, error)
 }
 
 // Registry owns the job set and the lease mechanics.
@@ -416,7 +424,7 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 	// never fail (or mask) the job's own outcome.
 	_ = r.d.FinishJob(ctx, name, r.instance, outcome, duration)
 	_ = r.d.ReleaseJob(ctx, name, r.instance)
-	r.recordRun(ctx, name, outcome, duration, summary, runErr)
+	r.recordRun(ctx, j, outcome, duration, summary, runErr)
 	r.metrics.JobFinishedEvent(name, outcome, duration.Seconds())
 	if runErr != nil {
 		return summary, runErr
@@ -436,8 +444,11 @@ func (r *Registry) jobNames() []string {
 
 // recordRun writes the spec-09 per-run pair: one audit_log row and one
 // job.finished event_outbox row (operators alert on job.gc.finished
-// {deleted=…}). Both best-effort by design.
-func (r *Registry) recordRun(ctx context.Context, name, outcome string, dur time.Duration, summary map[string]any, runErr error) {
+// {deleted=…}). Both best-effort by design. The audit row is SKIPPED
+// for a quiet no-op pass (j.QuietWhen on an OK run — the audit-noise
+// law, add-audit-followups; the event still lands, see Job.QuietWhen).
+func (r *Registry) recordRun(ctx context.Context, j Job, outcome string, dur time.Duration, summary map[string]any, runErr error) {
+	name := j.Name
 	payload, err := json.Marshal(summary)
 	if err != nil {
 		payload = []byte(`{"job":"` + name + `","outcome":"unserializable"}`)
@@ -448,6 +459,9 @@ func (r *Registry) recordRun(ctx context.Context, name, outcome string, dur time
 		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, ?, ?, ?, ?)`),
 		e.ID, e.ProjectID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payload, e.CreatedAt); err != nil {
 		r.log.Error("job: event write failed", "job", name, "err", err.Error())
+	}
+	if runErr == nil && j.QuietWhen != nil && j.QuietWhen(summary) {
+		return // quiet no-op pass: no audit row (the law above)
 	}
 	newVal := string(payload)
 	if runErr != nil {
