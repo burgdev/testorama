@@ -7,8 +7,10 @@
  * aggregates] [duration on leaves, right-aligned, dim].
  *
  * Selection (fix-status-styles, owner round 2026-11-11 — the awesome
- * anatomy): a subtle LIGHTER fill (~8% white overlay) plus a thin
- * status-colored accent on the LEFT edge (the row's own status; worst
+ * anatomy; the light band strengthened in fix-light-row-tint): awesome's
+ * OWN selected-row token (--color-row-bg-selected: a soft slate band on
+ * light, a subtle lighter fill on dark) plus a thin status-colored
+ * accent on the LEFT edge (the row's own status; worst
  * status for groups), text unchanged. Expanded/collapsed SOLELY by
  * chevron rotation. The tree shares the flat list's visual language
  * (same family, not a different widget).
@@ -394,15 +396,30 @@ function leafOrder(child: TreeNode): number | undefined {
   background: var(--color-row-bg-hover);
 }
 /* SELECTED (fix-status-styles, owner round 2026-11-11 — the awesome
- * anatomy): subtle LIGHTER fill (~8% white overlay, both themes) + a
- * thin 2px status-colored accent on the LEFT edge (the row's own
- * status, worst-first for groups — --tor-row-accent), text unchanged.
+ * anatomy; light band fixed in fix-light-row-tint): the package's own
+ * --color-row-bg-selected band — the SAME token awesome's tree wears
+ * (DESIGN.md's --color-row-bg-* family; the :hover rule above already
+ * consumes its hover sibling) + a thin 2px status-colored accent on
+ * the LEFT edge (the row's own status, worst-first for groups —
+ * --tor-row-accent), text unchanged. WHY NOT the old 8% white overlay:
+ * on light it measured 1.009 vs the pane (invisible) and UNDER hover
+ * (1.090) — the selected row vanished under the cursor (the badge
+ * review's finding). The token band measures 1.181 light / 1.298 dark
+ * — visible on both themes and above hover on both; it is translucent,
+ * so the sweep harness's contrast law walks past it (label on the
+ * composited band still reads 13.3:1 light / 11.5:1 dark).
  * The accent is a SELECTION indicator the owner asked for by name, not
  * a decorative side-stripe: 2px, inset, worn only by the genuinely
  * selected row. Keyboard focus keeps its own ring below. */
 .trow.selected {
-  background: color-mix(in oklab, var(--color-bg-primary) 92%, #fff 8%);
+  background: var(--color-row-bg-selected);
   box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
+}
+/* hover stays alive on the selected row — awesome's own third token of
+ * the family (selected-hover), otherwise the band above eats the hover
+ * feedback; MUST follow .trow.selected to win the cascade */
+.trow.selected:hover {
+  background: var(--color-row-bg-selected-hover);
 }
 /* an ANCESTOR of the selected leaf: muted context, never a selection —
  * label steps up to primary + 500 weight, no band, no ring */
