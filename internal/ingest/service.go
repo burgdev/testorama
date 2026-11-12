@@ -1346,9 +1346,10 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 		out.results, resultIDs = sortedResults, sortedIDs
 	}
-	caseIDs := map[string]string{}    // stable key → case id
-	prevLatest := map[string]string{} // case id → current latest result id
-	labelNames := map[string]bool{}   // distinct label kinds in the batch
+	caseIDs := map[string]string{}             // stable key → case id
+	prevLatest := map[string]string{}          // case id → current latest result id
+	labelNames := map[string]bool{}            // distinct label kinds in the batch
+	labelDict := map[string]map[string]int64{} // kind → value → dictionary id (batch memo)
 	for i := range out.results {
 		r := &out.results[i]
 		key, kind := r.StableKey()
@@ -1378,10 +1379,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		if dur == 0 && r.StopMs >= r.StartMs && r.StartMs > 0 {
 			dur = r.StopMs - r.StartMs
 		}
+		// rid is the deterministic integer join key: the result row, the
+		// label pairs (storage v2) and the attachment refs all key on it.
+		rid := model.InternalRid(resultID)
 		// Failure projection (add-analytics-foundations): message_key is
 		// written ONCE here (frozen like every snapshot column — the triage
 		// lane re-stamps defect_id only on explicit re-match); ai_verdict
 		// rides the AI-verdict contract bound.
+		// steps_json is the zstd side of storage v2: the codec is
+		// magic-prefix transparent, so legacy plain-JSON rows read back
+		// unchanged and detail fetches decode (internal/db content.go).
 		if _, err := tx.ExecContext(ctx, q(`
 			INSERT INTO test_results (rid, id, org_id, testrun_id, project_id, case_id, filename, seq, status,
 				name, full_name, stage, message, trace, start_ms, stop_ms, duration_ms,
@@ -1389,10 +1396,10 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				parameters_json, steps_json, links_json, attachments_json, normalizer,
 				message_key, ai_verdict, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			model.InternalRid(resultID), resultID, p.org, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
+			rid, resultID, p.org, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
 			r.Name, r.FullName, r.Stage, r.Message, r.Trace, r.StartMs, r.StopMs, dur,
 			prevLatest[caseID], boolInt(r.FlakyHint), r.HistoryID, r.TestCaseID, key,
-			paramsJSON(r.Parameters), stepsJSON(r.Steps), linksJSON(r.Links),
+			paramsJSON(r.Parameters), db.CompressContent([]byte(stepsJSON(r.Steps))), linksJSON(r.Links),
 			attachmentsJSON(r.Attachments), r.Normalizer,
 			model.ResultMessageKey(string(r.Status), r.Message), boundAIVerdict(r.AIVerdict), p.now); err != nil {
 			return out, fmt.Errorf("insert result %s: %w", resultID, err)
@@ -1423,13 +1430,20 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				return out, fmt.Errorf("defect stamp %s: %w", resultID, err)
 			}
 		}
+		// Labels through the storage-v2 dictionary: one dictionary row per
+		// DISTINCT (project, kind, value) — the batch memo collapses the
+		// per-report repeats (78k rows carry ~780 pairs at the owner
+		// shape) — and int-keyed pairs idempotent on (result, label).
 		for _, lb := range r.Labels {
 			labelNames[lb.Name] = true
+			id, lerr := s.labelValueID(ctx, tx, p.projectID, lb.Name, lb.Value, labelDict)
+			if lerr != nil {
+				return out, lerr
+			}
 			if _, err := tx.ExecContext(ctx, q(`
-				INSERT INTO test_labels (lid, org_id, result_id, name, value, created_at) VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT (result_id, name, value) DO NOTHING`),
-				model.InternalRid(resultID, lb.Name, lb.Value), p.org, resultID, lb.Name, lb.Value, p.now); err != nil {
-				return out, fmt.Errorf("insert label: %w", err)
+				INSERT INTO result_labels (result_rid, label_id) VALUES (?, ?)
+				ON CONFLICT DO NOTHING`), rid, id); err != nil {
+				return out, fmt.Errorf("insert label pair: %w", err)
 			}
 		}
 		if err := emit(events.New(events.ResultIngested, p.projectID, p.testRun.ID,
@@ -1844,6 +1858,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 
 	// Results carrying attachment refs: same-batch bytes, or a file that
 	// landed in an EARLIER batch (registry lookup by source name).
+	linked := map[string]map[string]bool{} // result id → linked names (retirement set)
 	for ri := range results {
 		r := &results[ri]
 		for _, att := range r.Attachments {
@@ -1868,6 +1883,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 				att.Name, att.Type, resultID, r.Source, now); err != nil {
 				return nil, fmt.Errorf("attachment blob store %s: %w", att.Source, err)
 			}
+			recordLinkedRef(linked, resultID, att.Name)
 			collected(r.Source, att.Source, att.Name, att.Type, content)
 		}
 	}
@@ -1896,10 +1912,143 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 				link.name, link.mime, link.resultID, link.resultFile, now); err != nil {
 				return nil, fmt.Errorf("late attachment blob store %s: %w", base, err)
 			}
+			recordLinkedRef(linked, link.resultID, link.name)
 			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
 		}
 	}
+	// Storage v2 (add-storage-v2): attachments_json is the LINKING STATE —
+	// refs that now have an attachments row are retired from the JSON in
+	// one bounded pass (best-effort: the one-time migration backfill
+	// converges whatever a crash here leaves behind, and a stale ref can
+	// only produce a deduped no-op re-link).
+	s.retireLinkedAttachmentRefs(ctx, testRunID, linked)
 	return metricAtts, nil
+}
+
+// recordLinkedRef folds one (result, name) pair into the retirement set.
+func recordLinkedRef(linked map[string]map[string]bool, resultID, name string) {
+	if linked[resultID] == nil {
+		linked[resultID] = map[string]bool{}
+	}
+	linked[resultID][name] = true
+}
+
+// retireLinkedAttachmentRefs strips this batch's LINKED declared refs
+// from the owning results' attachments_json (chunks of bounded IN-lists,
+// one transaction per chunk — the rewrite stays WAL-friendly). Failure
+// is non-fatal by design: the linking itself already committed, and a
+// leftover declared ref is inert (a later duplicate link dedupes to a
+// no-op on (result_id, name, hash)).
+func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID string, linked map[string]map[string]bool) {
+	if len(linked) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(linked))
+	for id := range linked {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids) // deterministic write order
+	for start := 0; start < len(ids); start += 100 {
+		end := start + 100
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[start:end]
+		ph := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for i, id := range chunk {
+			ph[i] = "?"
+			args = append(args, id)
+		}
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT id, attachments_json FROM test_results WHERE id IN (`+strings.Join(ph, ",")+`)`), args...)
+		if err != nil {
+			slog.Warn("ingest: attachment-ref retirement read failed (left for the storage backfill)", "err", err.Error())
+			return
+		}
+		type upd struct {
+			id string
+			js string
+		}
+		var updates []upd
+		for rows.Next() {
+			var id, refs string
+			if err := rows.Scan(&id, &refs); err != nil {
+				rows.Close()
+				slog.Warn("ingest: attachment-ref retirement scan failed (left for the storage backfill)", "err", err.Error())
+				return
+			}
+			if next, changed := retireRefs(refs, linked[id]); changed {
+				updates = append(updates, upd{id: id, js: next})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			slog.Warn("ingest: attachment-ref retirement walk failed (left for the storage backfill)", "err", err.Error())
+			return
+		}
+		rows.Close()
+		if len(updates) == 0 {
+			continue
+		}
+		tx, terr := s.db.Write.BeginTx(ctx, nil)
+		if terr != nil {
+			slog.Warn("ingest: attachment-ref retirement tx failed (left for the storage backfill)", "err", terr.Error())
+			return
+		}
+		ok := true
+		for _, u := range updates {
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(
+				`UPDATE test_results SET attachments_json = ? WHERE id = ?`), u.js, u.id); err != nil {
+				slog.Warn("ingest: attachment-ref retirement update failed (left for the storage backfill)", "err", err.Error())
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			tx.Rollback()
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			slog.Warn("ingest: attachment-ref retirement commit failed (left for the storage backfill)", "err", err.Error())
+			return
+		}
+	}
+}
+
+// retireRefs drops the linked names from one result's declared-refs JSON.
+func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
+	if refsJSON == "" || refsJSON == "[]" || len(linked) == 0 {
+		return refsJSON, false
+	}
+	var raw []struct {
+		Name   string `json:"name"`
+		Source string `json:"source"`
+		Type   string `json:"type"`
+	}
+	if json.Unmarshal([]byte(refsJSON), &raw) != nil || len(raw) == 0 {
+		return refsJSON, false
+	}
+	keep := raw[:0]
+	retired := 0
+	for _, r := range raw {
+		if linked[r.Name] {
+			retired++
+			continue
+		}
+		keep = append(keep, r)
+	}
+	if retired == 0 {
+		return refsJSON, false
+	}
+	if len(keep) == 0 {
+		return "[]", true
+	}
+	b, err := json.Marshal(keep)
+	if err != nil {
+		return refsJSON, false
+	}
+	return string(b), true
 }
 
 // storeAttachmentBlob puts the content-addressed blob (rewrite-always

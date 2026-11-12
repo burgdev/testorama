@@ -158,7 +158,14 @@ var hotPlane = []struct {
 	uniqueOn string // SQL condition naming the public/natural unique key
 }{
 	{"test_results", "created_at,rid", "id"},
-	{"test_labels", "created_at,lid", "result_id, name, value"},
+	// Storage v2 (add-storage-v2): test_labels became the compatibility
+	// VIEW over the dictionary — the label hot plane is the pair table
+	// (PK both columns, WITHOUT ROWID on SQLite) plus the dictionary
+	// itself; (result_id, name, value) uniqueness holds by construction
+	// (pair PK + dictionary UNIQUE) and is pinned behaviorally by
+	// TestStorageV2ViewContract.
+	{"result_labels", "result_rid,label_id", "result_rid, label_id"},
+	{"label_values", "id", "project_id, kind, value"},
 	{"attachments", "stored_at,rid", "id"},
 	{"metric_rows", "created_at,rid", "id"},
 }
@@ -194,7 +201,7 @@ func hotPlaneCheck(t *testing.T, d *db.DB) {
 	}
 	// The internal bigint columns exist (rid/lid — never exposed).
 	for _, h := range []struct{ table, col string }{
-		{"test_results", "rid"}, {"test_labels", "lid"}, {"attachments", "rid"}, {"metric_rows", "rid"},
+		{"test_results", "rid"}, {"result_labels", "result_rid"}, {"attachments", "rid"}, {"metric_rows", "rid"},
 	} {
 		var probe int
 		if err := d.Read.QueryRowContext(ctx, d.Rebind(
@@ -208,8 +215,15 @@ func hotPlaneCheck(t *testing.T, d *db.DB) {
 			t.Errorf("%s: public id is not UNIQUE (rule 4: idempotent ON CONFLICT unchanged)", table)
 		}
 	}
-	if !uniqueIndexOn(t, d, "test_labels", "result_id, name, value") {
-		t.Errorf("test_labels: natural key (result_id, name, value) is not UNIQUE (rule 4)")
+	// The label natural key under storage v2: the DICTIONARY's project-
+	// scoped UNIQUE plus the pair PK carry (result_id, name, value)
+	// uniqueness the old wide table enforced with one index (the view
+	// has no indexes of its own — the law moved into the structure).
+	if !uniqueIndexOn(t, d, "label_values", "project_id, kind, value") {
+		t.Errorf("label_values: (project_id, kind, value) is not UNIQUE (rule 4, storage v2)")
+	}
+	if !uniqueIndexOn(t, d, "result_labels", "result_rid, label_id") {
+		t.Errorf("result_labels: pair PK is not UNIQUE (rule 4, storage v2)")
 	}
 }
 
@@ -219,7 +233,7 @@ func uniqueIndexOn(t *testing.T, d *db.DB, table, cols string) bool {
 	want := strings.Join(strings.Fields(strings.ReplaceAll(cols, ",", " ")), ",")
 	if d.Dialect == db.DialectSQLite {
 		idxRows, err := d.Read.QueryContext(ctx,
-			`SELECT name FROM pragma_index_list(?) WHERE "unique" = 1 AND origin = 'u'`, table)
+			`SELECT name FROM pragma_index_list(?) WHERE "unique" = 1 AND origin IN ('u', 'pk')`, table)
 		if err != nil {
 			return false
 		}
@@ -272,6 +286,21 @@ var exemptTables = map[string]bool{
 	"sqlite_stat1":     true, // ANALYZE stats (engine internal)
 }
 
+// stampExempt tables sit outside the org STAMP by derivation
+// (add-storage-v2): the labels dictionary and its pair table key on
+// project_id — org derives via projects (the dictionary is
+// project-scoped by design; NO org_id is the approved shape, not an
+// omission) — and both cascade-delete through projects/results, so
+// the tenancy purge paths are unaffected. storage_meta is
+// instance-global backfill bookkeeping. Exempt from the STAMP gates
+// only: the up/down cycle test still requires every one of them to be
+// dropped by its Down.
+var stampExempt = map[string]bool{
+	"label_values":  true,
+	"result_labels": true,
+	"storage_meta":  true,
+}
+
 func runTenancySchemaGates(t *testing.T, d *db.DB) {
 	t.Helper()
 	if err := d.Migrate(context.Background()); err != nil {
@@ -283,7 +312,7 @@ func runTenancySchemaGates(t *testing.T, d *db.DB) {
 	}
 	stamped := 0
 	for _, tb := range tables {
-		if exemptTables[tb] {
+		if exemptTables[tb] || stampExempt[tb] {
 			continue
 		}
 		stampCheck(t, d, tb)
@@ -490,15 +519,17 @@ func TestTenancySchemaGatesPostgres(t *testing.T) {
 }
 
 // migrationsFSForTest exposes the embedded migration FS to this test
-// (the db package's own migrations() is unexported; the upgrade tests
-// reached it from inside the package — this file lives in db_test).
+// through the dialect-aware accessor (the split twins of one version
+// would collide as duplicates on a single-dialect provider; the db
+// package's own migrations() is unexported — this file lives in
+// db_test).
 func migrationsFSForTest(t *testing.T) fs.FS {
 	t.Helper()
-	sub, err := fs.Sub(migrationsTestFS, "migrations")
+	mfs, err := db.MigrationsFS(db.DialectSQLite)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return sub
+	return mfs
 }
 
 //go:embed migrations/*.sql
@@ -518,7 +549,13 @@ var orgLiteralRe = regexp.MustCompile(`org_[0-9A-HJKMNP-TVWXYZ]{26}`)
 // silently fork the stamp (inserts via DEFAULT vs inserts via the model
 // constant would land in two different "default" orgs).
 func TestDefaultOrgIDMatchesMigrationLiteral(t *testing.T) {
-	mfs := migrationsFSForTest(t)
+	// The RAW embed (not the dialect-filtered provider FS): the literal
+	// pin must cover BOTH dialect twins of a split migration — a drifted
+	// literal in either engine's file would fork the org stamp.
+	mfs, err := fs.Sub(migrationsTestFS, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
 	entries, err := fs.Glob(mfs, "*.sql")
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("migration glob: %v (entries=%d)", err, len(entries))
@@ -586,9 +623,6 @@ func TestMigrationUpDownUpCycle(t *testing.T) {
 	}
 	before := stampTables(t, d)
 	provider, err := goose.NewProvider(goose.DialectSQLite3, d.Write, migrationsFSForTest(t))
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := provider.DownTo(ctx, 0); err != nil {
 		t.Fatalf("down to 0 (drop the whole schema): %v", err)
 	}

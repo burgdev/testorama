@@ -38,8 +38,11 @@ var sqlRefRe = regexp.MustCompile(`(?s)\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+([a-z_]
 // included).
 var cteNameRe = regexp.MustCompile(`(?s)(?:WITH(?:\s+RECURSIVE)?|,)\s+([a-z_][a-z0-9_]*)\s+AS\s*\(`)
 
-// createTableRe finds created tables in the migration SQL.
-var createTableRe = regexp.MustCompile(`(?is)CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)`)
+// createTableRe finds created tables in the migration SQL. CREATE VIEW
+// counts as a creation too (add-storage-v2): test_labels became a
+// compatibility VIEW over the labels dictionary — a reference the
+// scanner finds is served by a creation, whichever shape it takes.
+var createTableRe = regexp.MustCompile(`(?is)CREATE\s+(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)`)
 
 // runtimeCreated tables are created outside the migration files — by the
 // goose migration runner itself — and are therefore exempt.

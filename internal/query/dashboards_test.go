@@ -963,3 +963,109 @@ func TestWidgetDisplayRunLabelModes(t *testing.T) {
 		}
 	}
 }
+
+// TestWidgetCountsByLabelProjectScope (add-storage-v2): the
+// group-by-value path resolves the DICTIONARY under (project, kind)
+// first — same-named labels of OTHER projects are invisible by
+// construction (the pre-change plan walked every same-named label row
+// across all projects; the specimen showed a 5-value chart visiting
+// 78k rows). Plus the plan-shape pin: covering seeks, no SCAN, the
+// dictionary seek bound to project+kind.
+func TestWidgetCountsByLabelProjectScope(t *testing.T) {
+	s := newDashTestService(t)
+	ctx := context.Background()
+	must := func(q string, args ...any) {
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(q), args...); err != nil {
+			t.Fatalf("seed: %v (%s)", err, q)
+		}
+	}
+	seed := func(proj, run string, rows [][2]string) {
+		must(`INSERT INTO projects (id, name, created_at) VALUES (?, ?, 1) ON CONFLICT DO NOTHING`, proj, proj)
+		must(`INSERT INTO testruns (id, project_id, external_ref, title, lifecycle, created_at, finished_at,
+			started_at, ended_at, verdict, cnt_passed, cnt_failed, cnt_total, hidden)
+			VALUES (?, ?, ?, ?, 'finished', 100, 100, 101, 109, 'failed', 0, 1, 1, 0)`, run, proj, "ref-"+run, run)
+		for i, kv := range rows {
+			res := fmt.Sprintf("res-%s-%d", proj, i)
+			c := "case-" + res
+			must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+				VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, 1)`, c, proj, "sk-"+c, c, c, run)
+			must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, is_latest, name, full_name, created_at)
+				VALUES (abs(random())+?, ?, ?, ?, ?, 'f.json', ?, 'failed', 1, ?, ?, 100)`, i+1, res, run, proj, c, i+1, res, res)
+			must(`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), ?, ?, ?, 0)`,
+				res, "severity", kv[0])
+		}
+	}
+	seed("pa", "run-a", [][2]string{{"critical", "x"}, {"minor", "x"}, {"minor", "x"}})
+	seed("pb", "run-b", [][2]string{{"blocker", "x"}, {"blocker", "x"}, {"critical", "x"}, {"critical", "x"}, {"critical", "x"}})
+
+	widget := func(proj string) map[string]CountBucket {
+		res, aerr := s.WidgetData(ctx, model.DefaultOrgID, proj, []WidgetDataQuery{
+			{Ref: "sev", Type: WidgetCountsBar, Query: WidgetQuery{Source: WidgetSourceResults, GroupBy: "severity"}},
+		})
+		if aerr != nil {
+			t.Fatalf("widget data %s: %v", proj, aerr)
+		}
+		if res[0].Error != nil {
+			t.Fatalf("widget %s errored: %s", proj, res[0].Error.Message)
+		}
+		data, ok := res[0].Data.(*CountsBarData)
+		if !ok {
+			t.Fatalf("data shape %T", res[0].Data)
+		}
+		out := map[string]CountBucket{}
+		for _, b := range data.Buckets {
+			out[b.Key] = b
+		}
+		return out
+	}
+
+	pa := widget("pa")
+	if len(pa) != 2 || pa["critical"].Results != 1 || pa["minor"].Results != 2 {
+		t.Fatalf("project pa buckets = %+v, want critical=1 minor=2 ONLY (no pb leakage)", pa)
+	}
+	pb := widget("pb")
+	if len(pb) != 2 || pb["blocker"].Results != 2 || pb["critical"].Results != 3 {
+		t.Fatalf("project pb buckets = %+v, want blocker=2 critical=3 ONLY (no pa leakage)", pb)
+	}
+
+	// The plan-shape pin (SQLite only; the PG suite covers the same SQL
+	// through the it-tests): the dictionary seek is project+kind bound,
+	// every label-plane access is a covering seek, nothing SCANs.
+	if s.db.Dialect == "sqlite" {
+		rows, err := s.db.Read.QueryContext(ctx, `EXPLAIN QUERY PLAN
+			SELECT lv.value, COUNT(*), COUNT(DISTINCT r.testrun_id),
+				SUM(CASE WHEN r.status = 'passed' THEN 1 ELSE 0 END),
+				SUM(CASE WHEN r.status = 'failed' THEN 1 ELSE 0 END),
+				SUM(CASE WHEN r.status = 'broken' THEN 1 ELSE 0 END),
+				SUM(CASE WHEN r.status = 'skipped' THEN 1 ELSE 0 END),
+				SUM(CASE WHEN r.status = 'unknown' THEN 1 ELSE 0 END),
+				COUNT(*)
+			FROM label_values lv
+			JOIN result_labels rl ON rl.label_id = lv.id
+			JOIN test_results r ON r.rid = rl.result_rid
+			WHERE lv.project_id = ? AND lv.kind = ?
+			  AND r.is_latest = 1 AND r.hidden = 0
+			GROUP BY lv.value ORDER BY 2 DESC, 1 LIMIT 20`, "pa", "severity")
+		if err != nil {
+			t.Fatalf("explain: %v", err)
+		}
+		var plan strings.Builder
+		for rows.Next() {
+			var seq, parent, notused int64
+			var detail string
+			if err := rows.Scan(&seq, &parent, &notused, &detail); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			plan.WriteString(detail + " | ")
+		}
+		rows.Close()
+		got := plan.String()
+		if !strings.Contains(got, "SEARCH lv USING COVERING INDEX") || !strings.Contains(got, "project_id=? AND kind=?") {
+			t.Fatalf("plan lost the project-scoped dictionary seek:\n%s", got)
+		}
+		if strings.Contains(got, "SCAN") {
+			t.Fatalf("plan contains a SCAN:\n%s", got)
+		}
+	}
+}

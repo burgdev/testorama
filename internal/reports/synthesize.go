@@ -1346,7 +1346,7 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 		breadcrumbs = append(breadcrumbs, groupPath)
 	}
 	attachments := s.attachmentLinks(r, false)
-	bodySteps, setup, teardown := bodyStages(s, r, r.Steps)
+	bodySteps, setup, teardown := bodyStages(s, r, r.StepsJSON())
 	// CLI parity (pinned by the conformance corpus): the official build
 	// folds the result-level attachments into the Test body AFTER the last
 	// top-level step, so they render inline — the attachments array keeps

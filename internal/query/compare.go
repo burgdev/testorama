@@ -709,13 +709,16 @@ func compareHistoryPolicy(props map[string]string) (string, []string) {
 // compareMajorityBranch is the branch-label fallback (the synthesizer's
 // testRunBranch rule): the majority `branch` label over the run's final
 // attempts, ties broken by label value — deterministic on both engines.
+// Storage v2: driven from the run's results → rid pairs → dictionary
+// (the old plan seeked name across every project's labels).
 func (s *Service) compareMajorityBranch(ctx context.Context, run string) string {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT tl.value, COUNT(*) AS n
-		 FROM test_labels tl
-		 JOIN test_results r ON r.id = tl.result_id
-		 WHERE r.testrun_id = ? AND r.is_latest = 1 AND tl.name = 'branch' AND tl.value != ''
-		 GROUP BY tl.value ORDER BY n DESC, tl.value ASC LIMIT 1`), run)
+		`SELECT lv.value, COUNT(*) AS n
+		 FROM test_results r
+		 JOIN result_labels rl ON rl.result_rid = r.rid
+		 JOIN label_values lv ON lv.id = rl.label_id
+		 WHERE r.testrun_id = ? AND r.is_latest = 1 AND lv.kind = 'branch' AND lv.value != ''
+		 GROUP BY lv.value ORDER BY n DESC, lv.value ASC LIMIT 1`), run)
 	if err != nil {
 		return ""
 	}

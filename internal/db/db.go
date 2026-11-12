@@ -27,6 +27,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -43,9 +44,69 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+// MigrationsFS returns the migration files visible to a dialect — the
+// exported form for out-of-package callers (the up/down cycle test's
+// provider, doctor-class tooling): dialect-split twins are filtered to
+// the caller's engine.
+func MigrationsFS(dialect string) (fs.FS, error) {
+	return migrations(dialect)
+}
+
 // migrations returns the SQL files at the FS root (goose globs at root).
-func migrations() (fs.FS, error) {
-	return fs.Sub(migrationsFS, "migrations")
+// Dialect-split files (add-storage-v2): a migration whose portable
+// parts cannot express both engines ships as a PAIR —
+// <n>_name.sqlite.sql + <n>_name.postgres.sql — and only the current
+// dialect's twin is visible to the provider (goose rejects duplicate
+// versions, so the filter runs before collection). Unmarked files
+// stay shared: the "single portable SQL set" policy governs
+// everything that is portable.
+func migrations(dialect string) (fs.FS, error) {
+	sub, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	return &dialectFS{FS: sub, dialect: dialect}, nil
+}
+
+// dialectFS hides the other dialect's split files (suffix convention:
+// .sqlite.sql / .postgres.sql).
+type dialectFS struct {
+	fs.FS
+	dialect string
+}
+
+func (d *dialectFS) Open(name string) (fs.File, error) {
+	if d.hide(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return d.FS.Open(name)
+}
+
+func (d *dialectFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if rds, ok := d.FS.(fs.ReadDirFS); ok {
+		ents, err := rds.ReadDir(name)
+		if err != nil {
+			return nil, err
+		}
+		out := ents[:0]
+		for _, e := range ents {
+			if !d.hide(e.Name()) {
+				out = append(out, e)
+			}
+		}
+		return out, nil
+	}
+	return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrInvalid}
+}
+
+func (d *dialectFS) hide(name string) bool {
+	base := path.Base(name)
+	for _, split := range [...]string{DialectSQLite, DialectPostgres} {
+		if split != d.dialect && strings.HasSuffix(base, "."+split+".sql") {
+			return true
+		}
+	}
+	return false
 }
 
 // Dialect names ("sqlite" / "postgres") used by callers that need dialect SQL.
@@ -199,7 +260,7 @@ func (d *DB) Migrate(ctx context.Context) error {
 	if d.Dialect == DialectPostgres {
 		dialect = goose.DialectPostgres
 	}
-	mfs, err := migrations()
+	mfs, err := migrations(d.Dialect)
 	if err != nil {
 		return fmt.Errorf("db: migrations fs: %w", err)
 	}
@@ -209,6 +270,17 @@ func (d *DB) Migrate(ctx context.Context) error {
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("db: migrate up: %w", err)
+	}
+	// Storage-v2 content pass (add-storage-v2): SQL cannot zstd, so
+	// pre-existing rows are rewritten here (steps compressed, attachment
+	// refs retired). Runs BEFORE the auto_vacuum conversion below when
+	// both are due: the conversion's VACUUM then compacts the label wave
+	// (00043) AND the content wave in one rewrite. Resumable via the
+	// storage_meta cursor; a failure warns and retries at the next boot
+	// (never blocks serving on a partially rewritten DB — the codec is
+	// transparent to both shapes).
+	if err := d.runStorageV2Backfill(ctx); err != nil {
+		slog.Warn("db: storage_v2 backfill incomplete (resumed at next boot)", "err", err.Error())
 	}
 	// One-time auto_vacuum conversion (fix-db-bloat-and-storage-view):
 	// databases created before INCREMENTAL was the default keep the NONE

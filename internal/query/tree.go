@@ -785,11 +785,17 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 			ph[i] = "?"
 			largs = append(largs, n)
 		}
+		// Storage v2 (add-storage-v2): the dictionary join. Driven from
+		// the run's results (ix_results_testrun) → rid pairs (covering PK
+		// prefix) → dictionary rowid; ORDER BY keeps the first-value-wins
+		// tie-break on TEXT value (never dictionary id).
 		lrows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-			SELECT l.result_id, l.name, l.value
-			FROM test_labels l JOIN test_results r ON r.id = l.result_id
-			WHERE r.testrun_id = ? AND r.is_latest = 1 AND l.name IN (`+
-			strings.Join(ph, ",")+`) ORDER BY l.result_id, l.name, l.value`), largs...)
+			SELECT r.id, lv.kind, lv.value
+			FROM test_results r
+			JOIN result_labels rl ON rl.result_rid = r.rid
+			JOIN label_values lv ON lv.id = rl.label_id
+			WHERE r.testrun_id = ? AND r.is_latest = 1 AND lv.kind IN (`+
+			strings.Join(ph, ",")+`) ORDER BY r.id, lv.kind, lv.value`), largs...)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}

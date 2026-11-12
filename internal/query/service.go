@@ -1554,8 +1554,17 @@ func (s *Service) fillHistoryLabels(ctx context.Context, items []HistoryItem) er
 		ph[i] = "?"
 		args = append(args, it.ID)
 	}
+	// Storage v2 (add-storage-v2): the dictionary join — result id →
+	// rid (unique) → covering PK-prefix pairs → dictionary rowid. The
+	// ORDER BY keeps the first-value-wins tie-break on TEXT value
+	// (never dictionary id).
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		"SELECT result_id, name, value FROM test_labels WHERE result_id IN ("+strings.Join(ph, ", ")+") ORDER BY result_id, name, value"), args...)
+		`SELECT r.id, lv.kind, lv.value
+		 FROM test_results r
+		 JOIN result_labels rl ON rl.result_rid = r.rid
+		 JOIN label_values lv ON lv.id = rl.label_id
+		 WHERE r.id IN (`+strings.Join(ph, ", ")+`)
+		 ORDER BY r.id, lv.kind, lv.value`), args...)
 	if err != nil {
 		return err
 	}

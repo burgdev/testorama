@@ -22,7 +22,6 @@ package migrations_test
 
 import (
 	"context"
-	"embed"
 	"path/filepath"
 	"testing"
 	"time"
@@ -34,9 +33,6 @@ import (
 	"github.com/burgdev/testorama/internal/model"
 )
 
-//go:embed *.sql
-var migrationSQL embed.FS
-
 // vpSpaceVersion is 00039_virtual_project_space.sql's goose version —
 // the boundary this test pins (seed at -1, apply exactly this one).
 const vpSpaceVersion = 39
@@ -46,7 +42,14 @@ const vpSpaceVersion = 39
 func runVirtualSpaceBackfill(t *testing.T, d *db.DB, dialect goose.Dialect) {
 	t.Helper()
 	ctx := context.Background()
-	provider, err := goose.NewProvider(dialect, d.Write, migrationSQL)
+	// The dialect-aware accessor (add-storage-v2): the split twins of
+	// one version (00043) would collide as duplicates on a single-
+	// dialect provider.
+	mfs, err := db.MigrationsFS(d.Dialect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(dialect, d.Write, mfs)
 	if err != nil {
 		t.Fatalf("goose provider: %v", err)
 	}

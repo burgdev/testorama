@@ -1492,19 +1492,29 @@ func (s *Service) widgetCountsByLabel(ctx context.Context, org, project string, 
 		return nil, aerr
 	}
 	data := &CountsBarData{Source: WidgetSourceResults, GroupBy: kind, Buckets: []CountBucket{}}
-	sqlq := `SELECT lb.value, COUNT(*), COUNT(DISTINCT r.testrun_id),
+	// Storage v2 (add-storage-v2): the group-by-value path resolves the
+	// DICTIONARY under (project, kind) FIRST — a UNIQUE-index seek
+	// bounded by this project's values — then fans out through the
+	// covering pair index to results by rid. The pre-change plan seeked
+	// ix_labels_name_value on name alone: every same-named label across
+	// ALL projects walked (the specimen: a 5-value severity chart
+	// visited 78k label rows) — the dashboards seek defect this fixes.
+	// lv.value keeps the GROUP BY / ORDER BY keys; r filters stay as-is.
+	sqlq := `SELECT lv.value, COUNT(*), COUNT(DISTINCT r.testrun_id),
 			SUM(CASE WHEN r.status = 'passed' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN r.status = 'failed' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN r.status = 'broken' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN r.status = 'skipped' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN r.status = 'unknown' THEN 1 ELSE 0 END),
 			COUNT(*)
-		FROM test_results r
-		JOIN test_labels lb ON lb.result_id = r.id AND lb.name = ?
-		WHERE r.project_id = ? AND r.is_latest = 1 AND r.hidden = 0
+		FROM label_values lv
+		JOIN result_labels rl ON rl.label_id = lv.id
+		JOIN test_results r ON r.rid = rl.result_rid
+		WHERE lv.project_id = ? AND lv.kind = ?
+		  AND r.is_latest = 1 AND r.hidden = 0
 		  AND r.testrun_id IN (SELECT l.id FROM testruns l WHERE ` + where + `)
-		GROUP BY lb.value ORDER BY 2 DESC, 1 LIMIT ?`
-	args = append([]any{kind, project}, args...)
+		GROUP BY lv.value ORDER BY 2 DESC, 1 LIMIT ?`
+	args = append([]any{project, kind}, args...)
 	args = append(args, limit)
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sqlq), args...)
 	if err != nil {

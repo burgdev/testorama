@@ -1600,22 +1600,31 @@ func (s *Service) InferPropertyTypes(ctx context.Context, org, project string) (
 	}
 
 	// 2. Label kinds: type only, drafts only (a confirmed row's type is
-	// operator truth; a default-kind row is operator data too).
+	// operator truth; a default-kind row is operator data too). Storage
+	// v2: the dictionary IS project-scoped — the kinds scan reads it
+	// directly (UNIQUE index prefix), the EXISTS keeping only kinds
+	// with live pairs (purged labels' dictionary rows linger until a
+	// future GC — the old table's rows cascade-deleted with results).
 	labelKinds, aerr := s.scanKeyList(ctx, `
-		SELECT DISTINCT t.name FROM test_labels t
-		JOIN test_results r ON r.id = t.result_id
-		JOIN testruns l ON l.id = r.testrun_id
-		WHERE l.project_id = ? ORDER BY t.name LIMIT ?`, project, propScanKeysCap)
+		SELECT DISTINCT lv.kind FROM label_values lv
+		WHERE lv.project_id = ?
+		  AND EXISTS (SELECT 1 FROM result_labels rl WHERE rl.label_id = lv.id)
+		ORDER BY lv.kind LIMIT ?`, project, propScanKeysCap)
 	if aerr != nil {
 		return nil, aerr
 	}
 	for _, kind := range labelKinds {
+		// The value window walks the pairs in result order (the join
+		// keeps only referenced dictionary rows — multiplicity matches
+		// the old per-label-row stream; created_at was always the
+		// result's own batch stamp).
 		values, aerr := s.scanKeyValues(ctx, `
-			SELECT t.value FROM test_labels t
-			JOIN test_results r ON r.id = t.result_id
-			JOIN testruns l ON l.id = r.testrun_id
-			WHERE l.project_id = ? AND t.name = ?
-			ORDER BY t.created_at DESC LIMIT ?`, project, kind, propScanWindow)
+			SELECT lv.value
+			FROM label_values lv
+			JOIN result_labels rl ON rl.label_id = lv.id
+			JOIN test_results r ON r.rid = rl.result_rid
+			WHERE lv.project_id = ? AND lv.kind = ?
+			ORDER BY r.created_at DESC LIMIT ?`, project, kind, propScanWindow)
 		if aerr != nil {
 			return nil, aerr
 		}

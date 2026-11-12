@@ -25,6 +25,40 @@ import (
 // (defaults occupy 0..16) so drafts land below the fold in listings.
 const draftLabelKindPosition = 1000
 
+// labelValueID resolves (or inserts) the project's dictionary row for a
+// label pair and returns its integer id — the storage-v2 write path
+// (add-storage-v2): one dictionary row per DISTINCT (project, kind,
+// value), int-keyed pairs on result_labels. The batch-local memo
+// collapses the per-report repeats (the specimen: 78k label rows carry
+// ~780 distinct pairs); the INSERT is ON CONFLICT DO NOTHING, so an
+// existing dictionary row (another batch, a retry) resolves through
+// the SELECT — the idempotency contract the old
+// UNIQUE(result_id, name, value) writer carried.
+func (s *Service) labelValueID(ctx context.Context, tx *sql.Tx,
+	projectID, kind, value string, memo map[string]map[string]int64) (int64, error) {
+	if byValue := memo[kind]; byValue != nil {
+		if id, ok := byValue[value]; ok {
+			return id, nil
+		}
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO label_values (project_id, kind, value) VALUES (?, ?, ?)
+		ON CONFLICT (project_id, kind, value) DO NOTHING`), projectID, kind, value); err != nil {
+		return 0, fmt.Errorf("label dictionary insert %s=%s: %w", kind, value, err)
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id FROM label_values WHERE project_id = ? AND kind = ? AND value = ?`),
+		projectID, kind, value).Scan(&id); err != nil {
+		return 0, fmt.Errorf("label dictionary resolve %s=%s: %w", kind, value, err)
+	}
+	if memo[kind] == nil {
+		memo[kind] = map[string]int64{}
+	}
+	memo[kind][value] = id
+	return id, nil
+}
+
 // discoverLabelKinds registers unseen label kinds as drafts (see the file
 // comment). names is the distinct label kinds of the whole batch.
 func (s *Service) discoverLabelKinds(ctx context.Context, tx *sql.Tx,

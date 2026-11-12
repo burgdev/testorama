@@ -94,8 +94,13 @@ type ResultRow struct {
 	CreatedAt  int64
 
 	Parameters string // raw JSON (allure2 parameters)
-	Steps      string // raw JSON (allure2 steps)
-	Links      string // raw JSON (allure2 links)
+	// StepsRaw is the STORED steps payload: a zstd frame since storage
+	// v2 (legacy rows keep plain JSON) — decode through StepsJSON at
+	// detail time only, never during the run-wide load (add-storage-v2:
+	// 10.4 MiB of the specimen's test_results was steps_json nobody
+	// reads off the detail path).
+	StepsRaw []byte
+	Links    string // raw JSON (allure2 links)
 
 	CaseName      string
 	CaseFullName  string
@@ -103,6 +108,13 @@ type ResultRow struct {
 
 	Labels      []Label
 	Attachments []AttachmentRow
+}
+
+// StepsJSON decodes the stored step tree (transparent to legacy
+// plain-JSON rows; undecodable frames surface raw — rendering what is
+// there beats fabricating empty steps).
+func (r *ResultRow) StepsJSON() string {
+	return db.DecompressContentString(r.StepsRaw)
 }
 
 // Label returns the first value of a label ("" when absent).
@@ -299,7 +311,7 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 		var latest int
 		if err := rows.Scan(&r.ID, &r.CaseID, &r.Seq, &r.Status, &r.Name, &r.FullName, &r.Stage,
 			&r.Message, &r.Trace, &r.StartMs, &r.StopMs, &r.DurationMs, &r.RetryOf, &latest,
-			&r.Flaky, &r.HistoryID, &r.Parameters, &r.Steps, &r.Links, &r.CreatedAt,
+			&r.Flaky, &r.HistoryID, &r.Parameters, &r.StepsRaw, &r.Links, &r.CreatedAt,
 			&r.CaseFullName, &r.CaseStableKey, &r.CaseName); err != nil {
 			return nil, fmt.Errorf("reports: scan result: %w", err)
 		}
@@ -314,11 +326,16 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 		return out, nil
 	}
 
+	// Storage v2: the dictionary join (run results → rid pairs →
+	// dictionary rowid), ORDER BY keeping the reader's stable pair
+	// order on TEXT value.
 	labelRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
-		SELECT l.result_id, l.name, l.value
-		FROM test_labels l JOIN test_results r ON r.id = l.result_id
+		SELECT r.id, lv.kind, lv.value
+		FROM test_results r
+		JOIN result_labels rl ON rl.result_rid = r.rid
+		JOIN label_values lv ON lv.id = rl.label_id
 		WHERE r.testrun_id = ?
-		ORDER BY l.result_id, l.name, l.value`), testRun)
+		ORDER BY r.id, lv.kind, lv.value`), testRun)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load labels: %w", err)
 	}
