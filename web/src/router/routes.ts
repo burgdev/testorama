@@ -75,6 +75,21 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/SpaceView.vue'),
   },
   {
+    // SPACE-SCOPED PATHS (the F5 law): the server redirects project
+    // paths to their space-scoped form (/projects/p to /spaces/s/projects/p)
+    // for canonical share URLs. On reload, the browser follows the
+    // server's 301 and lands here; this redirect strips the space
+    // segment and routes to the project-scoped component, preserving
+    // the query and hash (the tab and result selection survive).
+    path: '/spaces/:spaceId/projects/:pathMatch(.*)*',
+    name: 'space-project-redirect',
+    redirect: (to) => ({
+      path: `/projects/${to.params.pathMatch}`,
+      query: to.query,
+      hash: to.hash,
+    }),
+  },
+  {
     // THE DASHBOARDS SHELL (add-dashboard-refactoring §2.1, slice B): the
     // dashboards IA lives under ONE parent so the tab strip stays mounted
     // across board switches (no remount flash); the board area swaps in a
