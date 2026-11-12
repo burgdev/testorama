@@ -117,3 +117,24 @@ quota state, the effective retention ladder, and a daily trend. Two
 label laws: per-project blob bytes are not additive (content-addressed
 and deduplicated; the org total is the union of distinct hashes), and
 per-project DB bytes are estimates.
+
+### Freshness: the usage rollup and the as-of stamp
+
+Every figure on the view comes from the **usage rollup** — the
+per-project, per-day snapshot series the scheduled jobs maintain —
+never from aggregating the blob ledger live (a live aggregate floors
+around a second per project at ref-heavy shapes; the rollup read is
+milliseconds at any shape). The rollup is rewritten by the hourly
+quota and analytics-rollup jobs, so the view's **as of** stamp is at
+most about an hour old on a normally scheduled instance.
+
+The stamp is the contract: `as of 14:02` means every number on the
+page is the world as of 14:02 — uploads landing since then appear on
+the next hourly pass, not by re-costing the ledger on every open. When
+you need the just-now numbers, use **Refresh**: `POST
+/api/v1/admin/usage/refresh` recomputes the rollup from the live
+ledger on demand (the same grant as the read, `usage:read`; audited)
+and answers the same envelope with the advanced stamp. On a fresh
+install with no rollup yet, the view answers live once and the stamp
+reads **live figures** until the first scheduled pass writes the
+snapshot.

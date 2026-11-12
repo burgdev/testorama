@@ -56,7 +56,7 @@ func testoramaBin(t *testing.T) string {
 		bin := filepath.Join(dir, "testorama")
 		out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
 		if err != nil {
-			e2eBuild.err = fmt.Errorf("go build: %v: %s", err, out)
+			e2eBuild.err = fmt.Errorf("go build: %w: %s", err, out)
 			return
 		}
 		e2eBuild.bin = bin
@@ -130,12 +130,16 @@ func startE2EServerAddr(t *testing.T, addr string) string {
 
 // e2eTestRunItem mirrors one item of the testruns list response.
 type e2eTestRunItem struct {
-	ID          string          `json:"id"`
-	ExternalRef string          `json:"externalRef"`
-	Title       string          `json:"title"`
-	Lifecycle   string          `json:"lifecycle"`
-	Verdict     string          `json:"verdict"`
-	Counts      commands.Counts `json:"counters"`
+	ID           string          `json:"id"`
+	ExternalRef  string          `json:"externalRef"`
+	Title        string          `json:"title"`
+	Lifecycle    string          `json:"lifecycle"`
+	Verdict      string          `json:"verdict"`
+	FinishReason string          `json:"finishReason"`
+	Counts       commands.Counts `json:"counters"`
+	// Uploading is the lease-handshake wire flag (add-upload-lease):
+	// true while a live run's lease is warm.
+	Uploading bool `json:"uploading"`
 }
 
 // e2eTestRunByRef finds the testrun with this external ref (fails when absent).
@@ -584,6 +588,49 @@ func TestE2EUpload(t *testing.T) {
 	if !strings.Contains(string(body), "report.url") ||
 		!strings.Contains(string(body), "https://reports.example.test/pub-1") {
 		t.Fatalf("report.url property missing; properties: %s", body)
+	}
+}
+
+// TestE2EUploadLeaseHandshake (openspec add-upload-lease): `testo
+// upload` speaks the handshake — begin on the resolved run, refresh
+// riding the batch header, explicit finish at the end. The observable
+// contract on this lane: the finished run carries finishReason=explicit
+// (the implicit-batch finish the one-shot lane used before is
+// suppressed by the lease), and the outcome line's counters still match
+// the finished view. A second run of the SAME command (the --resume-ish
+// shape) converges on the same ref idempotently.
+func TestE2EUploadLeaseHandshake(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	for _, f := range []string{
+		"00-login-passed-result.json",
+		"01-checkout-failed-result.json",
+	} {
+		e2eWriteFixture(t, dir, f)
+	}
+	for i := 0; i < 2; i++ {
+		stdout, stderr, err := e2eRun(t, bin, "upload",
+			"--api-url", base, "--project", "e2e-lease", "--testrun-ref", "lease#1",
+			"--results-dir", dir, "--format", "json")
+		if err != nil {
+			t.Fatalf("upload %d: %v\nstderr:\n%s", i, err, stderr)
+		}
+		var res commands.BatchResult
+		if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &res); err != nil {
+			t.Fatalf("upload %d stdout is not one JSON object: %v\n%s", i, err, stdout)
+		}
+		if res.Lifecycle != "finished" {
+			t.Fatalf("upload %d response lifecycle = %s, want finished (explicit close)", i, res.Lifecycle)
+		}
+	}
+	l := e2eWaitTestRun(t, base, "e2e-lease", "lease#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if l.FinishReason != "explicit" {
+		t.Fatalf("finishReason = %q, want explicit (the lease suppressed the implicit finish; the CLI closed the session)", l.FinishReason)
+	}
+	if l.Uploading {
+		t.Fatal("a finished run must not read uploading")
 	}
 }
 

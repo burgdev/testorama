@@ -43,6 +43,15 @@ While a run is **live**, everything true-ups as results stream in:
 counters tick, rows slide into the open branches, and your selection
 is never yanked.
 
+In the runs list, a run an uploader is actively filling reads
+**uploading** (the pulsing dot + the word): the uploader opened an
+upload lease on it and keeps it warm — see
+[How it works: the upload lease](../self-hosting/how-it-works.md#the-upload-lease-uploader-handshake).
+The duration keeps ticking while uploading; a run that is live
+*without* a lease and whose last recorded end time went stale carries
+the quiet `ended?` flag instead (a genuine inconsistency, never a
+guess about an in-flight upload).
+
 ## Beyond the two panels
 
 - **Full size** opens the details alone in a dialog.

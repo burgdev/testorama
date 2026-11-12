@@ -114,6 +114,27 @@ run ends, explicit `POST …/finish` (what `testo run` sends with the
 suite's exit code) or a heartbeat timeout. `executor.json` arrival is
 deliberately *not* a finish signal: some executors write it at start.
 
+### The upload lease (uploader handshake)
+
+A long batched upload is silent between batches by design — and that
+silence used to read as "probably finished". Uploaders that speak the
+handshake (`testo upload` does, on every lane) open an **upload
+lease** on the run: the run is positively *uploading* while the lease
+is warm — the UI's pulsing dot says `uploading`, the implicit batch
+finish never fires, and the timeout finisher holds off, no matter how
+long the pauses between batches run. The lease refreshes on every
+batch (`X-Testrun-Lease: 1`), on tus activity, on heartbeats, and on
+its own `POST …/testruns/{id}/upload-lease` call (begin and refresh
+are one idempotent endpoint; the response carries the grace window).
+
+The warmth window is the heartbeat timeout
+(`TESTORAMA_HEARTBEAT_TIMEOUT`, default 15m) — one inactivity law.
+When an uploader dies, its lease goes cold after exactly that window
+and the existing timeout law takes over: the run finishes honestly
+with `finish_reason: timeout`, never a forever-live zombie.
+Clients that never speak the handshake keep today's behavior
+unchanged. (`TESTORAMA_UPLOAD_LEASE=0` opts `testo upload` out.)
+
 In serverless or replicated setups, live-run state is database state
 (any instance can finish, heartbeat, or read any run) and SSE fan-out
 bridges through Postgres notifications, see

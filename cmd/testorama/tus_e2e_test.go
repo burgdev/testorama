@@ -577,13 +577,13 @@ func TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload(t *testing.T) {
 	// (transfer underway) until the process exits. Reports whether any
 	// mid-run poll saw the run leave "live" (the auto-finish firing under
 	// the transfer).
-	arm := func(ref, hbEnv string) (nonLiveMid bool, out string, runErr error) {
+	arm := func(ref string, hbEnv ...string) (nonLiveMid bool, out string, runErr error) {
 		outBuf := &syncBuf{}
 		cmd := exec.Command(bin, "upload",
 			"--api-url", proxy, "--project", "e2e-hb", "--testrun-ref", ref,
 			"--results-dir", dir, "--format", "json", "--tus-threshold", "1MB")
 		cmd.Stdout, cmd.Stderr = outBuf, outBuf
-		cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir(), hbEnv)
+		cmd.Env = append(os.Environ(), append([]string{"TMPDIR=" + t.TempDir()}, hbEnv...)...)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -610,8 +610,19 @@ func TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload(t *testing.T) {
 				runErr = fmt.Errorf("upload did not exit within 75s")
 				done, waited = true, true
 			case <-time.After(200 * time.Millisecond):
-				if l, ok := e2ePeekTestRun(t, base, "e2e-hb", ref); ok && l.Lifecycle != "live" {
-					nonLiveMid = true
+				// LEASE-ERA GATE (add-upload-lease): leaving "live" counts
+				// only MID-TRANSFER. The session's explicit finish lands
+				// before process exit (the lease keeper joins after it), so
+				// a poll in that window sees the legitimate close — once the
+				// transfer completed (tus.done) or the finish landed, stop
+				// counting; only a departure while bytes still flow is the
+				// starved-liveness bug.
+				closed := strings.Contains(outBuf.String(), `"event":"tus.done"`) ||
+					strings.Contains(outBuf.String(), `"event":"finish"`)
+				if !closed {
+					if l, ok := e2ePeekTestRun(t, base, "e2e-hb", ref); ok && l.Lifecycle != "live" {
+						nonLiveMid = true
+					}
 				}
 			}
 		}
@@ -638,13 +649,17 @@ func TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload(t *testing.T) {
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" && l.Counts.Total == 1 },
 		10*time.Second)
 
-	// Negative arm (the control): guard disabled → the staleness finisher
-	// fires mid-transfer (non-live observed while the process was still
-	// uploading). Proves the sweep runs on test cadence here, i.e. the
-	// positive arm genuinely exercised the starvation scenario. The exit
-	// code is NOT asserted: the explicit finish racing an already-finished
+	// Negative arm (the control): EVERY liveness signal off — no tus
+	// heartbeats AND no upload lease (TESTORAMA_UPLOAD_LEASE=0, the
+	// old-client shape the handshake must never change) — so the
+	// staleness finisher fires mid-transfer (non-live observed while the
+	// process was still uploading). With the lease ON this can no longer
+	// happen by design: PATCH activity refreshes an open lease (the tus
+	// lane's server-side liveness belt, landed with add-upload-lease),
+	// which is exactly what the positive arm now proves. The exit code
+	// is NOT asserted: the explicit finish racing an already-finished
 	// run may legitimately fail — that is the bug being demonstrated.
-	nonLive, out, _ = arm("hb-quiet#1", "TESTORAMA_TUS_HEARTBEAT=0")
+	nonLive, out, _ = arm("hb-quiet#1", "TESTORAMA_TUS_HEARTBEAT=0", "TESTORAMA_UPLOAD_LEASE=0")
 	if !nonLive {
 		t.Errorf("disabled-heartbeat control arm: testrun stayed live through a >timeout quiet transfer — the finisher never fired (positive arm would be vacuous)\n%s", out)
 	}
