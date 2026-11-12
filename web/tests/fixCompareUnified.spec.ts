@@ -283,23 +283,30 @@ describe('the tab in the URL (M7)', () => {
     w.unmount()
   })
 
-  it('the compare round trip returns to the SAME tab: the entry link carries ?tab=, the compare Back keeps it and re-selects the test', async () => {
+  it('the compare round trip returns to the SAME tab: the entry link carries ?tab=, the unified shell keeps it and its Back re-selects the test', async () => {
     mockApi({ siblings: [sibling('rB')] })
     const { w, router } = await mountDetail('/projects/demo/testruns/l1?tab=matrix')
-    // the matrix compare entry: left/right/run + the ORIGINATING TAB
+    // the matrix compare entry: the unified shell's matrix mode —
+    // anchor+base = the viewed result, target = the sibling (#rid),
+    // and the ORIGINATING TAB rides the query
     const cmp = w.find('[data-testid="matrix-compare-rB"]')
     expect(cmp.exists()).toBe(true)
     const href = cmp.attributes('href')!
     expect(href).toContain('tab=matrix')
     expect(href).toContain('run=l1')
-    // push it (a real navigation), then follow the compare view's
-    // deterministic Back: the report re-opens on ?tab=matrix AND the
-    // viewed test (#rA — the pair's left side), never the overview
+    expect(href).toContain('result=rA')
+    expect(href.endsWith('#rB')).toBe(true)
+    // push it (a real navigation) onto the unified shell, then follow
+    // its deterministic Back: the report re-opens on ?tab=matrix AND
+    // the viewed test (#rA — the anchor), never the overview
     await router.push(href)
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('compare-results')
-    const CompareResultsView = (await import('@/views/CompareResultsView.vue')).default
-    const cw = mount(CompareResultsView, { global: { plugins: [router] } })
+    expect(router.currentRoute.value.name).toBe('compare-mode')
+    expect(router.currentRoute.value.params.mode).toBe('matrix')
+    const CompareModeView = (await import('@/views/CompareModeView.vue')).default
+    const cw = mount(CompareModeView, { global: { plugins: [createPinia(), router] } })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
     const back = cw.find('[data-testid="cmp-back"]')
     expect(back.exists()).toBe(true)

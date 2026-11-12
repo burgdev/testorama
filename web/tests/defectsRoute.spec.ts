@@ -29,7 +29,8 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 const { routes } = await import('@/router/routes')
 // WARM the lazy route components up front: the first navigation awaits
 // the dynamic import (a real module transform, not a microtask)
-await Promise.all([import('@/views/DefectsView.vue'), import('@/views/DefectCompareView.vue')])
+// fix-compare-unified: the defect compare surface is the unified shell now
+await Promise.all([import('@/views/DefectsView.vue'), import('@/views/CompareModeView.vue')])
 const { sectionRouteOf } = await import('@/lib/nav')
 import type { Defect, Mute, TriageSuggestion } from '@/api/types'
 
@@ -243,13 +244,18 @@ describe('the defects routes (§2.2, S1)', () => {
     w.unmount()
   })
 
-  it('defect-compare (D4) renders the real compare surface: NO redirect, the query stays', async () => {
-    const { router, w } = await boot('/projects/p1/defects/d1/compare?base=r1')
+  it('the legacy defect-compare URL redirects INTO the unified shell (defect mode): query + hash preserved, defect id → ?defect=', async () => {
+    const { router, w } = await boot('/projects/p1/defects/d1/compare?base=r1#r2')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('defect-compare')
-    expect(router.currentRoute.value.params).toMatchObject({ defectId: 'd1' })
+    // fix-compare-unified (opus M1/M8): the surface is the unified
+    // shell's defect mode; the legacy URL stays a redirect (old links
+    // + histories keep working)
+    expect(router.currentRoute.value.name).toBe('compare-mode')
+    expect(router.currentRoute.value.params).toMatchObject({ project: 'p1', mode: 'defect' })
+    expect(router.currentRoute.value.query.defect).toBe('d1')
     expect(router.currentRoute.value.query.base).toBe('r1')
-    expect(w.find('[data-testid="defect-compare"]').exists()).toBe(true)
+    expect(router.currentRoute.value.hash).toBe('#r2')
+    expect(w.find('[data-testid="compare-shell"]').exists()).toBe(true)
     w.unmount()
   })
 

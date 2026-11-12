@@ -74,6 +74,8 @@ import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { fetchResultDoc } from './resultDoc'
 import CompareButton from './compare/CompareButton.vue'
+import ParamVariantTable from './compare/ParamVariantTable.vue'
+import type { MatrixVariant } from './compare/matrixMode'
 import AttachmentChip from './AttachmentChip.vue'
 import MetadataSection from './MetadataSection.vue'
 import TagLabelPopup from './TagLabelPopup.vue'
@@ -856,9 +858,21 @@ async function loadMatrix() {
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(props.project)}/testruns/${encodeURIComponent(props.testrunId)}/results`,
-      { params: { limit: 100, order: 'created:desc', filter: `full_name==${rsqlQuote(fullName)}` } },
+      // fields=parameters (fix-compare-unified M3's backend field): the
+      // variant table's parameter values ride the LISTING — the
+      // per-sibling doc fetches stay for LABELS only (the tab's picker
+        // columns)
+      { params: { limit: 100, order: 'created:desc', filter: `full_name==${rsqlQuote(fullName)}`, fields: 'parameters' } },
     )
     if (mySeq !== xseq) return
+    // S5: the tab renders the SAME table the shell's matrix mode
+    // renders — the CURRENT variant included and marked base; its
+    // params merge the WIRE row with the viewed doc (doc wins
+    // conflicts, wire keys fill gaps — the column set stays coherent)
+    const selfWire = (Array.isArray(env.data) ? env.data : []).find((r) => r.id === props.result.id)
+    const merged = paramsOfItem(selfWire ?? props.result)
+    for (const p of doc.value?.parameters ?? []) merged[p.name] = String(p.value ?? '')
+    matrixSelfParams.value = merged
     matrixRows.value = (Array.isArray(env.data) ? env.data : []).filter(
       (r) => r.id !== props.result.id && !r.retryOf,
     )
@@ -880,15 +894,19 @@ watch(
 )
 
 // --- the Matrix tab's parameter/label columns (item 1b) ----------------------
-// The list wire carries NO parameters/labels — the honest source is
-// each sibling's synthesized doc (ETag-cached). Rows render immediately
-// from the list; the parameter + label chips fill in per row as its
-// doc lands (seq-guarded so a fast selection switch can't land stale
-// docs). The current result's own parameters ride the Summary's
-// Parameters section — the Matrix tab lists the SIBLINGS.
+// PARAMETERS come from the listing wire now (fields=parameters — one
+// fetch, no per-sibling documents); LABELS still hydrate per sibling
+// from the synthesized docs (ETag-cached) for the HistoryKeyPicker
+// columns. Rows render immediately from the list; the label chips fill
+// in per row as its doc lands (seq-guarded so a fast selection switch
+// can't land stale docs).
 
 const matrixDocs = ref<Record<string, ResultDetail>>({})
 let mdseq = 0
+
+/** the CURRENT result's own parameters (wire row merged with the
+ * viewed doc — loadMatrix composes it) */
+const matrixSelfParams = ref<Record<string, string>>({})
 
 function loadMatrixDocs() {
   const mySeq = ++mdseq
@@ -909,15 +927,39 @@ function loadMatrixDocs() {
   }
 }
 
-/** per-row PARAMETER chips (item 1b: the test name is never repeated —
- *  it is always the same; the parameter values ARE the row's identity).
- *  Pre-hydration (and on a failed fetch) the sibling's own name stands
- *  in — it carries the combo, so it is never a repeated identical
- *  string. */
-function matrixParams(m: ResultItem): { name: string; value: string }[] {
-  const d = matrixDocs.value[m.id]
-  return (d?.parameters ?? []).map((p) => ({ name: p.name, value: String(p.value ?? '') }))
+/** one listing row's parameters as the wire now carries them
+ *  (fields=parameters — M3's backend field; one fetch, no docs) */
+function paramsOfItem(r: ResultItem): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const p of r.parameters ?? []) out[p.name] = String(p.value ?? '')
+  return out
 }
+
+/** S5: the tab's table rows — the CURRENT variant included and marked
+ *  base; its params merge the wire row with the viewed doc (doc wins
+ *  conflicts, wire keys fill gaps — the column set stays coherent) */
+const matrixVariants = computed<MatrixVariant[]>(() => [
+  {
+    rid: props.result.id,
+    status: String(props.result.status),
+    duration: props.result.duration,
+    seq: props.result.seq,
+    createdAt: props.result.createdAt,
+    message: props.result.message,
+    params: matrixSelfParams.value,
+    isCurrent: true,
+  },
+  ...matrixRows.value.map((m) => ({
+    rid: m.id,
+    status: String(m.status),
+    duration: m.duration,
+    seq: m.seq,
+    createdAt: m.createdAt,
+    message: m.message,
+    params: paramsOfItem(m),
+    isCurrent: false,
+  })),
+])
 
 /** per-row LABEL chips: the CHOSEN label columns — the SAME picker
  *  pattern the history tab has (historyPrefs, persisted per project) */
@@ -1758,9 +1800,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             <CompareButton
               v-if="h.id !== result.id"
               :to="{
-                name: 'compare-results',
-                params: { project: project },
-                query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId, ...compareFlags() },
+                name: 'compare-mode',
+                params: { project: project, mode: 'history' },
+                query: { run: testrunId, result: result.id, ...compareFlags() },
+                hash: `#${encodeURIComponent(h.id)}`,
               }"
               label="Compare with this result"
               :data-testid="`history-compare-${h.id}`"
@@ -1884,70 +1927,33 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         >
           {{ matrixError }}
         </p>
-        <ul
+        <!-- S5 (fix-compare-unified): the tab renders the SAME
+             ParamVariantTable the shell's matrix mode renders — the
+             current variant INCLUDED and marked base, the varying
+             params as columns, the constants under the Shared caption.
+             One component, two mounts: they cannot drift. -->
+        <ParamVariantTable
           v-else-if="matrixRows.length"
-          class="rows"
+          class="matrix-table"
           data-testid="composed-matrix"
+          :variants="matrixVariants"
+          :base-rid="result.id"
+          :labels-of="(rid: string) => matrixDims(matrixRows.find((m) => m.id === rid) ?? ({ id: rid } as ResultItem))"
         >
-          <li
-            v-for="m in matrixRows"
-            :key="m.id"
-            class="row"
-          >
-            <!-- M6: the FIRST cell is the compare affordance (every row
-                 pairs against the current result — the base) -->
+          <template #lead="{ variant }">
             <CompareButton
+              v-if="variant.rid !== result.id"
               :to="{
-                name: 'compare-results',
-                params: { project: project },
-                query: { left: result.id, right: m.id, run: testrunId, ...compareFlags() },
+                name: 'compare-mode',
+                params: { project: project, mode: 'matrix' },
+                query: { run: testrunId, result: result.id, ...compareFlags() },
+                hash: `#${encodeURIComponent(variant.rid)}`,
               }"
               label="Compare with this variant"
-              :data-testid="`matrix-compare-${m.id}`"
+              :data-testid="`matrix-compare-${variant.rid}`"
             />
-            <span
-              class="row-icon"
-              :title="m.status"
-              :aria-label="m.status"
-            >
-              <PreactIsland
-                :comp="TreeItemIcon"
-                :island-props="{ status: m.status }"
-              />
-            </span>
-            <span class="row-main">
-              <!-- item 1b: the parameter values are the identity — the
-                   name stands in only until the sibling's doc hydrates
-                   (or forever when its fetch fails; it carries the
-                   combo, never a repeated identical string) -->
-              <span
-                v-if="matrixParams(m).length"
-                class="row-dims"
-              >
-                <span
-                  v-for="p in matrixParams(m)"
-                  :key="p.name"
-                  class="dimchip param"
-                  :title="`parameter ${p.name}`"
-                  :data-testid="`matrix-param-${m.id}-${p.name}`"
-                >{{ p.name }}={{ p.value }}</span>
-                <span
-                  v-for="d in matrixDims(m)"
-                  :key="`label:${d.key}=${d.value}`"
-                  class="dimchip"
-                  :title="`label ${d.key}`"
-                  :data-testid="`matrix-dim-${m.id}-${d.key}`"
-                >{{ d.key }}={{ d.value }}</span>
-              </span>
-              <span
-                v-else
-                class="row-link tor-mono"
-                :title="m.name || m.fullName || m.id"
-              >{{ m.name || m.fullName || m.id }}</span>
-            </span>
-            <span class="row-meta tor-nums">{{ humanDuration(m.duration) }} · seq {{ m.seq }}</span>
-          </li>
-        </ul>
+          </template>
+        </ParamVariantTable>
         <p
           v-else
           class="empty-note"

@@ -7029,6 +7029,23 @@
             "description": "",
             "type": "string"
           },
+          "parameters": {
+            "items": {
+              "description": "the result's parameter pair (only under ?fields=parameters — fix-compare-unified, the matrix compare rail)",
+              "properties": {
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "retryOf": {
             "description": "",
             "type": "string"
@@ -25978,6 +25995,14 @@
             "description": "json (default) or csv",
             "in": "query",
             "name": "format",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "opt-in extra item fields (comma list): parameters adds each result's parameter pairs to the item (fix-compare-unified, the matrix compare rail)",
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }

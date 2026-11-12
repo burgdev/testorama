@@ -142,6 +142,10 @@ export interface ResultItem {
   seq: number
   filename?: string
   createdAt: number
+  /** the result's parameter pairs — ONLY under the list's
+   *  ?fields=parameters opt-in (fix-compare-unified M3: the matrix
+   *  compare rail's variant table; absent otherwise) */
+  parameters?: { name: string; value: string }[]
 }
 
 export interface ProjectItem {

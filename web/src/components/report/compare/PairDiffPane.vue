@@ -25,24 +25,31 @@ import type { ComparePairW } from './comparePage'
 import { pairAttachments, type AttachmentSide } from './attachmentPairing'
 import AttachmentsSection from './AttachmentsSection.vue'
 
-const props = defineProps<{
-  pair: ComparePairW
-  baseDoc: ResultDetail | null
-  currentDoc: ResultDetail | null
-  loading: boolean
-  error: string
-  /** the two runs' ids: attachment byte URLs are per-side mounts */
-  baseRunId: string
-  currentRunId: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    pair: ComparePairW
+    baseDoc: ResultDetail | null
+    currentDoc: ResultDetail | null
+    loading: boolean
+    error: string
+    /** the two runs' ids: attachment byte URLs are per-side mounts */
+    baseRunId: string
+    currentRunId: string
+    /** M4 (fix-compare-unified): the section set + order — default
+     *  Properties/Steps/Error; defect mode passes Error first (the
+     *  message is the defect signal: message → trace → steps). */
+    sections?: readonly { key: 'properties' | 'steps' | 'error'; title: string }[]
+  }>(),
+  {
+    sections: () => [
+      { key: 'properties', title: 'Properties' },
+      { key: 'steps', title: 'Steps' },
+      { key: 'error', title: 'Error' },
+    ],
+  },
+)
 
 // --- sections ----------------------------------------------------------------------
-
-const SECTIONS = [
-  { key: 'properties', title: 'Properties' },
-  { key: 'steps', title: 'Steps' },
-  { key: 'error', title: 'Error' },
-] as const
 
 /** C1 pairing over the two docs' attachments — the SAME law the
  *  AttachmentCompare list renders (name#seq, blob-hash identity) */
@@ -96,9 +103,12 @@ const counterpart = computed(() => {
            pair swap must never flash the previous pair's sections
            (the review's fix 3; the view also nulls both docs at swap) -->
       <template v-if="baseDoc && currentDoc && !loading && !error">
+        <!-- M4: the mode's lead (matrix mode's Parameters delta rides
+             here, ahead of every section) -->
+        <slot name="lead" />
         <!-- Properties / Steps / Error ride the C2 CompareSection -->
         <CompareSection
-          v-for="s in SECTIONS"
+          v-for="s in sections"
           :key="s.key"
           :title="s.title"
           :left="baseDoc"

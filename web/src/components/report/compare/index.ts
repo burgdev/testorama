@@ -35,3 +35,20 @@ export { default as PairDiffPane } from './PairDiffPane.vue'
 // former ReportPane/reportPane list machinery was removed with the
 // embedded lists (add-compare-refinements task 3).
 export { default as DualReport } from './DualReport.vue'
+
+// fix-compare-unified (opus M1–M4+M8+S1–S5): the unified compare shell
+// — one layout, three modes. CompareShell is the chrome (toolbar +
+// filter row + split); ModeSwitch the History · Matrix · Defect control;
+// BaseTrigger the pinned-base picker trigger (S3); FacetMenu the
+// per-mode facet dropdown (S1); ParamVariantTable the matrix rail's
+// parameter table (also the report's Matrix tab — S5); the per-mode
+// pure layers live in compareModes/historyMode/matrixMode/defectMode.
+export { default as CompareShell } from './CompareShell.vue'
+export { default as ModeSwitch } from './ModeSwitch.vue'
+export { default as BaseTrigger } from './BaseTrigger.vue'
+export { default as FacetMenu } from './FacetMenu.vue'
+export { default as ParamVariantTable } from './ParamVariantTable.vue'
+export * from './compareModes'
+export * from './historyMode'
+export * from './matrixMode'
+export * from './defectMode'

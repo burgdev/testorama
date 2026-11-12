@@ -542,12 +542,36 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// fix-compare-unified M3: ?fields=parameters opts into the enriched
+	// item (parameters_json hydrated in one batched read — the matrix
+	// compare rail's variant table). Other consumers see the identical
+	// envelope; the field list is comma-tolerant, unknown names ignored.
+	if fieldsWants(r, "parameters") {
+		pres, paerr := s.q.ListResultsParams(r.Context(), s.org(r), project, testRun, o)
+		if paerr != nil {
+			s.writeErr(w, paerr)
+			return
+		}
+		s.writeListEnvelope(w, r, project, pres.Items, pres.Total, pres.Limit, pres.Offset, pres.NextAfter, nil)
+		return
+	}
 	res, aerr := s.q.ListResults(r.Context(), s.org(r), project, testRun, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
 	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter, nil)
+}
+
+// fieldsWants reads the comma-separated ?fields= opt-in list (an
+// empty value matches nothing).
+func fieldsWants(r *http.Request, name string) bool {
+	for _, f := range strings.Split(r.URL.Query().Get("fields"), ",") {
+		if strings.TrimSpace(f) == name {
+			return true
+		}
+	}
+	return false
 }
 
 // handleResultsTree serves the grouped results tree (add-ui-refactor

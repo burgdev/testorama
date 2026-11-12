@@ -1,39 +1,29 @@
 <script setup lang="ts">
 /**
- * CompareEntryView (openspec add-report-v3, C7): the front door of the
- * legacy direct-compare URL — /projects/:p/compare — implementing the
- * redirect ruling for the run-pairing compare page (the spec's "the
- * old /projects/:p/compare?left&right redirects in", refined by the
- * C5+C6 critic's F3 analysis):
+ * CompareEntryView (openspec fix-compare-unified, retargeted by opus
+ * M1/M8): the front door of the legacy direct-compare URL —
+ * /projects/:p/compare — routing every legacy ?left/?right link INTO
+ * the unified shell (pure URL mapping, no fetches: the shell resolves
+ * the case from the anchor's own document):
  *
- *   - CROSS-RUN links (?left&right&leftRun=A&rightRun=B, A≠B) map
- *     cleanly and REDIRECT IN: current=A (the viewed run — the link
- *     generator's left), base=B, #caseId via ONE
- *     id=={rid} document lookup on the CURRENT side (the page is
- *     hosted on the current run; the history tab's "vs" links — the
- *     generator of these URLs — always pair the same case across
- *     runs, so one side's caseId is the pair's).
+ *   - CROSS-RUN links (?left&right&leftRun=A&rightRun=B, A≠B — the
+ *     old history-tab "vs" links) → HISTORY mode (opus M2: the test's
+ *     own attempts, case-scoped — NEVER the whole-run page). Anchor =
+ *     left (the run being viewed), base = left (the attempt the user
+ *     came from), target = right (#rid).
  *   - SAME-RUN links (?run=X&left&right — the matrix tab's parameter
- *     siblings, the results-list two-row pick) CANNOT map: the
- *     pairing API refuses base==current server-side, so the
- *     direct-compare view stays their home — rendered here unchanged,
- *     no interstitial friction on the in-app entries (compareEntry
- *     pins them to the old view).
- *   - A failed lookup (stale/pruned result, no case on the wire)
- *     falls back to the direct view — the honest landing for a link
- *     the run-pairing page cannot host, never a dead error page.
+ *     siblings, the results-list two-row pick) → MATRIX mode: anchor
+ *     = left, base = left, target = right.
+ *   - Everything else (one-sided, empty, ?case= default pairs) rides
+ *     the direct CompareResultsView — the honest fallback for links
+ *     the shell cannot host (no run context, nothing to resolve).
  *
- * Everything else (?case= default pairs, one-sided/empty links) rides
- * the direct view exactly as before. The redirect mirrors the repo's
- * established redirect-component pattern (vue-router redirects are
- * sync; the caseId resolution is a fetch — see ProjectHomeRedirect /
- * ReportRedirectView) and uses router.replace: the legacy URL never
- * earns a history entry of its own.
+ * The redirect mirrors the repo's redirect-component pattern
+ * (ProjectHomeRedirect / ReportRedirectView) and uses router.replace:
+ * the legacy URL never earns a history entry of its own.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { ResultDetail } from '@/api/types'
-import { fetchResultDoc } from '@/components/report/resultDoc'
 import CompareResultsView from './CompareResultsView.vue'
 
 const route = useRoute()
@@ -46,72 +36,67 @@ function q(key: string): string {
   return (Array.isArray(v) ? v[0] : v)?.toString() ?? ''
 }
 
-/** the redirectable shape: an explicit cross-run pair (leftRun ≠
- *  rightRun — a same-run pair via leftRun/rightRun falls back to the
- *  same ?run= ruling and keeps the direct view) */
-const crossRun = computed(() => {
+/** a pair the unified shell can host: an explicit two-sided link with
+ *  its run context (cross-run → history, same-run → matrix) */
+const mappable = computed(() => {
   const left = q('left')
   const right = q('right')
+  if (!left || !right) return null
+  const run = q('run')
   const leftRun = q('leftRun')
   const rightRun = q('rightRun')
-  return left && right && leftRun && rightRun && leftRun !== rightRun
-    ? { left, right, leftRun, rightRun }
-    : null
+  if (run) return { mode: 'matrix' as const, run, left, right }
+  if (leftRun && rightRun && leftRun !== rightRun) {
+    return { mode: 'history' as const, run: leftRun, left, right }
+  }
+  if (leftRun && leftRun === rightRun) return { mode: 'matrix' as const, run: leftRun, left, right }
+  return null
 })
 
-/** 'probe' = the one lookup is in flight; 'direct' renders the
- *  direct-compare view (the fallback AND the same-run home) */
-const phase = ref<'probe' | 'direct'>(crossRun.value ? 'probe' : 'direct')
-
-async function tryRedirect() {
-  const cr = crossRun.value
-  if (!cr) return
-  try {
-    // DIRECTION (review fix): the ONLY cross-run link generator is the
-    // history tab's "vs" link (ComposedResultDetail): left = the run
-    // being VIEWED (the current one), right = the historical result.
-    // current = leftRun, base = rightRun — every delta reads forward
-    // (newly failing stays newly failing); the lookup rides the LEFT
-    // side's result id.
-    const doc: ResultDetail = await fetchResultDoc(project.value, cr.leftRun, cr.left)
-    const caseId = doc.testorama?.caseId || doc.testCase?.id || ''
-    if (!caseId) throw new Error('the result document carries no case id')
-    await router.replace({
-      name: 'testrun-compare',
-      params: { project: project.value, testrunId: cr.leftRun },
-      query: { base: cr.rightRun },
-      hash: `#${encodeURIComponent(caseId)}`,
-    })
-  } catch {
-    // honest fallback: the direct view still resolves this exact query
-    // (its resolveTestrunId reads leftRun/rightRun from the URL)
-    phase.value = 'direct'
+/** non-own query keys ride along (the back-link law: ?tab, ?nav, ?show) */
+const passthrough = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  for (const k of ['tab', 'nav', 'show']) {
+    const v = q(k)
+    if (v) out[k] = v
   }
-}
+  return out
+})
 
-onMounted(() => void tryRedirect())
-/** re-entries while already mounted (an in-app surface pushing another
- *  compare-results query) re-probe; our own successful redirect unmounts
- *  this component, so the watcher never sees its own aftermath */
-watch(crossRun, (cr) => {
-  if (cr && phase.value === 'direct') {
-    phase.value = 'probe'
-    void tryRedirect()
+const target = computed(() => {
+  const m = mappable.value
+  if (!m) return null
+  return {
+    name: 'compare-mode',
+    params: { project: project.value, mode: m.mode },
+    query: { run: m.run, result: m.left, base: m.left, ...passthrough.value },
+    hash: `#${encodeURIComponent(m.right)}`,
   }
 })
+
+// replace-redirect the moment a mappable pair is present; the direct
+// view renders otherwise (and stays mounted for re-entries — a later
+// push onto another legacy query re-runs this watcher)
+watch(
+  target,
+  (t) => {
+    if (t) void router.replace(t)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <CompareResultsView v-if="phase === 'direct'" />
+  <CompareResultsView v-if="!target" />
   <div
     v-else
     class="ce"
     role="status"
   >
-    <p>Moving to the run compare…</p>
+    <p>Moving to the compare shell…</p>
     <p class="ce-hint">
       Run comparisons now live at
-      <code>/projects/&#123;project&#125;/testruns/&#123;run&#125;/compare/</code>
+      <code>/projects/&#123;project&#125;/compare/&#123;history|matrix|defect&#125;/</code>
     </p>
   </div>
 </template>

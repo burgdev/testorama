@@ -143,6 +143,17 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.hist-status-failed': 'hit/miss dots: the dot hue names the run outcome (a failure of this defect)',
     '.hist-status-passed': 'hit/miss dots: the dot hue names the run outcome (no failure, linked cases passed)',
   },
+  // fix-compare-unified S2 (matrix group-by): the group header's
+  // status capsules — the hue names the group's worst status, the
+  // status word rides the capsule (never hue alone)
+  'src/components/report/compare/ParamVariantTable.vue': {
+    ".pvt-cap[data-status='failed']": 'matrix group-by capsule: the hue names the group status (word beside)',
+    ".pvt-cap[data-status='broken']": 'matrix group-by capsule: the hue names the group status (word beside)',
+    ".pvt-cap[data-status='passed']": 'matrix group-by capsule: the hue names the group status (word beside)',
+    // skipped rides the capsule too but stays OUT of this ledger: the
+    // gate tracks only failed/passed/broken (skipped has no decorative
+    // double life — statusHueReaders' own law)
+  },
   // the owner round 2026-11-10 (item 3): the runs tab's match badge —
   // the hue IS the row's match state (matched = this defect's failure
   // family, passed = the case passed), paired with SHAPE (filled /
@@ -276,7 +287,6 @@ const ZONE_CONFLICT: Record<string, number> = {
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,
   'src/views/DashboardBoardView.vue': 1,
-  'src/views/DefectCompareView.vue': 1,
   'src/components/defects/tabs/IssuesTab.vue': 1,
   'src/components/defects/compare/CaseRunGroups.vue': 7,
 }

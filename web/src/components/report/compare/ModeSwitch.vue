@@ -1,0 +1,104 @@
+<script setup lang="ts">
+/**
+ * ModeSwitch (openspec fix-compare-unified, opus M8): the segmented
+ * control History · Matrix · Defect in the shell's row 1 — built from
+ * the run-compare page's cv-mode anatomy (32 high, radius 6, active =
+ * --color-nav-item-bg-active + -text-active, weight 600). Each
+ * segment carries its count Counter; UNAVAILABLE modes stay visible,
+ * disabled, with their reason as the tooltip (hiding them would make
+ * the modes undiscoverable, and the layout must not jump).
+ *
+ * No auto-switching lives here: the user's click is the only writer.
+ */
+import { PreactIsland } from '@/lib/preactIsland'
+import { Counter } from '@allurereport/web-components/core'
+import type { CompareModeKey, ModeSegment } from './compareModes'
+
+defineProps<{
+  segments: ModeSegment[]
+  active: CompareModeKey
+}>()
+
+const emit = defineEmits<{ select: [mode: CompareModeKey] }>()
+</script>
+
+<template>
+  <nav
+    class="msw"
+    role="group"
+    aria-label="Compare mode"
+    data-testid="cmp-mode-switch"
+  >
+    <button
+      v-for="s in segments"
+      :key="s.key"
+      type="button"
+      class="msw-btn"
+      :class="{ on: s.key === active }"
+      :disabled="s.disabled"
+      :aria-pressed="s.key === active"
+      :title="s.disabled ? s.reason : `Switch to ${s.label} compare`"
+      :data-testid="`cmp-mode-${s.key}`"
+      @click="emit('select', s.key)"
+    >
+      <span class="msw-label">{{ s.label }}</span>
+      <PreactIsland
+        v-if="s.count !== undefined && s.count > 0"
+        class="msw-count"
+        :comp="Counter"
+        :island-props="{ count: s.count, size: 's' }"
+      />
+    </button>
+  </nav>
+</template>
+
+<style scoped>
+.msw {
+  display: inline-flex;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  overflow: hidden;
+  background: var(--color-control-bg);
+}
+.msw-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  line-height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.msw-btn + .msw-btn {
+  border-left: 1px solid var(--color-border-subtle);
+}
+.msw-btn:hover:not(:disabled):not(.on) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.msw-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.msw-btn.on {
+  background: var(--color-nav-item-bg-active);
+  color: var(--color-nav-item-text-active);
+  font-weight: 600;
+}
+/* unavailable modes stay VISIBLE (M8): muted, not clickable, the
+ * reason rides the title — the muted-no-opacity law never applies to
+ * disabled controls (dead-vs law: disabled IS the honest state) */
+.msw-btn:disabled {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+.msw-count {
+  font-size: var(--tor-text-2xs);
+}
+</style>

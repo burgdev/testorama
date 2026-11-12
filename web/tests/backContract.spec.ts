@@ -268,7 +268,12 @@ describe('report deep links keep the session flags (the 85a3f48 query-keep law)'
       const href = a.attributes('href') ?? ''
       expect(href).toContain('nav=0')
       expect(href).toContain('show=hidden')
-      expect(href).toContain('left=rA')
+      // fix-compare-unified M1/M2: the vs link rides the unified
+      // shell's history mode (anchor result + run; the flags AND the
+      // originating tab ride along)
+      expect(href).toContain('/compare/history')
+      expect(href).toContain('result=rA')
+      expect(href).toContain('run=l1')
     }
     w.unmount()
   })

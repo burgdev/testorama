@@ -1,0 +1,557 @@
+<script setup lang="ts">
+/**
+ * ParamVariantTable (openspec fix-compare-unified, opus M3+S2+S5):
+ * the ONE parameter-variant table — the matrix compare mode's rail
+ * AND the report's Matrix tab render this same component so they
+ * cannot drift (S5: the tab is matrix mode's preview).
+ *
+ * Anatomy (M3, binding): a compact TABLE (rows --tor-lh-table,
+ * tabular-nums) — chips cannot line values up for scanning and a
+ * dropdown hides them, so neither fits:
+ *   - columns = ONLY the parameters that VARY; constants collapse
+ *     into one muted "Shared:" caption above the table
+ *   - leading cell: the base mark (glyph + text, never hue alone) or
+ *     the row's own affordance (the tab's CompareButton)
+ *   - trailing cell: duration
+ *   - cells that differ from the base read --tor-diff-text on
+ *     --tor-diff-bg-subtle — the table previews the parameter diff
+ *   - column header click sorts (asc/desc toggle)
+ *   - group-by (S2): the grouped column moves to the group header
+ *     (status capsules, worst-first); "Compare with base" on a group
+ *     header selects the group's first variant
+ */
+import { computed, ref } from 'vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { TreeItemIcon } from '@allurereport/web-components/core'
+import { humanDuration } from '@/lib/format'
+import {
+  cellDiffers,
+  groupVariants,
+  matrixColumns,
+  type MatrixVariant,
+} from './matrixMode'
+
+const props = withDefaults(
+  defineProps<{
+    variants: MatrixVariant[]
+    baseRid: string
+    /** the selected target (the shell rail marks it); '' = none */
+    targetRid?: string
+    /** group rows by one varying param ('' = none) */
+    groupBy?: string
+    /** per-row label chips (the HistoryKeyPicker columns — S5) */
+    labelsOf?: (rid: string) => { key: string; value: string }[]
+    /** sort: '' (default order) or `param:asc|desc` */
+  }>(),
+  { targetRid: '', groupBy: '', labelsOf: undefined },
+)
+
+const emit = defineEmits<{
+  select: [rid: string]
+  'set-base': [rid: string]
+}>()
+
+const cols = computed(() => matrixColumns(props.variants))
+/** the table's param columns: the varying set minus the grouped one */
+const tableCols = computed(() => cols.value.varying.filter((c) => c !== props.groupBy))
+const base = computed(() => props.variants.find((v) => v.rid === props.baseRid))
+
+// --- sorting (column header click, asc/desc toggle) --------------------------------
+
+const sortKey = ref('')
+const sortDir = ref<'asc' | 'desc'>('asc')
+
+function toggleSort(param: string) {
+  if (sortKey.value === param) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortKey.value = param
+    sortDir.value = 'asc'
+  }
+}
+
+function sorted(rows: MatrixVariant[]): MatrixVariant[] {
+  if (!sortKey.value) return rows
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => ((a.params[sortKey.value] ?? '') < (b.params[sortKey.value] ?? '') ? -1 : 1) * dir)
+}
+
+// --- grouping (S2) ------------------------------------------------------------------
+
+interface RenderedGroup {
+  value: string
+  rows: MatrixVariant[]
+  capsules: { status: string; count: number }[]
+}
+
+const groups = computed<RenderedGroup[] | null>(() => {
+  if (!props.groupBy || !cols.value.varying.includes(props.groupBy)) return null
+  return groupVariants(props.variants, props.groupBy).map((g) => {
+    const byStatus = new Map<string, number>()
+    for (const r of g.rows) byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + 1)
+    const rank = (s: string): number => (s === 'failed' ? 0 : s === 'broken' ? 1 : s === 'unknown' ? 2 : s === 'skipped' ? 3 : 4)
+    return {
+      value: g.value,
+      rows: sorted(g.rows),
+      capsules: [...byStatus.entries()].map(([status, count]) => ({ status, count })).sort((a, b) => rank(a.status) - rank(b.status)),
+    }
+  })
+})
+
+/** the flat render order when no grouping is on */
+const flatRows = computed(() => sorted(props.variants))
+
+function onRowClick(v: MatrixVariant, e: Event) {
+  // "Set as base" and links inside the row own their clicks
+  const t = e.target as HTMLElement
+  if (t.closest('button,a,[data-stop]')) return
+  emit('select', v.rid)
+}
+</script>
+
+<template>
+  <div
+    class="pvt"
+    data-testid="param-variant-table"
+  >
+    <!-- the Shared caption: constants collapse, one muted line (M3) -->
+    <p
+      v-if="cols.shared.length"
+      class="pvt-shared"
+      data-testid="pvt-shared"
+      :title="cols.shared.map((s) => `${s.name}=${s.value}`).join(' · ')"
+    >
+      Shared: <span class="tor-mono">{{ cols.shared.map((s) => `${s.name}=${s.value}`).join(' · ') }}</span>
+    </p>
+
+    <table class="pvt-table">
+      <thead>
+        <tr>
+          <th class="pvt-h pvt-h-lead">
+            <span class="sr-only">Compare</span>
+          </th>
+          <th class="pvt-h pvt-h-status">
+            <span class="sr-only">Status</span>
+          </th>
+          <th
+            v-for="c in tableCols"
+            :key="c"
+            class="pvt-h pvt-h-param"
+            :aria-sort="sortKey === c ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
+          >
+            <button
+              type="button"
+              class="pvt-sort"
+              :data-testid="`pvt-sort-${c}`"
+              :title="`Sort by ${c}`"
+              @click="toggleSort(c)"
+            >
+              <span class="tor-mono">{{ c }}</span>
+              <span
+                class="pvt-sort-arrow"
+                :class="{ on: sortKey === c, desc: sortKey === c && sortDir === 'desc' }"
+                aria-hidden="true"
+              >↑</span>
+            </button>
+          </th>
+          <th class="pvt-h pvt-h-dur">
+            <span class="sr-only">Duration</span>
+          </th>
+        </tr>
+      </thead>
+
+      <!-- grouped: one tbody per group, the grouped column's value in
+           the group header (S2) -->
+      <template v-if="groups">
+        <tbody
+          v-for="g in groups"
+          :key="g.value || '(none)'"
+          class="pvt-group"
+          :data-testid="`pvt-group-${g.value || 'none'}`"
+        >
+          <tr class="pvt-grouph">
+            <td
+              :colspan="tableCols.length + 3"
+              class="pvt-grouph-cell"
+            >
+              <span class="pvt-grouph-name tor-mono">{{ groupBy }}={{ g.value || '∅' }}</span>
+              <span
+                v-for="cap in g.capsules"
+                :key="cap.status"
+                class="pvt-cap"
+                :data-status="cap.status"
+              >{{ cap.status }} {{ cap.count }}</span>
+              <button
+                type="button"
+                class="pvt-grouph-cmp"
+                data-testid="pvt-group-compare"
+                title="Jump to this group's first variant"
+                @click="emit('select', g.rows[0].rid)"
+              >
+                Compare with base
+              </button>
+            </td>
+          </tr>
+          <tr
+            v-for="v in g.rows"
+            :key="v.rid"
+            class="pvt-row"
+            :class="{ target: v.rid === targetRid }"
+            :data-testid="`pvt-row-${v.rid}`"
+            tabindex="0"
+            @click="onRowClick(v, $event)"
+            @keydown.enter.prevent="onRowClick(v, $event)"
+          >
+            <td class="pvt-c pvt-c-lead">
+              <span
+                v-if="v.rid === baseRid"
+                class="pvt-base"
+                title="Comparison base: the other rows compare against this variant"
+              ><span
+                class="pvt-base-dot"
+                aria-hidden="true"
+              />base</span>
+              <button
+                v-else
+                type="button"
+                class="pvt-setbase"
+                title="Set this variant as the base"
+                :data-testid="`pvt-setbase-${v.rid}`"
+                @click.stop="emit('set-base', v.rid)"
+              >Set as base</button>
+              <slot
+                name="lead"
+                :variant="v"
+                :is-base="v.rid === baseRid"
+              />
+              <span
+                v-if="labelsOf"
+                class="pvt-labels"
+              >
+                <span
+                  v-for="l in labelsOf(v.rid)"
+                  :key="l.key"
+                  class="pvt-label"
+                >{{ l.key }}={{ l.value }}</span>
+              </span>
+            </td>
+            <td class="pvt-c pvt-c-status">
+              <PreactIsland
+                :comp="TreeItemIcon"
+                :island-props="{ status: v.status }"
+              />
+            </td>
+            <td
+              v-for="c in tableCols"
+              :key="c"
+              class="pvt-c pvt-c-param"
+              :class="{ differs: cellDiffers(base, v, c) }"
+            >
+              <span class="tor-mono">{{ v.params[c] ?? '∅' }}</span>
+            </td>
+            <td class="pvt-c pvt-c-dur tor-nums">
+              {{ humanDuration(v.duration) }}
+            </td>
+          </tr>
+        </tbody>
+      </template>
+
+      <!-- flat: one tbody -->
+      <tbody v-else>
+        <tr
+          v-for="v in flatRows"
+          :key="v.rid"
+          class="pvt-row"
+          :class="{ target: v.rid === targetRid }"
+          :data-testid="`pvt-row-${v.rid}`"
+          tabindex="0"
+          @click="onRowClick(v, $event)"
+          @keydown.enter.prevent="onRowClick(v, $event)"
+        >
+          <td class="pvt-c pvt-c-lead">
+            <span
+              v-if="v.rid === baseRid"
+              class="pvt-base"
+              title="Comparison base: the other rows compare against this variant"
+            ><span
+              class="pvt-base-dot"
+              aria-hidden="true"
+            />base</span>
+            <button
+              v-else
+              type="button"
+              class="pvt-setbase"
+              title="Set this variant as the base"
+              :data-testid="`pvt-setbase-${v.rid}`"
+              @click.stop="emit('set-base', v.rid)"
+            >Set as base</button>
+            <slot
+              name="lead"
+              :variant="v"
+              :is-base="v.rid === baseRid"
+            />
+            <span
+              v-if="labelsOf"
+              class="pvt-labels"
+            >
+              <span
+                v-for="l in labelsOf(v.rid)"
+                :key="l.key"
+                class="pvt-label"
+              >{{ l.key }}={{ l.value }}</span>
+            </span>
+          </td>
+          <td class="pvt-c pvt-c-status">
+            <PreactIsland
+              :comp="TreeItemIcon"
+              :island-props="{ status: v.status }"
+            />
+          </td>
+          <td
+            v-for="c in tableCols"
+            :key="c"
+            class="pvt-c pvt-c-param"
+            :class="{ differs: cellDiffers(base, v, c) }"
+          >
+            <span class="tor-mono">{{ v.params[c] ?? '∅' }}</span>
+          </td>
+          <td class="pvt-c pvt-c-dur tor-nums">
+            {{ humanDuration(v.duration) }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<style scoped>
+.pvt {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pvt-shared {
+  margin: 0;
+  padding: 0 var(--tor-space-2);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pvt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-sm);
+  table-layout: auto;
+}
+.pvt-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  text-align: left;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.pvt-h-lead {
+  width: 24px;
+}
+.pvt-h-status {
+  width: 26px;
+}
+.pvt-h-dur {
+  width: 64px;
+}
+.pvt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.pvt-sort:hover {
+  color: var(--color-text-primary);
+}
+.pvt-sort:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.pvt-sort-arrow {
+  visibility: hidden;
+  color: var(--color-text-muted);
+}
+.pvt-sort-arrow.on {
+  visibility: visible;
+}
+.pvt-sort-arrow.on.desc {
+  transform: rotate(180deg);
+  display: inline-block;
+}
+.pvt-row {
+  line-height: var(--tor-lh-table);
+  cursor: pointer;
+}
+.pvt-row:hover {
+  background: var(--color-row-bg-hover, var(--color-control-bg-hover));
+}
+.pvt-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.pvt-row.target {
+  background: var(--color-accent-bg-subtle);
+}
+.pvt-c {
+  padding: 3px var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.pvt-c-param {
+  font-variant-numeric: tabular-nums;
+}
+/* the diff preview (M3): cells differing from the base carry the
+ * golden-amber data mark — never a status hue */
+.pvt-c-param.differs {
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
+  border-radius: 4px;
+}
+.pvt-c-dur {
+  color: var(--color-text-muted);
+  text-align: right;
+}
+.pvt-c-lead {
+  white-space: nowrap;
+}
+/* the base mark: glyph + text, never hue alone (M3) */
+.pvt-base {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.pvt-base-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-text-secondary);
+}
+/* "Set as base": quiet until the row hovers/focuses (M1) */
+.pvt-setbase {
+  border: 0;
+  padding: 1px 6px;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+  visibility: hidden;
+}
+.pvt-row:hover .pvt-setbase,
+.pvt-row:focus-within .pvt-setbase {
+  visibility: visible;
+}
+.pvt-setbase:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.pvt-setbase:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+/* group headers (S2): the grouped param's value + status capsules,
+   worst-first — the ChangeList/CaseRunGroups group grammar */
+.pvt-grouph-cell {
+  padding: 4px var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  white-space: nowrap;
+}
+.pvt-grouph-name {
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.pvt-cap {
+  padding: 0 7px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-2xs);
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+.pvt-cap[data-status='failed'] {
+  color: var(--color-status-failed-text);
+  border-color: var(--color-status-failed-border);
+}
+.pvt-cap[data-status='broken'] {
+  color: var(--color-status-broken-text);
+  border-color: var(--color-status-broken-border);
+}
+.pvt-cap[data-status='passed'] {
+  color: var(--color-status-passed-text);
+  border-color: var(--color-status-passed-border);
+}
+.pvt-cap[data-status='skipped'] {
+  color: var(--color-status-skipped-text);
+  border-color: var(--color-status-skipped-border);
+}
+.pvt-grouph-cmp {
+  margin-left: auto;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.pvt-grouph-cmp:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.pvt-grouph-cmp:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.pvt-label {
+  margin-left: 6px;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+</style>

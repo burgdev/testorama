@@ -31,9 +31,12 @@ import { join } from 'node:path'
 const WEB = join(import.meta.dirname, '..')
 const SRC = join(WEB, 'src')
 
-/** every .vue under the FX-4 zone: components/defects/** + the
- * defect view roots (DefectsView/DefectView render the zone; the
- * compare view is the zone's second root). */
+/** every .vue under the FX-4 zone: components/defects/** +
+ * DefectsView (the zone's root). fix-compare-unified moved the defect
+ * COMPARE surface into the unified shell (views/CompareModeView.vue +
+ * components/report/compare/**) — the report zone's own laws govern it;
+ * the one head-law carryover (.dcv-baselabel) lives on as the shared
+ * BaseTrigger's .bt-label (pinned in the M6 head law below). */
 function zoneFiles(): string[] {
   const out: string[] = []
   const walk = (dir: string) => {
@@ -44,9 +47,7 @@ function zoneFiles(): string[] {
     }
   }
   walk(join(SRC, 'components', 'defects'))
-  for (const v of ['DefectCompareView.vue', 'DefectsView.vue']) {
-    out.push(join(SRC, 'views', v))
-  }
+  out.push(join(SRC, 'views', 'DefectsView.vue'))
   return out.sort()
 }
 
@@ -128,8 +129,9 @@ function stripComments(text: string): string {
  * DefectCasesSection .dcases h3, PatternEditor .pat-preview h4,
  * DefectComparePicker .cpick-field > span (Base/Current), IssueComposer
  * .c-sections legend, ServerPreview .svp-h, MuteDefectCases
- * .mc-cases legend (consistency with the composer legend), DefectCompare
- * View .dcv-baselabel.
+ * .mc-cases legend (consistency with the composer legend), the unified
+ * compare shell's BaseTrigger .bt-label (the .dcv-baselabel carryover
+ * after fix-compare-unified retired DefectCompareView).
  */
 const LEDGER: Record<string, [number, number]> = {
   'components/defects/compare/CaseRunGroups.vue': [1, 2],
@@ -273,7 +275,7 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       ['components/defects/IssueComposer.vue', '.c-sections legend {'],
       ['components/defects/MuteDefectCases.vue', '.mc-cases legend {'],
       ['components/defects/pattern/ServerPreview.vue', '.svp-h {'],
-      ['views/DefectCompareView.vue', '.dcv-baselabel {'],
+      ['components/report/compare/BaseTrigger.vue', '.bt-label {'],
     ]
     for (const [file, sel] of heads) {
       const text = readFileSync(join(SRC, file), 'utf8')

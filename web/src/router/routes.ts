@@ -254,6 +254,22 @@ export const routes: RouteRecordRaw[] = [
   // keep CompareResultsView (base==current is refused server-side, so
   // the direct view stays the home of same-run diffing). Old bookmarks
   // keep working on every path.
+  // THE UNIFIED COMPARE (openspec fix-compare-unified, opus M1+M8):
+  // ONE shell, three modes — the mode is a PATH segment (it changes
+  // the entity): /compare/history (the test's own attempts, M2),
+  // /compare/matrix (the parameter table, M3), /compare/defect (the
+  // defect's occurrences, M4 — the defect id rides ?defect=). ?base=
+  // pins the base (push — Back restores it), #<rid> is the target
+  // (replace), ?mode=dual the presentation, ?group= matrix's group-by.
+  // The legacy ?left/?right front door (compare-results) and the
+  // legacy /defects/:id/compare redirect in here. Uncapped: the
+  // resizable split, not a page column, governs width.
+  {
+    path: '/projects/:project/compare/:mode',
+    name: 'compare-mode',
+    component: () => import('@/views/CompareModeView.vue'),
+    meta: { uncapped: true },
+  },
   {
     path: '/projects/:project/compare',
     name: 'compare-results',
@@ -287,15 +303,22 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/DefectsView.vue'),
     meta: { uncapped: true },
   },
-  // THE DEFECT COMPARE (§2.2 + §4): S4's surface — the star pairing of
-  // one base occurrence against every other occurrence of the defect
-  // over time. S1 registers the route with the placeholder view that
-  // redirects to the defect detail (query + hash preserved); S4
-  // replaces the placeholder with the real compare.
+  // THE DEFECT COMPARE (§2.2 + §4): S4's surface — RETARGETED by
+  // fix-compare-unified to the unified shell: the defect mode of
+  // /projects/:p/compare/defect owns the surface now (the same
+  // CaseRunGroups rail and the same walk law, plus Diff/Side by side
+  // and the mode switch); this legacy URL stays registered as a
+  // redirect so old links and histories keep working (query + hash
+  // preserved, the defect id moves to ?defect=).
   {
     path: '/projects/:project/defects/:defectId/compare',
     name: 'defect-compare',
-    component: () => import('@/views/DefectCompareView.vue'),
+    redirect: (to) => ({
+      name: 'compare-mode',
+      params: { project: to.params.project, mode: 'defect' },
+      query: { ...to.query, defect: String(to.params.defectId) },
+      hash: to.hash,
+    }),
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
   // storage analytics (add-storage-analytics-retention): the org-wide

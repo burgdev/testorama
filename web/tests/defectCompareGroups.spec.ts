@@ -39,13 +39,16 @@ vi.mock('@/composables/useTheme', async () => {
 
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
+// fix-compare-unified: the defect compare surface is the unified
+// shell's defect mode (/projects/:p/compare/defect?defect=d1) — the
+// legacy /defects/d1/compare URL redirects there
 const route = reactive({
-  name: 'defect-compare',
-  params: { project: 'p1', defectId: 'd1' },
-  query: {} as Record<string, string>,
+  name: 'compare-mode',
+  params: { project: 'p1', mode: 'defect' },
+  query: { defect: 'd1' } as Record<string, string>,
   hash: '',
   meta: {},
-  fullPath: '/projects/p1/defects/d1/compare',
+  fullPath: '/projects/p1/compare/defect?defect=d1',
 })
 vi.mock('vue-router', async (importOriginal) => {
   const real = await importOriginal<typeof import('vue-router')>()
@@ -56,7 +59,7 @@ vi.mock('vue-router', async (importOriginal) => {
   }
 })
 
-import DefectCompareView from '@/views/DefectCompareView.vue'
+import CompareModeView from '@/views/CompareModeView.vue'
 import CaseRunGroups from '@/components/defects/compare/CaseRunGroups.vue'
 import CompareFilterBar from '@/components/defects/compare/CompareFilterBar.vue'
 import { takeSplitHandoff, peekSplitHandoff, pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
@@ -163,6 +166,7 @@ function mockApi(pages: CaseRunsEnvelope[], opts?: { detail?: unknown }) {
       return Promise.resolve(doc(rid, rid.includes('base') ? 'failed' : 'failed'))
     }
     if (/\/defects\/d1\/links$/.test(path) && method === 'POST') return Promise.resolve({ data: { ok: true } })
+    if (/\/me\/prefs$/.test(path)) return Promise.resolve({ data: [] })
     return Promise.reject(new Error(`unmocked ${method} ${path} ${JSON.stringify(o?.params ?? {})}`))
   })
 }
@@ -173,7 +177,7 @@ function viewGroup(rows: CaseRunRow[]): ViewGroup {
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  route.query = {}
+  route.query = { defect: 'd1' }
   route.hash = ''
   routerPush.mockClear()
   routerReplace.mockClear()
@@ -185,7 +189,7 @@ afterEach(() => {
 
 async function mountView(pages: CaseRunsEnvelope[]) {
   mockApi(pages)
-  const w = mount(DefectCompareView, {
+  const w = mount(CompareModeView, {
     attachTo: document.body,
     global: {
       components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } },
@@ -268,7 +272,9 @@ describe('B1 — the toggle chips', () => {
     const noBroken = envelope([sketchGroup()])
     noBroken.delta.broken = 0
     mockApi([noBroken])
-    const w2 = mount(DefectCompareView)
+    const w2 = mount(CompareModeView, {
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
     await flushPromises()
     expect(w2.find('[data-testid="crg-chip-broken"]').attributes('disabled')).toBeDefined()
     w2.unmount()
@@ -351,25 +357,44 @@ describe('selection + the right pane', () => {
   it('the base row is marked and not a compare target', async () => {
     const w = await mountView([envelope([sketchGroup()])])
     await w.find('[data-testid="crg-run-cr-base"]').trigger('click')
-    expect(routerReplace).not.toHaveBeenCalled()
+    await flushPromises()
+    // the base never becomes the TARGET: CaseRunGroups refuses the
+    // select, and the URL's hash never pins the base rid (the unified
+    // shell may auto-pin the default target — never a base-vs-base pair)
+    expect(route.hash).not.toBe('#cr-base')
     expect(w.find('[data-testid="crg-run-cr-base"]').attributes('aria-disabled')).toBe('true')
   })
 
-  it('nothing selected: the hint says what the pane will show', async () => {
+  it('a landing with no hash auto-picks the sensible default target (the oldest match) — never an empty pane', async () => {
     const w = await mountView([envelope([sketchGroup()])])
-    expect(w.find('[data-testid="dcv-selection-empty"]').exists()).toBe(true)
+    await flushPromises()
+    await flushPromises()
+    // the oldest MATCH occurrence (cr-fail2, 47h old — the defect's own
+    // signal) becomes the pinned target: the hash is written through
+    // the router's replace channel and the pair pane renders
+    expect(routerReplace).toHaveBeenCalledWith(expect.objectContaining({ hash: '#cr-fail2' }))
+    expect(w.find('[data-testid="pair-header"]').exists()).toBe(true)
+  })
+
+  it('a defect with ONLY its base occurrence keeps the honest empty pane', async () => {
+    const solo: CaseRunGroup = { caseId: 'case-1', caseName: 'test_issue_1', matches: 1, runs: [sketchRuns()[3]] }
+    const w = await mountView([envelope([solo])])
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-selection-empty"]').exists()).toBe(true)
   })
 })
 
 // ── the base selector ──────────────────────────────────────────────────────────
 
-describe('the base selector (B3: the endpoint stays authoritative)', () => {
+describe('the base selector (B3/S3: the endpoint stays authoritative, the trigger is the ONE anatomy)', () => {
   it('lists the loaded matches, marks the resolved base, pushes ?base=', async () => {
     const w = await mountView([envelope([sketchGroup()])])
-    const btn = w.find('[data-testid="dcv-base-button"]')
+    const btn = w.find('[data-testid="cmp-base-trigger"]')
     expect(btn.exists()).toBe(true)
     expect(btn.text()).toContain('RUN-DDDDDDD') // the resolved base, short-id form
-    const opt = w.find('[data-testid="dcv-base-cr-fail2"]')
+    await btn.trigger('click') // open the unified popover
+    const opt = w.find('[data-testid="cmp-base-cr-fail2"]')
     expect(opt.exists()).toBe(true)
     await opt.trigger('click')
     expect(routerPush).toHaveBeenCalledWith(
@@ -378,9 +403,10 @@ describe('the base selector (B3: the endpoint stays authoritative)', () => {
   })
 
   it('the Oldest default entry clears ?base', async () => {
-    route.query = { base: 'cr-base' }
+    route.query = { defect: 'd1', base: 'cr-base' }
     const w = await mountView([envelope([sketchGroup()])])
-    await w.find('[data-testid="dcv-base-oldest"]').trigger('click')
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    await w.find('[data-testid="cmp-base-oldest"]').trigger('click')
     const call = routerPush.mock.calls.at(-1)?.[0] as { query: Record<string, string> }
     expect(call.query.base).toBeUndefined()
   })
@@ -521,7 +547,9 @@ describe('the bulk bar (B2: the existing tiers)', () => {
         },
       }
       mockApi([envelope([sketchGroup()])], { detail: unlinked })
-      const w = mount(DefectCompareView)
+      const w = mount(CompareModeView, {
+        global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+      })
       await vi.advanceTimersByTimeAsync(0)
       await flushPromises()
       await w.find('[data-testid="crg-check-case-1"]').trigger('click')

@@ -93,17 +93,19 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
         return doc
       }
       if (u.includes('/testruns/l1/results')) {
-        // the matrix fetch: same fullName inside the run
+        // the matrix fetch: same fullName inside the run — the rows
+        // carry the parameters FIELD now (M3's backend field: the
+        // table reads the wire, never per-sibling docs)
         expect(u).toContain('filter=full_name%3D%3D%27test_demo%23test_login_matrix%27')
-        const sibling = (id: string, name: string, retryOf = '', status: 'passed' | 'failed' = 'passed'): ResultItem =>
-          ({ ...result, id, name, retryOf, status })
+        const sibling = (id: string, name: string, params: { name: string; value: string }[], retryOf = '', status: 'passed' | 'failed' = 'passed'): ResultItem =>
+          ({ ...result, id, name, retryOf, status, parameters: params })
         return {
           data: [
-            result, // the current result — excluded
-            sibling('r9', 'test_login_matrix[chromium-bob]'),
-            sibling('r10', 'test_login_matrix[chromium-carol]'),
+            { ...result, parameters: [{ name: 'browser', value: 'chromium' }, { name: 'user', value: 'alice' }] }, // the current result — included as Base
+            sibling('r9', 'test_login_matrix[chromium-bob]', [{ name: 'browser', value: 'chromium' }, { name: 'user', value: 'bob' }]),
+            sibling('r10', 'test_login_matrix[chromium-carol]', [{ name: 'browser', value: 'chromium' }, { name: 'user', value: 'carol' }]),
             { ...result, id: 'r-retry', retryOf: 'r1' }, // retry — excluded (Retries tab owns it)
-            sibling('r11', 'test_login_matrix[firefox-bob]', '', 'failed'),
+            sibling('r11', 'test_login_matrix[firefox-bob]', [{ name: 'browser', value: 'firefox' }, { name: 'user', value: 'bob' }], '', 'failed'),
           ],
         }
       }
@@ -113,7 +115,7 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     })
   })
 
-  it('lists same-run siblings (not self, not retries) with vs-links carrying ?run=', { timeout: 90_000 }, async () => {
+  it('lists same-run siblings (self included as base, retries out) in the parameter table, links carrying ?run=', { timeout: 90_000 }, async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/projects/demo/testruns/l1')
     const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
@@ -131,67 +133,60 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     expect(matrixTab.text()).toContain('3')
     // the fetch happened exactly once (the upfront trigger + the
     // fetched-key guard — never once per click; the DOC mount route
-    // /results/{rid}/document is not the sibling list)
+    // /results/{rid}/document is not the sibling list) — and it opts
+    // into the parameters field (M3's backend field)
     const siblingCalls = apiMock.mock.calls
       .filter(([u]) => String(u).includes('/testruns/l1/results') && !String(u).includes('/document'))
     expect(siblingCalls).toHaveLength(1)
+    expect(String(siblingCalls[0]?.[1]?.params?.fields ?? '')).toBe('parameters')
 
     await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
     await flushPromises()
 
+    // S5: the SAME ParamVariantTable the shell's matrix mode renders —
+    // the CURRENT variant included and marked base (4 rows: self +
+    // bob + carol + firefox-bob; the retry never renders)
     const matrix = w.find('[data-testid="composed-matrix"]')
     expect(matrix.exists()).toBe(true)
-    const rows = matrix.findAll('li')
-    expect(rows.length).toBe(3) // bob, carol, firefox-bob — self + retry excluded
-    // item 1b: the test NAME is never repeated — the hydrated parameter
-    // values ARE the row (browser=… user=…), the sibling names never
-    // render once docs land
-    expect(matrix.text()).toContain('browser=chromium')
-    expect(matrix.text()).toContain('user=bob')
-    expect(matrix.text()).toContain('browser=firefox')
+    const rows = matrix.findAll('tr[data-testid^="pvt-row-"]')
+    expect(rows.length).toBe(4)
+    // the varying param is the column; the constant collapses to the
+    // Shared caption (M3: browser varies, user does not on chromium
+    // rows — user=bob/carol varies too, so both vary here)
+    expect(matrix.text()).toContain('browser')
+    expect(matrix.text()).toContain('firefox')
+    // item 1b + S5: the test NAME is never repeated — the parameter
+    // values ARE the row
     expect(matrix.text()).not.toContain('test_login_matrix[chromium-bob]')
+    // the current row carries the base mark, never a compare link
+    expect(matrix.find('[data-testid="pvt-row-r1"]').text()).toContain('base')
+    expect(matrix.find('[data-testid="matrix-compare-r1"]').exists()).toBe(false)
 
-    // M6+M7: the compare entry is the first-cell icon button (a real
-    // router-link): left = current result, right = sibling, single
-    // ?run=, and the ORIGINATING TAB rides the query
+    // M6+M7 (retargeted by M1): the compare entry is the first-cell
+    // icon button (a real router-link) into the UNIFIED SHELL's matrix
+    // mode — anchor = the current result (the base by default), target
+    // = the sibling (#rid), and the ORIGINATING TAB rides the query
     const cmp = w.find('[data-testid="matrix-compare-r9"]')
     expect(cmp.exists()).toBe(true)
     expect(cmp.element.tagName).toBe('A')
     expect(cmp.attributes('aria-label')).toBe('Compare with this variant')
     const href = cmp.attributes('href')!
-    expect(href).toContain('/projects/demo/compare')
-    expect(href).toContain(`left=${encodeURIComponent(result.id)}`)
-    expect(href).toContain('right=r9')
+    expect(href).toContain('/projects/demo/compare/matrix')
+    expect(href).toContain(`result=${encodeURIComponent(result.id)}`)
     expect(href).toContain('run=l1')
     expect(href).toContain('tab=matrix')
+    expect(href.endsWith('#r9')).toBe(true)
     w.unmount()
   })
 })
 
-describe('CompareEntryView — the C7 legacy-redirect ruling (/projects/:p/compare?left&right)', () => {
-  /** the CURRENT side's doc for the cross-run redirect: the one
-   * id=={rid} lookup reads testorama.caseId off the v1 document */
-  const entryDoc: ResultDetail = {
-    ...doc,
-    id: 'rB',
-    name: 'test_checkout_total',
-    testorama: { project: 'demo', caseId: 'case-9', metrics: [] },
-  }
-  const leftDoc: ResultDetail = { ...doc, id: 'rA', name: 'test_cart_export_csv' }
-
+describe('CompareEntryView — the legacy front door routes into the unified shell (/projects/:p/compare?left&right)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/testruns/l2/results/rB/')) return entryDoc
-      if (u.includes('/testruns/l1/results/rB/')) return entryDoc // same-run pair's right side
-      if (u.includes('/testruns/l1/results/rA/')) return leftDoc // the redirect's one lookup (LEFT side — the review-fix direction)
-      if (u.includes('/testruns/l1/results/rB/')) return entryDoc // same-run pair's right side
-      if (u.includes('/testruns/l1/results/rA/')) return leftDoc
-      if (u.includes('/testruns/l1/results/rGONE/')) {
-        throw Object.assign(new Error('no such result'), { status: 404 })
-      }
+      if (u.includes('/document')) return doc
       return { data: [] }
     })
   })
@@ -215,49 +210,48 @@ describe('CompareEntryView — the C7 legacy-redirect ruling (/projects/:p/compa
     return { w, router }
   }
 
-  it('a cross-run pair redirects into the run-pairing page: current=leftRun (the viewed run), base=rightRun, #caseId', async () => {
+  it('a cross-run pair routes into HISTORY mode (opus M2): anchor+base = left (the viewed run), target = right (#rid)', async () => {
     const { w, router } = await mountEntry(
       '/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2',
-      '/projects/demo/testruns/l2/compare',
+      '/projects/demo/compare/history',
     )
     const r = router.currentRoute.value
-    expect(r.name).toBe('testrun-compare')
-    expect(r.params.testrunId).toBe('l1')
-    expect(r.query.base).toBe('l2')
-    expect(r.hash).toBe('#case-9')
-    // the ONE lookup rides the LEFT side's document (the viewed run —
-    // the review-fix direction: left = the run hosting the "vs" link) —
-    // no second fetch, no right-side probe
-    const called = apiMock.mock.calls.map(([u]) => String(u)).join('\n')
-    expect(called).toContain('/testruns/l1/results/rA/')
-    expect(called).not.toContain('/testruns/l2/results/rB/')
+    expect(r.name).toBe('compare-mode')
+    expect(r.params.mode).toBe('history')
+    expect(r.query.run).toBe('l1')
+    expect(r.query.result).toBe('rA')
+    expect(r.query.base).toBe('rA')
+    expect(r.hash).toBe('#rB')
     w.unmount()
   })
 
-  it('a same-run pair via leftRun/rightRun (A===B) keeps the direct view too', async () => {
-    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l1')
-    expect(router.currentRoute.value.name).toBe('compare-results')
-    expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
+  it('a same-run pair (?run=) routes into MATRIX mode: anchor+base = left, target = right', async () => {
+    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&run=l1', '/projects/demo/compare/matrix')
+    const r = router.currentRoute.value
+    expect(r.name).toBe('compare-mode')
+    expect(r.params.mode).toBe('matrix')
+    expect(r.query.run).toBe('l1')
+    expect(r.query.result).toBe('rA')
+    expect(r.hash).toBe('#rB')
     w.unmount()
   })
 
-  it('a failed lookup falls back to the direct view — never a dead error', async () => {
-    const { w, router } = await mountEntry('/projects/demo/compare?left=rGONE&right=rB&leftRun=l1&rightRun=l2')
-    expect(router.currentRoute.value.name).toBe('compare-results')
-    expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
+  it('a same-run pair via leftRun/rightRun (A===B) routes into matrix mode too', async () => {
+    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l1', '/projects/demo/compare/matrix')
+    expect(router.currentRoute.value.params.mode).toBe('matrix')
+    expect(router.currentRoute.value.query.run).toBe('l1')
     w.unmount()
   })
 
-  it('a same-run pair (?run=) keeps the direct view — base==current cannot host it', async () => {
-    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&run=l1')
+  it('one-sided and context-free links keep the direct view — the honest fallback (opus M1)', async () => {
+    const { w, router } = await mountEntry('/projects/demo/compare?left=rA')
     expect(router.currentRoute.value.name).toBe('compare-results')
     expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
-    // the direct view serves the pair itself: both sides' docs load
-    // from the ONE run (no redirect, no cross-run probe)
-    const called = apiMock.mock.calls.map(([u]) => String(u)).join(' ')
-    expect(called).toContain('/testruns/l1/results/rA/')
-    expect(called).toContain('/testruns/l1/results/rB/')
-    expect(called).not.toContain('/testruns/l2/')
     w.unmount()
+
+    const empty = await mountEntry('/projects/demo/compare?case=case-9')
+    expect(empty.router.currentRoute.value.name).toBe('compare-results')
+    expect(empty.w.find('[data-testid="compare-results"]').exists()).toBe(true)
+    empty.w.unmount()
   })
 })

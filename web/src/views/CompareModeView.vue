@@ -1,0 +1,2115 @@
+<script setup lang="ts">
+/**
+ * CompareModeView (openspec fix-compare-unified, opus M1–M4+M8+S1–S5):
+ * THE unified compare host — one shell, three modes:
+ *
+ *   /projects/:p/compare/history?run=&result=&base=#<target>
+ *        the TEST'S OWN attempts (M2, the owner ruling — case-scoped,
+ *        never the whole-run page; "Compare whole runs" links there)
+ *   /projects/:p/compare/matrix?run=&result=&base=&group=#<target>
+ *        the parameter TABLE (M3: varying columns, Shared caption,
+ *        diff cells, group-by S2)
+ *   /projects/:p/compare/defect?defect=&run=&result=&base=#<target>
+ *        the defect's occurrences via CaseRunGroups (M4: message →
+ *        trace → steps; Side by side through DualReport)
+ *
+ * The grammar (M1): Base is PINNED (?base= pushes — Back restores the
+ * old base), Target is the rail selection (#rid replace-written).
+ * Swap trades them everywhere. Mode switching (M8) KEEPS the anchor
+ * result and picks a sensible default target; unavailable modes stay
+ * visible, disabled, with their reason. Diff | Side by side rides
+ * ?mode=dual (the C6 law). The legacy URLs redirect in (CompareEntry
+ * for ?left/?right links; /defects/:id/compare for defect links).
+ */
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '@/api/client'
+import type {
+  CaseRunGroup,
+  CaseRunRow,
+  CaseRunsEnvelope,
+  Defect,
+  HistoryItem,
+  ListEnvelope,
+  ResultDetail,
+  ResultItem,
+} from '@/api/types'
+import { fetchResultDoc } from '@/components/report/resultDoc'
+import { reapplyTheme } from '@/composables/useTheme'
+import { useToastStore } from '@/stores/toast'
+import { useDeferredAction } from '@/composables/useDeferredAction'
+import { absTime, humanDuration, relTime } from '@/lib/format'
+import { reportRoutePath } from '@/lib/reportUrls'
+import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { matchesHistory } from '@/lib/historyFilter'
+import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
+import { PreactIsland } from '@/lib/preactIsland'
+import { TreeItemIcon } from '@allurereport/web-components/core'
+import { NSelect } from 'naive-ui'
+import CompareFilterBar, { type FilterChip } from '@/components/defects/compare/CompareFilterBar.vue'
+import CaseRunGroups from '@/components/defects/compare/CaseRunGroups.vue'
+import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
+import { pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
+import {
+  caseRunChips,
+  defaultFilterState,
+  toggleChip,
+  viewGroups as filterGroups,
+  walkItems,
+  type CaseRunFilterState,
+} from '@/components/defects/compare/caseRunsView'
+import CompareShell from '@/components/report/compare/CompareShell.vue'
+import BaseTrigger from '@/components/report/compare/BaseTrigger.vue'
+import CompareButton from '@/components/report/compare/CompareButton.vue'
+import FacetMenu from '@/components/report/compare/FacetMenu.vue'
+import ParamVariantTable from '@/components/report/compare/ParamVariantTable.vue'
+import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
+import DualReport from '@/components/report/compare/DualReport.vue'
+import PairHeader from '@/components/report/compare/PairHeader.vue'
+import HistoryKeyPicker from '@/components/report/HistoryKeyPicker.vue'
+import type { ComparePairW } from '@/components/report/compare/comparePage'
+import {
+  MODE_NOUN,
+  isModeKey,
+  type CompareModeKey,
+  type PairLineChip,
+} from '@/components/report/compare/compareModes'
+import {
+  attemptDiffers,
+  defaultHistoryTarget,
+  emptyHistoryFilter,
+  historyFacetSources,
+  historyPairLine,
+  historyRowPasses,
+  type HistoryFilterState,
+} from '@/components/report/compare/historyMode'
+import {
+  defaultMatrixTarget,
+  emptyMatrixFilter,
+  matrixColumns,
+  matrixPairLine,
+  matrixRowPasses,
+  paramDeltaRows,
+  type MatrixFilterState,
+  type MatrixVariant,
+} from '@/components/report/compare/matrixMode'
+import { caseNameOf, defectPairLine, defectPairMeta } from '@/components/report/compare/defectMode'
+
+reapplyTheme()
+
+const route = useRoute()
+const router = useRouter()
+const toast = useToastStore()
+const deferred = useDeferredAction()
+deferred.install()
+const historyPrefs = useHistoryPrefs()
+
+// --- route state --------------------------------------------------------------------
+
+const project = computed(() => String(route.params.project ?? ''))
+function q(key: string): string {
+  const v = route.query[key]
+  return (Array.isArray(v) ? v[0] : v)?.toString() ?? ''
+}
+const modeRaw = computed(() => String(route.params.mode ?? 'history'))
+const mode = computed<CompareModeKey>(() => (isModeKey(modeRaw.value) ? modeRaw.value : 'history'))
+const runParam = computed(() => q('run'))
+const resultParam = computed(() => q('result'))
+const caseParam = computed(() => q('case'))
+const defectParam = computed(() => q('defect'))
+const baseParam = computed(() => q('base'))
+const groupParam = computed(() => q('group'))
+/** ?mode=dual — the presentation toggle (C6's query-param law) */
+const viewMode = computed(() => (q('mode') === 'dual' ? 'dual' : 'diff'))
+
+function setViewMode(m: 'diff' | 'dual') {
+  if (viewMode.value === m) return
+  const query = { ...route.query }
+  if (m === 'dual') query.mode = 'dual'
+  else delete query.mode
+  void router.replace({ query, hash: route.hash })
+}
+
+function hashRid(): string {
+  const h = route.hash || ''
+  return h.startsWith('#') ? decodeURIComponent(h.slice(1)).trim() : ''
+}
+
+// --- the anchor result ----------------------------------------------------------------
+
+const anchorDoc = ref<ResultDetail | null>(null)
+const anchorLoading = ref(false)
+const anchorError = ref('')
+let docSeq = 0
+
+async function loadAnchor() {
+  const my = ++docSeq
+  anchorDoc.value = null
+  anchorError.value = ''
+  if (!runParam.value || !resultParam.value) return
+  anchorLoading.value = true
+  try {
+    const doc = await fetchResultDoc(project.value, runParam.value, resultParam.value)
+    if (my !== docSeq) return
+    anchorDoc.value = doc
+  } catch (err) {
+    if (my !== docSeq) return
+    anchorError.value = (err as Error).message
+  } finally {
+    if (my === docSeq) anchorLoading.value = false
+  }
+}
+
+const caseId = computed(
+  () => caseParam.value || anchorDoc.value?.testorama?.caseId || anchorDoc.value?.testCase?.id || '',
+)
+
+watch([project, runParam, resultParam], () => void loadAnchor(), { immediate: true })
+
+// --- the mode availability probes (M8: counts + reasons) -------------------------------
+
+/** the anchor's defects (GET /defects?result=) — the Defect segment's
+ * availability, id and count */
+const anchorDefects = ref<Defect[]>([])
+const matrixProbeTotal = ref<number | undefined>(undefined)
+let probeSeq = 0
+
+async function probeModes() {
+  const my = ++probeSeq
+  if (!resultParam.value) return
+  const [defs, mtx] = await Promise.all([
+    api<{ data: Defect[]; page?: { total: number } }>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/defects`,
+      { params: { result: resultParam.value, limit: 5 } },
+    ).catch(() => null),
+    anchorDoc.value?.fullName
+      ? api<ListEnvelope<ResultItem>>(
+          `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(runParam.value)}/results`,
+          { params: { filter: `full_name==${rsqlQuote(anchorDoc.value.fullName)}`, limit: 1 } },
+        ).catch(() => null)
+      : Promise.resolve(null),
+  ])
+  if (my !== probeSeq) return
+  anchorDefects.value = defs?.data ?? []
+  if (mtx) matrixProbeTotal.value = mtx.page?.total ?? mtx.data?.length ?? 0
+}
+
+function rsqlQuote(v: string): string {
+  return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
+watch([() => anchorDoc.value?.id, resultParam], () => void probeModes())
+
+// --- HISTORY mode data (M2) ------------------------------------------------------------
+
+const historyRows = ref<HistoryItem[]>([])
+const historyLoadedFor = ref('')
+const historyLoading = ref(false)
+let hseq = 0
+
+async function loadHistory(force = false) {
+  const key = `${project.value}:${caseId.value}`
+  if (!caseId.value) return
+  if (!force && historyLoadedFor.value === key) return
+  const my = ++hseq
+  historyLoading.value = true
+  try {
+    const env = await api<ListEnvelope<HistoryItem>>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testcases/${encodeURIComponent(caseId.value)}/results`,
+      { params: { limit: 100, order: 'created:desc' } },
+    )
+    if (my !== hseq) return
+    historyRows.value = env.data ?? []
+    historyLoadedFor.value = key
+  } catch {
+    if (my === hseq) historyRows.value = []
+  } finally {
+    if (my === hseq) historyLoading.value = false
+  }
+}
+
+// --- MATRIX mode data (M3) ---------------------------------------------------------------
+
+const variants = ref<MatrixVariant[]>([])
+const matrixLoadedFor = ref('')
+const matrixLoading = ref(false)
+let xseq = 0
+
+function variantOfItem(r: ResultItem, anchor: ResultDetail | null): MatrixVariant {
+  // wire-first, doc-merge for the ANCHOR: the listing's parameters
+  // field is the family's own truth (the column set stays coherent
+  // when the doc carries a stale subset); the anchor's doc values win
+  // conflicts, the wire keys fill the gaps
+  const params: Record<string, string> = {}
+  for (const p of r.parameters ?? []) params[p.name] = String(p.value ?? '')
+  if (r.id === resultParam.value && anchor) {
+    for (const p of anchor.parameters ?? []) params[p.name] = String(p.value ?? '')
+  }
+  return {
+    rid: r.id,
+    status: String(r.status),
+    duration: r.duration,
+    seq: r.seq,
+    createdAt: r.createdAt,
+    message: r.message,
+    params,
+    isCurrent: r.id === resultParam.value,
+  }
+}
+
+async function loadMatrix() {
+  const fullName = anchorDoc.value?.fullName
+  const key = `${project.value}:${runParam.value}:${resultParam.value}:${fullName}`
+  if (!fullName) return
+  if (matrixLoadedFor.value === key) return
+  const my = ++xseq
+  matrixLoading.value = true
+  try {
+    const env = await api<ListEnvelope<ResultItem>>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(runParam.value)}/results`,
+      { params: { limit: 100, order: 'created:desc', filter: `full_name==${rsqlQuote(fullName)}`, fields: 'parameters' } },
+    )
+    if (my !== xseq) return
+    const rows = (env.data ?? []).filter((r) => !r.retryOf)
+    // the anchor result rides its own doc's parameters (authoritative)
+    variants.value = rows.map((r) => variantOfItem(r, anchorDoc.value))
+    if (!variants.value.some((v) => v.rid === resultParam.value)) {
+      variants.value.unshift(variantOfItem(
+        {
+          id: resultParam.value, caseId: caseId.value, stableKey: '', status: (anchorDoc.value?.status ?? 'unknown') as ResultItem['status'],
+          name: anchorDoc.value?.name, fullName, duration: anchorDoc.value?.duration ?? 0, startMs: 0, stopMs: 0,
+          retryOf: '', isLatest: true, flaky: false, flakyHint: false, seq: 0, createdAt: 0,
+        },
+        anchorDoc.value,
+      ))
+    }
+    matrixLoadedFor.value = key
+    matrixProbeTotal.value = variants.value.length
+  } catch {
+    if (my === xseq) variants.value = []
+  } finally {
+    if (my === xseq) matrixLoading.value = false
+  }
+}
+
+// --- DEFECT mode data (M4) — the case-runs walk (the DefectCompareView law) --------------
+
+interface DetailBody {
+  defect: Defect
+  links: { caseId: string }[]
+  occurrences: { resultId: string; testrunId: string }[]
+}
+
+const defectDetail = ref<DetailBody | null>(null)
+const groups = ref<CaseRunGroup[]>([])
+const delta = ref<CaseRunsEnvelope['delta'] | null>(null)
+const total = ref(0)
+const resolvedBase = ref('')
+const basePolicy = ref('')
+const nextCursor = ref('')
+const pinnedBase = ref('')
+const walkLoading = ref(false)
+const walkError = ref('')
+const loadingMore = ref(false)
+const moreError = ref('')
+let walkSeq = 0
+let moreSeq = 0
+
+function resetWalk() {
+  groups.value = []
+  delta.value = null
+  total.value = 0
+  resolvedBase.value = ''
+  basePolicy.value = ''
+  nextCursor.value = ''
+  pinnedBase.value = ''
+  loadingMore.value = false
+  moreError.value = ''
+}
+
+async function fetchCaseRuns(cursor = ''): Promise<CaseRunsEnvelope> {
+  const params: Record<string, string | number> = { limit: 50 }
+  const base = cursor && pinnedBase.value ? pinnedBase.value : baseParam.value
+  if (base) params.base = base
+  if (cursor) params.cursor = cursor
+  return api<CaseRunsEnvelope>(
+    `/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(defectParam.value)}/case-runs`,
+    { params },
+  )
+}
+
+function landWalk(env: CaseRunsEnvelope, append: boolean) {
+  groups.value = append ? groups.value.concat(env.data ?? []) : (env.data ?? [])
+  delta.value = env.delta
+  total.value = env.page?.total ?? groups.value.length
+  resolvedBase.value = env.base?.rid ?? ''
+  basePolicy.value = env.base?.resolved ?? ''
+  const next = env.links?.next ?? ''
+  if (next) {
+    const u = new URL(next, window.location.origin)
+    nextCursor.value = u.searchParams.get('cursor') ?? ''
+    pinnedBase.value = u.searchParams.get('base') ?? ''
+  } else {
+    nextCursor.value = ''
+    pinnedBase.value = ''
+  }
+}
+
+async function loadWalk() {
+  if (!defectParam.value) return
+  const my = ++walkSeq
+  walkLoading.value = true
+  walkError.value = ''
+  resetWalk()
+  try {
+    const [env, det] = await Promise.all([
+      fetchCaseRuns(),
+      api<{ data: DetailBody & { occurrences: { resultId: string; testrunId: string }[]; defect: Defect; links: { caseId: string }[] } }>(
+        `/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(defectParam.value)}`,
+      ),
+    ])
+    if (my !== walkSeq) return
+    landWalk(env, false)
+    defectDetail.value = det.data
+  } catch (err) {
+    if (my !== walkSeq) return
+    walkError.value = (err as Error).message || 'The comparison could not be loaded'
+  } finally {
+    if (my === walkSeq) walkLoading.value = false
+  }
+}
+
+const hasMore = computed(() => !!nextCursor.value)
+
+async function loadMore() {
+  if (!nextCursor.value || loadingMore.value) return
+  const my = ++moreSeq
+  loadingMore.value = true
+  moreError.value = ''
+  try {
+    const env = await fetchCaseRuns(nextCursor.value)
+    if (my !== moreSeq) return
+    landWalk(env, true)
+  } catch (err) {
+    if (my !== moreSeq) return
+    moreError.value = (err as Error).message || 'the next page could not be loaded'
+  } finally {
+    if (my === moreSeq) loadingMore.value = false
+  }
+}
+
+/** the defect mode's effective base: the ENVELOPE stays authoritative
+ * (M4 keeps the endpoint's resolution); an explicit ?base= only ever
+ * reaches the endpoint through the fetch params above */
+const defectBaseRid = computed(() => resolvedBase.value)
+
+const allRows = computed<CaseRunRow[]>(() => groups.value.flatMap((g) => g.runs))
+const rowByRid = computed(() => {
+  const m = new Map<string, CaseRunRow>()
+  for (const r of allRows.value) m.set(r.rid, r)
+  return m
+})
+
+// --- mode activation ---------------------------------------------------------------------
+
+watch(
+  [mode, caseId, () => anchorDoc.value?.id, defectParam],
+  () => {
+    // history rows load in EVERY mode (M8: the History segment's count
+    // badge needs them wherever the user stands)
+    if (caseId.value) void loadHistory()
+    if (mode.value === 'matrix') void loadMatrix()
+    if (mode.value === 'defect' && defectParam.value) void loadWalk()
+    void historyPrefs.load()
+  },
+  { immediate: true },
+)
+
+/** an unknown :mode segment heals to history (replace — M8's routing
+ * law keeps the URL honest) */
+watch(modeRaw, (raw) => {
+  if (!isModeKey(raw)) {
+    void router.replace({ params: { ...route.params, mode: 'history' }, query: route.query, hash: route.hash })
+  }
+})
+
+// --- base + target (the M1 grammar) ---------------------------------------------------------
+
+/** the pinned base rid per mode (history/matrix: the anchor result by
+ * default — the attempt the user came from; defect: the endpoint's
+ * resolution) */
+const baseRid = computed(() => {
+  if (mode.value === 'defect') return defectBaseRid.value
+  return baseParam.value || resultParam.value
+})
+
+/** the rail's comparable rows per mode (the walk order) */
+const railRows = computed<{ rid: string; run: string }[]>(() => {
+  if (mode.value === 'history') {
+    return historyRows.value.map((h) => ({ rid: h.id, run: h.testrun?.id ?? runParam.value }))
+  }
+  if (mode.value === 'matrix') {
+    return variants.value.map((v) => ({ rid: v.rid, run: runParam.value }))
+  }
+  return allRows.value.map((r) => ({ rid: r.rid, run: r.testrunId }))
+})
+
+/** the visible (filtered) rail, minus the base row — the pager's walk */
+const visibleRids = computed<string[]>(() => {
+  if (mode.value === 'history') {
+    const base = historyRows.value.find((h) => h.id === baseRid.value)
+    return historyRows.value
+      .filter((h) => hFilterPasses(h))
+      .map((h) => h.id)
+      .filter((rid) => rid !== baseRid.value || !base)
+  }
+  if (mode.value === 'matrix') {
+    return variants.value.filter((v) => mFilterPasses(v)).map((v) => v.rid)
+  }
+  return walkItems(dgroups.value)
+    .filter((it) => it.kind === 'row' && it.row)
+    .map((it) => (it as { row: CaseRunRow }).row.rid)
+    .filter((rid) => rid !== baseRid.value)
+})
+
+const targetRid = computed(() => {
+  const h = hashRid()
+  if (h && railRows.value.some((r) => r.rid === h) && h !== baseRid.value) return h
+  const def = defaultTarget()
+  return def && def !== baseRid.value ? def : ''
+})
+
+/** M8's sensible default target per mode: the previous attempt
+ * (history), the first variant that differs (matrix), the oldest
+ * MATCH occurrence (defect — the defect's own signal, fallback the
+ * oldest row) */
+function defaultTarget(): string {
+  if (mode.value === 'history') return defaultHistoryTarget(historyRows.value, baseRid.value)
+  if (mode.value === 'matrix') return defaultMatrixTarget(variants.value, baseRid.value)
+  const others = [...allRows.value].filter((r) => r.rid !== baseRid.value).sort((a, b) => a.at - b.at)
+  return others.find((r) => r.match)?.rid ?? others[0]?.rid ?? ''
+}
+
+/** pin the default target's hash when a landing carries none (the
+ * run-compare's autoSelectFirst law: never land on an empty pane) */
+watch(
+  [targetRid, () => railRows.value.length],
+  () => {
+    if (!targetRid.value || hashRid()) return
+    if (mode.value === 'defect' && !resolvedBase.value) return
+    void router.replace({ query: route.query, hash: `#${encodeURIComponent(targetRid.value)}` })
+  },
+)
+
+function selectTarget(rid: string) {
+  if (rid === hashRid()) return
+  void router.replace({ query: route.query, hash: `#${encodeURIComponent(rid)}` })
+}
+
+/** set as base — PUSH (Back restores the old base, the defect
+ * precedent, M1); the target hash clears so the default target law
+ * re-picks against the new base. The defect mode's Oldest default
+ * clears ?base= entirely (the endpoint's own resolution returns) */
+function setBase(rid: string) {
+  if (rid === baseRid.value) return
+  const query = { ...route.query }
+  if (!rid || (rid === resultParam.value && mode.value !== 'defect')) delete query.base
+  else query.base = rid
+  void router.push({ query, hash: '' })
+}
+
+/** swap trades base and target everywhere (M1) */
+function swap() {
+  const b = baseRid.value
+  const t = targetRid.value
+  if (!b || !t || b === t) return
+  void router.push({ query: { ...route.query, base: t }, hash: `#${encodeURIComponent(b)}` })
+}
+
+const canSwap = computed(() => !!baseRid.value && !!targetRid.value && baseRid.value !== targetRid.value)
+
+// --- S1 filters -----------------------------------------------------------------------------
+
+// history
+const hFilter = ref<HistoryFilterState>(emptyHistoryFilter())
+const hText = ref('')
+
+function hFilterPasses(h: HistoryItem): boolean {
+  if (!historyRowPasses(hFilter.value, historyRows.value, baseRid.value, h)) return false
+  if (hText.value.trim() && !matchesHistory(h, hText.value.trim())) return false
+  return true
+}
+
+const hFacetSources = computed(() => historyFacetSources(historyRows.value))
+
+/** the shared filter bar's chip handler per mode (statuses multi-select;
+ * 'differs' is its own toggle) */
+function onHistoryChip(k: string) {
+  if (k === 'differs') {
+    hFilter.value = { ...hFilter.value, differsOnly: !hFilter.value.differsOnly }
+    return
+  }
+  const next = new Set(hFilter.value.statuses)
+  if (next.has(k)) next.delete(k)
+  else next.add(k)
+  hFilter.value = { ...hFilter.value, statuses: next }
+}
+
+function onMatrixChip(k: string) {
+  if (k === 'differs') {
+    mFilter.value = { ...mFilter.value, differsOnly: !mFilter.value.differsOnly }
+    return
+  }
+  const next = new Set(mFilter.value.statuses)
+  if (next.has(k)) next.delete(k)
+  else next.add(k)
+  mFilter.value = { ...mFilter.value, statuses: next }
+}
+
+// matrix
+const mFilter = ref<MatrixFilterState>(emptyMatrixFilter())
+const mText = ref('')
+
+function mFilterPasses(v: MatrixVariant): boolean {
+  if (!matrixRowPasses(mFilter.value, variants.value, baseRid.value, v)) return false
+  if (mText.value.trim()) {
+    const needle = mText.value.trim().toLowerCase()
+    const hit = Object.entries(v.params).some(([k, val]) => k.toLowerCase().includes(needle) || val.toLowerCase().includes(needle))
+    if (!hit) return false
+  }
+  return true
+}
+
+const mCols = computed(() => matrixColumns(variants.value))
+
+function mFacetSource(param: string): { value: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const v of variants.value) {
+    const val = v.params[param] ?? ''
+    counts.set(val, (counts.get(val) ?? 0) + 1)
+  }
+  return [...counts.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count)
+}
+
+/** S2: group-by rides ?group= (replace) */
+function setGroup(g: string) {
+  const query = { ...route.query }
+  if (g) query.group = g
+  else delete query.group
+  void router.replace({ query, hash: route.hash })
+}
+
+// defect (the caseRunsView law)
+const dFilter = ref<CaseRunFilterState>(defaultFilterState())
+const dgroups = computed(() => filterGroups(groups.value, dFilter.value))
+const dchips = computed<FilterChip[]>(() =>
+  caseRunChips(delta.value).map((c) => ({
+    key: c.key,
+    label: c.label,
+    count: c.count,
+    pressed: c.key === 'matches' ? dFilter.value.onlyMatches : dFilter.value.statuses.has(c.key),
+    disabled: c.count === 0,
+    tone: c.tone,
+    testid: `crg-chip-${c.key}`,
+  })),
+)
+
+function onDefectChip(key: string) {
+  dFilter.value = toggleChip(dFilter.value, key as never)
+}
+
+/** the bounded auto-walk (the run-compare law, ported from the defect
+ * view): the delta is the whole set's truth, so an ACTIVE filter never
+ * sits half-loaded behind unloaded pages. The AND of matches×status
+ * is not derivable from the delta, so the walk target is the wider
+ * bound: all matches (when Only matches is on) or all rows (a status
+ * chip is on). The text filter never triggers a walk. */
+let autoWalks = 0
+const MAX_AUTO_WALKS = 12
+const rowsTotal = computed(() => {
+  const d = delta.value
+  if (!d) return 0
+  return d.failed + d.broken + d.passed + d.skipped + d.unknown
+})
+
+watch(
+  [() => groups.value.length, () => walkLoading.value, dFilter],
+  () => {
+    if (mode.value !== 'defect') return
+    if (walkLoading.value || !delta.value || !nextCursor.value || loadingMore.value) return
+    if (autoWalks >= MAX_AUTO_WALKS) return
+    const loadedMatches = allRows.value.filter((r) => r.match).length
+    const need = dFilter.value.onlyMatches
+      ? loadedMatches < (delta.value?.matches ?? 0)
+      : dFilter.value.statuses.size > 0
+        ? allRows.value.length < rowsTotal.value
+        : false
+    if (need) {
+      autoWalks++
+      void loadMore()
+    }
+  },
+  { immediate: true },
+)
+
+/** the filter chip rows for history/matrix (the shared CompareFilterBar) */
+const hChips = computed<FilterChip[]>(() => {
+  const counts = new Map<string, number>()
+  for (const h of historyRows.value) counts.set(h.status, (counts.get(h.status) ?? 0) + 1)
+  const differs = historyRows.value.filter((h) => attemptDiffers(historyRows.value.find((x) => x.id === baseRid.value), h)).length
+  return [
+    ...['failed', 'broken', 'passed', 'skipped'].map((s) => ({
+      key: s,
+      label: s,
+      count: counts.get(s) ?? 0,
+      pressed: hFilter.value.statuses.has(s),
+      disabled: (counts.get(s) ?? 0) === 0 && !hFilter.value.statuses.has(s),
+      tone: s,
+      testid: `cmp-hchip-${s}`,
+    })),
+    {
+      key: 'differs',
+      label: 'Differs from base',
+      count: differs,
+      pressed: hFilter.value.differsOnly,
+      disabled: differs === 0 && !hFilter.value.differsOnly,
+      toneClass: 'diff' as const,
+      testid: 'cmp-hchip-differs',
+    },
+  ]
+})
+
+const mChips = computed<FilterChip[]>(() => {
+  const counts = new Map<string, number>()
+  for (const v of variants.value) counts.set(v.status, (counts.get(v.status) ?? 0) + 1)
+  const differs = variants.value.filter((v) => v.rid !== baseRid.value && v.status !== (variants.value.find((x) => x.rid === baseRid.value)?.status ?? '')).length
+  return [
+    ...['failed', 'broken', 'passed', 'skipped'].map((s) => ({
+      key: s,
+      label: s,
+      count: counts.get(s) ?? 0,
+      pressed: mFilter.value.statuses.has(s),
+      disabled: (counts.get(s) ?? 0) === 0 && !mFilter.value.statuses.has(s),
+      tone: s,
+      testid: `cmp-mchip-${s}`,
+    })),
+    {
+      key: 'differs',
+      label: 'Differs from base',
+      count: differs,
+      pressed: mFilter.value.differsOnly,
+      disabled: differs === 0 && !mFilter.value.differsOnly,
+      toneClass: 'diff' as const,
+      testid: 'cmp-mchip-differs',
+    },
+  ]
+})
+
+// --- the pair docs ------------------------------------------------------------------------------
+
+const baseDoc = ref<ResultDetail | null>(null)
+const targetDoc = ref<ResultDetail | null>(null)
+const docsLoading = ref(false)
+const docsError = ref('')
+const docCache = new Map<string, ResultDetail>()
+let pairSeq = 0
+
+function runOf(rid: string): string {
+  return railRows.value.find((r) => r.rid === rid)?.run ?? runParam.value
+}
+
+async function loadPairDocs() {
+  const b = baseRid.value
+  const t = targetRid.value
+  if (!b || !t || b === t) {
+    baseDoc.value = null
+    targetDoc.value = null
+    docsError.value = ''
+    return
+  }
+  const my = ++pairSeq
+  baseDoc.value = null
+  targetDoc.value = null
+  docsError.value = ''
+  docsLoading.value = true
+  const load = async (rid: string): Promise<ResultDetail> => {
+    const run = runOf(rid)
+    const key = `${run}:${rid}`
+    const cached = docCache.get(key)
+    if (cached) return cached
+    const doc = await fetchResultDoc(project.value, run, rid)
+    docCache.set(key, doc)
+    return doc
+  }
+  try {
+    const [bd, td] = await Promise.all([load(b), load(t)])
+    if (my !== pairSeq) return
+    baseDoc.value = bd
+    targetDoc.value = td
+  } catch (err) {
+    if (my !== pairSeq) return
+    docsError.value = (err as Error).message || 'a side could not be loaded'
+  } finally {
+    if (my === pairSeq) docsLoading.value = false
+  }
+}
+
+watch([baseRid, targetRid], () => void loadPairDocs(), { immediate: true })
+
+// --- the PairHeader adapter ------------------------------------------------------------------------
+
+function statusOf(rid: string): string {
+  if (mode.value === 'history') return historyRows.value.find((h) => h.id === rid)?.status ?? 'unknown'
+  if (mode.value === 'matrix') return variants.value.find((v) => v.rid === rid)?.status ?? 'unknown'
+  return rowByRid.value.get(rid)?.status ?? 'failed'
+}
+
+function durationOf(rid: string): number {
+  if (mode.value === 'history') return historyRows.value.find((h) => h.id === rid)?.duration ?? 0
+  if (mode.value === 'matrix') return variants.value.find((v) => v.rid === rid)?.duration ?? 0
+  if (rid === baseRid.value) return baseDoc.value?.duration ?? 0
+  return targetDoc.value?.duration ?? 0
+}
+
+const pair = computed<ComparePairW | null>(() => {
+  const b = baseRid.value
+  const t = targetRid.value
+  if (!b || !t || b === t) return null
+  if (mode.value === 'defect') {
+    const meta = defectPairMeta(rowByRid.value.get(b), rowByRid.value.get(t)!)
+    return {
+      caseId: caseId.value,
+      stableKey: '',
+      base: { rid: b, status: statusOf(b), duration: durationOf(b) },
+      current: { rid: t, status: statusOf(t), duration: durationOf(t) },
+      transition: meta.transition,
+      changed: meta.changed,
+    }
+  }
+  const bs = statusOf(b)
+  const ts = statusOf(t)
+  const bothFailing = (s: string) => s === 'failed' || s === 'broken'
+  const transition: ComparePairW['transition'] =
+    bs === ts ? (bothFailing(ts) ? 'still-failing' : 'unchanged') : bothFailing(ts) && !bothFailing(bs) ? 'newly-failing' : !bothFailing(ts) && bothFailing(bs) ? 'fixed' : 'content-changed'
+  return {
+    caseId: caseId.value,
+    stableKey: '',
+    base: { rid: b, status: bs, duration: durationOf(b) },
+    current: { rid: t, status: ts, duration: durationOf(t) },
+    transition,
+    changed: transition === 'newly-failing' || transition === 'fixed' || transition === 'content-changed',
+  }
+})
+
+const neighbors = computed(() => {
+  const list = visibleRids.value
+  const idx = list.indexOf(targetRid.value)
+  if (idx < 0) return undefined
+  return {
+    prev: pairStub(idx > 0 ? list[idx - 1] : undefined),
+    next: pairStub(idx < list.length - 1 ? list[idx + 1] : undefined),
+    index: idx + 1,
+    total: list.length,
+  }
+})
+
+/** a neighbor row as the minimal ComparePairW PairHeader's pager law
+ * needs (truthiness + the rid for tooltips) */
+function pairStub(rid: string | undefined): ComparePairW | undefined {
+  if (!rid) return undefined
+  return {
+    caseId: caseId.value,
+    stableKey: '',
+    base: { rid: baseRid.value, status: statusOf(baseRid.value), duration: durationOf(baseRid.value) },
+    current: { rid, status: statusOf(rid), duration: durationOf(rid) },
+    transition: 'unchanged',
+    changed: false,
+  }
+}
+
+function step(dir: -1 | 1) {
+  const n = neighbors.value
+  if (!n) return
+  const to = dir < 0 ? n.prev : n.next
+  if (to) selectTarget(to.current!.rid)
+}
+
+/** S4: the shell's rail-step — move the selection through the visible walk */
+function railStep(dir: -1 | 1) {
+  step(dir)
+}
+
+// --- M4: the per-mode pair line + diff body -----------------------------------------------------------
+
+const pairLine = computed<PairLineChip[]>(() => {
+  if (mode.value === 'history') {
+    return historyPairLine(historyRows.value.find((h) => h.id === baseRid.value), historyRows.value.find((h) => h.id === targetRid.value))
+  }
+  if (mode.value === 'matrix') {
+    return matrixPairLine(variants.value.find((v) => v.rid === baseRid.value), variants.value.find((v) => v.rid === targetRid.value))
+  }
+  return defectPairLine(
+    defectDetail.value?.defect ?? null,
+    caseNameOf(groups.value, baseRid.value),
+    caseNameOf(groups.value, targetRid.value),
+  )
+})
+
+/** the defect order (M4): message → trace → steps — Error first */
+const DEFECT_SECTIONS = [
+  { key: 'error', title: 'Error' },
+  { key: 'steps', title: 'Steps' },
+  { key: 'properties', title: 'Properties' },
+] as const
+
+/** matrix: Steps + Error only — Parameters lead above, run/env/timing
+ * collapse into the Same run caption */
+const MATRIX_SECTIONS = [
+  { key: 'steps', title: 'Steps' },
+  { key: 'error', title: 'Error' },
+] as const
+
+const matrixDeltaRows = computed(() => paramDeltaRows(variants.value.find((v) => v.rid === baseRid.value), variants.value.find((v) => v.rid === targetRid.value)))
+
+// --- DualReport rows (the side-by-side columns) ----------------------------------------------------------
+
+function dualRow(rid: string): ResultItem | null {
+  if (mode.value === 'history') {
+    const h = historyRows.value.find((x) => x.id === rid)
+    if (!h) return null
+    return { ...(h as unknown as ResultItem), id: rid, caseId: caseId.value }
+  }
+  if (mode.value === 'matrix') {
+    const v = variants.value.find((x) => x.rid === rid)
+    if (!v) return null
+    return {
+      id: rid, caseId: caseId.value, stableKey: '', status: v.status as ResultItem['status'],
+      name: anchorDoc.value?.name, fullName: anchorDoc.value?.fullName, duration: v.duration,
+      startMs: 0, stopMs: 0, retryOf: '', isLatest: true, flaky: false, flakyHint: false,
+      seq: v.seq, createdAt: v.createdAt,
+    }
+  }
+  const row = rowByRid.value.get(rid)
+  if (!row) return null
+  return {
+    id: rid, caseId: '', stableKey: '', status: row.status as ResultItem['status'],
+    name: caseNameOf(groups.value, rid), fullName: caseNameOf(groups.value, rid), duration: durationOf(rid),
+    startMs: row.at, stopMs: row.at, retryOf: '', isLatest: true, flaky: false, flakyHint: false,
+    seq: 0, createdAt: row.at,
+  }
+}
+
+const dualBase = computed(() => (pair.value ? dualRow(baseRid.value) : null))
+const dualTarget = computed(() => (pair.value ? dualRow(targetRid.value) : null))
+
+// --- the mode switch (M8) --------------------------------------------------------------------------------
+
+const segments = computed(() => {
+  const histCount = historyRows.value.length || undefined
+  const histDisabled = !caseId.value || (historyRows.value.length > 0 && historyRows.value.length < 2 && historyLoadedFor.value !== '')
+  const mtxCount = matrixProbeTotal.value
+  const mtxDisabled = !runParam.value || !resultParam.value || (mtxCount !== undefined && mtxCount < 2)
+  const defDisabled = anchorDefects.value.length === 0
+  return [
+    {
+      key: 'history' as const,
+      label: 'History',
+      count: histCount,
+      disabled: !!histDisabled,
+      reason: 'This test has no other attempt yet.',
+    },
+    {
+      key: 'matrix' as const,
+      label: 'Matrix',
+      count: mtxCount,
+      disabled: mtxDisabled,
+      reason: 'No parameter variants.',
+    },
+    {
+      key: 'defect' as const,
+      label: 'Defect',
+      disabled: defDisabled,
+      reason: 'Not linked to a defect.',
+    },
+  ]
+})
+
+/** the defect menu (several defects → a small menu, M8) */
+const defectMenuOpen = ref(false)
+
+async function selectMode(m: CompareModeKey) {
+  if (m === mode.value) return
+  if (m === 'defect') {
+    if (anchorDefects.value.length > 1) {
+      defectMenuOpen.value = !defectMenuOpen.value
+      return
+    }
+    const d = anchorDefects.value[0]
+    if (!d) return
+    void router.push({
+      params: { ...route.params, mode: 'defect' },
+      query: { ...route.query, defect: d.id },
+      hash: '',
+    })
+    return
+  }
+  const query: Record<string, string> = { ...filteredQuery(['defect', 'group']) }
+  void router.push({ params: { ...route.params, mode: m }, query, hash: '' })
+}
+
+function selectDefect(d: Defect) {
+  defectMenuOpen.value = false
+  void router.push({
+    params: { ...route.params, mode: 'defect' },
+    query: { ...filteredQuery(['group']), defect: d.id },
+    hash: '',
+  })
+}
+
+/** the compare's OWN params never ride along (the back-link law) */
+function filteredQuery(drop: string[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (drop.includes(k) || k === 'base') continue
+    const first = Array.isArray(v) ? v[0] : v
+    if (first !== null && first !== undefined) out[k] = String(first)
+  }
+  return out
+}
+
+// --- the back affordance (M2/M7/S3: deterministic, tab-carrying) -------------------------------------------
+
+const backTarget = computed(() => {
+  if (mode.value === 'defect' && defectParam.value) {
+    return {
+      name: 'defect-detail',
+      params: { project: project.value, defectId: defectParam.value },
+      query: { tab: 'testcases' },
+    }
+  }
+  const query: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (['base', 'group', 'defect', 'case', 'mode', 'result', 'run'].includes(k)) continue
+    const first = Array.isArray(v) ? v[0] : v
+    if (first !== null && first !== undefined) query[k] = String(first)
+  }
+  return runParam.value
+    ? {
+        name: 'testrun-report',
+        params: { project: project.value, testrunId: runParam.value },
+        query,
+        hash: resultParam.value ? `#${encodeURIComponent(resultParam.value)}` : route.hash,
+      }
+    : { name: 'testruns', params: { project: project.value }, query }
+})
+
+const backLabel = computed(() => (mode.value === 'defect' ? 'Back to the defect' : 'Back to the run report'))
+
+/** M2: the whole-run pairing link (history mode's toolbar extra) */
+const wholeRunsTo = computed(() =>
+  runParam.value
+    ? { name: 'testrun-compare', params: { project: project.value, testrunId: runParam.value }, query: filteredQuery([]) }
+    : null,
+)
+
+// --- the history rail's label columns (the HistoryKeyPicker grammar) ---------------------------------------
+
+function historyDims(h: HistoryItem): { lane: 'label' | 'prop'; key: string; value: string }[] {
+  const out: { lane: 'label' | 'prop'; key: string; value: string }[] = []
+  for (const token of historyPrefs.columnsFor(project.value)) {
+    const p = parseHistoryColumnKey(token)
+    if (!p) continue
+    if (p.lane === 'label') {
+      for (const l of h.labels ?? []) {
+        if (l.name === p.key) out.push({ lane: 'label', key: p.key, value: l.value })
+      }
+    } else {
+      const v = h.testrun?.properties?.[p.key]
+      if (v !== undefined) out.push({ lane: 'prop', key: p.key, value: v })
+    }
+  }
+  return out
+}
+
+// --- the defect bulk bar (the DefectCompareView tiers, ported) ----------------------------------------------
+
+const selectedRids = ref<string[]>([])
+const muteOpen = ref(false)
+
+const selectedRowsAll = computed(() =>
+  selectedRids.value.map((rid) => rowByRid.value.get(rid)).filter((r): r is CaseRunRow => !!r),
+)
+const selectedMatchRows = computed(() =>
+  selectedRowsAll.value.filter((r) => r.match).sort((a, b) => a.at - b.at),
+)
+const selectedCases = computed(() => {
+  const out: { caseId: string; fullName: string }[] = []
+  const seen = new Set<string>()
+  for (const r of selectedRowsAll.value) {
+    const g = groups.value.find((x) => x.runs.some((x2) => x2.rid === r.rid))
+    if (!g || seen.has(g.caseId)) continue
+    seen.add(g.caseId)
+    out.push({ caseId: g.caseId, fullName: g.caseName || g.caseId })
+  }
+  return out
+})
+const unlinkedCases = computed(() => {
+  const linked = new Set((defectDetail.value?.links ?? []).map((l) => l.caseId))
+  return selectedCases.value.filter((c) => !linked.has(c.caseId))
+})
+
+function compareSelected() {
+  const base = selectedMatchRows.value[0]
+  if (!base) return
+  const rest = selectedRowsAll.value.filter((r) => r.rid !== base.rid).sort((a, b) => b.at - a.at)
+  const target = rest[0]
+  if (!target) return
+  selectedRids.value = []
+  void router.push({ query: { ...route.query, base: base.rid }, hash: `#${encodeURIComponent(target.rid)}` })
+}
+
+function splitSelected() {
+  const rows = selectedMatchRows.value
+  if (!rows.length) return
+  const occs = rows.map((r) => {
+    const g = groups.value.find((x) => x.runs.some((x2) => x2.rid === r.rid))
+    return {
+      resultId: r.rid,
+      testrunId: r.testrunId,
+      caseId: g?.caseId ?? '',
+      status: r.status,
+      createdAt: r.at,
+    }
+  })
+  pinSplitOccurrences(defectParam.value, occs)
+  toast.info(
+    `${occs.length} occurrence${occs.length === 1 ? '' : 's'} pinned for the pattern editor: opening the Signature tab.`,
+  )
+  selectedRids.value = []
+  void router.push({
+    name: 'defect-detail',
+    params: { project: project.value, defectId: defectParam.value },
+    query: { tab: 'signature' },
+  })
+}
+
+function linkSelected() {
+  const cases = unlinkedCases.value
+  const d = defectDetail.value
+  if (!d || cases.length === 0) return
+  const caseIds = cases.map((c) => c.caseId)
+  deferred.defer({
+    key: `link-${d.defect.id}-${caseIds.join(',').slice(0, 40)}-${Date.now()}`,
+    request: {
+      method: 'POST',
+      path: `/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(d.defect.id)}/links`,
+      body: { caseIds },
+    },
+    apply: () => {},
+    revert: () => {},
+    toast: `${cases.length} case${cases.length === 1 ? '' : 's'} linked.`,
+    onDone: () => {
+      selectedRids.value = []
+      void loadWalk()
+    },
+  })
+}
+
+function onMuteDone() {
+  selectedRids.value = []
+  void loadWalk()
+}
+
+// --- S4: b sets the base on the focused rail row -----------------------------------------------------------
+
+function railSetBase() {
+  const focused = document.activeElement?.closest<HTMLElement>('[data-testid^="pvt-row-"],[data-testid^="crv-hist-"]')
+  const rid = focused?.dataset.rid ?? focused?.getAttribute('data-rid')
+  if (rid && rid !== baseRid.value) setBase(rid)
+}
+
+// --- the base trigger's label (S3: one anatomy, the mode's value) ----------
+
+const baseLabel = computed(() => {
+  if (mode.value === 'history') {
+    const h = historyRows.value.find((x) => x.id === baseRid.value)
+    const tail = runNameTail(h?.testrun?.title)
+    return `${shortRunId(h?.testrun?.id)}${tail ? ` ${tail}` : ''}`
+  }
+  if (mode.value === 'matrix') {
+    const v = variants.value.find((x) => x.rid === baseRid.value)
+    if (!v) return 'this variant'
+    const vals = mCols.value.varying.map((p) => v.params[p] ?? '').filter(Boolean)
+    return vals.length ? vals.join(' · ') : 'this variant'
+  }
+  const row = rowByRid.value.get(baseRid.value)
+  return row ? shortRunId(row.testrunId) : 'oldest'
+})
+
+const baseMeta = computed(() => {
+  if (mode.value === 'history') {
+    const h = historyRows.value.find((x) => x.id === baseRid.value)
+    return h ? absTime(h.createdAt) : ''
+  }
+  if (mode.value === 'matrix') {
+    return baseRid.value === resultParam.value ? 'this attempt' : ''
+  }
+  return basePolicy.value !== 'explicit' ? 'default' : ''
+})
+
+const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
+</script>
+
+<template>
+  <CompareShell
+    :title="pageTitle"
+    :back-to="backTarget"
+    :back-label="backLabel"
+    :segments="segments"
+    :mode="mode"
+    :view-mode="viewMode"
+    :can-swap="canSwap"
+    :rail-label="mode === 'history' ? 'Test attempts' : mode === 'matrix' ? 'Parameter variants' : 'Defect occurrences'"
+    :split-key="`tor.compare-mode-${mode}-split`"
+    @update:view-mode="setViewMode"
+    @select-mode="selectMode"
+    @swap="swap"
+    @rail-step="railStep"
+    @rail-set-base="railSetBase"
+  >
+    <template #extra>
+      <router-link
+        v-if="mode === 'history' && wholeRunsTo"
+        class="cmv-wholetestruns"
+        :to="wholeRunsTo"
+        title="The run-scope pairing: every case of the two runs"
+        data-testid="cmp-wholetestruns"
+      >Compare whole runs</router-link>
+      <!-- several defects: the small menu (M8) -->
+      <div
+        v-if="defectMenuOpen"
+        class="cmv-defmenu"
+        data-testid="cmp-defect-menu"
+      >
+        <button
+          v-for="d in anchorDefects"
+          :key="d.id"
+          type="button"
+          class="cmv-defopt"
+          :title="d.title"
+          @click="selectDefect(d)"
+        >
+          <span class="cmv-defopt-title">{{ d.title }}</span>
+          <span class="cmv-defopt-meta tor-nums">{{ d.occurrences }} occurrences</span>
+        </button>
+      </div>
+    </template>
+
+    <!-- the pinned base trigger (S3): one anatomy, the mode's own menu -->
+    <template #base>
+      <BaseTrigger
+        :label="baseLabel"
+        :meta="baseMeta"
+        :title="`The pinned base: every target in the rail compares against it`"
+      >
+        <div class="cmv-basemenu">
+          <template v-if="mode === 'history'">
+            <button
+              v-for="h in historyRows"
+              :key="h.id"
+              type="button"
+              class="cmv-baseopt"
+              :class="{ on: h.id === baseRid }"
+              :data-testid="`cmp-base-${h.id}`"
+              @click="setBase(h.id)"
+            >
+              <span class="cmv-baseopt-main">{{ shortRunId(h.testrun?.id) }} {{ runNameTail(h.testrun?.title) || '' }}</span>
+              <span class="cmv-baseopt-meta tor-nums">{{ h.status }} · {{ absTime(h.createdAt) }}</span>
+            </button>
+          </template>
+          <template v-else-if="mode === 'matrix'">
+            <div class="cmv-baseopt-table">
+              <ParamVariantTable
+                :variants="variants"
+                :base-rid="baseRid"
+                :target-rid="targetRid"
+                @select="setBase"
+              />
+            </div>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="cmv-baseopt"
+              :class="{ on: basePolicy !== 'explicit' }"
+              data-testid="cmp-base-oldest"
+              @click="setBase('')"
+            >
+              <span class="cmv-baseopt-main">Oldest occurrence</span>
+              <span class="cmv-baseopt-meta">default</span>
+            </button>
+            <button
+              v-for="r in [...allRows].filter((x) => x.match).sort((a, b) => b.at - a.at)"
+              :key="r.rid"
+              type="button"
+              class="cmv-baseopt"
+              :class="{ on: r.rid === baseRid }"
+              :data-testid="`cmp-base-${r.rid}`"
+              @click="setBase(r.rid)"
+            >
+              <span class="cmv-baseopt-main">{{ caseNameOf(groups, r.rid) || r.rid }}</span>
+              <span class="cmv-baseopt-meta tor-nums">
+                <span class="tor-mono">{{ shortRunId(r.testrunId) }}</span>
+                {{ relTime(r.at) }}
+              </span>
+            </button>
+          </template>
+        </div>
+      </BaseTrigger>
+    </template>
+
+    <!-- row 2: the filter row (S1) -->
+    <template #filters>
+      <div class="cmv-filters">
+        <CompareFilterBar
+          v-if="mode === 'defect'"
+          v-model:filter="dFilter.q"
+          :chips="dchips"
+          filter-placeholder="Filter cases and runs…"
+          filter-label="Filter cases and runs"
+          aria-label="Filter the case-run rail"
+          @chip="onDefectChip"
+        />
+        <template v-else>
+          <CompareFilterBar
+            v-if="mode === 'history'"
+            v-model:filter="hText"
+            :chips="hChips"
+            filter-placeholder="Filter attempts…"
+            filter-label="Filter the attempts"
+            aria-label="Filter the attempts rail"
+            @chip="onHistoryChip"
+          />
+          <CompareFilterBar
+            v-else
+            v-model:filter="mText"
+            :chips="mChips"
+            filter-placeholder="Filter parameter values…"
+            filter-label="Filter the variants"
+            aria-label="Filter the variants rail"
+            @chip="onMatrixChip"
+          />
+          <div class="cmv-facets">
+            <template v-if="mode === 'history'">
+              <FacetMenu
+                v-for="src in hFacetSources"
+                :key="src.key"
+                :label="src.key"
+                :values="src.values"
+                :chosen="hFilter.facets[src.key] ?? new Set()"
+                @toggle="(v) => { const s = new Set(hFilter.facets[src.key] ?? new Set()); s.has(v) ? s.delete(v) : s.add(v); hFilter.facets = { ...hFilter.facets, [src.key]: s } }"
+                @clear="() => { const next = { ...hFilter.facets }; delete next[src.key]; hFilter.facets = next }"
+              />
+              <HistoryKeyPicker
+                :rows="historyRows"
+                :project="project"
+              />
+            </template>
+            <template v-else>
+              <FacetMenu
+                v-for="param in mCols.varying"
+                :key="param"
+                :label="param"
+                :values="mFacetSource(param)"
+                :chosen="mFilter.facets[param] ?? new Set()"
+                @toggle="(v) => { const s = new Set(mFilter.facets[param] ?? new Set()); s.has(v) ? s.delete(v) : s.add(v); mFilter.facets = { ...mFilter.facets, [param]: s } }"
+                @clear="() => { const next = { ...mFilter.facets }; delete next[param]; mFilter.facets = next }"
+              />
+              <label
+                v-if="mCols.varying.length >= 2"
+                class="cmv-groupby"
+              >
+                <span class="cmv-groupby-label">Group by</span>
+                <NSelect
+                  :value="groupParam"
+                  :options="[{ label: 'None', value: '' }, ...mCols.varying.map((p) => ({ label: p, value: p }))]"
+                  size="small"
+                  style="width: 140px"
+                  data-testid="cmp-groupby"
+                  @update:value="(v: string) => setGroup(v ?? '')"
+                />
+              </label>
+            </template>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <!-- the rail: the mode's list -->
+    <template #rail>
+      <!-- HISTORY: the test's own attempts (M2) -->
+      <div
+        v-if="mode === 'history'"
+        class="cmv-hist"
+        data-testid="cmp-rail-history"
+      >
+        <p
+          v-if="historyLoading"
+          class="cmv-note"
+          aria-busy="true"
+        >loading the test's attempts…</p>
+        <template v-else>
+          <ul class="cmv-hist-list">
+            <li
+              v-for="h in historyRows.filter(hFilterPasses)"
+              :key="h.id"
+              class="cmv-hist-row"
+              :class="{ base: h.id === baseRid, target: h.id === targetRid }"
+              :data-testid="`crv-hist-${h.id}`"
+              :data-rid="h.id"
+              tabindex="0"
+              @click="h.id !== baseRid && selectTarget(h.id)"
+              @keydown.enter.prevent="h.id !== baseRid && selectTarget(h.id)"
+            >
+              <span class="cmv-hist-lead">
+                <span
+                  v-if="h.id === baseRid"
+                  class="cmv-basemark"
+                  title="Comparison base: the attempt you came from"
+                ><span
+                  class="cmv-basemark-dot"
+                  aria-hidden="true"
+                />base</span>
+                <button
+                  v-else
+                  type="button"
+                  class="cmv-setbase"
+                  title="Set this attempt as the base"
+                  :data-testid="`cmp-setbase-${h.id}`"
+                  @click.stop="setBase(h.id)"
+                >Set as base</button>
+              </span>
+              <span
+                class="cmv-hist-status"
+                :title="h.status"
+              >
+                <PreactIsland
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: h.status }"
+                />
+              </span>
+              <span class="cmv-hist-main">
+                <router-link
+                  class="cmv-hist-run tor-mono"
+                  :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam), hash: '#' + encodeURIComponent(h.id), query: {} }"
+                  :title="`Open this exact test in ${h.testrun?.title || h.testrun?.id}`"
+                  @click.stop
+                >{{ h.testrun?.title || h.testrun?.externalRef || shortRunId(h.testrun?.id) }}</router-link>
+                <span
+                  v-if="h.id === resultParam"
+                  class="cmv-hist-current"
+                  title="The attempt you came from"
+                >this attempt</span>
+              </span>
+              <span class="cmv-hist-meta tor-nums">
+                <span>{{ humanDuration(h.duration) }}</span>
+                <span
+                  class="cmv-hist-date"
+                  :title="relTime(h.createdAt)"
+                >{{ absTime(h.createdAt) }}</span>
+              </span>
+              <span class="cmv-hist-dims">
+                <span
+                  v-for="d in historyDims(h)"
+                  :key="`${d.lane}:${d.key}=${d.value}`"
+                  class="cmv-dimchip"
+                  :class="d.lane"
+                  :title="d.lane === 'label' ? `label ${d.key}` : `run property ${d.key}`"
+                >{{ d.key }}={{ d.value }}</span>
+              </span>
+            </li>
+          </ul>
+          <p
+            v-if="!historyRows.filter(hFilterPasses).length"
+            class="cmv-note"
+          >No attempts match the current filter.</p>
+          <p
+            v-if="!historyRows.length && !historyLoading"
+            class="cmv-note"
+          >No other attempt for this test yet.</p>
+        </template>
+      </div>
+
+      <!-- MATRIX: the parameter table (M3+S2) -->
+      <div
+        v-else-if="mode === 'matrix'"
+        class="cmv-matrix"
+        data-testid="cmp-rail-matrix"
+      >
+        <p
+          v-if="matrixLoading"
+          class="cmv-note"
+          aria-busy="true"
+        >loading parameter variants…</p>
+        <ParamVariantTable
+          v-else
+          :variants="variants.filter(mFilterPasses)"
+          :base-rid="baseRid"
+          :target-rid="targetRid"
+          :group-by="groupParam && mCols.varying.includes(groupParam) ? groupParam : ''"
+          @select="selectTarget"
+          @set-base="setBase"
+        >
+          <template #lead="{ variant, isBase }">
+            <CompareButton
+              v-if="!isBase"
+              :to="{
+                name: 'compare-mode',
+                params: { project: project, mode: 'matrix' },
+                query: { run: runParam, result: resultParam, base: variant.rid, ...(groupParam ? { group: groupParam } : {}), ...(route.query.tab ? { tab: String(route.query.tab) } : {}) },
+                hash: `#${encodeURIComponent(targetRid || variant.rid)}`,
+              }"
+              label="Compare with this variant"
+              :data-testid="`cmp-varlink-${variant.rid}`"
+            />
+          </template>
+        </ParamVariantTable>
+      </div>
+
+      <!-- DEFECT: the occurrences (M4, CaseRunGroups) -->
+      <div
+        v-else
+        class="cmv-defect"
+        data-testid="cmp-rail-defect"
+      >
+        <div
+          v-if="selectedRids.length"
+          class="cmv-bulk"
+          data-testid="dcv-bulk-bar"
+        >
+          <span class="cmv-bulk-n tor-nums">{{ selectedRids.length }} selected</span>
+          <button
+            type="button"
+            class="cmv-bulk-btn"
+            :disabled="selectedMatchRows.length === 0 || selectedRowsAll.length < 2"
+            title="The oldest selected match becomes the base; the newest other selected row, the target"
+            data-testid="dcv-bulk-compare"
+            @click="compareSelected"
+          >
+            Compare selected
+          </button>
+          <button
+            type="button"
+            class="cmv-bulk-btn"
+            :disabled="selectedMatchRows.length === 0"
+            title="Pin the selected occurrences for the pattern editor, then open the Signature tab"
+            data-testid="dcv-bulk-split"
+            @click="splitSelected"
+          >
+            Split selected off…
+          </button>
+          <button
+            type="button"
+            class="cmv-bulk-btn"
+            :disabled="selectedCases.length === 0"
+            data-testid="dcv-bulk-mute"
+            @click="muteOpen = true"
+          >
+            Mute selected cases…
+          </button>
+          <button
+            type="button"
+            class="cmv-bulk-btn"
+            :disabled="unlinkedCases.length === 0"
+            data-testid="dcv-bulk-link"
+            @click="linkSelected"
+          >
+            Link cases
+          </button>
+          <button
+            type="button"
+            class="cmv-bulk-clear"
+            data-testid="dcv-bulk-clear"
+            @click="selectedRids = []"
+          >
+            Clear
+          </button>
+        </div>
+        <p
+          v-if="walkLoading"
+          class="cmv-note"
+          aria-busy="true"
+          data-testid="dcv-loading"
+        ><span class="tor-live-dot" /> gathering the case runs…</p>
+        <p
+          v-else-if="walkError"
+          class="cmv-note bad"
+          role="alert"
+          data-testid="dcv-error"
+        >
+          {{ walkError }}
+        </p>
+        <CaseRunGroups
+          v-else
+          v-model:selected-rids="selectedRids"
+          class="cmv-crg"
+          :view-groups="dgroups"
+          :selected-rid="targetRid"
+          :base-rid="defectBaseRid"
+          :reset-key="`${defectParam}:${defectBaseRid}`"
+          :loading-more="loadingMore"
+          :has-more="hasMore"
+          :more-error="moreError"
+          :total="total"
+          @select="(row) => selectTarget(row.rid)"
+          @more="loadMore"
+        />
+      </div>
+    </template>
+
+    <!-- the right pane: PairHeader + the presentation -->
+    <template #pair>
+      <template v-if="pair">
+        <PairHeader
+          :key="`ph:${pair.current?.rid}`"
+          :pair="pair"
+          :names="new Map()"
+          :neighbors="neighbors"
+          @step="step"
+        >
+          <template #pairline>
+            <p class="cmv-pairline">
+              <span
+                v-for="(c, i) in pairLine"
+                :key="i"
+                class="cmv-pairline-chip"
+                :class="c.kind"
+                :title="c.title"
+              >{{ c.text }}</span>
+            </p>
+          </template>
+        </PairHeader>
+        <PairDiffPane
+          v-if="viewMode === 'diff'"
+          :key="pair.current?.rid"
+          :pair="pair"
+          :base-doc="baseDoc"
+          :current-doc="targetDoc"
+          :loading="docsLoading"
+          :error="docsError"
+          :base-run-id="runOf(baseRid)"
+          :current-run-id="runOf(targetRid)"
+          :sections="mode === 'defect' ? DEFECT_SECTIONS : mode === 'matrix' ? MATRIX_SECTIONS : undefined"
+        >
+          <template
+            v-if="mode === 'matrix'"
+            #lead
+          >
+            <p
+              class="cmv-samerun"
+              data-testid="cmp-same-run"
+            >Same run · <span class="tor-mono">{{ shortRunId(runParam) }}</span></p>
+            <section
+              class="cmv-pdelta"
+              aria-label="Parameters"
+              data-testid="cmp-param-delta"
+            >
+              <h3 class="cmv-pdelta-title">Parameters</h3>
+              <table class="cmv-pdelta-table">
+                <thead>
+                  <tr>
+                    <th>parameter</th>
+                    <th>base</th>
+                    <th>target</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="row in matrixDeltaRows"
+                    :key="row.name"
+                    :class="{ changed: row.changed }"
+                    :data-testid="`cmp-pdelta-${row.name}`"
+                  >
+                    <td class="cmv-pdelta-key tor-mono">{{ row.name }}</td>
+                    <td class="tor-mono">{{ row.base || '∅' }}</td>
+                    <td class="tor-mono">
+                      <span
+                        v-if="row.changed"
+                        class="cmv-pdelta-mark"
+                        aria-hidden="true"
+                      >≠</span>{{ row.target || '∅' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </template>
+        </PairDiffPane>
+        <DualReport
+          v-else
+          :project="project"
+          :base-run-id="runOf(baseRid)"
+          :current-run-id="runOf(targetRid)"
+          :pair="pair"
+          :base-result="dualBase"
+          :current-result="dualTarget"
+        />
+      </template>
+      <p
+        v-else-if="anchorError"
+        class="cmv-note bad"
+        role="alert"
+      >
+        {{ anchorError }}
+      </p>
+      <p
+        v-else
+        class="cmv-note"
+        data-testid="cmp-selection-empty"
+      >
+        Pick a target in the rail: its comparison against the base renders here.
+      </p>
+    </template>
+  </CompareShell>
+
+  <!-- the mute dialog (the same T2 the defect detail uses) -->
+  <MuteDefectCases
+    v-if="muteOpen && defectDetail"
+    :project="project"
+    :defect-title="defectDetail.defect.title"
+    :cases="selectedCases"
+    @done="onMuteDone"
+    @close="muteOpen = false"
+  />
+</template>
+
+<style scoped>
+.cmv-wholetestruns {
+  flex: none;
+  color: var(--color-link-text);
+  text-decoration: none;
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+}
+.cmv-wholetestruns:hover {
+  text-decoration: underline;
+}
+.cmv-wholetestruns:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.cmv-defmenu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 300px;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover, 8px);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay);
+}
+.cmv-defopt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.cmv-defopt:hover {
+  background: var(--color-control-bg-hover);
+}
+.cmv-defopt:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.cmv-defopt-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmv-defopt-meta {
+  flex: none;
+  color: var(--color-text-muted);
+}
+/* the base menu's entries */
+.cmv-basemenu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cmv-baseopt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.cmv-baseopt:hover {
+  background: var(--color-control-bg-hover);
+}
+.cmv-baseopt:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.cmv-baseopt.on {
+  background: var(--color-accent-bg-subtle);
+}
+.cmv-baseopt-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmv-baseopt-meta {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+  color: var(--color-text-muted);
+}
+.cmv-baseopt-table {
+  max-height: 360px;
+  overflow-y: auto;
+}
+/* the filter row */
+.cmv-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cmv-facets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cmv-groupby {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.cmv-groupby-select {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.cmv-groupby-select:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* notes */
+.cmv-note {
+  margin: 0;
+  padding: var(--tor-space-4) var(--tor-space-3);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+.cmv-note.bad {
+  color: var(--color-intent-danger-text);
+}
+/* the history rail */
+.cmv-hist {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.cmv-hist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cmv-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px var(--tor-space-3) 4px var(--tor-space-2);
+  min-height: 34px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.cmv-hist-row:hover {
+  background: var(--color-control-bg-hover);
+}
+.cmv-hist-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.cmv-hist-row.base {
+  cursor: default;
+}
+.cmv-hist-row.target {
+  background: var(--color-accent-bg-subtle);
+}
+.cmv-hist-lead {
+  flex: none;
+  width: 70px;
+  display: inline-flex;
+  justify-content: flex-start;
+}
+.cmv-basemark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+.cmv-basemark-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-text-secondary);
+}
+.cmv-setbase {
+  border: 0;
+  padding: 1px 6px;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+  visibility: hidden;
+}
+.cmv-hist-row:hover .cmv-setbase,
+.cmv-hist-row:focus-within .cmv-setbase {
+  visibility: visible;
+}
+.cmv-setbase:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.cmv-setbase:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+.cmv-hist-status {
+  flex: none;
+  display: inline-flex;
+}
+.cmv-hist-main {
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1;
+}
+.cmv-hist-run {
+  color: var(--color-link-text);
+  text-decoration: none;
+  font-size: var(--tor-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmv-hist-run:hover {
+  text-decoration: underline;
+}
+.cmv-hist-current {
+  flex: none;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+.cmv-hist-meta {
+  flex: none;
+  display: inline-flex;
+  gap: 8px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.cmv-hist-date {
+  color: var(--color-text-secondary);
+}
+.cmv-hist-dims {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+}
+.cmv-dimchip {
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  padding: 0 5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.cmv-dimchip.label {
+  color: var(--color-text-secondary);
+}
+/* the defect rail */
+.cmv-defect {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cmv-crg {
+  flex: 1;
+  min-height: 0;
+}
+.cmv-bulk {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
+}
+.cmv-bulk-n {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  margin-right: 2px;
+}
+.cmv-bulk-btn {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  padding: 1px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cmv-bulk-btn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.cmv-bulk-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cmv-bulk-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.cmv-bulk-clear {
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+  padding: 1px 4px;
+}
+.cmv-bulk-clear:hover {
+  color: var(--color-text-primary);
+}
+/* the matrix rail */
+.cmv-matrix {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* M4: the pair line */
+.cmv-pairline {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.cmv-pairline-chip {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+.cmv-pairline-chip.muted {
+  color: var(--color-text-muted);
+}
+.cmv-pairline-chip.diff {
+  color: var(--tor-diff-text);
+  background: var(--tor-diff-bg-subtle);
+  border-radius: 4px;
+  padding: 0 6px;
+  line-height: 18px;
+}
+/* the matrix lead */
+.cmv-samerun {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.cmv-pdelta {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  overflow: hidden;
+}
+.cmv-pdelta-title {
+  margin: 0;
+  padding: 6px var(--tor-space-3);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.cmv-pdelta-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-sm);
+}
+.cmv-pdelta-table th {
+  text-align: left;
+  padding: 4px var(--tor-space-3);
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.cmv-pdelta-table td {
+  padding: 4px var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.cmv-pdelta-table tr.changed td {
+  color: var(--tor-diff-text);
+}
+.cmv-pdelta-table tr.changed td:nth-child(2),
+.cmv-pdelta-table tr.changed td:nth-child(3) {
+  background: var(--tor-diff-bg-subtle);
+}
+.cmv-pdelta-key {
+  color: var(--color-text-secondary);
+}
+.cmv-pdelta-mark {
+  margin-right: 5px;
+}
+</style>

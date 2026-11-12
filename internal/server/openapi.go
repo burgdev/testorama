@@ -202,7 +202,8 @@ func apiRoutes() []apiRoute {
 			Desc: "List the testRun's results (filter, cursor, CSV export)",
 			Tags: query, RespRef: "ResultList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
-				{"order", "sort keys"}, {"format", "json (default) or csv"}}},
+				{"order", "sort keys"}, {"format", "json (default) or csv"},
+				{"fields", "opt-in extra item fields (comma list): parameters adds each result's parameter pairs to the item (fix-compare-unified, the matrix compare rail)"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/tree", Summary: "Get the results tree",
 			Desc: "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix; the V3-E defect mode (?group=defect or group_by=defect) groups results under their confirmed defect (title + wire state ride the node's meta; defectless results stay root leaves — never a synthetic bucket), defaulting from the report_tree_group effective setting (OFF by default)",
 			Tags: query, RespRef: "ResultsTree",
@@ -1635,6 +1636,7 @@ func buildSchemas() map[string]any {
 			"duration": num("ms"), "startMs": num(""), "stopMs": num(""), "retryOf": str(""),
 			"isLatest": boo(""), "flaky": boo(""), "flakyHint": boo(""), "seq": num(""),
 			"filename": str(""), "createdAt": num(""),
+			"parameters": arr(obj("the result's parameter pair (only under ?fields=parameters — fix-compare-unified, the matrix compare rail)", map[string]any{"name": str(""), "value": str("")})),
 		}),
 		"ResultList": obj("Paged results", map[string]any{
 			"data": arr(ref("ResultItem")), "page": ref("PageInfo"), "links": ref("Links"),

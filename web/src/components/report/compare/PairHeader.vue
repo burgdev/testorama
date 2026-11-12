@@ -155,19 +155,30 @@ function onKeydown(e: KeyboardEvent) {
         >›</button>
       </span>
     </div>
-    <h2
-      class="ph-title"
-      :title="title"
-    >
-      {{ title }}
-    </h2>
-    <p
-      v-if="subtitle"
-      class="ph-sub tor-mono"
-      :title="subtitle"
-    >
-      {{ subtitle }}
-    </p>
+    <!-- M4 (fix-compare-unified): the mode's OWN line 2 — history's
+         run identity line, matrix's parameter delta chips, defect's two
+         names. The names are identical on both sides in history and
+         matrix, so the slot carries the mode's "what differs" instead;
+         the default (no slot) keeps the case name + full id lines. -->
+    <slot
+      v-if="$slots.pairline"
+      name="pairline"
+    />
+    <template v-else>
+      <h2
+        class="ph-title"
+        :title="title"
+      >
+        {{ title }}
+      </h2>
+      <p
+        v-if="subtitle"
+        class="ph-sub tor-mono"
+        :title="subtitle"
+      >
+        {{ subtitle }}
+      </p>
+    </template>
   </header>
 </template>
 
