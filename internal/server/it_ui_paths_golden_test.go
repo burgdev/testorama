@@ -153,6 +153,106 @@ var httpVerbs = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH":
 // tokens, strings and template literals become literal tokens (template
 // interiors lexed with ${} nesting), everything else accumulates as code
 // tokens. Offsets are tracked so call sites can be reported file:line.
+// regexStartsHere decides the / at the cursor: regex or division. A
+// / opens a regex in EXPRESSION position — the previous significant
+// code byte is an operator, separator, or opening bracket, or the code
+// tail is a keyword (return /…/, typeof /…/). After an identifier, a
+// literal, or a closing bracket it is division (len / 2, url/path).
+func regexStartsHere(code string, toks []token) bool {
+	lastCode := func(text string) (byte, bool) {
+		t := strings.TrimRight(text, " \t\r\n")
+		if t == "" {
+			return 0, false
+		}
+		return t[len(t)-1], true
+	}
+	for k := len(toks) - 1; k >= 0; k-- {
+		switch toks[k].kind {
+		case tokComment:
+			continue // comments carry no position
+		case tokLiteral:
+			return false // literal / … → division
+		default:
+			// keyword tail? (return, typeof, case, in, of, …)
+			t := strings.TrimRight(toks[k].text+code, " \t\r\n")
+			j := len(t)
+			for j > 0 {
+				c := t[j-1]
+				if c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+					j--
+					continue
+				}
+				break
+			}
+			if j < len(t) {
+				switch t[j:] {
+				case "return", "typeof", "case", "in", "of", "delete", "void",
+					"instanceof", "new", "do", "else", "yield", "await":
+					return true
+				}
+			}
+			if b, ok := lastCode(toks[k].text + code); ok {
+				switch b {
+				case '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', ';', '+', '-', '*', '%', '<', '>', '~', '^':
+					return true
+				}
+			}
+			return false
+		}
+	}
+	// nothing significant before — expression start
+	if b, ok := lastCode(code); ok {
+		switch b {
+		case '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', ';', '+', '-', '*', '%', '<', '>', '~', '^':
+			return true
+		}
+		return false
+	}
+	return true
+}
+
+// scanRegex scans one regex literal starting at src[i] (the opening
+// /) and returns the end index EXCLUSIVE (past any flags), or -1 when
+// it is not a well-formed single-line regex (then the caller treats
+// the byte as division). […] classes swallow a literal /; a newline
+// aborts — regexes never span lines.
+func scanRegex(src string, i int) int {
+	n := len(src)
+	j := i + 1
+	inClass := false
+	for j < n {
+		ch := src[j]
+		switch {
+		case ch == '\\' && j+1 < n:
+			j += 2
+		case ch == '\n':
+			return -1
+		case inClass:
+			if ch == ']' {
+				inClass = false
+			}
+			j++
+		case ch == '[':
+			inClass = true
+			j++
+		case ch == '/':
+			j++
+			for j < n {
+				f := src[j]
+				if f == 'g' || f == 'i' || f == 'm' || f == 's' || f == 'u' || f == 'y' || f == 'd' || f == 'v' {
+					j++
+					continue
+				}
+				break
+			}
+			return j
+		default:
+			j++
+		}
+	}
+	return -1
+}
+
 func lexJS(src, file string) []token {
 	var toks []token
 	line := 1
@@ -193,6 +293,21 @@ func lexJS(src, file string) []token {
 			addLine(src[i:end])
 			toks = append(toks, token{kind: tokComment, text: src[i:end]})
 			i = end
+		case c == '/' && regexStartsHere(code.String(), toks):
+			// Regex literal (/…/flags): a quote inside it is NOT a string
+			// delimiter. Without this arm, /'/g opens a string that
+			// swallows the rest of the script block (the rsql escapers in
+			// the report view) and every later template mis-lexes as plain
+			// text — their ${…} interps stop wildcards, the golden drifts.
+			if end := scanRegex(src, i); end > 0 {
+				flushCode()
+				toks = append(toks, token{kind: tokCode, text: src[i:end]})
+				i = end
+			} else {
+				// not a well-formed single-line regex — division after all
+				code.WriteByte(c)
+				i++
+			}
 		case c == '\'' || c == '"':
 			flushCode()
 			quote := c

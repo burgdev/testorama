@@ -204,8 +204,21 @@ func TestShellPathDriftLaw(t *testing.T) {
 				break
 			}
 		}
-		if !found {
-			t.Errorf("shell allowlist prefix %q matches no client route — stale entry, remove it", pre)
+		if found {
+			continue
 		}
+		// No client route lives under this prefix — it stays legit when
+		// the server-side project URL grammar owns it: resolveProjectURL
+		// SERVES the shell at flat /projects/… shapes for no-spaces orgs
+		// (flat IS canonical there), deep-miss decorative segments (the
+		// leaf ids resolve live in the SPA), and ambiguous-slug pickers
+		// (middleware_orgurl.go). The catch-all resolver route is no
+		// client route by this law's own definition, so the grammar is
+		// the second owner a prefix may answer to.
+		if _, ok := parseSPAProjectPath(strings.TrimSuffix(pre, "/")+"/x",
+			strings.TrimSuffix(pre, "/")+"/x"); ok {
+			continue
+		}
+		t.Errorf("shell allowlist prefix %q matches no client route — stale entry, remove it", pre)
 	}
 }
