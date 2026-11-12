@@ -103,7 +103,7 @@ async function boot(at: string) {
 describe('the nested dashboards routes (§2.1)', () => {
   it("'' (name 'dashboards') resolves the DEFAULT board and replace()s to it", async () => {
     world({ projectDefault: 'p2' })
-    const { router, w } = await boot('/projects/demo/dashboards')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('board')
     expect(router.currentRoute.value.params).toMatchObject({ project: 'demo', dashboardId: 'p2' })
     // the strip rendered with the default leading and SELECTED
@@ -116,14 +116,14 @@ describe('the nested dashboards routes (§2.1)', () => {
   it("a FRESH landing ignores nothing: no session mirror → defaultId; with the session mirror → restored", async () => {
     world({ projectDefault: 'p1' })
     sessionStorage.setItem('testorama.dash.demo.last', 'me1')
-    const { router, w } = await boot('/projects/demo/dashboards')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'me1' })
     w.unmount()
   })
 
   it('a project with NO boards: the landing STAYS and renders the template picker', async () => {
     world({ boards: [] })
-    const { router, w } = await boot('/projects/demo/dashboards')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('dashboards')
     expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(true)
     expect(w.text()).toContain('No dashboards yet')
@@ -132,7 +132,7 @@ describe('the nested dashboards routes (§2.1)', () => {
 
   it('the manage route resolves by NAME (static segment beats :dashboardId)', async () => {
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/manage')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/manage')
     expect(router.currentRoute.value.name).toBe('dashboards-manage')
     expect(w.text()).toContain('Project boards are shared')
     w.unmount()
@@ -143,7 +143,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     await router.push('/projects')
     await router.isReady()
     for (const name of ['dashboards', 'board', 'board-edit', 'dashboards-manage']) {
-      const target = router.resolve({ name, params: { project: 'demo', dashboardId: 'p1' } })
+      const target = router.resolve({ name, params: { spaceId: 'general', project: 'demo', dashboardId: 'p1' } })
       expect(target.href).not.toBe('')
       await router.push(target.href)
       expect(router.currentRoute.value.name).toBe(name)
@@ -153,7 +153,7 @@ describe('the nested dashboards routes (§2.1)', () => {
 
   it('board-edit is a ROUTE: the same board under /edit mounts the builder (a PERSONAL board needs no gate)', async () => {
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     expect(router.currentRoute.value.name).toBe('board-edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
     w.unmount()
@@ -164,7 +164,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     // the URL-visited edit must never mount the builder on someone
     // else's project board (the fork needs explicit Edit-a-copy intent)
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/p1/edit')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p1/edit')
     expect(router.currentRoute.value.name).toBe('board')
     expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'p1' })
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(false)
@@ -177,7 +177,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     world({})
     // establish the app (and its pinia) first, patch the maintainer,
     // THEN enter the edit route by URL
-    const { router, w } = await boot('/projects/demo/dashboards/p2')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p2')
     const { useAuthStore } = await import('@/stores/auth')
     useAuthStore().$patch({
       status: 'user',
@@ -186,7 +186,7 @@ describe('the nested dashboards routes (§2.1)', () => {
         projects: [{ project: 'demo', roles: ['maintainer'], scopes: ['read:*', 'project-settings:write'], bypasses_standing_filters: false }],
       } as never,
     })
-    await router.push('/projects/demo/dashboards/p1/edit')
+    await router.push('/spaces/general/projects/demo/dashboards/p1/edit')
     await flushPromises()
     await new Promise((resolve) => setTimeout(resolve, 40))
     await flushPromises()
@@ -197,10 +197,10 @@ describe('the nested dashboards routes (§2.1)', () => {
 
   it('the tab strip STAYS MOUNTED across board switches (no remount flash)', async () => {
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/p1')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p1')
     const strip = w.find('[data-testid="dashboard-tabs"]')
     expect(strip.exists()).toBe(true)
-    await router.push('/projects/demo/dashboards/p2')
+    await router.push('/spaces/general/projects/demo/dashboards/p2')
     await flushPromises()
     await flushPromises()
     // SAME element instance (attached through both navigations)
@@ -211,7 +211,7 @@ describe('the nested dashboards routes (§2.1)', () => {
 
   it('leaving board-edit with an UNSAVED draft raises the inline confirm bar and BLOCKS', async () => {
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
     // dirty the draft: add a widget through the palette popover (a real mutation)
     await w.find('[data-testid="add-widget"]').trigger('click')
@@ -219,7 +219,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     ;(document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement).click()
     await flushPromises()
     // try to leave: the guard blocks, the INLINE bar appears (never a modal)
-    await router.push('/projects/demo/dashboards/p2')
+    await router.push('/spaces/general/projects/demo/dashboards/p2')
     await flushPromises()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('board-edit') // blocked
@@ -235,12 +235,12 @@ describe('the nested dashboards routes (§2.1)', () => {
 
   it('Keep editing stays; Save-and-leave saves the doc and follows the original target', async () => {
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     await w.find('[data-testid="add-widget"]').trigger('click')
     await flushPromises()
     ;(document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement).click()
     await flushPromises()
-    await router.push('/projects/demo/dashboards/p2')
+    await router.push('/spaces/general/projects/demo/dashboards/p2')
     await flushPromises()
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(true)
     await w.find('[data-testid="unsaved-keep"]').trigger('click')
@@ -248,7 +248,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     expect(router.currentRoute.value.name).toBe('board-edit') // still here
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(false)
     // leave again, this time saving
-    await router.push('/projects/demo/dashboards/p2')
+    await router.push('/spaces/general/projects/demo/dashboards/p2')
     await flushPromises()
     await w.find('[data-testid="unsaved-save"]').trigger('click')
     await flushPromises()
@@ -261,8 +261,8 @@ describe('the nested dashboards routes (§2.1)', () => {
 
   it('a CLEAN draft leaves board-edit with no confirm bar', async () => {
     world({})
-    const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
-    await router.push('/projects/demo/dashboards/p2')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
+    await router.push('/spaces/general/projects/demo/dashboards/p2')
     await flushPromises()
     expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'p2' })
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(false)
@@ -273,8 +273,8 @@ describe('the nested dashboards routes (§2.1)', () => {
     world({})
     // an older build left the legacy cross-session key behind
     localStorage.setItem('testorama.lastDashboard.demo', 'legacy')
-    const { router, w } = await boot('/projects/demo/dashboards/p1')
-    await router.push('/projects/demo/dashboards/me1')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p1')
+    await router.push('/spaces/general/projects/demo/dashboards/me1')
     await flushPromises()
     expect(sessionStorage.getItem('testorama.dash.demo.last')).toBe('me1')
     // "Go to default view": the localStorage mirror is never written

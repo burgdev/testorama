@@ -42,7 +42,7 @@ const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 
 const routeState = reactive({
-  params: { project: 'p1' } as Record<string, string>,
+  params: { spaceId: 'general', project: 'p1' } as Record<string, string>,
   query: {} as Record<string, string>,
 })
 const routerPush = vi.fn()
@@ -278,7 +278,7 @@ describe('the compare target picker (DefectView, V3-D)', () => {
     const unified = targetOf(box, 'compare-open-unified')
     expect(unified).toEqual({
       name: 'testrun-compare',
-      params: { project: 'p1', testrunId: 'run-0' },
+      params: { spaceId: 'general', project: 'p1', testrunId: 'run-0' },
       query: { base: 'run-1' },
     })
     const dual = targetOf(box, 'compare-open-dual')
@@ -286,7 +286,7 @@ describe('the compare target picker (DefectView, V3-D)', () => {
     const vs = targetOf(box, 'compare-open-vs')
     expect(vs).toEqual({
       name: 'compare-results',
-      params: { project: 'p1' },
+      params: { spaceId: 'general', project: 'p1' },
       query: { left: 'res-0b', leftRun: 'run-0', right: 'res-1', rightRun: 'run-1' },
     })
     // the defect's own compare surface stays one link away (the header
@@ -294,7 +294,7 @@ describe('the compare target picker (DefectView, V3-D)', () => {
     const defectView = targetOf(box, 'compare-open-defect-view')
     expect(defectView).toEqual({
       name: 'defect-compare',
-      params: { project: 'p1', defectId: 'd1' },
+      params: { spaceId: 'general', project: 'p1', defectId: 'd1' },
     })
     w.unmount()
   })
@@ -325,7 +325,7 @@ describe('the compare target picker (DefectView, V3-D)', () => {
     await flushPromises()
     expect(targetOf(box, 'compare-open-unified')).toEqual({
       name: 'testrun-compare',
-      params: { project: 'p1', testrunId: 'run-2' },
+      params: { spaceId: 'general', project: 'p1', testrunId: 'run-2' },
       query: { base: 'run-1' },
     })
 
@@ -334,7 +334,7 @@ describe('the compare target picker (DefectView, V3-D)', () => {
     await flushPromises()
     expect(targetOf(box, 'compare-open-unified')).toEqual({
       name: 'testrun-compare',
-      params: { project: 'p1', testrunId: 'run-1' },
+      params: { spaceId: 'general', project: 'p1', testrunId: 'run-1' },
       query: { base: 'run-2' },
     })
     w.unmount()

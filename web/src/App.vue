@@ -34,6 +34,7 @@ import { useRunContextStore } from '@/stores/runContext'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
+import { GENERAL_SPACE, GENERAL_SPACE_LABEL, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { safeNext } from '@/lib/safeUrl'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
@@ -230,6 +231,50 @@ const projectOptions = computed<
   return groups
 })
 
+const { projectParams } = useSpaceNav()
+
+// ── the space selector (add-spaces-first-class, the owner ruling: ────
+// "Above dashboards (on the left menu) I want to select my space (if
+// more than one)") — the spaces of the visibility-scoped projects
+// listing, in its order; ungrouped projects answer the reserved
+// "general" segment (the default space). ONE space: no selector — the
+// space still rides every URL. Switching navigates to the new space's
+// landing (SpaceView — member projects + aggregate health).
+const spaceOptions = computed(() => {
+  const byKey = new Map<string, { key: string; value: string; label: string }>()
+  for (const p of projects.items) {
+    const key = p.spaceId || GENERAL_SPACE
+    if (!byKey.has(key))
+      byKey.set(key, {
+        key,
+        value: key,
+        label: p.spaceId ? p.spaceName || p.spaceId : GENERAL_SPACE_LABEL,
+      })
+  }
+  return [...byKey.values()]
+})
+/** the ACTIVE space: the current route's segment when it names an
+ *  option, else the current project's OWN space — a slug-healed URL
+ *  (the server canonicalizes space segments to slugs on reload) still
+ *  highlights the right option; global pages with no space in scope
+ *  select nothing. */
+const currentSpace = computed(() => {
+  const seg = route.params.spaceId ? String(route.params.spaceId) : ''
+  if (seg && spaceOptions.value.some((o) => o.value === seg)) return seg
+  const p = route.params.project ? String(route.params.project) : ''
+  if (!p) return ''
+  const derived = spaceSegmentOf(p, projects.items)
+  return spaceOptions.value.some((o) => o.value === derived) ? derived : ''
+})
+const currentSpaceLabel = computed(
+  () => spaceOptions.value.find((o) => o.value === currentSpace.value)?.label ?? '',
+)
+function switchSpace(id: string | number | null) {
+  const v = id === null ? '' : String(id)
+  if (!v || v === currentSpace.value) return
+  void router.push({ name: 'space', params: { spaceId: v } })
+}
+
 function switchProject(id: string | null) {
   if (!id) return
   // blocker #4 (ux-overhaul): the landing must be a project-scoped
@@ -237,11 +282,14 @@ function switchProject(id: string | null) {
   // (sectionRouteOf: the old testrunId/caseId is not this project's)
   // and any route without a :project scope (the spaces overview
   // /spaces/:spaceId, the projects overview, settings, storage, an
-  // unknown name) opens the new project at its landing section (§1.2)
+  // unknown name) opens the new project at its landing section (§1.2).
+  // The SPACE segment follows the target project (add-spaces-first-
+  // class): switching projects switches spaces when the target lives
+  // in another one
   const target = sectionRouteOf(route.name as string)
   router.push({
     name: PROJECT_SECTIONS.has(target) ? target : FIRST_SECTION,
-    params: { project: id },
+    params: projectParams(id),
     query: {},
   })
 }
@@ -262,9 +310,10 @@ function navTarget(item: { name: string; global?: boolean }): string {
   }
   // review minor 3: section links open the SAME project every other
   // shell surface agrees on (the remembered/validated chain), never a
-  // silent items[0] behind the user's working project
+  // silent items[0] behind the user's working project. The space
+  // segment follows that project (add-spaces-first-class)
   const p = settingsProject.value
-  return p ? router.resolve({ name: item.name, params: { project: p } }).href : '/projects'
+  return p ? router.resolve({ name: item.name, params: projectParams(p) }).href : '/projects'
 }
 
 // ── the nav split (UX batch 2): main sections first, Storage + Settings
@@ -317,7 +366,7 @@ const boardOptions = computed(() => {
 })
 function switchBoard(id: string | null) {
   if (!id || !project.value) return
-  void router.push({ name: 'board', params: { project: project.value, dashboardId: id } })
+  void router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: id } })
 }
 
 // ── the run segment (fix-one-shell M4): the trail's tail on run-scoped
@@ -344,7 +393,7 @@ function switchToRun(r: SwitchRun) {
   // view across the switch; vue-router does not inherit it)
   void router.push({
     name: 'testrun-report',
-    params: { project: project.value, testrunId: r.id },
+    params: { ...projectParams(project.value), testrunId: r.id },
     query: { ...route.query },
   })
 }
@@ -559,6 +608,54 @@ function initials(name: string): string {
             <TorIcon :name="navCollapsed ? 'chevrons-right' : 'chevrons-left'" />
           </button>
         </div>
+        <!-- THE SPACE SELECTOR (add-spaces-first-class, the owner ruling:
+             above Dashboards; only when the user has more than one space
+             — one space keeps the URL segment but drops the control).
+             Expanded: a labeled select in the rail's control grammar;
+             mini: an icon button opening the same options (the rail's
+             centered icon grammar). Switching lands on the space's own
+             landing page. -->
+        <div
+          v-if="spaceOptions.length > 1"
+          class="space-select"
+          data-testid="space-selector"
+        >
+          <template v-if="!railMini">
+            <span
+              id="space-label"
+              class="tor-sr"
+            >Space</span>
+            <NSelect
+              :value="currentSpace || null"
+              :options="spaceOptions"
+              size="small"
+              class="space-select-control"
+              aria-labelledby="space-label"
+              data-testid="space-switcher"
+              @update:value="switchSpace"
+            />
+          </template>
+          <NDropdown
+            v-else
+            :options="spaceOptions"
+            trigger="click"
+            placement="right-start"
+            @select="switchSpace"
+          >
+            <button
+              class="space-mini-btn"
+              type="button"
+              aria-label="Switch space"
+              :title="currentSpaceLabel ? `Space: ${currentSpaceLabel} — switch space` : 'Switch space'"
+              data-testid="space-switcher-mini"
+            >
+              <TorIcon
+                name="boxes"
+                :size="16"
+              />
+            </button>
+          </NDropdown>
+        </div>
         <!-- the main items: expanded rows are icon + label + badge chip
              (owner round 2026-11-10: "Why is normal left navbar text right
              oriented? Should be left.") — ICON-FIRST like every standard
@@ -732,7 +829,7 @@ function initials(name: string): string {
           <router-link
             v-if="sectionLabel && onBoard"
             class="crumb-section link"
-            :to="{ name: 'dashboards', params: { project } }"
+            :to="{ name: 'dashboards', params: projectParams(project) }"
           >
             <TorIcon
               name="charts"
@@ -772,7 +869,7 @@ function initials(name: string): string {
             >/</span>
             <router-link
               class="crumb-run-link"
-              :to="{ name: 'testrun-report', params: { project, testrunId: reportRunId } }"
+              :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: reportRunId } }"
               :title="`Open the report of ${compareRunTitle}`"
               data-testid="crumb-compare-run"
             >{{ compareRunTitle }}</router-link>
@@ -1091,6 +1188,49 @@ function initials(name: string): string {
   height: 1px;
   margin: var(--tor-space-2) var(--tor-space-1);
   background: var(--color-border-subtle);
+}
+
+/* --- the space selector (add-spaces-first-class): above Dashboards --- */
+.space-select {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+}
+.space-select-control {
+  width: 100%;
+}
+.space-select-control :deep(.n-base-selection) {
+  --n-height: 30px !important;
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-sm);
+  background: var(--color-control-bg);
+}
+.space-select-control :deep(.n-base-selection .n-base-selection-label) {
+  font-weight: 500;
+}
+/* the mini rail's icon-button form: the centered square grammar of
+   the collapse toggle, inside the rail */
+.space-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-raised);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.space-mini-btn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.space-mini-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 
 /* --- topbar: breadcrumb + global filter + user -------------------------------- */

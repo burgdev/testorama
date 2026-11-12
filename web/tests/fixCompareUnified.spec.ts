@@ -105,7 +105,7 @@ function mockApi(over: {
   })
 }
 
-async function mountDetail(path = '/projects/demo/testruns/l1', props: Record<string, unknown> = {}) {
+async function mountDetail(path = '/spaces/general/projects/demo/testruns/l1', props: Record<string, unknown> = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const w = mount(ComposedResultDetail, {
@@ -131,10 +131,10 @@ afterEach(() => {
 describe('CompareButton — one affordance, the whole grammar', () => {
   it('the link variant: a real router-link whose whole surface is the label', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push('/projects/demo/testruns/l1')
+    await router.push('/spaces/general/projects/demo/testruns/l1')
     const w = mount(CompareButton, {
       props: {
-        to: { name: 'compare-results', params: { project: 'demo' }, query: { left: 'rA', right: 'rB', run: 'l1' } },
+        to: { name: 'compare-results', params: { spaceId: 'general', project: 'demo' }, query: { left: 'rA', right: 'rB', run: 'l1' } },
         label: 'Compare with this variant',
       },
       attrs: { 'data-testid': 'matrix-compare-rB' },
@@ -145,7 +145,7 @@ describe('CompareButton — one affordance, the whole grammar', () => {
     expect(a.attributes('aria-label')).toBe('Compare with this variant')
     expect(a.attributes('title')).toBe('Compare with this variant')
     expect(a.classes()).toContain('cmp-btn')
-    expect(a.attributes('href')).toContain('/projects/demo/compare')
+    expect(a.attributes('href')).toContain('/spaces/general/projects/demo/compare')
     // middle-click = new tab: a real anchor, no click handler required
     expect(a.attributes('href')).toContain('left=rA')
     w.unmount()
@@ -228,7 +228,7 @@ describe('the tab in the URL (M7)', () => {
   it('a tab switch REPLACEs (never pushes): Back after a switch skips the tab state', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/somewhere-first')
-    await router.push('/projects/demo/testruns/l1')
+    await router.push('/spaces/general/projects/demo/testruns/l1')
     const w = mount(ComposedResultDetail, {
       props: { project: 'demo', testrunId: 'l1', result },
       global: { plugins: [createPinia(), router] },
@@ -249,7 +249,7 @@ describe('the tab in the URL (M7)', () => {
 
   it('Summary is the ABSENT param (clean URLs): returning to Summary strips ?tab=', async () => {
     mockApi({ siblings: [sibling('rB')] })
-    const { w, router } = await mountDetail('/projects/demo/testruns/l1?tab=matrix')
+    const { w, router } = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=matrix')
     expect(router.currentRoute.value.query.tab).toBe('matrix')
     await w.find('[data-testid="detail-tab-summary"]').trigger('click')
     await flushPromises()
@@ -259,18 +259,18 @@ describe('the tab in the URL (M7)', () => {
 
   it('a deep link with ?tab= opens on that tab; an unknown value means Summary', async () => {
     mockApi({ siblings: [sibling('rB')] })
-    const landed = await mountDetail('/projects/demo/testruns/l1?tab=matrix')
+    const landed = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=matrix')
     expect(landed.w.find('[data-testid="detail-panel-matrix"]').exists()).toBe(true)
     landed.w.unmount()
 
-    const bogus = await mountDetail('/projects/demo/testruns/l1?tab=nonsense')
+    const bogus = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=nonsense')
     expect(bogus.w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
     bogus.w.unmount()
   })
 
   it('a selection change ALWAYS resets to Summary (owner ruling: forward navigation lands on Summary; back preserves the tab)', async () => {
     const next: ResultItem = { ...result, id: 'rNEXT', caseId: 'case-10' }
-    const { w, router } = await mountDetail('/projects/demo/testruns/l1?tab=history')
+    const { w, router } = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=history')
     expect(w.find('[data-testid="detail-panel-history"]').exists()).toBe(true)
     // the owner ruled: clicking a new test always starts on Summary —
     // even if the new test also has history, the tab does NOT persist
@@ -285,7 +285,7 @@ describe('the tab in the URL (M7)', () => {
 
   it('the compare round trip returns to the SAME tab: the entry link carries ?tab=, the unified shell keeps it and its Back re-selects the test', async () => {
     mockApi({ siblings: [sibling('rB')] })
-    const { w, router } = await mountDetail('/projects/demo/testruns/l1?tab=matrix')
+    const { w, router } = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=matrix')
     // the matrix compare entry: the unified shell's matrix mode —
     // anchor+base = the viewed result, target = the sibling (#rid),
     // and the ORIGINATING TAB rides the query
@@ -311,7 +311,7 @@ describe('the tab in the URL (M7)', () => {
     const back = cw.find('[data-testid="cmp-back"]')
     expect(back.exists()).toBe(true)
     const backHref = back.attributes('href')!
-    expect(backHref).toContain('/projects/demo/testruns/l1/report')
+    expect(backHref).toContain('/spaces/general/projects/demo/testruns/l1/report')
     expect(backHref).toContain('tab=matrix')
     expect(backHref.endsWith('#rA')).toBe(true)
     cw.unmount()

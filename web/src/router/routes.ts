@@ -1,43 +1,65 @@
 /**
- * The route table as data — project-scoped paths so every view is
- * shareable by URL.
+ * The route table as data — SPACE-SCOPED project paths so every view is
+ * shareable by URL (openspec add-spaces-first-class, the owner ruling:
+ * "spaces should be fixed in the url and each projects needs to belong
+ * to a space").
  *
  * URL anatomy (openspec add-ui-nav + add-ui-refactor +
- * add-dashboard-refactoring §1.3):
+ * add-dashboard-refactoring §1.3 + add-spaces-first-class):
  *   /                             AppLanding → dashboards of the resolved
  *                                 default project (user pref → last
  *                                 project → first project → the overview)
  *   /projects                     Projects (the promoted projects overview
  *                                 — health + recent runs; NO nav item
  *                                 anymore: the breadcrumb root and the
- *                                 switcher footer keep it reachable)
- *   /projects/{name}              project home → the dashboards shell
- *   /projects/{name}/dashboards   DashboardsShell: '' resolves the landing
- *                                 board (nested: manage, board, board/edit);
- *                                 ?nav=0 on a board = the fullscreen board
- *                                 (derived bare, §5.1), &tv=1 the TV scale,
+ *                                 switcher footer keep it reachable).
+ *                                 Project-scoped DEEP paths under
+ *                                 /projects/{…} answer the REVERSED
+ *                                 redirect below (they carry no space).
+ *   /spaces/{space}               the space landing (member projects +
+ *                                 aggregate health); {space} is the space
+ *                                 id or the reserved "general" segment
+ *                                 (the default/ungrouped space)
+ *   /spaces/{space}/projects/{p}  project home → the dashboards shell
+ *   /spaces/{space}/projects/{p}/dashboards   DashboardsShell: '' resolves
+ *                                 the landing board (nested: manage,
+ *                                 board, board/edit); ?nav=0 on a board =
+ *                                 the fullscreen board (derived bare,
+ *                                 §5.1), &tv=1 the TV scale,
  *                                 ?focus=<wid> the in-place widget focus
- *   /projects/{name}/dashboards/{id}        one board (view)
- *   /projects/{name}/dashboards/{id}/edit   the builder (a route, §2.1)
- *   /projects/{name}/dashboards/manage      the full dashboards list
- *   /projects/{name}/dashboards/{id}/widgets/{wid}  ONE widget, bare
- *                                 (§5.2: the same-origin embed surface;
- *                                 inherits the board's filter params, ?theme)
- *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail — the
- *                                 run overview — and /{testrunId}/report —
- *                                 THE two-panel report, the run-open target)
- *   /projects/{name}/testcases    Test cases
- *   /projects/{name}/defects      Defects (?tab=defects|queue|mutes)
- *   /projects/{name}/defects/{id}         the same shell, detail filled
- *   /projects/{name}/defects/{id}/compare defect-based compare (S4)
+ *   …/dashboards/{id}             one board (view)
+ *   …/dashboards/{id}/edit        the builder (a route, §2.1)
+ *   …/dashboards/manage           the full dashboards list
+ *   …/dashboards/{id}/widgets/{wid}  ONE widget, bare (§5.2: the
+ *                                 same-origin embed surface; inherits the
+ *                                 board's filter params, ?theme)
+ *   …/testruns                    Test runs (+ /{testrunId}/report — THE
+ *                                 two-panel report, the run-open target)
+ *   …/testcases                   Test cases
+ *   …/defects                     Defects (?tab=defects|queue|mutes)
+ *   …/defects/{id}                the same shell, detail filled
+ *   …/defects/{id}/compare        defect-based compare (S4) — a redirect
+ *                                 into the unified compare shell
  *   /settings                     key + theme + connection
+ *
+ * THE SPACE SEGMENT (add-spaces-first-class): every project route lives
+ * under /spaces/{space}/projects/{p}/… — including the default space
+ * (the reserved "general" segment names ungrouped projects; the space
+ * is ALWAYS in the URL). The segment grammar mirrors the server's URL
+ * law (orgs/projecturl.go): id or slug interchangeably, "general"
+ * reserved. The server 301s project-scoped paths to their space-scoped
+ * canonical on reload; the SPA matches the space-scoped form DIRECTLY
+ * and the c21ece6 redirect is REVERSED — a flat /projects/{p}/… path
+ * redirects TO its space-scoped form (ProjectSpaceRedirect resolves
+ * the project's space; the rest, query and hash ride along verbatim),
+ * never away from it.
+ *
  * The report's SERVER mounts live under /testruns/{id}/report…
  * (routes_reports.go — the vendored awesome viewer, its data files, and
- * artifact negotiation); the SPA's report is the project-scoped
- * /projects/{p}/testruns/{id}/report route above (add-report-redesign
- * — selecting a testrun opens it directly; the legacy deep-route SPA
- * mounts redirect onto it). No legacy redirects beyond that: alpha,
- * nothing released.
+ * artifact negotiation); the SPA's report is the space-scoped
+ * …/testruns/{id}/report route above (add-report-redesign — selecting
+ * a testrun opens it directly; the legacy deep-route SPA mounts
+ * redirect onto it).
  *
  * meta.filterable marks the routes whose list reads ?filter= — the topbar
  * filter builder (App.vue) shows itself exactly there.
@@ -58,36 +80,35 @@ export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'landing', component: () => import('@/views/AppLanding.vue') },
   { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
   {
-    // project home: the default-dashboard redirect (M5) — a real landing
-    // component (vue-router redirects are sync; the default check is a
-    // fetch): ProjectHomeRedirect resolves the settings seam and replaces
-    path: '/projects/:project',
-    name: 'project-home',
-    component: () => import('@/views/ProjectHomeRedirect.vue'),
-  },
-  {
     // space landing page (add-spaces 6.1, delivered by add-review-hygiene
     // task 8): member projects + aggregate health for one space — the
     // space-scoped counterpart of the projects overview, composed from
     // the projects listing (spaceId/spaceName) + newest-run fetches.
+    // The segment is the space id or the reserved "general" (the
+    // default/ungrouped space — the selector switches here).
     path: '/spaces/:spaceId',
     name: 'space',
     component: () => import('@/views/SpaceView.vue'),
   },
   {
-    // SPACE-SCOPED PATHS (the F5 law): the server redirects project
-    // paths to their space-scoped form (/projects/p to /spaces/s/projects/p)
-    // for canonical share URLs. On reload, the browser follows the
-    // server's 301 and lands here; this redirect strips the space
-    // segment and routes to the project-scoped component, preserving
-    // the query and hash (the tab and result selection survive).
-    path: '/spaces/:spaceId/projects/:pathMatch(.*)*',
-    name: 'space-project-redirect',
-    redirect: (to) => ({
-      path: `/projects/${to.params.pathMatch}`,
-      query: to.query,
-      hash: to.hash,
-    }),
+    // THE REVERSED c21ece6 REDIRECT (add-spaces-first-class): flat
+    // project paths (/projects/{p}/…) redirect TO their space-scoped
+    // form — the space is always in the URL. A resolver component, not
+    // a sync redirect: the target space is the project's OWN, resolved
+    // from the visibility-scoped listing (the server 301s the same
+    // paths on fresh loads; this record carries stale client-side
+    // histories, old links and the journey suite's flat URLs).
+    path: '/projects/:pathMatch(.*)*',
+    name: 'project-space-redirect',
+    component: () => import('@/views/ProjectSpaceRedirect.vue'),
+  },
+  {
+    // project home: the default-dashboard redirect (M5) — a real landing
+    // component (vue-router redirects are sync; the default check is a
+    // fetch): ProjectHomeRedirect resolves the settings seam and replaces
+    path: '/spaces/:spaceId/projects/:project',
+    name: 'project-home',
+    component: () => import('@/views/ProjectHomeRedirect.vue'),
   },
   {
     // THE DASHBOARDS SHELL (add-dashboard-refactoring §2.1, slice B): the
@@ -116,8 +137,10 @@ export const routes: RouteRecordRaw[] = [
     //                                                old DashboardsView)
     // The parent record is deliberately UNNAMED: the name 'dashboards'
     // lives on the '' child so resolve({name:'dashboards'}) keeps
-    // yielding /projects/{p}/dashboards (FIRST_SECTION, nav, switcher).
-    path: '/projects/:project/dashboards',
+    // yielding the project's dashboards shell (FIRST_SECTION, nav,
+    // switcher). The parent path carries the space segment like every
+    // project route (add-spaces-first-class).
+    path: '/spaces/:spaceId/projects/:project/dashboards',
     component: () => import('@/views/DashboardsShell.vue'),
     children: [
       { path: '', name: 'dashboards', component: () => import('@/views/DashboardsLanding.vue') },
@@ -137,29 +160,29 @@ export const routes: RouteRecordRaw[] = [
     // the board's URL filter grammar (?v.*, ?filter, ?from/&to), the
     // refresh cadence (?refresh), ?title=0 hides the title bar, and
     // ?theme=light|dark forces the scheme.
-    path: '/projects/:project/dashboards/:dashboardId/widgets/:wid',
+    path: '/spaces/:spaceId/projects/:project/dashboards/:dashboardId/widgets/:wid',
     name: 'board-widget',
     component: () => import('@/components/dashboards/BoardWidgetView.vue'),
     meta: { bare: true },
   },
   {
-    path: '/projects/:project/testcases',
+    path: '/spaces/:spaceId/projects/:project/testcases',
     name: 'cases',
     component: () => import('@/views/CasesView.vue'),
     meta: { filterable: true },
   },
   {
-    path: '/projects/:project/testcases/:caseId',
+    path: '/spaces/:spaceId/projects/:project/testcases/:caseId',
     name: 'case-detail',
     component: () => import('@/views/CaseDetailView.vue'),
   },
   {
-    path: '/projects/:project/testcases/:caseId/metrics',
+    path: '/spaces/:spaceId/projects/:project/testcases/:caseId/metrics',
     name: 'case-metrics',
     component: () => import('@/views/CaseMetricsView.vue'),
   },
   {
-    path: '/projects/:project/testruns',
+    path: '/spaces/:spaceId/projects/:project/testruns',
     name: 'testruns',
     component: () => import('@/views/TestRunsView.vue'),
     meta: { filterable: true },
@@ -171,7 +194,7 @@ export const routes: RouteRecordRaw[] = [
     // bucket directly (meta.filterable stays off: the page's own tabs
     // own the view state; the runs list itself filters by milestone==X
     // through the testruns route's ?filter=).
-    path: '/projects/:project/milestones',
+    path: '/spaces/:spaceId/projects/:project/milestones',
     name: 'milestones',
     component: () => import('@/views/MilestonesView.vue'),
   },
@@ -183,11 +206,11 @@ export const routes: RouteRecordRaw[] = [
     // links, ?show=hidden deep links and back/forward keep working).
     // The name stays registered: nothing pushes onto it anymore, but a
     // registered redirect is the honest answer for stale histories.
-    path: '/projects/:project/testruns/:testrunId',
+    path: '/spaces/:spaceId/projects/:project/testruns/:testrunId',
     name: 'testrun-detail',
     redirect: (to) => ({
       name: 'testrun-report',
-      params: { project: to.params.project, testrunId: to.params.testrunId },
+      params: { spaceId: to.params.spaceId, project: to.params.project, testrunId: to.params.testrunId },
       query: to.query,
       hash: to.hash,
     }),
@@ -195,9 +218,9 @@ export const routes: RouteRecordRaw[] = [
   // THE REPORT (openspec add-report-redesign): the two-panel Allure-grade
   // surface. Selecting a testrun opens it DIRECTLY (the overview is a
   // nav destination, never an interstitial). URL law:
-  // /projects/{p}/testruns/{id}/report/#<result-hash> — the hash is the
-  // view's own selection semantic (open = push / step = replace, the
-  // measured awesome law — see TestRunReportView's back law).
+  // …/testruns/{id}/report/#<result-hash> — the hash is the view's own
+  // selection semantic (open = push / step = replace, the measured
+  // awesome law — see TestRunReportView's back law).
   // CHROME (add-report-refinements item 2): the app shell (topbar +
   // sidenav) stays ON by default; ?nav=0 renders the report BARE (own
   // viewport, no spanning app chrome) — a DERIVED bare like ?embed=1
@@ -209,7 +232,7 @@ export const routes: RouteRecordRaw[] = [
   // content width — no max-width cap at 1920 nor 2560 (meta.uncapped;
   // the shell's .content column otherwise caps at 1440).
   {
-    path: '/projects/:project/testruns/:testrunId/report',
+    path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/report',
     name: 'testrun-report',
     component: () => import('@/views/TestRunReportView.vue'),
     meta: { uncapped: true },
@@ -220,7 +243,7 @@ export const routes: RouteRecordRaw[] = [
   // #:caseId the selected pair. Uncapped like the report: the resizable
   // split, not a page column, is the width governor.
   {
-    path: '/projects/:project/testruns/:testrunId/compare',
+    path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/compare',
     name: 'testrun-compare',
     component: () => import('@/views/TestRunCompareView.vue'),
     meta: { uncapped: true },
@@ -228,7 +251,7 @@ export const routes: RouteRecordRaw[] = [
   // open-external (add-report-redesign): a chrome-free standalone page
   // rendering ONLY one test's details — shareable for showing someone.
   {
-    path: '/projects/:project/testruns/:testrunId/report/external/:resultId',
+    path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/report/external/:resultId',
     name: 'report-external',
     component: () => import('@/views/ReportExternalView.vue'),
     meta: { bare: true },
@@ -280,18 +303,18 @@ export const routes: RouteRecordRaw[] = [
   // legacy /defects/:id/compare redirect in here. Uncapped: the
   // resizable split, not a page column, governs width.
   {
-    path: '/projects/:project/compare/:mode',
+    path: '/spaces/:spaceId/projects/:project/compare/:mode',
     name: 'compare-mode',
     component: () => import('@/views/CompareModeView.vue'),
     meta: { uncapped: true },
   },
   {
-    path: '/projects/:project/compare',
+    path: '/spaces/:spaceId/projects/:project/compare',
     name: 'compare-results',
     component: () => import('@/views/CompareEntryView.vue'),
   },
   {
-    path: '/projects/:project/defects',
+    path: '/spaces/:spaceId/projects/:project/defects',
     name: 'defects',
     component: () => import('@/views/DefectsView.vue'),
     // FX-3 (Opus sweep M1): the registry adopts the report's frame.
@@ -313,24 +336,25 @@ export const routes: RouteRecordRaw[] = [
   // FX-3 (M1): uncapped here too: opening a defect PUSHES to this
   // route, so the frame must not flip posture between the two URLs.
   {
-    path: '/projects/:project/defects/:defectId',
+    path: '/spaces/:spaceId/projects/:project/defects/:defectId',
     name: 'defect-detail',
     component: () => import('@/views/DefectsView.vue'),
     meta: { uncapped: true },
   },
   // THE DEFECT COMPARE (§2.2 + §4): S4's surface — RETARGETED by
   // fix-compare-unified to the unified shell: the defect mode of
-  // /projects/:p/compare/defect owns the surface now (the same
-  // CaseRunGroups rail and the same walk law, plus Diff/Side by side
-  // and the mode switch); this legacy URL stays registered as a
-  // redirect so old links and histories keep working (query + hash
-  // preserved, the defect id moves to ?defect=).
+  // …/compare/defect owns the surface now (the same CaseRunGroups rail
+  // and the same walk law, plus Diff/Side by side and the mode switch);
+  // this legacy URL stays registered as a redirect so old links and
+  // histories keep working (query + hash preserved, the defect id moves
+  // to ?defect=; the space segment rides along like every project
+  // route — add-spaces-first-class).
   {
-    path: '/projects/:project/defects/:defectId/compare',
+    path: '/spaces/:spaceId/projects/:project/defects/:defectId/compare',
     name: 'defect-compare',
     redirect: (to) => ({
       name: 'compare-mode',
-      params: { project: to.params.project, mode: 'defect' },
+      params: { spaceId: to.params.spaceId, project: to.params.project, mode: 'defect' },
       query: { ...to.query, defect: String(to.params.defectId) },
       hash: to.hash,
     }),

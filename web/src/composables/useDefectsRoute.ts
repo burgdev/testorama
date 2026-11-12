@@ -37,6 +37,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { useSpaceNav } from '@/lib/spaceNav'
 
 export type DefectsLifecycle = 'open' | 'closed'
 export type RegistrySortKey =
@@ -125,6 +126,7 @@ export function useDefectsRoute() {
   // down, so ?tab= never forks between two refs.
   const route = useRoute()
   const router = useRouter()
+  const { projectParams } = useSpaceNav()
 
   const project = computed(() => (route.params.project as string) ?? '')
 
@@ -376,7 +378,7 @@ export function useDefectsRoute() {
     go(
       {
         name: 'defect-detail',
-        params: { project: project.value, defectId: id },
+        params: { ...projectParams(project.value), defectId: id },
         query,
       },
       wasSelected || route.name === 'defect-detail' ? 'replace' : 'push',
@@ -403,7 +405,7 @@ export function useDefectsRoute() {
       // change back onto the registry route — replace, like any switch
       const query = carriedQuery()
       query[key] = id
-      go({ name: 'defects', params: { project: project.value }, query }, 'replace')
+      go({ name: 'defects', params: projectParams(project.value), query }, 'replace')
       return
     }
     const patch: Record<string, string | undefined> = {
@@ -415,7 +417,7 @@ export function useDefectsRoute() {
       go(
         {
           name: 'defects',
-          params: { project: project.value },
+          params: projectParams(project.value),
           query: { ...carriedQuery(), ...patch },
         },
         'push',
@@ -431,7 +433,7 @@ export function useDefectsRoute() {
     go(
       {
         name: 'defect-compare',
-        params: { project: project.value, defectId: id },
+        params: { ...projectParams(project.value), defectId: id },
         query: carriedQuery(),
       },
       'push',
@@ -456,7 +458,7 @@ export function useDefectsRoute() {
     go(
       {
         name: 'defects',
-        params: { project: project.value },
+        params: projectParams(project.value),
         query,
       },
       'push',

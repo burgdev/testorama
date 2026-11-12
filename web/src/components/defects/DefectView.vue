@@ -37,6 +37,7 @@ import type {
 } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { errorText, failText } from '@/lib/errorText'
+import { useSpaceNav } from '@/lib/spaceNav'
 import {
   DEFERRED_ACTION_KEY,
   useDeferredAction,
@@ -122,6 +123,7 @@ const deferred: DeferredActionEngine =
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 
 // --- the SUBJECT union (F1) ------------------------------------------------------
 
@@ -1062,7 +1064,7 @@ function openStandalone() {
   if (!defect.value) return
   void router.push({
     name: 'defect-detail',
-    params: { project: props.project, defectId: defect.value.id },
+    params: { ...projectParams(props.project), defectId: defect.value.id },
     query: { ...route.query, nav: '0', full: '1' },
   })
 }
@@ -1094,7 +1096,7 @@ function openStandalone() {
       kind="Defect"
       :error="detailError"
       back-label="Back to the registry"
-      :back-to="{ name: 'defects', params: { project } }"
+      :back-to="{ name: 'defects', params: projectParams(project) }"
       @retry="() => void loadDetail(defectId)"
     />
     <EmptyState
@@ -1552,7 +1554,7 @@ function openStandalone() {
             This suggestion lives in
             <router-link
               class="s-case-link tor-mono"
-              :to="{ name: 'case-detail', params: { project: project, caseId: suggestion.caseId } }"
+              :to="{ name: 'case-detail', params: { ...projectParams(project), caseId: suggestion.caseId } }"
               :title="suggestion.caseId"
             >{{ suggestion.caseId.slice(0, 14) }}</router-link>.
             Confirming links it to the defect.

@@ -36,7 +36,7 @@ const pushMock = vi.fn()
 const replaceMock = vi.fn()
 const routeState: { name?: string; params: Record<string, string>; query: Record<string, unknown> } = {
   name: 'board',
-  params: { project: 'demo', dashboardId: 'p1' },
+  params: { spaceId: 'general', project: 'demo', dashboardId: 'p1' },
   query: {},
 }
 vi.mock('vue-router', () => ({
@@ -153,7 +153,7 @@ describe('the tablist a11y contract (§2.2)', () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const tabs = w.findAll('[role="tab"]')
     await tabs[1].trigger('click')
-    expect(pushMock).toHaveBeenCalledWith({ name: 'board', params: { project: 'demo', dashboardId: 'p2' } })
+    expect(pushMock).toHaveBeenCalledWith({ name: 'board', params: { spaceId: 'general', project: 'demo', dashboardId: 'p2' } })
     pushMock.mockClear()
     // cmd-click / middle-click are NOT intercepted (new tab keeps working)
     const evt = new MouseEvent('click', { bubbles: true, metaKey: true })
@@ -315,7 +315,7 @@ describe('the tab context menu (§2.2)', () => {
     await vm.onMenuSelect('fullscreen')
     expect(pushMock).toHaveBeenCalledWith({
       name: 'board',
-      params: { project: 'demo', dashboardId: 'me1' },
+      params: { spaceId: 'general', project: 'demo', dashboardId: 'me1' },
       query: { nav: '0' },
     })
     w.unmount()
@@ -385,7 +385,7 @@ describe('the right cluster: Edit / Edit a copy (§2.5)', () => {
   it('the Edit button opens the edit ROUTE for a maintainable board', async () => {
     const w = await mountTabs({ maintainer: true })
     await w.find('[data-testid="dashboard-edit"]').trigger('click')
-    expect(pushMock).toHaveBeenCalledWith({ name: 'board-edit', params: { project: 'demo', dashboardId: 'p1' } })
+    expect(pushMock).toHaveBeenCalledWith({ name: 'board-edit', params: { spaceId: 'general', project: 'demo', dashboardId: 'p1' } })
     w.unmount()
   })
 
@@ -467,7 +467,7 @@ describe('the right cluster: ⟳ refresh + ⛶ fullscreen (§5.1, slice D)', () 
     await w.find('[data-testid="board-fullscreen"]').trigger('click')
     expect(pushMock).toHaveBeenCalledWith({
       name: 'board',
-      params: { project: 'demo', dashboardId: 'p1' },
+      params: { spaceId: 'general', project: 'demo', dashboardId: 'p1' },
       query: { 'v.label.platform': 'im910', nav: '0' },
     })
     w.unmount()

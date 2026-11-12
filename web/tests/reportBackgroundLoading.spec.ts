@@ -140,7 +140,7 @@ async function settle() {
 
 async function mountReport() {
   const router = createRouter({ history: createMemoryHistory(), routes })
-  await router.push(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+  await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
   const View = (await import('@/views/TestRunReportView.vue')).default
   const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
   activeWrapper = w

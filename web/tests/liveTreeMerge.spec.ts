@@ -561,7 +561,7 @@ describe('the report view: SSE waves stream through the full chain', () => {
   it('collapsed groups stay collapsed and rows never remount across SSE settles', { timeout: 30000 }, async () => {
     stubViewApi(() => server.groups.flatMap((g) => [...g.results, ...(g.sub?.results ?? [])]))
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     const View = (await import('@/views/TestRunReportView.vue')).default
     const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(0)

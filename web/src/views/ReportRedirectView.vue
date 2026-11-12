@@ -18,9 +18,13 @@
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import { projectsStoreOrNull, spaceSegmentOf } from '@/lib/spaceNav'
 
 const route = useRoute()
 const router = useRouter()
+// tolerant: the legacy mounts may render in a router-only mount (the
+// spec pattern) — degrade to the empty listing, never throw at setup
+const projects = projectsStoreOrNull()
 
 const testrunId = ref(String(route.params.testrunId ?? ''))
 const error = ref('')
@@ -33,6 +37,12 @@ async function redirect() {
     )
     const project = summary.testorama?.project
     if (!project) throw new Error('the report data carries no project block')
+    // the space segment (add-spaces-first-class): the legacy mount
+    // carries none, so the project's OWN space from the visibility-
+    // scoped listing answers (general for ungrouped/unknown — the
+    // server's URL grammar heals a wrong segment on reload)
+    await projects?.load().catch(() => {})
+    const spaceId = spaceSegmentOf(project, projects?.items ?? [])
     // the hash lives on the ROUTE (memory-history mounts in tests never
     // see it in window.location — and even in a browser the route object
     // is the single source of truth)
@@ -42,11 +52,11 @@ async function redirect() {
     if (route.query.layout === 'single' && hash) {
       await router.replace({
         name: 'report-external',
-        params: { project, testrunId: testrunId.value, resultId: decodeURIComponent(hash.slice(1)) },
+        params: { spaceId, project, testrunId: testrunId.value, resultId: decodeURIComponent(hash.slice(1)) },
       })
       return
     }
-    await router.replace({ name: 'testrun-report', params: { project, testrunId: testrunId.value }, hash })
+    await router.replace({ name: 'testrun-report', params: { spaceId, project, testrunId: testrunId.value }, hash })
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -74,8 +84,8 @@ watch(testrunId, () => void redirect())
     <template v-else>
       <p>Moving to the report's new location…</p>
       <p class="hint">
-        Report URLs now live under the project:
-        <code>/projects/&#123;project&#125;/testruns/&#123;id&#125;/report/</code>
+        Report URLs now live under the project's space:
+        <code>/spaces/&#123;space&#125;/projects/&#123;project&#125;/testruns/&#123;id&#125;/report/</code>
       </p>
     </template>
   </div>

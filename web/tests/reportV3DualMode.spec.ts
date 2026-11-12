@@ -162,7 +162,7 @@ function mockApi() {
   })
 }
 
-async function mountView(path = `/projects/${PROJECT}/testruns/${CUR}/compare`) {
+async function mountView(path = `/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare`) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
@@ -293,7 +293,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('side by side mounts NO embedded test list (details only)', async () => {
-    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
     expect(w.findAllComponents({ name: 'ComposedResultDetail' })).toHaveLength(2)
     expect(w.find('[data-testid="pane-list"]').exists()).toBe(false)
     expect(w.find('[data-testid="tree-stub"]').exists()).toBe(false)
@@ -303,7 +303,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('landing with no hash auto-selects the first changed pair (friction 1)', async () => {
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
     expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-nf')
     expect(w.find('[data-testid="cmp-pair-case-nf"]').classes()).toContain('selected')
     expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-nf')
@@ -311,7 +311,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('a list pick in dual mode lands through the #caseId channel: both columns show the case', async () => {
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
     await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
     await settle()
     expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-cc')
@@ -328,7 +328,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('a one-sided pair renders the counterpart empty state on the missing side', async () => {
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual#case-add`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual#case-add`)
     await settle()
     expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-add')
     expect(w.find('[data-testid="pane-counterpart-base"]').exists()).toBe(true)
@@ -337,7 +337,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('the delta strip filters IN dual mode (no jump to Diff: the list is right there)', async () => {
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual`)
     await w.find('[data-testid="cmp-delta-added"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.mode).toBe('dual')
@@ -349,7 +349,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('the shared PairHeader carries the pager in BOTH modes; ←/→ walk from it', async () => {
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual#case-nf`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual#case-nf`)
     await settle()
     expect(w.find('[data-testid="cmp-pair-pos"]').text()).toBe('1 / 2')
     w.find('[data-testid="pair-header"]').element.dispatchEvent(
@@ -366,7 +366,7 @@ describe('the compare page side by side (S3 wiring)', () => {
   })
 
   it('a stale deep link shows the honest missing state in dual mode too', async () => {
-    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual#case-deep`)
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?mode=dual#case-deep`)
     await settle()
     const missing = w.find('[data-testid="cmp-selection-missing"]')
     expect(missing.exists()).toBe(true)

@@ -167,7 +167,7 @@ const groupNode = (): TreeNode => ({
   expandable: true,
 })
 
-async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+async function mountReport(path = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
@@ -216,7 +216,7 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
     // — seed the listing first
     const { useProjectsStore } = await import('@/stores/projects')
     useProjectsStore().items = [{ id: PROJECT, name: 'Project demo', createdAt: 1, testruns: 1 }] as never
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     const nav = w.find('[data-testid="report-breadcrumb"]')
     expect(nav.exists()).toBe(true)
     expect(nav.attributes('aria-label')).toBe('Breadcrumb')
@@ -237,13 +237,13 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
   })
 
   it('before the listing loads the project segment degrades to the id (never an empty label)', async () => {
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     expect(w.find('[data-testid="report-crumb-project"]').text()).toBe(PROJECT)
     w.unmount()
   })
 
   it('the project crumb links to the project runs', async () => {
-    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     await w.find('[data-testid="report-crumb-project"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testruns')
@@ -252,7 +252,7 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
   })
 
   it('a switch is ONE route navigation: the view re-boots onto the new run', { timeout: 15000 }, async () => {
-    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     await w.find('[data-testid="run-switcher"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="run-switcher-opt-r-prev"]').trigger('click')

@@ -34,6 +34,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { DefectOccurrenceView, HistoryItem, ResultDetail } from '@/api/types'
 import { errorText } from '@/lib/errorText'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import CompareFilterBar, {
   type FilterChip,
@@ -58,6 +59,8 @@ const props = defineProps<{
    *  carries a transient amber 'attached' mark — defects only */
   attachedResultId?: string
 }>()
+
+const { projectParams } = useSpaceNav()
 
 // --- the wire: one row shape for every subject -----------------------------------
 
@@ -736,7 +739,7 @@ const visibleGroups = computed(() => {
       const showVs = stateOf(r) === 'matched' || stateOf(r) === 'ran'
       const sides =
         base && showVs ? rowVsSides(r, baseOccs) : { base: null, current: r }
-      const vs = showVs ? vsCompareTarget(props.project, sides) : null
+      const vs = showVs ? vsCompareTarget(props.project, sides, projectParams(props.project).spaceId) : null
       rows.push({
         resultId: r.resultId,
         caseId: r.caseId,

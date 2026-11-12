@@ -37,6 +37,7 @@ import TorIcon from '@/components/TorIcon.vue'
 import DashboardNewPopover from './DashboardNewPopover.vue'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import { useSpaceNav } from '@/lib/spaceNav'
 import {
   effectiveRefreshMode,
   REFRESH_CHOICES,
@@ -47,6 +48,7 @@ import type { Dashboard } from '@/api/types'
 const props = defineProps<{ project: string }>()
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const toast = useToastStore()
 
@@ -155,7 +157,7 @@ const visibleRows = computed(() => {
 })
 
 function tabHref(id: string): string {
-  return router.resolve({ name: 'board', params: { project: props.project, dashboardId: id } }).href
+  return router.resolve({ name: 'board', params: { ...projectParams(props.project), dashboardId: id } }).href
 }
 
 function tabAria(r: Row): string {
@@ -176,7 +178,7 @@ function onTabClick(e: MouseEvent, id: string) {
   // modifiers / non-left clicks keep the browser's native anchor behavior
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
   e.preventDefault()
-  router.push({ name: 'board', params: { project: props.project, dashboardId: id } })
+  router.push({ name: 'board', params: { ...projectParams(props.project), dashboardId: id } })
 }
 
 // ── keyboard: arrows move focus, Alt+arrows reorder, Home/End jump ─────
@@ -385,7 +387,7 @@ async function onMenuSelect(key: string) {
       const d = await store.makePersonalCopy(props.project, r.id)
       if (d) {
         toast.success(`Your copy of "${r.name}" was created`)
-        router.push({ name: 'board', params: { project: props.project, dashboardId: d.id } })
+        router.push({ name: 'board', params: { ...projectParams(props.project), dashboardId: d.id } })
       }
     } else if (key === 'publish') {
       await store.publishToProject(props.project, r.id)
@@ -425,7 +427,7 @@ const moreSections = computed(() => {
 
 function openBoard(id: string) {
   moreShow.value = false
-  router.push({ name: 'board', params: { project: props.project, dashboardId: id } })
+  router.push({ name: 'board', params: { ...projectParams(props.project), dashboardId: id } })
 }
 
 async function togglePin(r: Row) {
@@ -448,7 +450,7 @@ const editIsCopy = computed(() => activeBoard.value?.scope === 'project' && !can
  *  not leak into its fullscreen view). */
 function openFullscreen(id: string) {
   const keep = id === activeId.value ? route.query : {}
-  router.push({ name: 'board', params: { project: props.project, dashboardId: id }, query: { ...keep, nav: '0' } })
+  router.push({ name: 'board', params: { ...projectParams(props.project), dashboardId: id }, query: { ...keep, nav: '0' } })
 }
 
 /** the ⟳ control's effective mode: the URL token wins, else the doc's
@@ -483,14 +485,14 @@ async function startEdit() {
       const d = await store.makePersonalCopy(props.project, activeBoard.value.id)
       if (d) {
         toast.success('Your copy was created. Edits save there, the project board stays put')
-        router.push({ name: 'board-edit', params: { project: props.project, dashboardId: d.id } })
+        router.push({ name: 'board-edit', params: { ...projectParams(props.project), dashboardId: d.id } })
       }
     } catch (err) {
       toast.error(`Copy not created: ${(err as Error).message}`)
     }
     return
   }
-  router.push({ name: 'board-edit', params: { project: props.project, dashboardId: activeBoard.value.id } })
+  router.push({ name: 'board-edit', params: { ...projectParams(props.project), dashboardId: activeBoard.value.id } })
 }
 
 defineExpose({
@@ -711,7 +713,7 @@ defineExpose({
               />
               <router-link
                 class="more-manage"
-                :to="{ name: 'dashboards-manage', params: { project: props.project } }"
+                :to="{ name: 'dashboards-manage', params: projectParams(props.project) }"
                 data-testid="more-manage"
                 @click="moreShow = false"
               >

@@ -3,7 +3,7 @@
  * 2026-11-09): the owner's project-overview asks, verbatim —
  *
  *   'In the project overview I just wanna see the project cards, not
- *    recent run cards. The project name is the most important, mabe add
+ *    recent run cards. The project name is the most important, maybe add
  *    a small tren graph or dots (I prefer graph with pas courve ..)
  *    And the circle with the latest number'
  *
@@ -189,7 +189,7 @@ describe('the pass curve links to the latest run (owner round 3, item 9: trends 
     const w = await mountLanding()
     const link = w.findAll('.pcard')[0].find('[data-testid="project-card-trend-link"]')
     expect(link.exists()).toBe(true)
-    expect(link.attributes('href')).toBe('/projects/alpha/testruns/r5/report')
+    expect(link.attributes('href')).toBe('/spaces/general/projects/alpha/testruns/r5/report')
     // the accessible name carries BOTH the trend fact and the destination
     expect(link.attributes('aria-label')).toBe('pass rate over the last 5 runs, latest 90%, opens the latest run\'s report')
     expect(link.attributes('title')).toContain("Open the latest run's report")
@@ -203,13 +203,13 @@ describe('the pass curve links to the latest run (owner round 3, item 9: trends 
     await card.find('[data-testid="project-card-trend-link"]').trigger('click')
     expect(routerMock.push).toHaveBeenCalledWith({
       name: 'testrun-report',
-      params: { project: 'alpha', testrunId: 'r5' },
+      params: { spaceId: 'general', project: 'alpha', testrunId: 'r5' },
     })
     routerMock.push.mockClear()
     // the card's own affordance is unchanged: click anywhere else opens
     // the project (its opening section)
     await card.trigger('click')
-    expect(routerMock.push).toHaveBeenCalledWith(expect.objectContaining({ params: { project: 'alpha' } }))
+    expect(routerMock.push).toHaveBeenCalledWith(expect.objectContaining({ params: { spaceId: 'general', project: 'alpha' } }))
     w.unmount()
   })
 

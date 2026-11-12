@@ -122,9 +122,9 @@ describe('the route', () => {
   it('resolves by name with meta.bare, and renders the widget SOLO (one request for ONE widget)', async () => {
     world()
     const router = createRouter({ history: createMemoryHistory(), routes })
-    const target = router.resolve({ name: 'board-widget', params: { project: 'demo', dashboardId: 'p1', wid: 'w5' } })
+    const target = router.resolve({ name: 'board-widget', params: { spaceId: 'general', project: 'demo', dashboardId: 'p1', wid: 'w5' } })
     expect(target.meta.bare).toBe(true)
-    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w5')
+    const { w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w5')
     expect(w.find('[data-testid="board-widget-view"]').exists()).toBe(true)
     // SOLO: the fetch covers ONLY the embedded widget (never the board)
     const calls = dataCalls()
@@ -138,10 +138,10 @@ describe('the route', () => {
 
   it('not-found states: an unknown board, an unknown widget', async () => {
     world()
-    const { w } = await boot('/projects/demo/dashboards/zzz/widgets/w1')
+    const { w } = await boot('/spaces/general/projects/demo/dashboards/zzz/widgets/w1')
     expect(w.text()).toContain('Dashboard not found')
     w.unmount()
-    const { w: w2 } = await boot('/projects/demo/dashboards/p1/widgets/nope')
+    const { w: w2 } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/nope')
     expect(w2.text()).toContain('Widget not found')
     w2.unmount()
   })
@@ -150,7 +150,7 @@ describe('the route', () => {
 describe('the inherited URL filter grammar (§5.2)', () => {
   it('?v.*, ?filter, ?from/&to compose into the widget request (pinned AND quick AND ad-hoc)', async () => {
     world()
-    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1?v.label.platform=im910&filter=env==prod&from=1000&to=2000')
+    const { w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1?v.label.platform=im910&filter=env==prod&from=1000&to=2000')
     const calls = dataCalls()
     expect(calls).toHaveLength(1)
     // the composed RSQL: (pinned);(quick var);(ad-hoc) — a pure AND
@@ -165,10 +165,10 @@ describe('the inherited URL filter grammar (§5.2)', () => {
 describe('the title bar (?title=0 hides)', () => {
   it('shows the widget title by default, hides with ?title=0', async () => {
     world()
-    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1')
+    const { w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1')
     expect(w.find('.bw-title').text()).toContain('Pass rate')
     w.unmount()
-    const { w: w2 } = await boot('/projects/demo/dashboards/p1/widgets/w1?title=0')
+    const { w: w2 } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1?title=0')
     expect(w2.find('.bw-title').exists()).toBe(false)
     w2.unmount()
   })
@@ -178,7 +178,7 @@ describe('the scheme (?theme=light|dark, §5.2)', () => {
   it('forces the theme while open and restores the viewer\u2019s mode when the surface goes away', async () => {
     world()
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
-    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1?theme=dark')
+    const { w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1?theme=dark')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     w.unmount()
     await flushPromises()
@@ -190,7 +190,7 @@ describe('the scheme (?theme=light|dark, §5.2)', () => {
 describe('the inherited refresh cadence (?refresh=)', () => {
   it('re-fetches the widget on the timer (the URL token overrides the doc default; a change re-arms)', async () => {
     world()
-    const { router, w } = await boot('/projects/demo/dashboards/p1/widgets/w1?refresh=60')
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1?refresh=60')
     expect(dataCalls()).toHaveLength(1)
     vi.useFakeTimers()
     // a cadence CHANGE re-arms the interval (the URL is the source of

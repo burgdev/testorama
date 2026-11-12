@@ -32,6 +32,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import TorIcon from '@/components/TorIcon.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { projectLabel } from '@/lib/nav'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
 import RegistryRow from '@/components/defects/RegistryRow.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -148,12 +149,13 @@ const emit = defineEmits<{
 // --- R1: the pane head — the report's rp-head grammar -----------------------
 
 const projectsStore = useProjectsStore()
+const { projectParams } = useSpaceNav()
 const projectName = computed(() => projectLabel(props.project, projectsStore.items))
 const crumbSegments = computed<CrumbSegment[]>(() => [
   { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
   {
     label: projectName.value,
-    to: { name: 'testruns', params: { project: props.project } },
+    to: { name: 'testruns', params: projectParams(props.project) },
     title: `Test runs of ${projectName.value}`,
   },
   { label: 'Defects' },

@@ -103,6 +103,7 @@ import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { projectLabel } from '@/lib/nav'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunContextStore } from '@/stores/runContext'
 import { useScrollFades } from '@/composables/useScrollFades'
@@ -115,6 +116,7 @@ const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOv
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 const projectsStore = useProjectsStore()
 const runContext = useRunContextStore()
@@ -132,7 +134,7 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
   { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
   {
     label: projectName.value,
-    to: { name: 'testruns', params: { project: project.value } },
+    to: { name: 'testruns', params: projectParams(project.value) },
     title: `Test runs of ${projectName.value}`,
     testid: 'report-crumb-project',
   },
@@ -1389,7 +1391,7 @@ async function confirmHide() {
       // review fix 3: land on the TEST RUNS LIST, never the hidden run's
       // own detail (?show=hidden is maintainer-gated — a non-maintainer
       // would 404), and REPLACE so Back cannot return to a hidden report
-      await router.replace({ name: 'testruns', params: { project: project.value } })
+      await router.replace({ name: 'testruns', params: projectParams(project.value) })
     }
   } catch (err) {
     toast.error((err as Error).message || 'the action failed')
@@ -1410,7 +1412,7 @@ function switchRun(r: SwitchRun) {
   if (r.id === testrunId.value) return
   void router.push({
     name: 'testrun-report',
-    params: { project: project.value, testrunId: r.id },
+    params: { ...projectParams(project.value), testrunId: r.id },
     query: { ...route.query },
   })
 }
@@ -1483,7 +1485,7 @@ function onMenuKeydown(e: KeyboardEvent) {
 const fullSize = ref(false)
 const awesomeHref = computed(() => awesomeStyleUrl(testrunId.value))
 const externalHref = computed(() =>
-  selected.value ? externalResultPath(project.value, testrunId.value, selected.value.id) : '',
+  selected.value ? externalResultPath(project.value, testrunId.value, selected.value.id, projectParams(project.value).spaceId) : '',
 )
 
 // --- ITEM 7 (report-v3): LIVE ORDERING — SSE true-up -----------------------------
@@ -2404,7 +2406,7 @@ const durationText = computed(() => {
                   >{{ d.state }}</span>
                   <router-link
                     class="rp-defect-title"
-                    :to="{ name: 'defects', params: { project: project } }"
+                    :to="{ name: 'defects', params: projectParams(project) }"
                     :title="d.title"
                   >{{ d.title }}</router-link>
                   <span class="rp-dim tor-nums">{{ d.occurrences }}×</span>

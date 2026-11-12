@@ -94,6 +94,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import { humanDuration } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import TorIcon from '@/components/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
@@ -116,6 +117,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ toggle: [] }>()
+
+const { projectParams } = useSpaceNav()
 
 /** the primary label: the case's full name first, the attempt's own
  *  full name as the honest fallback, the legacy case name last */
@@ -252,7 +255,7 @@ function statusWord(r: RunsRowData): string {
       <router-link
         class="r-main"
         tabindex="-1"
-        :to="resultReportPath(project, row.testrunId, row.resultId)"
+        :to="resultReportPath(project, row.testrunId, row.resultId, projectParams(project).spaceId)"
         :title="`open ${primaryLabel(row)} (${row.resultId}) in its run report`"
       >
         <!-- fix-ui-polish item 1: the status icon is SHAPE-coded; the
@@ -393,7 +396,7 @@ function statusWord(r: RunsRowData): string {
         >
           <router-link
             class="r-attempt"
-            :to="resultReportPath(project, row.testrunId, a.resultId)"
+            :to="resultReportPath(project, row.testrunId, a.resultId, projectParams(project).spaceId)"
             :title="`open attempt ${a.attemptNo} (${a.resultId}) in its run report`"
           >
             <PreactIsland

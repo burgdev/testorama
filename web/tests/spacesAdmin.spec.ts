@@ -18,7 +18,7 @@ vi.mock('@/api/client', () => ({
 
 const replaceMock = vi.fn()
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { project: 'pay-api' }, query: {}, name: 'testruns', meta: {}, fullPath: '/projects/pay-api/testruns' }),
+  useRoute: () => ({ params: { spaceId: 'general', project: 'pay-api' }, query: {}, name: 'testruns', meta: {}, fullPath: '/spaces/general/projects/pay-api/testruns' }),
   useRouter: () => ({ replace: replaceMock, push: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
   RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
@@ -143,8 +143,14 @@ describe('the project picker groups by space (ungrouped last)', () => {
     })
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
-    const sel = w.findComponent(NSelect)
-    expect(sel.exists()).toBe(true)
+    // the SPACE selector (add-spaces-first-class) may render its own
+    // NSelect first in the DOM — target the project switcher by its
+    // testid, not by component order
+    const sel = w
+      .findAllComponents(NSelect)
+      .find((c) => c.element.closest('[data-testid="project-switcher"]') !== null)
+    expect(sel).toBeTruthy()
+    if (!sel) throw new Error('the project switcher select was not found')
     const options = sel.props('options') as Array<{ type?: string; label?: string; key?: string }>
     const groups = options.filter((o) => o.type === 'group') as Array<{
       type: 'group'; label: string; key: string; children: { label: string; value: string }[]

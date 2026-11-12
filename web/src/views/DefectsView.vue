@@ -38,6 +38,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
 import { errorText, failText } from '@/lib/errorText'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { useToastStore } from '@/stores/toast'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -77,6 +78,7 @@ import { runDefectsKeymap } from '@/components/defects/keymap'
 const toast = useToastStore()
 const router = useRouter()
 const route = useRoute()
+const { projectParams } = useSpaceNav()
 
 const {
   project,
@@ -1260,7 +1262,7 @@ onBeforeUnmount(() => {
           @open="openDefect"
           @filter="onOverviewFilter"
           @table="view = 'table'"
-          @run="(id: string) => router.push({ name: 'testrun-report', params: { project: project, testrunId: id } })"
+          @run="(id: string) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
         />
       </div>
     </section>

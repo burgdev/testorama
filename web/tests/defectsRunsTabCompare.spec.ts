@@ -140,7 +140,7 @@ describe('the run header anatomy (the M8 nesting law)', () => {
     expect(toggle.element.parentElement).toBe(link.element.parentElement)
     expect(JSON.parse(link.attributes('data-to')!)).toEqual({
       name: 'testrun-report',
-      params: { project: 'p1', testrunId: RUN_B },
+      params: { spaceId: 'general', project: 'p1', testrunId: RUN_B },
     })
     w.unmount()
   })
@@ -285,7 +285,7 @@ describe('the per-row compare entries (the picker grammar, base = the previous r
     expect(vs.attributes('title')).toBe('Compare with this occurrence')
     expect(JSON.parse(vs.attributes('data-to')!)).toEqual({
       name: 'compare-results',
-      params: { project: 'p1' },
+      params: { spaceId: 'general', project: 'p1' },
       query: { left: 'rid-b1', leftRun: RUN_B, right: 'rid-a1', rightRun: RUN_A },
     })
     // the FIRST cell of the row: before the status icon, fixed 24px

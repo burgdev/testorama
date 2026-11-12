@@ -19,6 +19,7 @@ import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useProjectsStore } from '@/stores/projects'
+import { spaceSegmentOf } from '@/lib/spaceNav'
 
 const router = useRouter()
 const projects = useProjectsStore()
@@ -58,13 +59,13 @@ onMounted(async () => {
   const known = new Set(projects.items.map((p) => p.id))
   const pick = candidates.find((id) => known.has(id))
   if (pick) {
-    router.replace({ name: 'dashboards', params: { project: pick } })
+    router.replace({ name: 'dashboards', params: { spaceId: spaceSegmentOf(pick, projects.items), project: pick } })
     return
   }
   // 3. the first known project
   const first = projects.items[0]?.id
   if (first) {
-    router.replace({ name: 'dashboards', params: { project: first } })
+    router.replace({ name: 'dashboards', params: { spaceId: spaceSegmentOf(first, projects.items), project: first } })
     return
   }
   // 4. empty install: the projects overview owns the first-run state

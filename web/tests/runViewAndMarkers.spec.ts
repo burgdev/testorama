@@ -116,7 +116,7 @@ async function settle() {
   await flushPromises()
 }
 
-async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+async function mountReport(path = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const View = (await import('@/views/TestRunReportView.vue')).default
@@ -135,11 +135,11 @@ afterEach(() => {
 })
 
 describe('route retirement — the bare run URL redirects onto the report', () => {
-  it('/projects/:p/testruns/:run redirects to .../report with query and hash preserved', async () => {
+  it('/spaces/general/projects/:p/testruns/:run redirects to .../report with query and hash preserved', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push(`/projects/${PROJECT}/testruns/${TESTRUN}?show=hidden#rb`)
+    await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}?show=hidden#rb`)
     expect(router.currentRoute.value.name).toBe('testrun-report')
-    expect(router.currentRoute.value.path).toBe(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    expect(router.currentRoute.value.path).toBe(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     expect(router.currentRoute.value.query.show).toBe('hidden')
     expect(router.currentRoute.value.hash).toBe('#rb')
   })
@@ -168,7 +168,7 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
   })
 
   it('a #<hash> selection replaces the overview; `(< back)` returns to it', async () => {
-    const { w, router } = await mountReport(`${`/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
+    const { w, router } = await mountReport(`${`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
     await settle()
     expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(false)
     expect(w.find('.rp-detail-body').exists()).toBe(true)
@@ -185,7 +185,7 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
   })
 
   it('the (Overview) button is the explicit destination (closes a selection too)', async () => {
-    const { w, router } = await mountReport(`${`/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
+    const { w, router } = await mountReport(`${`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
     await settle()
     expect(w.find('.rp-detail-body').exists()).toBe(true)
     await w.find('[data-testid="report-overview-btn"]').trigger('click')

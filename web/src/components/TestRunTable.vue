@@ -12,6 +12,7 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
@@ -34,6 +35,8 @@ const props = defineProps<{
    *  on it and its flash animation replays (reduced-motion: none) */
   flashSeq?: Record<string, number>
 }>()
+
+const { projectParams } = useSpaceNav()
 
 const emit = defineEmits<{
   'update:order': [value: string]
@@ -320,7 +323,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             <div class="refstack">
               <RouterLink
                 class="tor-mono ref"
-                :to="{ name: 'testrun-report', params: { project: project, testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
+                :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
                 :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                 @click.stop
               >{{ testrunRef(l) }}</RouterLink>

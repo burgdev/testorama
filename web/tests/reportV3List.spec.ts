@@ -202,7 +202,7 @@ function mockApi() {
   })
 }
 
-async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+async function mountReport(path = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const View = (await import('@/views/TestRunReportView.vue')).default
@@ -378,7 +378,7 @@ describe('item 8 — the flat view: per-case rows + the full-ID subtitle', () =>
 
 describe('item 7 — settle safety (review round)', () => {
   it('a hide DURING a pending settle drops the timer: no refetch against the hidden run', { timeout: 15000 }, async () => {
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     const { useLiveStore } = await import('@/stores/live')
     const live = useLiveStore()
     // schedule a settle…
@@ -478,7 +478,7 @@ describe('item 7 — settle safety (review round)', () => {
 
 describe('item 2 — tab-data edges (review round)', () => {
   it('a clean run (no failures) settles the tabs: NO defects/attachments fetch, honest notes, no badges', { timeout: 15000 }, async () => {
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${CLEAN_RUN}/report`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${CLEAN_RUN}/report`)
     await new Promise((r) => setTimeout(r, 500)) // past the tab-data debounce
     expect(apiMock.mock.calls.filter(([u]) => String(u).includes('/defects')).length).toBe(0)
     expect(apiMock.mock.calls.filter(([u]) => String(u).includes('/attachments')).length).toBe(0)
@@ -493,13 +493,13 @@ describe('item 2 — tab-data edges (review round)', () => {
 
   it('a LATE defects response never clobbers the next run’s tabs (seq guard)', { timeout: 15000 }, async () => {
     mockOpts = { defectsDelay: 700 }
-    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     // wait for the l3 defects fan-out to START (debounce 250ms) with its
     // response held back
     await new Promise((r) => setTimeout(r, 400))
     expect(apiMock.mock.calls.some(([u]) => String(u).includes('/defects'))).toBe(true)
     // switch to the clean run while the response is in flight
-    await router.push(`/projects/${PROJECT}/testruns/${CLEAN_RUN}/report`)
+    await router.push(`/spaces/general/projects/${PROJECT}/testruns/${CLEAN_RUN}/report`)
     await flushPromises()
     await new Promise((r) => setTimeout(r, 1100)) // the late response lands + the clean run settles
     await flushPromises()

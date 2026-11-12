@@ -27,6 +27,7 @@ import { computed, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { DefectOccurrence, DefectTimelineTick } from '@/api/types'
 import { shortRunId } from '@/lib/runIdentity'
+import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/TorIcon.vue'
 import {
   applyDotPick,
@@ -51,6 +52,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ close: [] }>()
+
+const { projectParams } = useSpaceNav()
 
 // --- the run list + the pair --------------------------------------------------------
 
@@ -133,12 +136,12 @@ const canPick = computed(() => !!pick.value && !!baseRun.value && !!currentRun.v
 
 const unifiedTarget = computed(() =>
   canPick.value && pick.value
-    ? runCompareTarget(props.project, pick.value.baseId, pick.value.currentId)
+    ? runCompareTarget(props.project, pick.value.baseId, pick.value.currentId, 'diff', projectParams(props.project).spaceId)
     : null,
 )
 const dualTarget = computed(() =>
   canPick.value && pick.value
-    ? runCompareTarget(props.project, pick.value.baseId, pick.value.currentId, 'dual')
+    ? runCompareTarget(props.project, pick.value.baseId, pick.value.currentId, 'dual', projectParams(props.project).spaceId)
     : null,
 )
 
@@ -147,7 +150,7 @@ const dualTarget = computed(() =>
 const sides = computed(() =>
   pick.value ? vsSides(props.occurrences, pick.value.baseId, pick.value.currentId) : null,
 )
-const vsTarget = computed(() => (sides.value ? vsCompareTarget(props.project, sides.value) : null))
+const vsTarget = computed(() => (sides.value ? vsCompareTarget(props.project, sides.value, projectParams(props.project).spaceId) : null))
 const vsDisabledReason = computed(() => {
   if (!sides.value || !vsTarget.value) {
     const neither = !sides.value?.base && !sides.value?.current
@@ -309,7 +312,7 @@ const vsDisabledReason = computed(() => {
          of every occurrence over time; the header Compare link's home -->
     <router-link
       class="cpick-all"
-      :to="{ name: 'defect-compare', params: { project: project, defectId: defectId } }"
+      :to="{ name: 'defect-compare', params: { ...projectParams(project), defectId } }"
       data-testid="compare-open-defect-view"
     >All occurrences over time<span
       class="cpick-all-arrow"

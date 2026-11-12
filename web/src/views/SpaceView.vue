@@ -22,6 +22,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, Counts } from '@/api/types'
+import { GENERAL_SPACE, GENERAL_SPACE_LABEL, spaceSegmentOf } from '@/lib/spaceNav'
 import { passRatePct, relTime } from '@/lib/format'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -40,9 +41,18 @@ const loading = ref(true)
 const latest = ref<Record<string, TestRunItem>>({})
 
 const spaceId = computed(() => String(route.params.spaceId ?? ''))
+/** the semantic scope the URL segment names: the reserved "general"
+ *  segment is the NULL space (ungrouped) — add-spaces-first-class made
+ *  it a first-class selector target, so the member filter maps it to '' */
+const spaceScope = computed(() => (spaceId.value === GENERAL_SPACE ? '' : spaceId.value))
 /** member projects of THIS space, in the server's listing order */
-const members = computed(() => projects.items.filter((p) => (p.spaceId ?? '') === spaceId.value))
-const spaceName = computed(() => members.value.find((p) => p.spaceName)?.spaceName ?? spaceId.value)
+const members = computed(() => projects.items.filter((p) => (p.spaceId ?? '') === spaceScope.value))
+const spaceName = computed(
+  () =>
+    (spaceId.value === GENERAL_SPACE ? GENERAL_SPACE_LABEL : '') ||
+    members.value.find((p) => p.spaceName)?.spaceName ||
+    spaceId.value,
+)
 
 /** summed counters over the members' newest runs — the space's current
  *  shape. Projects without runs contribute nothing (their absence is the
@@ -94,7 +104,10 @@ function lastActivity(p: ProjectItem): string {
 }
 
 function open(projectId: string) {
-  void router.push({ name: 'testruns', params: { project: projectId } })
+  // the space segment rides along (add-spaces-first-class): the member's
+  // own space is THIS space — derived from the listing (the general
+  // segment maps to ungrouped on both ends)
+  void router.push({ name: 'testruns', params: { spaceId: spaceSegmentOf(projectId, projects.items), project: projectId } })
 }
 
 function back() {

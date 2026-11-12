@@ -26,7 +26,7 @@ const LastRunsStrip = (await import('@/components/analytics/LastRunsStrip.vue'))
 // memory router parked at a report-shaped path
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
-async function stripRouter(path = '/projects/demo/testruns/run_A/report') {
+async function stripRouter(path = '/spaces/general/projects/demo/testruns/run_A/report') {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   return router

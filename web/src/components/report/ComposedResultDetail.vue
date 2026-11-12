@@ -66,6 +66,7 @@ import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
@@ -97,6 +98,7 @@ reapplyTheme()
 
 const router = useRouter()
 const route = useRoute()
+const { projectParams } = useSpaceNav()
 
 /** the session flags a compare-bound link must carry (the
  *  85a3f48 query-keep law, narrowed to the flags the compare page
@@ -490,7 +492,7 @@ async function goToHistoryDot(dot: { id: string }) {
       // every selection navigation; a path-string location makes
       // vue-router re-derive the query and silently drop it)
       await router.push({
-        path: reportRoutePath(props.project, hit.testrun!.id),
+        path: reportRoutePath(props.project, hit.testrun!.id, projectParams(props.project).spaceId),
         hash: `#${encodeURIComponent(hit.id)}`,
         query: { ...route.query },
       })
@@ -1812,7 +1814,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               v-if="h.id !== result.id"
               :to="{
                 name: 'compare-mode',
-                params: { project: project, mode: 'history' },
+                params: { ...projectParams(project), mode: 'history' },
                 query: { run: testrunId, result: result.id, ...compareFlags() },
                 hash: `#${encodeURIComponent(h.id)}`,
               }"
@@ -1838,7 +1840,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               <router-link
                 v-if="h.testrun?.id && h.id !== result.id"
                 class="row-link tor-mono"
-                :to="{ path: reportRoutePath(project, h.testrun.id), hash: '#' + encodeURIComponent(h.id), query: { ...route.query } }"
+                :to="{ path: reportRoutePath(project, h.testrun.id, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: { ...route.query } }"
                 :title="`Open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
               >{{ h.testrun.title || h.testrun.externalRef || shortRunId(h.testrun.id) }}</router-link>
               <span
@@ -1956,7 +1958,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               v-if="variant.rid !== result.id"
               :to="{
                 name: 'compare-mode',
-                params: { project: project, mode: 'matrix' },
+                params: { ...projectParams(project), mode: 'matrix' },
                 query: { run: testrunId, result: result.id, ...compareFlags() },
                 hash: `#${encodeURIComponent(variant.rid)}`,
               }"
@@ -2038,7 +2040,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </section>
           <router-link
             class="metrics-open"
-            :to="{ name: 'case-metrics', params: { project: project, caseId: doc.testorama?.caseId ?? result.caseId } }"
+            :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId: doc.testorama?.caseId ?? result.caseId } }"
           >View full series →</router-link>
         </template>
         <p

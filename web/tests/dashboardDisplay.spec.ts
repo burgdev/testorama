@@ -35,7 +35,7 @@ vi.mock('@/lib/echartsCore', async () => {
 })
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { project: 'demo' }, query: {}, name: 'board' }),
+  useRoute: () => ({ params: { spaceId: 'general', project: 'demo' }, query: {}, name: 'board' }),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
 }))
 vi.mock('@/composables/useTheme', async () => {

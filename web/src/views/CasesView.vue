@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { errorText, failText } from '@/lib/errorText'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { canCollabWrite, myUserId } from '@/lib/collab'
@@ -23,6 +24,7 @@ import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const filter = computed(() => (route.query.filter as string) ?? '')
@@ -282,8 +284,8 @@ async function assignMe(c: CaseItem) {
             :key="c.id"
             :data-case="c.id"
             tabindex="0"
-            @click="router.push({ name: 'case-detail', params: { project: project, caseId: c.id } })"
-            @keydown.enter.prevent="router.push({ name: 'case-detail', params: { project: project, caseId: c.id } })"
+            @click="router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: c.id } })"
+            @keydown.enter.prevent="router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: c.id } })"
           >
             <td>
               <StatusLabel :status="c.currentStatus || 'unknown'" />

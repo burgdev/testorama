@@ -59,10 +59,11 @@ describe('board-route empty-project guards (HOT BUG)', () => {
 
   it('ProjectHomeRedirect replaces onto the dashboards shell WITHOUT fetching (§2.4: resolution moved into the shell)', async () => {
     routeParams.project = 'demo'
+    routeParams.spaceId = 'general'
     apiMock.mockResolvedValue({ data: [] })
     mount(ProjectHomeRedirect, { attachTo: document.body })
     await flushPromises()
-    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'demo' } })
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'demo' } })
     // the redirect itself resolves nothing — the shell's '' child does
     expect(apiMock).not.toHaveBeenCalled()
   })

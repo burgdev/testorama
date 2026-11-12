@@ -46,7 +46,7 @@ describe('AppLanding — the opening route (§1.3)', () => {
     apiMock.mockResolvedValue({ data: [{ key: 'default_project', value: 'pinned' }] })
     const w = mount(AppLanding, { attachTo: document.body })
     await flushPromises()
-    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'pinned' } })
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'pinned' } })
     w.unmount()
   })
 
@@ -54,7 +54,7 @@ describe('AppLanding — the opening route (§1.3)', () => {
     apiMock.mockResolvedValue({ data: [{ key: 'default_project', value: 'ghost' }] })
     const w = mount(AppLanding, { attachTo: document.body })
     await flushPromises()
-    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'first-project' } })
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'first-project' } })
     w.unmount()
   })
 
@@ -64,7 +64,7 @@ describe('AppLanding — the opening route (§1.3)', () => {
     localStorage.setItem('testorama.lastProject', 'recent')
     const w = mount(AppLanding, { attachTo: document.body })
     await flushPromises()
-    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'recent' } })
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'recent' } })
     w.unmount()
   })
 
@@ -73,7 +73,7 @@ describe('AppLanding — the opening route (§1.3)', () => {
     const w = mount(AppLanding, { attachTo: document.body })
     await flushPromises()
     expect(projectsStore.load).toHaveBeenCalled()
-    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'first-project' } })
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'first-project' } })
     w.unmount()
   })
 
@@ -92,7 +92,7 @@ describe('AppLanding — the opening route (§1.3)', () => {
     localStorage.setItem('testorama.lastProject', 'recent')
     const w = mount(AppLanding, { attachTo: document.body })
     await flushPromises()
-    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'recent' } })
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'recent' } })
     w.unmount()
   })
 })

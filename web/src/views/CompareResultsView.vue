@@ -29,6 +29,7 @@ import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
 import { absTime, humanDuration } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -40,6 +41,7 @@ import { pairAttachments, type AttachmentSide } from '@/components/report/compar
 reapplyTheme()
 
 const route = useRoute()
+const { projectParams } = useSpaceNav()
 
 /** the testrun for each result — the doc fetch needs it; the compare
  *  deep link carries only result ids, so the parent view passes them
@@ -300,8 +302,8 @@ const backTarget = computed(() => {
   const leftRid = routeQuery('left')
   const hash = backRun.value && leftRid ? `#${encodeURIComponent(leftRid)}` : route.hash
   return backRun.value
-    ? { name: 'testrun-report', params: { project: project.value, testrunId: backRun.value }, query, hash }
-    : { name: 'testruns', params: { project: project.value }, query }
+    ? { name: 'testrun-report', params: { ...projectParams(project.value), testrunId: backRun.value }, query, hash }
+    : { name: 'testruns', params: projectParams(project.value), query }
 })
 const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Back to test runs'))
 

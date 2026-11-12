@@ -149,7 +149,7 @@ afterEach(() => {
 
 describe('the deterministic back of the direct-compare test detail (owner report: "< back does not work")', () => {
   it('a DIRECTLY OPENED compare (one history entry, the shared-link posture) backs to the pair\'s run report — never a history no-op', async () => {
-    const { w, router } = await mountAt('/projects/demo/compare?left=rA&right=rB&run=l1', CompareResultsView)
+    const { w, router } = await mountAt('/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1', CompareResultsView)
     expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
     const back = w.find('[data-testid="cmp-back"]')
     expect(back.exists()).toBe(true)
@@ -165,7 +165,7 @@ describe('the deterministic back of the direct-compare test detail (owner report
 
   it('the back keeps the session flags (?nav=0, ?show=hidden) and drops the compare\'s own pair params', async () => {
     const { w, router } = await mountAt(
-      '/projects/demo/compare?left=rA&right=rB&run=l1&nav=0&show=hidden',
+      '/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1&nav=0&show=hidden',
       CompareResultsView,
     )
     await w.find('[data-testid="cmp-back"]').trigger('click')
@@ -181,7 +181,7 @@ describe('the deterministic back of the direct-compare test detail (owner report
   })
 
   it('a compare with NO run context (the guidance state) backs to the runs list — the section-list law', async () => {
-    const { w, router } = await mountAt('/projects/demo/compare', CompareResultsView)
+    const { w, router } = await mountAt('/spaces/general/projects/demo/compare', CompareResultsView)
     const back = w.find('[data-testid="cmp-back"]')
     expect(back.attributes('title')).toBe('Back to test runs')
     await back.trigger('click')
@@ -192,7 +192,7 @@ describe('the deterministic back of the direct-compare test detail (owner report
 
   it('a vs-link entry (leftRun/rightRun form) backs to the VIEWED run (left), resolvable before the docs land', async () => {
     const { w, router } = await mountAt(
-      '/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2&show=hidden',
+      '/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2&show=hidden',
       CompareResultsView,
     )
     await w.find('[data-testid="cmp-back"]').trigger('click')
@@ -208,7 +208,7 @@ describe('the deterministic back of the direct-compare test detail (owner report
 
 describe('report deep links keep the session flags (the 85a3f48 query-keep law)', () => {
   it('the report\'s last-runs strip cells carry ?nav=0/?show=hidden alongside the #rid hash', async () => {
-    const { w } = await mountAt('/projects/demo/testruns/l1/report?nav=0&show=hidden', LastRunsStrip, {
+    const { w } = await mountAt('/spaces/general/projects/demo/testruns/l1/report?nav=0&show=hidden', LastRunsStrip, {
       project: 'demo',
       caseId: 'case-9',
       currentRunId: 'l1',
@@ -228,7 +228,7 @@ describe('report deep links keep the session flags (the 85a3f48 query-keep law)'
   })
 
   it('the case detail\'s history rows deep-link into the report KEEPING ?show=hidden', async () => {
-    const { w } = await mountAt('/projects/demo/testcases/case-9?show=hidden', CaseDetailView)
+    const { w } = await mountAt('/spaces/general/projects/demo/testcases/case-9?show=hidden', CaseDetailView)
     await flushPromises()
     const rows = w.findAll('[data-testid="case-history"] .ttestrun')
     expect(rows.length).toBeGreaterThan(0)
@@ -247,7 +247,7 @@ describe('report deep links keep the session flags (the 85a3f48 query-keep law)'
       duration: 5, startMs: 100, stopMs: 105, retryOf: '', isLatest: true,
       flaky: false, flakyHint: false, seq: 1, createdAt: 100, name: 'test_cart',
     }
-    const { w } = await mountAt('/projects/demo/testruns/l1/report?nav=0&show=hidden', ComposedResultDetail, {
+    const { w } = await mountAt('/spaces/general/projects/demo/testruns/l1/report?nav=0&show=hidden', ComposedResultDetail, {
       project: 'demo',
       testrunId: 'l1',
       result,

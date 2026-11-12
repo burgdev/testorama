@@ -24,6 +24,7 @@ import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized }
 import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
 import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import { effectiveRefreshMode, modeIsLive, useBoardAutoRefresh } from '@/components/dashboards/boardRefresh'
@@ -38,6 +39,7 @@ import type { Dashboard } from '@/api/types'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const toast = useToastStore()
 
@@ -75,7 +77,7 @@ watch(
   () => [editing.value, dashboard.value?.id, editIsCopy.value] as const,
   ([edits, , isCopy]) => {
     if (edits && isCopy && dashboard.value) {
-      router.replace({ name: 'board', params: { project: project.value, dashboardId: dashboardId.value } })
+      router.replace({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
     }
   },
   { immediate: true },
@@ -85,7 +87,7 @@ watch(
  *  once so old links keep working (consumed: a refresh opens view mode) */
 onMounted(() => {
   if (route.name === 'board' && route.query.edit === '1') {
-    router.replace({ name: 'board-edit', params: { project: project.value, dashboardId: dashboardId.value }, query: {} })
+    router.replace({ name: 'board-edit', params: { ...projectParams(project.value), dashboardId: dashboardId.value }, query: {} })
   }
 })
 
@@ -96,14 +98,14 @@ async function startEdit() {
       const copy = await store.makePersonalCopy(project.value, dashboard.value.id)
       if (copy) {
         toast.success('Your copy was created. Edits save there, the project board stays put')
-        router.push({ name: 'board-edit', params: { project: project.value, dashboardId: copy.id } })
+        router.push({ name: 'board-edit', params: { ...projectParams(project.value), dashboardId: copy.id } })
       }
     } catch (err) {
       toast.error(`Copy not created: ${(err as Error).message}`)
     }
     return
   }
-  router.push({ name: 'board-edit', params: { project: project.value, dashboardId: dashboard.value.id } })
+  router.push({ name: 'board-edit', params: { ...projectParams(project.value), dashboardId: dashboard.value.id } })
 }
 
 /** save the doc, then leave to the view route (or the guard's
@@ -116,7 +118,7 @@ async function saveDoc(doc: Dashboard['doc'], target?: RouteLocationNormalized |
     toast.success('Dashboard saved')
     leaveBypass = true
     if (target) await router.push(target)
-    else await router.push({ name: 'board', params: { project: project.value, dashboardId: dashboard.value.id } })
+    else await router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboard.value.id } })
   } catch (err) {
     // §3.4: a 400 highlights the NAMED widget inline (no hint copy)
     const msg = (err as Error).message
@@ -165,7 +167,7 @@ async function discardAndLeave() {
   leaveBypass = true
   try {
     if (to) await router.push(to)
-    else await router.push({ name: 'board', params: { project: project.value, dashboardId: dashboardId.value } })
+    else await router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
   } finally {
     leaveBypass = false
   }
@@ -190,7 +192,7 @@ async function saveAndLeave() {
 /** the builder's Cancel is an explicit discard: leave immediately */
 function cancelEdit() {
   leaveBypass = true
-  router.push({ name: 'board', params: { project: project.value, dashboardId: dashboardId.value } })
+  router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
 }
 
 // ── the header menu: the scope moves (§2.5) ────────────────────────────
@@ -217,7 +219,7 @@ async function onBoardMenu(key: string) {
       const copy = await store.makePersonalCopy(project.value, d.id)
       if (copy) {
         toast.success(`Your copy of "${d.doc?.name ?? d.name}" was created`)
-        router.push({ name: 'board', params: { project: project.value, dashboardId: copy.id } })
+        router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: copy.id } })
       }
     }
   } catch (err) {
@@ -481,7 +483,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       class="state bad"
     >
       Dashboard not found.
-      <router-link :to="{ name: 'dashboards', params: { project } }">
+      <router-link :to="{ name: 'dashboards', params: projectParams(project) }">
         Back to dashboards
       </router-link>
     </p>

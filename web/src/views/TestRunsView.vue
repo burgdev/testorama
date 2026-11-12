@@ -18,6 +18,7 @@ import { NSelect } from 'naive-ui'
 import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { quoteValue } from '@/lib/rsql'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
@@ -36,6 +37,7 @@ import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
@@ -817,7 +819,7 @@ onBeforeUnmount(() => loadSeq++)
               v-for="l in visibleGroupRows(g)!"
               :key="l.id"
               class="grow"
-              :to="{ name: 'testrun-report', params: { project: project, testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
+              :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
             >
               <StatusLabel :status="l.verdict || 'unknown'" />
               <span class="grow-ref tor-mono">{{ l.externalRef || l.title || l.id }}</span>
@@ -887,7 +889,7 @@ onBeforeUnmount(() => loadSeq++)
       :loading-more="loadingMore"
       :flash-seq="flashSeq"
       @update:order="setOrder"
-      @open="(id) => router.push({ name: 'testrun-report', params: { project: project, testrunId: id } })"
+      @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
       @load-more="loadMore"
     />
   </section>

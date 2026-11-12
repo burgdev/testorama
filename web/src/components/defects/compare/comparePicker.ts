@@ -161,10 +161,11 @@ export function runCompareTarget(
   baseId: string,
   currentId: string,
   mode: 'diff' | 'dual' = 'diff',
+  spaceId = '',
 ): RouteLocationRaw {
   return {
     name: 'testrun-compare',
-    params: { project, testrunId: currentId },
+    params: spaceId ? { spaceId, project, testrunId: currentId } : { project, testrunId: currentId },
     query: mode === 'dual' ? { base: baseId, mode: 'dual' } : { base: baseId },
   }
 }
@@ -180,11 +181,12 @@ export function runCompareTarget(
 export function vsCompareTarget(
   project: string,
   sides: { base: DefectOccurrence | null; current: DefectOccurrence | null },
+  spaceId = '',
 ): RouteLocationRaw | null {
   if (!sides.base || !sides.current) return null
   return {
     name: 'compare-results',
-    params: { project },
+    params: spaceId ? { spaceId, project } : { project },
     query: {
       left: sides.current.resultId,
       leftRun: sides.current.testrunId,

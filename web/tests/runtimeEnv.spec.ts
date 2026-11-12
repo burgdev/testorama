@@ -75,9 +75,9 @@ describe('same-origin URLs are byte-identical to the embedded UI', () => {
 
   it('report links stay the bare mount paths; SPA routes are pure paths (the static host owns them)', () => {
     expect(canonicalServerReportUrl('run 1')).toBe('/testruns/run%201/report/')
-    expect(reportRoutePath('p', 'r')).toBe('/projects/p/testruns/r/report')
-    expect(resultReportPath('p', 'r', 'c')).toBe('/projects/p/testruns/r/report#c')
-    expect(externalResultPath('p', 'r', 'c')).toBe('/projects/p/testruns/r/report/external/c')
+    expect(reportRoutePath('p', 'r')).toBe('/spaces/general/projects/p/testruns/r/report')
+    expect(resultReportPath('p', 'r', 'c')).toBe('/spaces/general/projects/p/testruns/r/report#c')
+    expect(externalResultPath('p', 'r', 'c')).toBe('/spaces/general/projects/p/testruns/r/report/external/c')
   })
 })
 
@@ -92,7 +92,7 @@ describe('split deployment URLs', () => {
     expect(canonicalServerReportUrl('r')).toBe('https://api.example.test/testruns/r/report/')
     setEnv({ apiUrl: 'https://api.example.test', reportUrl: 'https://reports.example.test' })
     expect(canonicalServerReportUrl('r')).toBe('https://reports.example.test/testruns/r/report/')
-    expect(reportRoutePath('p', 'r')).toBe('/projects/p/testruns/r/report')
+    expect(reportRoutePath('p', 'r')).toBe('/spaces/general/projects/p/testruns/r/report')
   })
 })
 

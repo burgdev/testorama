@@ -14,6 +14,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
 import DashboardTemplatePicker from '@/components/dashboards/DashboardTemplatePicker.vue'
 import DashboardNewPopover from '@/components/dashboards/DashboardNewPopover.vue'
@@ -21,6 +22,7 @@ import type { Dashboard, DashboardTemplate } from '@/api/types'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const toast = useToastStore()
 
@@ -48,7 +50,7 @@ async function createFromTemplate(t: DashboardTemplate) {
     const d = await store.create(project.value, { name: t.name, scope: 'personal', doc: t.doc })
     if (d) {
       toast.success(`"${t.name}" created (your personal copy)`)
-      router.push({ name: 'board', params: { project: project.value, dashboardId: d.id } })
+      router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: d.id } })
     }
   } catch (err) {
     toast.error(`Not created: ${(err as Error).message}`)
@@ -73,7 +75,7 @@ async function makePersonalCopy(d: Dashboard) {
     const copy = await store.makePersonalCopy(project.value, d.id)
     if (copy) {
       toast.success(`Your copy of "${d.doc?.name ?? d.name}" was created`)
-      router.push({ name: 'board', params: { project: project.value, dashboardId: copy.id } })
+      router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: copy.id } })
     }
   } catch (err) {
     toast.error(`Not copied: ${(err as Error).message}`)
@@ -135,7 +137,7 @@ defineExpose({ onRowMenu, canMaintain, confirmingDelete, reallyRemove })
 function open(d: Dashboard) {
   // HOT BUG GUARD: never build a board URL without both params
   if (!project.value || !d.id) return
-  router.push({ name: 'board', params: { project: project.value, dashboardId: d.id } })
+  router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: d.id } })
 }
 </script>
 

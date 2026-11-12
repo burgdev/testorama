@@ -39,7 +39,7 @@ const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 
 const routeState = reactive({
-  params: { project: 'p1' } as Record<string, string>,
+  params: { spaceId: 'general', project: 'p1' } as Record<string, string>,
   query: {} as Record<string, string>,
 })
 const routerReplace = vi.fn()
@@ -341,7 +341,7 @@ describe('reopen: ONE target, verified against the machine', () => {
     expect(merged.text()).toBe('Merged into "checkout flake"')
     expect(JSON.parse(merged.attributes('data-to') ?? '{}')).toEqual({
       name: 'defect-detail',
-      params: { project: 'p1', defectId: 'd9' },
+      params: { spaceId: 'general', project: 'p1', defectId: 'd9' },
     })
     // the next-step sentence states the merge
     expect(w.find('[data-testid="defect-next-step"]').text()).toContain(

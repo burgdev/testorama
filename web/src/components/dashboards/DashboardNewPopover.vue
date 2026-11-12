@@ -13,11 +13,13 @@ import { useRouter } from 'vue-router'
 import { NPopover, NRadioGroup, NRadioButton, NSelect } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import { useSpaceNav } from '@/lib/spaceNav'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
 const emit = defineEmits<{ created: [d: Dashboard] }>()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const toast = useToastStore()
 
@@ -68,7 +70,7 @@ async function create() {
       toast.success(newForm.scope === 'project' ? `"${name}" is shared with the project` : `"${name}" created (yours)`)
       show.value = false
       emit('created', d)
-      router.push({ name: 'board-edit', params: { project: props.project, dashboardId: d.id } })
+      router.push({ name: 'board-edit', params: { ...projectParams(props.project), dashboardId: d.id } })
     }
   } catch (err) {
     toast.error(`Not created: ${(err as Error).message}`)

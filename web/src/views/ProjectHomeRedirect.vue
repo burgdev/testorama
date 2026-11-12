@@ -16,14 +16,17 @@ const router = useRouter()
 
 onMounted(() => {
   const project = String(route.params.project ?? '')
+  const spaceId = String(route.params.spaceId ?? '')
   // HOT BUG GUARD: an empty project param (a stale link, a trailing-slash
   // route match) must never build a board/dashboard URL — /projects//dashboards
   // collapses and the router reads it as {project:'dashboards'}. The overview.
-  if (!project) {
+  if (!project || !spaceId) {
     router.replace({ name: 'dashboard' })
     return
   }
-  router.replace({ name: 'dashboards', params: { project } })
+  // the space segment rides along (add-spaces-first-class): the home
+  // replace stays INSIDE the same space-scoped project URL
+  router.replace({ name: 'dashboards', params: { spaceId, project } })
 })
 </script>
 

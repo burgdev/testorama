@@ -7,6 +7,7 @@
  */
 import { computed } from 'vue'
 import { relTime } from '@/lib/format'
+import { useSpaceNav } from '@/lib/spaceNav'
 import type { Mute } from '@/api/types'
 
 const props = defineProps<{
@@ -14,6 +15,8 @@ const props = defineProps<{
   /** the driving defect's title (fetched by the view; '' degrades) */
   driverTitle?: string
 }>()
+
+const { projectParams } = useSpaceNav()
 
 const emit = defineEmits<{
   'open-defect': [id: string]
@@ -60,7 +63,7 @@ const law = computed(() =>
       <p class="m-sentence">
         <router-link
           class="m-link tor-mono"
-          :to="{ name: 'case-detail', params: { project: mute.projectId, caseId: mute.caseId } }"
+          :to="{ name: 'case-detail', params: { ...projectParams(mute.projectId), caseId: mute.caseId } }"
           :title="mute.caseId"
         >{{ mute.caseName || mute.caseId.slice(0, 14) }}</router-link>
         Its failures stay recorded; they stop failing verdicts.

@@ -19,9 +19,9 @@ vi.mock('@/api/client', () => ({
 const pushMock = vi.fn()
 const routeState: { name: string; params: Record<string, string>; query: Record<string, unknown>; fullPath: string; meta: Record<string, unknown> } = {
   name: 'board',
-  params: { project: 'demo', dashboardId: 'b2' },
+  params: { spaceId: 'general', project: 'demo', dashboardId: 'b2' },
   query: {},
-  fullPath: '/projects/demo/dashboards/b2',
+  fullPath: '/spaces/general/projects/demo/dashboards/b2',
   meta: {},
 }
 vi.mock('vue-router', () => ({
@@ -112,7 +112,7 @@ describe('the board-route breadcrumb (UX batch 2–4)', () => {
     expect(dashLink.text()).toContain('Dashboards')
     expect(dashLink.findComponent({ name: 'TorIcon' }).exists()).toBe(true)
     const to = JSON.parse(dashLink.element.getAttribute('data-to') ?? 'null')
-    expect(to).toMatchObject({ name: 'dashboards', params: { project: 'demo' } })
+    expect(to).toMatchObject({ name: 'dashboards', params: { spaceId: 'general', project: 'demo' } })
     // segment 4: the dashboard switcher, listing EVERY visible board
     const switcher = w.find('[data-testid="dashboard-switcher"]')
     expect(switcher.exists()).toBe(true)
@@ -129,7 +129,7 @@ describe('the board-route breadcrumb (UX batch 2–4)', () => {
     expect(sel!.props('value')).toBe('b2')
     sel!.vm.$emit('update:value', 'b3')
     await flushPromises()
-    expect(pushMock).toHaveBeenCalledWith({ name: 'board', params: { project: 'demo', dashboardId: 'b3' } })
+    expect(pushMock).toHaveBeenCalledWith({ name: 'board', params: { spaceId: 'general', project: 'demo', dashboardId: 'b3' } })
     w.unmount()
   })
 

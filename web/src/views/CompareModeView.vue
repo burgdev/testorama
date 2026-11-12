@@ -42,6 +42,7 @@ import { absTime, humanDuration, relTime } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { matchesHistory } from '@/lib/historyFilter'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
@@ -99,6 +100,7 @@ reapplyTheme()
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 const deferred = useDeferredAction()
 deferred.install()
@@ -983,7 +985,7 @@ const backTarget = computed(() => {
   if (mode.value === 'defect' && defectParam.value) {
     return {
       name: 'defect-detail',
-      params: { project: project.value, defectId: defectParam.value },
+      params: { ...projectParams(project.value), defectId: defectParam.value },
       query: { tab: 'testcases' },
     }
   }
@@ -996,11 +998,11 @@ const backTarget = computed(() => {
   return runParam.value
     ? {
         name: 'testrun-report',
-        params: { project: project.value, testrunId: runParam.value },
+        params: { ...projectParams(project.value), testrunId: runParam.value },
         query,
         hash: resultParam.value ? `#${encodeURIComponent(resultParam.value)}` : route.hash,
       }
-    : { name: 'testruns', params: { project: project.value }, query }
+    : { name: 'testruns', params: projectParams(project.value), query }
 })
 
 const backLabel = computed(() => (mode.value === 'defect' ? 'Back to the defect' : 'Back to the run report'))
@@ -1008,7 +1010,7 @@ const backLabel = computed(() => (mode.value === 'defect' ? 'Back to the defect'
 /** M2: the whole-run pairing link (history mode's toolbar extra) */
 const wholeRunsTo = computed(() =>
   runParam.value
-    ? { name: 'testrun-compare', params: { project: project.value, testrunId: runParam.value }, query: filteredQuery([]) }
+    ? { name: 'testrun-compare', params: { ...projectParams(project.value), testrunId: runParam.value }, query: filteredQuery([]) }
     : null,
 )
 
@@ -1088,7 +1090,7 @@ function splitSelected() {
   selectedRids.value = []
   void router.push({
     name: 'defect-detail',
-    params: { project: project.value, defectId: defectParam.value },
+    params: { ...projectParams(project.value), defectId: defectParam.value },
     query: { tab: 'signature' },
   })
 }
@@ -1401,7 +1403,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               <span class="cmv-hist-main">
                 <router-link
                   class="cmv-hist-run tor-mono"
-                  :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam), hash: '#' + encodeURIComponent(h.id), query: {} }"
+                  :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: {} }"
                   :title="`Open this exact test in ${h.testrun?.title || h.testrun?.id}`"
                   @click.stop
                 >{{ h.testrun?.title || h.testrun?.externalRef || shortRunId(h.testrun?.id) }}</router-link>
@@ -1465,7 +1467,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               v-if="!isBase"
               :to="{
                 name: 'compare-mode',
-                params: { project: project, mode: 'matrix' },
+                params: { ...projectParams(project), mode: 'matrix' },
                 query: { run: runParam, result: resultParam, base: variant.rid, ...(groupParam ? { group: groupParam } : {}), ...(route.query.tab ? { tab: String(route.query.tab) } : {}) },
                 hash: `#${encodeURIComponent(targetRid || variant.rid)}`,
               }"

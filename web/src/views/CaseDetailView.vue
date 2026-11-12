@@ -13,6 +13,7 @@ import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
@@ -33,6 +34,7 @@ import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
@@ -281,7 +283,7 @@ async function onMembersChanged() {
       kind="Test case"
       :error="error"
       back-label="Back to test cases"
-      :back-to="{ name: 'cases', params: { project } }"
+      :back-to="{ name: 'cases', params: projectParams(project) }"
       @retry="loadAll()"
     />
     <template v-else>
@@ -502,7 +504,7 @@ async function onMembersChanged() {
         <router-link
           v-if="tab === 'metrics'"
           class="ctab-open"
-          :to="{ name: 'case-metrics', params: { project, caseId } }"
+          :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId } }"
         >
           open standalone <TorIcon
             name="external"
@@ -598,7 +600,7 @@ async function onMembersChanged() {
                   class="ttestrun tor-mono"
                   :to="{
                     name: 'testrun-report',
-                    params: { project: project, testrunId: h.testrun.id },
+                    params: { ...projectParams(project), testrunId: h.testrun.id },
                     hash: `#${h.id}`,
                     // the query-keep law (85a3f48): the report deep link
                     // carries the session flags (?show=hidden maintainer

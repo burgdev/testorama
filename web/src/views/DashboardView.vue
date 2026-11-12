@@ -27,6 +27,7 @@ import { passRatePct, relTime } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
+import { spaceSegmentOf } from '@/lib/spaceNav'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -103,7 +104,7 @@ async function createProject() {
     // keep the landing truthful behind us, then step into the project
     // (FIRST_SECTION = dashboards since add-dashboard-refactoring §1.2)
     void projects.load(true)
-    await router.push({ name: FIRST_SECTION, params: { project: env.data.id } })
+    await router.push({ name: FIRST_SECTION, params: { spaceId: spaceSegmentOf(env.data.id, projects.items), project: env.data.id } })
   } catch (err) {
     createError.value = createErrorMessage(err)
   } finally {
@@ -312,7 +313,7 @@ const RING_C = 2 * Math.PI * 18
 function open(id: string) {
   // "Open with dashboards": entering a project lands on the opening
   // section (§1.2), never a hard-coded one
-  void router.push({ name: FIRST_SECTION, params: { project: id } })
+  void router.push({ name: FIRST_SECTION, params: { spaceId: spaceSegmentOf(id, projects.items), project: id } })
 }
 
 /** the pass curve links to its LATEST run's report (owner round 3,
@@ -326,7 +327,7 @@ function open(id: string) {
  * the newest run. stopPropagation keeps the card's own open() from
  * firing — the click means "this run", not "this project". */
 function openLatestRun(id: string, run: TestRunItem) {
-  void router.push({ name: 'testrun-report', params: { project: id, testrunId: run.id } })
+  void router.push({ name: 'testrun-report', params: { spaceId: spaceSegmentOf(id, projects.items), project: id, testrunId: run.id } })
 }
 
 function retry() {
@@ -535,7 +536,7 @@ function retry() {
           <a
             v-if="(c.trend.polyline || c.trend.dot) && c.run"
             class="pc-trend-link"
-            :href="safeHref(reportRoutePath(c.p.id, c.run.id))"
+            :href="safeHref(reportRoutePath(c.p.id, c.run.id, spaceSegmentOf(c.p.id, projects.items)))"
             :title="`Open the latest run's report: ${c.run.title || c.run.id}`"
             :aria-label="`pass rate over the last ${c.n} run${c.n === 1 ? '' : 's'}${c.pct !== null ? `, latest ${c.pct}%` : ''}, opens the latest run's report`"
             data-testid="project-card-trend-link"

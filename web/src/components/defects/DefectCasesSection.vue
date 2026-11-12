@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { CaseItem, DefectLink, Mute } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
@@ -20,6 +21,8 @@ const props = defineProps<{
   /** the defect-driven mutes, keyed per case for the mute badge */
   mutes: Mute[]
 }>()
+
+const { projectParams } = useSpaceNav()
 
 const emit = defineEmits<{
   link: [caseId: string, name: string]
@@ -111,7 +114,7 @@ function pick(c: CaseItem) {
       >
         <router-link
           class="dlink"
-          :to="{ name: 'case-detail', params: { project: project, caseId: l.caseId } }"
+          :to="{ name: 'case-detail', params: { ...projectParams(project), caseId: l.caseId } }"
         >{{ l.fullName || l.caseId.slice(0, 14) }}</router-link>
         <span
           v-if="muteByCase.has(l.caseId)"

@@ -208,7 +208,7 @@ function mockApi() {
   })
 }
 
-async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+async function mountReport(path = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   // the view's hash semantics read the ROUTE (review fix 1) — pushing
   // the full path (hash included) is all the harness needs now
@@ -424,7 +424,7 @@ describe('the URL law', () => {
     // and the back/Overview pair STAYS (report-ux-refinements item 2:
     // they close a selection / target the overview pane — report
     // controls, no longer navigation to the retired detail route)
-    const bare = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
+    const bare = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     expect(bare.w.find('[data-testid="report-back-btn"]').exists()).toBe(true)
     expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
     expect(bare.w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(true)
@@ -459,7 +459,7 @@ describe('the URL law', () => {
   })
 
   it('a #<hash> deep link selects that result (fetch-by-id beyond the list is the same path)', async () => {
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
     expect(w.find('[data-testid="composed-result-detail"], [data-testid^="detail-panel"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-pager-pos"]').text()).toContain('2 / 4')
     w.unmount()
@@ -480,12 +480,12 @@ describe('the URL law', () => {
   })
 
   it('a SAME-RUN hash push changes the selection (review fix 1: route.hash drives it)', async () => {
-    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
     expect(w.find('[data-testid="report-pager-pos"]').text()).toContain('1 / 4')
     // exactly what a history dot / same-run history row does: same route,
     // new hash — pushState fires NO hashchange, so only a route.hash
     // watcher can see it
-    await router.push({ name: 'testrun-report', params: { project: PROJECT, testrunId: TESTRUN }, hash: '#rb' })
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: TESTRUN }, hash: '#rb' })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
@@ -493,7 +493,7 @@ describe('the URL law', () => {
     expect(w.find('.rp-detail-body').text()).toContain('test_cart')
     // and back: the hash emptying clears the selection — the overview
     // pane returns (the retired "Select a test" card never comes back)
-    await router.push({ name: 'testrun-report', params: { project: PROJECT, testrunId: TESTRUN }, hash: '' })
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: TESTRUN }, hash: '' })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
@@ -502,7 +502,7 @@ describe('the URL law', () => {
   })
 
   it('prev/next walk the browse set and move the selection', async () => {
-    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
     expect(w.find('[data-testid="report-pager-pos"]').text()).toContain('1 / 4')
     await w.find('[data-testid="report-next"]').trigger('click')
     await flushPromises()
@@ -964,14 +964,14 @@ describe('hide — 3-dot menu, ALWAYS a confirmation, navigate to the overview',
     // maintainer-gated detail page), via replace — Back must not return
     // to the hidden report
     expect(router.currentRoute.value.name).toBe('testruns')
-    expect(router.currentRoute.value.path).toBe(`/projects/${PROJECT}/testruns`)
+    expect(router.currentRoute.value.path).toBe(`/spaces/general/projects/${PROJECT}/testruns`)
     w.unmount()
   })
 })
 
 describe('beyond-Allure views', () => {
   it('full-size opens a centered dialog with ONLY the details', async () => {
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
     await w.find('[data-testid="report-fullsize"]').trigger('click')
     await flushPromises()
     // teleported to body (NModal)
@@ -985,7 +985,7 @@ describe('beyond-Allure views', () => {
   })
 
   it('open-external navigates to the chrome-free route', async () => {
-    const { w, router } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
     await w.find('[data-testid="report-external"]').trigger('click')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
@@ -1002,7 +1002,9 @@ describe('the legacy redirect', () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/report/testorama/summary.json')) return { testorama: { project: PROJECT } }
-      return { data: {} }
+      // the projects listing (the redirect's space resolution) reads
+      // env.data as an ARRAY — the generic fallback answers the empty one
+      return { data: [] }
     })
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(`/testruns/${TESTRUN}/report/testorama/#rb`)
@@ -1010,7 +1012,7 @@ describe('the legacy redirect', () => {
     const w = mount(Redirect, { global: { plugins: [router] } })
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testrun-report')
-    expect(router.currentRoute.value.path).toBe(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    expect(router.currentRoute.value.path).toBe(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     expect(router.currentRoute.value.hash).toBe('#rb')
     w.unmount()
   })
@@ -1020,7 +1022,7 @@ describe('the legacy redirect', () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/report/testorama/summary.json')) return { testorama: { project: PROJECT } }
-      return { data: {} }
+      return { data: [] }
     })
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push({ path: `/testruns/${TESTRUN}/report/`, query: { layout: 'single' }, hash: '#rb' })
@@ -1135,7 +1137,7 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4; sep
     expect(w.find('[data-testid="report-empty-card"]').exists()).toBe(false)
     expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
     w.unmount()
-    const { w: wm } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#nope`)
+    const { w: wm } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#nope`)
     await flushPromises()
     expect(wm.find('[data-testid="report-select-missing"]').classes()).toContain('rp-detail-card')
     wm.unmount()
@@ -1209,7 +1211,7 @@ describe('multi-status filter (add-report-refinements item 10)', () => {
 
 describe('the tag/label popup → the search bar (add-report-refinements item 11, view wiring)', () => {
   it('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
-    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
     await flushPromises()
     const chip = w.find('[data-testid="result-tag-smoke"]')
     expect(chip.exists()).toBe(true)

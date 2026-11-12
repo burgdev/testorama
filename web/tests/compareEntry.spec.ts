@@ -117,7 +117,7 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
 
   it('lists same-run siblings (self included as base, retries out) in the parameter table, links carrying ?run=', { timeout: 90_000 }, async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push('/projects/demo/testruns/l1')
+    await router.push('/spaces/general/projects/demo/testruns/l1')
     const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
     const w = mount(ComposedResultDetail, {
       props: { project: 'demo', testrunId: 'l1', result },
@@ -171,7 +171,7 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     expect(cmp.element.tagName).toBe('A')
     expect(cmp.attributes('aria-label')).toBe('Compare with this variant')
     const href = cmp.attributes('href')!
-    expect(href).toContain('/projects/demo/compare/matrix')
+    expect(href).toContain('/spaces/general/projects/demo/compare/matrix')
     expect(href).toContain(`result=${encodeURIComponent(result.id)}`)
     expect(href).toContain('run=l1')
     expect(href).toContain('tab=matrix')
@@ -200,7 +200,7 @@ describe('CompareEntryView — the legacy front door routes into the unified she
     // navigates for real
     if (warmRoute) {
       await router.push(warmRoute)
-      await router.push('/projects/demo/compare')
+      await router.push('/spaces/general/projects/demo/compare')
     }
     await router.push(path)
     const CompareEntryView = (await import('@/views/CompareEntryView.vue')).default
@@ -212,8 +212,8 @@ describe('CompareEntryView — the legacy front door routes into the unified she
 
   it('a cross-run pair routes into HISTORY mode (opus M2): anchor+base = left (the viewed run), target = right (#rid)', async () => {
     const { w, router } = await mountEntry(
-      '/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2',
-      '/projects/demo/compare/history',
+      '/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2',
+      '/spaces/general/projects/demo/compare/history',
     )
     const r = router.currentRoute.value
     expect(r.name).toBe('compare-mode')
@@ -226,7 +226,7 @@ describe('CompareEntryView — the legacy front door routes into the unified she
   })
 
   it('a same-run pair (?run=) routes into MATRIX mode: anchor+base = left, target = right', async () => {
-    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&run=l1', '/projects/demo/compare/matrix')
+    const { w, router } = await mountEntry('/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1', '/spaces/general/projects/demo/compare/matrix')
     const r = router.currentRoute.value
     expect(r.name).toBe('compare-mode')
     expect(r.params.mode).toBe('matrix')
@@ -237,19 +237,19 @@ describe('CompareEntryView — the legacy front door routes into the unified she
   })
 
   it('a same-run pair via leftRun/rightRun (A===B) routes into matrix mode too', async () => {
-    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l1', '/projects/demo/compare/matrix')
+    const { w, router } = await mountEntry('/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l1', '/spaces/general/projects/demo/compare/matrix')
     expect(router.currentRoute.value.params.mode).toBe('matrix')
     expect(router.currentRoute.value.query.run).toBe('l1')
     w.unmount()
   })
 
   it('one-sided and context-free links keep the direct view — the honest fallback (opus M1)', async () => {
-    const { w, router } = await mountEntry('/projects/demo/compare?left=rA')
+    const { w, router } = await mountEntry('/spaces/general/projects/demo/compare?left=rA')
     expect(router.currentRoute.value.name).toBe('compare-results')
     expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
     w.unmount()
 
-    const empty = await mountEntry('/projects/demo/compare?case=case-9')
+    const empty = await mountEntry('/spaces/general/projects/demo/compare?case=case-9')
     expect(empty.router.currentRoute.value.name).toBe('compare-results')
     expect(empty.w.find('[data-testid="compare-results"]').exists()).toBe(true)
     empty.w.unmount()

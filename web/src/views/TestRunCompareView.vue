@@ -40,6 +40,7 @@ import { api } from '@/api/client'
 import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { PreactIsland } from '@/lib/preactIsland'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
@@ -71,6 +72,7 @@ reapplyTheme()
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const runContext = useRunContextStore()
 
 // --- route state -------------------------------------------------------------------
@@ -929,7 +931,7 @@ const pageTitle = 'Compare'
         kind="Test run"
         :error="loadError"
         back-label="Back to test runs"
-        :back-to="{ name: 'testruns', params: { project } }"
+        :back-to="{ name: 'testruns', params: projectParams(project) }"
         @retry="loadCompare"
       />
     </div>

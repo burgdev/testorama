@@ -25,6 +25,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
 import { useToastStore } from '@/stores/toast'
@@ -108,6 +109,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToastStore()
+const { projectParams } = useSpaceNav()
 
 // --- the kind grammar: glyph, crumb, title ---------------------------------------
 
@@ -266,7 +268,7 @@ const dots = computed(() => {
         key: `${t.testrunId}-${i}`,
         to: {
           name: 'testrun-report',
-          params: { project: props.project, testrunId: t.testrunId },
+          params: { ...projectParams(props.project), testrunId: t.testrunId },
         },
         label: dotLabel(t, kind),
         tone: kind === 'hit' ? 'hist-status-failed' : kind === 'miss' ? 'hist-status-passed' : 'hist-nopass',
@@ -626,7 +628,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         <router-link
           v-if="mergedInvalid && mergedInto"
           class="btn ghost merged-btn"
-          :to="{ name: 'defect-detail', params: { project: project, defectId: mergedInto.id } }"
+          :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: mergedInto.id } }"
           data-testid="merged-into"
           :title="`Open the surviving defect (${mergedInto.id})`"
         >Merged into &quot;{{ mergedInto.title }}&quot;</router-link>
@@ -729,7 +731,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         <span class="compare-split">
           <router-link
             class="btn ghost compare-link"
-            :to="{ name: 'defect-compare', params: { project: project, defectId: defect.id } }"
+            :to="{ name: 'defect-compare', params: { ...projectParams(project), defectId: defect.id } }"
             data-testid="action-compare"
             title="Compare occurrences across runs"
           >Compare</router-link>

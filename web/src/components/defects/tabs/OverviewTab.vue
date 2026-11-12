@@ -36,6 +36,7 @@ import type {
 } from '@/api/types'
 import { absTime, relTime } from '@/lib/format'
 import { reportRoutePath, resultReportPath } from '@/lib/reportUrls'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { safeHref } from '@/lib/safeUrl'
@@ -69,6 +70,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToastStore()
+const { projectParams } = useSpaceNav()
 
 // --- provenance: the enriched first/last rows (A6) ----------------------------
 
@@ -161,8 +163,8 @@ function endBits(row: EndRow | null) {
   if (!row) return null
   return {
     row,
-    caseLink: resultReportPath(props.project, row.testrunId, row.resultId),
-    runLink: reportRoutePath(props.project, row.testrunId),
+    caseLink: resultReportPath(props.project, row.testrunId, row.resultId, projectParams(props.project).spaceId),
+    runLink: reportRoutePath(props.project, row.testrunId, projectParams(props.project).spaceId),
     short: shortRunId(row.testrunId),
     tail: runNameTail(row.runTitle),
     when: relTime(row.createdAt),

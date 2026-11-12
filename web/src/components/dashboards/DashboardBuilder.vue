@@ -19,6 +19,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
 import { composeWidgetQuery, selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import { useDashboardDraft } from '@/composables/useDashboardDraft'
@@ -39,6 +40,7 @@ const emit = defineEmits<{ save: [doc: DashboardDoc]; cancel: [] }>()
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const toast = useToastStore()
 
@@ -165,7 +167,7 @@ async function deleteDashboard() {
   try {
     await store.remove(props.project, props.dashboardId)
     toast.success('Dashboard deleted')
-    void router.push({ name: 'dashboards', params: { project: props.project } })
+    void router.push({ name: 'dashboards', params: projectParams(props.project) })
   } catch (err) {
     toast.error(`Not deleted: ${(err as Error).message}`)
   }

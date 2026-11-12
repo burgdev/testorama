@@ -28,6 +28,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import { relTime } from '@/lib/format'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/TorIcon.vue'
 
 /** one group's display shape (built by RunsSurface) */
@@ -69,6 +70,8 @@ const emit = defineEmits<{
   toggle: []
   'toggle-props': []
 }>()
+
+const { projectParams } = useSpaceNav()
 
 const popoverEl = ref<HTMLElement | null>(null)
 /** the +N trigger, for the focus return on close (opus 5.2) */
@@ -162,7 +165,7 @@ function groupTail(): string {
           tabindex="-1"
           :to="{
             name: 'testrun-report',
-            params: { project: project, testrunId: group.key },
+            params: { ...projectParams(project), testrunId: group.key },
           }"
           :title="`open test run ${group.key}`"
         >{{ shortRunId(group.key) }}</router-link>

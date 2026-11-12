@@ -30,7 +30,7 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 // links) and MUTATE mid-test (Back/Forward — the ?tab= watcher must
 // answer a dropped key) plus a replace spy for the ?tab= law
 const routeState = reactive({
-  params: { project: 'p1' } as Record<string, string>,
+  params: { spaceId: 'general', project: 'p1' } as Record<string, string>,
   query: {} as Record<string, string>,
 })
 const routerReplace = vi.fn()
@@ -649,7 +649,7 @@ describe('the action row per state (V3 §3.2/§3.3: one primary + the path popov
     expect(link.exists()).toBe(true)
     expect(JSON.parse(link.attributes('data-to') ?? '')).toEqual({
       name: 'defect-compare',
-      params: { project: 'p1', defectId: 'd1' },
+      params: { spaceId: 'general', project: 'p1', defectId: 'd1' },
     })
     wrapper.unmount()
   })
@@ -663,12 +663,12 @@ describe('the Overview (A6 result links + the latest failure)', () => {
     const caseLinks = prov.findAll('.ov-case')
     expect(caseLinks).toHaveLength(2)
     expect(caseLinks[0]!.text()).toBe('test_login_fails')
-    expect(caseLinks[0]!.attributes('href')).toBe('/projects/p1/testruns/run_01M6VZA2NM02VB4BP69AAAAAAA/report#rid-old')
-    expect(caseLinks[1]!.attributes('href')).toBe('/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new')
+    expect(caseLinks[0]!.attributes('href')).toBe('/spaces/general/projects/p1/testruns/run_01M6VZA2NM02VB4BP69AAAAAAA/report#rid-old')
+    expect(caseLinks[1]!.attributes('href')).toBe('/spaces/general/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new')
     // the RUN- short id is the secondary link, to the run, full id in title
     const runLinks = prov.findAll('.ov-mono.ov-link')
     expect(runLinks[0]!.text()).toBe('RUN-AAAAAAA')
-    expect(runLinks[0]!.attributes('href')).toBe('/projects/p1/testruns/run_01M6VZA2NM02VB4BP69AAAAAAA/report')
+    expect(runLinks[0]!.attributes('href')).toBe('/spaces/general/projects/p1/testruns/run_01M6VZA2NM02VB4BP69AAAAAAA/report')
     expect(runLinks[0]!.attributes('title')).toBe('open the test run (run_01M6VZA2NM02VB4BP69AAAAAAA)')
     // the run title tail rides along (A6's example shape)
     expect(prov.text()).toContain('Python demo suite #25')
@@ -726,7 +726,7 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
     // the result link (never a nested control inside the anchor)
     expect(row.find('[data-testid="runs-expand-rid-new"]').exists()).toBe(true)
     expect(row.find('a.r-main').attributes('href')).toBe(
-      '/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new',
+      '/spaces/general/projects/p1/testruns/run_01M6VZA2NM02VB4BP69STV7QT7/report#rid-new',
     )
     wrapper.unmount()
   })

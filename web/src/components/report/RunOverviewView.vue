@@ -15,12 +15,14 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration, passRatePct } from '@/lib/format'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const { resolved } = useTheme()
 const { chartTheme } = useChartTheme()
 
@@ -144,7 +146,7 @@ const displayedEnvProps = computed(() =>
  *  two-panel surface is a real route, not a view mode — navigating
  *  keeps the overview a back/forward step away. */
 function showReport() {
-  router.push({ name: 'testrun-report', params: { project: props.project, testrunId: props.testrunId } })
+  router.push({ name: 'testrun-report', params: { ...projectParams(props.project), testrunId: props.testrunId } })
 }
 
 const durationText = computed(() => {

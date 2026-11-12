@@ -38,9 +38,9 @@ const routeState: {
   meta: Record<string, unknown>
 } = {
   name: 'testruns',
-  params: { project: 'demo' },
+  params: { spaceId: 'general', project: 'demo' },
   query: {},
-  fullPath: '/projects/demo/testruns',
+  fullPath: '/spaces/general/projects/demo/testruns',
   meta: {},
 }
 const pushMock = vi.fn()
@@ -82,7 +82,7 @@ let projectRows: Array<{ id: string; name: string; createdAt: number; testruns: 
 function setRoute(name: string, params: Record<string, string> = { project: 'demo' }) {
   routeState.name = name
   routeState.params = params
-  routeState.fullPath = `/projects/${params.project ?? ''}/${name}`
+  routeState.fullPath = `/spaces/general/projects/${params.project ?? ''}/${name}`
 }
 
 beforeEach(() => {
@@ -223,7 +223,7 @@ describe('blocker #4 — the project switch works on every surface', () => {
   it('on compare-results the switch lands on the testruns list (never an empty compare page)', async () => {
     setRoute('compare-results', { project: 'demo' })
     const push = await switchTo('beta')
-    expect(push).toEqual({ name: 'testruns', params: { project: 'beta' }, query: {} })
+    expect(push).toEqual({ name: 'testruns', params: { spaceId: 'general', project: 'beta' }, query: {} })
   })
 
   it('detail views keep mapping to their section: case-metrics, board', async () => {

@@ -10,9 +10,11 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
+import { useSpaceNav } from '@/lib/spaceNav'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 
 const route = useRoute()
+const { projectParams } = useSpaceNav()
 const project = computed(() => (route.params.project as string) ?? '')
 const caseId = computed(() => (route.params.caseId as string) ?? '')
 const embed = computed(() => route.query.embed === '1')
@@ -61,7 +63,7 @@ watch(
       <RouterLink
         v-if="caseName"
         class="cm-sub tor-mono"
-        :to="{ name: 'case-detail', params: { project, caseId } }"
+        :to="{ name: 'case-detail', params: { ...projectParams(project), caseId } }"
         title="Open the test case"
       >
         {{ caseId }}

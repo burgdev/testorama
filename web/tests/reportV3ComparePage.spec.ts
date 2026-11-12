@@ -309,7 +309,7 @@ const compareCalls = () =>
     { params?: Record<string, string | number | (string | number)[] | undefined> | undefined } | undefined,
   ][]
 
-async function mountView(path = `/projects/${PROJECT}/testruns/${CUR}/compare`) {
+async function mountView(path = `/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare`) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
@@ -484,7 +484,7 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
   })
 
   it('an EXPLICIT base rides the API call and carries no resolved mark', async () => {
-    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?base=${BASE}`)
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare?base=${BASE}`)
     expect(compareCalls()[0]![1]?.params?.base).toBe(BASE)
     expect(w.find('[data-testid="compare-base-resolved"]').exists()).toBe(false)
     await w.findAll('[data-testid="run-switcher"]')[0]!.trigger('click')
@@ -758,7 +758,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
   })
 
   it('keyboard walk in Diff mode: j/k on the list, ←/→ in the pair header (friction 3)', async () => {
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-nf`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-nf`)
     await flushPromises()
     // j from inside the list steps to the next visible pair
     w.find('[data-testid="compare-change-list"] .clist-body').element.dispatchEvent(
@@ -801,7 +801,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
   it('the #caseId hash is the selection semantic (deep link in, router channel out)', async () => {
     // the hash rides the ROUTE (vue-router owns the history state; a
     // raw replaceState would wipe it — the review's fix 2)
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-fx`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-fx`)
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-case-fx"]').classes()).toContain('selected')
     expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-fx')
@@ -933,7 +933,7 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
       for (const p of pending.splice(0)) p.resolve(docOf(p.rid))
       await flushPromises()
     }
-    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-cc`)
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-cc`)
     // release pair A's docs (both sides)
     await release()
     expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-cc')
@@ -983,7 +983,7 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
   })
 
   it('a deep link OUTSIDE the active filter lands visible: the strip switches to All, the group expands, the pager binds', async () => {
-    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-uc1`)
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-uc1`)
     await flushPromises()
     // unchanged pairs sit outside the Changed union: the strip flipped
     // to All (the S1 landing law), the collapsed group opened, the row
@@ -1018,7 +1018,7 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
       if (/\/testruns(\?|$)/.test(u.replace('http://x', ''))) return { data: [mkRun(CUR, 'Nightly #142'), mkRun(BASE, 'Nightly #141')], page: { total: 2 } }
       return { data: mkRun(CUR, 'Nightly #142') }
     })
-    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-deep`)
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-deep`)
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
@@ -1039,7 +1039,7 @@ describe('add-compare-structure — deep links and the stale-link miss', () => {
   it('a #stableKey hash resolves as an alias and NORMALIZES the URL to the canonical caseId', async () => {
     // case-uc1's pair carries stableKey sk-case-uc1: a hand-written or
     // copied link with the stable key lands the same pair
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#sk-case-uc1`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#sk-case-uc1`)
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-case-uc1"]').classes()).toContain('selected')
     expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-uc1')
@@ -1050,7 +1050,7 @@ describe('add-compare-structure — deep links and the stale-link miss', () => {
 
   it('the stale-link miss offers Show all pairs: the strip flips to All and the first pair lands', async () => {
     // no auto-walk, no more pages: the miss is the honest stale state
-    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-gone`)
+    const { w, router } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-gone`)
     await flushPromises()
     const missing = w.find('[data-testid="cmp-selection-missing"]')
     expect(missing.exists()).toBe(true)

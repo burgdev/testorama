@@ -24,10 +24,12 @@
  */
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useSpaceNav } from '@/lib/spaceNav'
 import CompareResultsView from './CompareResultsView.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 
 const project = computed(() => String(route.params.project ?? ''))
 
@@ -68,7 +70,7 @@ const target = computed(() => {
   if (!m) return null
   return {
     name: 'compare-mode',
-    params: { project: project.value, mode: m.mode },
+    params: { ...projectParams(project.value), mode: m.mode },
     query: { run: m.run, result: m.left, base: m.left, ...passthrough.value },
     hash: `#${encodeURIComponent(m.right)}`,
   }

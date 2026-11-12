@@ -131,7 +131,7 @@ let activeWrapper: { unmount: () => void } | null = null
 
 async function mountReport() {
   const router = createRouter({ history: createMemoryHistory(), routes })
-  await router.push(`/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+  await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
   const View = (await import('@/views/TestRunReportView.vue')).default
   const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
   activeWrapper = w
@@ -263,7 +263,7 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
     // loaded but belongs to the OLD route — the full-page error must
     // replace it, never the stale l1 report under run l2's URL
     failAll = true
-    await router.push(`/projects/${PROJECT}/testruns/l2/report`)
+    await router.push(`/spaces/general/projects/${PROJECT}/testruns/l2/report`)
     await settle()
     expect(w.find('[data-testid="rp-boot-error"]').exists()).toBe(true)
     expect(w.find('[data-testid="testrun-report"]').exists()).toBe(false)
@@ -287,7 +287,7 @@ describe('report: the old run never survives a run switch (B1/B2 ownership)', ()
       if (u.endsWith('/testruns/l2') ) return { data: { ...runState, id: 'l2' } }
       return l1Impl(u.replace('/testruns/l2', '/testruns/l1'), ...rest)
     })
-    await router.push(`/projects/${PROJECT}/testruns/l2/report`)
+    await router.push(`/spaces/general/projects/${PROJECT}/testruns/l2/report`)
     await settle()
     await vi.advanceTimersByTimeAsync(300)
 
@@ -412,12 +412,12 @@ async function mountRuns(query: Record<string, string>) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/projects/:project/testruns', name: 'testruns', component: TestRunsView },
-      { path: '/projects/:project/testruns/:testrunId', name: 'testrun-detail', component: { template: '<div />' } },
-      { path: '/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } },
+      { path: '/spaces/general/projects/:project/testruns', name: 'testruns', component: TestRunsView },
+      { path: '/spaces/general/projects/:project/testruns/:testrunId', name: 'testrun-detail', component: { template: '<div />' } },
+      { path: '/spaces/general/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } },
     ],
   })
-  await router.push({ path: `/projects/${PROJECT}/testruns`, query })
+  await router.push({ path: `/spaces/general/projects/${PROJECT}/testruns`, query })
   await router.isReady()
   const w = mount(TestRunsView, { attachTo: document.body, global: { plugins: [pinia, router] } })
   activeWrapper = w
@@ -431,11 +431,11 @@ async function mountCases() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/projects/:project/cases', name: 'cases', component: CasesView },
-      { path: '/projects/:project/cases/:caseId', name: 'case-detail', component: { template: '<div />' } },
+      { path: '/spaces/general/projects/:project/cases', name: 'cases', component: CasesView },
+      { path: '/spaces/general/projects/:project/cases/:caseId', name: 'case-detail', component: { template: '<div />' } },
     ],
   })
-  await router.push(`/projects/${PROJECT}/cases`)
+  await router.push(`/spaces/general/projects/${PROJECT}/cases`)
   await router.isReady()
   const w = mount(CasesView, { attachTo: document.body, global: { plugins: [pinia, router] } })
   activeWrapper = w
@@ -530,7 +530,7 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
     const { w, router } = await mountRuns({})
     expect(w.find('[data-testid="testrun-table"]').exists()).toBe(true)
     failLists = true
-    await router.push({ path: '/projects/other/testruns' })
+    await router.push({ path: '/spaces/general/projects/other/testruns' })
     await flushPromises()
     expect(w.find('[data-testid="testrun-table"]').exists()).toBe(false)
     expect(w.find('[data-testid="stale-note"]').exists()).toBe(false)
@@ -599,7 +599,7 @@ describe('CasesView: a failed refresh keeps the loaded table (B4)', () => {
     const { w, router } = await mountCases()
     expect(w.find('[data-testid="cases-table"]').exists()).toBe(true)
     failLists = true
-    await router.push({ path: '/projects/other/cases' })
+    await router.push({ path: '/spaces/general/projects/other/cases' })
     await flushPromises()
     expect(w.find('[data-testid="cases-table"]').exists()).toBe(false)
     expect(w.find('[data-testid="stale-note"]').exists()).toBe(false)

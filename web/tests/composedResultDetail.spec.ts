@@ -850,7 +850,7 @@ describe('ComposedResultDetail — composed sections', () => {
     // M7: the active tab rides EVERY selection navigation (the link
     // spreads route.query, and the tab click already REPLACED ?tab=
     // into it) — landing on the prior run reopens its History tab
-    expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior/report?tab=history#rprior')
+    expect(link.attributes('href')).toBe('/spaces/general/projects/demo/testruns/lprior/report?tab=history#rprior')
     expect(link.attributes('title')).toContain('this exact test')
     expect(history.text()).toContain('this testrun')
     expect(history.find('[data-testid="history-compare-base-r2a1072eb744ab"]').exists()).toBe(true)
@@ -869,7 +869,7 @@ describe('ComposedResultDetail — composed sections', () => {
       const href = l.attributes('href') ?? ''
       // NEVER the bare run overview: the exact test rides the hash, the
       // active tab rides the query (M7)
-      expect(href).toMatch(/^\/projects\/demo\/testruns\/[^/]+\/report(\?[^#]*)?#\w+$/)
+      expect(href).toMatch(/^\/spaces\/general\/projects\/demo\/testruns\/[^/]+\/report(\?[^#]*)?#\w+$/)
       expect(href.endsWith('#rprior')).toBe(true)
       expect(href).toContain('tab=history')
     }
@@ -905,7 +905,7 @@ describe('ComposedResultDetail — composed sections', () => {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/projects/demo/testruns/lprior/report')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/demo/testruns/lprior/report')
     expect(router.currentRoute.value.hash).toBe('#rprior')
     w.unmount()
   })

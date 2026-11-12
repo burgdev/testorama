@@ -20,12 +20,14 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
+import { useSpaceNav } from '@/lib/spaceNav'
 import DashboardTemplatePicker from '@/components/dashboards/DashboardTemplatePicker.vue'
 import DashboardNewPopover from '@/components/dashboards/DashboardNewPopover.vue'
 import type { DashboardTemplate } from '@/api/types'
 
 const route = useRoute()
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const toast = useToastStore()
 
@@ -45,7 +47,7 @@ async function createFromTemplate(t: DashboardTemplate) {
     const d = await store.create(project.value, { name: t.name, scope: 'personal', doc: t.doc })
     if (d) {
       toast.success(`"${t.name}" created (your personal copy)`)
-      router.replace({ name: 'board', params: { project: project.value, dashboardId: d.id } })
+      router.replace({ name: 'board', params: { ...projectParams(project.value), dashboardId: d.id } })
       return
     }
     toast.error('Not created')
@@ -66,11 +68,11 @@ onMounted(async () => {
   if (empty.value) return // the template picker stays (the empty state)
   const land = store.landingId(project.value)
   if (land) {
-    router.replace({ name: 'board', params: { project: project.value, dashboardId: land } })
+    router.replace({ name: 'board', params: { ...projectParams(project.value), dashboardId: land } })
   } else {
     // boards exist but none resolve (should not happen: defaultId falls
     // back to tabs[0]); the manage list is the honest destination
-    router.replace({ name: 'dashboards-manage', params: { project: project.value } })
+    router.replace({ name: 'dashboards-manage', params: projectParams(project.value) })
   }
 })
 </script>

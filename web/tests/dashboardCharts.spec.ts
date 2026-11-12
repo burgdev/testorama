@@ -49,6 +49,7 @@ vi.mock('@/lib/echartsCore', async () => {
 
 const pushMock = vi.fn()
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: {}, query: {} }),
   useRouter: () => ({ push: pushMock, replace: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
 }))
 
@@ -173,7 +174,7 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 1 })
     expect(pushMock).toHaveBeenCalledWith({
       name: 'testrun-report',
-      params: { project: 'demo', testrunId: ULID(2) },
+      params: { spaceId: 'general', project: 'demo', testrunId: ULID(2) },
     })
     w.unmount()
   })
@@ -185,7 +186,7 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 2 })
     expect(pushMock).toHaveBeenCalledWith({
       name: 'testrun-report',
-      params: { project: 'demo', testrunId: ULID(9) },
+      params: { spaceId: 'general', project: 'demo', testrunId: ULID(9) },
     })
     w.unmount()
   })
@@ -204,8 +205,8 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     expect(list.exists()).toBe(true)
     const anchors = list.findAll('a')
     expect(anchors.map((a) => a.attributes('href'))).toEqual([
-      `/projects/demo/testruns/${ULID(1)}/report`,
-      `/projects/demo/testruns/${ULID(2)}/report`,
+      `/spaces/general/projects/demo/testruns/${ULID(1)}/report`,
+      `/spaces/general/projects/demo/testruns/${ULID(2)}/report`,
     ])
     // the full id rides the title (the run-identity law); the label is the readable form
     expect(anchors[0].attributes('title')).toBe(ULID(1))
@@ -218,7 +219,7 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     await w.find('[data-testid="widget-runlinks-w1"]').findAll('a')[1].trigger('click')
     expect(pushMock).toHaveBeenCalledWith({
       name: 'testrun-report',
-      params: { project: 'demo', testrunId: ULID(2) },
+      params: { spaceId: 'general', project: 'demo', testrunId: ULID(2) },
     })
     w.unmount()
   })

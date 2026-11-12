@@ -151,7 +151,7 @@ async function boot(at: string) {
 
 describe('the defects routes (§2.2, S1)', () => {
   it('a deep link to defect-detail mounts the SAME shell with the detail filled', async () => {
-    const { router, w } = await boot('/projects/p1/defects/d1')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects/d1')
     expect(router.currentRoute.value.name).toBe('defect-detail')
     expect(router.currentRoute.value.params).toMatchObject({ project: 'p1', defectId: 'd1' })
     // the registry lane AND the filled detail pane render together
@@ -163,11 +163,11 @@ describe('the defects routes (§2.2, S1)', () => {
   })
 
   it('opening a defect from the registry PUSHES: Back returns to the bare registry AND CLOSES the detail pane (review fix)', async () => {
-    const { router, w } = await boot('/projects/p1/defects')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects')
     await w.find('[data-defect="d2"] .dopen').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defect-detail')
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d2')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects/d2')
     // the pane is open
     expect(w.find('[data-testid="defect-view"]').exists()).toBe(true)
     // the push carried no stray keys (the queue-tab key would have
@@ -176,7 +176,7 @@ describe('the defects routes (§2.2, S1)', () => {
     await router.back()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defects')
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects')
     // the pane CLOSED (review fix): the selection cleared and the
     // right pane shows the OVERVIEW (R2/D1, the owner ruling — the
     // empty state the monolith rendered is gone; the URL is the truth)
@@ -187,33 +187,33 @@ describe('the defects routes (§2.2, S1)', () => {
 
   it('switching defects INSIDE the detail REPLACES (Back from d2 lands on the registry, not d1)', async () => {
     // entry1 = the registry (explicit push creates the Back target)
-    const { router, w } = await boot('/projects/p1/defects')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects')
     await w.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d1')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects/d1')
     // now switch INSIDE the detail: d2 must REPLACE the d1 entry
     await w.find('[data-defect="d2"] .dopen').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d2')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects/d2')
     await router.back()
     await flushPromises()
     // REPLACE semantics: the d2 entry mutated the d1 entry, so Back
     // skips d1 and lands on the registry
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects')
     w.unmount()
   })
 
   it('chip and filter changes REPLACE (Back skips them, never history spam); the chips are single-select (owner round 3, item 6)', async () => {
-    const { router, w } = await boot('/projects/p1/defects/d1')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects/d1')
     // an explicit push creates the entry Back must land on
-    await router.push('/projects/p1/defects')
+    await router.push('/spaces/general/projects/p1/defects')
     await flushPromises()
     // chip switch: a filter change — replace, so the entry above stays
     // the return target (open: 2 rows in this mock, so the chip is live)
     await w.find('[data-testid="status-open"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.status).toBe('open')
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects')
     // a second chip REPLACES the first (single-select: clicking a chip
     // sets its one status; the comma list is the URL grammar only)
     await w.find('[data-testid="status-queue"]').trigger('click')
@@ -223,12 +223,12 @@ describe('the defects routes (§2.2, S1)', () => {
     await router.back()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defect-detail')
-    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d1')
+    expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects/d1')
     w.unmount()
   })
 
   it('a queue row opens a detail pane (U1): ?s= PUSHES from nothing, Back closes it', async () => {
-    const { router, w } = await boot('/projects/p1/defects')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects')
     await w.find('[data-suggestion="sug-1"] .dopen').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defects')
@@ -245,7 +245,7 @@ describe('the defects routes (§2.2, S1)', () => {
   })
 
   it('the legacy defect-compare URL redirects INTO the unified shell (defect mode): query + hash preserved, defect id → ?defect=', async () => {
-    const { router, w } = await boot('/projects/p1/defects/d1/compare?base=r1#r2')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects/d1/compare?base=r1#r2')
     await flushPromises()
     // fix-compare-unified (opus M1/M8): the surface is the unified
     // shell's defect mode; the legacy URL stays a redirect (old links
@@ -294,7 +294,7 @@ async function bootHarness(at: string) {
 
 describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', () => {
   it('a deep link initializes it (v1 names migrate); setDetailTab REPLACE-writes; the default drops the key', async () => {
-    const { router, w, r, replaceSpy, pushSpy } = await bootHarness('/projects/p1/defects/d1?tab=runs')
+    const { router, w, r, replaceSpy, pushSpy } = await bootHarness('/spaces/general/projects/p1/defects/d1?tab=runs')
     // a v1 tab name migrates to its v2 home (Runs -> Test runs)
     expect(r.detailTab.value).toBe('testruns')
     replaceSpy.mockClear()
@@ -313,7 +313,7 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
   })
 
   it('switching defects INSIDE the detail keeps the detail tab (A3); closing drops it', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?tab=pattern')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects/d1?tab=pattern')
     r.openDefect('d2') // inside the detail: replace, and ?tab= travels
     await flushPromises()
     expect(router.currentRoute.value.params.defectId).toBe('d2')
@@ -328,7 +328,7 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
   })
 
   it('the full-width key (F2): setFull replace-writes ?full=1; it survives selection changes and drops on close', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects/d1')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects/d1')
     expect(r.full.value).toBe(false)
     r.setFull(true)
     await flushPromises()
@@ -356,7 +356,7 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
   })
 
   it('a deep link with ?full=1 answers it (reload/Back parity); Back out of full lands in the split', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?full=1&tab=signature')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects/d1?full=1&tab=signature')
     expect(r.full.value).toBe(true)
     expect(r.detailTab.value).toBe('signature')
     // an explicit key wins over the session memory, whatever it says
@@ -371,7 +371,7 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
   it('U1: ?tab= holds ONLY the detail tab now — legacy lane values migrate into ?status=', async () => {
     // a detail value on the bare registry route is not a filter: it
     // stays a detail-tab value the next detail open carries
-    const { router, w, r } = await bootHarness('/projects/p1/defects?tab=activity')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects?tab=activity')
     expect(r.detailTab.value).toBe('activity')
     expect(r.chips.value.size).toBe(0) // Total: no filter
     await r.setDetailTab('overview')
@@ -383,7 +383,7 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
 
 describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: single-select chips, OR-set URL)', () => {
   it('a deep link initializes the set (a comma list is the OR grammar); chips REPLACE-write one status; Total drops the key', async () => {
-    const { router, w, r, replaceSpy } = await bootHarness('/projects/p1/defects?status=closed')
+    const { router, w, r, replaceSpy } = await bootHarness('/spaces/general/projects/p1/defects?status=closed')
     expect([...r.chips.value]).toEqual(['closed'])
     replaceSpy.mockClear()
     // the chips are SINGLE-SELECT: clicking queue SETS queue (the
@@ -397,7 +397,7 @@ describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: sing
     expect(router.currentRoute.value.query.status).toBeUndefined()
     // a deep-link LIST holds both (the OR grammar parses at setup —
     // the composable is state-first, initialized from the URL once)
-    const b = await bootHarness('/projects/p1/defects?status=open,queue')
+    const b = await bootHarness('/spaces/general/projects/p1/defects?status=open,queue')
     expect([...b.r.chips.value]).toEqual(['open', 'queue'])
     expect(b.router.currentRoute.value.query.life).toBeUndefined()
     b.w.unmount()
@@ -405,21 +405,21 @@ describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: sing
   })
 
   it('legacy deep links land honestly: life=closed and tab=queue|mutes read as chips', async () => {
-    const a = await bootHarness('/projects/p1/defects?life=closed')
+    const a = await bootHarness('/spaces/general/projects/p1/defects?life=closed')
     expect([...a.r.chips.value]).toEqual(['closed'])
     a.w.unmount()
-    const b = await bootHarness('/projects/p1/defects?tab=queue')
+    const b = await bootHarness('/spaces/general/projects/p1/defects?tab=queue')
     expect([...b.r.chips.value]).toEqual(['queue'])
     // the lane value never selects a DETAIL tab
     expect(b.r.detailTab.value).toBe('overview')
     b.w.unmount()
-    const c = await bootHarness('/projects/p1/defects?tab=mutes')
+    const c = await bootHarness('/spaces/general/projects/p1/defects?tab=mutes')
     expect([...c.r.chips.value]).toEqual(['muted'])
     c.w.unmount()
   })
 
   it('side rows share the defect law: openSideRow pushes from nothing, replaces inside; closeDetail drops s/m', async () => {
-    const { router, w, r, pushSpy } = await bootHarness('/projects/p1/defects')
+    const { router, w, r, pushSpy } = await bootHarness('/spaces/general/projects/p1/defects')
     pushSpy.mockClear() // the boot's own push is not the law under test
     r.openSideRow('s', 'sug-1')
     await flushPromises()
@@ -442,7 +442,7 @@ describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: sing
   })
 
   it('review: the selection channels stay exclusive across a defect detour (queue -> defect -> mute)', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects?s=sug-1')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects?s=sug-1')
     // a defect opened from a queue detail must not drag ?s= along
     r.openDefect('d1')
     await flushPromises()
@@ -460,7 +460,7 @@ describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: sing
   })
 
   it('review: a chip toggle inside a defect detail keeps the detail ?tab= (state and URL agree)', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects/d1?tab=activity')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects/d1?tab=activity')
     expect(r.detailTab.value).toBe('activity')
     r.toggleChip('open')
     await flushPromises()
@@ -470,7 +470,7 @@ describe('useDefectsRoute: the ?status= chip law (U1; owner round 3 item 6: sing
   })
 
   it('review: a legacy ?life= / lane ?tab= link is rewritten to ?status= by the first chip write', async () => {
-    const { router, w, r } = await bootHarness('/projects/p1/defects?life=closed&tab=queue')
+    const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects?life=closed&tab=queue')
     expect([...r.chips.value]).toEqual(['closed'])
     r.toggleChip('open')
     await flushPromises()
@@ -506,7 +506,7 @@ describe('the T1 route-leave flush (S2, real router)', () => {
       if (path.endsWith('/testcases') && method === 'GET') return Promise.resolve(env([]))
       return Promise.reject(new Error(`unmocked ${method} ${path}`))
     })
-    const { router, w } = await boot('/projects/p1/defects/d1')
+    const { router, w } = await boot('/spaces/general/projects/p1/defects/d1')
     await flushPromises()
     // Acknowledge (T1): optimistic, held, nothing on the wire yet (the
     // action bar's action-<to> buttons, moved out of the stepper in R3)
@@ -516,11 +516,11 @@ describe('the T1 route-leave flush (S2, real router)', () => {
     await flushPromises()
     expect(transitions).toBe(0)
     // leaving the defects view flushes BEFORE the navigation completes
-    await router.push('/projects/p1/testcases')
+    await router.push('/spaces/general/projects/p1/testcases')
     await flushPromises()
     expect(transitions).toBe(1)
     // and exactly once (a second navigation does not resend)
-    await router.push('/projects/p1/defects')
+    await router.push('/spaces/general/projects/p1/defects')
     await flushPromises()
     expect(transitions).toBe(1)
     w.unmount()

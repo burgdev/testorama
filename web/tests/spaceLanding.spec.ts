@@ -109,7 +109,7 @@ describe('SpaceView (space landing page)', () => {
     const w = mount(SpaceView)
     await flushPromises()
     await w.find('[data-testid="space-member"]').trigger('click')
-    expect(pushMock).toHaveBeenCalledWith({ name: 'testruns', params: { project: 'alpha' } })
+    expect(pushMock).toHaveBeenCalledWith({ name: 'testruns', params: { spaceId: 'sp-42', project: 'alpha' } })
   })
 
   it('the back affordance returns to the projects overview', async () => {

@@ -32,7 +32,7 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { project: 'p1' }, query: {} }),
+  useRoute: () => ({ params: { spaceId: 'general', project: 'p1' }, query: {} }),
   useRouter: () => ({ push: routerPush, replace: routerReplace }),
   // onBeforeRouteLeave deliberately ABSENT: the engine must skip the
   // guard gracefully under stubbed routers
@@ -919,7 +919,7 @@ describe('the keyboard map (§2.5)', () => {
     expect(wrapper.find('li[data-defect="d1"]').classes()).toContain('cursor')
     await key('Enter')
     expect(routerPush).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'defect-detail', params: { project: 'p1', defectId: 'd1' } }),
+      expect.objectContaining({ name: 'defect-detail', params: { spaceId: 'general', project: 'p1', defectId: 'd1' } }),
     )
     await key('x') // select d1 (the cursor row)
     expect(wrapper.find('[data-testid="bulk-bar"]').exists()).toBe(true)

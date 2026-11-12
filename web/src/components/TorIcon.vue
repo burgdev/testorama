@@ -59,6 +59,7 @@ import {
   Milestone,
   GitCompareArrows,
   Grid3x3,
+  Boxes,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -162,6 +163,11 @@ const LUCIDE: Record<string, Component> = {
   // SORT concepts that keep it (one icon per concept); allureIcons has
   // no grid/matrix concept, Lucide grid-3x3 is the concept-exact one
   'matrix-grid': Grid3x3,
+  // SPACES (add-spaces-first-class): the rail's space selector concept —
+  // allureIcons has no container/box concept (checked: the ~85-icon set's
+  // folder glyph is the PROJECTS concept, already taken) - Lucide's Boxes
+  // is the concept-exact "one space holds many projects" glyph
+  boxes: Boxes,
 }
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }

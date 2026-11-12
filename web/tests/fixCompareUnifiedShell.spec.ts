@@ -190,7 +190,7 @@ async function boot(path: string) {
 
 describe('the unified grammar (M1): base pinned, target = the rail', () => {
   it('history mode: the base trigger names the ANCHOR attempt, the rail selects the target (#rid replace)', async () => {
-    const { w, router } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     expect(w.find('[data-testid="compare-shell"]').exists()).toBe(true)
     expect(w.find('[data-testid="cmp-base-trigger"]').text()).toContain('l1') // the anchor run's id (the fixture's runs carry no run_ prefix)
     // the base attempt row carries the base mark, never a target click
@@ -203,7 +203,7 @@ describe('the unified grammar (M1): base pinned, target = the rail', () => {
   })
 
   it('"Set as base" PUSHES: Back restores the old base (the defect precedent)', async () => {
-    const { w, router } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     const len = router.options.history.state ? (history.length ?? 0) : 0
     void len
     await w.find('[data-testid="cmp-setbase-h1"]').trigger('click')
@@ -217,7 +217,7 @@ describe('the unified grammar (M1): base pinned, target = the rail', () => {
   })
 
   it('swap trades base and target everywhere', async () => {
-    const { w, router } = await boot('/projects/demo/compare/history?run=l1&result=rA#h1')
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA#h1')
     await w.find('[data-testid="cmp-swap"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.base).toBe('h1')
@@ -230,7 +230,7 @@ describe('the unified grammar (M1): base pinned, target = the rail', () => {
 
 describe('history mode (M2): the rail is the TEST\'s own attempts', () => {
   it('one row per attempt: run identity + date + status, the label chips from the picker columns', async () => {
-    const { w } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     const rows = w.findAll('[data-testid^="crv-hist-"]')
     expect(rows.length).toBe(2)
     const older = w.find('[data-testid="crv-hist-h1"]')
@@ -240,7 +240,7 @@ describe('history mode (M2): the rail is the TEST\'s own attempts', () => {
   })
 
   it('"Compare whole runs" links to the run-scope page (outside the mode switch)', async () => {
-    const { w } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     const link = w.find('[data-testid="cmp-wholetestruns"]')
     expect(link.exists()).toBe(true)
     expect(link.attributes('href')).toContain('/testruns/l1/compare')
@@ -252,7 +252,7 @@ describe('history mode (M2): the rail is the TEST\'s own attempts', () => {
 
 describe('matrix mode (M3): the parameter table rail', () => {
   it('columns = ONLY the varying params; constants collapse to the Shared caption; the current variant is included and marked base', async () => {
-    const { w } = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     const table = w.find('[data-testid="cmp-rail-matrix"]')
     // browser varies → a column; locale is constant → the Shared caption
     expect(table.find('[data-testid="pvt-sort-browser"]').exists()).toBe(true)
@@ -268,7 +268,7 @@ describe('matrix mode (M3): the parameter table rail', () => {
   })
 
   it('cells differing from the base read the diff tokens — the table previews the parameter diff', async () => {
-    const { w } = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     const row = w.find('[data-testid="pvt-row-rF"]')
     expect(row.find('.pvt-c-param.differs').exists()).toBe(true)
     // the identical cell (locale) never carries the diff class
@@ -277,7 +277,7 @@ describe('matrix mode (M3): the parameter table rail', () => {
   })
 
   it('group-by (S2): the grouped column moves to the group header, ?group= persists', async () => {
-    const { w } = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     // browser is the only varying param → NO group-by control (needs ≥2)
     expect(w.find('[data-testid="cmp-groupby"]').exists()).toBe(false)
     w.unmount()
@@ -306,7 +306,7 @@ describe('matrix mode (M3): the parameter table rail', () => {
       if (u.includes('/document')) return doc((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? 'rA')
       return { data: [] }
     })
-    const b2 = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const b2 = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     const sel = b2.w.find('[data-testid="cmp-groupby"]')
     expect(sel.exists()).toBe(true)
     // grouping by browser: the grouped column leaves the table, its
@@ -323,7 +323,7 @@ describe('matrix mode (M3): the parameter table rail', () => {
 
 describe('the pair line + the diff body (M4)', () => {
   it('history line 2: run identity → run identity + the CHANGED run property as a diff chip', async () => {
-    const { w } = await boot('/projects/demo/compare/history?run=l1&result=rA#h1')
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA#h1')
     await flushPromises()
     const line = w.find('.cmv-pairline')
     expect(line.exists()).toBe(true)
@@ -334,7 +334,7 @@ describe('the pair line + the diff body (M4)', () => {
   })
 
   it('matrix line 2: only the CHANGED param as a diff chip + "+N identical"; the diff body leads with the Parameters table + the Same run caption', async () => {
-    const { w } = await boot('/projects/demo/compare/matrix?run=l1&result=rA#rF')
+    const { w } = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA#rF')
     await flushPromises()
     const line = w.find('.cmv-pairline')
     const chips = line.findAll('.cmv-pairline-chip.diff')
@@ -353,7 +353,7 @@ describe('the pair line + the diff body (M4)', () => {
   })
 
   it('defect mode: both test names + the fingerprint in the header, Error section FIRST', async () => {
-    const { w } = await boot('/projects/demo/compare/defect?defect=df-1&run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/defect?defect=df-1&run=l1&result=rA')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
@@ -377,7 +377,7 @@ describe('the pair line + the diff body (M4)', () => {
 
 describe('the mode switch (M8)', () => {
   it('segments carry counts; unavailable modes stay visible, disabled, with the reason', async () => {
-    const { w } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     const hist = w.find('[data-testid="cmp-mode-history"]')
     expect(hist.attributes('aria-pressed')).toBe('true')
     // matrix probe landed: count badge, enabled
@@ -397,7 +397,7 @@ describe('the mode switch (M8)', () => {
       return { data: [] }
     })
     void noDefect
-    const bare = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const bare = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     const dfc2 = bare.w.find('[data-testid="cmp-mode-defect"]')
     expect(dfc2.attributes('disabled')).toBeDefined()
     expect(dfc2.attributes('title')).toBe('Not linked to a defect.')
@@ -405,7 +405,7 @@ describe('the mode switch (M8)', () => {
   })
 
   it('switching KEEPS the anchor: matrix → history keeps run/result, base stays the anchor default', async () => {
-    const { w, router } = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     await w.find('[data-testid="cmp-mode-history"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.params.mode).toBe('history')
@@ -416,7 +416,7 @@ describe('the mode switch (M8)', () => {
   })
 
   it('the Defect segment carries the anchor\'s defect id (?defect=)', async () => {
-    const { w, router } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
@@ -428,7 +428,7 @@ describe('the mode switch (M8)', () => {
   })
 
   it('Diff | Side by side rides ?mode=dual (the C6 law kept)', async () => {
-    const { w, router } = await boot('/projects/demo/compare/history?run=l1&result=rA#h1')
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA#h1')
     await w.find('[data-testid="cmp-viewmode-dual"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.mode).toBe('dual')
@@ -441,7 +441,7 @@ describe('the mode switch (M8)', () => {
 
 describe('the per-mode filters (S1)', () => {
   it('history: status chips + "Differs from base" (status or message vs the pinned base)', async () => {
-    const { w } = await boot('/projects/demo/compare/history?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
     // h1 differs from rA (passed vs failed) → count 1
     const differs = w.find('[data-testid="cmp-hchip-differs"]')
     expect(differs.exists()).toBe(true)
@@ -455,7 +455,7 @@ describe('the per-mode filters (S1)', () => {
   })
 
   it('matrix: a facet dropdown per VARYING param (value multi-select, counts per value)', async () => {
-    const { w } = await boot('/projects/demo/compare/matrix?run=l1&result=rA')
+    const { w } = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     const facet = w.find('[data-testid="cmp-facet-browser"]')
     expect(facet.exists()).toBe(true)
     await facet.trigger('click')

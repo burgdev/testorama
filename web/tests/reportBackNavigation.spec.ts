@@ -68,8 +68,8 @@ await import('@/views/ReportExternalView.vue')
 
 const TESTRUN = 'l1'
 const PROJECT = 'demo'
-const RUNS_LIST = `/projects/${PROJECT}/testruns`
-const REPORT = `/projects/${PROJECT}/testruns/${TESTRUN}/report`
+const RUNS_LIST = `/spaces/general/projects/${PROJECT}/testruns`
+const REPORT = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`
 
 const run: TestRunDetail = {
   id: TESTRUN, projectId: PROJECT, lifecycle: 'finished', verdict: 'failed',

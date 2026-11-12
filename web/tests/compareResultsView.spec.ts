@@ -107,7 +107,7 @@ afterEach(() => {
 describe('CompareResultsView — deep link pair + run resolution', () => {
   it('fetches each side from its OWN run mount (vs-link leftRun/rightRun params)', async () => {
     // what the detail-pane history vs-links emit: left/leftRun/right/rightRun
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
     expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
     const urls = apiMock.mock.calls.map(([u]) => String(u))
     expect(urls.some((u) => u.includes('/api/v1/projects/demo/testruns/l1/results/rA/document'))).toBe(true)
@@ -116,7 +116,7 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
   })
 
   it('a same-run pair (the matrix/results-list pattern) rides the single ?run= param', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&run=l1')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1')
     const urls = apiMock.mock.calls.map(([u]) => String(u))
     expect(urls.some((u) => u.includes('/api/v1/projects/demo/testruns/l1/results/rA/document'))).toBe(true)
     expect(urls.some((u) => u.includes('/api/v1/projects/demo/testruns/l1/results/rB/document'))).toBe(true)
@@ -132,7 +132,7 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
       if (u.includes('/results/rB/')) return { ...rightDoc, isRetry: true }
       return { data: [] }
     })
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
     const markers = w.findAll('.cmp-marker')
     expect(markers).toHaveLength(2)
     expect(markers[0]!.classes()).toContain('flaky')
@@ -143,7 +143,7 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
   })
 
   it('renders the header diff: run refs, environment, and the explicit different-case indicator', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
     // header section renders both sides' names
     const head = w.find('[aria-label="Header comparison"]')
     expect(head.exists()).toBe(true)
@@ -167,13 +167,13 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
   })
 
   it('same case on both sides: no different-case banner', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&run=l1')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1')
     expect(w.find('[data-testid="compare-different-case"]').exists()).toBe(false)
     w.unmount()
   })
 
   it('attachments compose the ONE shared attachments disclosure (one grammar — the direct view\'s own header retired)', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
     const cmp = w.find('[data-testid="attachment-compare"]')
     expect(cmp.exists()).toBe(true)
     // log.txt exists on both sides with DIFFERENT blob hashes (h1 ≠ h2)
@@ -207,7 +207,7 @@ describe('CompareResultsView — the DEFAULT pair (latest vs last-passed)', () =
       if (u.includes('/testruns/l1/results/rP/')) return leftDoc
       throw new Error('unexpected fetch ' + u)
     })
-    const w = await mountCompare('/projects/demo/compare?case=case-9')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?case=case-9')
     // right = latest (rL from l2), left = last passed before it (rP from l1)
     const urls = apiMock.mock.calls.map(([u]) => String(u))
     expect(urls.some((u) => u.includes('/api/v1/projects/demo/testruns/l2/results/rL/document'))).toBe(true)
@@ -226,7 +226,7 @@ describe('CompareResultsView — the DEFAULT pair (latest vs last-passed)', () =
       if (u.includes('/testruns/l1/results/rP/')) return leftDoc
       throw new Error('unexpected fetch ' + u)
     })
-    const w = await mountCompare('/projects/demo/compare?case=case-9')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?case=case-9')
     const urls = apiMock.mock.calls.map(([u]) => String(u))
     expect(urls.some((u) => u.includes('/api/v1/projects/demo/testruns/l1/results/rP/document'))).toBe(true)
     w.unmount()
@@ -234,7 +234,7 @@ describe('CompareResultsView — the DEFAULT pair (latest vs last-passed)', () =
 
   it('a single recorded result → honest guidance, no fetch of docs', async () => {
     apiMock.mockImplementation(async () => ({ data: [hist('rL', 'failed', 'l2')] }))
-    const w = await mountCompare('/projects/demo/compare?case=case-9')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?case=case-9')
     expect(w.find('[data-testid="compare-guidance"]').exists()).toBe(true)
     expect(w.find('[data-testid="compare-guidance"]').text()).toContain('only one recorded result')
     w.unmount()
@@ -243,13 +243,13 @@ describe('CompareResultsView — the DEFAULT pair (latest vs last-passed)', () =
 
 describe('CompareResultsView — deep-link empty states and errors', () => {
   it('one-sided link → guidance naming the missing side', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA')
     expect(w.find('[data-testid="compare-guidance"]').text()).toContain('only one result')
     w.unmount()
   })
 
   it('empty compare with no case → the entry-point guidance', async () => {
-    const w = await mountCompare('/projects/demo/compare')
+    const w = await mountCompare('/spaces/general/projects/demo/compare')
     const g = w.find('[data-testid="compare-guidance"]')
     expect(g.exists()).toBe(true)
     expect(g.text()).toContain('Nothing to compare yet')
@@ -257,7 +257,7 @@ describe('CompareResultsView — deep-link empty states and errors', () => {
   })
 
   it('a pair with NO run context → the clear missing-run error', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rB')
     const err = w.find('[data-testid="compare-error"]')
     expect(err.exists()).toBe(true)
     expect(err.text()).toContain('missing its run context')
@@ -266,7 +266,7 @@ describe('CompareResultsView — deep-link empty states and errors', () => {
   })
 
   it('left === right → the pick-two-different error', async () => {
-    const w = await mountCompare('/projects/demo/compare?left=rA&right=rA&run=l1')
+    const w = await mountCompare('/spaces/general/projects/demo/compare?left=rA&right=rA&run=l1')
     expect(w.find('[data-testid="compare-error"]').text()).toContain('two different results')
     w.unmount()
   })

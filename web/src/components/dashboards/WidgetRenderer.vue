@@ -46,6 +46,7 @@ import {
 } from '@/lib/dashboardCharts'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
+import { useSpaceNav } from '@/lib/spaceNav'
 import type { Widget, WidgetDataResult } from '@/api/types'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 import { scaleFontSizes } from './tvScale'
@@ -126,6 +127,7 @@ const kpi = computed(() => {
 // --- run links (item 9): click a plotted point → its run's report -----
 
 const router = useRouter()
+const { projectParams } = useSpaceNav()
 
 /** the runs this widget's chart plots, in x-axis order — empty while
  *  loading, in error state, for aggregate charts, when the parent
@@ -143,7 +145,7 @@ const runLinks = computed<WidgetRunLink[]>(() => {
 const runLinkItems = computed(() =>
   runLinks.value.map((l) => ({
     ...l,
-    path: props.project ? reportRoutePath(props.project, l.testrunId) : '',
+    path: props.project ? reportRoutePath(props.project, l.testrunId, projectParams(props.project).spaceId) : '',
   })),
 )
 
@@ -151,7 +153,7 @@ const runLinkItems = computed(() =>
  *  object, never a raw URL string) */
 function openRun(testrunId: string) {
   if (!props.project) return
-  void router.push({ name: 'testrun-report', params: { project: props.project, testrunId } })
+  void router.push({ name: 'testrun-report', params: { ...projectParams(props.project), testrunId } })
 }
 
 /** the echarts click: `dataIndex` indexes the run axis for the trend

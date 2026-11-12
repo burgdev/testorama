@@ -111,7 +111,7 @@ describe('New project — the dialog flow', () => {
     expect(call).toBeTruthy()
     expect((call![1] as { body: unknown }).body).toEqual({ name: 'Edge Service', description: 'the edge' })
     // FIRST_SECTION = dashboards since add-dashboard-refactoring §1.2
-    expect(routerMock.push).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'edge-service' } })
+    expect(routerMock.push).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'edge-service' } })
     // the dialog closed on success
     expect(w.find('[data-testid="project-create-dialog"]').exists()).toBe(false)
     w.unmount()
