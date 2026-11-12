@@ -4,7 +4,7 @@
 
 ### Requirement: Tracker definition layering
 
-Tracker definitions layer a deployment-owned file layer over per-org
+Tracker definitions layer a SHALL deployment-owned file layer over per-org
 API rows; by-name resolution MUST walk the CALLER's effective layer
 (the file layer plus the caller org's API rows). A tracker name owned
 by another org MUST be indistinguishable from a nonexistent one on
@@ -23,7 +23,7 @@ the operator's instance scope ("") sees all rows.
 
 ### Requirement: Tracker adapter sync
 
-The tracker plane reacts to defect events and inbound webhooks through
+The tracker plane reacts SHALL to defect events and inbound webhooks through
 the applicable definitions; adoption of an unlinked issue is by the
 body marker. Effect-bearing resolution MUST be org-bounded: the
 webhook lane's name resolution stays instance-wide (the public mount

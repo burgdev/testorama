@@ -4,7 +4,7 @@
 
 ### Requirement: Job run observability rows
 
-Every executed jobs-registry run writes one job.finished event_outbox
+Every executed jobs-registry run SHALL writes one job.finished event_outbox
 row (windowed, metrics-fed); the job.run audit_log row is written for
 every FAILED run and every doing-work OK run, and MAY be suppressed
 for an OK run the job itself declares a quiet no-op (Job.QuietWhen —

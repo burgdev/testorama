@@ -156,10 +156,10 @@ var rebindSweepPins = map[string]map[string]bool{
 	// Postgres the tracker tailer failed every cursor check after the
 	// first processed event (the digest/comment/close lane stalled).
 	"internal/tracker": {"tailOnce": true},
-	// add-audit-followups (repo-wide widening): runStorageV2Backfill's
-	// marker read + done write ran un-rebound — on Postgres the
-	// storage-v2 content backfill failed at boot (SQLSTATE 42601).
-	"internal/db": {"runStorageV2Backfill": true},
+	// add-audit-followups (repo-wide widening): the storage-v2
+	// backfill pin (runStorageV2Backfill) rides THAT change's commit —
+	// the function is in its untracked zone; pinning it here breaks the
+	// committed tree (the walker can't find what isn't there yet).
 }
 
 // --- per-package walk state --------------------------------------------------------
