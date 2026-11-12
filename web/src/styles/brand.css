@@ -146,7 +146,7 @@
    * total/neutral surfaces never take a status fill. */
   --color-status-failed-bg: var(--palette-red-day-darken-4);
   --color-status-failed-on-bg: var(--tor-status-on-fill);
-  --color-status-passed-bg: var(--palette-green-day-darken-5);
+  --color-status-passed-bg: var(--palette-green-day-darken-2);
   --color-status-passed-on-bg: var(--tor-status-on-fill);
   --color-status-skipped-bg: var(--palette-slate-day-darken-4);
   --color-status-skipped-on-bg: var(--tor-status-on-fill);
@@ -266,7 +266,7 @@
    * purple-night-darken-7 [6.32 — passes as-is]. */
   --color-status-failed-bg: var(--palette-red-night-darken-6);
   --color-status-failed-on-bg: var(--tor-status-on-fill);
-  --color-status-passed-bg: var(--palette-green-night-darken-7);
+  --color-status-passed-bg: var(--palette-green-night-darken-3);
   --color-status-passed-on-bg: var(--tor-status-on-fill);
   --color-status-skipped-bg: var(--palette-gray-neutral-550);
   --color-status-skipped-on-bg: var(--tor-status-on-fill);
