@@ -120,6 +120,8 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 		return compileMilestoneCmp(cmp, def)
 	case kIsNull:
 		return compileIsNullCmp(cmp, def)
+	case kFTS:
+		return compileFtsCmp(cmp, def)
 	case kSet:
 		if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
 			return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
@@ -397,6 +399,85 @@ func escapeLike(s string) string {
 	s = strings.ReplaceAll(s, `%`, `\%`)
 	s = strings.ReplaceAll(s, `_`, `\_`)
 	return s
+}
+
+// compileFtsCmp builds the full-text contains predicate (add-message-
+// search): the term's whitespace tokens resolve against the DICTIONARY
+// (never the results table), then the hashes join results through the
+// id column. ~= only — a full-text term is one phrase; == would read as
+// exact-match and value lists have no meaning over free text.
+//
+// Engine lanes (def.dialect, stamped by the service resolver):
+//
+//	SQLite   FTS5 MATCH over the dictionary's external-content index —
+//	         each token a quoted prefix query ("conn"*), ANDed. The
+//	         id IN (hash…hash) probe rides the partial ix_results_<id>
+//	         index; FTS carries the term side.
+//	Postgres no FTS5: the same dictionary JOIN with ILIKE contains —
+//	         literal substring (case-insensitive), LIKE wildcards in the
+//	         TERM escaped so the user's % is literal.
+//
+// An empty/whitespace term honestly matches nothing (0 = 1) — it is
+// never an error and never a fallback scan.
+func compileFtsCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if cmp.op != OpContains {
+		return "", nil, filterErr(cmp.pos, cmp.op,
+			"unsupported operator %q for field %q (want ~= — full-text contains)", cmp.op, cmp.field)
+	}
+	if len(cmp.values) > 1 {
+		return "", nil, filterErr(cmp.pos, cmp.field, "field %q takes one search term", cmp.field)
+	}
+	term := cmp.values[0]
+	if strings.TrimSpace(term) == "" {
+		return "0 = 1", nil, nil // an empty term matches nothing, honestly
+	}
+	if def.dialect == "postgres" {
+		// The 2-arg ESCAPE form is portable: pgx honors the backslash
+		// escape the SQLite lane uses everywhere else in this package.
+		return fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM %s d WHERE d.hash = r.%s AND d.text ILIKE ? ESCAPE '%s')",
+			def.dict, def.idCol, likeEsc), []any{"%" + escapeLike(term) + "%"}, nil
+	}
+	// SQLite: FTS5 word-prefix MATCH over the dictionary, hashes down
+	// to the id column. ftsMatchQuery builds the parameter — the SQL
+	// stays a fixed literal.
+	match := ftsMatchQuery(term)
+	if match == "" {
+		return "0 = 1", nil, nil // quote-only term: MATCH '' is an FTS5 syntax error (500)
+	}
+	return fmt.Sprintf(
+		"r.%s IN (SELECT d.hash FROM %s d JOIN %s_fts f ON f.rowid = d.rowid WHERE %s_fts MATCH ?)",
+		def.idCol, def.dict, def.dict, def.dict), []any{match}, nil
+}
+
+// ftsMatchQuery builds the FTS5 MATCH parameter from a user term:
+// whitespace tokens → quoted prefix queries (unicode61 tokenization is
+// case/diacritics-folding, so the raw case is irrelevant), ANDed (FTS5
+// implicit AND). Quotes inside a token are dropped — a token that
+// becomes empty is skipped; a term with no usable token yields "" and
+// the caller's IN-probe matches nothing (the empty-dictionary guard is
+// the MATCH itself: ” never parses as a query, so the caller checks
+// first).
+func ftsMatchQuery(term string) string {
+	var b strings.Builder
+	for _, tok := range strings.Fields(term) {
+		tok = strings.Map(func(r rune) rune {
+			if r == '"' {
+				return -1
+			}
+			return r
+		}, tok)
+		if tok == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteByte('"')
+		b.WriteString(tok)
+		b.WriteString("\"*")
+	}
+	return b.String()
 }
 
 // compileColCmp builds the predicate for a regular column expression.
@@ -689,9 +770,9 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by property %q is not supported yet; order by a built-in field", field)}
 		}
-		if def.kind == kSet || def.kind == kSub {
+		if def.kind == kSet || def.kind == kSub || def.kind == kFTS {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
-				Message: fmt.Sprintf("ordering by %q is not supported (it is a set/substring filter, not a column)", field)}
+				Message: fmt.Sprintf("ordering by %q is not supported (it is a set/substring/full-text filter, not a column)", field)}
 		}
 		if def.kind == kMilestone || def.kind == kIsNull {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",

@@ -84,10 +84,10 @@ const mk = (over: Partial<ResultItem>): ResultItem => ({
 })
 
 const rows: ResultItem[] = [
-  mk({ id: 'ra', caseId: 'case-a', name: 'test_login', status: 'failed', isLatest: true }),
+  mk({ id: 'ra', caseId: 'case-a', name: 'test_login', status: 'failed', isLatest: true, message: 'Connection timeout after 30s' }),
   mk({ id: 'rb', caseId: 'case-b', name: 'test_cart', status: 'passed', isLatest: true }),
   mk({ id: 'rc', caseId: 'case-c', name: 'test_flaky', status: 'passed', flaky: true }),
-  mk({ id: 'rd', caseId: 'case-d', name: 'test_broken', status: 'broken', retryOf: 'rz' }),
+  mk({ id: 'rd', caseId: 'case-d', name: 'test_broken', status: 'broken', retryOf: 'rz', message: 'assertion failed: expected 4 got 5' }),
 ]
 
 /** a two-root tree: one failing group (leaf level = results), one passing */
@@ -183,6 +183,18 @@ function mockApi() {
       if (flt.startsWith('id==')) {
         const rid = decodeURIComponent(flt.slice(4))
         return { data: rows.filter((r) => r.id === rid), page: { total: 1 } }
+      }
+      if (flt.startsWith("message~='")) {
+        // the server's FTS word-prefix contains, approximated by the
+        // mock: every whitespace term of the phrase appears in the
+        // message text (case-insensitive)
+        const term = flt.slice("message~='".length, -1).replace(/\\'/g, "'").replace(/\\\\/g, '\\')
+        const toks = term.toLowerCase().split(/\s+/).filter(Boolean)
+        const hit = rows.filter((r) => {
+          const m = (r.message ?? '').toLowerCase()
+          return m !== '' && toks.every((t) => m.includes(t))
+        })
+        return { data: hit, page: { limit: 500, offset: 0, total: hit.length } }
       }
       return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
     }
@@ -816,6 +828,80 @@ describe('the left panel contract', () => {
     await items[0]!.trigger('click')
     await flushPromises()
     expect(w.find('.rp-tagchip').text()).toContain('env:staging')
+    w.unmount()
+  })
+
+  it('the message dimension rides the WIRE: message: terms filter server-side and render as chips', async () => {
+    const { w } = await mountReport()
+    const input = w.find('[data-testid="report-search"]')
+    // a bare term: chip + the flat fetch carries the message~= predicate
+    await input.setValue('message:timeout')
+    await flushPromises()
+    expect(w.find('.rp-tagchip.is-message').exists()).toBe(true)
+    expect(w.find('.rp-tagchip.is-message').text()).toContain('timeout')
+    const listCalls = apiMock.mock.calls.filter(([u]) =>
+      String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments') && !String(u).includes('/document'))
+    const params = (listCalls.at(-1)![1] as { params?: { filter?: string } })?.params
+    expect(params?.filter).toBe("message~='timeout'")
+    // the WIRE resolved the match (the mock answers the filter): the
+    // failed timeout row is in, the assertion row and message-less rows out
+    expect(w.findAll('.rp-flat .trow').length).toBe(1)
+    expect(w.find('.rp-flat').text()).toContain('test_login')
+    // the chip × clears the token (and the wire filter with it)
+    await w.find('.rp-tagchip.is-message .rp-tagchip-x').trigger('click')
+    await flushPromises()
+    expect(w.find('.rp-tagchip.is-message').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a quoted message phrase is ONE token: message:"connection timeout" chips once, filters on the phrase', async () => {
+    const { w } = await mountReport()
+    const input = w.find('[data-testid="report-search"]')
+    await input.setValue('message:"connection timeout" login-word')
+    await flushPromises()
+    // one message chip (the phrase), the free word beside it
+    const chips = w.findAll('.rp-tagchip.is-message')
+    expect(chips.length).toBe(1)
+    expect(chips[0]!.text()).toContain('connection timeout')
+    const listCalls = apiMock.mock.calls.filter(([u]) =>
+      String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments') && !String(u).includes('/document'))
+    const params = (listCalls.at(-1)![1] as { params?: { filter?: string } })?.params
+    expect(params?.filter).toBe("message~='connection timeout'")
+    w.unmount()
+  })
+
+  it('the suggestion menu’s message lane lists the failure census and adds a quoted chip', async () => {
+    // route failure-groups through the standard mock (the catch-all
+    // would swallow the endpoint) — two groups, count-ordered
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/failure-groups'))
+        return {
+          data: [
+            { messageKey: 'k1', status: 'failed', message: 'Connection timeout after 30s', count: 7, since: 1, resultIds: [] },
+            { messageKey: 'k2', status: 'failed', message: 'assertion failed: expected 4 got 5', count: 2, since: 1, resultIds: [] },
+          ],
+        }
+      return inner(u, opts as never)
+    })
+    const { w } = await mountReport()
+    await w.find('[data-testid="report-tags-btn"]').trigger('click')
+    await flushPromises()
+    // the message lane renders under its own header, count-ordered
+    const pop = w.find('.rp-search .rp-pop')
+    expect(pop.text()).toContain('failure messages')
+    const msgItems = pop.findAll('.rp-pop-item').filter((el) => el.text().includes('timeout'))
+    expect(msgItems.length).toBe(1)
+    expect(msgItems[0]!.text()).toContain('7')
+    // click adds the quoted phrase chip + the wire predicate
+    await msgItems[0]!.trigger('click')
+    await flushPromises()
+    expect(w.find('.rp-tagchip.is-message').text()).toContain('Connection timeout')
+    const listCalls = apiMock.mock.calls.filter(([u]) =>
+      String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments') && !String(u).includes('/document'))
+    const params = (listCalls.at(-1)![1] as { params?: { filter?: string } })?.params
+    expect(params?.filter).toBe("message~='Connection timeout after 30s'")
     w.unmount()
   })
 

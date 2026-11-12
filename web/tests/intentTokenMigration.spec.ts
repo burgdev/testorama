@@ -267,7 +267,11 @@ const ZONE_CONFLICT: Record<string, number> = {
   // there, flagged in the follow-up lane report).
   // fix-one-shell C2: 14 → 13 — the boot error became the shared
   // ResourceState (neutral copy, no status hue; its 2 reads went away)
-  'src/views/TestRunReportView.vue': 13,
+  // add-message-search: 13 → 16 — the report search bar's message
+  // chips (.rp-tagchip.is-message bg/border/text) are status-TRUE
+  // usage (a failure-message filter reads as the failed lane), riding
+  // this file's pinned count.
+  'src/views/TestRunReportView.vue': 16,
   'src/views/CasesView.vue': 3, // .badge.stale ledger + .flakebar-fill.zero
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,

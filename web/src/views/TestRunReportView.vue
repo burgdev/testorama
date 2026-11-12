@@ -406,7 +406,17 @@ async function fetchResults() {
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
-      { params: { limit: FLAT_PAGE, order: orderParams(), ...showParams.value } },
+      {
+        params: {
+          limit: FLAT_PAGE,
+          order: orderParams(),
+          ...showParams.value,
+          // message tokens ride the WIRE: the flat page caps at 500 rows
+          // while a real run carries 802+ — the client set alone would
+          // silently miss matches beyond the load (add-message-search).
+          ...(messageRsql.value ? { filter: messageRsql.value } : {}),
+        },
+      },
     )
     if (mySeq !== rseq) return
     // NO-FLICKER (3.2): an unchanged set keeps the array identity —
@@ -630,6 +640,15 @@ type TransitionKind = '' | 'new' | 'fixed' | 'regressed' | 'malfunctioned'
 const transition = ref<TransitionKind>('')
 const transitionMenuOpen = ref(false)
 const tagMenuOpen = ref(false)
+/** the tags/messages menu toggle: opening also ensures the failure
+ *  census is loaded (the message suggestion lane reads it; the fetch
+ *  is the Failures tab's own lazy read — it no-ops without failures,
+ *  honoring the zero-failed-fetches law on route-less servers). */
+function toggleTagMenu() {
+  tagMenuOpen.value = !tagMenuOpen.value
+  if (tagMenuOpen.value && !failureGroups.value.length && !failuresLoading.value && !failuresNotMounted.value)
+    void fetchFailureGroups()
+}
 
 const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: string; hint: string }[] = [
   { value: 'new', label: 'New', icon: allureIcons.lineAlertsNew, hint: 'First appearance of this case' },
@@ -639,33 +658,71 @@ const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: st
 ]
 
 /** the server-side tree filter (RSQL over the results grammar): status
- *  + retry + flaky are wire-filterable; search/transition are client
- *  derivations over the flat set (flat mode replaces the tree). */
+ *  + retry + flaky are wire-filterable; message tokens ride it too
+ *  (the FTS dimension — same grammar); search words/transition stay
+ *  client derivations over the flat set (flat mode replaces the tree). */
 const treeFilter = computed(() =>
   [
     statusRsql.value,
     retryOnly.value ? 'retry==true' : '',
     flakyOnly.value ? 'flaky==true' : '',
+    messageRsql.value,
   ]
     .filter(Boolean)
     .join(';'),
 )
 
-// --- search: free words + tag tokens, tags rendered as chips IN the bar ----------
+// --- search: free words + tag tokens + message tokens, chips rendered IN the bar ----------
 
 const searchInput = ref('')
+/** the token grammar: free WORDS match names; `key:value` TAGS match
+ *  labels; `message:` TERMS match failure message text — a bare term
+ *  (`message:timeout`) or a quoted phrase (`message:"connection
+ *  timeout"`), server-side full-text (add-message-search: the wire
+ *  filter carries it because the flat page caps at 500 rows while a
+ *  real run carries 802 results — only the server sees the full set). */
+const MESSAGE_TOKEN = 'message:'
 const searchTokens = computed(() => {
   const words: string[] = []
   const tags: string[] = []
-  for (const raw of searchInput.value.split(/\s+/)) {
+  const messages: string[] = []
+  // Quoted message phrases first: message:"some phrase" spans whitespace.
+  let rest = searchInput.value.replace(/message:"([^"]*)"/g, (_m, phrase: string) => {
+    const t = phrase.trim()
+    if (t) messages.push(t)
+    return ' '
+  })
+  for (const raw of rest.split(/\s+/)) {
     const t = raw.trim()
     if (!t) continue
-    if (t.includes(':')) tags.push(t.toLowerCase())
+    if (t.startsWith(MESSAGE_TOKEN)) {
+      const term = t.slice(MESSAGE_TOKEN.length)
+      if (term) messages.push(term)
+    } else if (t.includes(':')) tags.push(t.toLowerCase())
     else words.push(t.toLowerCase())
   }
-  return { words, tags }
+  return { words, tags, messages }
 })
-const searchActive = computed(() => !!(searchTokens.value.words.length || searchTokens.value.tags.length))
+const searchActive = computed(
+  () => !!(searchTokens.value.words.length || searchTokens.value.tags.length || searchTokens.value.messages.length),
+)
+
+/** RSQL-quoting for the wire filter (the grammar's quoted-string
+ *  escapes: backslash and the quote itself). */
+function rsqlQuote(term: string): string {
+  return term.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+}
+/** the message tokens' server-side predicate: one `message~=` per
+ *  token, ANDed — the tree filter and the flat fetch share it. */
+const messageRsql = computed(() =>
+  searchTokens.value.messages.map((m) => `message~='${rsqlQuote(m)}'`).join(';'),
+)
+/** message terms and chips quote-strip: a phrase carrying a double
+ *  quote can never round-trip the token grammar, and FTS strips
+ *  quotes from terms anyway. */
+function chipPhrase(text: string): string {
+  return text.replace(/"/g, '').trim()
+}
 
 /** the tag vocabulary (top label values from the search index — the
  *  Tags-in-the-bar affordance; typed tag: tokens work identically). */
@@ -688,7 +745,21 @@ function addTagChip(value: string) {
   const tags = new Set(searchTokens.value.tags)
   tags.add(value.toLowerCase())
   const words = searchTokens.value.words.join(' ')
-  searchInput.value = `${words ? words + ' ' : ''}${[...tags].join(' ')}`
+  const messages = searchTokens.value.messages.map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
+  searchInput.value = `${words ? words + ' ' : ''}${[...tags].join(' ')}${messages ? ' ' + messages : ''}`
+  void nextTick(() => searchBox.value?.focus())
+}
+/** the suggestion menu's message lane: click-to-add a failure message
+ *  as a quoted chip (the failure census's first line — its terms match
+ *  the full text server-side, word-prefix full-text). */
+function addMessageChip(text: string) {
+  tagMenuOpen.value = false
+  const phrase = chipPhrase(text)
+  if (!phrase || searchTokens.value.messages.includes(phrase)) return
+  const words = searchTokens.value.words.join(' ')
+  const tags = searchTokens.value.tags.join(' ')
+  const messages = [...searchTokens.value.messages, phrase].map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
+  searchInput.value = `${words ? words + ' ' : ''}${tags ? tags + ' ' : ''}${messages}`
   void nextTick(() => searchBox.value?.focus())
 }
 /** ITEM 11: the detail's tag/label popup Filter lands here — the SAME
@@ -699,9 +770,29 @@ function addTagChip(value: string) {
 function removeTag(value: string) {
   const tags = searchTokens.value.tags.filter((t) => t !== value)
   const words = searchTokens.value.words.join(' ')
-  searchInput.value = `${words ? words + ' ' : ''}${tags.join(' ')}`
+  const messages = searchTokens.value.messages.map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
+  searchInput.value = `${words ? words + ' ' : ''}${tags.join(' ')}${messages ? ' ' + messages : ''}`
   void nextTick(() => searchBox.value?.focus())
 }
+
+/** remove one message chip (×): drops the phrase, keeps words/tags */
+function removeMessage(value: string) {
+  const messages = searchTokens.value.messages.filter((m) => m !== value).map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
+  const words = searchTokens.value.words.join(' ')
+  const tags = searchTokens.value.tags.join(' ')
+  searchInput.value = `${words ? words + ' ' : ''}${tags ? tags + ' ' : ''}${messages}`
+  void nextTick(() => searchBox.value?.focus())
+}
+
+/** the message suggestion lane (add-message-search): the run's top
+ *  failure messages from the failure census (already fetched for the
+ *  Failures tab — no new endpoint), count-ordered, capped. */
+const messageOptions = computed(() =>
+  (Array.isArray(failureGroups.value) ? failureGroups.value : [])
+    .filter((g) => g.message)
+    .slice(0, 8)
+    .map((g) => ({ value: chipPhrase(g.message), n: g.count })),
+)
 
 const searchBox = ref<HTMLInputElement | null>(null)
 
@@ -760,7 +851,7 @@ watch(transition, () => void ensureTransitions(), { immediate: false })
 // --- the visible browse set + the pager -------------------------------------------
 
 function matchesSearch(r: ResultItem): boolean {
-  const { words, tags } = searchTokens.value
+  const { words, tags, messages } = searchTokens.value
   if (words.length) {
     const name = (r.name ?? '').toLowerCase()
     const full = (r.fullName ?? searchIndex.value.get(r.id)?.fullName ?? '').toLowerCase()
@@ -772,6 +863,18 @@ function matchesSearch(r: ResultItem): boolean {
     const labels = searchIndex.value.get(r.id)?.labels.toLowerCase() ?? ''
     for (const t of tags) {
       if (!labels.includes(t)) return false
+    }
+  }
+  // message tokens: the wire filter already resolved them server-side
+  // (full-text over the whole run); this client pass is the idempotent
+  // mirror over the loaded page — every phrase's terms appear in the
+  // message text (case-insensitive), so a mid-refetch row set stays
+  // honest and a wire-less fallback never over-shows.
+  if (messages.length) {
+    const msg = (r.message ?? '').toLowerCase()
+    for (const m of messages) {
+      const terms = m.toLowerCase().split(/\s+/).filter(Boolean)
+      if (!terms.length || !terms.every((term) => msg.includes(term))) return false
     }
   }
   return true
@@ -1636,6 +1739,13 @@ watch([() => run.value, results], () => {
 
 // order changes refetch the flat set (the pager follows the new order)
 watch(orderKey, () => void fetchResults())
+// message tokens change the WIRE filter (add-message-search): the flat
+// fetch refetches with the composed message~= predicates — the loaded
+// set must reflect the server-side full-text resolution (beyond any
+// client page cap). Words/tags stay client-side (no refetch).
+watch(messageRsql, (now, before) => {
+  if (now !== before) void fetchResults()
+})
 
 // click-outside for the four inline popovers (tags + transition + sort + menu)
 function onDocClick(e: MouseEvent) {
@@ -2387,13 +2497,32 @@ const durationText = computed(() => {
                 @click="removeTag(t)"
               >×</button>
             </span>
+            <span
+              v-for="m in searchTokens.messages"
+              :key="m"
+              class="rp-tagchip is-message"
+              :title="`message contains: ${m}`"
+            >
+              <TorIcon
+                name="alert"
+                :size="10"
+              />
+              <span class="rp-msgchip-text">{{ m }}</span>
+              <button
+                type="button"
+                class="rp-tagchip-x"
+                :aria-label="`Remove message filter ${m}`"
+                :data-testid="`message-chip-x-${m}`"
+                @click="removeMessage(m)"
+              >×</button>
+            </span>
             <input
               ref="searchBox"
               v-model="searchInput"
               class="rp-search-input"
               type="text"
-              placeholder="Search tests: tags as env:staging"
-              aria-label="Search tests (words match names; key:value tokens match tags)"
+              placeholder="Search tests: tags env:staging, messages message:timeout"
+              aria-label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
               data-testid="report-search"
               spellcheck="false"
             >
@@ -2417,7 +2546,7 @@ const durationText = computed(() => {
               aria-haspopup="menu"
               title="Filter by tag"
               data-testid="report-tags-btn"
-              @click="tagMenuOpen = !tagMenuOpen"
+              @click="toggleTagMenu"
             >
               <TorIcon
                 name="tag"
@@ -2450,6 +2579,35 @@ const durationText = computed(() => {
                 class="rp-pop-hint"
               >
                 no tags in this run
+              </p>
+              <!-- the message lane (add-message-search): the run's top
+                   failure messages with counts (the failure census the
+                   Failures tab already loads); click adds a quoted
+                   message: chip. Full-text, word-prefix, server-side. -->
+              <template v-if="messageOptions.length">
+                <p class="rp-pop-hint rp-pop-sep">
+                  failure messages (full-text): or type
+                  <code>message:term</code> in the bar
+                </p>
+                <button
+                  v-for="m in messageOptions"
+                  :key="m.value"
+                  type="button"
+                  class="rp-pop-item"
+                  role="menuitem"
+                  :class="{ active: searchTokens.messages.includes(m.value) }"
+                  :title="`message contains: ${m.value}`"
+                  @click="addMessageChip(m.value)"
+                >
+                  <span class="rp-pop-msg">{{ m.value }}</span>
+                  <span class="rp-dim tor-nums">{{ m.n }}</span>
+                </button>
+              </template>
+              <p
+                v-else-if="!tagOptions.length && !messageOptions.length"
+                class="rp-pop-hint"
+              >
+                no tags or failure messages in this run
               </p>
             </div>
           </div>
@@ -3660,6 +3818,31 @@ const durationText = computed(() => {
 }
 .rp-tagchip-x:hover {
   color: var(--color-status-failed-text);
+}
+/* the message chip: same grammar, different lane — the failure-tinted
+ * affordance (the alert glyph + failed-tinted text) so a message filter
+ * never reads as a label filter; the text ellipsizes like the tags */
+.rp-tagchip.is-message {
+  background: var(--color-status-failed-bg-subtle, var(--color-accent-bg-subtle));
+  border-color: var(--color-status-failed-border, var(--color-accent-border));
+  color: var(--color-status-failed-text);
+}
+.rp-msgchip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the suggestion menu's message lane: one-line entries, ellipsized
+ * (failure first lines run long), count right-aligned like the tags */
+.rp-pop-sep {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.rp-pop-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rp-search-x,
 .rp-search-tags {

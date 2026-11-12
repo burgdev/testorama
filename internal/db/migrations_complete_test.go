@@ -42,7 +42,9 @@ var cteNameRe = regexp.MustCompile(`(?s)(?:WITH(?:\s+RECURSIVE)?|,)\s+([a-z_][a-
 // counts as a creation too (add-storage-v2): test_labels became a
 // compatibility VIEW over the labels dictionary — a reference the
 // scanner finds is served by a creation, whichever shape it takes.
-var createTableRe = regexp.MustCompile(`(?is)CREATE\s+(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)`)
+// CREATE VIRTUAL TABLE counts as well (add-message-search): the FTS5
+// external-content tables are real tables the Go SQL references.
+var createTableRe = regexp.MustCompile(`(?is)CREATE\s+(?:VIRTUAL\s+)?(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)`)
 
 // runtimeCreated tables are created outside the migration files — by the
 // goose migration runner itself — and are therefore exempt.

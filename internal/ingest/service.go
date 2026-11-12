@@ -1350,6 +1350,8 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	prevLatest := map[string]string{}          // case id → current latest result id
 	labelNames := map[string]bool{}            // distinct label kinds in the batch
 	labelDict := map[string]map[string]int64{} // kind → value → dictionary id (batch memo)
+	msgDict := map[string]bool{}               // message hash → dictionary row seen (batch memo)
+	trDict := map[string]bool{}                // trace hash → dictionary row seen (batch memo)
 	for i := range out.results {
 		r := &out.results[i]
 		key, kind := r.StableKey()
@@ -1382,6 +1384,22 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		// rid is the deterministic integer join key: the result row, the
 		// label pairs (storage v2) and the attachment refs all key on it.
 		rid := model.InternalRid(resultID)
+		// Message/trace dictionaries (add-message-search): content-
+		// addressed — the id IS the sha256 of the text, so the resolve is
+		// an idempotent INSERT ON CONFLICT with NO read-back (unlike
+		// labelValueID's SELECT). The batch memo collapses the per-report
+		// repeats (the specimen: 802 results over 145 distinct texts
+		// attempt at most 145 inserts per dictionary); on SQLite the
+		// dictionary insert keeps the FTS index in sync through 00044's
+		// triggers — the writer never touches the FTS tables.
+		msgID, merr := s.textDictID(ctx, tx, "messages", r.Message, msgDict)
+		if merr != nil {
+			return out, merr
+		}
+		trID, terr := s.textDictID(ctx, tx, "traces", r.Trace, trDict)
+		if terr != nil {
+			return out, terr
+		}
 		// Failure projection (add-analytics-foundations): message_key is
 		// written ONCE here (frozen like every snapshot column — the triage
 		// lane re-stamps defect_id only on explicit re-match); ai_verdict
@@ -1394,14 +1412,14 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				name, full_name, stage, message, trace, start_ms, stop_ms, duration_ms,
 				retry_of, is_latest, flaky, flaky_hint, history_id, test_case_id, stable_key,
 				parameters_json, steps_json, links_json, attachments_json, normalizer,
-				message_key, ai_verdict, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+				message_key, ai_verdict, message_id, trace_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			rid, resultID, p.org, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
 			r.Name, r.FullName, r.Stage, r.Message, r.Trace, r.StartMs, r.StopMs, dur,
 			prevLatest[caseID], boolInt(r.FlakyHint), r.HistoryID, r.TestCaseID, key,
 			paramsJSON(r.Parameters), db.CompressContent([]byte(stepsJSON(r.Steps))), linksJSON(r.Links),
 			attachmentsJSON(r.Attachments), r.Normalizer,
-			model.ResultMessageKey(string(r.Status), r.Message), boundAIVerdict(r.AIVerdict), p.now); err != nil {
+			model.ResultMessageKey(string(r.Status), r.Message), boundAIVerdict(r.AIVerdict), msgID, trID, p.now); err != nil {
 			return out, fmt.Errorf("insert result %s: %w", resultID, err)
 		}
 		if prev := prevLatest[caseID]; prev != "" {

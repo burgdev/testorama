@@ -49,6 +49,14 @@ const (
 	// to `expr IS NULL`, ==false to `expr IS NOT NULL`; portable across
 	// dialects (a bare boolean = 1 comparison is not).
 	kIsNull
+	// kFTS (add-message-search): full-text contains over a content-
+	// addressed text dictionary — `message~=<term>` resolves FTS matches
+	// to dictionary hashes and joins results through the id column.
+	// dict names the dictionary table (messages | traces; the FTS twin is
+	// <dict>_fts on SQLite), idCol the results-side hash column;
+	// dialect picks the engine lane (FTS5 MATCH on SQLite, dictionary
+	// JOIN + ILIKE on Postgres). ~= only, one term, never orderable.
+	kFTS
 )
 
 var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
@@ -117,8 +125,7 @@ type fieldDef struct {
 	expr  string    // SQL expression (no parameters except kProp)
 	kind  fieldKind // coercion kind
 	prop  string    // property key for kProp/kPropNum
-	vocab []string
-	// sub is the kSet/kSub EXISTS template (fields.go/compile.go seam):
+	vocab []string  // sub is the kSet/kSub EXISTS template (fields.go/compile.go seam):
 	// one %s placeholder for the value predicate. Empty for column kinds.
 	sub string
 	// orderExpr overrides expr for ORDER BY and the keyset cursor when
@@ -139,6 +146,12 @@ type fieldDef struct {
 	// derived marks a kPropTyped field whose values live in
 	// testrun_derived rows (parent.group) instead of testrun_properties.
 	derived bool
+	// kFTS (add-message-search): the dictionary table (messages |
+	// traces), the results-side hash column, and the engine lane — the
+	// service resolver stamps dialect on the def copy it returns.
+	dict    string
+	idCol   string
+	dialect string
 }
 
 // TestRun built-in fields (spec 04). Unknown keys fall back to properties.
@@ -190,6 +203,19 @@ var resultFields = map[string]fieldDef{
 	"flaky_hint": {expr: "r.flaky_hint", kind: kBool},
 	"retry":      {expr: "(CASE WHEN r.retry_of != '' THEN 1 ELSE 0 END)", kind: kBool},
 	"id":         {expr: "r.id", kind: kString},
+	// Full-text contains over the failure-text dictionaries
+	// (add-message-search): `message~=<term>` / `trace~=<term>` resolve
+	// matches to dictionary hashes (FTS5 word-prefix on SQLite, ILIKE
+	// substring on Postgres — the dialect is stamped by the service
+	// resolver) and join results through the id columns. ADDITIVE: the
+	// structured fields above are unchanged. The proposal's surface
+	// law: message is the report/search-box dimension; trace belongs to
+	// the defect detail's filter (too long for suggestion lists) — the
+	// grammar carries both, the UI surfaces decide.
+	"message": {kind: kFTS, dict: "messages", idCol: "message_id",
+		label: "message contains (full-text: word-prefix terms, all must match)"},
+	"trace": {kind: kFTS, dict: "traces", idCol: "trace_id",
+		label: "traceback contains (full-text: word-prefix terms, all must match)"},
 }
 
 // Case fields. Computed columns use correlated subqueries; p50/p95 are

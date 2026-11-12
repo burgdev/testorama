@@ -295,10 +295,34 @@ var exemptTables = map[string]bool{
 // instance-global backfill bookkeeping. Exempt from the STAMP gates
 // only: the up/down cycle test still requires every one of them to be
 // dropped by its Down.
+//
+// add-message-search: the message/trace dictionaries are
+// CONTENT-addressed (hash = sha256 of the text, GLOBAL by design —
+// see 00044's header) — org never derives, and the tenancy purge
+// reaches them only through results (dictionary rows survive an org
+// purge as unreferenced content, like the blob plane's sha256 refs).
+// The FTS5 external-content tables (+ their engine-managed shadow
+// tables, which sqlite_master reports as tables) index the dictionary
+// only — same derivation, same exemption.
 var stampExempt = map[string]bool{
 	"label_values":  true,
 	"result_labels": true,
 	"storage_meta":  true,
+
+	"messages": true,
+	"traces":   true,
+	// The FTS5 tables and their shadows (engine internals with the
+	// vtable's lifetime — DROP TABLE messages_fts drops them with it).
+	"messages_fts":         true,
+	"messages_fts_data":    true,
+	"messages_fts_idx":     true,
+	"messages_fts_docsize": true,
+	"messages_fts_config":  true,
+	"traces_fts":           true,
+	"traces_fts_data":      true,
+	"traces_fts_idx":       true,
+	"traces_fts_docsize":   true,
+	"traces_fts_config":    true,
 }
 
 func runTenancySchemaGates(t *testing.T, d *db.DB) {

@@ -2090,6 +2090,13 @@ func (s *Service) resultFieldResolver(ctx context.Context, org, project string, 
 			return base(name[8:])
 		}
 		d, ok := resultFields[name]
+		// kFTS defs are dialect-parameterized (add-message-search): the
+		// compile lane needs the engine (FTS5 MATCH vs ILIKE), and the
+		// def map is a package-level value — stamp the copy, never the
+		// shared def.
+		if ok && d.kind == kFTS {
+			d.dialect = s.db.Dialect
+		}
 		return d, ok
 	}, nil
 }

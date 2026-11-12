@@ -20,8 +20,13 @@ const (
 	OpIn     = "=in="
 	OpOut    = "=out="
 	OpIsnull = "=isnull="
-	opAnd    = ";"
-	opOrCh   = ','
+	// OpContains (add-message-search): full-text contains over the
+	// failure-text dictionaries — `message~=<term>` resolves FTS matches
+	// to dictionary hashes and joins results through message_id. One
+	// search term, no lists: a full-text term is a phrase, not a set.
+	OpContains = "~="
+	opAnd      = ";"
+	opOrCh     = ','
 )
 
 // FilterError is a malformed-filter error with token/position detail
@@ -83,14 +88,14 @@ type token struct {
 
 var wordStops = func() [256]bool {
 	var s [256]bool
-	for _, c := range []byte{' ', '\t', '\n', '\r', ';', ',', '(', ')', '=', '!'} {
+	for _, c := range []byte{' ', '\t', '\n', '\r', ';', ',', '(', ')', '=', '!', '~'} {
 		s[c] = true
 	}
 	return s
 }()
 
 var validOps = map[string]bool{OpEq: true, OpNe: true, OpGt: true, OpGe: true,
-	OpLt: true, OpLe: true, OpIn: true, OpOut: true, OpIsnull: true}
+	OpLt: true, OpLe: true, OpIn: true, OpOut: true, OpIsnull: true, OpContains: true}
 
 func tokenize(s string) ([]token, error) {
 	var toks []token
@@ -141,6 +146,14 @@ func tokenize(s string) ([]token, error) {
 			}
 			toks = append(toks, token{kind: tkOp, text: op, pos: start + 1, raw: op})
 			i = j + 1
+		case '~':
+			// '~=' — the full-text contains operator (add-message-search);
+			// '~' alone is never a word character (wordStops) nor an operator.
+			if i+1 >= len(s) || s[i+1] != '=' {
+				return nil, filterErr(i+1, s[i:min(i+2, len(s))], "expected ~= after ~")
+			}
+			toks = append(toks, token{kind: tkOp, text: OpContains, pos: i + 1, raw: "~="})
+			i += 2
 		case '\'', '"':
 			start := i
 			var b strings.Builder
@@ -344,6 +357,11 @@ func (p *parser) parseCmp() (node, error) {
 	}
 	if listOpen && op.text != OpIn && op.text != OpOut {
 		return nil, filterErr(op.pos, op.raw, "value lists are only valid with =in= or =out=")
+	}
+	if op.text == OpContains && listOpen {
+		// ~= with a paren list reads clearer than the generic message
+		// (the term is a phrase, not a set).
+		return nil, filterErr(op.pos, op.raw, "~= takes one search term, not a value list")
 	}
 	return &cmpNode{field: field.text, op: op.text, values: values, pos: field.pos}, nil
 }

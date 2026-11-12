@@ -282,6 +282,15 @@ func (d *DB) Migrate(ctx context.Context) error {
 	if err := d.runStorageV2Backfill(ctx); err != nil {
 		slog.Warn("db: storage_v2 backfill incomplete (resumed at next boot)", "err", err.Error())
 	}
+	// Message-search dictionary pass (add-message-search): SQL cannot
+	// sha256, so pre-existing rows resolve their message/trace hashes
+	// here — the same resumable-cursor shape (00044's marker; rows born
+	// after the writer change carry ids at insert and pass untouched).
+	// Runs after the storage-v2 pass so a due auto_vacuum conversion
+	// (below) compacts both waves in one rewrite when both land together.
+	if err := d.runMessageSearchBackfill(ctx); err != nil {
+		slog.Warn("db: message_search backfill incomplete (resumed at next boot)", "err", err.Error())
+	}
 	// One-time auto_vacuum conversion (fix-db-bloat-and-storage-view):
 	// databases created before INCREMENTAL was the default keep the NONE
 	// flag in their header until a VACUUM rewrites the file — without it,
