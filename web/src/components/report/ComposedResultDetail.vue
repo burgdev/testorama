@@ -509,6 +509,11 @@ async function goToHistoryDot(dot: { id: string }) {
 watch(
   () => props.result.id,
   () => {
+    // Owner ruling: a new test selection ALWAYS starts on Summary
+    // (the ?tab= URL still works for browser back). 
+    if (activeTab.value !== 'summary') {
+      activeTab.value = 'summary'
+    }
     matrixLoaded.value = false
     matrixDocs.value = {}
   },
@@ -777,6 +782,12 @@ function clearClientFilter() {
 
 async function loadHistory() {
   const mySeq = ++hseq
+  // Gate on the doc being for the CURRENT result (the owner bug: the
+  // stale/missing caseId produced 'No prior history' on a test with 8).
+  if (!doc.value) {
+    historyRows.value = []
+    return
+  }
   const caseId = doc.value?.testorama?.caseId ?? props.result.caseId
   if (!caseId) {
     historyRows.value = []

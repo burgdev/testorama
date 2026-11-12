@@ -268,18 +268,18 @@ describe('the tab in the URL (M7)', () => {
     bogus.w.unmount()
   })
 
-  it('the tab PERSISTS across selection changes while the new test carries the tab (M7)', async () => {
+  it('a selection change ALWAYS resets to Summary (owner ruling: forward navigation lands on Summary; back preserves the tab)', async () => {
     const next: ResultItem = { ...result, id: 'rNEXT', caseId: 'case-10' }
     const { w, router } = await mountDetail('/projects/demo/testruns/l1?tab=history')
     expect(w.find('[data-testid="detail-panel-history"]').exists()).toBe(true)
-    // the new test also has history (the case-history endpoint answers
-    // for any case id) — the tab stays, no reset
+    // the owner ruled: clicking a new test always starts on Summary —
+    // even if the new test also has history, the tab does NOT persist
     await w.setProps({ result: next } as never)
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    expect(w.find('[data-testid="detail-panel-history"]').exists()).toBe(true)
-    expect(router.currentRoute.value.query.tab).toBe('history')
+    expect(w.find('[data-testid="detail-panel-history"]').exists()).toBe(false)
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
     w.unmount()
   })
 
