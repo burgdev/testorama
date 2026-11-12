@@ -73,6 +73,7 @@ import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { fetchResultDoc } from './resultDoc'
+import CompareButton from './compare/CompareButton.vue'
 import AttachmentChip from './AttachmentChip.vue'
 import MetadataSection from './MetadataSection.vue'
 import TagLabelPopup from './TagLabelPopup.vue'
@@ -95,7 +96,7 @@ reapplyTheme()
 const router = useRouter()
 const route = useRoute()
 
-/** the session flags a compare-bound vs link must carry (the
+/** the session flags a compare-bound link must carry (the
  *  85a3f48 query-keep law, narrowed to the flags the compare page
  *  respects): ?nav=0 keeps a bare report bare on the round trip
  *  through compare and Back; ?show=hidden keeps the maintainer flag.
@@ -107,6 +108,17 @@ function sessionFlags(): Record<string, string> {
   const show = Array.isArray(route.query.show) ? route.query.show[0] : route.query.show
   if (nav !== null && nav !== undefined) out.nav = String(nav)
   if (show !== null && show !== undefined) out.show = String(show)
+  return out
+}
+
+/** the compare-link flags (fix-compare-unified item 3 / opus M7): the
+ *  session flags PLUS the originating tab — the compare view's
+ *  deterministic Back keeps every non-own query key, so ?tab= rides
+ *  back and the report reopens on the SAME tab the compare came from
+ *  (browser Back gets it from the replaced history entry either way). */
+function compareFlags(): Record<string, string> {
+  const out = sessionFlags()
+  if (activeTab.value !== 'summary') out.tab = activeTab.value
   return out
 }
 
@@ -170,6 +182,7 @@ onBeforeUnmount(() => {
   mseq++
   hseq++
   xseq++
+  mdseq++
 })
 
 // --- tabs (D0.4; icons + emptiness: add-report-refinements items 7+14;
@@ -181,18 +194,57 @@ onBeforeUnmount(() => {
 /** TAB ICONS (item 14): awesome's own tabs carry none — icons are the
  *  user's explicit order, so they come from allureIcons first (the icon
  *  law: one visual language with the embedded reports); Lucide (TorIcon)
- *  is the documented fallback where allureIcons lacks the concept. */
+ *  is the documented fallback where allureIcons lacks the concept.
+ *  fix-compare-unified M5: Matrix gets its OWN glyph (grid-3x3 via
+ *  TorIcon) — switch-vertical stays the SORT concept it already serves
+ *  (one icon per concept; the collision was the review's finding). */
 type TabDef = { key: Tab; label: string; icon?: string; torIcon?: string }
 type Tab = 'summary' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
 const TABS: TabDef[] = [
   { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
   { key: 'history', label: 'History', icon: allureIcons.lineTimeClockStopwatch },
-  { key: 'matrix', label: 'Matrix', icon: allureIcons.lineArrowsSwitchVertical1 },
+  { key: 'matrix', label: 'Matrix', torIcon: 'matrix-grid' },
   { key: 'retries', label: 'Retries', icon: allureIcons.lineArrowsRefreshCcw1 },
   { key: 'metrics', label: 'Metrics', icon: allureIcons.lineChartsBarChartSquare },
   { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
 ]
-const activeTab = ref<Tab>('summary')
+
+/** M7 (?tab= in the URL): the active tab rides route.query.tab — read
+ *  on mount and on every landing that keeps the query (browser
+ *  back/forward, the compare view's Back, the history-dot push); an
+ *  unknown/absent value means Summary (the default). */
+function tabFromQuery(): Tab {
+  const raw = route.query.tab
+  const v = (Array.isArray(raw) ? raw[0] : raw)?.toString()
+  return v && TABS.some((t) => t.key === v) ? (v as Tab) : 'summary'
+}
+const activeTab = ref<Tab>(tabFromQuery())
+
+/** URL → tab: browser back/forward between tab states and in-app
+ *  landings that carry ?tab= restore the tab (vue-router re-renders
+ *  this component's host without remounting it) */
+watch(
+  () => route.query.tab,
+  () => {
+    const t = tabFromQuery()
+    if (t !== activeTab.value) activeTab.value = t
+  },
+)
+
+/** tab → URL: REPLACE, never push (opus M7: a tab switch is not a
+ *  history entry); Summary = the ABSENT param (clean report URLs);
+ *  the hash (the selection) and every other query flag ride along. */
+watch(activeTab, (tab) => {
+  if (tabFromQuery() === tab) return
+  const query: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (k === 'tab') continue
+    const first = Array.isArray(v) ? v[0] : v
+    if (first !== null && first !== undefined) query[k] = String(first)
+  }
+  if (tab !== 'summary') query.tab = tab
+  void router.replace({ query, hash: route.hash })
+})
 
 const historyCount = computed(() => doc.value?.history?.length ?? 0)
 const retriesCount = computed(() => doc.value?.retries?.length ?? 0)
@@ -217,9 +269,14 @@ function tabCount(key: Tab): number {
  *  Retries 0, History 0, Metrics no-data, Attachments 0. The v3 meta
  *  sections never tab (item 1) — they simply do not render when empty.
  *  Summary is never empty (error/steps/empty-state — it IS the
- *  fallback). */
+ *  fallback).
+ *  M7: the doc-derived counts read UNKNOWN while a selection's doc
+ *  swaps (loading/doc null ⇒ not empty) — the tab now PERSISTS across
+ *  selections, and a transient zero must not heal it away mid-swap. */
 const matrixLoaded = ref(false)
 function tabEmpty(key: Tab): boolean {
+  if (key === 'summary') return false
+  if (loading.value || !doc.value) return false // unknown during the doc swap
   switch (key) {
     case 'history': return historyCount.value === 0
     case 'matrix': return matrixLoaded.value && matrixRows.value.length === 0
@@ -228,6 +285,14 @@ function tabEmpty(key: Tab): boolean {
     case 'attachments': return attachmentsCount.value === 0
     default: return false // summary: never empty
   }
+}
+
+/** M5: the disabled Matrix tab explains itself (opus wording: 'No
+ *  parameter variants'); the other tabs stay wordless — their missing
+ *  counter already says empty. */
+function tabEmptyTitle(key: Tab): string | undefined {
+  if (key === 'matrix' && tabEmpty(key)) return 'No parameter variants'
+  return undefined
 }
 
 /** a tab that EMPTIES while active (the Matrix case: fetch lands 0
@@ -433,16 +498,17 @@ async function goToHistoryDot(dot: { id: string }) {
   }
 }
 
-/** a selection change resets the tab (opus #6 + item 13: the tab used
- * to persist across results — a failed test could open on its empty
- * Attachments tab while its error block sat invisible on Summary) and
- * the Matrix emptiness back to honestly-unknown (item 7: pre-load the
- * tab cannot dim on speculation) */
+/** M7 (tab persistence): a selection change KEEPS the active tab when
+ *  the new test's tab is non-empty (M5's upfront count makes 'empty'
+ *  knowable); the empty-heal watcher above owns the reset when the new
+ *  test's tab lands empty. Only the Matrix emptiness returns to
+ *  honestly-unknown (item 7: pre-load the tab cannot dim on
+ *  speculation) and the hydrated sibling docs reset with it. */
 watch(
   () => props.result.id,
   () => {
-    activeTab.value = 'summary'
     matrixLoaded.value = false
+    matrixDocs.value = {}
   },
 )
 
@@ -765,10 +831,22 @@ function rsqlQuote(v: string): string {
   return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 }
 
+/** M5 (the count before the click): the variant fetch fires the moment
+ *  the test loads — on the selection change (the list row's fullName
+ *  fallback) and re-keyed when the doc lands (its fullName is
+ *  authoritative) — so the tab strip carries the count badge and the
+ *  zero-variant dim WITHOUT the tab ever being opened. One fetch per
+ *  identity: the fetched-key guard collapses the double trigger. */
+let matrixFetchedFor = ''
+
 async function loadMatrix() {
-  const mySeq = ++xseq
   const fullName = doc.value?.fullName || props.result.fullName
+  const key = `${props.project}:${props.testrunId}:${props.result.id}:${fullName}`
+  if (key === matrixFetchedFor) return
+  matrixFetchedFor = key
+  const mySeq = ++xseq
   if (!fullName) {
+    if (mySeq !== xseq) return
     matrixRows.value = []
     matrixLoaded.value = true // honestly empty — the tab may dim (item 7)
     return
@@ -781,7 +859,9 @@ async function loadMatrix() {
       { params: { limit: 100, order: 'created:desc', filter: `full_name==${rsqlQuote(fullName)}` } },
     )
     if (mySeq !== xseq) return
-    matrixRows.value = (env.data ?? []).filter((r) => r.id !== props.result.id && !r.retryOf)
+    matrixRows.value = (Array.isArray(env.data) ? env.data : []).filter(
+      (r) => r.id !== props.result.id && !r.retryOf,
+    )
   } catch (err) {
     if (mySeq !== xseq) return
     matrixError.value = (err as Error).message
@@ -793,8 +873,83 @@ async function loadMatrix() {
   }
 }
 
-watch([activeTab, () => [props.project, props.testrunId, props.result.id]], ([tab]) => {
-  if (tab === 'matrix') void loadMatrix()
+watch(
+  () => [props.result.id, doc.value?.fullName] as const,
+  () => void loadMatrix(),
+  { immediate: true },
+)
+
+// --- the Matrix tab's parameter/label columns (item 1b) ----------------------
+// The list wire carries NO parameters/labels — the honest source is
+// each sibling's synthesized doc (ETag-cached). Rows render immediately
+// from the list; the parameter + label chips fill in per row as its
+// doc lands (seq-guarded so a fast selection switch can't land stale
+// docs). The current result's own parameters ride the Summary's
+// Parameters section — the Matrix tab lists the SIBLINGS.
+
+const matrixDocs = ref<Record<string, ResultDetail>>({})
+let mdseq = 0
+
+function loadMatrixDocs() {
+  const mySeq = ++mdseq
+  const rows = matrixRows.value
+  if (!rows.length) {
+    matrixDocs.value = {}
+    return
+  }
+  for (const r of rows) {
+    void fetchResultDoc(props.project, props.testrunId, r.id)
+      .then((d) => {
+        if (mySeq !== mdseq) return
+        matrixDocs.value = { ...matrixDocs.value, [r.id]: d }
+      })
+      .catch(() => {
+        /* a sibling's doc failing leaves its row chipless, not broken */
+      })
+  }
+}
+
+/** per-row PARAMETER chips (item 1b: the test name is never repeated —
+ *  it is always the same; the parameter values ARE the row's identity).
+ *  Pre-hydration (and on a failed fetch) the sibling's own name stands
+ *  in — it carries the combo, so it is never a repeated identical
+ *  string. */
+function matrixParams(m: ResultItem): { name: string; value: string }[] {
+  const d = matrixDocs.value[m.id]
+  return (d?.parameters ?? []).map((p) => ({ name: p.name, value: String(p.value ?? '') }))
+}
+
+/** per-row LABEL chips: the CHOSEN label columns — the SAME picker
+ *  pattern the history tab has (historyPrefs, persisted per project) */
+function matrixDims(m: ResultItem): { key: string; value: string }[] {
+  const d = matrixDocs.value[m.id]
+  if (!d) return []
+  const out: { key: string; value: string }[] = []
+  for (const token of historyColumns.value) {
+    const p = parseHistoryColumnKey(token)
+    if (p?.lane !== 'label') continue
+    for (const l of d.labels ?? []) {
+      if (l.name === p.key) out.push({ key: p.key, value: l.value })
+    }
+  }
+  return out
+}
+
+/** the picker's UNION source (HistoryKeyPicker reads labels + the
+ *  owning run): the hydrated sibling docs as picker rows — same
+ * testrun, so the property lane stays empty by construction */
+const matrixPickerRows = computed(() =>
+  Object.values(matrixDocs.value).map((d) => ({
+    labels: d.labels,
+    testrun: { id: props.testrunId },
+  })),
+)
+
+watch([activeTab, () => matrixRows.value], ([tab]) => {
+  if (tab === 'matrix') {
+    void historyPrefs.load()
+    loadMatrixDocs()
+  }
 })
 
 // --- the metrics tab: full plots per metric ref -------------------------------
@@ -1077,6 +1232,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :disabled="tabEmpty(t.key)"
             :aria-disabled="tabEmpty(t.key)"
             :data-empty="tabEmpty(t.key)"
+            :title="tabEmptyTitle(t.key)"
             :data-testid="`detail-tab-${t.key}`"
             @click="activeTab = t.key"
           >
@@ -1593,6 +1749,27 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             class="row"
             :class="{ current: h.id === result.id }"
           >
+            <!-- M6 (the compare affordance): the FIRST cell is the ONE
+                 icon button — a real router-link (middle-click = new
+                 tab), the git-compare glyph, 24px. The CURRENT attempt
+                 carries the Base glyph in that slot (it is what every
+                 other row compares against); the trailing 'vs' text is
+                 gone. -->
+            <CompareButton
+              v-if="h.id !== result.id"
+              :to="{
+                name: 'compare-results',
+                params: { project: project },
+                query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId, ...compareFlags() },
+              }"
+              label="Compare with this result"
+              :data-testid="`history-compare-${h.id}`"
+            />
+            <CompareButton
+              v-else
+              base
+              :data-testid="`history-compare-base-${h.id}`"
+            />
             <span
               class="row-icon"
               :title="h.status"
@@ -1648,24 +1825,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 >{{ d.key }}={{ d.value }}</span>
               </template>
             </span>
-            <router-link
-              v-if="h.id !== result.id"
-              class="row-compare"
-              :to="{
-                name: 'compare-results',
-                params: { project: project },
-                query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId, ...sessionFlags() },
-              }"
-              title="Compare this result with the current one"
-            >vs</router-link>
-            <!-- the pair critic's P2-1: the current attempt carries no vs
-                 link, so the date column drifted between rows — a hidden
-                 ghost holds the slot, dates align down the list -->
-            <span
-              v-else
-              class="row-compare ghost"
-              aria-hidden="true"
-            >vs</span>
           </li>
         </ul>
         <p
@@ -1692,13 +1851,25 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
       <!-- MATRIX: same-testrun parameter siblings (add-result-compare's
            "same-run param siblings" pairing — matrix combos share a
-           fullName inside one run; each row's name carries its combo) -->
+           fullName inside one run). fix-compare-unified item 1b: the
+           test name is NEVER repeated (it is always the same) — each
+           row IS its parameter values + the chosen label columns (the
+           same picker pattern the history tab has). -->
       <div
         v-else-if="activeTab === 'matrix'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-matrix"
       >
+        <div
+          class="chipbar"
+          aria-label="Matrix columns"
+        >
+          <HistoryKeyPicker
+            :rows="matrixPickerRows"
+            :project="project"
+          />
+        </div>
         <p
           v-if="matrixLoading"
           class="empty-note"
@@ -1723,6 +1894,17 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :key="m.id"
             class="row"
           >
+            <!-- M6: the FIRST cell is the compare affordance (every row
+                 pairs against the current result — the base) -->
+            <CompareButton
+              :to="{
+                name: 'compare-results',
+                params: { project: project },
+                query: { left: result.id, right: m.id, run: testrunId, ...compareFlags() },
+              }"
+              label="Compare with this variant"
+              :data-testid="`matrix-compare-${m.id}`"
+            />
             <span
               class="row-icon"
               :title="m.status"
@@ -1734,15 +1916,36 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               />
             </span>
             <span class="row-main">
-              <span class="row-link tor-mono">{{ m.name || m.fullName || m.id }}</span>
+              <!-- item 1b: the parameter values are the identity — the
+                   name stands in only until the sibling's doc hydrates
+                   (or forever when its fetch fails; it carries the
+                   combo, never a repeated identical string) -->
+              <span
+                v-if="matrixParams(m).length"
+                class="row-dims"
+              >
+                <span
+                  v-for="p in matrixParams(m)"
+                  :key="p.name"
+                  class="dimchip param"
+                  :title="`parameter ${p.name}`"
+                  :data-testid="`matrix-param-${m.id}-${p.name}`"
+                >{{ p.name }}={{ p.value }}</span>
+                <span
+                  v-for="d in matrixDims(m)"
+                  :key="`label:${d.key}=${d.value}`"
+                  class="dimchip"
+                  :title="`label ${d.key}`"
+                  :data-testid="`matrix-dim-${m.id}-${d.key}`"
+                >{{ d.key }}={{ d.value }}</span>
+              </span>
+              <span
+                v-else
+                class="row-link tor-mono"
+                :title="m.name || m.fullName || m.id"
+              >{{ m.name || m.fullName || m.id }}</span>
             </span>
             <span class="row-meta tor-nums">{{ humanDuration(m.duration) }} · seq {{ m.seq }}</span>
-            <router-link
-              class="row-compare"
-              :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, right: m.id, run: testrunId, ...sessionFlags() } }"
-              :title="`Compare this parameter combination with ${result.name || result.id}`"
-              :data-testid="`matrix-vs-${m.id}`"
-            >vs</router-link>
           </li>
         </ul>
         <p
@@ -2769,24 +2972,17 @@ button.dimchip.quick.active {
   font-size: var(--tor-text-xs);
   white-space: nowrap;
 }
-.row-compare {
-  flex: none;
-  font-size: var(--tor-text-2xs);
-  color: var(--color-link-text);
-  text-decoration: none;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  padding: 0 5px;
-  /* breathing room from the panel's right edge (the pair critic's
-   * cramped-vs note) */
-  margin-right: 4px;
+/* M6 (the compare affordance): the row-hover leg of the state ladder —
+ * text-secondary when the ROW hovers (the button's own hover/focus
+ * states live in CompareButton and outrank this by specificity) */
+.row:hover :deep(.cmp-btn) {
+  color: var(--color-text-secondary);
 }
-.row-compare:hover {
-  color: var(--color-link-text-hover);
-  background: var(--tor-chip-bg);
-}
-.row-compare.ghost {
-  visibility: hidden;
+/* item 1b: parameter chips are the matrix row's IDENTITY — the same
+ * mono chip body as the history dims, promoted to primary text (the
+ * values ARE the row; the history dims stay secondary context) */
+.dimchip.param {
+  color: var(--color-text-primary);
 }
 </style>
 

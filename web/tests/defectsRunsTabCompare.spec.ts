@@ -270,40 +270,48 @@ describe('the shared CompareFilterBar (client-side filters over the loaded group
   })
 })
 
-describe('the per-row vs links (the picker grammar, base = the previous run)', () => {
+describe('the per-row compare entries (the picker grammar, base = the previous run)', () => {
   it('pairs this occurrence with the SAME CASE in the base run (its newest)', async () => {
     const w = await mountTab()
-    const vs = byTid(w, 'runs-vs-rid-b1')
+    const vs = byTid(w, 'runs-compare-rid-b1')
     expect(vs.exists()).toBe(true)
     expect(vs.element.tagName).toBe('A')
-    expect(vs.text()).toBe('vs')
+    // M6: the icon button's whole surface is the label (aria + title) —
+    // the 'vs' text is gone; the pair itself is unchanged:
     // left = this occurrence (the run being viewed), right = the same
     // case's NEWEST occurrence in the previous run (rid-a1, not rid-a0):
     // the shape CompareEntryView redirects into the run-pairing page
+    expect(vs.attributes('aria-label')).toBe('Compare with this occurrence')
+    expect(vs.attributes('title')).toBe('Compare with this occurrence')
     expect(JSON.parse(vs.attributes('data-to')!)).toEqual({
       name: 'compare-results',
       params: { project: 'p1' },
       query: { left: 'rid-b1', leftRun: RUN_B, right: 'rid-a1', rightRun: RUN_A },
     })
-    expect(vs.attributes('title')).toContain('RUN-AAAAAAA')
+    // the FIRST cell of the row: before the status icon, fixed 24px
+    expect(vs.element.closest('.r-row')!.firstElementChild!.contains(vs.element)).toBe(true)
     w.unmount()
   })
 
   it('degrades with the reason, never a dead link or a silent gap', async () => {
     const w = await mountTab()
-    // case-2 has no occurrence of the defect in the base run
-    expect(byTid(w, 'runs-vs-rid-b2').exists()).toBe(false)
-    const deadCase = byTid(w, 'runs-vs-dead-rid-b2')
+    // case-2 has no occurrence of the defect in the base run: the
+    // muted glyph carries the honest reason (never an anchor)
+    expect(byTid(w, 'runs-compare-rid-b2').exists()).toBe(false)
+    const deadCase = byTid(w, 'runs-compare-dead-rid-b2')
     expect(deadCase.exists()).toBe(true)
     expect(deadCase.element.tagName).toBe('SPAN')
-    expect(deadCase.attributes('aria-disabled')).toBe('true')
+    expect(deadCase.attributes('role')).toBe('img')
     expect(deadCase.attributes('title')).toContain('no occurrence of this defect in RUN-AAAAAAA')
-    expect(deadCase.attributes('aria-label')).toContain('vs:')
-    // the oldest run has no base run at all
-    const deadRun = byTid(w, 'runs-vs-dead-rid-a1')
-    expect(deadRun.exists()).toBe(true)
-    expect(deadRun.attributes('title')).toBe('No older run of this defect is loaded to compare with.')
-    expect(byTid(w, 'runs-vs-dead-rid-a0').exists()).toBe(true)
+    expect(deadCase.attributes('aria-label')).toContain('no occurrence of this defect in RUN-AAAAAAA')
+    // the oldest run has no base run at all — its compare-capable rows
+    // ARE the baseline: the Base glyph (M6), still never a link
+    const baseA1 = byTid(w, 'runs-compare-base-rid-a1')
+    expect(baseA1.exists()).toBe(true)
+    expect(baseA1.element.tagName).toBe('SPAN')
+    expect(baseA1.attributes('title')).toContain('Comparison base')
+    expect(byTid(w, 'runs-compare-base-rid-a0').exists()).toBe(true)
+    expect(byTid(w, 'runs-compare-dead-rid-a1').exists()).toBe(false)
     w.unmount()
   })
 
@@ -313,7 +321,7 @@ describe('the per-row vs links (the picker grammar, base = the previous run)', (
     // a filter that keeps rid-b1 but hides the BASE rows: the Changed
     // chip keeps only rid-b1 (the base rows never differ)
     await byTid(w, 'runs-chip-changed').trigger('click')
-    const vs = byTid(w, 'runs-vs-rid-b1')
+    const vs = byTid(w, 'runs-compare-rid-b1')
     expect(vs.exists()).toBe(true)
     expect(JSON.parse(vs.attributes('data-to')!).query.right).toBe('rid-a1')
     w.unmount()

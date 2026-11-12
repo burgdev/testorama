@@ -79,7 +79,19 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
         if (v !== undefined) eff.searchParams.set(k, String(v))
       }
       const u = eff.toString()
-      if (u.includes('/document')) return doc
+      if (u.includes('/document')) {
+        // the viewed doc + the SIBLINGS' docs (fix-compare-unified 1b:
+        // the matrix rows hydrate parameters + labels from the docs —
+        // the list wire carries neither)
+        const rid = (u.match(/\/results\/([^/]+)\/document/) ?? [])[1]
+        if (rid === 'r9')
+          return { ...doc, id: 'r9', name: 'test_login_matrix[chromium-bob]', parameters: [{ name: 'browser', value: 'chromium' }, { name: 'user', value: 'bob' }], labels: [{ name: 'platform', value: 'linux' }], groupedLabels: {} }
+        if (rid === 'r10')
+          return { ...doc, id: 'r10', name: 'test_login_matrix[chromium-carol]', parameters: [{ name: 'browser', value: 'chromium' }, { name: 'user', value: 'carol' }] }
+        if (rid === 'r11')
+          return { ...doc, id: 'r11', name: 'test_login_matrix[firefox-bob]', parameters: [{ name: 'browser', value: 'firefox' }, { name: 'user', value: 'bob' }] }
+        return doc
+      }
       if (u.includes('/testruns/l1/results')) {
         // the matrix fetch: same fullName inside the run
         expect(u).toContain('filter=full_name%3D%3D%27test_demo%23test_login_matrix%27')
@@ -111,6 +123,19 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     })
     await flushPromises()
 
+    // M5: the variant fetch fired WITH the doc — the count badge rides
+    // the tab strip before any click (3 siblings after self + retry
+    // exclusion)
+    const matrixTab = w.find('[data-testid="detail-tab-matrix"]')
+    expect(matrixTab.attributes('disabled')).toBeUndefined()
+    expect(matrixTab.text()).toContain('3')
+    // the fetch happened exactly once (the upfront trigger + the
+    // fetched-key guard — never once per click; the DOC mount route
+    // /results/{rid}/document is not the sibling list)
+    const siblingCalls = apiMock.mock.calls
+      .filter(([u]) => String(u).includes('/testruns/l1/results') && !String(u).includes('/document'))
+    expect(siblingCalls).toHaveLength(1)
+
     await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
     await flushPromises()
 
@@ -118,18 +143,27 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     expect(matrix.exists()).toBe(true)
     const rows = matrix.findAll('li')
     expect(rows.length).toBe(3) // bob, carol, firefox-bob — self + retry excluded
-    expect(matrix.text()).toContain('test_login_matrix[chromium-bob]')
-    expect(matrix.text()).toContain('test_login_matrix[firefox-bob]')
-    expect(matrix.text()).not.toContain('test_login_matrix[chromium-alice]')
+    // item 1b: the test NAME is never repeated — the hydrated parameter
+    // values ARE the row (browser=… user=…), the sibling names never
+    // render once docs land
+    expect(matrix.text()).toContain('browser=chromium')
+    expect(matrix.text()).toContain('user=bob')
+    expect(matrix.text()).toContain('browser=firefox')
+    expect(matrix.text()).not.toContain('test_login_matrix[chromium-bob]')
 
-    // the vs link: left = current result, right = sibling, single ?run=
-    const vs = w.find('[data-testid="matrix-vs-r9"]')
-    expect(vs.exists()).toBe(true)
-    const href = vs.attributes('href')!
+    // M6+M7: the compare entry is the first-cell icon button (a real
+    // router-link): left = current result, right = sibling, single
+    // ?run=, and the ORIGINATING TAB rides the query
+    const cmp = w.find('[data-testid="matrix-compare-r9"]')
+    expect(cmp.exists()).toBe(true)
+    expect(cmp.element.tagName).toBe('A')
+    expect(cmp.attributes('aria-label')).toBe('Compare with this variant')
+    const href = cmp.attributes('href')!
     expect(href).toContain('/projects/demo/compare')
     expect(href).toContain(`left=${encodeURIComponent(result.id)}`)
     expect(href).toContain('right=r9')
     expect(href).toContain('run=l1')
+    expect(href).toContain('tab=matrix')
     w.unmount()
   })
 })

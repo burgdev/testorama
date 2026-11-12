@@ -151,7 +151,7 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/tabs/OverviewTab.vue': [1, 0],
   // fix-defect-runs-parity: the runs surface extraction (opus 4.3) —
   // RunsTab's ledger split across the family: RunsRow keeps the aux
-  // ids (.r-rid, .r-runctx, .r-att-latest, .r-vs) and the content
+  // ids (.r-rid, .r-runctx, .r-att-latest) and the content
   // floor marks (match/duration/message/props/changed/retry/attempt
   // words); RunsGroupHeader's branch chip + when read aux, its prop
   // chips + overflow + popover keys ride min as content.
@@ -159,7 +159,9 @@ const LEDGER: Record<string, [number, number]> = {
   // (item 3), -.r-status-word (item 1: the word rides the icon's
   // title/aria), the res_ id moved into the expanded panel (item 2,
   // still .r-rid aux there)
-  'components/defects/runs/RunsRow.vue': [5, 8],
+  // fix-compare-unified M6: -.r-vs aux — the 'vs' text affordance is
+  // gone; the compare entry is the shared CompareButton (report zone)
+  'components/defects/runs/RunsRow.vue': [4, 8],
   'components/defects/runs/RunsGroupHeader.vue': [2, 3],
   'components/defects/tabs/SignatureTab.vue': [4, 6],
 }

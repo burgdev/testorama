@@ -763,6 +763,9 @@ const visibleGroups = computed(() => {
             ? `This case has no occurrence of ${subjectNoun.value} in ${shortId(base.testrunId)} to compare with.`
             : `No older run of ${subjectNoun.value} is loaded to compare with.`,
         vsBase: vs && base ? shortId(base.testrunId) : '',
+        // M6: no older run is loaded — this compare-capable row anchors
+        // the timeline (the Base glyph in its compare cell)
+        baseline: showVs && !base,
       })
     }
     if (rows.length > 0) out.push({ ...g, rows })

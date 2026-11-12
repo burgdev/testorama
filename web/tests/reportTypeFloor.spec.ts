@@ -41,7 +41,7 @@ const LEDGER: Record<string, [number, number]> = {
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [4, 9],
-  'src/components/report/ComposedResultDetail.vue': [3, 2],
+  'src/components/report/ComposedResultDetail.vue': [2, 2],
   'src/components/report/compare/AttachmentPairView.vue': [2, 3],
   'src/components/report/RunGlobalsFold.vue': [2, 2],
   'src/components/report/TreeNodeRow.vue': [2, 1],

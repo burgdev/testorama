@@ -146,12 +146,13 @@ const historyEnv = {
 async function mountDetail(
   props: Record<string, unknown> = {},
   stubs: Record<string, boolean | { template: string }> = {},
+  path = '/projects/demo/testruns/l1',
 ) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { routes } = await import('@/router/routes')
   const { createPinia } = await import('pinia')
   const router = createRouter({ history: createMemoryHistory(), routes })
-  await router.push('/projects/demo/testruns/l1')
+  await router.push(path)
   const w = mount(ComposedResultDetail, {
     props: { project: 'demo', testrunId: 'l1', result, ...props },
     global: { plugins: [createPinia(), router], stubs },
@@ -480,8 +481,12 @@ describe('ComposedResultDetail — composed sections', () => {
       expect(t.attributes('data-empty')).toBe('true')
     }
     expect(state('summary').attributes('disabled')).toBeUndefined()
-    // Matrix is pre-load UNKNOWN — enabled until its fetch lands empty
-    expect(state('matrix').attributes('disabled')).toBeUndefined()
+    // M5 (fix-compare-unified): the variant fetch fires WITH the doc
+    // now — under this bare mock it lands empty, so Matrix dims +
+    // disables WITHOUT ever being opened (the lazy-load window where
+    // the tab stayed enabled until clicked is gone)
+    expect(state('matrix').attributes('disabled')).toBeDefined()
+    expect(state('matrix').attributes('aria-disabled')).toBe('true')
     // ITEM 14: every tab carries an icon (allureIcons island or the
     // TorIcon fallback — no tag glyph upstream)
     for (const t of tabs) {
@@ -490,34 +495,33 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('item 7: Matrix dims after its load lands empty and the selection falls back to Summary (never a disabled selected tab)', async () => {
-    const w = await mountDetail()
-    // open Matrix (pre-load: enabled)
-    await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
-    await flushPromises()
-    await new Promise((r) => setTimeout(r, 0))
-    await flushPromises()
-    // the mocked API answers the sibling filter with the shared fixture's
-    // rows — make it land empty to exercise the dim path
-    w.unmount()
-
+  it('M5+item 7: a zero-variant test dims Matrix on load (disabled + the tooltip), and a deep link to the empty tab heals to Summary', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/document')) return doc
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/')) return historyEnv
-      if (u.includes('/results')) return { data: [] } // the matrix fetch: no siblings
+      if (u.includes('/results')) return { data: [] } // the upfront variant fetch: no siblings
       return { data: {} }
     })
-    const w2 = await mountDetail()
-    await w2.find('[data-testid="detail-tab-matrix"]').trigger('click')
+    const w = await mountDetail()
+    const matrixTab = w.find('[data-testid="detail-tab-matrix"]')
+    // the fetch fired WITH the doc (never a click) and landed 0 —
+    // disabled + aria-disabled + the M5 tooltip, no Counter badge
+    expect(matrixTab.attributes('disabled')).toBeDefined()
+    expect(matrixTab.attributes('aria-disabled')).toBe('true')
+    expect(matrixTab.attributes('title')).toBe('No parameter variants')
+    expect(matrixTab.text()).not.toMatch(/\d/)
+    w.unmount()
+
+    // M7: landing on the empty tab (?tab=matrix) heals to Summary —
+    // a disabled tab can never stay selected
+    const w2 = await mountDetail({}, {}, '/projects/demo/testruns/l1?tab=matrix')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    const matrixTab = w2.find('[data-testid="detail-tab-matrix"]')
-    expect(matrixTab.attributes('aria-disabled')).toBe('true')
-    // the fallback: a tab that EMPTIES while active returns to Summary
     expect(w2.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    expect(w2.find('[data-testid="detail-panel-matrix"]').exists()).toBe(false)
     w2.unmount()
   })
 
@@ -839,12 +843,18 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(histCalls).toHaveLength(1)
     // prior runs deep-link THE REPORT with the SAME test selected (the
     // add-report-redesign history law: #<hash> IS the selection); the
-    // current run renders inert
-    const link = history.find('a')
+    // current run renders inert — and carries the M6 Base glyph (the
+    // first-cell CompareButton slot), never a compare link
+    const link = history.find('a.row-link')
     expect(link.exists()).toBe(true)
-    expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior/report#rprior')
+    // M7: the active tab rides EVERY selection navigation (the link
+    // spreads route.query, and the tab click already REPLACED ?tab=
+    // into it) — landing on the prior run reopens its History tab
+    expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior/report?tab=history#rprior')
     expect(link.attributes('title')).toContain('this exact test')
     expect(history.text()).toContain('this testrun')
+    expect(history.find('[data-testid="history-compare-base-r2a1072eb744ab"]').exists()).toBe(true)
+    expect(history.find('[data-testid="history-compare-rprior"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -857,9 +867,11 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(links.length).toBeGreaterThan(0)
     for (const l of links) {
       const href = l.attributes('href') ?? ''
-      expect(href).toMatch(/^\/projects\/demo\/testruns\/[^/]+\/report#.+$/)
-      // NEVER the bare run overview: the exact test rides the hash
-      expect(href.endsWith('/report#rprior')).toBe(true)
+      // NEVER the bare run overview: the exact test rides the hash, the
+      // active tab rides the query (M7)
+      expect(href).toMatch(/^\/projects\/demo\/testruns\/[^/]+\/report(\?[^#]*)?#\w+$/)
+      expect(href.endsWith('#rprior')).toBe(true)
+      expect(href).toContain('tab=history')
     }
     w.unmount()
   })

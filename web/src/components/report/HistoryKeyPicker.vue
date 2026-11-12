@@ -21,7 +21,15 @@ import { PreactIsland } from '@/lib/preactIsland'
 import type { HistoryItem } from '@/api/types'
 import { historyColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 
-const props = defineProps<{ rows: HistoryItem[]; project: string }>()
+/** the narrow read surface this picker consumes: per-row labels + the
+ *  owning run's id/properties. HistoryItem satisfies it structurally
+ *  (the history tab); the MATRIX tab (fix-compare-unified item 1b)
+ *  feeds doc-derived sibling rows — same testrun, no property lane. */
+export type HistoryPickerRow = Pick<HistoryItem, 'labels'> & {
+  testrun?: { id?: string; properties?: Record<string, string> }
+}
+
+const props = defineProps<{ rows: HistoryPickerRow[]; project: string }>()
 
 const store = useHistoryPrefs()
 const open = ref(false)

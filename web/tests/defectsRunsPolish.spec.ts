@@ -174,6 +174,12 @@ const ROW_SRC = readFileSync(
   join(import.meta.dirname, '..', 'src', 'components', 'defects', 'runs', 'RunsRow.vue'),
   'utf8',
 )
+/** fix-compare-unified M6: the compare affordance (and its unavailable
+ * variant's muted-no-opacity law) moved into the shared CompareButton */
+const CMP_SRC = readFileSync(
+  join(import.meta.dirname, '..', 'src', 'components', 'report', 'compare', 'CompareButton.vue'),
+  'utf8',
+)
 
 function cssBlock(sel: string): string {
   const i = ROW_SRC.indexOf(sel)
@@ -207,16 +213,18 @@ describe("the transient 'attached' mark (item 3)", () => {
 
 // ── item 7: the dead vs keeps AA ────────────────────────────────────────────
 
-describe('the dead vs (item 7)', () => {
+describe('the unavailable compare glyph (item 7, now the shared CompareButton)', () => {
   it('muted with NO opacity: the AA-passing token alone says unavailable', () => {
-    const dead = cssBlock('.r-vs.dead {')
-    expect(dead).toContain('var(--color-text-muted)')
-    expect(dead).not.toContain('opacity')
+    const i = CMP_SRC.indexOf('.cmp-off {')
+    expect(i, '.cmp-off not found').toBeGreaterThan(-1)
+    const off = CMP_SRC.slice(i, CMP_SRC.indexOf('}', i))
+    expect(off).toContain('var(--color-text-muted)')
+    expect(off).not.toContain('opacity')
   })
 
-  it('the dead vs still renders with its honest reason (never a silent gap)', async () => {
+  it('the unavailable glyph still renders with its honest reason (never a silent gap)', async () => {
     const w = await mountTab()
-    expect(byTid(w, 'runs-vs-dead-res_b2ran0000000000000000000').exists()).toBe(true)
+    expect(byTid(w, 'runs-compare-dead-res_b2ran0000000000000000000').exists()).toBe(true)
     w.unmount()
   })
 })

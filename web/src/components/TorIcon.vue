@@ -57,6 +57,8 @@ import {
   TextWrap,
   BellOff,
   Milestone,
+  GitCompareArrows,
+  Grid3x3,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -149,6 +151,17 @@ const LUCIDE: Record<string, Component> = {
   // the flag/marker concept) - Lucide's Milestone is the concept-exact
   // glyph, so the concept lives on the fallback side
   milestone: Milestone,
+  // COMPARE (fix-compare-unified, opus M6): allureIcons has no compare
+  // concept (checked: the ~85-icon set's closest, line-general-equal,
+  // is the severity 'normal' glyph; line-arrows-switch-vertical-1 is
+  // the SORT concept) - Lucide's git-compare-arrows is the ONE compare
+  // affordance glyph every per-row compare entry renders (CompareButton)
+  compare: GitCompareArrows,
+  // MATRIX GRID (fix-compare-unified, opus M5): the test detail's
+  // Matrix tab gets its own glyph - switch-vertical collides with the
+  // SORT concepts that keep it (one icon per concept); allureIcons has
+  // no grid/matrix concept, Lucide grid-3x3 is the concept-exact one
+  'matrix-grid': Grid3x3,
 }
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }

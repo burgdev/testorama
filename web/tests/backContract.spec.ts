@@ -253,7 +253,8 @@ describe('report deep links keep the session flags (the 85a3f48 query-keep law)'
       result,
     })
     await flushPromises()
-    // the History tab carries the vs links (rows fetched on activation)
+    // the History tab carries the compare entries (M6: the first-cell
+    // icon buttons — rows fetched on activation)
     const tab = w.find('[data-testid="detail-tab-history"]')
     expect(tab.exists()).toBe(true)
     expect(tab.attributes('disabled')).toBeUndefined()
@@ -261,7 +262,7 @@ describe('report deep links keep the session flags (the 85a3f48 query-keep law)'
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    const vs = w.findAll('.row-compare:not(.ghost)')
+    const vs = w.findAll('[data-testid^="history-compare-"]').filter((n) => n.element.tagName === 'A')
     expect(vs.length).toBeGreaterThan(0)
     for (const a of vs) {
       const href = a.attributes('href') ?? ''

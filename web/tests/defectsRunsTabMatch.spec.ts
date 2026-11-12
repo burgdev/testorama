@@ -365,16 +365,19 @@ describe('the retry law (attempts are not peer rows)', () => {
 describe('the vs verb under the wider row set', () => {
   it('failure rows pair with the same case in the base run; passed rows carry no vs at all', async () => {
     const w = await mountTab()
-    // case-3 matched in both runs: a live vs
-    expect(byTid(w, 'runs-vs-res_b3matched00000000000000000').exists()).toBe(true)
-    // ran rows keep the dead-vs grammar with its reason (no case-2 occurrence in the base)
-    expect(byTid(w, 'runs-vs-dead-res_b2ran0000000000000000000').exists()).toBe(true)
+    // case-3 matched in both runs: a live compare entry (M6: the
+    // first-cell icon button)
+    expect(byTid(w, 'runs-compare-res_b3matched00000000000000000').exists()).toBe(true)
+    // ran rows keep the honest degrade with its reason (no case-2
+    // occurrence in the base) — the muted glyph carries the reason
+    expect(byTid(w, 'runs-compare-dead-res_b2ran0000000000000000000').exists()).toBe(true)
     expect(
-      byTid(w, 'runs-vs-dead-res_b2ran0000000000000000000').attributes('aria-label'),
+      byTid(w, 'runs-compare-dead-res_b2ran0000000000000000000').attributes('aria-label'),
     ).toContain('no occurrence of this defect in')
-    // passed rows: no vs element (nothing to diff), never a dead control
-    expect(byTid(w, 'runs-vs-res_c1passed00000000000000000').exists()).toBe(false)
-    expect(byTid(w, 'runs-vs-dead-res_c1passed00000000000000000').exists()).toBe(false)
+    // passed rows: no compare entry at all (nothing to diff), never a
+    // dead control
+    expect(byTid(w, 'runs-compare-res_c1passed00000000000000000').exists()).toBe(false)
+    expect(byTid(w, 'runs-compare-dead-res_c1passed00000000000000000').exists()).toBe(false)
     w.unmount()
   })
 })

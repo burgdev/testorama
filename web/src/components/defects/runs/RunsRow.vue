@@ -61,6 +61,10 @@ export interface RunsRowData {
   vsReason: string
   vsBase: string
   showVs: boolean
+  /** fix-compare-unified M6: the row is a comparison BASELINE — no
+   *  older run is loaded, so this row anchors what the rows above it
+   *  compare against (the Base glyph in the compare cell) */
+  baseline: boolean
 }
 
 /** one failure's text, once fetched (the surface owns the fetch) */
@@ -93,6 +97,7 @@ import { resultReportPath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import TorIcon from '@/components/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
+import CompareButton from '@/components/report/compare/CompareButton.vue'
 
 const props = defineProps<{
   project: string
@@ -180,6 +185,33 @@ function statusWord(r: RunsRowData): string {
       :tabindex="treeTabindex ?? 0"
       :data-tree-key="row.resultId"
     >
+      <!-- M6 (fix-compare-unified): the compare affordance is the FIRST
+           cell — the ONE CompareButton (icon link, 24px) everywhere;
+           the row IS the pair's right side but its own compare target
+           is the same case in the next-older run. A row with no older
+           run loaded anchors the timeline: the Base glyph. A pair that
+           cannot be built keeps its reason on the muted glyph. The
+           'vs' text is gone. The cell ALWAYS renders (fixed column,
+           every row's cluster starts at the same x — the gutter law). -->
+      <span class="r-cmpcell">
+        <CompareButton
+          v-if="row.vs"
+          :to="row.vs"
+          label="Compare with this occurrence"
+          tabindex="-1"
+          :data-testid="`runs-compare-${row.resultId}`"
+        />
+        <CompareButton
+          v-else-if="row.baseline"
+          base
+          :data-testid="`runs-compare-base-${row.resultId}`"
+        />
+        <CompareButton
+          v-else-if="row.showVs"
+          :unavailable="row.vsReason"
+          :data-testid="`runs-compare-dead-${row.resultId}`"
+        />
+      </span>
       <!-- opus 2.2: the 26px chevron gutter ALWAYS renders — a spacer
            when the row has nothing to disclose, so every row's cluster
            starts at the same x -->
@@ -332,25 +364,6 @@ function statusWord(r: RunsRowData): string {
         />{{ row.retries }}
       </button>
       <span class="r-dur tor-nums">{{ humanDuration(row.durationMs) }}</span>
-      <span class="r-vsslot">
-        <router-link
-          v-if="row.showVs && row.vs"
-          class="r-vs"
-          tabindex="-1"
-          :to="row.vs"
-          :title="`Compare this row with the same case in ${row.vsBase}`"
-          :data-testid="`runs-vs-${row.resultId}`"
-        >vs</router-link>
-        <span
-          v-else-if="row.showVs"
-          class="r-vs dead"
-          role="link"
-          aria-disabled="true"
-          :title="row.vsReason"
-          :aria-label="`vs: ${row.vsReason}`"
-          :data-testid="`runs-vs-dead-${row.resultId}`"
-        >vs</span>
-      </span>
     </div>
     <!-- the row's collapsible: the result id (fix-ui-polish item 2:
          the res_ id lives HERE, never at list level), the attempt list
@@ -637,36 +650,21 @@ function statusWord(r: RunsRowData): string {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-/* the vs slot: fixed width so the cluster never shifts between rows */
-.r-vsslot {
+/* M6: the compare cell — the row's FIRST column, fixed 24px so every
+ * cluster starts at the same x whether the row carries a link, the
+ * base glyph, the honest degrade, or nothing (passed/skipped rows) */
+.r-cmpcell {
   flex: none;
+  width: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  align-self: stretch;
 }
-.r-vs {
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-link-text);
-  font-size: var(--tor-text-2xs);
-  text-decoration: none;
-}
-.r-vs:hover {
-  text-decoration: underline;
-}
-.r-vs:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-  border-radius: var(--tor-radius-control);
-}
-/* fix-ui-polish item 7: the dead vs reads text-muted with NO
- * opacity trick — muted already measures AA, opacity would drop it
- * below the floor */
-.r-vs.dead {
-  color: var(--color-text-muted);
-  cursor: default;
+/* the M6 state ladder's row-hover leg: text-secondary while the row
+ * hovers (the button's own hover/focus states live in CompareButton
+ * and outrank this by specificity) */
+.r-row:hover :deep(.cmp-btn) {
+  color: var(--color-text-secondary);
 }
 /* the match badge: SHAPE plus tone, never color alone — matched fills
  * in the failure family with a dot glyph, a no-match is a HOLLOW
