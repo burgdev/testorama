@@ -151,6 +151,7 @@ func eqRefs(t *testing.T, got []string, want ...string) {
 // --- RSQL semantics matrix --------------------------------------------------------
 
 func TestQueryRSQLMatrix(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "ci-tests#42", false) // A: finished, properties
 	seedTestRun(t, e, "acme", "ci-tests#43", true)  // B: live, same properties
@@ -207,6 +208,7 @@ func TestQueryRSQLMatrix(t *testing.T) {
 }
 
 func TestQueryRSQLMalformed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "r1", false)
 	for _, f := range []string{
@@ -234,6 +236,7 @@ func TestQueryRSQLMalformed(t *testing.T) {
 // --- guards ------------------------------------------------------------------------
 
 func TestQueryGuards(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "g1", false)
 
@@ -302,6 +305,7 @@ func TestQueryGuards(t *testing.T) {
 // --- paging & keyset cursor -----------------------------------------------------------
 
 func TestQueryCursorPaging(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "pager")
 	base := time.Now().UnixMilli()
@@ -427,6 +431,7 @@ func TestQueryCursorPaging(t *testing.T) {
 }
 
 func TestQueryGroupBy(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	a := seedTestRun(t, e, "acme", "gb-1", false) // branch=main, finished
 	seedTestRun(t, e, "acme", "gb-2", false)      // branch=main, finished
@@ -478,6 +483,7 @@ func TestQueryGroupBy(t *testing.T) {
 // --- testRun detail + ?since= delta ------------------------------------------------------
 
 func TestTestRunDetailAndDelta(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTestRun(t, e, "acme", "delta-1", true)
 
@@ -557,6 +563,7 @@ func listData(t *testing.T, body map[string]any) map[string]any {
 // --- results ------------------------------------------------------------------------------
 
 func TestQueryResultsFilter(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTestRun(t, e, "acme", "res-1", true)
 
@@ -601,6 +608,7 @@ func TestQueryResultsFilter(t *testing.T) {
 // --- cases + history -----------------------------------------------------------------------
 
 func TestQueryCasesAndHistory(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "case-1", false) // finished
 	seedTestRun(t, e, "acme", "case-2", true)  // live
@@ -690,6 +698,7 @@ func TestQueryCasesAndHistory(t *testing.T) {
 // --- properties & facets ----------------------------------------------------------------------
 
 func TestQueryPropertiesAndFacets(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "pf-1", false)
 	seedTestRun(t, e, "acme", "pf-2", false)
@@ -755,6 +764,7 @@ func TestQueryPropertiesAndFacets(t *testing.T) {
 // --- suggest -------------------------------------------------------------------------------------
 
 func TestQuerySuggest(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "sg-1", false)
 	seedTestRun(t, e, "acme", "sg-2", false)
@@ -821,6 +831,7 @@ func TestQuerySuggest(t *testing.T) {
 // --- saved filters ----------------------------------------------------------------------------------
 
 func TestSavedFiltersCRUD(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "sf-1", false)
 
@@ -902,6 +913,7 @@ func TestSavedFiltersCRUD(t *testing.T) {
 // --- CSV export ----------------------------------------------------------------------------------------
 
 func TestCSVExportStreamAndJob(t *testing.T) {
+	t.Parallel()
 	// Small export streams directly.
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "acme", "csv-1", false)
@@ -1013,6 +1025,7 @@ func listTestRunIDByRef(t *testing.T, e *env, project, ref string) string {
 // --- projects -------------------------------------------------------------------------------------------
 
 func TestProjectsList(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "alpha", "p-1", false)
 	seedTestRun(t, e, "beta", "p-1", false)
@@ -1040,6 +1053,7 @@ func TestProjectsList(t *testing.T) {
 // order column (finished) in both directions. NULLs place first on ASC and
 // last on DESC (SQLite semantics, emitted explicitly for Postgres parity).
 func TestQueryCursorPagingNullableField(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "nullpager")
 	base := time.Now().UnixMilli()
@@ -1101,6 +1115,7 @@ func int64Ptr(v int64) *int64 { return &v }
 // containing LIKE wildcards (%/_) must not see another project's filters
 // (the old plugin_state LIKE scoping leaked here).
 func TestSavedFiltersProjectIsolation(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "a%b")
 	ensureProject(t, e, "axb")
@@ -1149,6 +1164,7 @@ func TestSavedFiltersProjectIsolation(t *testing.T) {
 // --- export job lifecycle (TTL, delete-after-download, job cap) -------------------
 
 func TestExportJobLifecycle(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.ExportCapRows = 3
 		c.ExportJobTTL = 750 * time.Millisecond
@@ -1227,6 +1243,7 @@ func TestExportJobLifecycle(t *testing.T) {
 // TestAsyncExportResultsAndCases pins spec 04's "any list endpoint over the
 // cap → async job": results and cases follow the testRuns path.
 func TestAsyncExportResultsAndCases(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.ExportCapRows = 2
 	})
@@ -1287,6 +1304,7 @@ func doRaw(t *testing.T, e *env, req *http.Request) (int, string, map[string]any
 // duration sets (multiple testRuns, retries) and checks the batched p50/p95
 // against a per-case reference query — the pre-batch computation.
 func TestCasePercentilesBatchEquivalence(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "pct")
 	now := time.Now().UnixMilli()
@@ -1395,6 +1413,7 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 // TestPropertiesMultiSourceRollup pins TestRuns = COUNT(DISTINCT testrun_id)
 // per key: a testRun carrying the key twice (two values) counts once.
 func TestPropertiesMultiSourceRollup(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	a := seedTestRun(t, e, "acme", "roll-1", false) // branch=main
 	seedTestRun(t, e, "acme", "roll-2", false)      // branch=main
@@ -1428,6 +1447,7 @@ func TestPropertiesMultiSourceRollup(t *testing.T) {
 // --- internal keys hidden from filters and facets ---------------------------------
 
 func TestInternalKeysHiddenFromFiltersAndFacets(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTestRun(t, e, "acme", "hidden-1", true)
 	// Write an internal property directly (heartbeat-style).
@@ -1480,6 +1500,7 @@ var (
 // kinds only) lights up. Entries without labels get an empty array, and
 // the pairs sort deterministically.
 func TestCaseHistoryLabels(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "acme", "hist#1", "login", "case-login", "passed",
 		[][2]string{{"platform", "Elara900"}, {"requirement", "REQ-1"}}, nil)

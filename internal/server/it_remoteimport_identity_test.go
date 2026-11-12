@@ -121,6 +121,7 @@ func genIdentityResultsDir(t *testing.T, dir, pattern string, n int, executor st
 // trimmed), and the returned-ref contract answers the same ref everywhere
 // (202 up front, job GET at done). Tier 3 would apply without the ref.
 func TestRemoteImportIdentityExplicitRef(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -160,6 +161,7 @@ func TestRemoteImportIdentityExplicitRef(t *testing.T) {
 // a per-batch peek would see no executor in batch 1 and fall through to
 // the assigned ref (or fail with external-ref-required outright).
 func TestRemoteImportIdentityExecutorDerived(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -190,6 +192,7 @@ func TestRemoteImportIdentityExecutorDerived(t *testing.T) {
 // (the exact mint of the server's own function for this URL), and the
 // SAME value the job status GET and the SSE done frame carry.
 func TestRemoteImportIdentityAssigned(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -230,6 +233,7 @@ func TestRemoteImportIdentityAssigned(t *testing.T) {
 // assigned external_ref finds it (the query plane is unchanged for
 // assigned refs).
 func TestRemoteImportIdentitySameURLConvergence(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -300,6 +304,7 @@ func staticReportSource(t *testing.T, dir string) *httptest.Server {
 // every allure3 report to the UP- tier (two runs for one source once a
 // re-import of our own synthesized report derived job#buildOrder).
 func TestRemoteImportIdentityAllure3ShellExecutor(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	src := staticReportSource(t, filepath.Join("..", "importfmt", "testdata", "allure3-report"))
@@ -408,6 +413,7 @@ func importRefEvent(t *testing.T, e *env, jobID string) map[string]any {
 // executor stays unavailable — the demotion to the assigned ref is
 // honest and RECORDED (phase:ref event with tier + unavailable paths).
 func TestRemoteImportIdentityProbeRetry(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 
@@ -454,6 +460,7 @@ func TestRemoteImportIdentityProbeRetry(t *testing.T) {
 // TestRemoteImportIdentityExplicitBeatsExecutor pins the tier ORDER on an
 // executor-bearing source: an explicit ref still wins (tier 1 > tier 2).
 func TestRemoteImportIdentityExplicitBeatsExecutor(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -474,6 +481,7 @@ func TestRemoteImportIdentityExplicitBeatsExecutor(t *testing.T) {
 // anti-oracle envelope on any other; once the run resolved, the
 // RUN-scoped status route serves the same job (one shared plane).
 func TestRemoteImportIdentityStatusBinding(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -527,6 +535,7 @@ func TestRemoteImportIdentityStatusBinding(t *testing.T) {
 // durable fallbacks for a late-bound job whose accepted audit row carries
 // no testrun.
 func TestRemoteImportIdentityDurability(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -554,6 +563,7 @@ func TestRemoteImportIdentityDurability(t *testing.T) {
 // project-scoped routes: a results:write key gets 403; an imports:write
 // key passes the middleware.
 func TestRemoteImportIdentityScope(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, ingestKey := e.createKey(`{"name":"ci","scopes":["results:write"],"projects":["imp"]}`)
 	_, importKey := e.createKey(`{"name":"ci-imports","scopes":["imports:write"],"projects":["imp"]}`)
@@ -587,6 +597,7 @@ func TestRemoteImportIdentityScope(t *testing.T) {
 // CASE-SENSITIVE and never slash-folded, query order-insensitive,
 // fragment ignored.
 func TestRemoteImportIdentityUPNormalization(t *testing.T) {
+	t.Parallel()
 	same := [][2]string{
 		{"https://CI.Example.Test/Artifacts/42/", "https://ci.example.test/Artifacts/42/"},
 		{"https://ci.example.test:443/a/", "https://ci.example.test/a/"},           // default port dropped
@@ -620,6 +631,7 @@ func TestRemoteImportIdentityUPNormalization(t *testing.T) {
 // the project-scoped lane: enqueueing the same explicit-ref import twice
 // runs two jobs but leaves ONE finished run with unchanged counts.
 func TestRemoteImportIdentityIdempotentRePOST(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -684,6 +696,7 @@ func importProgressPhaseCount(t *testing.T, e *env, phase string) int {
 // project row. Before the fix the enqueue 404'd before any job ran while
 // a --results-dir upload to the same name succeeded.
 func TestRemoteImportIdentityAutoCreateSeam(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	// NO createIdentityProject — the whole point: the project is unknown.
 	dir := t.TempDir()
@@ -736,6 +749,7 @@ func projectImportStatusOK(t *testing.T, c importClient, project, jobID string) 
 // honest 404 project-not-found — with the explicit-create guidance naming
 // the new door (POST /api/v1/projects).
 func TestRemoteImportIdentityAutoCreateOffRefuses(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, o *ingest.Options) {
 		cfg.AutoCreateProjects = false
 		o.AutoCreateProjects = false

@@ -101,6 +101,7 @@ func derive(t *testing.T, s *Service, project, runID string, now int64) (string,
 // --- auto-materialize + idempotency ---------------------------------------------
 
 func TestDeriveAutoMaterializeIdempotent(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	run := seedMstRun(t, s, "p1", "run1", 100)
@@ -134,6 +135,7 @@ func TestDeriveAutoMaterializeIdempotent(t *testing.T) {
 // --- manual always wins -----------------------------------------------------------
 
 func TestDeriveManualNeverOverwritten(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	run := seedMstRun(t, s, "p1", "run1", 100)
@@ -187,6 +189,7 @@ func TestDeriveManualNeverOverwritten(t *testing.T) {
 // --- late-property re-derivation --------------------------------------------------
 
 func TestDeriveLateProperty(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	run := seedMstRun(t, s, "p1", "run1", 100)
@@ -215,6 +218,7 @@ func TestDeriveLateProperty(t *testing.T) {
 // --- the cardinality cap ----------------------------------------------------------
 
 func TestAutoCreateCardinalityCap(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	for i := 0; i < 4; i++ {
@@ -253,6 +257,7 @@ func TestAutoCreateCardinalityCap(t *testing.T) {
 // --- the auto/tracker_only/off setting ---------------------------------------------
 
 func TestAutoCreateSettings(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	off := seedMstRun(t, s, "p1", "runoff", 100)
@@ -292,6 +297,7 @@ func TestAutoCreateSettings(t *testing.T) {
 // --- alias merge memory -------------------------------------------------------------
 
 func TestMergeAliasesKeepResolving(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	good, aerr := s.CreateMilestone(mstCtx(), model.DefaultOrgID, "p1", "tester", "1.2",
@@ -369,6 +375,7 @@ func TestMergeAliasesKeepResolving(t *testing.T) {
 // --- Re-derive: dry-run preview + bounded apply, manual untouched -------------------
 
 func TestReDerivePreviewAndApply(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	for i := 0; i < 3; i++ {
@@ -443,6 +450,7 @@ func TestReDerivePreviewAndApply(t *testing.T) {
 // --- cross-project id refusal (no-oracle 404) ---------------------------------------
 
 func TestCrossProjectMilestoneRefusal(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	seedMstProject(t, s, "p2")
@@ -471,6 +479,7 @@ func TestCrossProjectMilestoneRefusal(t *testing.T) {
 // --- label-as-source refusal (service level) ----------------------------------------
 
 func TestLabelAsSourceRefusalService(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	bad := "label.severity"
@@ -494,6 +503,7 @@ func TestLabelAsSourceRefusalService(t *testing.T) {
 // --- source planes + hides ----------------------------------------------------------
 
 func TestMilestoneSourcePlanesAndHides(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	pk := "git.tag"
@@ -565,6 +575,7 @@ func seedMstRunWithMilestone(t *testing.T, s *Service, project, runID, mstName s
 }
 
 func TestMilestoneRSQLFields(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	seedMstRunWithMilestone(t, s, "p1", "r1", "1.2", 100)
@@ -641,6 +652,7 @@ func TestMilestoneRSQLFields(t *testing.T) {
 // --- typed dimensions + derived groups in RSQL ----------------------------------------
 
 func TestTypedPropRSQLAndDerivedGroups(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	r1 := seedMstRun(t, s, "p1", "tv1", 100)
@@ -712,6 +724,7 @@ func TestTypedPropRSQLAndDerivedGroups(t *testing.T) {
 // --- the type scan + overrides ---------------------------------------------------------
 
 func TestPropertyTypeScanAndOverrides(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	r1 := seedMstRun(t, s, "p1", "scan1", 100)
@@ -769,6 +782,7 @@ func TestPropertyTypeScanAndOverrides(t *testing.T) {
 // --- label kind type surface -----------------------------------------------------------
 
 func TestLabelKindTypeSurface(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	if aerr := s.SetLabelKindType(mstCtx(), model.DefaultOrgID, "p1", "severity",
@@ -793,6 +807,7 @@ func TestLabelKindTypeSurface(t *testing.T) {
 // --- the failure-projection schema ------------------------------------------------------
 
 func TestProjectionColumnsShape(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	seedMstRun(t, s, "p1", "r", 1)
@@ -866,6 +881,7 @@ func mustCompileCaseFilter(t *testing.T, filter string) (string, []any) {
 // slot — the args must repeat per slot too, or the first cases
 // milestone== / =in= filter 500s with 'missing argument'.
 func TestCaseMilestoneFilterPlaceholderParity(t *testing.T) {
+	t.Parallel()
 	for _, f := range []string{"milestone==1.2", "milestone=in=(1.2,1.3)", "milestone!=1.2", "milestone=out=(1.2,1.3)"} {
 		sqlStr, args := mustCompileCaseFilter(t, f)
 		if got := countPlaceholders(sqlStr); got != len(args) {
@@ -894,6 +910,7 @@ func TestCaseMilestoneFilterPlaceholderParity(t *testing.T) {
 // milestone assignment through the results→testruns join (name AND
 // alias lanes) — the header's claim, executed.
 func TestCaseMilestoneFilterInheritance(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	must := func(q string, args ...any) {
@@ -958,6 +975,7 @@ func TestCaseMilestoneFilterInheritance(t *testing.T) {
 // dropped) and the defect milestone stamps repoint to the target BEFORE
 // the delete (ON DELETE SET NULL would otherwise erase the history).
 func TestMergeKeepsAliasesAndDefectStamps(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	good, aerr := s.CreateMilestone(mstCtx(), model.DefaultOrgID, "p1", "tester", "1.2",
@@ -1024,6 +1042,7 @@ func TestMergeKeepsAliasesAndDefectStamps(t *testing.T) {
 // and rename both refuse with 409 alias-conflict (the exact-name-first
 // resolution would otherwise fork the namespace on the next ingest).
 func TestAliasShadowingRefused(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	m1, aerr := s.CreateMilestone(mstCtx(), model.DefaultOrgID, "p1", "tester", "1.2",
@@ -1063,6 +1082,7 @@ func TestAliasShadowingRefused(t *testing.T) {
 // re-derive to another source assignment stay walkable and never starve
 // the window (the old oldest-N apply re-walked the same rows forever).
 func TestReDeriveApplyBudgetProgresses(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	for i := 0; i < 4; i++ {
@@ -1108,6 +1128,7 @@ func TestReDeriveApplyBudgetProgresses(t *testing.T) {
 // runs moves all five (the internal seam lets the test dial the chunk
 // size down; production uses reDeriveChunkSize).
 func TestReDeriveApplyLoopsChunksToOneCompletion(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	for i := 0; i < 5; i++ {
@@ -1144,6 +1165,7 @@ func TestReDeriveApplyLoopsChunksToOneCompletion(t *testing.T) {
 // auto-create cap holding), an existing source-derived assignment is
 // KEPT — clearing happens only on a positive no-match. Least surprise.
 func TestStaleDerivedAssignmentKept(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	// tracker_only: the assignment to a non-tracker name stays.
@@ -1213,6 +1235,7 @@ func TestStaleDerivedAssignmentKept(t *testing.T) {
 // date-window entities (membership computed), archived milestones are
 // retired — neither takes run assignment.
 func TestAssignRefusesIterationAndArchived(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	run := seedMstRun(t, s, "p1", "runi", 100)
@@ -1257,6 +1280,7 @@ func TestAssignRefusesIterationAndArchived(t *testing.T) {
 // the field-style milestone.isnull== spelling's superset — same results,
 // same refusals, no break to the field form.
 func TestMilestoneIsnullOperator(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	seedMstRunWithMilestone(t, s, "p1", "iz1", "1.2", 100)
@@ -1307,6 +1331,7 @@ func TestMilestoneIsnullOperator(t *testing.T) {
 // int poisoned by a text value revises to text); confirmed rows never do.
 // The scan reads are windowed (latest 500 values per key).
 func TestInferredTypeRefreshesWithCounters(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	r1 := seedMstRun(t, s, "p1", "it1", 100)
@@ -1349,6 +1374,7 @@ func TestInferredTypeRefreshesWithCounters(t *testing.T) {
 // never the table (502 values → 500 seen; the bound is the documented
 // confidence surface, not a table scan).
 func TestTypeScanWindowBounded(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	for i := 0; i < 502; i++ {
@@ -1371,6 +1397,7 @@ func TestTypeScanWindowBounded(t *testing.T) {
 // numeric group compares NUMERICALLY from the first filter (never the
 // lexical "10" < "9"), and the type scan keeps refining them.
 func TestDerivedGroupTypesFromValues(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	r9 := seedMstRun(t, s, "p1", "dg9", 100)

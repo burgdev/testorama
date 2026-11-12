@@ -70,6 +70,7 @@ func findDeny(t *testing.T, e *sweepEnv, target string) struct{ Actor, Target, A
 // the missing scope, the source ip is carried, and no token or query
 // string rides along.
 func TestSecurityDenyAuditRows(t *testing.T) {
+	t.Parallel()
 	e := bootSweepEnv(t, nil)
 	// The role assignment below needs the project to exist.
 	if status, body := e.admin("POST", "/api/v1/projects", map[string]any{"name": "deny-proj"}); status != http.StatusCreated {
@@ -153,6 +154,7 @@ func TestSecurityDenyAuditRows(t *testing.T) {
 // secret) never reaches audit_log through the target or anywhere
 // else in the row.
 func TestSecurityDenyAuditQueryStripped(t *testing.T) {
+	t.Parallel()
 	e := bootSweepEnv(t, nil)
 	if status, body := e.admin("POST", "/api/v1/projects", map[string]any{"name": "deny-q"}); status != http.StatusCreated {
 		t.Fatalf("create project: %d %v", status, body)
@@ -204,6 +206,7 @@ func TestSecurityDenyAuditQueryStripped(t *testing.T) {
 // auth/origin-check row: same principal, the origin-carried reason, and
 // the write never happened.
 func TestSecurityDenyAuditOriginGate(t *testing.T) {
+	t.Parallel()
 	e := bootSweepEnv(t, func(cfg *config.Config) { cfg.AutoCreateProjects = true })
 	// Same-host Origin so login delivers the cookie.
 	host := strings.TrimPrefix(e.ts.URL, "http://")

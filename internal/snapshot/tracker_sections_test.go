@@ -22,6 +22,7 @@ func seedDefect(t *testing.T, d *db.DB, project, id string) {
 // serialize into their sections and restore into a fresh DB; a mapping
 // whose tracker definition is missing is skipped, counted, never fatal.
 func TestTrackerSectionsRoundTrip(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	seedProject(t, d, "proj")
 	seedDefect(t, d, "proj", "def-1")

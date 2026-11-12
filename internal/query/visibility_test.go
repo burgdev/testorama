@@ -64,6 +64,7 @@ func visListIDs(t *testing.T, s *Service, project, filter string) []string {
 }
 
 func TestVisibilityComposition(t *testing.T) {
+	t.Parallel()
 	// No predicates: inactive.
 	v, err := NewVisibility(nil)
 	if err != nil || v.Active() {
@@ -105,6 +106,7 @@ func TestVisibilityComposition(t *testing.T) {
 }
 
 func TestStandingFilterListSeam(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "proj", "run-im910", "im910")
 	visSeedRun(t, s, "proj", "run-elara", "elara")
@@ -161,6 +163,7 @@ func TestStandingFilterListSeam(t *testing.T) {
 }
 
 func TestStandingFilterSurfaces(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "proj", "run-im910", "im910")
 	visSeedRun(t, s, "proj", "run-elara", "elara")
@@ -278,6 +281,7 @@ func TestStandingFilterSurfaces(t *testing.T) {
 }
 
 func TestStandingFilterFailClosed(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "proj", "run-1", "im910")
 	ctx := context.Background()
@@ -317,6 +321,7 @@ func seedScopeGroups(t *testing.T, s *Service) (groupA, groupB string) {
 }
 
 func TestSavedFilterScopes(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedScopeGroups(t, s)
 	ctx := context.Background()
@@ -449,6 +454,7 @@ func TestSavedFilterScopes(t *testing.T) {
 }
 
 func TestLegacySavedFiltersStayProjectScoped(t *testing.T) {
+	t.Parallel()
 	// Rows predating the scoping migration (scope column default) keep
 	// their behavior: everyone in the project sees them.
 	s := newReqTestService(t)
@@ -475,6 +481,7 @@ func TestLegacySavedFiltersStayProjectScoped(t *testing.T) {
 }
 
 func TestVisibilityCaseSurfaceSQL(t *testing.T) {
+	t.Parallel()
 	// The cases fragment compiles the boundary INSIDE the visible-runs
 	// subquery (project binds ahead of the predicate args).
 	v, err := NewVisibility([]StandingPredicate{{Source: "group:g", Predicate: "label.platform == im910"}})
@@ -500,6 +507,7 @@ func TestVisibilityCaseSurfaceSQL(t *testing.T) {
 // writes (an invisible case is the SAME refusal as a missing one, so
 // the write path is not an existence oracle).
 func TestStandingFilterRequirements(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "proj", "run-im910", "im910") // case-run-im910
 	visSeedRun(t, s, "proj", "run-elara", "elara") // case-run-elara
@@ -594,6 +602,7 @@ func TestStandingFilterRequirements(t *testing.T) {
 // longer PARSES refuses with visibility-invalid (a maintainer must fix
 // the assignment); a store failure refuses with visibility-unavailable.
 func TestStandingFailureCodes(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "proj", "run-1", "im910")
 	ctx := context.Background()

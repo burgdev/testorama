@@ -93,6 +93,7 @@ func auditActionsFor(e *authEnv, target string) map[string]bool {
 }
 
 func TestProjectCreateAPIMatrix(t *testing.T) {
+	t.Parallel()
 	e := newProjectCreateEnv(t, true)
 
 	// CREATE: admin token → 201, the response carries the list shape
@@ -206,6 +207,7 @@ func TestProjectCreateAPIMatrix(t *testing.T) {
 // auto-create OFF the explicit create is the ONLY way to bring a project
 // into existence — create, then ingest to the fresh id succeeds.
 func TestProjectCreateServesAutoCreateOff(t *testing.T) {
+	t.Parallel()
 	e := newProjectCreateEnv(t, false)
 
 	// Unknown project + auto-create off: ingest 404s (the locked install).

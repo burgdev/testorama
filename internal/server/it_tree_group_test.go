@@ -178,6 +178,7 @@ func tgdSeed(t *testing.T) (*triageEnv, string, string, string) {
 // results as ROOT leaves in their normal place, one node per defect
 // however many suites it spans, and counts that never double-count.
 func TestTreeGroupByDefectE2E(t *testing.T) {
+	t.Parallel()
 	e, runID, d1, d2 := tgdSeed(t)
 	base := "/api/v1/projects/proj/testruns/" + runID + "/results/tree"
 
@@ -246,6 +247,7 @@ func TestTreeGroupByDefectE2E(t *testing.T) {
 // classic suite tree, group_by still required); the project setting
 // flips the default; the explicit param beats the setting both ways.
 func TestTreeGroupModeParamsAndSettingDefault(t *testing.T) {
+	t.Parallel()
 	e, runID, d1, d2 := tgdSeed(t)
 	base := "/api/v1/projects/proj/testruns/" + runID + "/results/tree"
 
@@ -316,6 +318,7 @@ func TestTreeGroupModeParamsAndSettingDefault(t *testing.T) {
 // a merge DETACHES the source's occurrences — the voided defect never
 // groups (no merged_into resurrection path exists).
 func TestTreeGroupMergedSourceNeverAppears(t *testing.T) {
+	t.Parallel()
 	e, runID, d1, d2 := tgdSeed(t)
 	base := "/api/v1/projects/proj/testruns/" + runID + "/results/tree"
 

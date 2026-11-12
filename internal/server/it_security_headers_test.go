@@ -58,6 +58,7 @@ func (e *sweepEnv) getRaw(path, token string, hdr map[string]string) *http.Respo
 // spec's "a test SHALL assert each header on a representative UI, API,
 // report and attachment response".
 func TestSecurityHeadersPerPlane(t *testing.T) {
+	t.Parallel()
 	e := headerEnv(t)
 	admin := "Bearer " + sweepAdminToken
 
@@ -128,6 +129,7 @@ func TestSecurityHeadersPerPlane(t *testing.T) {
 // planes carry exactly the per-route policy (presence pinned here,
 // bytes pinned by the browser suite).
 func TestSecurityHeadersCSPStaysPerPlane(t *testing.T) {
+	t.Parallel()
 	e := headerEnv(t)
 
 	t.Run("API JSON carries no CSP", func(t *testing.T) {
@@ -158,6 +160,7 @@ func TestSecurityHeadersCSPStaysPerPlane(t *testing.T) {
 // front owns the header there, and a plain :80 answer with HSTS would
 // poison the first visit).
 func TestSecurityHeadersHSTS(t *testing.T) {
+	t.Parallel()
 	e := headerEnv(t)
 
 	t.Run("plain listener: no HSTS", func(t *testing.T) {
@@ -194,6 +197,7 @@ func TestSecurityHeadersHSTS(t *testing.T) {
 // Cache-Control (the content-addressed attachment classes) must win.
 // Pinned at the middleware seam so it holds for every such route.
 func TestSecurityHeadersCacheControlPrecedence(t *testing.T) {
+	t.Parallel()
 	t.Run("deliberate handler value wins on /api/", func(t *testing.T) {
 		srv := &Server{}
 		var saw string
@@ -259,6 +263,7 @@ func TestSecurityHeadersCacheControlPrecedence(t *testing.T) {
 // header name may appear in the answer, and the response must be a
 // clean 3xx/4xx, never a 500 or a split raw response.
 func TestSecurityHeadersHeaderInjection(t *testing.T) {
+	t.Parallel()
 	e := headerEnv(t)
 	paths := []string{
 		"/api/v1/projects/a%0d%0aX-Injected:%201",

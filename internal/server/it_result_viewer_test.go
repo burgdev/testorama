@@ -43,6 +43,7 @@ func resultID(r map[string]any) string {
 }
 
 func TestResultViewerShell(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id, results := seedEmbeddedResult(t, e, "res", "run-1", false)
 	rid := resultID(results[0])
@@ -103,6 +104,7 @@ func TestResultViewerShell(t *testing.T) {
 // the retry chain, ETag revalidation on a finished testRun, and no-store on
 // a live one.
 func TestResultViewerDataFiles(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id, results := seedEmbeddedResult(t, e, "res", "run-1", false)
 	// Pick a result with a retry sibling (checkout case): the LAST-listed
@@ -213,6 +215,7 @@ func TestResultViewerDataFiles(t *testing.T) {
 // This is the contract the vendored viewer's click-through exercises
 // (review B1: a leaf uid that Data() disagrees with 404s in the pane).
 func TestResultViewerTreeLeafDataWalk(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id, results := seedEmbeddedResult(t, e, "res", "run-1", false)
 	rid := resultID(results[0])
@@ -275,6 +278,7 @@ func TestResultViewerTreeLeafDataWalk(t *testing.T) {
 // testRun, malformed ids, link-mode testRuns — all honest 404 JSON, never a
 // broken report.
 func TestResultViewerMisses(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id, _ := seedEmbeddedResult(t, e, "res", "run-1", false)
 
@@ -316,6 +320,7 @@ func TestResultViewerMisses(t *testing.T) {
 
 // TestResultAttachmentsAPI pins the listing endpoint the UI chips read.
 func TestResultAttachmentsAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id, results := seedEmbeddedResult(t, e, "res", "run-1", false)
 

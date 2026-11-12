@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseFileDefsDefaultsAndSecrets(t *testing.T) {
+	t.Parallel()
 	defs, err := ParseFileDefs([]map[string]any{
 		{"name": "gh-main", "type": "github", "repo": "org/repo",
 			"token": "ghp_secret", "webhook_secret": "whsec_1"},
@@ -42,6 +43,7 @@ func TestParseFileDefsDefaultsAndSecrets(t *testing.T) {
 }
 
 func TestParseFileDefsRejectsBad(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  map[string]any
@@ -77,6 +79,7 @@ func TestParseFileDefsRejectsBad(t *testing.T) {
 }
 
 func TestParseBodyDefRefusesSecrets(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"token", "webhook_secret", "password"} {
 		_, err := ParseBodyDef(map[string]any{"name": "x", "type": "github", "repo": "o/r", key: "s3cret"})
 		apiErr, ok := err.(*ingest.APIError)
@@ -90,6 +93,7 @@ func TestParseBodyDefRefusesSecrets(t *testing.T) {
 }
 
 func TestViewRedactsSecrets(t *testing.T) {
+	t.Parallel()
 	d, err := ParseFileDefs([]map[string]any{{"name": "gh", "type": "github", "repo": "o/r", "token": "t"}})
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +108,7 @@ func TestViewRedactsSecrets(t *testing.T) {
 }
 
 func TestAppliesTo(t *testing.T) {
+	t.Parallel()
 	d := Def{Projects: []string{"acme"}}
 	if !d.AppliesTo("acme") || d.AppliesTo("other") {
 		t.Fatal("allowlist")
@@ -115,6 +120,7 @@ func TestAppliesTo(t *testing.T) {
 }
 
 func TestEnvKeyMapping(t *testing.T) {
+	t.Parallel()
 	if got := envKey("gh-main", envTokenSuffix); got != "TESTORAMA_TRACKER_GH_MAIN_TOKEN" {
 		t.Fatalf("env key: %s", got)
 	}
@@ -128,6 +134,7 @@ func TestEnvKeyMapping(t *testing.T) {
 // identically from trackers.yaml entries and API bodies — the same
 // http(s)-only family the link-template scheme gate enforces.
 func TestBaseURLSchemeGate(t *testing.T) {
+	t.Parallel()
 	good := []string{
 		"https://jira.example.com",             // canonical https
 		"http://jira.internal:8080",            // plain http, on-prem port
@@ -186,6 +193,7 @@ func TestBaseURLSchemeGate(t *testing.T) {
 // https, but an EXPLICIT base_url gets the identical gate — the check
 // runs post-ApplyDefaults on the effective URL either way.
 func TestBaseURLSchemeGateGithubExplicit(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseBodyDef(map[string]any{
 		"name": "gh", "type": "github", "repo": "o/r", "base_url": "//gh.enterprise"}); err == nil {
 		t.Fatal("schemeless explicit github base_url accepted")

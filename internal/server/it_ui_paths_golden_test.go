@@ -680,6 +680,7 @@ var uiPathKnownInflight = map[string]string{
 // --- the contract test ---------------------------------------------------
 
 func TestUIPathsSubsetOfGolden(t *testing.T) {
+	t.Parallel()
 	webSrc := filepath.Join("..", "..", "web", "src")
 	if _, err := os.Stat(webSrc); err != nil {
 		t.Skipf("web/src not present (%v) — UI contract test needs the SPA sources", err)
@@ -737,6 +738,7 @@ func TestUIPathsSubsetOfGolden(t *testing.T) {
 // live UI call site — a surface silently dropping its UI wiring (the
 // hand-written-path failure mode) can't hide behind an empty view.
 func TestUIPathsCoverConsumerSurfaces(t *testing.T) {
+	t.Parallel()
 	webSrc := filepath.Join("..", "..", "web", "src")
 	if _, err := os.Stat(webSrc); err != nil {
 		t.Skipf("web/src not present (%v)", err)
@@ -800,6 +802,7 @@ func TestUIPathsCoverConsumerSurfaces(t *testing.T) {
 //     signal; a regression that filtered uses by known routes would
 //     silently break the whole contract.
 func TestExtractFromFileSyntheticSources(t *testing.T) {
+	t.Parallel()
 	type wantUse struct {
 		method string
 		shape  string

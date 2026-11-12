@@ -98,6 +98,7 @@ func streamingEnv(t *testing.T, cfgFn func(*config.Config)) (*env, importClient)
 // projecting over the file-count cap refuses with the projected
 // numbers BEFORE any report body is fetched.
 func TestRemoteImportPreflightRefuses(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		cfg.Imports.AllowPrivateHosts = true
 		cfg.Imports.MaxFiles = 3
@@ -139,6 +140,7 @@ func TestRemoteImportPreflightRefuses(t *testing.T) {
 // batch frame each with cumulative counts, everything imported once,
 // and the run finished (implicit-batch) after the last batch.
 func TestRemoteImportStreamingBatches(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -198,6 +200,7 @@ func TestRemoteImportStreamingBatches(t *testing.T) {
 // transport — the ARCHIVE itself is never pulled whole (bounded
 // classification prefix + ranged member reads + HEAD probes only).
 func TestRemoteImportStreamingZipBoundedDisk(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		cfg.Imports.AllowPrivateHosts = true
 	})

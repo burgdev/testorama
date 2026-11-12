@@ -30,6 +30,7 @@ import (
 //     (already exhausted) peer bucket — a fresh forwarded identity
 //     429s, proving the reload took effect and not just boot values.
 func TestTrustedProxiesHotReloadLimiterFollows(t *testing.T) {
+	t.Parallel()
 	cfgDir := t.TempDir()
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)

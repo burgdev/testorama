@@ -160,6 +160,7 @@ func findNode(nodes []treeNode, name string) *treeNode {
 }
 
 func TestResultsTreeSuiteGrouping(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTree(t, e, "tree", "run-1")
 	base := "/api/v1/projects/tree/testruns/" + id + "/results/tree"
@@ -250,6 +251,7 @@ func TestResultsTreeSuiteGrouping(t *testing.T) {
 }
 
 func TestResultsTreeAlternateGroupers(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTree(t, e, "tree", "run-2")
 	base := "/api/v1/projects/tree/testruns/" + id + "/results/tree"
@@ -338,6 +340,7 @@ func TestResultsTreeAlternateGroupers(t *testing.T) {
 }
 
 func TestResultsTreeFilterInterplay(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTree(t, e, "tree", "run-3")
 	base := "/api/v1/projects/tree/testruns/" + id + "/results/tree"
@@ -375,6 +378,7 @@ func TestResultsTreeFilterInterplay(t *testing.T) {
 }
 
 func TestResultsTreeCapAndMisses(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedTree(t, e, "tree", "run-4")
 	base := "/api/v1/projects/tree/testruns/" + id + "/results/tree"
@@ -491,6 +495,7 @@ func walkTreeLevel(t *testing.T, e *env, base, groupBy, node string, seen *[]tre
 // empty-key groups, every result reachable, and nearest-known-ancestor
 // attachment pinned on the sharpest cases.
 func TestResultsTreeUnknownLevelsNeverRender(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	resp, body := e.postMultipart(t, "/api/v1/projects/tree/uploads",
 		missingIntermediateFixture(t), map[string]string{"X-Testrun-Ref": "conformance-run"})
@@ -655,6 +660,7 @@ func treeResultJSON(t *testing.T) func(uuid, name, status string, labels [][2]st
 // setting's order verbatim, the honest 400 naming the accepted tabs,
 // unknown project 404s.
 func TestResultsGroupingsEndpoint(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "grp", "ci#0", "warm", "case-warm", "passed", nil, nil) // project row
 

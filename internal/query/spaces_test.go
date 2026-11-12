@@ -22,6 +22,7 @@ func seedSpaceRow(t *testing.T, s *Service, id, name string, position int) {
 }
 
 func TestEffectiveSettingsSpacePlane(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -146,6 +147,7 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 }
 
 func TestProjectsListingGroupsBySpace(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	ctx := context.Background()
 

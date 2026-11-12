@@ -50,6 +50,7 @@ func attachmentGet(t *testing.T, e *env, url, ifNoneMatch string) (int, http.Hea
 // 304 round-trip on If-None-Match (content-addressing means same hash =
 // same bytes forever — no upload window needed).
 func TestServingCacheAttachmentClass(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "cache", "run-1", false)
 
@@ -88,6 +89,7 @@ func TestServingCacheAttachmentClass(t *testing.T) {
 // attachment mount (a raw blob serve): private + immutable + hash ETag +
 // the 304 round-trip.
 func TestServingCacheCommentAttachmentClass(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	caseID := collabSeedCase(t, e, "acme", "r1", "Cache class test")
 
@@ -125,6 +127,7 @@ func TestServingCacheCommentAttachmentClass(t *testing.T) {
 // flag is a cache-visibility choice for operator-fronted private CDNs,
 // never an access-control one.
 func TestServingCacheCDNFlag(t *testing.T) {
+	t.Parallel()
 	on := newEnv(t, func(cfg *config.Config, _ *ingest.Options) { cfg.PublicAttachments = true })
 	id := seedEmbedded(t, on, "cache", "run-1", false)
 
@@ -173,6 +176,7 @@ func TestServingCacheCDNFlag(t *testing.T) {
 // revalidate, 304s free), finished = private, max-age=300 (bounded
 // freshness window).
 func TestServingCacheReportLifecycleSwitch(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	live := seedEmbedded(t, e, "cache", "live-1", true)
 	fin := seedEmbedded(t, e, "cache", "run-1", false)
@@ -242,6 +246,7 @@ func TestServingCacheReportLifecycleSwitch(t *testing.T) {
 // stale snapshot until server restart (FOLLOWUPS: report.mode/report.url
 // edits).
 func TestServingCachePropertyEditInvalidates(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "cache", "run-1", false)
 	url := e.ts.URL + "/testruns/" + id + "/report/awesome/widgets/statistic.json"
@@ -317,6 +322,7 @@ func TestServingCachePropertyEditInvalidates(t *testing.T) {
 // contexts never execute scripts, but a direct navigation must not
 // either.
 func TestAttachmentParityInlineTypes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	caseID := collabSeedCase(t, e, "acme", "r1", "Parity test")
 
@@ -389,6 +395,7 @@ func TestAttachmentParityInlineTypes(t *testing.T) {
 // serve inline with the natural type, the script-blocking CSP, AND the
 // attachment cache class (private, immutable + the hash ETag) intact.
 func TestAttachmentParityViewerMount(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "cache", "run-1", false)
 

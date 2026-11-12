@@ -194,6 +194,7 @@ func newMCPOIDCEnv(t *testing.T, idp *jwksIdp, clientID string) *authEnv {
 // and tools/call executes IN-PROCESS as the mapped user (first use
 // bootstrapping the identity binding through the verified email).
 func TestMCPOIDCBearerHappyPath(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "")
 	if _, _, body := e.admin("POST", "/api/v1/projects/demo/testruns",
@@ -257,6 +258,7 @@ func TestMCPOIDCBearerHappyPath(t *testing.T) {
 // error="invalid_token", both with the API's JSON envelope (never an
 // HTML page); the PAT lane composes (still 200 with the RS on).
 func TestMCPOIDCMissingAndInvalidTokens(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "")
 	apiCreateUserWithEmail(t, e, "mcp.bob", "bob@example.com", "password-one")
@@ -321,6 +323,7 @@ func TestMCPOIDCMissingAndInvalidTokens(t *testing.T) {
 // TestMCPOIDCAdversarialTable: the refusal matrix — each row a fresh
 // env (no discovery-cache bleed between rows).
 func TestMCPOIDCAdversarialTable(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name string
 		mint func(t *testing.T, idp *jwksIdp, issuer string) string
@@ -379,6 +382,7 @@ func TestMCPOIDCAdversarialTable(t *testing.T) {
 // handshake proceeds. A ghost kid immediately after refuses WITHOUT a
 // third fetch (the 30s forced-refresh budget).
 func TestMCPOIDCRotationMidSession(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "")
 	apiCreateUserWithEmail(t, e, "mcp.rot", "rot@example.com", "password-one")
@@ -424,6 +428,7 @@ func TestMCPOIDCRotationMidSession(t *testing.T) {
 // user NEVER reads org B — the org-B project is the byte-identical
 // no-leak 404, indistinguishable from a project that never existed.
 func TestMCPOIDCCrossOrgReplay(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "")
 	apiCreateUserWithEmail(t, e, "mcp.orga", "orga@example.com", "password-one")
@@ -479,6 +484,7 @@ func TestMCPOIDCCrossOrgReplay(t *testing.T) {
 // API's own scopes — a viewer's JWT gets the same 403 missing-scope
 // refusal a viewer's PAT gets (no new permission model).
 func TestMCPOIDCScopeParity(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "")
 	seedProj(t, e.dbh, "alpha")
@@ -526,6 +532,7 @@ func TestMCPOIDCScopeParity(t *testing.T) {
 // on the NEXT /mcp request (the in-process cache invalidates at the
 // mutation).
 func TestMCPOIDCDisabledUser(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "")
 	uid := apiCreateUserWithEmail(t, e, "mcp.dis", "dis@example.com", "password-one")
@@ -546,6 +553,7 @@ func TestMCPOIDCDisabledUser(t *testing.T) {
 // issuer's introspection endpoint; JWTs and Testorama-shaped tokens
 // NEVER cross to it.
 func TestMCPOIDCIntrospectionFallback(t *testing.T) {
+	t.Parallel()
 	idp := newJwksIdp(t)
 	e := newMCPOIDCEnv(t, idp, "testorama-mcp")
 	apiCreateUserWithEmail(t, e, "mcp.opa", "opa@example.com", "password-one")
@@ -587,6 +595,7 @@ func TestMCPOIDCIntrospectionFallback(t *testing.T) {
 // mode none keeps /mcp OPEN unauthenticated — the loopback/demo
 // posture is pinned (slice-1 behavior, unchanged by this lane).
 func TestMCPOIDCUnconfiguredLoopbackPosture(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, func(c *config.Config) { c.AuthMode = config.AuthNone })
 	if s := mcpInitializeStatus(e, ""); s != http.StatusOK {
 		t.Fatalf("unconfigured none-mode /mcp = %d, want 200 (the loopback posture)", s)

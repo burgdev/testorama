@@ -57,6 +57,7 @@ import (
 // this puts the build INSIDE the test suite so the focused inner loop
 // sees it too.
 func TestModulePackagesCompileStandalone(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("short mode: whole-module build skipped")
 	}
@@ -92,6 +93,7 @@ func TestModulePackagesCompileStandalone(t *testing.T) {
 // error. When the fix lands, remove the skip branch — the assertions
 // above it become the regression pin.
 func TestKpiLatestRunSkipsZeroResultRuns(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 

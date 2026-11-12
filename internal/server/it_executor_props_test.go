@@ -56,6 +56,7 @@ func propsOfRun(t *testing.T, e *env, testRunID string) map[string]string {
 // a freshly created LIVE run — never blank mid-flight — and an explicit
 // finish with the same context neither duplicates nor rewrites it.
 func TestCreateBodyExecutorPinsAtCreation(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	resp, body := e.do(t, mustRequest(t, http.MethodPost,
 		e.ts.URL+"/api/v1/projects/exlab/testruns",
@@ -100,6 +101,7 @@ func TestCreateBodyExecutorPinsAtCreation(t *testing.T) {
 // zip's environment.properties both attach before the implicit finish
 // fires (the demo's props:0 fixture bug).
 func TestUploadExecutorHeaderImplicitFinish(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	req := mustRequest(t, http.MethodPost,
 		e.ts.URL+"/api/v1/projects/exlab/uploads?testrun_ref=ex%232",
@@ -133,6 +135,7 @@ func TestUploadExecutorHeaderImplicitFinish(t *testing.T) {
 // testRun-scoped live lane (testo watch batches) — mid-run arrival on a
 // run whose zip carries no environment.properties at all.
 func TestUploadExecutorHeaderLiveBatch(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	_, cbody := e.do(t, mustRequest(t, http.MethodPost,
 		e.ts.URL+"/api/v1/projects/exlab/testruns",
@@ -165,6 +168,7 @@ func TestUploadExecutorHeaderLiveBatch(t *testing.T) {
 // TestUploadExecutorHeaderInvalid: a malformed executor header fails the
 // batch with the same bad-executor 400 the finish endpoint gives.
 func TestUploadExecutorHeaderInvalid(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	req := mustRequest(t, http.MethodPost,
 		e.ts.URL+"/api/v1/projects/exlab/uploads?testrun_ref=ex%234",

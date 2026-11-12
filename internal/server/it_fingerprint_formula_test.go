@@ -15,6 +15,7 @@ import (
 )
 
 func TestFingerprintFormulaStampAtBoot(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	var v string
 	err := e.dbh.Read.QueryRowContext(context.Background(),

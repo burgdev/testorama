@@ -25,6 +25,7 @@ func settingEntries(t *testing.T, body map[string]any) []map[string]any {
 }
 
 func TestSettingsProjectPlaneEndToEnd(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil) // project row
 
@@ -134,6 +135,7 @@ func TestSettingsProjectPlaneEndToEnd(t *testing.T) {
 }
 
 func TestSettingsLabelDiscoveryAtIngest(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 
@@ -203,6 +205,7 @@ func TestSettingsLabelDiscoveryAtIngest(t *testing.T) {
 }
 
 func TestSettingsProjectVarsResolution(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	// seed both runs first (projects auto-create at ingest; the project
 	// vars surface 404s unknown projects like every other project plane)
@@ -266,6 +269,7 @@ func TestSettingsProjectVarsResolution(t *testing.T) {
 }
 
 func TestSettingsExportImportProjectAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 
@@ -345,6 +349,7 @@ func TestSettingsExportImportProjectAPI(t *testing.T) {
 }
 
 func TestSettingsUserPrefsAndGlobalPlane(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil) // none-mode: everyone is the anonymous admin principal
 
 	// prefs CRUD (settings:self — no scope needed, own row)
@@ -439,6 +444,7 @@ func TestSettingsUserPrefsAndGlobalPlane(t *testing.T) {
 // gives preview<->apply parity — a secret-shaped var warns and is counted
 // neither in the preview diff nor the apply (Fix 2).
 func TestSettingsGlobalPlaneSecretVars(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil) // none-mode: anonymous admin principal
 
 	// seed a plain var and a secret-shaped one
@@ -522,6 +528,7 @@ func TestSettingsGlobalPlaneSecretVars(t *testing.T) {
 }
 
 func TestSettingsAuthScopes(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 
 	// mint a viewer key (read:*) and a settings key
@@ -617,6 +624,7 @@ func mintSettingsKey(t *testing.T, e *authEnv, body string) string {
 // requirements_config section still maps to the project 'requirement'
 // source with the global default hidden (the 00025 mapping, re-applied).
 func TestSettingsExportImportRequirementSources(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 

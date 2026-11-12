@@ -341,6 +341,7 @@ func (e *notifyEnv) upload(ref, uuid, status string) {
 // --- CRUD + scopes -----------------------------------------------------------------
 
 func TestNotifySubscriptionCRUDAndScopes(t *testing.T) {
+	t.Parallel()
 	e := bootNotifyEnv(t, false, "")
 
 	// Self plane: audience is forced to the caller (notify:self).
@@ -488,6 +489,7 @@ func (e *notifyEnv) createNotifyKey(t *testing.T, bodyJSON string) (string, stri
 // --- the full pipe: upload → finish → router → plugin → SMTP -----------------------
 
 func TestNotifyEmailEndToEnd(t *testing.T) {
+	t.Parallel()
 	sink := startStubSMTP(t)
 	e := bootNotifyEnv(t, true, sink.listener.Addr().String())
 
@@ -608,6 +610,7 @@ func (e *notifyEnv) countAlarms(t *testing.T) (int, string) {
 // notify.channel_unavailable ops alarm, so the drop is operator-visible
 // instead of a silent black hole.
 func TestNotifyChannelUnavailableRefusedAndAlarmed(t *testing.T) {
+	t.Parallel()
 	sink := startStubSMTP(t)
 	e := bootNotifyEnv(t, true, sink.listener.Addr().String())
 	waitFor(t, 20*time.Second, "email plugin running", func() bool {
@@ -681,6 +684,7 @@ func TestNotifyChannelUnavailableRefusedAndAlarmed(t *testing.T) {
 // and the swap alone raises no channel_unavailable alarms (the new
 // generation's dispatcher takes over; at-least-once, no drop).
 func TestNotifyReloadKeepsDeliveries(t *testing.T) {
+	t.Parallel()
 	sink := startStubSMTP(t)
 	e := bootNotifyEnv(t, true, sink.listener.Addr().String())
 	pluginRunning := func() bool {

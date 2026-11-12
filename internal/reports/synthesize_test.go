@@ -150,6 +150,7 @@ type goldenFile struct {
 // for every id the snapshot exposes. On a re-vendor with a synthesizer gap
 // this fails before release.
 func TestGoldenFetchContract(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("gold", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
@@ -305,6 +306,7 @@ func TestGoldenFetchContract(t *testing.T) {
 // TestGoldenTreeShapes pins the shapes the viewer renders from: counters
 // (retries folded), the suite tree, breadcrumbs and per-result details.
 func TestGoldenTreeShapes(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("shapes", "run-1", "main", false)
 	snap := e.build(testRun)
@@ -436,6 +438,7 @@ func TestGoldenTreeShapes(t *testing.T) {
 // --- history policies -------------------------------------------------------------
 
 func TestHistoryPolicies(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	priorMain := e.seed("hp", "prior-main", "main", false)
 	priorFeat := e.seed("hp", "prior-feat", "feature-x", false)
@@ -510,6 +513,7 @@ func TestHistoryPolicies(t *testing.T) {
 // --- ETag --------------------------------------------------------------------------
 
 func TestETagMovesWithResults(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	// Split the fixture: the login result lands first, the checkout case
 	// (both attempts + its screenshot) streams in afterwards — the live
@@ -553,6 +557,7 @@ func TestETagMovesWithResults(t *testing.T) {
 // SnapshotFor memo-staleness bug (FOLLOWUPS: a report.mode/report.url
 // edit served a stale snapshot until server restart).
 func TestETagMovesWithProperties(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("props-etag", "run-1", "", false)
 
@@ -609,6 +614,7 @@ func TestETagMovesWithProperties(t *testing.T) {
 // an ETag — a forged key/value pair inside one value cannot stamp like
 // the real keys.
 func TestETagPropsStampNoDelimiterCollision(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	a := e.seed("props-stamp", "a", "", false)
 	b := e.seed("props-stamp", "b", "", false)
@@ -631,6 +637,7 @@ func TestETagPropsStampNoDelimiterCollision(t *testing.T) {
 // data file — while new results on a live testRun rebuild immediately and
 // the rebuilt snapshot sees them.
 func TestSnapshotForMemoizes(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	syn := reports.NewSynthesizer(e.db, e.st)
 
@@ -698,6 +705,7 @@ func TestSnapshotForMemoizes(t *testing.T) {
 // --- status, link mode, named links -------------------------------------------------
 
 func TestStatusEmbeddedAndLinkModes(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("status", "run-1", "main", false)
 
@@ -781,6 +789,7 @@ func TestStatusEmbeddedAndLinkModes(t *testing.T) {
 }
 
 func TestTestRunLinksParsing(t *testing.T) {
+	t.Parallel()
 	if got := reports.TestRunLinks(""); got != nil {
 		t.Errorf("empty property = %v, want nil", got)
 	}
@@ -807,6 +816,7 @@ func TestTestRunLinksParsing(t *testing.T) {
 // --- pruned attachments -------------------------------------------------------------
 
 func TestPrunedAttachmentDegrades(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("prune", "run-1", "main", false)
 	e.setProp(testRun, "report.mode", "embedded") // the executor url must not mask synthesis health
@@ -875,6 +885,7 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 // --- misc guards ---------------------------------------------------------------------
 
 func TestSnapshotTestRunNotFound(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	syn := reports.NewSynthesizer(e.db, e.st)
 	if _, err := syn.Build(e.ctx, "", "lc_missing"); !errors.Is(err, reports.ErrTestRunNotFound) {
@@ -883,6 +894,7 @@ func TestSnapshotTestRunNotFound(t *testing.T) {
 }
 
 func TestVendoredFileTraversalGuard(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{"../etc/passwd", "..\\windows", "/etc/passwd", "a/../../b", ""} {
 		if _, _, ok := reports.VendoredFile(p); ok {
 			t.Errorf("path %q served, want rejected", p)

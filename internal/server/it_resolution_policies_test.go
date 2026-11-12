@@ -27,6 +27,7 @@ func (e *triageEnv) seedProj(t *testing.T) {
 
 // The effective read answers the built-in default with provenance.
 func TestResolutionPolicyEffectiveDefault(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	e.seedProj(t)
 	code, body := e.get(t, "/api/v1/projects/proj/defects/resolution-policy", nil)
@@ -49,6 +50,7 @@ func TestResolutionPolicyEffectiveDefault(t *testing.T) {
 // The global admin editor validates and the effective read names the
 // plane per field.
 func TestResolutionPolicyGlobalEditorAndProvenance(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	e.seedProj(t)
 
@@ -97,6 +99,7 @@ func TestResolutionPolicyGlobalEditorAndProvenance(t *testing.T) {
 // A defect's override rides the detail view; clearing it resumes the
 // chain.
 func TestResolutionPolicyPerDefectOverride(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	e.seedProj(t)
 	code, body := e.post(t, "/api/v1/projects/proj/defects",
@@ -153,6 +156,7 @@ func TestResolutionPolicyPerDefectOverride(t *testing.T) {
 // whose bound passed without N mints a kind=verify row; confirming it
 // verifies the defect through the public API.
 func TestResolutionPolicyWithinDaysSurfacesAndConfirms(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	e.seedProj(t)
 
@@ -228,6 +232,7 @@ func TestResolutionPolicyWithinDaysSurfacesAndConfirms(t *testing.T) {
 // A human reopen through the public API pins the exemption and the
 // detail view states it.
 func TestResolutionPolicyHumanReopenExemptInView(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	e.seedProj(t)
 	code, body := e.post(t, "/api/v1/projects/proj/defects",
@@ -261,6 +266,7 @@ func TestResolutionPolicyHumanReopenExemptInView(t *testing.T) {
 // The stored global row exports through the settings plane's global
 // document (the settings-table row rides the existing export).
 func TestResolutionPolicyRidesGlobalExport(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	if code, _ := e.put(t, "/api/v1/admin/triage/resolution-policy",
 		map[string]any{"mode": "quietWindow", "withinDays": 9}); code != 200 {

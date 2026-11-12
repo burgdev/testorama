@@ -47,6 +47,7 @@ func kindTag(k fieldKind) string {
 }
 
 func TestCaseFieldsGolden(t *testing.T) {
+	t.Parallel()
 	var entries []caseFieldEntry
 	for name, def := range caseFields {
 		e := caseFieldEntry{Name: name, Kind: kindTag(def.kind)}

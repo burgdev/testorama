@@ -12,6 +12,7 @@ import (
 // ldflags-injected Version wins over build info (openspec: add-ci-release —
 // goreleaser and release images inject the git tag).
 func TestStringPrefersInjectedVersion(t *testing.T) {
+	t.Parallel()
 	old := version.Version
 	t.Cleanup(func() { version.Version = old })
 
@@ -24,6 +25,7 @@ func TestStringPrefersInjectedVersion(t *testing.T) {
 // Uninjected builds fall back to VCS build info ("dev-<sha12>") or "dev" —
 // the pre-existing behavior, unchanged.
 func TestStringFallsBackToDev(t *testing.T) {
+	t.Parallel()
 	old := version.Version
 	t.Cleanup(func() { version.Version = old })
 
@@ -36,6 +38,7 @@ func TestStringFallsBackToDev(t *testing.T) {
 // The ldflags linkname is real: a binary built with
 // -X .../version.Version=v9.9.9 reports exactly that.
 func TestLdflagsInjectionEndToEnd(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "testorama")
 	build := exec.Command("go", "build",
 		"-ldflags", "-X github.com/burgdev/testorama/internal/version.Version=v9.9.9",
@@ -54,6 +57,7 @@ func TestLdflagsInjectionEndToEnd(t *testing.T) {
 
 // Integration: the built binary reports a version (bootstrap smoke, spec: project-scaffolding).
 func TestBinaryReportsVersion(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "testorama")
 	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/testorama").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)

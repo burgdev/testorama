@@ -27,6 +27,7 @@ import (
 // exists but does not serve the project keeps its honest 409; the
 // foreign def's endpoint is never called.
 func TestTrackerNameResolveOrgScopedGhostTwin(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 

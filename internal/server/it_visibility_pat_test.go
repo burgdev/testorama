@@ -53,6 +53,7 @@ func listRunIDs(t *testing.T, e *authEnv, token string) []string {
 // bounded once the filter lands (use-time resolution, not mint-time
 // copying).
 func TestStandingResolverKindKeyBoundaryIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, _ := itVisEnv(t)
 
 	// Baseline: the session sees only the im910 runs.
@@ -96,6 +97,7 @@ func TestStandingResolverKindKeyBoundaryIT(t *testing.T) {
 // becomes bounded the moment a filter lands on the minter (no
 // mint-time copy, no permanent escape).
 func TestStandingResolverPATUseTimeResolutionIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	itVisRun(t, e, "run-im910", "im910", "finished")

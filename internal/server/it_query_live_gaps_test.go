@@ -42,6 +42,7 @@ func setProp(t *testing.T, e *env, testRunID, key, value string) {
 // is excluded by every operator, including negations (!= and =out=) — the
 // exact spot where a plain-column compilation would wrongly include it.
 func TestQueryNegationInnerJoinAllOperators(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "neg")
 	base := time.Now().UnixMilli()
@@ -103,6 +104,7 @@ func TestQueryNegationInnerJoinAllOperators(t *testing.T) {
 // (== expands to the day's timestamps; ranges are day-bounded), and the
 // absent-property testRun is excluded (inner join) even under date negation.
 func TestQueryPropertyDateCoercion(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "dates")
 	base := time.Now().UnixMilli()
@@ -154,6 +156,7 @@ func TestQueryPropertyDateCoercion(t *testing.T) {
 // limit/offset present must stream the FULL filtered set — paging params
 // are ignored on the CSV path — and only matching rows.
 func TestCSVExportFullStreamIgnoresPaging(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "csvfull")
 	base := time.Now().UnixMilli()
@@ -209,6 +212,7 @@ func TestCSVExportFullStreamIgnoresPaging(t *testing.T) {
 // over-cap filtered CSV → 202 job → the job's download carries ONLY
 // matching rows (the filter rides into the job), truncated at the cap.
 func TestCSVExportFilteredJob(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.ExportCapRows = 10
 	})
@@ -264,6 +268,7 @@ func TestCSVExportFilteredJob(t *testing.T) {
 // the stream is the transport, the table is not — alongside the other
 // registry + view-only events of one batch.
 func TestSSERegistryEventsOnStream(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, liveOpts)
 	conn := openSSE(t, e, "", "")
 	defer conn.close()
@@ -324,6 +329,7 @@ func TestSSERegistryEventsOnStream(t *testing.T) {
 // event in strictly increasing id order, and the broker still serves new
 // subscribers after the storm.
 func TestSSESubscriberStormUnderIngest(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, liveOpts)
 	stable := openSSE(t, e, "", "")
 	defer stable.close()

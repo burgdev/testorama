@@ -333,6 +333,7 @@ func mcpInitCookieOrigin(e *authEnv, cookieValue, origin string) int {
 // (session cookie) → the SPA claim (cookie→Bearer) → /me under the
 // token.
 func TestOIDCFlowEndToEnd(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 
@@ -419,6 +420,7 @@ func TestOIDCFlowEndToEnd(t *testing.T) {
 // mounted and explain themselves (503 + configured=false) — OIDC is
 // OFF by default, never a silent dead door.
 func TestOIDCOffIsHonest(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 	status, _, body := e.call("GET", "/api/v1/auth/oidc/status", "", nil, nil)
 	if status != http.StatusOK || body["configured"] != false {
@@ -434,6 +436,7 @@ func TestOIDCOffIsHonest(t *testing.T) {
 // PATs work with OIDC off AND on; the SSO session cookie works ONLY
 // when OIDC is on; unauthenticated keeps the 401 contract.
 func TestMCPHostedCredentialMatrix(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	eOn := newOIDCEnv(t, idp)
 
@@ -488,6 +491,7 @@ func TestMCPHostedCredentialMatrix(t *testing.T) {
 // with NO session cookie. (One env, one limiter budget: starts +
 // callbacks both draw from the per-IP login cap.)
 func TestOIDCAdversarialState(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 
@@ -521,6 +525,7 @@ func TestOIDCAdversarialState(t *testing.T) {
 // auto-provisioning) and unverified email — honest reasons, no
 // session, on a fresh env (its own limiter budget).
 func TestOIDCAdversarialIdentity(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 
@@ -562,6 +567,7 @@ func TestOIDCAdversarialIdentity(t *testing.T) {
 // claim names a foreign issuer refuses the flow at the START — a 502
 // with the mismatch named, no redirect, no authorize round-trip.
 func TestOIDCDiscoveryPoisoningServer(t *testing.T) {
+	t.Parallel()
 	hostile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, ".well-known") {
 			w.Header().Set("Content-Type", "application/json")
@@ -593,6 +599,7 @@ func TestOIDCDiscoveryPoisoningServer(t *testing.T) {
 // cookie is a 401 on the NEXT /mcp request (per-request resolution,
 // exactly like the header lane).
 func TestOIDCExpiredSessionMCPCookie(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 	au, cookie := oidcStart(t, e, "")
@@ -617,6 +624,7 @@ func TestOIDCExpiredSessionMCPCookie(t *testing.T) {
 // TestOIDCHygiene: open-redirect resistance (?next= is same-origin
 // relative or dropped) and the cross-origin claim refusal.
 func TestOIDCHygiene(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 
@@ -678,6 +686,7 @@ func mintPAT(t *testing.T, e *authEnv, login, password string) string {
 // mixed-case email round-trips — stored canonical (lowercased), found by
 // the SSO mapping regardless of the case either side used.
 func TestOIDCMixedCaseEmailSSO(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 	apiCreateUserWithEmail(t, e, "pat", "Alice@Corp.com", "password-one")
@@ -705,6 +714,7 @@ func TestOIDCMixedCaseEmailSSO(t *testing.T) {
 // cookies carry Secure — derived from the externally visible scheme,
 // never from r.TLS.
 func TestOIDCProxySecureCookies(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newMCPEnv(t, func(c *config.Config) {
 		c.BaseURL = "https://testorama.example" // the proxy story
@@ -771,6 +781,7 @@ func parseAuthorize(t *testing.T, resp *http.Response) *url.URL {
 // corrupted world), SSO for that email maps to NO account — never an
 // arbitrary one that could be the admin's.
 func TestOIDCDuplicateEmailFailsClosed(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp) // provisions alice@example.com
 	carolID := apiCreateUserWithEmail(t, e, "carol", "shared@corp.com", "password-one")
@@ -803,6 +814,7 @@ func TestOIDCDuplicateEmailFailsClosed(t *testing.T) {
 // sign-in onto a different local account — the binding wins over the
 // email claim even when the new email matches an admin.
 func TestOIDCIdentityBindingSurvivesEmailChange(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp) // provisions alice@example.com
 	apiCreateUserWithEmail(t, e, "root", "root@corp.com", "password-one")
@@ -857,6 +869,7 @@ func meUser(t *testing.T, e *authEnv, token string) (string, int, map[string]any
 // that OMITS email_verified never bootstraps a mapping (the default;
 // the opt-in knob's matrix is unit-pinned in the auth package).
 func TestOIDCMissingVerifiedClaimRefused(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp) // provisions alice@example.com
 
@@ -883,6 +896,7 @@ func TestOIDCMissingVerifiedClaimRefused(t *testing.T) {
 // followed chain draws the per-IP login budget once at the flow start
 // (six chains here against the 10/min cap).
 func TestLoginDoorAutoRedirect(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 
@@ -996,6 +1010,7 @@ func TestLoginDoorAutoRedirect(t *testing.T) {
 // issuer configured the door is the SPA's own login page — a 200 shell,
 // no redirect, exactly as before the change.
 func TestLoginDoorSSOOffServesShell(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 	req, _ := http.NewRequest("GET", e.ts.URL+"/login", nil)
 	resp, err := noFollow().Do(req)
@@ -1014,6 +1029,7 @@ func TestLoginDoorSSOOffServesShell(t *testing.T) {
 // decode) never ride into a Location header. Own env: its own login
 // limiter budget.
 func TestOIDCNextControlChars(t *testing.T) {
+	t.Parallel()
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 	for _, bad := range []string{"/dash\x00x", "/dash\tx", "/dash\x7fx"} {

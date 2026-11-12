@@ -26,6 +26,7 @@ import (
 // --- 1: SSE testRun topics (integration) --------------------------------------------
 
 func TestEventsTestRunTopicLeakIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("scoped", []string{"ci"}, nil, ""))
 
@@ -66,6 +67,7 @@ func TestEventsTestRunTopicLeakIntegration(t *testing.T) {
 const rotatedAdminToken = "tor_RotatedAdminToken1234567890123456"
 
 func TestAdminTokenRotationDigestRoundTripIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil) // boots with the known env admin token
 
 	// shape validation: a non-token value is refused, nothing stored
@@ -140,6 +142,7 @@ func TestAdminTokenRotationDigestRoundTripIntegration(t *testing.T) {
 // --- 6: pre-auth per-IP cap over HTTP ------------------------------------------------
 
 func TestIPRateLimitHammerIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil) // fresh env: the probe IP's bucket starts full
 	codes := map[int]int{}
 	// 720 against the 600/min cap: the 120-request margin absorbs the
@@ -165,6 +168,7 @@ func TestIPRateLimitHammerIntegration(t *testing.T) {
 // --- 10: rejected reload raises the ops alarm ---------------------------------------
 
 func TestConfigReloadRejectAlarmIntegration(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

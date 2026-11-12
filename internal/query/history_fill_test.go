@@ -47,6 +47,7 @@ func seedHistRun(t *testing.T, s *Service, project, id string, props [][2]string
 }
 
 func TestCaseHistoryCarriesLabelsAndProperties(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedHistRun(t, s, "hp", "run-a",
 		[][2]string{{"build.name", "nightly-41"}, {"env", "staging"}, {"_internal.note", "never rides"}},
@@ -95,6 +96,7 @@ func TestCaseHistoryCarriesLabelsAndProperties(t *testing.T) {
 }
 
 func TestCaseHistoryPropsHiddenScoped(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	ctx := context.Background()
 	seedHistRun(t, s, "hp", "run-a", [][2]string{{"build.name", "nightly-41"}}, [][2]string{{"platform", "Elara"}})
@@ -136,6 +138,7 @@ func TestCaseHistoryPropsHiddenScoped(t *testing.T) {
 }
 
 func TestCaseHistoryPropsProjectScoped(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedHistRun(t, s, "hp", "run-a", [][2]string{{"build.name", "nightly-41"}}, [][2]string{{"platform", "Elara"}})
 	// A FOREIGN project's run with the same property key (the fill must
@@ -160,6 +163,7 @@ func TestCaseHistoryPropsProjectScoped(t *testing.T) {
 }
 
 func TestCaseHistoryPropsLastSourceWins(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedHistRun(t, s, "hp", "run-a", [][2]string{{"build.name", "from-file"}}, nil)
 	// a LATER source for the same key (a transform rewrites the value;
@@ -191,6 +195,7 @@ func TestCaseHistoryPropsLastSourceWins(t *testing.T) {
 // surviving hidden carrier keeps the state silent; a filtered empty is
 // the filter's answer, not a purge claim.
 func TestCaseHistoryPurgedState(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedHistRun(t, s, "hp", "run-a", nil, nil)
 
@@ -237,6 +242,7 @@ func TestCaseHistoryPurgedState(t *testing.T) {
 // surviving (hidden) run still carries the case, the empty visible
 // history is view-shaped and the purged state must NOT be claimed.
 func TestCaseHistoryHiddenCarrierIsNotPurged(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedHistRun(t, s, "hp", "run-a", nil, nil)
 	ctx := context.Background()
@@ -282,6 +288,7 @@ func TestCaseHistoryHiddenCarrierIsNotPurged(t *testing.T) {
 // test above: there the run is hidden; here everything is visible, only
 // the caller's standing filter excludes it.
 func TestCaseHistoryVisibilityEmptyStaysSilent(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	// run-a carries case-h but NO label.platform property → outside the
 	// label.platform == im910 boundary below.

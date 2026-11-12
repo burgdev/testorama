@@ -16,6 +16,7 @@ func parse(t *testing.T, s string) node {
 }
 
 func TestParseBasics(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   string
 		want string
@@ -69,6 +70,7 @@ func render(n node) string {
 }
 
 func TestParseErrors(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		"platform==",         // missing value
 		"platform",           // missing operator
@@ -102,6 +104,7 @@ func TestParseErrors(t *testing.T) {
 }
 
 func TestParseEmpty(t *testing.T) {
+	t.Parallel()
 	if n, err := ParseFilter(""); n != nil || err != nil {
 		t.Errorf("empty filter should be nil,nil")
 	}
@@ -125,6 +128,7 @@ func compileFor(t *testing.T, filter string) (string, []any) {
 }
 
 func TestCompileBuiltins(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		filter   string
 		wantFrag string
@@ -157,6 +161,7 @@ func TestCompileBuiltins(t *testing.T) {
 }
 
 func TestCompilePropertyInnerJoinEveryOperator(t *testing.T) {
+	t.Parallel()
 	// Spec 04: key-scoped predicates are inner-join for EVERY operator —
 	// EXISTS, never OR IS NULL.
 	for _, f := range []string{"branch==main", "branch!=main", "branch=out=(dev)", "branch=gt=abc"} {
@@ -178,6 +183,7 @@ func TestCompilePropertyInnerJoinEveryOperator(t *testing.T) {
 }
 
 func TestCompileNumericPropertyCoercion(t *testing.T) {
+	t.Parallel()
 	sqlStr, args := compileFor(t, "build_order=gt=40")
 	if !strings.Contains(sqlStr, "CAST(p.value AS REAL)") {
 		t.Errorf("numeric property should cast: %q", sqlStr)
@@ -193,6 +199,7 @@ func TestCompileNumericPropertyCoercion(t *testing.T) {
 }
 
 func TestCompileDateExpansion(t *testing.T) {
+	t.Parallel()
 	sqlStr, args := compileFor(t, "start=ge=2026-09-01")
 	if sqlStr != "l.started_at >= ?" {
 		t.Errorf("ge day-start: %q", sqlStr)
@@ -214,6 +221,7 @@ func TestCompileDateExpansion(t *testing.T) {
 }
 
 func TestCompileVocabValidation(t *testing.T) {
+	t.Parallel()
 	if _, _, err := compileFilter(parse(t, "lifecycle==exploded"), resolveTestRun); err == nil {
 		t.Errorf("invalid lifecycle should 400")
 	}
@@ -235,6 +243,7 @@ func TestCompileVocabValidation(t *testing.T) {
 }
 
 func TestCompileInListGuard(t *testing.T) {
+	t.Parallel()
 	vals := make([]string, 1001)
 	for i := range vals {
 		vals[i] = "v"
@@ -256,6 +265,7 @@ func TestCompileInListGuard(t *testing.T) {
 }
 
 func TestCursorRoundtrip(t *testing.T) {
+	t.Parallel()
 	cols, fp, aerr := parseOrder([]string{"failed:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
@@ -287,6 +297,7 @@ func TestCursorRoundtrip(t *testing.T) {
 // spelled out because Postgres defaults differ — the keyset tupleWhere
 // matches SQLite's placement on both dialects.
 func TestOrderClauseNullsPlacement(t *testing.T) {
+	t.Parallel()
 	cols, _, aerr := parseOrder([]string{"finished:asc", "failed:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
@@ -315,6 +326,7 @@ func TestOrderClauseNullsPlacement(t *testing.T) {
 // coercion (a string cursor over an integer CASE would miscompare on
 // both dialects).
 func TestOrderVerdictSeverity(t *testing.T) {
+	t.Parallel()
 	cols, _, aerr := parseOrder([]string{"verdict:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
@@ -353,6 +365,7 @@ func TestOrderVerdictSeverity(t *testing.T) {
 
 // TestOrderIDDefaultsAsc pins `order=id` → explicit ASC (no hidden DESC flip).
 func TestOrderIDDefaultsAsc(t *testing.T) {
+	t.Parallel()
 	cols, fp, aerr := parseOrder([]string{"id"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
@@ -365,6 +378,7 @@ func TestOrderIDDefaultsAsc(t *testing.T) {
 // TestTupleWhereNullSemantics pins the keyset predicate shapes for nullable
 // order columns — the SQLite-placement contract on both dialects.
 func TestTupleWhereNullSemantics(t *testing.T) {
+	t.Parallel()
 	cols, _, aerr := parseOrder([]string{"finished:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
@@ -402,6 +416,7 @@ func TestTupleWhereNullSemantics(t *testing.T) {
 // TestBadCursorMessageOrderOnly: the fingerprint covers the order only, so
 // the mismatch error must say "order", not bind it to the filter.
 func TestBadCursorMessageOrderOnly(t *testing.T) {
+	t.Parallel()
 	_, fp, aerr := parseOrder([]string{"created:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)

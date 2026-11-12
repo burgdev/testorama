@@ -152,6 +152,7 @@ func listRuns(t *testing.T, e *authEnv, token, filter string) ([]string, map[str
 // --- slice 3: enforcement ----------------------------------------------------------
 
 func TestVisibilitySurfacesIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, both, userPred, maint := itVisEnv(t)
 
 	// The bounded viewer sees only im910 runs; the envelope says a
@@ -320,6 +321,7 @@ func TestVisibilitySurfacesIT(t *testing.T) {
 }
 
 func TestVisibilityTriagePlaneIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, _ := itVisEnv(t)
 	ctx := context.Background()
 	must := func(q string, args ...any) {
@@ -397,6 +399,7 @@ func rawVisCall(t *testing.T, e *authEnv, method, path, token, body string) (int
 // merge write (the boundary fires before any handler arithmetic); the
 // batched timeline silently skips hidden ids (no existence oracle).
 func TestVisibilityDefectS0SurfacesIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, _ := itVisEnv(t)
 	ctx := context.Background()
 	must := func(q string, args ...any) {
@@ -554,6 +557,7 @@ func (r *sseReader) waitFor(t *testing.T, d time.Duration, fn func(line string) 
 }
 
 func TestVisibilitySSEIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, _ := itVisEnv(t)
 	conn := openVisSSE(t, e, bounded.token, "project.alpha")
 	defer conn.close()
@@ -596,6 +600,7 @@ func TestVisibilitySSEIT(t *testing.T) {
 func r_lines(r *sseReader) <-chan string { return r.lines }
 
 func TestVisibilityReportViewerIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, maint := itVisEnv(t)
 
 	// The viewer tree (session principal): invisible run = the same 404
@@ -634,6 +639,7 @@ func TestVisibilityReportViewerIT(t *testing.T) {
 // --- slice 4: saved-filter scoping --------------------------------------------------
 
 func TestSavedFilterScopesIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, both, _, maint := itVisEnv(t)
 
 	// The editor-shaped viewer (bounded viewer has no filters:write - use
@@ -788,6 +794,7 @@ func TestSavedFilterScopesIT(t *testing.T) {
 // never become a persisted, silently-partial state version); a bypassing
 // maintainer gets the whole state.
 func TestVisibilitySnapshotIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, maint := itVisEnv(t)
 	ctx := context.Background()
 	must := func(q string, args ...any) {
@@ -931,6 +938,7 @@ func TestVisibilitySnapshotIT(t *testing.T) {
 // the series points and run summaries, and the chart shape (an
 // invisible-only metric 404s).
 func TestVisibilityMetricsIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, maint := itVisEnv(t)
 	ctx := context.Background()
 	seed := func(id, run, name string, val float64) {
@@ -997,6 +1005,7 @@ func TestVisibilityMetricsIT(t *testing.T) {
 // detail's case list, the matrix columns and the link write oracle all
 // ride the boundary over HTTP.
 func TestVisibilityRequirementsIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, maint := itVisEnv(t)
 	ctx := context.Background()
 	must := func(q string, args ...any) {
@@ -1081,6 +1090,7 @@ func TestVisibilityRequirementsIT(t *testing.T) {
 // reaches the channel layer (refused there: no plugin wired in this
 // env - which proves it passed the gate).
 func TestVisibilityNotifyDeliveryIT(t *testing.T) {
+	t.Parallel()
 	e, bounded, _, _, _ := itVisEnv(t)
 	// The bounded user's own subscription (me plane forces the audience;
 	// run-4 fix: a scoped principal names one project it can read - the
@@ -1167,6 +1177,7 @@ func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 // sees interactively. (The sync stream under the cap was always bounded;
 // the async lane ran on a principal-free context.Background().)
 func TestAsyncExportStandingBoundary(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, func(cfg *config.Config) { cfg.ExportCapRows = 2 })
 	seedProj(t, e.dbh, "alpha")
 	ctx := context.Background()

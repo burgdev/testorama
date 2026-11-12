@@ -18,6 +18,7 @@ func sign(secret string, body []byte) string {
 }
 
 func TestVerifySignature(t *testing.T) {
+	t.Parallel()
 	body := []byte(`{"action":"closed"}`)
 	if !VerifySignature("sec", sign("sec", body), body) {
 		t.Fatal("valid signature rejected")
@@ -44,6 +45,7 @@ func TestVerifySignature(t *testing.T) {
 }
 
 func TestParseGitHubKinds(t *testing.T) {
+	t.Parallel()
 	closed, err := ParseGitHub([]byte(`{"action":"closed","issue":{"number":42,"state":"closed","body":"see <!-- testorama-defect:abc123 -->"}}`))
 	if err != nil || closed.Kind != "state" || closed.IssueState != "closed" || closed.IssueKey != "42" {
 		t.Fatalf("closed: %+v %v", closed, err)
@@ -69,6 +71,7 @@ func TestParseGitHubKinds(t *testing.T) {
 }
 
 func TestParseJiraKinds(t *testing.T) {
+	t.Parallel()
 	updated, err := ParseJira([]byte(`{
 		"webhookEvent":"jira:issue_updated","issue_event_type_name":"issue_generic",
 		"issue":{"key":"QA-7","fields":{"summary":"s","description":"d","status":{"name":"In Review"}}},
@@ -92,6 +95,7 @@ func TestParseJiraKinds(t *testing.T) {
 }
 
 func TestMarkerRegex(t *testing.T) {
+	t.Parallel()
 	body := "Some issue text\n" + triage.MarkerPrefix + "0a1b2c -->\nfooter"
 	if got := DefectFromMarker(body); got != "0a1b2c" {
 		t.Fatalf("marker extraction: %q", got)
@@ -110,6 +114,7 @@ func TestMarkerRegex(t *testing.T) {
 // (untrusted defect text quoted into a template) must never redirect
 // adoption away from the real defect.
 func TestMarkerLastMatchWins(t *testing.T) {
+	t.Parallel()
 	forgedThenReal := "noise " + triage.MarkerPrefix + "evil01 --> middle\n" +
 		triage.MarkerPrefix + "real02 -->"
 	if got := DefectFromMarker(forgedThenReal); got != "real02" {

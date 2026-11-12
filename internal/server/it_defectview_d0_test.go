@@ -100,6 +100,7 @@ func (e *triageEnv) d0QueueState(t *testing.T, state string) int {
 // --- 1. the absorb-attach fix (design A9, the explicit bar) ---------------------------
 
 func TestDefectD0AbsorbAttach(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// The defect: the traceA shape (confirmed from its own suggestion).
@@ -242,6 +243,7 @@ func TestDefectD0AbsorbAttach(t *testing.T) {
 // on the same defect must also 200 (D0 fix-round item 3: the frozen-
 // queue 500 the defensive branch guards).
 func TestDefectD0AbsorbPrunedResult(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// D (traceA) + an open message-tier suggestion of the traceB shape
@@ -314,6 +316,7 @@ func TestDefectD0AbsorbPrunedResult(t *testing.T) {
 // --- 2. the pattern preview (read-only, three buckets) --------------------------------
 
 func TestDefectD0PatternPreview(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// D: traceA shape; the open suggestion: traceB shape (same message).
@@ -420,6 +423,7 @@ func TestDefectD0PatternPreview(t *testing.T) {
 // --- 3. case-runs (the B3 grouped rail) ------------------------------------------------
 
 func TestDefectD0CaseRuns(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	msg := "expected 'OK' got 'CARD_DECLINED'"
 
@@ -651,6 +655,7 @@ func TestDefectD0CaseRuns(t *testing.T) {
 // --- 4. OccurrenceView run totals ------------------------------------------------------
 
 func TestDefectD0OccurrenceRunTotals(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	// One run with THREE results (the counters the join reads): the
 	// failing case seeds the defect; two passing siblings ride along.
@@ -729,6 +734,7 @@ func d0JSON(t *testing.T, uuid, historyID, fullName, status, message, trace stri
 // --- 5. the scope planes: defects:read gating + org-admin 403 + cross-org 404 ---------
 
 func TestDefectD0AuthScopes(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys
 		c.AdminToken = adminToken

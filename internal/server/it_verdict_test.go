@@ -73,6 +73,7 @@ func finishViaAPI(t *testing.T, e *env, project, id string) map[string]any {
 // status carry the same fields; resolving a defect after the finish never
 // rewrites the snapshot but flips the live badge on.
 func TestVerdictUnstableEndToEnd(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		c.SSEPollInterval = 30 * time.Millisecond
 		c.HeartbeatTimeout = 10 * time.Second // no race with the finisher
@@ -195,6 +196,7 @@ func TestVerdictUnstableEndToEnd(t *testing.T) {
 // alphabetical (failed < passed < unstable) was the accidental behavior
 // the review flagged; severity was picked and is pinned over the API.
 func TestVerdictOrderSeverity(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		c.HeartbeatTimeout = 10 * time.Second // no race with the finisher
 	})

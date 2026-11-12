@@ -20,6 +20,7 @@ import (
 // --- grammar -------------------------------------------------------------------
 
 func TestParseContainsOperator(t *testing.T) {
+	t.Parallel()
 	n := parse(t, "message~=timeout")
 	c := n.(*cmpNode)
 	if c.field != "message" || c.op != OpContains || len(c.values) != 1 || c.values[0] != "timeout" {
@@ -39,6 +40,7 @@ func TestParseContainsOperator(t *testing.T) {
 }
 
 func TestParseContainsErrors(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{
 		"message~=",       // no term
 		"message~=a,b",    // OR-list of full-text terms (comma reads as OR)
@@ -59,6 +61,7 @@ func TestParseContainsErrors(t *testing.T) {
 // --- the FTS term builder --------------------------------------------------------
 
 func TestFtsMatchQuery(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"Connection timeout":  `"Connection"* "timeout"*`,
 		"  extra   spaces  ":  `"extra"* "spaces"*`,
@@ -88,6 +91,7 @@ func ftsResolver(dialect string) resolver {
 }
 
 func TestCompileFtsDialectLanes(t *testing.T) {
+	t.Parallel()
 	ast := parse(t, "message~='conn timeout'")
 	sqliteSQL, args, err := compileFilter(ast, ftsResolver("sqlite"))
 	if err != nil {
@@ -122,6 +126,7 @@ func TestCompileFtsDialectLanes(t *testing.T) {
 }
 
 func TestCompileFtsRefusals(t *testing.T) {
+	t.Parallel()
 	for _, f := range []string{"message==x", "message!=x", "message=gt=x", "message=in=(a,b)"} {
 		ast, err := ParseFilter(f)
 		if err != nil {
@@ -188,6 +193,7 @@ func ftsSeedResult(t *testing.T, s *Service, project, run, res, message, trace s
 }
 
 func TestListResultsMessageTraceContains(t *testing.T) {
+	t.Parallel()
 	s := ftsSeedService(t, "fts", "run_1")
 	ftsSeedResult(t, s, "fts", "run_1", "res_1", "Connection timeout after 30s", "TimeoutError at net.connect", 1)
 	ftsSeedResult(t, s, "fts", "run_1", "res_2", "Connection timeout after 60s", "TimeoutError at net.read", 2)
@@ -251,6 +257,7 @@ func TestListResultsMessageTraceContains(t *testing.T) {
 // The tree surface composes the same predicate (resultsWhere is the
 // shared WHERE seam) — one probe proves the dimension reaches it.
 func TestTreeFilterMessageContains(t *testing.T) {
+	t.Parallel()
 	s := ftsSeedService(t, "ftt", "run_t")
 	ftsSeedResult(t, s, "ftt", "run_t", "res_1", "Connection timeout", "trace", 1)
 	ftsSeedResult(t, s, "ftt", "run_t", "res_2", "assertion failed", "trace", 2)
@@ -274,6 +281,7 @@ func TestTreeFilterMessageContains(t *testing.T) {
 // distinct messages (the specimen's measured ratio) — the dispatch's
 // bar: exact matches in <100ms, dictionary measured in KBs.
 func TestMessageSearchOwnerShapeEvidence(t *testing.T) {
+	t.Parallel()
 	const (
 		results  = 802
 		distinct = 145

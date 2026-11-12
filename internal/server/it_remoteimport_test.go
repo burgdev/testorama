@@ -225,6 +225,7 @@ func errCode(t *testing.T, body map[string]any) string {
 // private destination (the loopback fixture) is refused at POST time with
 // the SSRF envelope — and NO connection is ever made to it.
 func TestRemoteImportSSRFDefaultDeny(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	c := importClient{t: t, base: e.ts.URL, client: e.client}
 	fixture, hits := serveImportFixture(t)
@@ -247,6 +248,7 @@ func TestRemoteImportSSRFDefaultDeny(t *testing.T) {
 // progress events, report counts, the snapshot artifact round-trip, and
 // the idempotent double-import (D6).
 func TestRemoteImportJobE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -336,6 +338,7 @@ func TestRemoteImportJobE2E(t *testing.T) {
 // attachments (recorded, never fatal) while the results all land; a
 // request may not raise the gate above the deployment ceiling.
 func TestRemoteImportAttachmentGate(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 		cfg.Imports.MaxAttachmentBytes = 1 << 20
@@ -372,6 +375,7 @@ func TestRemoteImportAttachmentGate(t *testing.T) {
 // credential from imports.yaml is applied server-side and the import
 // lands against a header-demanding fixture.
 func TestRemoteImportCredentialMatrix(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -432,6 +436,7 @@ func TestRemoteImportCredentialMatrix(t *testing.T) {
 // TestRemoteImportScope pins the imports:write scope (D3): a
 // results:write key gets 403; an imports:write key passes the middleware.
 func TestRemoteImportScope(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, ingestKey := e.createKey(`{"name":"ci","scopes":["results:write"],"projects":["imp"]}`)
 	_, importKey := e.createKey(`{"name":"ci-imports","scopes":["imports:write"],"projects":["imp"]}`)
@@ -463,6 +468,7 @@ func TestRemoteImportScope(t *testing.T) {
 // process (empty in-memory plane) answers from the durable jobs-table
 // row, and unknown ids 404.
 func TestRemoteImportStatusDurability(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -503,6 +509,7 @@ func TestRemoteImportStatusDurability(t *testing.T) {
 // a bounded zip upload registers the artifact + property and the report
 // mount serves the exact bytes back (D5 round-trip).
 func TestRemoteImportSnapshotUploadLane(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	c := importClient{t: t, base: e.ts.URL, client: e.client}
 	runID := createImportRun(t, c, "imp", "snap#1")
@@ -555,6 +562,7 @@ func TestRemoteImportSnapshotUploadLane(t *testing.T) {
 // Go's client, so it is refused at validation — never fetched, never
 // persisted (no job row, no progress event, no audit row).
 func TestRemoteImportURLUserinfoRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	c := importClient{t: t, base: e.ts.URL, client: e.client}
 	fixture, hits := serveImportFixture(t)
@@ -595,6 +603,7 @@ func TestRemoteImportURLUserinfoRefused(t *testing.T) {
 // are refused at ANY nesting depth (the dotted path is named), and
 // unknown body fields are a pointed bad-body — never a silent drop.
 func TestRemoteImportBodyStrictness(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	c := importClient{t: t, base: e.ts.URL, client: e.client}
 	createImportRun(t, c, "imp", "strict#1")
@@ -642,6 +651,7 @@ func TestRemoteImportBodyStrictness(t *testing.T) {
 // complete snapshot, so the run FINISHES by default (implicit-batch);
 // finish:false keeps it live until the explicit finish endpoint.
 func TestRemoteImportFinishSemantics(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -685,6 +695,7 @@ func TestRemoteImportFinishSemantics(t *testing.T) {
 // cross-run handle. Wrong project or wrong ref answers the SAME 404 as
 // an unknown id, live and after a restart.
 func TestRemoteImportStatusBinding(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -736,6 +747,7 @@ func TestRemoteImportStatusBinding(t *testing.T) {
 // only durable record — a FAILED import must keep answering error,
 // never flip to done.
 func TestRemoteImportFailedAuditFallback(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 	})
@@ -783,6 +795,7 @@ func TestRemoteImportFailedAuditFallback(t *testing.T) {
 // snapshot uploads for one run both land with distinct versions instead
 // of one 500 on the unique index.
 func TestRemoteImportSnapshotVersionRace(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	c := importClient{t: t, base: e.ts.URL, client: e.client}
 	runID := createImportRun(t, c, "imp", "race#1")
@@ -853,6 +866,7 @@ func TestRemoteImportSnapshotVersionRace(t *testing.T) {
 // the aborted fetch is torn down (fixture handler returns) instead of a
 // writer stranded on a full pipe holding the connection open.
 func TestRemoteImportSnapshotOverCapUnblocks(t *testing.T) {
+	t.Parallel()
 	const bigBytes = 700 << 10
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
@@ -1027,6 +1041,7 @@ func serveZipRange(t *testing.T, body []byte) *httptest.Server {
 // every later one) skips and is recorded in the report, the preflight
 // projected the attachment split and proceeded softly.
 func TestRemoteImportTotalCapSoftAttachments(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 		cfg.Imports.MaxTotalBytes = 750 // core 273 fits; the second 400B attachment (673+400) does not
@@ -1080,6 +1095,7 @@ func TestRemoteImportTotalCapSoftAttachments(t *testing.T) {
 // result-byte figures (results over the cap — the hostile-or-
 // misconfigured class — while attachments would have been soft).
 func TestRemoteImportCapExceededGuidance(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
 		cfg.Imports.AllowPrivateHosts = true
 		cfg.Imports.MaxTotalBytes = 200 // 273B of results alone exceeds it
@@ -1139,6 +1155,7 @@ func TestRemoteImportCapExceededGuidance(t *testing.T) {
 // run (the raw-ladder GC's stored-key delete) leaves the other org's
 // live report intact (the pre-fix ErrArtifactStale coupling).
 func TestRemoteImportSnapshotOrgBlobStamp(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	c := importClient{t: t, base: e.ts.URL, client: e.client}

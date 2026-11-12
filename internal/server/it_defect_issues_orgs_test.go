@@ -16,6 +16,7 @@ import (
 )
 
 func TestDefectIssuesCrossOrgNoLeak(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e, s := b.sweepEnv, b.victimA
 

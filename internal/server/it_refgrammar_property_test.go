@@ -192,6 +192,7 @@ func rgExtractProjectToken(t *testing.T, body string) string {
 
 // TestRefGrammarFilesProperty walks the attack table against /files.
 func TestRefGrammarFilesProperty(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	for _, p := range []string{"proj-a", "proj-b"} {
 		if status, _, body := e.admin("POST", "/api/v1/projects", strings.NewReader(fmt.Sprintf(`{"name":%q}`, p))); status != http.StatusCreated {
@@ -352,6 +353,7 @@ var rgNameAttacks = []struct {
 // route answer the same honest shape as an unknown name — never a 500,
 // never a distinguishable 400, never foreign job data.
 func TestRefGrammarTrackerNameProperty(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "proj-a")
 	seedProj(t, e.dbh, "proj-b")
@@ -415,6 +417,7 @@ func TestRefGrammarTrackerNameProperty(t *testing.T) {
 // "proj%2Db" IS proj-b for the middleware, confusables are foreign
 // projects, and none of them distinguish existent from nonexistent.
 func TestRefGrammarProjectSegmentProperty(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "proj-a")
 	seedProj(t, e.dbh, "proj-b")
@@ -493,6 +496,7 @@ func TestRefGrammarProjectSegmentProperty(t *testing.T) {
 // foreign-vs-miss oracle itself is ledgered INV-1B in the isolation
 // sweep; this table pins the HASH dimension).
 func TestRefGrammarBareMountHashProperty(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "proj-a")
 	seedProj(t, e.dbh, "proj-b")

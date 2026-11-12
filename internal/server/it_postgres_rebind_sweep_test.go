@@ -351,6 +351,7 @@ func rebindSweepProveParams(funcs map[string]*rebindSweepFunc, dupNames map[stri
 }
 
 func TestQueriesRebindSweep(t *testing.T) {
+	t.Parallel()
 	for _, pkg := range rebindSweepPkgs {
 		pkg := pkg
 		t.Run(pkg.label, func(t *testing.T) {

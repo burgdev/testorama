@@ -287,6 +287,7 @@ func mnum(t *testing.T, m map[string]any, key string) float64 {
 // --- e2e: failure → suggestion → confirm → recurring attach → fix → unmute → verified ---
 
 func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	// occurrence, N=1: one all-green run verifies (the new default mode;
 	// N keeps the lifecycle flow single-run).
@@ -462,6 +463,7 @@ func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
 // --- scope suggestions: suggest only, never silent auto-attach ---
 
 func TestTriageScopeSuggestionNoSilentAction(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// The project must exist before defects reference it (upload creates it).
@@ -554,6 +556,7 @@ func (e *triageEnv) uploadMultipart(t *testing.T, files map[string][]byte, testR
 // --- verified: scope-only quiet-window path ---
 
 func TestTriageScopeOnlyVerifiedWindow(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, func(s *triage.Settings) {
 		s.VerifyWindow = 300 * time.Millisecond
 	})
@@ -601,6 +604,7 @@ func TestTriageScopeOnlyVerifiedWindow(t *testing.T) {
 // --- mutes: manual with expiry auto-lifts; defect-driven lifts on fixed ---
 
 func TestTriageMuteExpiryAutoLifts(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	if code, ub := e.upload(t, failedResult("m1000000-0000-0000-0000-000000000001",
@@ -656,6 +660,7 @@ func TestTriageMuteExpiryAutoLifts(t *testing.T) {
 // --- prefill links carry the marker ---
 
 func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	links := `
 - name: gitlab
@@ -762,6 +767,7 @@ func writeFileT(t *testing.T, path, content string) {
 // Manual verify is allowed from ANY state — it can skip fixed, where the
 // mutes lift happens. A verified defect must drive no mutes either way.
 func TestTriageManualVerifyLiftsDefectMutes(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	if code, ub := e.upload(t, failedResult("v1000000-0000-0000-0000-000000000001",
@@ -811,6 +817,7 @@ func TestTriageManualVerifyLiftsDefectMutes(t *testing.T) {
 // --- mutes list pagination ---
 
 func TestTriageMutesListPagination(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// Three failing cases → three mutes (via suggestion caseIds). The
@@ -865,6 +872,7 @@ func TestTriageMutesListPagination(t *testing.T) {
 // --- auth scopes: viewer reads, triager writes ---
 
 func TestTriageAuthScopesViewerVsTriager(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys
 		c.AdminToken = adminToken
@@ -958,6 +966,7 @@ func (e *triageEnv) queueSuggestionsAdmin(t *testing.T) []map[string]any {
 // --- consumer catch-up after restart ---
 
 func TestTriageConsumerCatchUpAfterRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := context.Background()
 	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
@@ -1053,6 +1062,7 @@ func TestTriageConsumerCatchUpAfterRestart(t *testing.T) {
 // --- prefill on a pruned case renders placeholders, 404 only for no-such-case ---
 
 func TestTriagePrefillPrunedCaseVsMissingCase(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFileT(t, filepath.Join(dir, "links.yaml"), `
 - name: board
@@ -1101,6 +1111,7 @@ func TestTriagePrefillPrunedCaseVsMissingCase(t *testing.T) {
 // --- URL-encoding e2e: values with & # ? stay ONE query parameter ---
 
 func TestTriagePrefillValueCannotInjectURLStructure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFileT(t, filepath.Join(dir, "links.yaml"), `
 - name: inject
@@ -1147,6 +1158,7 @@ func TestTriagePrefillValueCannotInjectURLStructure(t *testing.T) {
 // --- verify window is per-defect: failures BEFORE fixed_at never block ---
 
 func TestTriageVerifyWindowIgnoresPreFixFailures(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, func(s *triage.Settings) {
 		s.VerifyWindow = 300 * time.Millisecond
 	})

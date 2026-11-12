@@ -49,6 +49,7 @@ func mustSchedule(t *testing.T, e *authEnv, project, body string) map[string]any
 
 // TestSchedulesCRUDHTTP: the CRUD matrix + validation refusals.
 func TestSchedulesCRUDHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -167,6 +168,7 @@ func TestSchedulesCRUDHTTP(t *testing.T) {
 // refused the write (schedules:write is the MAINTAINER bundle), key
 // with the explicit scope writes.
 func TestSchedulesScopeRoles(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -272,6 +274,7 @@ func pollScheduleStatus(t *testing.T, e *authEnv, project, id, want string, time
 // fired job is inspectable through the standard project-scoped status
 // route (the ownership audit row the fire writes).
 func TestScheduleTickFiresImport(t *testing.T) {
+	t.Parallel()
 	// The stub report host is 127.0.0.1 — the netguard default denies
 	// private destinations, so this test opts in like every remote-import
 	// IT that runs against a local fixture.
@@ -372,6 +375,7 @@ func TestScheduleTickFiresImport(t *testing.T) {
 // fires bump the streak and at the threshold the schedule.failed outbox
 // event exists for the notify router (project-scoped).
 func TestScheduleTickFailureAlerts(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, func(c *config.Config) { c.Imports.AllowPrivateHosts = true })
 	seedProj(t, e.dbh, "alpha")
 	// A host that always 500s (fetch failure → import error).
@@ -469,6 +473,7 @@ cycles:
 // deployment denies private destinations by default) counts as a failed
 // fire immediately — no pending job, honest outcome.
 func TestScheduleTickEnqueueRefused(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 

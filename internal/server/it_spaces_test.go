@@ -33,6 +33,7 @@ func apiAssignSpace(t *testing.T, e *authEnv, spaceID, project string) {
 }
 
 func TestSpacesAdminSurface(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "pay-api")
 	seedProj(t, e.dbh, "shop-api")
@@ -143,6 +144,7 @@ func TestSpacesAdminSurface(t *testing.T) {
 // spaces surface; explicit spaces scopes do; a project-bounded wildcard
 // (the project-admin ROLE in a session) never opens the global plane.
 func TestSpacesScopeWall(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 
 	// A viewer wildcard key: reads projects, never spaces.
@@ -205,6 +207,7 @@ func TestSpacesScopeWall(t *testing.T) {
 // ungrouped projects. The project listing groups by space for the
 // granted user.
 func TestSpacesRoleEnforcement(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "pay-api")
 	seedProj(t, e.dbh, "pay-web")

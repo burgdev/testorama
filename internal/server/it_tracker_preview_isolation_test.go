@@ -17,6 +17,7 @@ import (
 )
 
 func TestTrackerPreviewConfigReadCrossProjectDefectDisclosure(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	ctx := context.Background()
 	now := time.Now().UnixMilli()
@@ -134,6 +135,7 @@ func TestTrackerPreviewConfigReadCrossProjectDefectDisclosure(t *testing.T) {
 // GrantsIn alone fell back to flat scopes for keys (ProjectScopes is
 // nil for KindKey), so the AllowedProject bound is required too.
 func TestTrackerPreviewRestrictedKeyProjectBound(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	ctx := context.Background()
 	now := time.Now().UnixMilli()

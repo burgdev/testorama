@@ -19,6 +19,7 @@ import (
 // shell at /, hashed assets immutable, SPA history fallback, reserved
 // planes never shadowed by the shell.
 func TestUIShell(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedTestRun(t, e, "demo", "ui-shell#1", false) // sanity: data plane works through the same mux
 
@@ -121,6 +122,7 @@ func (e *env) get(t *testing.T, path string) (*http.Response, string) {
 // TestUIStorageDeepLink (catch-up review #2 red 1): /storage is a client
 // route — a reload or pasted URL must serve the shell, not the JSON 404.
 func TestUIStorageDeepLink(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("web/dist not built")
 	}

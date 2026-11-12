@@ -12,6 +12,7 @@ import (
 )
 
 func TestReportSettingsEndToEndAndAuth(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 
 	// warm the project (admin owns writes; viewer keys are read-only)

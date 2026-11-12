@@ -191,6 +191,7 @@ func (c *sseConn) drain(d time.Duration) []sseFrame {
 }
 
 func TestSSEStreamAndResume(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, liveOpts)
 	conn := openSSE(t, e, "", "")
 
@@ -241,6 +242,7 @@ func TestSSEStreamAndResume(t *testing.T) {
 }
 
 func TestSSEHeaders(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, liveOpts)
 	conn := openSSE(t, e, "", "")
 	defer conn.close()
@@ -259,6 +261,7 @@ func TestSSEHeaders(t *testing.T) {
 }
 
 func TestSSEResumeReset(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		liveOpts(c, o)
 		c.EventWindow = 8 // tiny window: prune kicks in past 10 rows
@@ -296,6 +299,7 @@ func TestSSEResumeReset(t *testing.T) {
 }
 
 func TestSSETopicFiltering(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, liveOpts)
 	a := seedTestRun(t, e, "acme", "topic-a", true) // live testRun
 
@@ -319,6 +323,7 @@ func TestSSETopicFiltering(t *testing.T) {
 }
 
 func TestSSEProgressCoalescing(t *testing.T) {
+	t.Parallel()
 	// Slow finisher so the live testRun survives the 1s coalescing window;
 	// fast poll so diffs are detected quickly.
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
@@ -372,6 +377,7 @@ func TestSSEProgressCoalescing(t *testing.T) {
 }
 
 func TestHeartbeatTimeoutFinish(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, liveOpts)
 	conn := openSSE(t, e, "", "")
 	defer conn.close()
@@ -395,6 +401,7 @@ func TestHeartbeatTimeoutFinish(t *testing.T) {
 }
 
 func TestHeartbeatKeepsTestRunAlive(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		liveOpts(c, o)
 		c.HeartbeatTimeout = 1200 * time.Millisecond // 12× the 100ms beat cadence: generous under race overhead + loaded runners
@@ -439,6 +446,7 @@ func TestHeartbeatKeepsTestRunAlive(t *testing.T) {
 // testRun → 409 (spec 05 closed-testRun posture) and the property is NOT
 // written — no zombie activity signals on terminal testRuns.
 func TestHeartbeatRejectedOnFinishedTestRun(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		liveOpts(c, o)
 		c.HeartbeatTimeout = 10 * time.Second // no race with the finisher

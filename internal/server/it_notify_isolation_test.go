@@ -183,6 +183,7 @@ func (n *notifyIsoEnv) auditCountQuiet(t *testing.T, subID, eventID string, acti
 // no-leak 404, the all-projects scope needs an unrestricted principal,
 // and the own-project create/update keep working.
 func TestNotifySelfSubProjectAuthorization(t *testing.T) {
+	t.Parallel()
 	n := bootNotifyIsoEnv(t)
 	e := n.authEnv
 
@@ -289,6 +290,7 @@ func TestNotifySelfSubProjectAuthorization(t *testing.T) {
 // outcome NOR its run-less defect stream, while its own project's
 // events still pass. An unresolvable audience id fails CLOSED.
 func TestNotifyMachineAudienceDeliveryBoundary(t *testing.T) {
+	t.Parallel()
 	n := bootNotifyIsoEnv(t)
 	e := n.authEnv
 	mkSub := func(audience, project, eventType string) string {
@@ -362,6 +364,7 @@ func TestNotifyMachineAudienceDeliveryBoundary(t *testing.T) {
 // (the legacy shape) for a proj-a viewer receives proj-a's defect
 // stream but never proj-b's.
 func TestNotifyRunLessUserBoundary(t *testing.T) {
+	t.Parallel()
 	n := bootNotifyIsoEnv(t)
 	e := n.authEnv
 	status, _, out := e.call("POST", "/api/v1/notifications", adminToken, jsonBody(t, map[string]any{

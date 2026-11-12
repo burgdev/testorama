@@ -112,6 +112,7 @@ func ingestCorpus(t *testing.T, e *rEnv, project, ref, corpusDir string) *report
 // TestConformanceAgainstReferenceReport: our synthesized files against the
 // official generator's output for the SAME corpus.
 func TestConformanceAgainstReferenceReport(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	snap := ingestCorpus(t, e, "conf", "corpus-run", filepath.Join("testdata", "conformance", "allure-pytest"))
 
@@ -409,6 +410,7 @@ func ourResultDetailsByName(t *testing.T, snap *reports.Snapshot) map[string]map
 // the spec contract directly (Viewer types): counters that sum, the tree
 // shape, and per-result Allure2 field types.
 func TestConformanceJunitCorpus(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	snap := ingestCorpus(t, e, "confjunit", "junit-run", filepath.Join("testdata", "conformance", "junit"))
 

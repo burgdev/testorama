@@ -19,6 +19,7 @@ import (
 )
 
 func TestPrefillTestRunParamProjectBound(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	yaml := `
 - name: probe

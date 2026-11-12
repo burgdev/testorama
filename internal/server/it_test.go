@@ -50,10 +50,16 @@ type env struct {
 }
 
 // newEnv boots a full server on a temp SQLite DB + fs storage.
+// The DB starts as a COPY of the per-process migrated baseline
+// (baseline_db_test.go, owner ruling): db.Open + Migrate stay in the
+// flow, but Migrate on the copy is a no-op verify — the per-test
+// migration churn is gone while the from-empty-schema semantics every
+// IT relies on are byte-for-byte preserved.
 func newEnv(t *testing.T, opts func(*config.Config, *ingest.Options)) *env {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
+	copyMigratedBaseline(t, filepath.Join(dir, "test.db"))
 	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
@@ -371,6 +377,11 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 	}
 	for _, f := range fileList {
 		fm, _ := f.(map[string]any)
+		// add-storage-v3 registry-skip: the screenshot is a same-batch-
+		// referenced attachment-class file — no upload_files row, but the
+		// ATTACHMENTS plane is its noop anchor: the identical re-send
+		// reports noop exactly like registry-tracked files (one blob,
+		// unchanged attachments row + refcount).
 		if fm["status"] != "noop" {
 			t.Errorf("file %v status = %v, want noop", fm["filename"], fm["status"])
 		}
@@ -389,8 +400,10 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 		t.Fatalf("noop batch status = %d: %v", respStatus.StatusCode, sbody)
 	}
 	noopFiles, _ := sbody["files"].([]any)
-	if len(noopFiles) != len(files) {
-		t.Fatalf("noop batch files = %d, want %d (rows bound to the new batch)", len(noopFiles), len(files))
+	// Registry-skip (add-storage-v3): the blob-plane attachment mints NO
+	// row, so the registry-backed listing carries the row-keepers only.
+	if len(noopFiles) != len(files)-1 {
+		t.Fatalf("noop batch files = %d, want %d (rows bound to the new batch; the blob-plane attachment has no row)", len(noopFiles), len(files)-1)
 	}
 	for _, f := range noopFiles {
 		fm, _ := f.(map[string]any)
@@ -568,8 +581,12 @@ closedEmitted:
 		t.Fatalf("first batch status = %d", respF.StatusCode)
 	}
 	fFiles, _ := fbody["files"].([]any)
-	if len(fFiles) != len(files) {
-		t.Fatalf("prior batch files = %d, want %d (prior versions stay listed)", len(fFiles), len(files))
+	// Registry-skip (add-storage-v3): the blob-plane attachment minted no
+	// row in the first batch — the listing keeps the row-keepers only
+	// (the quarantine batch above carries every file: quarantines keep
+	// rows).
+	if len(fFiles) != len(files)-1 {
+		t.Fatalf("prior batch files = %d, want %d (prior versions stay listed)", len(fFiles), len(files)-1)
 	}
 	// Quarantine dir populated + event emitted.
 	objs, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/quarantine", testRunID))
@@ -714,11 +731,15 @@ func TestAttachmentContentAddressingAndDedup(t *testing.T) {
 	if len(blobs) != 1 {
 		t.Fatalf("blobs = %d objects, want 1 (identical attachments share one blob)", len(blobs))
 	}
-	// Raw files exist under the testRun prefix (upload-then-inspect scenario).
+	// Raw files exist under the testRun prefix (upload-then-inspect
+	// scenario). Registry-skip (add-storage-v3): the fixture's screenshot
+	// is the one same-batch-referenced attachment-class file — its bytes
+	// live ONLY in the blob plane (counted above), so the raw prefix
+	// carries the row-keepers: len(files)-1.
 	testRunID := body["testrunId"].(string)
 	raw, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/raw", testRunID))
-	if err != nil || len(raw) != len(files) {
-		t.Fatalf("raw objects = %d (want %d) err=%v", len(raw), len(files), err)
+	if err != nil || len(raw) != len(files)-1 {
+		t.Fatalf("raw objects = %d (want %d) err=%v", len(raw), len(files)-1, err)
 	}
 	// attachment.stored events fired for new blob AND dedup hit.
 	evs := outboxEvents(t, e, testRunID)

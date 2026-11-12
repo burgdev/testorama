@@ -74,6 +74,7 @@ func cmpFinalRID(t *testing.T, e *authEnv, run, historyID string) (string, strin
 }
 
 func TestComparePairsIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -179,6 +180,7 @@ func TestComparePairsIT(t *testing.T) {
 }
 
 func TestCompareDefaultBaseIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	mk := func(ref string, at int64) string {
@@ -288,6 +290,7 @@ func TestCompareDefaultBaseIT(t *testing.T) {
 }
 
 func TestCompareAdversarialIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
@@ -442,6 +445,7 @@ func TestCompareAdversarialIT(t *testing.T) {
 // pairing — page 2+ pairs the page-1 base instead of re-resolving and
 // dying on the cursor fingerprint (400 bad-cursor).
 func TestCompareCursorPinsDefaultBaseIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	three := []map[string]any{

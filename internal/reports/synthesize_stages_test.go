@@ -51,6 +51,7 @@ func stagedFiles() []ingest.FileInput {
 }
 
 func TestStagedBodySplitsStageGroups(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "p", ExternalRef: "staged-run", Files: stagedFiles()})
@@ -125,6 +126,7 @@ func TestStagedBodySplitsStageGroups(t *testing.T) {
 // classic steps array produces the identical steps tree and stays
 // setup/teardown-empty (the byte-identity guarantee for existing data).
 func TestStagedBodyClassicArrayUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("p", "classic-run", "main", false)
 	snap := e.build(testRun)
@@ -152,6 +154,7 @@ func TestStagedBodyClassicArrayUnchanged(t *testing.T) {
 // The filtered-synthesis path must carry the stage groups through ?dims=
 // (the awesome style's filtered view renders Set up/Tear down too).
 func TestStagedBodySurvivesDimsFilter(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "p", ExternalRef: "staged-run", Files: stagedFiles()})
@@ -204,6 +207,7 @@ func stepTimesFiles() []ingest.FileInput {
 // viewer's TrStepInfo formats top-level duration). Nested sub-steps carry
 // their own; timing-less steps add no fields.
 func TestStepTimesCarryThroughSynthesis(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{
 		Project: "p", ExternalRef: "timed-run", Files: stepTimesFiles()})

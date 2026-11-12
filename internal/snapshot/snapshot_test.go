@@ -100,6 +100,7 @@ func serialize(t *testing.T, ser *snapshot.Serializer, project string) *snapshot
 }
 
 func TestSerializeExcludesSecrets(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	populate(t, d, "p1")
 	// Secret-shaped rows across every EXCLUDED table: keys are hashed
@@ -135,6 +136,7 @@ func TestSerializeExcludesSecrets(t *testing.T) {
 }
 
 func TestSizeCapsExplicitTruncationError(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	seedProject(t, d, "p1")
 	for i := 0; i < 3; i++ {
@@ -160,6 +162,7 @@ func TestSizeCapsExplicitTruncationError(t *testing.T) {
 }
 
 func TestRoundTripFreshDB(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	populate(t, d, "p1")
 	snap := serialize(t, snapshot.NewSerializer(d, snapshot.SerializerOptions{}), "p1")
@@ -219,6 +222,7 @@ func TestRoundTripFreshDB(t *testing.T) {
 // fingerprint (link_templates has no updated_at — its fingerprint is a
 // content hash, not a count).
 func TestConfigSectionsRoundTrip(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	populate(t, d, "p1")
 	ser := snapshot.NewSerializer(d, snapshot.SerializerOptions{})
@@ -272,6 +276,7 @@ func TestConfigSectionsRoundTrip(t *testing.T) {
 }
 
 func TestTransformerChain(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	seedProject(t, d, "p1")
 	// A v1-era document whose plugin section was named "plugins".
@@ -346,6 +351,7 @@ func TestTransformerChain(t *testing.T) {
 }
 
 func TestDebouncerCoalescing(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	populate(t, d, "p1")
 	fs := mustFS(t)
@@ -410,6 +416,7 @@ func tick(t *testing.T, deb *snapshot.Debouncer, ctx context.Context, wantWritte
 }
 
 func TestStoreVersionChainDistinct(t *testing.T) {
+	t.Parallel()
 	fs := mustFS(t)
 	store := snapshot.NewStore(fs)
 	ctx := context.Background()
@@ -470,6 +477,7 @@ func mustFS(t *testing.T) *storage.FS {
 // visible iff it appears in a visible run; a defect rides the triage
 // plane's tie (an occurrence in a visible run, or a linked case in one).
 func TestSerializeBoundaryGatesSections(t *testing.T) {
+	t.Parallel()
 	d := openDB(t)
 	exec(t, d, `INSERT INTO projects (id, name, description, created_at) VALUES ('p', 'P', '', 1000)`)
 	// Two runs; the boundary admits run-vis only. Cases appear via results.

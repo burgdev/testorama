@@ -86,6 +86,7 @@ func newPGAuthEnv(t *testing.T) *authEnv {
 // probes over the Postgres store: every ownership-pinning op answers
 // 404 (or its documented accept shape) and no foreign marker leaks.
 func TestSecurityTenancyMatrixPostgres(t *testing.T) {
+	t.Parallel()
 	e := newPGAuthEnv(t)
 	seedProj(t, e.dbh, fmVictim)
 	seedProj(t, e.dbh, fmOwner)
@@ -138,6 +139,7 @@ func TestSecurityTenancyMatrixPostgres(t *testing.T) {
 // confirm must answer 200 and the stored row must carry a
 // grammar-conforming dfc_ id (≤ 30 chars).
 func TestSecurityTenancySuggestionConfirmPostgres(t *testing.T) {
+	t.Parallel()
 	e := newPGAuthEnv(t)
 	// A finished failing run mints the fingerprint suggestion (the
 	// same seed shape the foreign-id matrix feeds its live run).

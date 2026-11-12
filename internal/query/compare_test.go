@@ -91,6 +91,7 @@ func cmpByCase(res *CompareResult) map[string]ComparePair {
 // TestPairTransitionTable pins the classification order: still-failing
 // by the failing pair alone, the flips next, then status, then body.
 func TestPairTransitionTable(t *testing.T) {
+	t.Parallel()
 	mk := func(status, body string) *compareRow {
 		return &compareRow{status: status, bodySum: bodyDigest(body, body, body, body, body, body)}
 	}
@@ -153,6 +154,7 @@ func TestPairTransitionTable(t *testing.T) {
 // its last attempt's rid, and matrix siblings (same case, different
 // parameters) collapse to the final attempt too.
 func TestComparePairsFinalAttempt(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "base", 100, "finished", "main", nil)
 	cmpRun(t, s, "cur", 200, "finished", "main", nil)
@@ -201,6 +203,7 @@ func TestComparePairsFinalAttempt(t *testing.T) {
 // finished/previous/hidden candidate rules, and the branch-label
 // majority fallback.
 func TestCompareDefaultBaseResolver(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "r-main-1", 100, "finished", "main", nil)
 	cmpRun(t, s, "r-dev", 250, "finished", "develop", nil)
@@ -326,6 +329,7 @@ func TestCompareDefaultBaseResolver(t *testing.T) {
 // order, the full walk via cursors, and cursor refusal on tamper or
 // cross-pair reuse.
 func TestCompareCursorPagesAndOrder(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "base", 100, "finished", "main", nil)
 	cmpRun(t, s, "cur", 200, "finished", "main", nil)
@@ -412,6 +416,7 @@ func TestCompareCursorPagesAndOrder(t *testing.T) {
 // guards: base==current refuses honestly, cross-project/unknown ids are
 // the plain 404.
 func TestCompareRefusesAndMisses(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "cur", 100, "finished", "main", nil)
 	cmpCase(t, s, "c1", "sk-1", "S.one")
@@ -449,6 +454,7 @@ func TestCompareRefusesAndMisses(t *testing.T) {
 // prior, whether the wall carries branch properties (SQL filter) or
 // only result labels (the paged Go-side majority fallback).
 func TestCompareDefaultBaseBeyondScanWindow(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	ctx := context.Background()
 	label := func(resultID, value string) {
@@ -528,6 +534,7 @@ func TestCompareDefaultBaseBeyondScanWindow(t *testing.T) {
 // un-hashed footprint — generous for allocator/driver noise, still
 // impossible for body-text retention.
 func TestCompareScanMemoryBounded(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "base", 100, "finished", "main", nil)
 	cmpRun(t, s, "cur", 200, "finished", "main", nil)
@@ -578,6 +585,7 @@ func TestCompareScanMemoryBounded(t *testing.T) {
 // A never-existed id keeps the generic miss; the CURRENT run being
 // purged stays generic too (it is not a baseline).
 func TestCompareBasePurgedState(t *testing.T) {
+	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "cur", 100, "finished", "main", nil)
 	cmpRun(t, s, "old", 50, "finished", "main", nil)

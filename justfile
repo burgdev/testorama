@@ -25,10 +25,21 @@ setup:
 # ── dispatchers ── subcommand UX (just help shows the grouped menu).
 # Every legacy recipe name stays invocable; dispatchers are sugar.
 
-# Verify tiers: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]
-#   no arg  = the lane gate (fmt + lint + full race suite + build; = just check)
-#   _fast    = cached tests on touched packages (inner loop, ~30-90s)
-# full    = _ci + web + docs + committed-tree (catch-up reviews, releases)
+# Verify tiers: the three-tier ladder (openspec add-ci-speed, owner
+# ruling: "Ideally all tests together take max a few minutes. Maybe a
+# longer full check on release."):
+#   just test    = TIER 1 (<5 min): pure unit tests + web vitest + the
+#                  ~20 smoke ITs — NO race
+#   just check   = TIER 2 (~15-20 min): everything at -race + coverage
+#                  (the slowest wall-clock IT families carved out —
+#                  scripts/server-slow-it.txt, the tier's tunable valve)
+#                  + fmt/lint/build; the PR gate
+#   just release = TIER 3 (hours): everything — full IT battery, e2e,
+#                  journeys, dogfood, web, docs; the merge-to-main gate
+#                  (`just release cut [major|minor|patch] [--pre X]` is
+#                  the VERSION CUT — it never ran tests, it tags)
+# Legacy subcommands keep working: just check fast|full|committed|
+# committed-full|fmt|lint|vet|test|e2e|web|docs.
 [group('verify')]
 check what="" *rest:
     #!/usr/bin/env bash
@@ -186,7 +197,7 @@ _build-srv:
     size=$(stat -c%s bin/testo-server)
     deps=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | wc -l)
     heavy=$(go list -deps -tags "srv nostyle" ./cmd/testorama-srv | grep -cE 'charmbracelet|bubbletea|lipgloss|modernc.org/sqlite|internal/tui|internal/commands/full|aws-sdk-go-v2/config|feature/ec2/imds|service/sts|service/sso|service/signin' || true)
-    emb=$(go list -overlay "$TMPDIR/srv-overlay.json" -tags "srv nostyle" -f '{{"{{"}}len .EmbedFiles{{"}}"}}' ./web)
+    emb=$(go list -overlay "$TMPDIR/srv-overlay.json" -tags "srv nostyle" -f '{{ "{{" }}len .EmbedFiles{{ "}}" }}' ./web)
     printf 'srv: testo-server %.2f MB / %d packages (tui/client/sqlite hits: %s; web embeds: %s)\n' \
         "$(echo "scale=2; $size/1048576" | bc)" "$deps" "${heavy:-0}" "$emb"
     if [ "$size" -ge 49283072 ]; then
@@ -202,13 +213,212 @@ _build-srv:
         exit 1
     fi
 
-# Run all tests (integration-first, race detector on — matches CI).
-# -timeout 20m: the server package's full integration suite under -race
-# runs 7-10 min on CI-class hardware — the 10m default flakes there.
+# ── TIER 1 ── `just test` (<5 min, NO race — openspec add-ci-speed,
+# the owner's "all tests together take max a few minutes" tier):
+#   (1) every package's pure unit suite (no race),
+#   (2) the server package's unit tests (non-it_ files) + the curated
+#       ~20 smoke IT manifest (scripts/server-smoke-it.txt: login,
+#       upload, report, tree, defects CRUD) — drift-guarded: a manifest
+#       name that no longer exists fails the tier,
+#   (3) web vitest.
+# NO tests are deleted by the tier ladder — every test runs in Tier 2
+# (race) or Tier 3; this tier is the smoke-fast feedback loop.
 [group('verify')]
 test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    echo "test(T1): unit suites (no race)"
+    go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') -count=1 -timeout 10m
+
+    smoke=$(grep -vE '^(#|[[:space:]]*$)' scripts/server-smoke-it.txt)
+    [ -n "$smoke" ] || { echo "test(T1): scripts/server-smoke-it.txt is empty" >&2; exit 1; }
+    # server-package unit tests = Test funcs in files NOT named it_*
+    unit=$(cd internal/server && ls *_test.go | grep -v '^it_' | xargs grep -h '^func Test' | sed -E 's/^func (Test[A-Za-z0-9_]+)\(.*/\1/' || true)
+    [ -n "$unit" ] || { echo "test(T1): no unit tests found in internal/server (it_ glob wrong?)" >&2; exit 1; }
+
+    # drift guard: every smoke name must exist in the package RIGHT NOW
+    listed=$(go test -list '^(Test|Fuzz|Example)' ./internal/server | grep -E '^(Test|Fuzz|Example)' || true)
+    while IFS= read -r n; do
+        grep -qx "$n" <<<"$listed" || { echo "test(T1): smoke IT '$n' no longer exists — replace it in scripts/server-smoke-it.txt" >&2; exit 1; }
+    done <<<"$smoke"
+
+    re=$(printf '%s\n%s\n' "$unit" "$smoke" | sort -u | paste -sd'|' -)
+    n_unit=$(printf '%s\n' "$unit" | wc -l); n_smoke=$(printf '%s\n' "$smoke" | wc -l)
+    echo "test(T1): server package — $n_unit unit + $n_smoke smoke ITs (no race)"
+    go test ./internal/server -count=1 -run "^($re)$" -timeout 10m
+
+    echo "test(T1): web vitest"
+    cd web && pnpm run test
+
+# TIER 2's Go battery (openspec add-ci-speed): everything at -race with
+# coverage (owner ruling: "Do we have coverage measurements?" — wired)
+# — the full non-server packages plus the server battery minus the
+# slowest wall-clock IT families (scripts/server-slow-it.txt via
+# TESTORAMA_SKIP_SLOW=1; the tier's tunable valve: empty the file to
+# run the FULL battery in Tier 2). Merged coverage lands in
+# $TMPDIR/cover-total.out with the total printed.
+[group('verify')]
+_test-tier2:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    echo "test(T2): non-server packages at -race + coverage"
+    go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') \
+        -race -count=1 -coverprofile="$TMPDIR/cover-rest.out" -covermode=atomic -timeout 20m
+    echo "test(T2): sdk module at -race"
+    (cd sdk/go && go test -race -count=1 -timeout 10m ./...)
+    echo "test(T2): server battery at -race (slow families carved out) + coverage"
+    TESTORAMA_SKIP_SLOW=1 just test-server
+    # merge: rest + every shard profile (concatenated, one mode header).
+    # The battery writes shard covers into ITS btmp — honor the
+    # TESTORAMA_BATTERY_TMPDIR override when merging, or the merge would
+    # silently miss every shard when the battery moved off the /home law
+    # (the disk-cap valve).
+    btmp="${TESTORAMA_BATTERY_TMPDIR:-$TMPDIR}"
+    { head -1 "$TMPDIR/cover-rest.out"; tail -n +2 "$TMPDIR/cover-rest.out"; \
+      for f in "$btmp"/server-shard-*.cover; do tail -n +2 "$f"; done; } > "$TMPDIR/cover-total.out"
+    pct=$(go tool cover -func="$TMPDIR/cover-total.out" | tail -1 | awk '{print $3}')
+    echo "test(T2): coverage: $pct total — profile: $TMPDIR/cover-total.out"
+
+# TIER 3's Go battery: the FULL race suite — the sharded server battery
+# (all ITs) + every other package. This is what the old `just test`
+# ran; now the Tier-3 (`just release`) and catchup (`just check
+# committed-full`) core.
+[group('verify')]
+_test-full: test-server
     @mkdir -p "$TMPDIR"
-    go test ./... -race -count=1 -timeout 20m
+    go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') -race -count=1 -timeout 20m
+    @cd sdk/go && go test -race -count=1 -timeout 10m ./...
+
+# Server IT battery (openspec add-ci-speed): the internal/server suite
+# split into parallel-safe groups. The package's ITs boot their own
+# httptest server (ephemeral ports) on their own t.TempDir() SQLite +
+# fs storage (it_test.go newEnv), so parallelism comes from TWO axes:
+# PROCESSES (go test -list deals every test round-robin into N shard
+# processes) and, since the owner's parallel ruling, GOROUTINES — the
+# ITs that own their state carry t.Parallel() (the env-mutating and
+# lease/limiter-sharing families stay serial by design). Per shard
+# -parallel bounds the concurrent envs; SERVER_SHARDS ×
+# SERVER_SHARD_PARALLEL ≈ the box's env budget (default 4×6 on 20
+# cores ≈ 24 live servers, ~1.5-2GB).
+#
+# Round-robin over the SORTED test list is self-maintaining: new tests
+# land in exactly one shard automatically (the list is the source of
+# truth at run time), and name-adjacent IT families interleave across
+# shards, so a heavy family cannot cluster in one shard.
+#
+# TIER 2 VALVE: TESTORAMA_SKIP_SLOW=1 drops the slowest wall-clock IT
+# families (scripts/server-slow-it.txt, exact Test-name prefixes) from
+# the deal — Tier 2's carve-out. Tier 3 (`just release`) and the plain
+# `just test-server` always run the FULL list; a slow-family prefix
+# that matches nothing fails the run (the manifest must stay honest).
+#
+# COVERAGE (owner ruling): every shard writes a cover profile; the
+# Tier-2 recipe merges them with the rest-packages profile into
+# $TMPDIR/cover-total.out.
+#
+# -timeout per shard keeps CI's failure semantics (panic + dump, not a
+# silent hang). Tune with SERVER_SHARDS / SERVER_SHARD_TIMEOUT /
+# SERVER_SHARD_PARALLEL.
+#
+# DISK HEADROOM GUARD: the ITs' ingest disk cap (90%, newEnv's
+# DiskCapRatio via statfs on the storage root — same filesystem as the
+# battery TMPDIR) turns a ≥90%-full filesystem into 507s on every
+# upload IT, and one 507 in an SSE IT deadlocks the whole binary in
+# cleanup (httptest Close waits forever on the still-open stream —
+# observed on the dev box, /home at 91%). The guard fails fast with the
+# fix; TESTORAMA_BATTERY_TMPDIR points the battery at a healthy
+# filesystem when the TMPDIR default (the /home law, AGENTS.md) is the
+# one over the cap.
+server_shards := env_var_or_default("SERVER_SHARDS", "4")
+server_shard_timeout := env_var_or_default("SERVER_SHARD_TIMEOUT", "20m")
+server_shard_parallel := env_var_or_default("SERVER_SHARD_PARALLEL", "6")
+
+[group('verify')]
+test-server:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shards="{{ server_shards }}"
+    case "$shards" in ''|*[!0-9]*) echo "server battery: SERVER_SHARDS must be a positive integer (got '$shards')" >&2; exit 2 ;; esac
+    [ "$shards" -ge 1 ] || { echo "server battery: SERVER_SHARDS must be >= 1" >&2; exit 2; }
+
+    btmp="${TESTORAMA_BATTERY_TMPDIR:-$TMPDIR}"
+    mkdir -p "$btmp"
+    # used/(used+avail) mirroring diskcap_unix.go's statfs math (blocks
+    # vs bavail; df's 1K-blocks/Available columns are the same pair)
+    pct=$(df -k "$btmp" | awk 'NR==2{printf "%.1f", 100*($2-$4)/$2}')
+    if awk -v p="$pct" 'BEGIN{exit !(p >= 90)}'; then
+        echo "server battery: $btmp sits on a filesystem ${pct}% full — the ingest disk cap (90%) would 507 every upload IT." >&2
+        echo "  free space on that filesystem, or point the battery at a healthy one:" >&2
+        echo "  TESTORAMA_BATTERY_TMPDIR=<dir-on-a-fs-under-90%> just test-server" >&2
+        exit 1
+    fi
+
+    mapfile -t names < <(go test -list '^(Test|Fuzz|Example)' ./internal/server | grep -E '^(Test|Fuzz|Example)')
+    if [ "${#names[@]}" -eq 0 ]; then
+        echo "server battery: go test -list returned no tests — broken package?" >&2
+        exit 1
+    fi
+
+    # Tier-2 valve: drop the slow families, fail on a stale prefix
+    if [ "${TESTORAMA_SKIP_SLOW:-0}" = "1" ]; then
+        slow_pats=$(grep -vE '^(#|[[:space:]]*$)' scripts/server-slow-it.txt || true)
+        if [ -n "$slow_pats" ]; then
+            filtered=(); skipped=0
+            for n in "${names[@]}"; do
+                drop=0
+                while IFS= read -r p; do
+                    case "$n" in "$p"*) drop=1; break ;; esac
+                done <<<"$slow_pats"
+                if [ "$drop" -eq 1 ]; then skipped=$((skipped+1)); else filtered+=("$n"); fi
+            done
+            # the manifest must match SOMETHING (a renamed family would
+            # silently widen Tier 2 back to the full battery)
+            dropped_families=$(printf '%s\n' "$slow_pats" | while IFS= read -r p; do
+                for n in "${names[@]}"; do case "$n" in "$p"*) echo "$p"; break ;; esac; done; done | sort -u)
+            n_pats=$(printf '%s\n' "$slow_pats" | wc -l)
+            [ "$(printf '%s\n' "$dropped_families" | grep -c . || true)" -eq "$n_pats" ] || {
+                echo "server battery: scripts/server-slow-it.txt has a prefix matching no test — keep the manifest honest" >&2; exit 1; }
+            names=("${filtered[@]}")
+            echo "server battery: TESTORAMA_SKIP_SLOW=1 — carved $skipped slow-family ITs ($(echo "$slow_pats" | paste -sd' ' -))"
+        fi
+    fi
+
+    echo "server battery: ${#names[@]} tests → $shards shard(s) (TMPDIR=$btmp, fs ${pct}%, parallel={{ server_shard_parallel }})"
+
+    pids=() logs=()
+    for ((i = 0; i < shards; i++)); do
+        parts=()
+        for ((j = i; j < ${#names[@]}; j += shards)); do parts+=("${names[j]}"); done
+        [ "${#parts[@]}" -gt 0 ] || continue
+        re=$(printf '|%s' "${parts[@]}"); re="^(${re:1})$"
+        log="$btmp/server-shard-$i.log"
+        : > "$log"
+        TMPDIR="$btmp" go test ./internal/server -race -count=1 \
+            -run "$re" -timeout "{{ server_shard_timeout }}" \
+            -parallel "{{ server_shard_parallel }}" -cover \
+            -coverprofile="$btmp/server-shard-$i.cover" >"$log" 2>&1 &
+        pids+=("$!"); logs+=("$log")
+        echo "server battery: shard $((i+1))/$shards — ${#parts[@]} tests (pid $!, log $log)"
+    done
+
+    fail=0
+    for i in "${!pids[@]}"; do
+        if wait "${pids[$i]}"; then
+            echo "server battery: shard $((i+1))/${#pids[@]} PASS — $(grep -m1 '^ok' "${logs[$i]}" | tr -s ' ')"
+        else
+            echo "server battery: shard $((i+1))/${#pids[@]} FAIL — tail of ${logs[$i]}:" >&2
+            tail -25 "${logs[$i]}" >&2
+            fail=1
+        fi
+    done
+    if [ "$fail" -eq 0 ]; then
+        echo "server battery: all ${#pids[@]} shard(s) green"
+    else
+        echo "server battery: shard failure(s) — full logs under $btmp/server-shard-*.log" >&2
+    fi
+    exit "$fail"
 
 # Focused suite — the lane inner loop:
 # just testf 'TestE2ETus' ./cmd/testorama
@@ -364,10 +574,56 @@ _docs-serve port="": _docs-changelogs _docs-schemas _docs-api _docs-cli
 _docs-build: _docs-changelogs _docs-schemas _docs-api _docs-cli
     uv run zensical build -f docs/zensical.toml --strict
 
-# Everything CI runs
+# TIER 2 — `just check` (the lane gate, ~15-20 min): fmt + lint + the
+# Tier-2 race battery (everything at -race with coverage; the slowest
+# wall-clock IT families carved out — the tier's valve) + web vitest +
+# build + thin. CI's PR gate (ci.yaml maps PRs here).
 [group('verify')]
-_ci: fmt lint test build _build-thin
+_ci: fmt lint _test-tier2 _web-vitest build _build-thin
     @bash scripts/check-skill-links.sh
+
+# Web vitest only — the Tier-1/2 web slice (the FULL web gates stay in
+# _web-test / Tier 3).
+[group('web')]
+_web-vitest:
+    cd web && pnpm run test
+
+# TIER 3 — `just release` (hours, the merge-to-main gate): EVERYTHING —
+# fmt, lint, builds, the full race battery (all ITs, no carve-outs),
+# e2e, journeys, dogfood, the full web gates, docs. `just release cut
+# [major|minor|patch] [--pre X]` is the version cut (_release-cut) —
+# that flow TAGS a release and never ran tests; the tier battery does.
+[group('release')]
+release what="" *rest:
+    #!/usr/bin/env bash
+    case "{{ what }}" in
+        "")   exec just _ci-release ;;
+        cut)  exec just _release-cut {{ rest }} ;;
+        *) echo "usage: just release            # the Tier-3 verify battery (everything)" >&2;
+            echo "       just release cut [major|minor|patch] [--pre rc|beta|alpha]  # the version cut" >&2; exit 2 ;;
+    esac
+
+# The Tier-3 battery itself: cheap gates first (fail fast), then the
+# long poles. dogfood-loop leaves a browsable server by design — the
+# tier cleans up after itself (a gate leaves no state behind).
+[group('release')]
+_ci-release:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just fmt
+    just lint
+    just build
+    just _build-thin
+    just _test-full
+    just e2e
+    just journey
+    just dogfood-loop
+    just dogfood-clean
+    just _web-test
+    just _web-build
+    just _docs-build
+    bash scripts/check-skill-links.sh
+    echo "release(T3): everything green — full battery + e2e + journeys + dogfood + web + docs"
 
 # Regenerate api/openapi-v1.json (the committed OpenAPI artifact, spec 10).
 # The golden test (internal/server/openapi_test.go) fails CI on drift.
@@ -562,7 +818,8 @@ _demo-clean:
 # (openspec: add-ci-release, add-ci-build-labels; full guide in
 # DEVELOPMENT.md)
 #
-# `just release [major|minor|patch] [--pre rc|beta|alpha]`:
+# `just release cut [major|minor|patch] [--pre rc|beta|alpha]`
+# (the bare `just release` is the Tier-3 verify battery now):
 #   1. computes the next version from the latest strict vX.Y.Z tag
 #      (v0.0.0 base; prerelease tags never feed the version math).
 #      Without --pre that's the stable vX.Y.Z; with --pre it is
@@ -588,7 +845,7 @@ _demo-clean:
 #      docs); prereleases get run-artifact binaries + the ghcr <tag>
 # image ONLY — no GitHub Release object, no promotion, no docs.
 [group('release')]
-release *args:
+_release-cut *args:
     #!/usr/bin/env bash
     set -euo pipefail
     # just hands recipe args to shebang recipes via interpolation only.
@@ -624,7 +881,7 @@ release *args:
             major|minor|patch)
                 [ -z "$level" ] || die "level given twice ('$level' and '$1')"
                 level="$1"; shift ;;
-            *) die "unrecognized argument '$1' — usage: just release [major|minor|patch] [--pre rc|beta|alpha]" ;;
+            *) die "unrecognized argument '$1' — usage: just release cut [major|minor|patch] [--pre rc|beta|alpha]" ;;
         esac
     done
     [ -n "$level" ] || level=patch
@@ -994,7 +1251,11 @@ _check-committed-full:
       go build ./...
       go vet ./internal/... ./cmd/...
       if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else go vet ./...; fi
-      go test ./... -race -count=1 -timeout 20m
+      # Full race suite via the split battery (openspec add-ci-speed):
+      # the server package through the parallel shards, the rest as one
+      # invocation — same coverage as the old `go test ./...`, in a
+      # fraction of the wall time (Tier 3's _test-full).
+      just _test-full
       (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh

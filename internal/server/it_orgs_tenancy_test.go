@@ -166,6 +166,7 @@ func battAllIds(s *sweepSeeds) []string {
 // resources byte-identically to the nonexistent-id twins, and the
 // foreign-ORG project URL is indistinguishable from the ghost project.
 func TestOrgsCrossOrgRouteSweep(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e, s := b.sweepEnv, b.victimA
 	cast := []struct {
@@ -297,6 +298,7 @@ func TestOrgsCrossOrgRouteSweep(t *testing.T) {
 // org-B cast ingests, reads, saves filters and dashboards on its OWN
 // project — full plane, real data, org-stamped rows.
 func TestOrgsOwnProjectControlsGreen(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	base := "/api/v1/projects/" + orgBProj
@@ -346,6 +348,7 @@ func TestOrgsOwnProjectControlsGreen(t *testing.T) {
 // PAT minted by org B's global-admin carries the FULL wildcard and
 // still cannot touch org A's project — byte-identical to the ghost.
 func TestOrgsPATWildcardNeverCrossesOrgs(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	for _, probe := range []struct {
@@ -391,6 +394,7 @@ func TestOrgsPATWildcardNeverCrossesOrgs(t *testing.T) {
 // failure for a wrong-org user is byte-identical to a no-such-user
 // failure (body; the timing equalization is pinned in internal/auth).
 func TestOrgsLoginNoEnumeration(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	legs := []struct {
@@ -435,6 +439,7 @@ func TestOrgsLoginNoEnumeration(t *testing.T) {
 // law: roles, group membership and virtual members never cross orgs —
 // the refusals share shapes with unknown references (no org oracle).
 func TestOrgsCrossOrgGrantsAndVirtualsRefused(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	ctx := context.Background()
@@ -566,6 +571,7 @@ func battByteEq(t *testing.T, label, principal string, fStatus int, fHdr, fBody 
 // org-B cast must be byte-identical (status+headers+body) to the miss
 // twin, and the own-org controls must stay green.
 func TestOrgsCrossOrgExtendedSurfaces(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e, s := b.sweepEnv, b.victimA
 	ctx := context.Background()
@@ -719,6 +725,7 @@ func (e *sweepEnv) battMintOrgKey(t *testing.T, name, org string, scopes []strin
 // ghost twin, the DB rows stay untouched, and the own-org controls
 // stay green.
 func TestOrgsSpacesSettingsRoleLanesNoLeak(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	ctx := context.Background()
@@ -846,6 +853,7 @@ func TestOrgsSpacesSettingsRoleLanesNoLeak(t *testing.T) {
 // byte-identical 404 of a ghost project and the instance-plane
 // operator's view is unchanged.
 func TestOrgsUsageViewOrgBound(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	ctx := context.Background()
@@ -962,6 +970,7 @@ func TestOrgsUsageViewOrgBound(t *testing.T) {
 // target, the audit read is org-filtered (and the write path stamps the
 // actor's org), and key revocation resolves inside the caller's org.
 func TestOrgsStampCarryingLanesEnforced(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	ctx := context.Background()
@@ -1531,6 +1540,7 @@ func TestOrgsStampCarryingLanesEnforced(t *testing.T) {
 // stamp left the owning-org blob unmarked and the sweep DELETED the
 // live foreign-org blob.
 func TestOrgsAttachmentRefOrgStampSweepSurvival(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	ctx := context.Background()
@@ -1818,6 +1828,7 @@ var stampLaneInventory = map[string]stampLaneDisposition{
 // (instance-gate), scope it org-first (org-store/org-filter/…) or prove
 // it non-tenant with a payload law the battery pins (non-tenant).
 func TestOrgStampLaneInventory(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for _, pattern := range sweepMuxPatterns(t) {
 		method, path, ok := strings.Cut(pattern, " ")

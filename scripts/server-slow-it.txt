@@ -1,0 +1,59 @@
+# The Tier-2 carve-out (openspec add-ci-speed): the slowest WALL-CLOCK
+# IT families dropped from `just check` (Tier 2, the PR gate) via
+# TESTORAMA_SKIP_SLOW=1. Tier 1 runs none of these; Tier 3
+# (`just release`) runs ALL of them — no test is deleted, the ladder
+# classifies.
+#
+# Entries are EXACT Test-name prefixes (a "TestRBAC" line carves every
+# TestRBAC* IT). A prefix matching no test FAILS the battery — keep
+# this file honest when families are renamed or consolidated.
+#
+# Selection basis (owner ruling: Tier 2 ~15-20 min): the serial
+# no-race family profile on the dev box (openspec add-ci-speed
+# tasks.md carries the table). These families are wall-clock-bound
+# (retry ladders, rate-limit windows, quiet-period polls, concurrency
+# waits) — the class CPU parallelism compresses least. Everything
+# security-sweep stays IN Tier 2 by the ruling (the tenancy sweeps
+# are the class no other tier catches earlier).
+#
+# TUNING: if the Tier-2 battery measurement lands under budget with
+# room, empty entries here (comment them out) — coverage beats
+# carve-outs. Every line is a coverage hole in the PR gate; the
+# merge-to-main Tier 3 run is the backstop.
+
+# RBAC: ~117s/5 no-race serial (the ladder + route-table + audit ITs;
+# the dispatch profiling's "~14s each" top sink)
+TestRBAC
+
+# MCP hosted plane: ~103s/17 (the streamable-http session matrix)
+TestMCP
+
+# OIDC login: ~49s/13
+TestOIDC
+
+# login rate-limit windows: ~47s/7 (serial by design — shared limiter)
+TestLoginRateLimit
+
+# defect automation lanes: ~42s/4 (consecutive-green resolution waits)
+TestDefectAutomation
+
+# standing resolver: ~33s/2 (use-time resolution windows)
+TestStandingResolver
+
+# tus concurrency soak: ~30s single IT (the consume-pool wait loop)
+TestTusConcurrent
+
+# triage verify: ~30s single IT (the verification settle window)
+TestTriageVerify
+
+# CI-feedback lanes: ~31s/3 (feedback round-trips)
+TestCIFeedback
+
+# virtual projects: the six measured wall-clock ITs (9-18s each
+# serial; the fast TestVirtualProject* unit tests stay in every tier)
+TestVirtualCRUDIT
+TestVirtualUnionIT
+TestVirtualRefusalsIT
+TestVirtualProjectsListIT
+TestVirtualSSEIT
+TestVirtualCoverageIT

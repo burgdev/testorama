@@ -48,6 +48,7 @@ const fmVictim = "fm-alpha" // the empty project every foreign id is fired again
 const fmOwner = "fm-beta"   // the project every resource actually lives under
 
 func TestForeignIDMatrixIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, fmVictim)
 	seedProj(t, e.dbh, fmOwner)
@@ -534,6 +535,7 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 // 404 from the foreign project AND (for reads) from its OWN project
 // without ?show=hidden; a deleted B-resource must 404 everywhere.
 func TestForeignIDHiddenAndDeletedSweeps(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, fmVictim)
 	seedProj(t, e.dbh, fmOwner)

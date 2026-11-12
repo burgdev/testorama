@@ -33,6 +33,7 @@ func hideITIngest(t *testing.T, e *authEnv, ref string) string {
 }
 
 func TestHidingRunVanishesEverywhereIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	runA := hideITIngest(t, e, "hide-a")
@@ -106,6 +107,7 @@ func TestHidingRunVanishesEverywhereIT(t *testing.T) {
 }
 
 func TestHidingScopeMatrixIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	run := hideITIngest(t, e, "scope-run")
@@ -167,6 +169,7 @@ func TestHidingScopeMatrixIT(t *testing.T) {
 }
 
 func TestHidingDeleteAliasMarksPurgeIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	run := hideITIngest(t, e, "del-run")
@@ -193,6 +196,7 @@ func TestHidingDeleteAliasMarksPurgeIT(t *testing.T) {
 // TestHidingResultCountersIT pins Option A over HTTP: hiding a result
 // re-derives the parent run's stored counters; the outcome reports both.
 func TestHidingResultCountersIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	run := hideITIngest(t, e, "cnt-run")

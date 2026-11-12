@@ -157,6 +157,7 @@ func clientRoutePaths(t *testing.T) []string {
 // top-level URLs (and, via a missing leading slash in the join, as an
 // unparseable host — the error that masked the real findings).
 func TestClientRoutesDeepLinkReachable(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "shell-drift-1", false)
 	var rid string

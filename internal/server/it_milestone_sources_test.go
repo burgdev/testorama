@@ -16,6 +16,7 @@ import (
 )
 
 func TestMilestoneSourcesAPI(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -155,6 +156,7 @@ func TestMilestoneSourcesAPI(t *testing.T) {
 // frozen message_key, the representative line, project-wide since, the
 // bounded drill-down set, the limit, and the hidden-run 404 law.
 func TestFailureGroupsAPI(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -261,6 +263,7 @@ func TestFailureGroupsAPI(t *testing.T) {
 // honest 404s (unknown id, and the display-filter law for a
 // project-scoped key outside its boundary).
 func TestProjectGetAPI(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -295,6 +298,7 @@ func TestProjectGetAPI(t *testing.T) {
 // unit layer covers normalizeMstSource; the battery pins the CODES a
 // client sees).
 func TestMilestoneSourcesUpdateValidationHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	src := func(name, pattern string) io.Reader {
@@ -395,6 +399,7 @@ func TestMilestoneSourcesUpdateValidationHTTP(t *testing.T) {
 // branch is explicit in the service; PATCH/DELETE get it from the
 // scoped WHERE no-op — this is the wire proof both hold.)
 func TestMilestoneSourcesForeignPlaneHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
@@ -458,6 +463,7 @@ func TestMilestoneSourcesForeignPlaneHTTP(t *testing.T) {
 // ordinary view: the hidden run stays the honest 404, never a 403 that
 // would leak that the run exists and is hidden).
 func TestFailureGroupsEmptyAndViewerHiddenLeg(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 

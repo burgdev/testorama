@@ -87,6 +87,7 @@ func (g *ghStub) hitCount() int {
 }
 
 func TestGitHubClientCreateCommentClose(t *testing.T) {
+	t.Parallel()
 	stub := newGHStub()
 	ts := httptest.NewServer(stub.handler())
 	t.Cleanup(ts.Close)
@@ -135,6 +136,7 @@ func TestGitHubClientCreateCommentClose(t *testing.T) {
 }
 
 func TestJiraClientCreateCommentTransition(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var created map[string]any
 	comments := map[string][]string{}
@@ -202,6 +204,7 @@ func TestJiraClientCreateCommentTransition(t *testing.T) {
 }
 
 func TestClientCallErrorSurfacesStatus(t *testing.T) {
+	t.Parallel()
 	stub := newGHStub()
 	stub.failWith = 502
 	ts := httptest.NewServer(stub.handler())
@@ -220,6 +223,7 @@ func TestClientCallErrorSurfacesStatus(t *testing.T) {
 }
 
 func TestClientTimeoutPerCall(t *testing.T) {
+	t.Parallel()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
 		_, _ = w.Write([]byte(`{}`))
@@ -235,6 +239,7 @@ func TestClientTimeoutPerCall(t *testing.T) {
 }
 
 func TestClientRateLimitPacesCalls(t *testing.T) {
+	t.Parallel()
 	stub := newGHStub()
 	ts := httptest.NewServer(stub.handler())
 	t.Cleanup(ts.Close)
@@ -262,6 +267,7 @@ func TestClientRateLimitPacesCalls(t *testing.T) {
 // default (unguarded) lane dials it fine: on-prem private targets are
 // the posture the opt-in deliberately gives up.
 func TestClientNetguardRefusesPrivateBaseURL(t *testing.T) {
+	t.Parallel()
 	stub := newGHStub()
 	ts := httptest.NewServer(stub.handler())
 	t.Cleanup(ts.Close)

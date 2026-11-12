@@ -15,6 +15,7 @@ import (
 // pointed pin), and the foreign-ORG project URL answers the byte-exact
 // no-leak project 404.
 func TestDefectD0CrossOrgNoLeak(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	s := b.victimA

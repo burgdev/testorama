@@ -56,6 +56,7 @@ func skippedResult(uuid, historyID, fullName string) map[string]any {
 }
 
 func TestDefectRunsScope(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// Run 1: the seed failure (matched). The defect's case universe is
@@ -200,6 +201,7 @@ func (e *triageEnv) s0RunProp(t *testing.T, runID, key, value, source string) {
 // internal keys stripped) — the run group header's props line +
 // popover source. The plain occurrence scope carries nothing.
 func TestDefectRunsScopeRunProperties(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// Run 1: the seed failure (matched; no properties stamped).
@@ -270,6 +272,7 @@ func TestDefectRunsScopeRunProperties(t *testing.T) {
 }
 
 func TestDefectRunsScopeRetries(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	ref := "72000000-0000-0000-0000-00000000000a"
 
@@ -345,6 +348,7 @@ func TestDefectRunsScopeRetries(t *testing.T) {
 }
 
 func TestDefectRunsTimelineRanNoMatch(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	defectID, _ := e.s0SeedDefect(t, "73000000-0000-0000-0000-000000000001", "hist-ran",

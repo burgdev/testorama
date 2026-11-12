@@ -116,6 +116,124 @@ function fontDiet(): Plugin {
 }
 
 
+/** SPA code splitting (openspec add-ci-speed): vendor chunks separate
+ *  from app code.
+ *
+ *  HISTORY — why this looks over-engineered: a previous manualChunks
+ *  attempt (id-substring buckets like 'vue', 'naive-ui') crashed in
+ *  production only, with a circular-import TDZ error ("Cannot access
+ *  'X' before initialization"). Root cause class: substring matching
+ *  splits a vendor family that has INTERNAL cycles across chunk
+ *  boundaries ('vueuc' contains 'vue' — pulling naive-ui's render
+ *  companions out of the naive-ui bucket), and chunk boundaries then
+ *  force an execution order the cycle cannot satisfy. The design here
+ *  makes that impossible by construction:
+ *
+ *  1. The vendor set is the ENTRY's static-import closure over
+ *     node_modules: if a vendor module statically imports another
+ *     node_modules module, that module is vendor too — so every static
+ *     edge out of the vendor set lands inside it, and no static cycle
+ *     can cross a chunk boundary. Dynamic-import-only families
+ *     (@sentry/vue → errors, echarts → metricCharts, the allure report
+ *     chunk) are never assigned and keep rollup's automatic lazy
+ *     chunks — the split can never make lazy code eager.
+ *  2. Package identity comes from the LAST node_modules path segment
+ *     (pnpm nests), never from substrings.
+ *  3. Fail-safe: if a vendor module ever statically imports app code
+ *     (today only possible through an alias like node:crypto →
+ *     src/lib/nodeShims), the walker returns null and every module
+ *     falls back to rollup's automatic chunking — boring and correct,
+ *     never cyclic.
+ *
+ *  Two chunks: 'vendor-vue' (vue, @vue/*, vue-router, pinia — the
+ *  framework DAG nothing in vendor imports back) and 'vendor' (the
+ *  rest of the entry's static closure: naive-ui + its companions,
+ *  which must stay in one bucket because their import graph is
+ *  cyclic). vendor-vue loads before vendor; both load before the app
+ *  entry — a clean DAG, fetched in parallel on first paint.
+ */
+type ManualChunkApi = {
+  getModuleIds: () => IterableIterator<string>
+  getModuleInfo: (id: string) => { isEntry: boolean; importedIds: readonly string[] } | null
+}
+
+const VUE_FAMILY = new Set(['vue', 'vue-router', 'pinia'])
+
+// Last node_modules/<pkg> segment of a module id — pnpm nests
+// (…/node_modules/.pnpm/vue@x/node_modules/vue/…), so the LAST match is
+// the package; '.pnpm' itself never matches a real package name.
+function nodeModulesPkg(id: string): string | null {
+  let pkg: string | null = null
+  for (const m of id.matchAll(/(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)/g)) {
+    if (m[1] !== '.pnpm') pkg = m[1]
+  }
+  return pkg
+}
+
+function isVueFamily(id: string): boolean {
+  const pkg = nodeModulesPkg(id)
+  return pkg !== null && (VUE_FAMILY.has(pkg) || pkg.startsWith('@vue/'))
+}
+
+// Virtual rollup ids (\0…) and style modules are not chunkable app
+// code; anything ELSE outside node_modules that vendor code statically
+// imports is the guard case (an alias pointing back into src/).
+function isNonCodeModule(id: string): boolean {
+  return id.startsWith('\0') || /\.css(\?|$)/.test(id)
+}
+
+// Browser-safe polyfills for node builtins (the node:crypto alias for
+// the vendored allure dist): vendor-layer code by role — a vendor module
+// may statically import these WITHOUT tripping the guard; they join the
+// vendor chunk and the walk continues THROUGH them (a shim importing
+// further app code still trips the guard).
+function isNodeShim(id: string): boolean {
+  return id.replaceAll('\\', '/').includes('/src/lib/nodeShims/')
+}
+
+// The entry's static node_modules closure, or null when the guard
+// trips (vendor statically imports app code → do not split at all).
+function vendorClosure(api: ManualChunkApi): Set<string> | null {
+  const vendor = new Set<string>()
+  const seen = new Set<string>()
+  const stack: string[] = []
+  for (const mid of api.getModuleIds()) {
+    if (api.getModuleInfo(mid)?.isEntry) stack.push(mid)
+  }
+  while (stack.length > 0) {
+    const mid = stack.pop() as string
+    if (seen.has(mid)) continue
+    seen.add(mid)
+    if (isNonCodeModule(mid)) continue
+    const info = api.getModuleInfo(mid)
+    if (!info) continue
+    const isVendor = nodeModulesPkg(mid) !== null
+    if (isVendor) {
+      vendor.add(mid)
+      for (const dep of info.importedIds) {
+        if (isNonCodeModule(dep)) continue
+        if (nodeModulesPkg(dep) === null && !isNodeShim(dep)) return null // guard: vendor → app code
+        vendor.add(dep) // node module… or an absorbed node shim
+        stack.push(dep)
+      }
+    } else {
+      // app code: traverse through it, never collect it
+      for (const dep of info.importedIds) stack.push(dep)
+    }
+  }
+  return vendor
+}
+
+function makeManualVendorChunks(): (id: string, api: ManualChunkApi) => string | undefined {
+  let cache: Set<string> | null | undefined
+  return (id, api) => {
+    if (cache === undefined) cache = vendorClosure(api)
+    if (cache === null || isNonCodeModule(id)) return undefined
+    if (!cache.has(id)) return undefined
+    return isVueFamily(id) ? 'vendor-vue' : 'vendor'
+  }
+}
+
 // Dev server: HMR on :5173 (bound to every interface — shared dev boxes
 // reach it by host), API + report viewer proxied to the Go server
 // spawned by `just web-dev` (DEMO_PORT default 8080; TOR_API_TARGET for a
@@ -164,9 +282,16 @@ export default defineConfig({
     // Fonts are ALWAYS emitted as files (never base64-inlined into css —
     // a small future subset must not silently grow the css by +33%).
     assetsInlineLimit: (filePath) => (/\.woff2?$/.test(filePath) ? false : undefined),
-    // NOTE: no manualChunks — splitting vendor/naive-ui into separate chunks
-    // caused a circular-import TDZ crash ("Cannot access 'X' before
-    // initialization") in production only. One app chunk + route-level
-    // lazy chunks is boring and correct.
+    rollupOptions: {
+      output: {
+        // The closure-based vendor split documented above makeManualVendorChunks():
+        // 'vendor-vue' + 'vendor' carry the entry's static node_modules
+        // closure; every lazy family keeps its automatic chunk. The old
+        // NOTE ("no manualChunks — TDZ crash") referred to substring-bucket
+        // splitting; this design cannot split a static cycle across
+        // chunks (see the comment block for the full argument).
+        manualChunks: makeManualVendorChunks(),
+      },
+    },
   },
 })

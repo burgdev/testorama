@@ -91,6 +91,7 @@ func sampleDoc() *DashboardDoc {
 // --- document validation ----------------------------------------------------------
 
 func TestDashboardDocValidation(t *testing.T) {
+	t.Parallel()
 	bad := func(t *testing.T, doc *DashboardDoc, name, wantCode string) {
 		t.Helper()
 		_, aerr := ValidateDashboardDoc(doc, name)
@@ -176,6 +177,7 @@ func TestDashboardDocValidation(t *testing.T) {
 // 24-column bounds, the v1→v2 migration at save, the filter-layer
 // validation, and the display/ignore opt-out enums.
 func TestDashboardDocV2(t *testing.T) {
+	t.Parallel()
 	base := Widget{ID: "w1", Type: WidgetKpi, GridPos: GridPos{X: 0, Y: 0, W: 6, H: 4},
 		Query: WidgetQuery{Source: WidgetSourceRuns}}
 	mk := func(mutate func(*Widget)) *DashboardDoc {
@@ -288,6 +290,7 @@ func TestDashboardDocV2(t *testing.T) {
 // rendered geometry within one v2 row (40px + 12px gap) — the golden
 // bound the client migration test mirrors.
 func TestDashboardMigrationGeometry(t *testing.T) {
+	t.Parallel()
 	doc := &DashboardDoc{Version: DashboardDocVersionV1, Widgets: []Widget{
 		{ID: "a", Type: WidgetKpi, GridPos: GridPos{X: 0, Y: 0, W: 3, H: 2}, Query: WidgetQuery{Source: WidgetSourceRuns}},
 		{ID: "b", Type: WidgetVerdictTrend, GridPos: GridPos{X: 3, Y: 2, W: 9, H: 5}, Query: WidgetQuery{Source: WidgetSourceRuns}},
@@ -352,6 +355,7 @@ func abs(n int) int {
 // 104px, +20px per stacked widget) — the documented bound there is
 // 52 + 20·i px. Both deep-stack cases pin the arithmetic.
 func TestDashboardMigrationDeepStacks(t *testing.T) {
+	t.Parallel()
 	// h=2 stack: exact mapping, ±1 row at depth 24
 	doc2, src2 := stackV1(2)
 	mig2, aerr := ValidateDashboardDoc(doc2, "deep2")
@@ -405,6 +409,7 @@ func stackV1(h int) (*DashboardDoc, []struct{ y, h int }) {
 // template doc passes the same validation a saved doc passes, keys are
 // unique, and the served copies never share state with the constants.
 func TestDashboardTemplatesValidate(t *testing.T) {
+	t.Parallel()
 	ts := DashboardTemplates()
 	if len(ts) != 3 {
 		t.Fatalf("want 3 templates, got %d", len(ts))
@@ -437,6 +442,7 @@ func TestDashboardTemplatesValidate(t *testing.T) {
 // serves as v2 (scanDashboard migrates at read, §3.1) — old docs keep
 // working with zero migration ceremony for the reader.
 func TestDashboardReadNormalizesV1(t *testing.T) {
+	t.Parallel()
 	s := newDashTestService(t)
 	seedDashProject(t, s)
 	ctx := context.Background()
@@ -464,6 +470,7 @@ func TestDashboardReadNormalizesV1(t *testing.T) {
 // --- CRUD + scoping ----------------------------------------------------------------
 
 func TestDashboardCRUDScoping(t *testing.T) {
+	t.Parallel()
 	s := newDashTestService(t)
 	seedDashProject(t, s)
 	ctx := context.Background()
@@ -616,6 +623,7 @@ func seedDashRuns(t *testing.T, s *Service) {
 }
 
 func TestWidgetDataAggregates(t *testing.T) {
+	t.Parallel()
 	s := newDashTestService(t)
 	seedDashRuns(t, s)
 	ctx := context.Background()
@@ -758,6 +766,7 @@ func TestWidgetDataAggregates(t *testing.T) {
 // TestWidgetDataMetricLine: the metric widget rides the metric series
 // surface with the caller's boundary on its run gate.
 func TestWidgetDataMetricLine(t *testing.T) {
+	t.Parallel()
 	s := newDashTestService(t)
 	seedDashRuns(t, s)
 	ctx := context.Background()
@@ -806,6 +815,7 @@ func TestWidgetDataMetricLine(t *testing.T) {
 // --- standing-filter composition ----------------------------------------------------
 
 func TestWidgetDataVisibility(t *testing.T) {
+	t.Parallel()
 	s := newDashTestService(t)
 	seedDashRuns(t, s)
 	ctx := context.Background()
@@ -900,6 +910,7 @@ func TestWidgetDataVisibility(t *testing.T) {
 // keys and non-object roots are refused at SAVE; benign presentation
 // options pass untouched.
 func TestDashboardWidgetOptionFunctionSafety(t *testing.T) {
+	t.Parallel()
 	base := func(opt string) *DashboardDoc {
 		return &DashboardDoc{Version: 1, Name: "n", Widgets: []Widget{{
 			ID: "w1", Type: WidgetVerdictTrend, GridPos: GridPos{X: 0, Y: 0, W: 6, H: 4},
@@ -952,6 +963,7 @@ func TestDashboardWidgetOptionFunctionSafety(t *testing.T) {
 // rejected them with "must be auto|title|date|title+date"; legacy saved
 // docs still carry title|title+date and must keep saving.
 func TestWidgetDisplayRunLabelModes(t *testing.T) {
+	t.Parallel()
 	for _, m := range []string{"", "auto", "name", "short-name", "short-id", "sequence", "date", "title", "title+date"} {
 		if err := validWidgetDisplay(&WidgetDisplay{RunLabel: m}); err != nil {
 			t.Errorf("runLabel %q must validate: %v", m, err)
@@ -972,6 +984,7 @@ func TestWidgetDisplayRunLabelModes(t *testing.T) {
 // 78k rows). Plus the plan-shape pin: covering seeks, no SCAN, the
 // dictionary seek bound to project+kind.
 func TestWidgetCountsByLabelProjectScope(t *testing.T) {
+	t.Parallel()
 	s := newDashTestService(t)
 	ctx := context.Background()
 	must := func(q string, args ...any) {

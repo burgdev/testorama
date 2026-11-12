@@ -119,6 +119,7 @@ func seedSnapState(t *testing.T, d *db.DB, project string) {
 }
 
 func TestSnapshotExportImportRoundTrip(t *testing.T) {
+	t.Parallel()
 	env := newSnapEnv(t)
 	seedSnapState(t, env.dbh, "p1")
 
@@ -226,6 +227,7 @@ func TestSnapshotExportImportRoundTrip(t *testing.T) {
 }
 
 func TestSnapshotImportErrors(t *testing.T) {
+	t.Parallel()
 	env := newSnapEnv(t)
 	seedSnapState(t, env.dbh, "p1")
 
@@ -249,6 +251,7 @@ func TestSnapshotImportErrors(t *testing.T) {
 }
 
 func TestSnapshotExportTooLargeExplicit(t *testing.T) {
+	t.Parallel()
 	env := newSnapEnv(t)
 	seedSnapState(t, env.dbh, "p1")
 	for i := 0; i <= 1000; i++ { // one over the production cap
@@ -267,6 +270,7 @@ func TestSnapshotExportTooLargeExplicit(t *testing.T) {
 }
 
 func TestSnapshotJobOnRegistry(t *testing.T) {
+	t.Parallel()
 	env := newSnapEnv(t)
 	if !env.srv.RunsJobs() {
 		t.Skip("process runs no jobs (api role)")

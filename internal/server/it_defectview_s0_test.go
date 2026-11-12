@@ -165,6 +165,7 @@ func (e *triageEnv) s0ConfirmDefect(t *testing.T, needle string) string {
 // --- occurrences: paging, context, differs, adversarial ----------------------------
 
 func TestDefectS0Occurrences(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	msg := "expected 'OK' got 'CARD_DECLINED'"
 	tr := traceDeclined(42)
@@ -325,6 +326,7 @@ func TestDefectS0Occurrences(t *testing.T) {
 // --- timeline: ticks, evidence, batch ----------------------------------------------
 
 func TestDefectS0TimelineAndBatch(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	msg := "expected 'OK' got 'CARD_DECLINED'"
 	defectID, _ := e.s0SeedDefect(t, "52000000-0000-0000-0000-00000000000a", "hist-tl",
@@ -391,6 +393,7 @@ func TestDefectS0TimelineAndBatch(t *testing.T) {
 // --- activity feed ------------------------------------------------------------------
 
 func TestDefectS0Activity(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	defectID, _ := e.s0SeedDefect(t, "53000000-0000-0000-0000-00000000000a", "hist-act",
 		"ShopTests.s0 act", "expected 'OK' got 'CARD_DECLINED'", traceDeclined(1), nil)
@@ -443,6 +446,7 @@ func TestDefectS0Activity(t *testing.T) {
 // --- the atomic merge -----------------------------------------------------------------
 
 func TestDefectS0MergeAtomic(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// Two signature-distinct defects, one occurrence each.
@@ -604,6 +608,7 @@ func TestDefectS0MergeAtomic(t *testing.T) {
 // --- PATCH -----------------------------------------------------------------------------
 
 func TestDefectS0Patch(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	defectID, _ := e.s0SeedDefect(t, "53200000-0000-0000-0000-00000000000a", "hist-pat",
 		"ShopTests.s0 patch", "expected 'OK' got 'CARD_DECLINED'", traceDeclined(4), nil)
@@ -651,6 +656,7 @@ func TestDefectS0Patch(t *testing.T) {
 // --- POST /mutes with defectId -----------------------------------------------------------
 
 func TestDefectS0MuteUntilFixed(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	// The defect under test …
 	defectID, _ := e.s0SeedDefect(t, "53300000-0000-0000-0000-00000000000a", "hist-mute1",
@@ -817,6 +823,7 @@ func TestDefectS0MuteUntilFixed(t *testing.T) {
 // --- GET /defects?result= (the known-defect chip) -----------------------------------------
 
 func TestDefectS0DefectsByResult(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	defectID, rid := e.s0SeedDefect(t, "53400000-0000-0000-0000-00000000000a", "hist-chip",
 		"ShopTests.s0 chip", "expected 'OK' got 'CARD_DECLINED'", traceDeclined(6), nil)
@@ -854,6 +861,7 @@ func TestDefectS0DefectsByResult(t *testing.T) {
 // --- compare: the star pairing -------------------------------------------------------------
 
 func TestDefectS0Compare(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	msgA := "expected 'OK' got 'CARD_DECLINED'"
 	msgB := "expected 'OK' got 'INSUFFICIENT_FUNDS'"
@@ -1063,6 +1071,7 @@ func (e *triageEnv) s0ConfirmSuggResult(t *testing.T, needle string) string {
 // --- the defects:write scope boundary (content-plane law) -----------------------------------
 
 func TestDefectS0AuthScopes(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys
 		c.AdminToken = adminToken

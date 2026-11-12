@@ -114,6 +114,7 @@ func hostileImportDoc(t *testing.T, project string) io.Reader {
 // admin token (and a config:write capability) restores fine — the
 // capability gate mirrors the direct KindGlobal routes.
 func TestSnapshotGlobalSectionsCapabilityIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "projA")
 	seedProj(t, e.dbh, "projB")
@@ -190,6 +191,7 @@ func TestSnapshotGlobalSectionsCapabilityIT(t *testing.T) {
 // HIGH), the stored lane refuses, and ?store=1 refuses; the admin
 // export carries them.
 func TestSnapshotExportOmitsGlobalSectionsIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "projA")
 	mustExec(t, e, `INSERT INTO trackers (name, type, enabled, base_url, repo, project, projects,
@@ -249,6 +251,7 @@ func TestSnapshotExportOmitsGlobalSectionsIT(t *testing.T) {
 // project's defect id leaves the victim bytes untouched (the HTTP lane
 // of the snapshot-package regression).
 func TestSnapshotForeignIDHTTPIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "projA")
 	seedProj(t, e.dbh, "projB")

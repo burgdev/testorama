@@ -66,6 +66,7 @@ func stageCompletedUpload(t *testing.T, dir, id, filename, project, testRun stri
 // staged bytes spent. The recovery law extended to the fleet: whoever
 // boots next finishes the salvage, idempotently.
 func TestTusCrossInstanceRecovery(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e1 := bootTusEnv(t, dir) // instance A (its recovery pass runs now, over an empty staging)
 
@@ -150,6 +151,7 @@ func TestTusCrossInstanceRecovery(t *testing.T) {
 // process memory except the SSE view caches (progress/activity), which
 // re-derive from the DB on every pass.
 func TestLiveRunStateIsDBTruth(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e1 := bootTusEnv(t, dir) // instance A
 	e2 := bootTusEnv(t, dir) // instance B — same DB, same storage

@@ -92,6 +92,7 @@ func globalTableState(t *testing.T, d *db.DB) string {
 // (nil = fail closed) or when the callback denies — and NOTHING lands:
 // every global table is byte-identical (zero rows / untouched victims).
 func TestGlobalSectionsDeniedWithoutAuthorization(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name string
@@ -148,6 +149,7 @@ func asErrGlobalSections(err error, target **snapshot.ErrGlobalSectionsDenied) b
 // aborts the WHOLE transaction — even the project-scoped sections in the
 // same document (defects) must not land.
 func TestGlobalSectionsDeniedLeavesProjectSectionsUnwritten(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	d := openDB(t)
 	seedProject(t, d, "projA")
@@ -179,6 +181,7 @@ func TestGlobalSectionsDeniedLeavesProjectSectionsUnwritten(t *testing.T) {
 // documented operator path (a config:write-capable DR restore) — the
 // trackers row lands with the document's bytes.
 func TestAuthorizedGlobalSectionsImport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	d := openDB(t)
 	seedProject(t, d, "projA")
@@ -209,6 +212,7 @@ func TestAuthorizedGlobalSectionsImport(t *testing.T) {
 // http lanes — cloud metadata, intranet — never restore through a
 // snapshot). The demonstrated repro destination leads the table.
 func TestTrackerEgressLaneGuard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cases := []struct {
 		name    string
@@ -289,6 +293,7 @@ func asErrBadTracker(err error, target **snapshot.ErrBadTrackerDef) bool {
 // TestTrackerRowShapeGuard: name/type shape failures refuse too (the
 // import lane's Def.validate twin).
 func TestTrackerRowShapeGuard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name string
@@ -333,6 +338,7 @@ func TestTrackerRowShapeGuard(t *testing.T) {
 // injected rows (mute/link/scope keyed to projB's case/defect) never
 // land.
 func TestImportForeignIDBounded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	d := openDB(t)
 	seedProject(t, d, "projB") // seeds case-1 (the id the hostile doc references)

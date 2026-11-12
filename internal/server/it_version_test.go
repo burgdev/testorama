@@ -124,6 +124,7 @@ func matrixRegistry() *apiversion.Registry {
 }
 
 func TestAPIVersionResolutionOrderMatrix(t *testing.T) {
+	t.Parallel()
 	e := newVersionedEnv(t, matrixRegistry(), "2024-03-01")
 
 	// No header → project default.
@@ -168,6 +169,7 @@ func TestAPIVersionResolutionOrderMatrix(t *testing.T) {
 }
 
 func TestAPIVersionFloorAndDeprecationThroughServer(t *testing.T) {
+	t.Parallel()
 	// Project default pinned to a removed version floors to the oldest
 	// supported version and marks the response (spec 10 removal policy —
 	// this is the path key pins will take when add-auth-config lands).
@@ -187,6 +189,7 @@ func TestAPIVersionFloorAndDeprecationThroughServer(t *testing.T) {
 }
 
 func TestAPIVersionEchoOnEveryAPIResponse(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	checks := []struct {
 		name string
@@ -241,6 +244,7 @@ func TestAPIVersionEchoOnEveryAPIResponse(t *testing.T) {
 }
 
 func TestAPIVersionUnknownHeaderBody(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/health", nil)
 	req.Header.Set(apiversion.HeaderVersion, "2020-01-01")
@@ -683,6 +687,7 @@ func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
 // block could never red the gate; TestMilestoneFieldCutPinned pins
 // the cut's own documentation.
 func TestAPIVersionFixtureGate(t *testing.T) {
+	t.Parallel()
 	reg := apiversion.Default()
 	for _, version := range reg.Codes() {
 		t.Run(version, func(t *testing.T) {
@@ -728,6 +733,7 @@ func TestAPIVersionFixtureGate(t *testing.T) {
 // committed golden. The injection lives in the test, so production code is
 // never actually changed — the "revert" is automatic.
 func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, gateExportOpts)
 	got := runGateScenario(t, e, "latest")
 

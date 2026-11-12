@@ -41,6 +41,7 @@ func (e *triageEnv) sigQueueOpen(t *testing.T) []map[string]any {
 }
 
 func TestTriageSignatureTransparencyAndTiersE2E(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// A failure lands in the queue carrying its transparent signature.
@@ -132,6 +133,7 @@ func TestTriageSignatureTransparencyAndTiersE2E(t *testing.T) {
 }
 
 func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// Build the defect (shape A) and merge shape B in via the message tier.

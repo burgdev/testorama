@@ -42,6 +42,7 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 }
 
 func TestProjectSettingsKV(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -108,6 +109,7 @@ func TestProjectSettingsKV(t *testing.T) {
 // honest 400 naming the accepted list — the user's thrice-given law
 // ("grouping defined in the settings, per default only Suites").
 func TestGroupingOptionsKV(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -153,6 +155,7 @@ func TestGroupingOptionsKV(t *testing.T) {
 // stored hide-all (add-report-refinements item 9), unknown project
 // 404s like every settings surface.
 func TestEffectiveGroupings(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -196,6 +199,7 @@ func TestEffectiveGroupings(t *testing.T) {
 }
 
 func TestLabelKindRegistry(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -300,6 +304,7 @@ func TestLabelKindRegistry(t *testing.T) {
 }
 
 func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -377,6 +382,7 @@ func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
 func strPtr(s string) *string { return &s }
 
 func TestEffectiveSettingsResolution(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -472,6 +478,7 @@ func TestEffectiveSettingsResolution(t *testing.T) {
 }
 
 func TestSettingsExportImportProject(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -630,6 +637,7 @@ func TestSettingsExportImportProject(t *testing.T) {
 // and label_kinds status is defaulted/validated in the pre-write pass so junk
 // 400s instead of tripping the status CHECK constraint at insert time (500).
 func TestImportProjectNormalizationAndStatus(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -675,6 +683,7 @@ func TestImportProjectNormalizationAndStatus(t *testing.T) {
 }
 
 func TestUserExportImport(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	ctx := context.Background()
 	if aerr := s.SetUserPrefs(ctx, "key:k1", map[string]json.RawMessage{
@@ -707,6 +716,7 @@ func TestUserExportImport(t *testing.T) {
 // unique ids + levels), the grouping_options custom:<id> tokens, and the
 // read-side self-heal (a token whose definition is gone vanishes).
 func TestCustomGroupingsKV(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -807,6 +817,7 @@ func TestCustomGroupingsKV(t *testing.T) {
 // nothing client-side — but spaces, uppercase, punctuation and
 // overlong values must never reach storage or the tree API.
 func TestCustomGroupingIconShape(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()

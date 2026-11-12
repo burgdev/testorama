@@ -106,6 +106,7 @@ func vfcFire(t *testing.T, ts *httptest.Server, method, path, body string) (int,
 // store-failure leg (uniform 503 — never real-project treatment, never
 // a write-through), and the real-project control that survives.
 func TestVirtualResolveFailsClosed(t *testing.T) {
+	t.Parallel()
 	srv, ts, d := bootVirtualFailEnv(t)
 	ctx := context.Background()
 	now := time.Now().UnixMilli()
@@ -178,6 +179,7 @@ func TestVirtualResolveFailsClosed(t *testing.T) {
 // uniform pointed 400, the same code the middleware gives — so the
 // defense holds even on a path the middleware's arming missed.
 func TestVirtualIngestLaneRefusal(t *testing.T) {
+	t.Parallel()
 	_, ts, d := bootVirtualFailEnv(t)
 	ctx := context.Background()
 	now := time.Now().UnixMilli()

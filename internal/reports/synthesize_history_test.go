@@ -69,6 +69,7 @@ func viewerHasDate(entry map[string]any) bool {
 // real start/stop, and a timestamp-less result whose entry must fall back
 // to the prior run's created_at.
 func TestHistoryEntriesRenderDates(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	prior := e.seed("histfix", "prior", "main", false)
 	cur := e.seed("histfix", "cur", "main", false)
@@ -163,6 +164,7 @@ func TestHistoryEntriesRenderDates(t *testing.T) {
 // point per policy-filtered prior run (oldest first) plus the current run
 // last, every point carrying counters, a time window and a buildOrder.
 func TestHistoryTrendShape(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	prior1 := e.seed("trend", "prior-1", "main", false)
 	prior2 := e.seed("trend", "prior-2", "main", false)

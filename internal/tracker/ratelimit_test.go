@@ -6,6 +6,7 @@ import (
 )
 
 func TestIPLimiterBurstAndIsolation(t *testing.T) {
+	t.Parallel()
 	l := newIPLimiter(3) // burst 3, refill 3/min
 	for i := 0; i < 3; i++ {
 		if !l.Allow("10.0.0.1") {
@@ -22,6 +23,7 @@ func TestIPLimiterBurstAndIsolation(t *testing.T) {
 }
 
 func TestIPLimiterDefaultRate(t *testing.T) {
+	t.Parallel()
 	l := newIPLimiter(0) // 0 → default
 	if l.rate != defaultWebhookRatePerMin {
 		t.Fatalf("rate: %d", l.rate)
@@ -37,6 +39,7 @@ func TestIPLimiterDefaultRate(t *testing.T) {
 }
 
 func TestIPLimiterPrunesIdleBuckets(t *testing.T) {
+	t.Parallel()
 	l := newIPLimiter(3)
 	l.Allow("10.0.0.1")
 	// Age the bucket past the idle window, then trip the prune.

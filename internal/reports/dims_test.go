@@ -18,6 +18,7 @@ import (
 )
 
 func TestParseDims(t *testing.T) {
+	t.Parallel()
 	f, err := reports.ParseDims([]string{"platform=android,serial=X", "label:severity=blocker"})
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +37,7 @@ func TestParseDims(t *testing.T) {
 }
 
 func TestFilteredSynthesis(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	id := e.seed("rep", "dims-run", "main", false)
 	snap := e.build(id)
@@ -174,6 +176,7 @@ func snapLink(e *rEnv, testRun, key, filename string) {
 }
 
 func TestReportArtifactSeam(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	run := e.seed("rep", "art-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)

@@ -32,6 +32,7 @@ func nrCase(caseID, status string, start int64) map[string][]byte {
 // skipped-only finished run (total > 0) stays passed; the RSQL filter
 // and severity order know the new value.
 func TestVerdictNoResultsWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		c.SSEPollInterval = 30 * time.Millisecond
 		c.HeartbeatTimeout = 10 * time.Second // no race with the finisher
@@ -168,6 +169,7 @@ func indexOf(xs []string, v string) int {
 // run 2's same-case failure to known (unstable). Run 1 stays frozen at
 // failed (the snapshot law — history never rewrites).
 func TestVerdictRepeatFailBecomesKnown(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		c.HeartbeatTimeout = 10 * time.Second
 	})

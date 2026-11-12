@@ -115,6 +115,7 @@ func apiSetRole(t *testing.T, e *authEnv, path, role, standing string) {
 // duplicates, detail joins, assignment guards, audit, and the admin-scope
 // wall (read:* never unlocks users/groups).
 func TestUserManagementAdminSurface(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -244,6 +245,7 @@ func TestUserManagementAdminSurface(t *testing.T) {
 // session self-service, password change and the revocation cascades
 // (admin reset, disable).
 func TestLoginSessionPlane(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	userID := apiCreateUser(t, e, "login.er", "password-one", false)
@@ -367,6 +369,7 @@ func TestLoginSessionPlane(t *testing.T) {
 // surface (503 - a minted token would be inert under the anonymous
 // admin principal anyway).
 func TestLoginRefusesInNoneMode(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/auth/login",
 		strings.NewReader(`{"login":"a","password":"b"}`))
@@ -387,6 +390,7 @@ func TestLoginRefusesInNoneMode(t *testing.T) {
 // surface stays behind users:/groups: scopes, and service-role principals
 // write but do not read.
 func TestUserProjectScopedAccess(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
@@ -537,6 +541,7 @@ func mustJSON(t *testing.T, v any) string {
 // stamping, self-service list/revoke, admin visibility, and the
 // login-session requirement.
 func TestPATPlane(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
@@ -681,6 +686,7 @@ func TestPATPlane(t *testing.T) {
 // bucket (capacity 10, +10/min), so the test bursts past the bucket's
 // capacity rather than counting exact attempts.
 func TestLoginRateLimit(t *testing.T) {
+	t.Parallel()
 	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, nil)
 	_ = apiCreateUser(t, e, "limited.user", "password-one", false)
@@ -719,6 +725,7 @@ func TestLoginRateLimit(t *testing.T) {
 // - the machine credentials would otherwise outlive the account), with
 // a pat.revoke audit row per key naming the cause.
 func TestDisableDeleteRevokePATs(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -795,6 +802,7 @@ func TestDisableDeleteRevokePATs(t *testing.T) {
 // create testRun → upload → POLL the batch status → finish - without a
 // 403 at the poll step.
 func TestServiceRoleRunsCILane(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -861,6 +869,7 @@ func TestServiceRoleRunsCILane(t *testing.T) {
 // user, a global key). A PAT minted under the role inherits the same
 // boundary. Only the users.is_admin flag is the everywhere variant.
 func TestProjectAdminStaysProjectScoped(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
@@ -941,6 +950,7 @@ func TestProjectAdminStaysProjectScoped(t *testing.T) {
 // (review fix 10): members and per-project roles vanish with the group,
 // the member USERS survive untouched.
 func TestGroupDeleteCascadeHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -985,6 +995,7 @@ func TestGroupDeleteCascadeHTTP(t *testing.T) {
 // audit actor clamps the raw body login (the JSON body accepts 64 KiB -
 // the actor field must not echo it verbatim).
 func TestFailedLoginAuditActorClamped(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_ = apiCreateUser(t, e, "clamped.one", "password-one", false)
 	long := strings.Repeat("a", 5000)
@@ -1024,6 +1035,7 @@ func TestFailedLoginAuditActorClamped(t *testing.T) {
 // bucket fresh) still reach the 429; a different account from the same
 // IPs is unaffected.
 func TestLoginAccountRateLimitRotationProof(t *testing.T) {
+	t.Parallel()
 	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
 	_ = apiCreateUser(t, e, "rot.target", "password-one", false)

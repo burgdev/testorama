@@ -144,6 +144,7 @@ func maintainDirect(t *testing.T, e *env, project, testRunID string, caseIDs []s
 // scenario shape: differing retries in 3 of the last 30 testRuns → 10%),
 // then late results, a file replacement, and a per-project window override.
 func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	const proj = "acme"
 	const flakyCase, stableCase = "flaky win", "stable win"
@@ -293,6 +294,7 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 // flaky (retry disagreement), regression, new_failure, recovered — asserted
 // in the event_outbox, the case_status_history table, and on the SSE stream.
 func TestCaseLayerStatusChangedEvents(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	const proj = "acme"
 	conn := openSSE(t, e, "", "")
@@ -391,6 +393,7 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 // gone. It also pins the flaky payload (fix 10): the flaky event carries
 // the flaky testRun's OWN latest result and omits the empty "from" key.
 func TestCaseLayerIntraTxEventOrderStable(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	for run := 1; run <= 5; run++ {
 		proj := fmt.Sprintf("ord%d", run)
@@ -449,6 +452,7 @@ func TestCaseLayerIntraTxEventOrderStable(t *testing.T) {
 // TestCaseLayerReconcileDrift corrupts an aggregate, reconciles, and asserts
 // the spec-03 drift-guard contract: report + warn, never silently rewrite.
 func TestCaseLayerReconcileDrift(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	const proj = "acme"
 	seedTestRun(t, e, proj, "rec-1", false)

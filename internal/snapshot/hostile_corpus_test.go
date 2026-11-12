@@ -244,6 +244,7 @@ func checkCorpusSideEffects(t *testing.T, d *db.DB, ctx context.Context, posture
 // whenever the import refuses, and a bounded (accepted) import never
 // mutates the victim project.
 func TestHostileSnapshotCorpus(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, entry := range corpus() {
 		entry := entry

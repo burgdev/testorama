@@ -66,6 +66,7 @@ func putSnapshot(t *testing.T, e *env, project, testRun, filename string) []byte
 }
 
 func TestReportSnapshotNegotiation(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "snap-1", false)
 
@@ -177,6 +178,7 @@ func TestReportSnapshotNegotiation(t *testing.T) {
 }
 
 func TestReportSnapshotOwnershipIsEnforced(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	runA := seedEmbedded(t, e, "rep", "own-a", false)
 	runB := seedEmbedded(t, e, "rep", "own-b", false)
@@ -232,6 +234,7 @@ func TestReportSnapshotOwnershipIsEnforced(t *testing.T) {
 // label/env/param vocabulary, the filtered ETag differs, and the
 // unfiltered default stays byte-identical.
 func TestReportViewerDimsFilteredSynthesis(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "dims-1", false)
 

@@ -309,6 +309,7 @@ func (e *ciFeedbackEnv) ensureProjectRow(t *testing.T) {
 // --- the pinned story: a violated gate posts annotations -------------------------------
 
 func TestCIFeedbackViolatedGatePostsAnnotations(t *testing.T) {
+	t.Parallel()
 	sink := startCISink(t)
 	e := bootCIFeedbackEnv(t, sink, "")
 	e.ensureProjectRow(t)
@@ -417,6 +418,7 @@ func TestCIFeedbackViolatedGatePostsAnnotations(t *testing.T) {
 // after the attempt budget the plugin gives up honestly: a refused
 // audit row, no post ever, no run mutation.
 func TestCIFeedbackTransportHoldsThenGivesUp(t *testing.T) {
+	t.Parallel()
 	sink := startCISink(t)
 	sink.failPosts = 500
 	e := bootCIFeedbackEnv(t, sink, "")
@@ -461,6 +463,7 @@ func TestCIFeedbackTransportHoldsThenGivesUp(t *testing.T) {
 // TestCIFeedbackTerminal401RefusesAtOnce: a bad token (401) never
 // retries — refused at once, audited once, no retry storm, no post.
 func TestCIFeedbackTerminal401RefusesAtOnce(t *testing.T) {
+	t.Parallel()
 	sink := startCISink(t)
 	sink.failPosts = 401
 	e := bootCIFeedbackEnv(t, sink, "")

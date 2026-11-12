@@ -164,6 +164,7 @@ func bootRBACEnv(t *testing.T) *rbacEnv {
 // handler-level suite owns exact bodies); "refused" asserts EXACTLY 403
 // (the middleware's scope refusal, before any handler runs).
 func TestRBACRouteTableRoleColumns(t *testing.T) {
+	t.Parallel()
 	b := bootRBACEnv(t)
 	e := b.sweepEnv
 	s := b.seeds
@@ -240,6 +241,7 @@ func TestRBACRouteTableRoleColumns(t *testing.T) {
 // test content; content roles are refused on member management; the
 // instance plane (settings/config/keys) refuses the org admin.
 func TestRBACGovernanceContentSplit(t *testing.T) {
+	t.Parallel()
 	b := bootRBACEnv(t)
 	e := b.sweepEnv
 
@@ -320,6 +322,7 @@ func TestRBACGovernanceContentSplit(t *testing.T) {
 // works); and the last-owner 409 covers every owner-removing path
 // (org-role demote, membership suspend, user disable, delete).
 func TestRBACEscalationLadder(t *testing.T) {
+	t.Parallel()
 	b := bootRBACEnv(t)
 	e := b.sweepEnv
 
@@ -551,6 +554,7 @@ func TestRBACEscalationLadder(t *testing.T) {
 // lands in the audit log — an instance admin can never mint an org
 // role silently.
 func TestRBACInstanceMintIsAudited(t *testing.T) {
+	t.Parallel()
 	b := bootRBACEnv(t)
 	e := b.sweepEnv
 
@@ -590,6 +594,7 @@ func TestRBACInstanceMintIsAudited(t *testing.T) {
 // fails byte-identically to no-such-user (status AND body bytes, timing
 // equalization pinned in internal/auth).
 func TestRBACLoginNoEnumerationDisabledMembership(t *testing.T) {
+	t.Parallel()
 	b := bootRBACEnv(t)
 	e := b.sweepEnv
 
@@ -631,6 +636,7 @@ func TestRBACLoginNoEnumerationDisabledMembership(t *testing.T) {
 // asked. (The shared env constructors absorb the bootstrap — this test
 // boots its own bare server.)
 func TestFirstUserBootstrap(t *testing.T) {
+	t.Parallel()
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()

@@ -29,6 +29,7 @@ import (
 // --- SSE bypass shapes over the real server ---------------------------------------
 
 func TestSSEBypassShapesIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("scoped", []string{"alpha"}, nil, ""))
 
@@ -90,6 +91,7 @@ func TestSSEBypassShapesIntegration(t *testing.T) {
 // global key open "*" (alone and mixed), no-topics and empty-topics
 // streams.
 func TestSSEStarShapesAllowedForUnrestrictedPrincipalsIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, global := e.createKey(keyBody("global", nil, nil, "")) // no projects → all
 	for _, tok := range []string{adminToken, global} {
@@ -165,6 +167,7 @@ func penSubscribe(t *testing.T, ts *httptest.Server, client *http.Client, path, 
 }
 
 func TestSSEScopedStreamDeliversNoForeignFramesIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("scoped", []string{"own"}, nil, ""))
 
@@ -239,6 +242,7 @@ collect:
 // --- cross-project 404-no-leak: upload batches and /files refs ---------------------
 
 func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 
 	// Seed a testRun + uploaded file in each project via the admin token.
@@ -310,6 +314,7 @@ func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
 // --- per-key vs per-IP rate buckets -------------------------------------------------
 
 func TestRateBucketIsolationJunkBurstIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, func(c *config.Config) {
 		c.RateIngestPerMin = 3
 		c.RateReadPerMin = 1000
@@ -365,6 +370,7 @@ func TestRateBucketIsolationJunkBurstIntegration(t *testing.T) {
 // --- corrupt admin digest repaired across a restart ---------------------------------
 
 func TestAdminTokenCorruptDigestReMintsIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil) // env admin token set: no settings row exists
 
 	// Simulate a pre-digest-fix rotation that stored the RAW token at rest.
@@ -427,6 +433,7 @@ func TestAdminTokenCorruptDigestReMintsIntegration(t *testing.T) {
 // --- export redacts DSN credentials through the API ---------------------------------
 
 func TestConfigExportRedactsDSNCredentialsIntegration(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

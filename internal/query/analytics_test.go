@@ -120,6 +120,7 @@ func qCases(t *testing.T, s *Service, milestoneID string) int {
 // TestPromotedKeySettingValidation: the registry tie — unregistered keys
 // and label.* shapes refuse; a registered key sticks; ” clears.
 func TestPromotedKeySettingValidation(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	ctx := mstCtx()
@@ -160,6 +161,7 @@ func TestPromotedKeySettingValidation(t *testing.T) {
 // buckets (unassigned NULL bucket included) and the read follows the
 // current promoted key; a re-run never doubles.
 func TestAnalyticsDailyReadAndRollupTrigger(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	ctx := mstCtx()
@@ -225,6 +227,7 @@ func TestAnalyticsDailyReadAndRollupTrigger(t *testing.T) {
 // TestAssignWiresFillBothSides: a manual assignment move re-fills BOTH
 // milestones' cases + verdicts in the same transaction.
 func TestAssignWiresFillBothSides(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	mstA := anQMilestone(t, s, "p1", "mst_a", model.MilestoneOpen)
@@ -254,6 +257,7 @@ func TestAssignWiresFillBothSides(t *testing.T) {
 // TestReleaseFreezesVerdict: UpdateMilestone's release transition stamps
 // the final verdict; later, worse results never move it.
 func TestReleaseFreezesVerdict(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	anQCase(t, s, "p1", "c1")
@@ -294,6 +298,7 @@ func TestReleaseFreezesVerdict(t *testing.T) {
 // TestMergeWiresFill: merging re-fills the target (its verdict follows
 // the merged run set).
 func TestMergeWiresFill(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	mstA := anQMilestone(t, s, "p1", "mst_a", model.MilestoneOpen)
@@ -326,6 +331,7 @@ func TestMergeWiresFill(t *testing.T) {
 // TestReDeriveWiresAffectedFills: an apply that moves runs across
 // milestones fills both sides; the summary reports MilestonesFilled.
 func TestReDeriveWiresAffectedFills(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	mstA := anQMilestone(t, s, "p1", "mst_a", model.MilestoneOpen)
@@ -373,6 +379,7 @@ func TestReDeriveWiresAffectedFills(t *testing.T) {
 // TestListMilestoneCasesSurface: the "what was in X" read — status
 // filter, known flag, post-purge persistence.
 func TestListMilestoneCasesSurface(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	mst := anQMilestone(t, s, "p1", "mst_a", model.MilestoneOpen)
@@ -419,6 +426,7 @@ func TestListMilestoneCasesSurface(t *testing.T) {
 // under the NEW key immediately (not after 3 days of incremental);
 // switching again re-rolls the other dimension; the old slice stays.
 func TestPromotedKeySwitchRerollsHistory(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	ctx := mstCtx()
@@ -496,6 +504,7 @@ func qCount(t *testing.T, s *Service, q string, args ...any) int {
 // worse data landed since. A manual unrelease re-enables the live
 // verdict.
 func TestReleaseToArchiveDoesNotRestamp(t *testing.T) {
+	t.Parallel()
 	s := newMstTestService(t)
 	seedMstProject(t, s, "p1")
 	anQCase(t, s, "p1", "c1")

@@ -140,6 +140,7 @@ func mstSeedCensus(t *testing.T, e *authEnv, milestone, project, caseName, runID
 // --- CRUD round-trip + the guard shapes ------------------------------------------
 
 func TestMilestonesCRUDHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -275,6 +276,7 @@ func TestMilestonesCRUDHTTP(t *testing.T) {
 // --- merge semantics -------------------------------------------------------------
 
 func TestMilestonesMergeHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	a := mstCreate(t, e, "alpha", "merge-src")
@@ -333,6 +335,7 @@ func TestMilestonesMergeHTTP(t *testing.T) {
 // --- assignment + the run-detail block ---------------------------------------------
 
 func TestRunMilestoneAssignHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
@@ -425,6 +428,7 @@ func TestRunMilestoneAssignHTTP(t *testing.T) {
 // TestMilestonesCrossOrgHTTP (its earlier legs only exercised the org
 // gate on the VICTIM's own path — exactly the gap the review named).
 func TestMilestoneCasesBoundaryHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta") // SAME org, another project
@@ -469,6 +473,7 @@ func TestMilestoneCasesBoundaryHTTP(t *testing.T) {
 // If-None-Match keeps answering 304 with the STALE milestone block
 // after a combobox assign.
 func TestRunMilestoneAssignETagHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	m := mstCreate(t, e, "alpha", "etag-me")
@@ -542,6 +547,7 @@ func TestRunMilestoneAssignETagHTTP(t *testing.T) {
 // --- Re-derive: preview / apply / manual-never-touched ------------------------------
 
 func TestMilestonesReDeriveHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	one := mstCreate(t, e, "alpha", "rd-one")
@@ -633,6 +639,7 @@ func TestMilestonesReDeriveHTTP(t *testing.T) {
 // --- the typed-dimension registry ---------------------------------------------------
 
 func TestPropertyKeysHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	for i, v := range []struct{ ref, key, val string }{
@@ -751,6 +758,7 @@ func TestPropertyKeysHTTP(t *testing.T) {
 // --- the scope matrix ---------------------------------------------------------------
 
 func TestMilestonesScopeMatrixHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -857,6 +865,7 @@ func TestMilestonesScopeMatrixHTTP(t *testing.T) {
 // --- cross-org: byte-identical 404s -------------------------------------------------
 
 func TestMilestonesCrossOrgHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	ctx := context.Background()
 	must := func(q string, args ...any) {

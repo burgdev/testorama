@@ -52,6 +52,7 @@ func bootRoleServer(t *testing.T, role string) (*server.Server, *db.DB, context.
 }
 
 func TestRolesSplit(t *testing.T) {
+	t.Parallel()
 	// Config helpers (the serve gate reads the same pair).
 	if !config.ServesHTTP(config.RoleAPI) || config.RunsJobs(config.RoleAPI) {
 		t.Fatal("api must serve HTTP only")
@@ -132,6 +133,7 @@ func TestRolesSplit(t *testing.T) {
 
 // Default (all) keeps the single-box behavior: serving + jobs.
 func TestRolesDefaultRunsJobs(t *testing.T) {
+	t.Parallel()
 	srv, _, cancel := bootRoleServer(t, "")
 	defer cancel()
 	if !srv.RunsJobs() {

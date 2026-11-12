@@ -33,6 +33,7 @@ func quoteJSON(s string) string {
 // TestDashboardsCRUDHTTP: templates read-only + the scoping matrix over
 // the wire (none-mode env: the admin token is the unrestricted caller).
 func TestDashboardsCRUDHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -102,6 +103,7 @@ func TestDashboardsCRUDHTTP(t *testing.T) {
 // same wire — viewer reads but cannot create; editor saves personal and
 // is refused on project scope; maintainer curates the project plane.
 func TestDashboardsScopeRolesHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -170,6 +172,7 @@ func TestDashboardsScopeRolesHTTP(t *testing.T) {
 // TestDashboardsWidgetDataHTTP: the batched surface over the wire —
 // aligned results, per-item errors, mixed batches.
 func TestDashboardsWidgetDataHTTP(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedDashHTTPRuns(t, e.dbh)
@@ -225,6 +228,7 @@ func TestDashboardsWidgetDataHTTP(t *testing.T) {
 // shape (trend, pie, kpi, counts-bar runs + label kinds), and a widget
 // filter cannot widen the boundary.
 func TestDashboardsVisibilityIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedDashHTTPRuns(t, e.dbh)
@@ -373,6 +377,7 @@ func seedDashHTTPRuns(t *testing.T, d *db.DB) {
 // compileTestRunWhere; this IT pins that the dashboards actually
 // inherited it (a bypass here was the N6 report).
 func TestDashboardsHiddenRunsExcluded(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedDashHTTPRuns(t, e.dbh) // run-a (im910, older) + run-b (elara, newer)
@@ -443,6 +448,7 @@ func TestDashboardsHiddenRunsExcluded(t *testing.T) {
 // target, or pass_rate renders 0% as if everything failed. Only-empty
 // windows answer the empty shape (no testrunId), not a fake 0.
 func TestDashboardsKPISkipsEmptyRuns(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	seedDashHTTPRuns(t, e.dbh) // run-a (1000), run-b (2000)

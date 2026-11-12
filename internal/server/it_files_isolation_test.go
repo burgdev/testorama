@@ -31,6 +31,7 @@ import (
 )
 
 func TestFilesNamespaceIsolationIntegration(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 
 	// Both projects exist, so a foreign-project 404 is a true isolation
@@ -156,6 +157,7 @@ func TestFilesNamespaceIsolationIntegration(t *testing.T) {
 // authorized them; the surface has no ETag, so nothing may be retained
 // at all — the serveAttachmentRow class one plane over).
 func TestFilesCacheControlPrivateNoStore(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	objDir := t.TempDir()
 	st, err := storage.NewFS(objDir)

@@ -141,6 +141,7 @@ func getRawBody(t *testing.T, e *authEnv, path string) []byte {
 // TestConservationAcrossMutationPaths walks every mutation path and
 // asserts the invariant after each step.
 func TestConservationAcrossMutationPaths(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	project := "alpha"
@@ -237,6 +238,7 @@ func TestConservationAcrossMutationPaths(t *testing.T) {
 // mutation paths: the explicit create→post→finish lane, and the
 // deterministic rebuild replay (export → corrupt → import re-derives).
 func TestConservationExplicitFinishAndRebuildReplay(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	project := "alpha"

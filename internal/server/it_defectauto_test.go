@@ -276,6 +276,7 @@ func tickPastRunFinish() {
 // --- the law, end to end -------------------------------------------------------------
 
 func TestDefectAutomationConsecutiveGreensResolve(t *testing.T) {
+	t.Parallel()
 	e := bootDefectAutoEnv(t, "")
 
 	// Run 1 lands BEFORE the defect exists (its event evaluates over an
@@ -344,6 +345,7 @@ func TestDefectAutomationConsecutiveGreensResolve(t *testing.T) {
 }
 
 func TestDefectAutomationFailResetsAndHumanReopenExempts(t *testing.T) {
+	t.Parallel()
 	e := bootDefectAutoEnv(t, "")
 
 	e.uploadCase(t, "demo", "hr-run-1", "hist-hr-login", "passed")
@@ -391,6 +393,7 @@ func TestDefectAutomationFailResetsAndHumanReopenExempts(t *testing.T) {
 // must be pinned structurally: the plugin only ever consults the event's
 // own project.
 func TestDefectAutomationCrossProjectScopeIsRespected(t *testing.T) {
+	t.Parallel()
 	e := bootDefectAutoEnv(t, "")
 
 	// The defect lives in projectA, linked to its own case.
@@ -422,6 +425,7 @@ func TestDefectAutomationCrossProjectScopeIsRespected(t *testing.T) {
 // for issue states its state_map does not map) drives the plugin to
 // resolve the defect, with the note naming tracker + issue + actor.
 func TestDefectAutomationIssueClosedResolves(t *testing.T) {
+	t.Parallel()
 	e := bootDefectAutoEnv(t, `    resolve_on_issue_closed: "true"
 `)
 

@@ -97,6 +97,7 @@ func assertScriptsNonceTagged(t *testing.T, page, nonce string) {
 // --- embedded shell + brand -------------------------------------------------------
 
 func TestReportViewerShell(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
@@ -210,6 +211,7 @@ func TestReportViewerShell(t *testing.T) {
 //     DECODED r.URL.Path yields literal ".." segments in p. The mount's
 //     traversal guard must reject them with 400 before any lookup.
 func TestReportViewerTraversalRejected(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "trav", "trav#1", false)
 	// The per-result mount needs a (testRun, result) pair that actually
@@ -279,6 +281,7 @@ func TestReportViewerTraversalRejected(t *testing.T) {
 // --- synthesized data files + caching ----------------------------------------------
 
 func TestReportViewerDataFiles(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
@@ -377,6 +380,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 }
 
 func TestReportViewerAttachments(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
@@ -454,6 +458,7 @@ func TestReportViewerAttachments(t *testing.T) {
 // --- status endpoint + link mode ----------------------------------------------------
 
 func TestReportStatusAndLinkMode(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
@@ -540,6 +545,7 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 // --- fallback paths ------------------------------------------------------------------
 
 func TestReportViewerFallbacks(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
@@ -598,6 +604,7 @@ func TestReportViewerFallbacks(t *testing.T) {
 // --- viewer guard (auth) --------------------------------------------------------------
 
 func TestReportViewerGuard(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	files := embedFixture(t)
 	payload, contentType := multipartBody(t, files)
@@ -661,6 +668,7 @@ func TestReportViewerGuard(t *testing.T) {
 // disposition (spec 06: user HTML is never rendered inline from our
 // origin), while the allowlisted image keeps its type and renders inline.
 func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	files := embedFixture(t)
 
@@ -743,6 +751,7 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 // the anonymous request below would 500 instead of 401 — an unauthenticated
 // Build-per-request DoS.
 func TestReportViewerAuthBeforeBuild(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	files := embedFixture(t)
 	payload, contentType := multipartBody(t, files)
@@ -787,6 +796,7 @@ func TestReportViewerAuthBeforeBuild(t *testing.T) {
 // Skips when no chromium is on PATH (the nonce header/tag contract stays
 // covered by TestReportViewerShell).
 func TestReportViewerHeadlessBoot(t *testing.T) {
+	t.Parallel()
 	bin := ""
 	for _, cand := range []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable"} {
 		if p, err := exec.LookPath(cand); err == nil {

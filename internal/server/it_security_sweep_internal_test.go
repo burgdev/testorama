@@ -752,6 +752,7 @@ func normIds(body string, ids ...string) string {
 // to the same probe against nonexistent ids — never data (the SWBM
 // markers), never a distinguishable 400/500, and 401 pre-auth.
 func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
+	t.Parallel()
 	e := bootSweepEnv(t, func(cfg *config.Config) { cfg.ExportCapRows = 2 })
 	for _, p := range []string{sweepA, sweepB} {
 		if status, body := e.admin("POST", "/api/v1/projects", map[string]any{"name": p}); status != http.StatusCreated {
@@ -1252,6 +1253,7 @@ func boundaryIDOwnerFor(suffix string, idOwner map[string]string) string {
 // admin control proves the rows exist (the byte-identity is the
 // BOUNDARY's doing, not the seeds').
 func TestSecuritySweepStandingBoundary(t *testing.T) {
+	t.Parallel()
 	e := bootSweepEnv(t, nil)
 	if status, body := e.admin("POST", "/api/v1/projects", map[string]any{"name": sweepC}); status != http.StatusCreated {
 		t.Fatalf("create %s: %d %v", sweepC, status, body)

@@ -33,6 +33,7 @@ func reqSrcID(t *testing.T, e *env, url string) string {
 // project inheritance with provenance, hide/unhide, never-modify, and
 // default-empty on a fresh project.
 func TestRequirementSourcesLifecycle(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 
@@ -220,6 +221,7 @@ func TestRequirementSourcesLifecycle(t *testing.T) {
 // TestRequirementSourcesPositionCollision: equal positions are not an
 // error — the list order is deterministic (position, then name).
 func TestRequirementSourcesPositionCollision(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 	mk := func(name string) {
@@ -246,6 +248,7 @@ func TestRequirementSourcesPositionCollision(t *testing.T) {
 // inheriting project; hiding it reconciles the claims away at the next
 // ingest touching the case.
 func TestRequirementSourcesExtractionEndToEnd(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 
@@ -310,6 +313,7 @@ func TestRequirementSourcesExtractionEndToEnd(t *testing.T) {
 // requirements:write key manages PROJECT sources but cannot reach the
 // global config plane; config:write can.
 func TestRequirementSourcesScopeSplit(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	// Project row (the sources routes 404 without it).
 	if _, err := e.dbh.Write.ExecContext(t.Context(),
@@ -366,6 +370,7 @@ func TestRequirementSourcesScopeSplit(t *testing.T) {
 // RowsAffected guard; the pre-fix cross-project PATCH matched 0 rows
 // silently and answered the foreign source with 200).
 func TestReqSourcesCrossProject404(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "projA", "ci#0", "warm-a", "case-warm-a", "passed", nil, nil)
 	reqUpload(t, e, "projB", "ci#0", "warm-b", "case-warm-b", "passed", nil, nil)
@@ -408,6 +413,7 @@ func TestReqSourcesCrossProject404(t *testing.T) {
 // (byte-shaped alike: no existence, no kind), while the OWNING project
 // keeps the honest source-not-global guidance.
 func TestReqSourceHideForeignNoOracle(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "projA", "ci#0", "warm-a", "case-warm-a", "passed", nil, nil)
 	reqUpload(t, e, "projB", "ci#0", "warm-b", "case-warm-b", "passed", nil, nil)

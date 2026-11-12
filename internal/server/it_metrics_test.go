@@ -83,6 +83,7 @@ func putMetricsSettings(t *testing.T, e *env, project, mode string, dims string)
 // TestMetricsOffByDefaultE2E: without the toggle, metric attachments stay
 // plain attachments — no rows, empty registry.
 func TestMetricsOffByDefaultE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
 		map[string]string{"X-Testrun-Ref": "m#1"})
@@ -115,6 +116,7 @@ func TestMetricsOffByDefaultE2E(t *testing.T) {
 // registry, series (points + offsets + summaries), dims filters, and
 // group_by over testRun properties / labels (query-time joins).
 func TestMetricsExtractAndQueryE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto",
@@ -252,6 +254,7 @@ func TestMetricsExtractAndQueryE2E(t *testing.T) {
 // TestMetricsUnitDriftE2E: a later testRun reporting boot_ms in `s` quarantines
 // the new rows; the registry surfaces the conflict.
 func TestMetricsUnitDriftE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
@@ -298,6 +301,7 @@ func TestMetricsUnitDriftE2E(t *testing.T) {
 // TestMetricsChartPrefsE2E: auto-proposed default by type, user override,
 // invalid override rejected, invalid stored pref falls back to default.
 func TestMetricsChartPrefsE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
@@ -382,6 +386,7 @@ func TestMetricsChartPrefsE2E(t *testing.T) {
 // consumer — the raw attachment endpoint serves the same content type as a
 // plain CSV, and the synthesized viewer data carries the base type.
 func TestMetricsServingTransparencyE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
@@ -479,6 +484,7 @@ func snippet(b []byte) string {
 // (the drift guard a rebuild replays) never touches metric history — the
 // rebuild-exclusion registration (spec 03) honored in practice.
 func TestMetricsReconcilePreservesHistoryE2E(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)

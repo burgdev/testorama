@@ -66,6 +66,7 @@ func wantIDs(t *testing.T, got []string, want ...string) {
 
 // TestVirtualStoreValidation pins the write-time refusals.
 func TestVirtualStoreValidation(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	ctx := context.Background()
 	vs := NewVirtualStore(s.db)
@@ -153,6 +154,7 @@ func TestVirtualStoreValidation(t *testing.T) {
 // predicate narrowing it, rows rendering with their REAL project, and
 // the per-member boundary composition.
 func TestVirtualListUnion(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "alpha", "a1", "web")
 	visSeedRun(t, s, "alpha", "a2", "api")
@@ -204,6 +206,7 @@ func TestVirtualListUnion(t *testing.T) {
 // NOTHING (never "unrestricted") — and a zero-member effective set is
 // the empty relation.
 func TestVirtualExcludedMember(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "alpha", "a1", "web")
 	visSeedRun(t, s, "beta", "b1", "web")
@@ -227,6 +230,7 @@ func TestVirtualExcludedMember(t *testing.T) {
 // TestVirtualRunKeyedSurfaces: detail, results, tree, cases, history,
 // facets and RunVisible through a virtual id.
 func TestVirtualRunKeyedSurfaces(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "alpha", "a1", "web")
 	visSeedRun(t, s, "beta", "b1", "web")
@@ -325,6 +329,7 @@ func TestVirtualRunKeyedSurfaces(t *testing.T) {
 // onto the CTE alias, never onto a cases row. The honest 404 for a case
 // the predicate hides through EVERY member is part of the law.
 func TestVirtualPredicateDerivedSurfaces(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "alpha", "a1", "web")
 	visSeedRun(t, s, "alpha", "a2", "api")
@@ -389,6 +394,7 @@ func TestVirtualPredicateDerivedSurfaces(t *testing.T) {
 // parses refuse the read; RunBoundary (the out-of-package seam used by
 // metrics/snapshots) refuses a virtual id instead of degrading.
 func TestVirtualFailClosed(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	visSeedRun(t, s, "alpha", "a1", "")
 

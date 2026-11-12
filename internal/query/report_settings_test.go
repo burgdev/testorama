@@ -13,6 +13,7 @@ import (
 )
 
 func TestReportSettingsDefaultAndRoundtrip(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()
@@ -58,6 +59,7 @@ func TestReportSettingsDefaultAndRoundtrip(t *testing.T) {
 }
 
 func TestReportSettingsBogusGrouperRejected(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()

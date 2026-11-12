@@ -47,6 +47,7 @@ func hidListIDs(t *testing.T, s *Service, project string, o ListOpts) []string {
 }
 
 func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
+	t.Parallel()
 	s := hidEnv(t)
 	ctx := context.Background()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
@@ -135,6 +136,7 @@ func TestHiddenRunVanishesFromQueryPlane(t *testing.T) {
 }
 
 func TestHiddenResultVanishesFromSurfaces(t *testing.T) {
+	t.Parallel()
 	s := hidEnv(t)
 	ctx := context.Background()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
@@ -177,6 +179,7 @@ func TestHiddenResultVanishesFromSurfaces(t *testing.T) {
 }
 
 func TestHiddenRunHidesItsResultsAndCaseStats(t *testing.T) {
+	t.Parallel()
 	s := hidEnv(t)
 	ctx := context.Background()
 	// Hide run-b entirely: its results (res-run-b, res-c2) drop from the
@@ -198,6 +201,7 @@ func TestHiddenRunHidesItsResultsAndCaseStats(t *testing.T) {
 }
 
 func TestHiddenCaseVanishesFromCaseList(t *testing.T) {
+	t.Parallel()
 	s := hidEnv(t)
 	ctx := context.Background()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
@@ -239,6 +243,7 @@ func TestHiddenCaseVanishesFromCaseList(t *testing.T) {
 // maintained last_seen predates the project window reads stale; the
 // setting drives the window (default 30) and 0 disables it.
 func TestStaleAfterDays(t *testing.T) {
+	t.Parallel()
 	s := hidEnv(t)
 	ctx := context.Background()
 	// run-a's case: last seen long ago (created_at 1000, the seeded

@@ -37,6 +37,7 @@ import (
 const milestoneCutCode = "2026-11-09"
 
 func TestMilestoneFieldCutPinned(t *testing.T) {
+	t.Parallel()
 	reg := apiversion.Default()
 
 	// The cut exists and is supported.

@@ -37,6 +37,7 @@ func attemptsOf(t *testing.T, snap *reports.Snapshot) (latest, failed *reports.R
 }
 
 func TestResultSnapshotShape(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("res", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
@@ -142,6 +143,7 @@ func TestResultSnapshotShape(t *testing.T) {
 // pane's viewer fetches (the chosen result's detail, its case's env
 // group, its attachment hash) must all resolve.
 func TestResultSnapshotGoldenContract(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("goldres", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
@@ -216,6 +218,7 @@ func otherCaseID(snap *reports.Snapshot, exclude string) string {
 // distinct from the testRun ETag, stable while inputs are unchanged, and
 // moves when the testRun's stamp moves (a new attempt bumps result_seq).
 func TestResultSnapshotETag(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("etag", "run-1", "main", true) // live: appends allowed
 	syn := reports.NewSynthesizer(e.db, e.st)
@@ -266,6 +269,7 @@ func TestResultSnapshotETag(t *testing.T) {
 // viewer URL, the empty case (no attachments), unknown ids, and the
 // honest missed flag after a retention prune.
 func TestAttachmentsFor(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := e.seed("atts", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
@@ -329,6 +333,7 @@ func TestAttachmentsFor(t *testing.T) {
 // round hit exactly this: results batch → pane open → attachment batch →
 // stale "missed" 404 while the blob demonstrably existed).
 func TestLateAttachmentLinkageIsFresh(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	// Live testRun; first batch carries ONLY the result JSON (its attachment
 	// ref is declared, the png has not arrived yet).

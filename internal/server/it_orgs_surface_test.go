@@ -80,6 +80,7 @@ func bootOrgSurfaceEnv(t *testing.T) *orgSurfaceEnv {
 
 // TestOrgsRootPlaneLifecycle pins the org CRUD wire shapes.
 func TestOrgsRootPlaneLifecycle(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 
 	// CREATE: the naming laws.
@@ -184,6 +185,7 @@ func countRows(t *testing.T, e *orgSurfaceEnv, q string) int {
 
 // TestOrgsAdminSurfacePlanes pins the governance plane laws.
 func TestOrgsAdminSurfacePlanes(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	def := model.DefaultOrgID
 	ghost := "org_0000000000000000000000ghost"
@@ -257,6 +259,7 @@ func TestOrgsAdminSurfacePlanes(t *testing.T) {
 // typed validation, the secrets law (never rendered), and the tier's
 // seat in the effective resolution.
 func TestOrgsSettingsSurface(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	def := model.DefaultOrgID
 
@@ -355,6 +358,7 @@ func TestOrgsSettingsSurface(t *testing.T) {
 // the org's PATs without secrets, the admin revoke works, and the
 // revoked PAT stops authenticating.
 func TestOrgsTokensSurface(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	def := model.DefaultOrgID
 
@@ -402,6 +406,7 @@ func TestOrgsTokensSurface(t *testing.T) {
 // API: create derives the slug, rename records history, a new claim
 // prunes the alias (current-owner-wins).
 func TestOrgsSpaceSlugForwardingAPI(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	hist := func(slug string) int {
 		return countRows(t, e, `SELECT COUNT(*) FROM slug_history WHERE kind = 'space' AND old_slug = '`+slug+`'`)
@@ -459,6 +464,7 @@ func TestOrgsSpaceSlugForwardingAPI(t *testing.T) {
 // permission containers — they appear ONLY under the admin plane, never
 // as a URL-facing resource anywhere in the mux.
 func TestOrgsSurfaceGroupsNeverURLNavigable(t *testing.T) {
+	t.Parallel()
 	s := &Server{log: slog.Default(), mux: http.NewServeMux()}
 	s.routes()
 	for _, p := range muxPatterns(t, s.mux) {
@@ -476,6 +482,7 @@ func TestOrgsSurfaceGroupsNeverURLNavigable(t *testing.T) {
 // claims rrb. The stale host row for 'rra' must still name ORG1 and its
 // CURRENT slug rrc — never org2's label.
 func TestOrgsStaleHostRedirectNeverForwardsToAnotherOrg(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	create := func(slug string) string {
 		st, body := e.admin("POST", "/api/v1/admin/orgs", map[string]any{"slug": slug, "name": "Org " + slug})
@@ -521,6 +528,7 @@ func TestOrgsStaleHostRedirectNeverForwardsToAnotherOrg(t *testing.T) {
 // org-stamped row (the reviewer's probe: link_templates) answers the
 // honest 409 org-not-empty — never the raw FK-constraint 400.
 func TestOrgsDeleteLinkTemplatesOnlyOrg(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	st, body := e.admin("POST", "/api/v1/admin/orgs", map[string]any{"slug": "linky", "name": "Linky"})
 	if st != http.StatusCreated {
@@ -551,6 +559,7 @@ func TestOrgsDeleteLinkTemplatesOnlyOrg(t *testing.T) {
 // org.settings.set audit row; a valid batch persists whole and audits
 // exactly once.
 func TestOrgsSettingsPutAtomic(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	st, body := e.admin("POST", "/api/v1/admin/orgs", map[string]any{"slug": "atomic", "name": "Atomic"})
 	if st != http.StatusCreated {
@@ -614,6 +623,7 @@ func TestOrgsSettingsPutAtomic(t *testing.T) {
 // instance-scope probe of a GHOST org id gets the honest org-not-found
 // 404, not a 200 list / 400 validation / 204 delete.
 func TestOrgsSettingsGhostOrg404(t *testing.T) {
+	t.Parallel()
 	e := bootOrgSurfaceEnv(t)
 	ghost := "org_0000000000000000000000ghost"
 	if st, body := e.admin("GET", "/api/v1/admin/orgs/"+ghost+"/settings", nil); st != http.StatusNotFound || body["error"] != "org-not-found" {
@@ -639,6 +649,7 @@ func TestOrgsSettingsGhostOrg404(t *testing.T) {
 // off the instance plane, and the instance plane (operator token,
 // instance_admin flag) keeps today's whole-instance behavior.
 func TestOrgsRootLanesOrgStampedKey(t *testing.T) {
+	t.Parallel()
 	// LEAN BOOT (race-suite budget): the battery env creates 3 users +
 	// 3 logins (six bcrypt ops); this test needs only the org plane, a
 	// second org, ONE instance-admin session (the sweep absorber) and

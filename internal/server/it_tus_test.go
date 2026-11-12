@@ -951,3 +951,88 @@ func TestTusResumeAcrossServerRestart(t *testing.T) {
 		t.Fatal("restart-resumed blob content differs")
 	}
 }
+
+// declaredRefCount reports how many declared refs in the run's results
+// name the given source (the attachments_json linking state).
+func declaredRefCount(t *testing.T, e *env, runID, source string) int {
+	t.Helper()
+	rows, err := e.dbh.Read.Query(
+		`SELECT attachments_json FROM test_results WHERE testrun_id = ?`, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var refs string
+		if err := rows.Scan(&refs); err != nil {
+			t.Fatal(err)
+		}
+		n += strings.Count(refs, source)
+	}
+	return n
+}
+
+// TestTusRetiresDeclaredRefs (add-storage-v3): attachments_json is LINKING
+// STATE on both upload lanes. A tus-uploaded attachment that links to its
+// declaring result retires the declared ref through the SAME bounded chunk
+// pass the batch lane runs post-link — parity with the ingest-side law
+// (a ref with an attachments row is spent; a leftover ref is inert, but a
+// retired one keeps the declared-ref scans from re-resolving it forever).
+func TestTusRetiresDeclaredRefs(t *testing.T) {
+	e := newEnv(t, nil)
+
+	// --- tus lane: result declares the ref, tus completes the bytes.
+	source := "retire-me-attachment.mp4"
+	runID := seedResultWithAttachmentRef(t, e, source)
+	if n := declaredRefCount(t, e, runID, source); n == 0 {
+		t.Fatal("setup: the declared ref is missing before the upload")
+	}
+	content := []byte("retirement-payload")
+	hash := sha256.Sum256(content)
+	hashHex := hex.EncodeToString(hash[:])
+
+	tc := tusClient{base: mustURL(t, e.ts.URL), http: e.client}
+	tc.create(t, tusMount("ci", runID), int64(len(content)), tusMeta(
+		[2]string{"filename", source},
+	), content)
+	waitFor(t, 10*time.Second, "attachments row", func() bool {
+		_, _, _, ok := attachmentRow(t, e, hashHex)
+		return ok
+	})
+	waitFor(t, 10*time.Second, "tus lane retires the declared ref", func() bool {
+		return declaredRefCount(t, e, runID, source) == 0
+	})
+
+	// --- batch lane parity: same shape through /uploads — the result
+	// JSON declares a ref, the sibling file carries the bytes, the
+	// post-link pass retires the declared ref exactly like the tus lane.
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	rj, _ := mw.CreateFormFile("file", "retire-batch-result.json")
+	rj.Write([]byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-retire00001","name":"retire parity","status":"passed","stage":"finished","attachments":[{"name":"retire-batch.log","source":"retire-batch.log","type":"text/plain"}]}`))
+	fw, _ := mw.CreateFormFile("file", "retire-batch.log")
+	fw.Write(content)
+	mw.Close()
+	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads", bytes.NewReader(buf.Bytes()))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Testrun-Ref", "retire-parity")
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("batch upload = %d: %s", resp.StatusCode, body)
+	}
+	var batchRes struct {
+		TestRunID string `json:"testRunId"`
+	}
+	if err := json.Unmarshal(body, &batchRes); err != nil || batchRes.TestRunID == "" {
+		t.Fatalf("batch response carries no testRunId: %s", body)
+	}
+	waitFor(t, 10*time.Second, "batch lane retires the declared ref", func() bool {
+		return declaredRefCount(t, e, batchRes.TestRunID, "retire-batch.log") == 0
+	})
+}

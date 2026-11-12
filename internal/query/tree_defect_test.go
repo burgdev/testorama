@@ -87,6 +87,7 @@ func dgCase(i int) string { return fmt.Sprintf("case-dg-%d", i) }
 // defectless results as ROOT LEAVES — never an "Other"/"No defect"
 // bucket, never an empty-defect placeholder, never the voided twin.
 func TestTreeDefectGroupingRoot(t *testing.T) {
+	t.Parallel()
 	s := dgSeed(t)
 	ctx := context.Background()
 	res, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", "run-dg", TreeOpts{Group: "defect"})
@@ -148,6 +149,7 @@ func TestTreeDefectGroupingRoot(t *testing.T) {
 // node expands to ITS results in seq order; a defect owning nothing
 // under the current view is the honest 404; deeper paths are a 400.
 func TestTreeDefectGroupExpansion(t *testing.T) {
+	t.Parallel()
 	s := dgSeed(t)
 	ctx := context.Background()
 	res, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", "run-dg", TreeOpts{Group: "defect", Node: "dfc_a"})
@@ -184,6 +186,7 @@ func TestTreeDefectGroupExpansion(t *testing.T) {
 // design's tree token) — the classic mode's vocabulary lands on the one
 // implementation.
 func TestTreeDefectGroupByToken(t *testing.T) {
+	t.Parallel()
 	s := dgSeed(t)
 	ctx := context.Background()
 	res, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", "run-dg", TreeOpts{GroupBy: "defect"})
@@ -199,6 +202,7 @@ func TestTreeDefectGroupByToken(t *testing.T) {
 // row on ANY tier, an absent group param is the classic tree —
 // group_by still required, no defect nodes, nothing moves.
 func TestTreeDefectModeDefaultOff(t *testing.T) {
+	t.Parallel()
 	s := dgSeed(t)
 	ctx := context.Background()
 	if _, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", "run-dg", TreeOpts{}); aerr == nil || aerr.Status != 400 || aerr.Code != "bad-group-by" {
@@ -232,6 +236,7 @@ func TestTreeDefectModeDefaultOff(t *testing.T) {
 // org > built-in none); an explicit group param beats the setting both
 // ways; the key's value shape is validated at write.
 func TestTreeDefectModeSettingDefault(t *testing.T) {
+	t.Parallel()
 	s := dgSeed(t)
 	ctx := context.Background()
 	if aerr := s.SetProjectSettings(ctx, model.DefaultOrgID, "dgt", "op", map[string]json.RawMessage{
@@ -279,6 +284,7 @@ func TestTreeDefectModeSettingDefault(t *testing.T) {
 // grouping — a filter that empties a defect's rows removes its group
 // (no zero-count placeholder), and defectless rows keep their place.
 func TestTreeDefectFilterLeavesGroupsBehind(t *testing.T) {
+	t.Parallel()
 	s := dgSeed(t)
 	ctx := context.Background()
 	res, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", "run-dg", TreeOpts{Group: "defect", Filter: "status==passed"})

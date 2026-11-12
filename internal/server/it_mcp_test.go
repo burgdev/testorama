@@ -108,6 +108,7 @@ func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) 
 // WWW-Authenticate; the query-string key rejection; GET streams gated
 // too). An unauthenticated client never reaches the JSON-RPC layer.
 func TestMCPHostedAuthGate(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 
 	// No credential: 401 + WWW-Authenticate, the middleware's own body.
@@ -151,6 +152,7 @@ func TestMCPHostedAuthGate(t *testing.T) {
 // session id), tools/list pinned to the shared inventory, and a tools/call
 // executing in-process with the caller's credential.
 func TestMCPHostedHandshakeAndTools(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 
 	// Seed one run so tools/call has data to return.
@@ -269,6 +271,7 @@ func TestMCPHostedHandshakeAndTools(t *testing.T) {
 // fails on the resource instead — proof the tools/call executes with the
 // caller's principal, not the server's.
 func TestMCPHostedCallerScopesEnforced(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -341,6 +344,7 @@ func TestMCPHostedCallerScopesEnforced(t *testing.T) {
 // TestMCPHostedSessionLifecycle: DELETE terminates the session; the next
 // POST with the dead session id is refused with 404.
 func TestMCPHostedSessionLifecycle(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 	sid := mcpInitializeRaw(t, e, adminToken)
 
@@ -369,6 +373,7 @@ func TestMCPHostedSessionLifecycle(t *testing.T) {
 // request even mid-session — every request re-resolves the credential,
 // exactly like the REST API.
 func TestMCPHostedRevocationIsImmediate(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 
@@ -402,6 +407,7 @@ func TestMCPHostedRevocationIsImmediate(t *testing.T) {
 // a runaway session with 429 + Retry-After — keyed on the session id once
 // the handshake issued one.
 func TestMCPHostedSessionRateLimit(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnv(t, nil)
 	sid := mcpInitializeRaw(t, e, adminToken)
 
@@ -433,6 +439,7 @@ func TestMCPHostedSessionRateLimit(t *testing.T) {
 // middleware's own 429 verbatim: status, Retry-After and the pre-auth
 // error shape, never a second drifting rate-limit response.
 func TestMCPHostedPreAuthRateLimitReplay(t *testing.T) {
+	t.Parallel()
 	e := newMCPEnvIPRate(t, nil, 0) // 0 = the production default limiter
 
 	var saw429 bool

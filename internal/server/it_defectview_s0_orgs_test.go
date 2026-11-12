@@ -18,6 +18,7 @@ import (
 // learns the routes' data exists), and org-A ids under the caller's own
 // org-B project are byte-identical to miss twins.
 func TestDefectS0CrossOrgNoLeak(t *testing.T) {
+	t.Parallel()
 	b := bootBattEnv(t)
 	e := b.sweepEnv
 	s := b.victimA

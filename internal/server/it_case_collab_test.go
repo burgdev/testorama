@@ -57,6 +57,7 @@ func collabComment(t *testing.T, e *env, project, caseID, body string, att map[s
 }
 
 func TestCaseCommentsLifecycleIT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	caseID := collabSeedCase(t, e, "acme", "r1", "Login test")
 
@@ -151,6 +152,7 @@ func TestCaseCommentsLifecycleIT(t *testing.T) {
 }
 
 func TestCaseCommentAttachmentsIT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	caseID := collabSeedCase(t, e, "acme", "r1", "Attach test")
 
@@ -266,6 +268,7 @@ func TestCaseCommentAttachmentsIT(t *testing.T) {
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
 
 func TestCaseMembershipIT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	caseID := collabSeedCase(t, e, "acme", "r1", "Member test")
 	base := "/api/v1/projects/acme/testcases/" + caseID
@@ -377,6 +380,7 @@ func TestCaseMembershipIT(t *testing.T) {
 }
 
 func TestCaseChangelogIT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	caseID := collabSeedCase(t, e, "acme", "r1", "Changelog test")
 	base := "/api/v1/projects/acme/testcases/" + caseID
@@ -480,6 +484,7 @@ func TestCaseChangelogIT(t *testing.T) {
 }
 
 func TestCaseCollabScopesIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	caseID := collabSeedAuthCase(t, e, "alpha", "r1", "Scoped test")
@@ -559,6 +564,7 @@ func TestCaseCollabScopesIT(t *testing.T) {
 }
 
 func TestCaseCollabVisibilityIT(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	seedProj(t, e.dbh, "alpha")
 	// Two runs on two platforms, one case each (the itVis discipline).
@@ -636,6 +642,7 @@ func TestCaseCollabVisibilityIT(t *testing.T) {
 // comment-body substring filter — plus the honest refusals (ordering by
 // a set filter, list values without =in=/=out=).
 func TestCaseCollabFiltersIT(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	owned := collabSeedCase(t, e, "acme", "r1", "Filter owned")
 	other := collabSeedCase(t, e, "acme", "r2", "Filter other")

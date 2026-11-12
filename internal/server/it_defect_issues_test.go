@@ -73,6 +73,7 @@ func putAPITrackerNoAuto(t *testing.T, e *trackerEnv, stubURL string) {
 // to tracker+ref; PRs, foreign hosts → custom; junk/schemes → 400),
 // newest-first listing, idempotent re-add, and delete.
 func TestDefectIssueLinkStoreE2E(t *testing.T) {
+	t.Parallel()
 	e := &diEnv{newTrackerEnv(t, nil, "")}
 	defectID := e.seedDefect(t)
 
@@ -169,6 +170,7 @@ func TestDefectIssueLinkStoreE2E(t *testing.T) {
 
 // TestDefectIssueDraftMatrixE2E: the composer's section × format matrix.
 func TestDefectIssueDraftMatrixE2E(t *testing.T) {
+	t.Parallel()
 	e := &diEnv{newTrackerEnv(t, func(c *config.Config) { c.BaseURL = "http://testorama.example" }, "")}
 	defectID := e.seedDefect(t)
 
@@ -278,6 +280,7 @@ func TestDefectIssueDraftMatrixE2E(t *testing.T) {
 // tracker — composer render + marker law, explicit overrides, link-back
 // merge (URL-deduped), and the double-create guard.
 func TestDefectIssueCreateTrackerE2E(t *testing.T) {
+	t.Parallel()
 	stub := newStubGitHub()
 	stubTS := httptest.NewServer(stub)
 	t.Cleanup(stubTS.Close)
@@ -384,6 +387,7 @@ func TestDefectIssueCreateTrackerE2E(t *testing.T) {
 // 409 with the config guidance; an unnamed tracker with several defs →
 // 400 asking to choose.
 func TestDefectIssueCreateNoTrackerE2E(t *testing.T) {
+	t.Parallel()
 	stub := newStubGitHub()
 	stubTS := httptest.NewServer(stub)
 	t.Cleanup(stubTS.Close)
@@ -473,6 +477,7 @@ func (e *diEnv) diSeedDefectAuthed(t *testing.T) string {
 // reads, defects:write links/unlinks/creates; tracker:write no longer
 // reaches the issue plane).
 func TestDefectIssueScopeMatrixE2E(t *testing.T) {
+	t.Parallel()
 	e := &diEnv{newTrackerEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys
 		c.AdminToken = adminToken
@@ -563,6 +568,7 @@ func TestDefectIssueScopeMatrixE2E(t *testing.T) {
 // click (two concurrent creates against a slow tracker) files exactly ONE
 // issue — the loser gets the 409, never a second filing.
 func TestDefectIssueMarkerLawAndDoubleClickE2E(t *testing.T) {
+	t.Parallel()
 	stub := newStubGitHub()
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(400 * time.Millisecond)

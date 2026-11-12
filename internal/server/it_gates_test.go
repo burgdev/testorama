@@ -41,6 +41,7 @@ func gatePolicyBody(rules string, downgrade bool) string {
 // (empty list, unknown kind, missing metric key, over-cap); GET/DELETE
 // round-trip; 404 on unknown project.
 func TestGatePolicyCRUDOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.Gates.MaxRules = 3 // tight cap for the over-cap case
 	})
@@ -130,6 +131,7 @@ func TestGatePolicyCRUDOverWire(t *testing.T) {
 // SSE finished payload, gate.outcome event, detail, list, CSV) and the
 // verdict stays passed.
 func TestGatesFinishReportOnlyOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		c.SSEPollInterval = 30 * time.Millisecond
 		c.HeartbeatTimeout = 10 * time.Second
@@ -246,6 +248,7 @@ func TestGatesFinishReportOnlyOverWire(t *testing.T) {
 // passing run flips the stored verdict to failed (counters truthful),
 // and the finished payload presents failed.
 func TestGatesDowngradeOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		c.SSEPollInterval = 30 * time.Millisecond
 		c.HeartbeatTimeout = 10 * time.Second
@@ -288,6 +291,7 @@ func TestGatesDowngradeOverWire(t *testing.T) {
 // EARLIER run carrying the key — a +25% regression over a 10% allowance
 // violates, a first-run delta skips.
 func TestGatesMetricBaselineOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	seedRunSummary := func(project, testRunID, name string, mean float64) {
 		t.Helper()
@@ -359,6 +363,7 @@ func TestGatesMetricBaselineOverWire(t *testing.T) {
 // auto-finishes — the gate evaluates on the implicit path too (atomic
 // with the batch commit) and the finished payload carries it.
 func TestGatesImplicitFinishPath(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "acme")
 	if status, _ := putGatePolicy(t, e, "acme", gatePolicyBody(`{"kind":"newFails","value":0}`, false)); status != 200 {
@@ -396,6 +401,7 @@ func TestGatesImplicitFinishPath(t *testing.T) {
 // rescaled (the review bug: dividing the ms delta by 1e6 reported 0.66
 // and made every duration gate effectively unviolatable).
 func TestGatesDurationGateOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "acme")
 	if status, _ := putGatePolicy(t, e, "acme", gatePolicyBody(`{"kind":"duration","value":600000}`, false)); status != 200 {
@@ -435,6 +441,7 @@ func TestGatesDurationGateOverWire(t *testing.T) {
 // rule in order inside the normal explicit finish path (the write-lock
 // hold over 100 rules stays sane — the finish returns the full view).
 func TestGatesHundredRulePolicyOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil) // default gates.max_rules = 100
 	ensureProject(t, e, "acme")
 	// Every 4th rule (newFails >= 1) is violated by the run's one failed
@@ -509,6 +516,7 @@ func TestGatesHundredRulePolicyOverWire(t *testing.T) {
 // notes the 20 dropped, and the event's violatedCount stays the TRUE
 // count (evaluation still visits every rule).
 func TestGatesDetailTruncationOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.Gates.MaxRules = 200 // operator-raised (config range 1..10000)
 	})
@@ -565,6 +573,7 @@ func TestGatesDetailTruncationOverWire(t *testing.T) {
 // run and skip (the guarded claim), so one gate.outcome event survives
 // a finisher loop that keeps sweeping.
 func TestGatesHeartbeatTimeoutFinishPath(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.SSEPollInterval = 30 * time.Millisecond
 		c.SweepInterval = 50 * time.Millisecond
@@ -627,6 +636,7 @@ func TestGatesHeartbeatTimeoutFinishPath(t *testing.T) {
 // TestGatesExportImportRoundTrip: the policy travels in the project
 // plane's gates section (preview names the add; apply restores it).
 func TestGatesExportImportRoundTrip(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	ensureProject(t, e, "acme")
 	if status, _ := putGatePolicy(t, e, "acme", gatePolicyBody(`{"kind":"newFails","value":0},{"kind":"duration","value":3600000}`, true)); status != 200 {

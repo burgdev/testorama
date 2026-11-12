@@ -21,13 +21,55 @@ jobs:
           golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84
         with:
           version: v2.1.0
-      - name: test
-        run: go test ./... -race -count=1
-      - name: test sdk module
-        run: go test ./... -race -count=1
-        working-directory: sdk/go
-      - name: build
-        run: go build -o bin/testorama ./cmd/testorama
+      - name: Install just (dispatcher entry)
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      # ── The three-tier ladder (openspec add-ci-speed, owner ruling:
+      # "Ideally all tests together take max a few minutes. Maybe a
+      # longer full check on release."): PRs run TIER 2 (`just check` —
+      # everything at -race with coverage, the slowest wall-clock IT
+      # families carved out, web vitest, builds); merges to main run
+      # TIER 3 (`just release` — the full battery incl. the carved
+      # families, e2e, journeys, dogfood, web, docs). The old raw
+      # `go test ./... -race` was the unsplit battery — the CI timeout
+      # failure this change exists to fix.
+      - name: "Tier 2 — just check (PR gate: race + coverage + vitest)"
+        if: github.event_name == 'pull_request'
+        run: just check
+        timeout-minutes: 60
+      - name: Upload coverage profile (Tier 2)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: go-coverage-profile
+          path: /home/runner/.tmp-ci/cover-total.out
+          if-no-files-found: warn
+      # ── Tier 3 toolchain (journeys need chromium, web gates need
+      # node+pnpm, docs/dogfood need uv+python)
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        if: github.event_name == 'push'
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: github.event_name == 'push'
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: github.event_name == 'push'
+        with:
+          enable-cache: false
+      - name: Install chromium (the journey lane)
+        if: github.event_name == 'push'
+        run: cd web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - name: "Tier 3 — just release (main gate: everything)"
+        if: github.event_name == 'push'
+        run: just release
+        timeout-minutes: 300
 
   # Web workspace gates (npm -> pnpm migration): runs the same recipes
   # developers run — `just web install` + `just web test` (pnpm pinned by

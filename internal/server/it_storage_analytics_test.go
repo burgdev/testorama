@@ -59,6 +59,7 @@ func seedUsageWorld(t *testing.T, e *obsEnv) {
 }
 
 func TestUsageAPIAdminBoundaryAndAudit(t *testing.T) {
+	t.Parallel()
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)
 
@@ -170,6 +171,7 @@ func TestUsageAPIAdminBoundaryAndAudit(t *testing.T) {
 }
 
 func TestUsageAPITrendFromSnapshots(t *testing.T) {
+	t.Parallel()
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)
 	// One snapshot write (the quota job's phase E) seeds the trend.
@@ -220,6 +222,7 @@ func TestUsageAPITrendFromSnapshots(t *testing.T) {
 // the last rollup pass do NOT move the figures (as_of stamps them) —
 // until the manual refresh verb recomputes from the live ledger.
 func TestUsageViewReadsRollupNotLedger(t *testing.T) {
+	t.Parallel()
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)
 	if err := writeSnapshotsForTest(t, e); err != nil {
@@ -303,6 +306,7 @@ func TestUsageViewReadsRollupNotLedger(t *testing.T) {
 // install, jobs never ran) — the read answers the LIVE world once with
 // as_of 0 (the view renders "live"), never an empty rollup view.
 func TestUsageViewLiveFallbackWhenNoRollup(t *testing.T) {
+	t.Parallel()
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)
 	// Deliberately NO writeSnapshotsForTest here.
@@ -328,6 +332,7 @@ func TestUsageViewLiveFallbackWhenNoRollup(t *testing.T) {
 // plane as the read — viewer wildcards never reach it, an explicit
 // usage:read grant does (no new scope exists; derived data only).
 func TestUsageRefreshAuthBoundary(t *testing.T) {
+	t.Parallel()
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)
 	viewer := e.mintKey(t, `{"name":"v","scopes":["read:*"]}`)
@@ -348,6 +353,7 @@ func TestUsageRefreshAuthBoundary(t *testing.T) {
 }
 
 func TestRunPinUnpinAPI(t *testing.T) {
+	t.Parallel()
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)
 	// The pa run is hidden: pinning must NOT un-hide it (pin ≠ un-hide).

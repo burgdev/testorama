@@ -105,6 +105,7 @@ func resultDetail(t *testing.T, snap *reports.Snapshot, id string) (map[string]a
 // carry an empty (non-null) list, and the derived per-result snapshot
 // (the pane's mount) preserves the block.
 func TestResultDetailMetricAnnotation(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	testRun := seedMetricsProject(t, e, "p-slice2")
 	snap := e.build(testRun)
@@ -168,6 +169,7 @@ func TestResultDetailMetricAnnotation(t *testing.T) {
 // unaffected: the composed pane still reads it through the synthesized
 // doc.
 func TestShellMetricsAugmentationRetired(t *testing.T) {
+	t.Parallel()
 	page := string(reports.ShellHTML(reports.ShellOptions{
 		ReportName: "aug", ReportUUID: "run-1", Nonce: "n0nce0123",
 	}))

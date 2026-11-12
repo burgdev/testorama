@@ -47,6 +47,7 @@ func v2OpenSugg(t *testing.T, e *triageEnv, marker string) map[string]any {
 // --- V2-B1: confirm into an arbitrary defect -----------------------------------------
 
 func TestDefectV2ConfirmIntoTarget(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// Two same-root-cause failures with different entry windows: two
@@ -180,6 +181,7 @@ func mapify(t *testing.T, v any) map[string]any {
 // --- V2-B2: the suggestion occurrence feed ---------------------------------------------
 
 func TestDefectV2SuggestionOccurrences(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	msg := "SYNC_ERROR: replication lag"
 	trace := "at tests.Sync.testEleven (test_sync.py:41)\nat fixtures.Client (fixtures.py:88)\nat lib.Client.open (client.py:12)"
@@ -257,6 +259,7 @@ func TestDefectV2SuggestionOccurrences(t *testing.T) {
 // --- V2-B3: the subject activity feeds ---------------------------------------------------
 
 func TestDefectV2SubjectActivity(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// A suggestion: created (synthesized) → confirmed (keyed row).
@@ -334,6 +337,7 @@ func TestDefectV2SubjectActivity(t *testing.T) {
 // --- the anchor on the defect wire + scope boundaries ------------------------------------
 
 func TestDefectV2AnchorAndAuthScopes(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys
 		c.AdminToken = adminToken

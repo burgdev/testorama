@@ -316,6 +316,7 @@ func putAPITracker(t *testing.T, e *trackerEnv, stubURL string) {
 // TestTrackerConfigLayeringE2E: locked file layer wins, PUT/DELETE of
 // locked names refuse 409, secret fields refuse 400, listings redact.
 func TestTrackerConfigLayeringE2E(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := newTrackerEnv(t, nil, dir)
 	e.writeTrackersYAML(t, `
@@ -412,6 +413,7 @@ func TestTrackerConfigLayeringE2E(t *testing.T) {
 // visible → webhook comment notes the defect → webhook close fixes it →
 // replays refuse. All through the API against a real (stub) tracker.
 func TestDefectTrackerRoundTripE2E(t *testing.T) {
+	t.Parallel()
 	stub := newStubGitHub()
 	stubTS := httptest.NewServer(stub)
 	t.Cleanup(stubTS.Close)
@@ -573,6 +575,7 @@ func TestDefectTrackerRoundTripE2E(t *testing.T) {
 // TestTrackerOutageNeverBreaksTriageE2E: a 502-ing tracker fails jobs
 // visibly; triage mutations keep working throughout.
 func TestTrackerOutageNeverBreaksTriageE2E(t *testing.T) {
+	t.Parallel()
 	stub := newStubGitHub()
 	stubTS := httptest.NewServer(stub)
 	t.Cleanup(stubTS.Close)
@@ -624,6 +627,7 @@ func TestTrackerOutageNeverBreaksTriageE2E(t *testing.T) {
 // refills — the HMAC is the auth, this is the flood control the shared
 // pre-auth limiter cannot give a public route.
 func TestTrackerWebhookFloodGuardE2E(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := newTrackerEnv(t, nil, dir)
 	e.writeTrackersYAML(t, `
@@ -676,6 +680,7 @@ func TestTrackerWebhookFloodGuardE2E(t *testing.T) {
 // plane rides defects:read/write (add-defect-issues); the config
 // surface needs config scopes; the webhook mount needs no key at all.
 func TestTrackerScopeEnforcementE2E(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := newTrackerEnv(t, func(c *config.Config) {
 		c.AuthMode = config.AuthKeys

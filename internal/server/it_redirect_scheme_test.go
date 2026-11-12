@@ -18,6 +18,7 @@ import (
 )
 
 func TestRedirectSchemeTrustedProxyGate(t *testing.T) {
+	t.Parallel()
 	trust := func(cidrs ...string) *auth.ProxyTrust {
 		pt, err := auth.NewProxyTrust(cidrs)
 		if err != nil {

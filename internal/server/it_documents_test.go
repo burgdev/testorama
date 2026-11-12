@@ -100,6 +100,7 @@ func getRawWith(t *testing.T, client *http.Client, url string, hdr map[string]st
 // revalidation (304), the LIVE vs FINISHED cache classes, and the
 // no-oracle 404s for unknown or malformed result ids.
 func TestResultDocumentAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "doc", "run-1", false)
 	login := findResultByName(t, e, "doc", id, "user can log in")
@@ -232,6 +233,7 @@ func TestResultDocumentAPI(t *testing.T) {
 // that moves the document reds here; regenerate with
 // `go test ./internal/server -run TestResultDocumentWireGolden -update-golden`).
 func TestResultDocumentWireGolden(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "golden", "wire-1", false)
 	login := findResultByName(t, e, "golden", id, "user can log in")
@@ -290,6 +292,7 @@ func canonicalJSON(t *testing.T, raw []byte) []byte {
 // 304 revalidation), and the (result, hash) PAIRING is enforced — a hash
 // linked to a different result of the run answers 404 like a foreign one.
 func TestResultDocumentAttachmentsAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "doc", "run-1", false)
 	login := findResultByName(t, e, "doc", id, "user can log in")
@@ -467,6 +470,7 @@ func authFindResultByName(t *testing.T, e *authEnv, project, run, name, token st
 // 401, and a cross-project run id answers the no-leak 404 —
 // byte-identical to the same key asking for a nonexistent run.
 func TestResultDocumentAuthAdversarial(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, viewerToken := e.createKey(keyBody("viewer", []string{"alpha"}, []string{"read:*"}, ""))
 	_, ciToken := e.createKey(keyBody("ci-only", []string{"alpha"}, []string{"results:write"}, ""))
@@ -550,6 +554,7 @@ func TestResultDocumentAuthAdversarial(t *testing.T) {
 // document surface: a hidden run (and a hidden result) answer 404 without
 // an oracle — the same bytes a genuinely missing run answers with.
 func TestResultDocumentHiddenRun(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	_, viewerToken := e.createKey(keyBody("viewer", []string{"alpha"}, []string{"read:*"}, ""))
 

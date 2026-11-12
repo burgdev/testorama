@@ -52,6 +52,7 @@ func seedReqProject(t *testing.T, s *Service) (caseID string) {
 
 // TestRequirementRSQLFields: the aggregate fields compile and filter.
 func TestRequirementRSQLFields(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
@@ -94,6 +95,7 @@ func TestRequirementRSQLFields(t *testing.T) {
 
 // TestRequirementLinkTiers: manual/import via API, code refused both ways.
 func TestRequirementLinkTiers(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
@@ -122,6 +124,7 @@ func TestRequirementLinkTiers(t *testing.T) {
 
 // TestRequirementConfigValidation: pattern/template validated at save.
 func TestRequirementConfigValidation(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	seedReqProject(t, s)
 	ctx := context.Background()
@@ -179,6 +182,7 @@ func TestRequirementConfigValidation(t *testing.T) {
 // delete would silently resurrect at the next ingest); once the claims
 // are gone the delete succeeds.
 func TestRequirementDeleteCodeClaim409(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
@@ -224,6 +228,7 @@ func TestRequirementDeleteCodeClaim409(t *testing.T) {
 
 // TestRequirementMatrix: cell math over two runs and a removal.
 func TestRequirementMatrix(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
@@ -278,6 +283,7 @@ func TestRequirementMatrix(t *testing.T) {
 // each requirement's cells are exactly the shipped columns, never the
 // whole run history.
 func TestRequirementMatrixBoundedCells(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
@@ -337,6 +343,7 @@ func TestRequirementMatrixBoundedCells(t *testing.T) {
 // skipped the ownership check, matched 0 rows in its plane-guarded
 // WHERE, and re-read + answered the FOREIGN row with 200).
 func TestReqSourcesPlaneOwnership(t *testing.T) {
+	t.Parallel()
 	s := newReqTestService(t)
 	ctx := context.Background()
 	for _, p := range []string{"alpha", "beta"} {

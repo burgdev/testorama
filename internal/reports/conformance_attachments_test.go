@@ -177,6 +177,7 @@ func collectDocLinks(doc map[string]any) []attLink {
 // nothing ingested is lost (every ref class surfaces), and nothing
 // surfaced is fabricated (every link id is byte-exact ingested content).
 func TestAttachmentConservationEveryFieldClass(t *testing.T) {
+	t.Parallel()
 	e := newReportEnv(t)
 	files, contents := attConsFixture(t)
 	res, aerr := e.svc.IngestBatch(e.ctx, model.DefaultOrgID, ingest.BatchRequest{

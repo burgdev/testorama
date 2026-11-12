@@ -18,6 +18,7 @@ import (
 // testorama style DIRECTLY (D0.4's no-redirect default), and unknown
 // styles 404 naming the known set.
 func TestReportStyleRoutingMatrix(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "styles-1", false)
 
@@ -99,6 +100,7 @@ func TestReportStyleRoutingMatrix(t *testing.T) {
 // SPA carries no inline scripts; the nonce contract is the AWESOME
 // shell's), nosniff on, revalidate-always caching.
 func TestReportStyleSPAShellCSP(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "styles-csp", false)
 
@@ -120,6 +122,7 @@ func TestReportStyleSPAShellCSP(t *testing.T) {
 // awesome AND testorama prefixes — future styles and the compare page
 // share one dataset contract.
 func TestReportStyleDataFilesUnderBothStyles(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "styles-data", false)
 
@@ -160,6 +163,7 @@ func TestReportStyleDataFilesUnderBothStyles(t *testing.T) {
 // dispatch — every style path (and unknown ones) enforces the same 401
 // for anonymous access in keyed mode.
 func TestReportStyleGuardCoversNamespace(t *testing.T) {
+	t.Parallel()
 	e := newAuthEnv(t, nil)
 	payload, contentType := multipartBody(t, embedFixture(t))
 	status, _, body := e.call("POST", "/api/v1/projects/rep/uploads", adminToken,

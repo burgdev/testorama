@@ -127,6 +127,7 @@ func vtEnv(t *testing.T) (e *authEnv, vp, vpWeb string, web, both, alphaOnly, ga
 // TestVirtualCRUDIT: admin CRUD + write-time validation + the admin
 // plane's scope boundary (a session principal never reaches it).
 func TestVirtualCRUDIT(t *testing.T) {
+	t.Parallel()
 	e, _, vpWeb, _, _, _, _ := vtEnv(t)
 
 	// Read back.
@@ -185,6 +186,7 @@ func TestVirtualCRUDIT(t *testing.T) {
 // viewer may see in each member, narrowed by the virtual predicate;
 // rows render with their REAL project; totals are honest per viewer.
 func TestVirtualUnionIT(t *testing.T) {
+	t.Parallel()
 	e, vp, vpWeb, web, both, alphaOnly, gammaOnly := vtEnv(t)
 
 	// Admin (unrestricted): the full union, newest first, real project
@@ -326,6 +328,7 @@ func TestVirtualUnionIT(t *testing.T) {
 // TestVirtualRefusalsIT: writes and real-project surfaces refuse 400
 // with pointed guidance; the read set serves.
 func TestVirtualRefusalsIT(t *testing.T) {
+	t.Parallel()
 	e, vp, vpWeb, web, _, _, _ := vtEnv(t)
 	token := web
 	refuses := func(method, path string, body string) {
@@ -399,6 +402,7 @@ func TestVirtualRefusalsIT(t *testing.T) {
 // TestVirtualProjectsListIT: the projects list carries virtual entries
 // with the EFFECTIVE member count, hidden members never leak.
 func TestVirtualProjectsListIT(t *testing.T) {
+	t.Parallel()
 	e, vp, _, web, _, alphaOnly, gammaOnly := vtEnv(t)
 
 	entry := func(token string) map[string]any {
@@ -440,6 +444,7 @@ func TestVirtualProjectsListIT(t *testing.T) {
 // TestVirtualSSEIT: project.<vp> fans over the effective member topics;
 // the frame gate then applies each member's boundary per frame.
 func TestVirtualSSEIT(t *testing.T) {
+	t.Parallel()
 	e, vp, _, web, _, _, _ := vtEnv(t)
 	conn := openVisSSE(t, e, web, "project."+vp)
 	defer conn.close()
@@ -480,6 +485,7 @@ func TestVirtualSSEIT(t *testing.T) {
 // TestVirtualCoverageIT: the partial-visibility audit — effective
 // member coverage per user and per group plus the inverted member gaps.
 func TestVirtualCoverageIT(t *testing.T) {
+	t.Parallel()
 	e, vp, _, _, _, _, _ := vtEnv(t)
 	status, _, body := e.admin("GET", "/api/v1/admin/virtual-projects/"+vp+"/visibility", nil)
 	if status != http.StatusOK {

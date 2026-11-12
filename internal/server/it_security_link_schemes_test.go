@@ -16,6 +16,7 @@ import (
 // schemeless prefixes answer 400 naming the scheme; http(s) and mailto
 // prefixes (and templates that OPEN with a variable) save cleanly.
 func TestLinkSchemeAllowlistOnSave(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 
 	bad := []struct{ tpl, wantErr string }{
@@ -61,6 +62,7 @@ func TestLinkSchemeAllowlistOnSave(t *testing.T) {
 // (the value stays plain text client-side), and a mailto render
 // survives.
 func TestLinkSchemeDropsRenderedOffenders(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	// The fixture run (branch=main) plus two crafted props: the payload
 	// and a mailto address (planted as ingest data would write them).
@@ -110,6 +112,7 @@ func TestLinkSchemeDropsRenderedOffenders(t *testing.T) {
 // row (planted by SQL, predating the save-time gate) is REPORTED by the
 // config surface (invalid_scheme) and its links never render.
 func TestLinkSchemeStoredOffenderFlag(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	// The legacy offender, straight into the table the way an
 	// pre-allowlist deployment would have stored it.

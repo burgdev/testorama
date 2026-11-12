@@ -52,6 +52,7 @@ func executorSource(t *testing.T, dir string) string {
 // executor-derived ref carries the URL hash suffix, and the run row's
 // external_ref matches it (the salted ref rode every batch).
 func TestRemoteImportRefSaltExecutorDerived(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		allowPrivateCfg(cfg)
 		saltOnCfg(cfg)
@@ -82,6 +83,7 @@ func TestRemoteImportRefSaltExecutorDerived(t *testing.T) {
 // the explicit tier — an executor-bearing source imported with an
 // explicit ref binds under that ref verbatim.
 func TestRemoteImportRefSaltExplicitUnsalted(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		allowPrivateCfg(cfg)
 		saltOnCfg(cfg)
@@ -100,6 +102,7 @@ func TestRemoteImportRefSaltExplicitUnsalted(t *testing.T) {
 // the UP- assignment — an executor-less source keeps the bare UP-<8hex>
 // shape (which already carries the URL hash).
 func TestRemoteImportRefSaltAssignedUnchanged(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		allowPrivateCfg(cfg)
 		saltOnCfg(cfg)
@@ -121,6 +124,7 @@ func TestRemoteImportRefSaltAssignedUnchanged(t *testing.T) {
 // the SAME URL must still converge on ONE run (same hash → same salted
 // ref → resolve-or-create hits the existing run).
 func TestRemoteImportRefSaltSameURLConvergence(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		allowPrivateCfg(cfg)
 		saltOnCfg(cfg)
@@ -153,6 +157,7 @@ func TestRemoteImportRefSaltSameURLConvergence(t *testing.T) {
 // DIFFERENT URLs land on two distinct runs under salt, where the
 // unsalted semantics would collapse them onto one.
 func TestRemoteImportRefSaltDistinctURLsSplit(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		allowPrivateCfg(cfg)
 		saltOnCfg(cfg)
@@ -194,6 +199,7 @@ func TestRemoteImportRefSaltDistinctURLsSplit(t *testing.T) {
 // the global knob OFF, project B stays unsalted with the global knob ON.
 // The read goes through the existing settings GET seam (no query/ edits).
 func TestRemoteImportRefSaltPerProjectOverride(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) {
 		allowPrivateCfg(cfg)
 		saltOnCfg(cfg)
@@ -222,6 +228,7 @@ func TestRemoteImportRefSaltPerProjectOverride(t *testing.T) {
 // also enables where the global knob is off — the collision-split fleet
 // pattern (global stays canonical, only the colliding projects opt in).
 func TestRemoteImportRefSaltProjectRowEnablesUnderGlobalOff(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg) // global OFF
 	createIdentityProject(t, e, "imp")
 	setProjectRefSalt(t, e, "imp", "true")

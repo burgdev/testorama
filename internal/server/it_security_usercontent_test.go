@@ -294,6 +294,7 @@ func ucMintExp() string { return strconv.FormatInt(time.Now().Add(contentSignTTL
 // the knob unset there are NO redirects, NO host interception and
 // byte-identical CSPs — today's behavior, unchanged.
 func TestSecurityUserContentDefaultOff(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, nil)
 	id := ucSeed(t, e, "ucoff", "off-run")
 
@@ -344,6 +345,7 @@ func TestSecurityUserContentDefaultOff(t *testing.T) {
 // class keeps serving same-origin (the scope law: only document bytes
 // move).
 func TestSecurityUserContentRedirectsSeam(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -393,6 +395,7 @@ func TestSecurityUserContentRedirectsSeam(t *testing.T) {
 // serves the bytes on the content host — with NO Authorization, NO
 // cookie, only exp+sig — under the SAME disposition/CSP laws.
 func TestSecurityUserContentRedirectFollows(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -447,6 +450,7 @@ func TestSecurityUserContentRedirectFollows(t *testing.T) {
 // TestSecurityUserContentExpiredRefused: an expired exp is refused even
 // with a perfectly computed signature.
 func TestSecurityUserContentExpiredRefused(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -463,6 +467,7 @@ func TestSecurityUserContentExpiredRefused(t *testing.T) {
 // path A never serves path B (the MAC is path-bound) — nor a different
 // attachment, nor an extension-traversal alias.
 func TestSecurityUserContentTamperedPathRefused(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -505,6 +510,7 @@ func TestSecurityUserContentTamperedPathRefused(t *testing.T) {
 // 'report' with the sig lost in the fragment - fails closed, but real
 // files broke).
 func TestSecurityUserContentEscapedPathNames(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -542,6 +548,7 @@ func TestSecurityUserContentEscapedPathNames(t *testing.T) {
 }
 
 func TestSecurityUserContentCrossDomainReplayRefused(t *testing.T) {
+	t.Parallel()
 	// Half 1: the app plane is signature-blind.
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
@@ -588,6 +595,7 @@ func TestSecurityUserContentCrossDomainReplayRefused(t *testing.T) {
 // TestSecurityUserContentSignatureGrammar — the malformed-shape
 // refusals (all 403, never 500, never bytes).
 func TestSecurityUserContentSignatureGrammar(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -623,6 +631,7 @@ func TestSecurityUserContentSignatureGrammar(t *testing.T) {
 // /api path 404s EVEN WITH a perfectly valid signature for it (the
 // family allowlist runs before verification), and write methods 405.
 func TestSecurityUserContentNoAPI(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -663,6 +672,7 @@ func TestSecurityUserContentNoAPI(t *testing.T) {
 // signature is the only authorization; the __Host- cookie is host-only
 // on the application host and never reaches this vhost in a browser).
 func TestSecurityUserContentCookieIsNotAuth(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -685,6 +695,7 @@ func TestSecurityUserContentCookieIsNotAuth(t *testing.T) {
 // the API listing (handleResultAttachments) hands out SIGNED content
 // URLs that actually serve.
 func TestSecurityUserContentHEADAndListing(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 		cfg.AuthMode, cfg.AdminToken = config.AuthKeys, ucAdmin
@@ -750,6 +761,7 @@ func TestSecurityUserContentHEADAndListing(t *testing.T) {
 // shell; img-src, connect-src on the viewer shell) so the redirect seam
 // stays usable; every extra is the EXACT origin, never a wildcard.
 func TestSecurityUserContentCSPExtras(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
@@ -793,6 +805,7 @@ func cspDirective(t *testing.T, csp, directive string) string {
 // fetch runs credentials:'include'), never a wildcard, nothing for
 // strangers.
 func TestSecurityUserContentCORSHandshake(t *testing.T) {
+	t.Parallel()
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 		cfg.BaseURL = "https://app.example.test"
@@ -843,6 +856,7 @@ func TestSecurityUserContentCORSHandshake(t *testing.T) {
 // viewer styles, the per-result scope, the vendored .ext variant, and
 // the refusals (API paths, nested hashes, missing pieces).
 func TestParseContentPath(t *testing.T) {
+	t.Parallel()
 	run, hash := "run"+strings.Repeat("a", 26), strings.Repeat("ab", 32)
 	for _, tc := range []struct {
 		path      string
@@ -881,6 +895,7 @@ func TestParseContentPath(t *testing.T) {
 // TestDocumentCapable pins the scope-law classes: exactly the
 // markup/script-capable kinds move; images, video, archives, logs do not.
 func TestDocumentCapable(t *testing.T) {
+	t.Parallel()
 	for _, yes := range []struct{ name, mime string }{
 		{"report.html", ""}, {"page.htm", ""}, {"doc.xhtml", ""}, {"vector.svg", ""},
 		{"mislabeled.bin", "text/html"}, {"mislabeled2", "application/xhtml+xml"}, {"mislabeled3", "IMAGE/SVG+XML"},

@@ -99,6 +99,7 @@ func (e *triageEnv) transition(t *testing.T, id, to string) {
 // at all), and the known-rendering surfaces (case view muted, exactly
 // one defect-driven mute).
 func TestTriageScenarioRecurringFailureAutoAttachKnownRendering(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	// TestRun 1: the failure enters triage once and is confirmed.
@@ -170,6 +171,7 @@ func TestTriageScenarioRecurringFailureAutoAttachKnownRendering(t *testing.T) {
 // and the affected case re-evaluates on the next run: the returning
 // signature reopens the defect AND re-arms the mute through it.
 func TestTriageScenarioDefectFixedLiftsMutesAndReevaluates(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 
 	if code, ub := e.upload(t, failedResult("b1000000-0000-0000-0000-000000000001",
@@ -223,6 +225,7 @@ func TestTriageScenarioDefectFixedLiftsMutesAndReevaluates(t *testing.T) {
 // BLOCK auto-verification — the linked set is not all green. The green
 // run afterwards flips it (positive half in the same test).
 func TestTriageLinkedCaseRedAfterFixBlocksAutoVerify(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	// occurrence, N=1: one all-green run verifies; the red run blocks.
 	if code, b := e.put(t, "/api/v1/admin/triage/resolution-policy", map[string]any{"n": 1}); code != 200 {
@@ -278,6 +281,7 @@ func TestTriageLinkedCaseRedAfterFixBlocksAutoVerify(t *testing.T) {
 // auto-verification — and the scope suggestion it spawns must stay open
 // (a human links it; nothing is silent).
 func TestTriageScopeMatchAfterFixBlocksAutoVerify(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, func(s *triage.Settings) {
 		s.VerifyWindow = 300 * time.Millisecond
 	})
@@ -337,6 +341,7 @@ func TestTriageScopeMatchAfterFixBlocksAutoVerify(t *testing.T) {
 // own testRun — props and testRun.url render from the OVERRIDDEN testRun
 // (control render from the result's own testRun proves non-vacuity).
 func TestTriagePrefillTestRunOverrideWins(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFileT(t, filepath.Join(dir, "links.yaml"), `
 - name: board
@@ -407,6 +412,7 @@ func TestTriagePrefillTestRunOverrideWins(t *testing.T) {
 // for its signature) and NOTHING else — zero occurrences, zero links,
 // zero mutes (defect-scoped AND project-wide), case view unmuted.
 func TestTriageScopeMatchCreatesSuggestionOnlyFullSweep(t *testing.T) {
+	t.Parallel()
 	e := newTriageEnv(t, nil, nil)
 	if code, ub := e.upload(t, passedResult("z0000000-0000-0000-0000-000000000000",
 		"hist-sweep-seed", "Sweep.seed")); code != 200 {

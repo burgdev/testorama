@@ -90,6 +90,7 @@ func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Se
 // in: 600 files with fetches failing after 520 lands exactly batch 1
 // (256), holds batch 2, and dies assembling batch 3.
 func TestRemoteImportMidStreamFailureFinalizesRun(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
@@ -151,6 +152,7 @@ func TestRemoteImportMidStreamFailureFinalizesRun(t *testing.T) {
 // materialize a run on the late-binding lane — no run row, nothing for
 // the heartbeat to finish.
 func TestRemoteImportFailureZeroBatchesStaysAbsent(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, allowPrivateCfg)
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()

@@ -221,6 +221,7 @@ func defaultGHPages() map[string]string {
 // --- interval knob -------------------------------------------------------------
 
 func TestMilestonePullIntervalFromEnv(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		env  string
 		want time.Duration
@@ -262,6 +263,7 @@ func stubClient(t *testing.T, def Def, stub *msStub) *Client {
 }
 
 func TestListMilestonesGitHubMapping(t *testing.T) {
+	t.Parallel()
 	stub := &msStub{pages: defaultGHPages()}
 	c := stubClient(t, ghDef("https://stub.example"), stub)
 	ms, err := c.ListMilestones(context.Background())
@@ -297,6 +299,7 @@ func TestListMilestonesGitHubMapping(t *testing.T) {
 }
 
 func TestListMilestonesGitHubPagination(t *testing.T) {
+	t.Parallel()
 	// Two full pages (milestonePageSize each) + a short third page.
 	pages := map[string]string{
 		ghMSPath: ghMilestonesPage(0, milestonePageSize, "open"),
@@ -328,6 +331,7 @@ func TestListMilestonesGitHubPagination(t *testing.T) {
 }
 
 func TestListMilestonesJiraShapes(t *testing.T) {
+	t.Parallel()
 	paged := map[string]string{jiraVPath: `{"startAt":0,"maxResults":50,"total":2,"isLast":true,"values":[` +
 		`{"id":"101","name":"2.0","description":"next","released":false,"archived":false,` +
 		`"startDate":"2026-01-05","releaseDate":"2026-04-01"},` +
@@ -370,6 +374,7 @@ func TestListMilestonesJiraShapes(t *testing.T) {
 }
 
 func TestListMilestonesJiraMultiPage(t *testing.T) {
+	t.Parallel()
 	stub := &msStub{}
 	ts := httptest.NewServer(stub.route(func(w http.ResponseWriter, r *http.Request) {
 		start := 0
@@ -402,6 +407,7 @@ func TestListMilestonesJiraMultiPage(t *testing.T) {
 }
 
 func TestListMilestonesConfigRefusals(t *testing.T) {
+	t.Parallel()
 	gh := ghDef("https://stub.example")
 	gh.Repo = ""
 	if _, err := NewClient(gh, false).ListMilestones(context.Background()); err == nil ||
@@ -417,6 +423,7 @@ func TestListMilestonesConfigRefusals(t *testing.T) {
 }
 
 func TestListMilestonesHTTPErrorShape(t *testing.T) {
+	t.Parallel()
 	stub := &msStub{pages: map[string]string{ghMSPath: ""}} // 404 body
 	c := stubClient(t, ghDef("https://stub.example"), stub)
 	_, err := c.ListMilestones(context.Background())
@@ -432,6 +439,7 @@ func TestListMilestonesHTTPErrorShape(t *testing.T) {
 // --- engine: the hybrid law ------------------------------------------------------
 
 func TestRunMilestonePullCreatesTrackerEntities(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	sum, err := h.plane.RunMilestonePull(context.Background())
@@ -499,6 +507,7 @@ func newPullHarnessWithURL(t *testing.T, mkDef func(string) Def, pages map[strin
 }
 
 func TestRunMilestonePullNeverClobbersManual(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	h.seedMilestone(t, "mst_manual1", "v1.0", "manual", "open", 1, 2)
@@ -519,6 +528,7 @@ func TestRunMilestonePullNeverClobbersManual(t *testing.T) {
 }
 
 func TestRunMilestonePullAdoptsIngestEntities(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	h.seedMilestone(t, "mst_ing1", "v1.0", "ingest", "open", 0, 0)
@@ -539,6 +549,7 @@ func TestRunMilestonePullAdoptsIngestEntities(t *testing.T) {
 }
 
 func TestRunMilestonePullUpdatesAndFreezesOnRelease(t *testing.T) {
+	t.Parallel()
 	openPages := map[string]string{ghMSPath: `[` +
 		`{"number":1,"title":"v1.0","state":"open","html_url":"https://stub.example/m/1",` +
 		`"due_on":"2026-02-10T12:00:00Z"}]`}
@@ -571,6 +582,7 @@ func TestRunMilestonePullUpdatesAndFreezesOnRelease(t *testing.T) {
 }
 
 func TestRunMilestonePullUnreleaseReenablesLive(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	if _, err := h.plane.RunMilestonePull(context.Background()); err != nil {
@@ -598,6 +610,7 @@ func TestRunMilestonePullUnreleaseReenablesLive(t *testing.T) {
 }
 
 func TestRunMilestonePullNeverDeletes(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	if _, err := h.plane.RunMilestonePull(context.Background()); err != nil {
@@ -618,6 +631,7 @@ func TestRunMilestonePullNeverDeletes(t *testing.T) {
 }
 
 func TestRunMilestonePullIdempotent(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	if _, err := h.plane.RunMilestonePull(context.Background()); err != nil {
@@ -636,6 +650,7 @@ func TestRunMilestonePullIdempotent(t *testing.T) {
 }
 
 func TestRunMilestonePullResolvesThroughAlias(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	// A locally-renamed entity: name "1.0 Stable", alias keeps the old
@@ -669,6 +684,7 @@ func TestRunMilestonePullResolvesThroughAlias(t *testing.T) {
 }
 
 func TestRunMilestonePullJiraEndToEnd(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{jiraVPath: `{"startAt":0,"maxResults":50,"total":2,"isLast":true,"values":[` +
 		`{"id":"101","name":"2.0","released":false,"archived":false,"startDate":"2026-01-05","releaseDate":"2026-04-01"},` +
 		`{"id":"100","name":"1.0","released":true,"archived":false,"releaseDate":"2026-01-15"}]}`}
@@ -694,6 +710,7 @@ func TestRunMilestonePullJiraEndToEnd(t *testing.T) {
 }
 
 func TestRunMilestonePullUnknownTrackerRecordedNotFatal(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "does-not-exist")
 	sum, err := h.plane.RunMilestonePull(context.Background())
@@ -706,6 +723,7 @@ func TestRunMilestonePullUnknownTrackerRecordedNotFatal(t *testing.T) {
 }
 
 func TestRunMilestonePullNoSettingNoCalls(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	sum, err := h.plane.RunMilestonePull(context.Background())
 	if err != nil {
@@ -717,6 +735,7 @@ func TestRunMilestonePullNoSettingNoCalls(t *testing.T) {
 }
 
 func TestRunMilestonePullOffAndUnsetValuesSkip(t *testing.T) {
+	t.Parallel()
 	for _, val := range []string{`"off"`, `""`} {
 		h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 		ctx := context.Background()
@@ -736,6 +755,7 @@ func TestRunMilestonePullOffAndUnsetValuesSkip(t *testing.T) {
 }
 
 func TestRunMilestonePullInvalidNameSkippedLoudly(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{ghMSPath: `[` +
 		`{"number":3,"title":"","state":"open","html_url":""},` +
 		`{"number":4,"title":"ok","state":"open","html_url":"https://stub.example/m/4"}]`}
@@ -751,6 +771,7 @@ func TestRunMilestonePullInvalidNameSkippedLoudly(t *testing.T) {
 }
 
 func TestRunMilestonePullSummaryReportShape(t *testing.T) {
+	t.Parallel()
 	s := &MilestonePullSummary{ProjectsConfigured: 1, TrackersPulled: 1, MilestonesSeen: 2,
 		Created: 2, Errors: []string{"boom"}}
 	r := s.Report()
@@ -771,6 +792,7 @@ func TestRunMilestonePullSummaryReportShape(t *testing.T) {
 // remote owns the row, the alias claimant is refused loudly, and the row
 // does not flip-flop on later passes.
 func TestRunMilestonePullAliasCollisionNoFlipFlop(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{ghMSPath: `[` +
 		`{"number":1,"title":"v1.0","state":"closed","html_url":"https://stub.example/m/old","closed_at":"2026-02-11T09:30:00Z"},` +
 		`{"number":2,"title":"1.0 Stable","state":"open","html_url":"https://stub.example/m/new"}]`}
@@ -803,6 +825,7 @@ func TestRunMilestonePullAliasCollisionNoFlipFlop(t *testing.T) {
 // The 500-milestone ceiling is never silent: the pass says so in its error
 // list (job row) and pulls exactly the ceiling.
 func TestRunMilestonePullCeilingIsLoud(t *testing.T) {
+	t.Parallel()
 	h := newPullHarnessWithURL(t, ghDef, defaultGHPages())
 	h.setPull(t, "p1", "gh-main")
 	h.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

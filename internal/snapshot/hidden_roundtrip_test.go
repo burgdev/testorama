@@ -48,6 +48,7 @@ func runCounters(t *testing.T, d *db.DB, run string) (passed, total int64) {
 }
 
 func TestHiddenSectionRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src := openDB(t)
 	_, _, r1, _ := hidSeed(t, src, "hp")
@@ -112,6 +113,7 @@ func TestHiddenSectionRoundTrip(t *testing.T) {
 }
 
 func TestHiddenSectionClearsUnlisted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dst := openDB(t)
 	hidSeed(t, dst, "hp")

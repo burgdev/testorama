@@ -23,6 +23,7 @@ import (
 // must LEAK while the bypass is on, and restore to the no-leak 404 the
 // moment it is off.
 func TestSecurityTenancyGuardMatrixFailsOnBypass(t *testing.T) {
+	t.Parallel()
 	e := bootSweepEnv(t, nil)
 	// ORG B + a PURE org-B owner (no instance flag — the operations
 	// plane would pass orgScope's check by design and prove nothing).

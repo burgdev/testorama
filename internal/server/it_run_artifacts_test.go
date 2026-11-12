@@ -104,6 +104,7 @@ func seededRunWithGlobals(t *testing.T, e *env, ref string) (run string, errID, 
 // (text + attachment with the serving policy), validation 400s, the
 // closed-run 409.
 func TestRunArtifactsOverWire(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {})
 	ensureProject(t, e, "acme")
 	run, errID, stdoutID := seededRunWithGlobals(t, e, "ra#1")
@@ -240,6 +241,7 @@ func TestRunArtifactsOverWire(t *testing.T) {
 // bytes modulo echoed ids) for the listing, the full body AND the write;
 // no foreign-org marker ever surfaces.
 func TestRunArtifactsOrgGating(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {})
 	ensureProject(t, e, "acme")
 
@@ -310,6 +312,7 @@ func TestRunArtifactsOrgGating(t *testing.T) {
 // branch pins text/plain at read time (both layers, one law): the body
 // serves inert text from our origin, never a rendered HTML document.
 func TestRunArtifactStoredXSSRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {})
 	ensureProject(t, e, "acme")
 	run, _, _ := seededRunWithGlobals(t, e, "ra#xss")
@@ -362,6 +365,7 @@ func TestRunArtifactStoredXSSRefused(t *testing.T) {
 // year-long immutable pin would serve stale content. Both branches
 // answer private, no-cache (revalidation; the ETag still 304s).
 func TestRunArtifactMutableIdCaching(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {})
 	ensureProject(t, e, "acme")
 	run, errID, _ := seededRunWithGlobals(t, e, "ra#cache")
@@ -398,6 +402,7 @@ func TestRunArtifactMutableIdCaching(t *testing.T) {
 // answers 413 body-too-large (the capped reader ran out — too large,
 // not unparsable), never 400 bad-json.
 func TestRunArtifactBodyOverflow413(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {})
 	ensureProject(t, e, "acme")
 	run, _, _ := seededRunWithGlobals(t, e, "ra#413")
@@ -423,6 +428,7 @@ func TestRunArtifactBodyOverflow413(t *testing.T) {
 // project membership is existence information, byte-identical to a
 // missing run (the tenancy oracle hardening).
 func TestRunArtifactWrongProjectMissShape(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {})
 	ensureProject(t, e, "acme")
 	ensureProject(t, e, "otherproj")

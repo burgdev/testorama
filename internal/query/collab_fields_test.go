@@ -23,6 +23,7 @@ func compileCase(t *testing.T, filter string) (string, []any, error) {
 }
 
 func TestCompileCaseMemberFilters(t *testing.T) {
+	t.Parallel()
 	ownerSub := caseFields["owner"].sub
 	memberSub := caseFields["member"].sub
 
@@ -76,6 +77,7 @@ func TestCompileCaseMemberFilters(t *testing.T) {
 }
 
 func TestCompileCaseCommentFilter(t *testing.T) {
+	t.Parallel()
 	sqlStr, args := mustCompileCase(t, "comment==Flaky")
 	if !strings.HasPrefix(sqlStr, "EXISTS (SELECT 1 FROM case_comments cc") {
 		t.Fatalf("comment== shape: %q", sqlStr)
@@ -117,6 +119,7 @@ func TestCompileCaseCommentFilter(t *testing.T) {
 }
 
 func TestCompileCaseCollabOrderRejected(t *testing.T) {
+	t.Parallel()
 	// Set/substring filters are not columns: ordering refuses honestly
 	// rather than emitting empty ORDER BY expressions.
 	for _, field := range []string{"owner", "member", "reviewer", "watcher", "comment"} {
@@ -128,6 +131,7 @@ func TestCompileCaseCollabOrderRejected(t *testing.T) {
 }
 
 func TestEscapeLike(t *testing.T) {
+	t.Parallel()
 	if got := escapeLike(`a\b%c_d`); got != `a\\b\%c\_d` {
 		t.Fatalf("escapeLike: %q", got)
 	}

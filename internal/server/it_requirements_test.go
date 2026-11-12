@@ -81,6 +81,7 @@ func reqGet(t *testing.T, e *env, url string) (int, map[string]any) {
 }
 
 func TestRequirementAPIEndToEnd(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 
 	// Warm the project row (auto-create happens at ingest; the config
@@ -274,6 +275,7 @@ func TestRequirementAPIEndToEnd(t *testing.T) {
 // code) the delete sticks, and a further claim-free ingest must NOT
 // resurrect the entity. A fresh claim re-provisions — by design.
 func TestRequirementDeleteResurrectGuard(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	// Default-empty (G4): a source must exist before anything extracts —
 	// the compat config PUT provisions the project's 'requirement' source
@@ -328,6 +330,7 @@ func TestRequirementDeleteResurrectGuard(t *testing.T) {
 // link's name as key; the manual surface adds import-tier claims beside
 // the code claim on the same case.
 func TestRequirementLinkSourceAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, nil)
 	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
 	code, body := reqDo(e, http.MethodPut, "/api/v1/projects/proj/requirements/config",

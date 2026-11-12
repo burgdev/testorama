@@ -21,6 +21,7 @@ func mkRow(id, name, status string, seq int64, flaky bool, values ...string) tre
 }
 
 func TestTreePathCodec(t *testing.T) {
+	t.Parallel()
 	for _, vals := range [][]string{
 		{},
 		{""},
@@ -54,6 +55,7 @@ func suiteLevels() []treeLevel {
 }
 
 func TestTreeGroupRootIsLazySummaries(t *testing.T) {
+	t.Parallel()
 	levels := suiteLevels()
 	rows := []treeRow{
 		mkRow("r1", "login", "passed", 1, false, "Web", "Auth", "Login"),
@@ -96,6 +98,7 @@ func TestTreeGroupRootIsLazySummaries(t *testing.T) {
 }
 
 func TestTreeLazyExpansionPerLevel(t *testing.T) {
+	t.Parallel()
 	levels := suiteLevels()
 	rows := []treeRow{
 		mkRow("r1", "login", "passed", 1, false, "Web", "Auth", "Login"),
@@ -148,6 +151,7 @@ func TestTreeLazyExpansionPerLevel(t *testing.T) {
 }
 
 func TestTreeChildrenCapAndTruncated(t *testing.T) {
+	t.Parallel()
 	levels := []treeLevel{{key: "severity"}}
 	var rows []treeRow
 	for i := 0; i < 5; i++ {
@@ -174,6 +178,7 @@ func TestTreeChildrenCapAndTruncated(t *testing.T) {
 }
 
 func TestTreeNodeDeeperThanGrouperRejected(t *testing.T) {
+	t.Parallel()
 	levels := []treeLevel{{key: "package"}}
 	if _, err := groupTree(levels, nil, []string{"a", "b"}, 10, "package"); err == nil {
 		t.Fatal("node deeper than the grouper must fail")
@@ -185,6 +190,7 @@ func TestTreeNodeDeeperThanGrouperRejected(t *testing.T) {
 // ancestor — never an "Unknown <level>" node (upstream byLabels drops
 // empty layers; see tree.go's oracle comment for the file + behavior).
 func TestTreeUnknownLevelSkipping(t *testing.T) {
+	t.Parallel()
 	// effPath: values minus empty entries, order preserved.
 	r := treeRow{values: []string{"", "Auth", ""}}
 	if p := r.effPath(); len(p) != 1 || p[0] != "Auth" {
@@ -257,6 +263,7 @@ func TestTreeUnknownLevelSkipping(t *testing.T) {
 }
 
 func TestResolveTreeGrouper(t *testing.T) {
+	t.Parallel()
 	if lv, aerr := resolveTreeGrouper("suite"); aerr != nil || len(lv) != 3 || lv[0].key != "parentSuite" {
 		t.Errorf("suite grouper = %+v err=%v", lv, aerr)
 	}
@@ -280,6 +287,7 @@ func TestResolveTreeGrouper(t *testing.T) {
 // attaches a result missing a mid-level key to its nearest known
 // ancestor (no "Unknown subplatform" node).
 func TestCustomTreeGrouper(t *testing.T) {
+	t.Parallel()
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)
 	ctx := context.Background()

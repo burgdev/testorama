@@ -23,6 +23,7 @@ import (
 // the import (the reported failure mode) unless the per-job max_files
 // override raises the effective cap for this job only.
 func TestRemoteImportMaxFilesOverrideRaisesPastDefault(t *testing.T) {
+	t.Parallel()
 	_, c := streamingEnv(t, func(cfg *config.Config) {
 		cfg.Imports.AllowPrivateHosts = true
 		cfg.Imports.MaxFiles = 3 // the deployment default — would refuse 8 files
@@ -44,6 +45,7 @@ func TestRemoteImportMaxFilesOverrideRaisesPastDefault(t *testing.T) {
 // favor of the deployment default) — the refusal must carry the
 // request's number, not the deployment's.
 func TestRemoteImportMaxFilesOverrideLowersCap(t *testing.T) {
+	t.Parallel()
 	_, c := streamingEnv(t, func(cfg *config.Config) {
 		cfg.Imports.AllowPrivateHosts = true
 		cfg.Imports.MaxFiles = 100 // generous deployment default
@@ -79,6 +81,7 @@ func TestRemoteImportMaxFilesOverrideLowersCap(t *testing.T) {
 // posture the attachment gate already has: a negative file count is a
 // pointed 400, synchronous (no job, no fetch).
 func TestRemoteImportMaxFilesNegativeRefused(t *testing.T) {
+	t.Parallel()
 	_, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
 	createImportRun(t, c, "imp", "maxfiles-neg#1")
 
@@ -93,6 +96,7 @@ func TestRemoteImportMaxFilesNegativeRefused(t *testing.T) {
 // request past it refuses honestly (never silently clamped), naming
 // both numbers, before any job is created.
 func TestRemoteImportMaxFilesCeilingRefused(t *testing.T) {
+	t.Parallel()
 	_, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
 	createImportRun(t, c, "imp", "maxfiles-ceiling#1")
 
@@ -111,6 +115,7 @@ func TestRemoteImportMaxFilesCeilingRefused(t *testing.T) {
 // joined the known-field list (a typo'd sibling key must not get a
 // known-field list that is already stale).
 func TestRemoteImportMaxFilesUnknownFieldMentionsIt(t *testing.T) {
+	t.Parallel()
 	_, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
 	createImportRun(t, c, "imp", "maxfiles-unknown#1")
 
@@ -134,6 +139,7 @@ func TestRemoteImportMaxFilesUnknownFieldMentionsIt(t *testing.T) {
 // the job's final state must carry the preflight estimate and the full
 // fetched-file count.
 func TestRemoteImportProgressSurfacesFetchFrames(t *testing.T) {
+	t.Parallel()
 	e, c := streamingEnv(t, func(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true })
 	dir := t.TempDir()
 	genImportResultsDir(t, dir, 8)

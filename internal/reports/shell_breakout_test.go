@@ -29,6 +29,7 @@ func hostileOptions() reports.ShellOptions {
 }
 
 func TestShellInlineOptionsNoScriptBreakout(t *testing.T) {
+	t.Parallel()
 	page := string(reports.ShellHTML(hostileOptions()))
 
 	// The demonstrated breakout sequence must NOT appear inside the boot
@@ -49,6 +50,7 @@ func TestShellInlineOptionsNoScriptBreakout(t *testing.T) {
 // the vendored viewer JSON.parses the options object, so every hostile
 // string must decode back to its original bytes.
 func TestShellOptionsParseBack(t *testing.T) {
+	t.Parallel()
 	o := hostileOptions()
 	page := string(reports.ShellHTML(o))
 	start := strings.Index(page, "window.allureReportOptions = ")
@@ -75,6 +77,7 @@ func TestShellOptionsParseBack(t *testing.T) {
 // keeps the CLI-parity shape (same keys, same executor branch) — the
 // fix changes escaping, not the contract.
 func TestShellBenignShapeUnchanged(t *testing.T) {
+	t.Parallel()
 	withExec := string(reports.ShellHTML(reports.ShellOptions{
 		ReportName: "suite", CacheKey: "etag", ReportUUID: "run-1",
 		Executor: "ci", ExecutorURL: "https://ci.example/1", BuildOrder: 7,
