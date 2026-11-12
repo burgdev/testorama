@@ -753,9 +753,22 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		return
 	}
 	storedAny := false
+	// Declared-ref retirement (add-storage-v3): every link that landed
+	// folds into the retirement set — after the promote, the owning
+	// results' attachments_json loses these names via the SAME bounded
+	// chunk pass the batch lane runs (ingest.RetireAttachmentRefs).
+	// attachments_json is linking state: a ref with an attachments row is
+	// spent, and retiring it keeps the declared-ref scan (late linking,
+	// tus resolveLinks) from re-resolving names the blob plane already
+	// owns. Idempotent — boot recovery re-feeds land as no-ops.
+	linked := map[string]map[string]bool{}
 	for _, link := range links {
 		if p.insertAttachment(ctx, org, project, testRun, link.resultID, link.name, mime, size, hash, obj.Size, existed) {
 			storedAny = true
+			if linked[link.resultID] == nil {
+				linked[link.resultID] = map[string]bool{}
+			}
+			linked[link.resultID][link.name] = true
 		}
 	}
 	if !storedAny {
@@ -779,6 +792,14 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 	// promote already happened; keeping them would double-process on the
 	// next boot's recovery pass).
 	promoted = true
+	// Declared-ref retirement (add-storage-v3) — same pass the batch lane
+	// runs post-link. Best-effort by that lane's law: a leftover declared
+	// ref is inert (a later duplicate link dedupes on (result_id, name,
+	// hash)). Runs after `promoted` so a failure here never re-promotes;
+	// nil-svc servers (synthetic harnesses) simply skip the pass.
+	if len(linked) > 0 && p.srv.svc != nil {
+		p.srv.svc.RetireAttachmentRefs(ctx, testRun, linked)
+	}
 	// Completion is the strongest uploader activity there is: refresh an
 	// open lease on the run this transfer fed (openspec add-upload-lease).
 	// Conditional — never OPENS one; the handshake's begin is the only

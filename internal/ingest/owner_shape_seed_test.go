@@ -157,6 +157,13 @@ func TestSeedOwnerShape(t *testing.T) {
 	_ = d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM test_results`).Scan(&results)
 	_ = d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM attachments WHERE deleted_at IS NULL`).Scan(&atts)
 	_ = d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM test_cases`).Scan(&cases)
+	// add-storage-v3: the registry-skip evidence — upload_files shrinks to
+	// the rows that NEED tracking (result JSONs + context + globals), and
+	// any legacy blob-keyed rows (pre-v3 DBs) stay countable for the
+	// upgrade picture.
+	var upRows, upBlob int64
+	_ = d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM upload_files`).Scan(&upRows)
+	_ = d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM upload_files WHERE storage_key LIKE '%/blobs/%'`).Scan(&upBlob)
 	var dbBytes int64
 	_ = d.Read.QueryRowContext(ctx, `PRAGMA page_count`).Scan(&dbBytes)
 	var pageSize int64
@@ -166,6 +173,7 @@ func TestSeedOwnerShape(t *testing.T) {
 	fmt.Printf("\n=== OWNER SHAPE SEEDED (took %s) ===\n", seedDur.Truncate(time.Millisecond))
 	fmt.Printf("dir=%s\nruns=%d results=%d cases=%d live attachment refs=%d\n",
 		dir, shapeRuns, results, cases, atts)
+	fmt.Printf("upload_files rows: %d (blob-keyed: %d) — registry-skip law: re-parse/context rows only\n", upRows, upBlob)
 	fmt.Printf("DB bytes: %d (%.1f MiB)\n", dbBytes, float64(dbBytes)/(1<<20))
 	objBytes := dirSize(filepath.Join(dir, "objects"))
 	fmt.Printf("blob plane bytes (raw+blobs): %d (%.1f MiB)\n", objBytes, float64(objBytes)/(1<<20))

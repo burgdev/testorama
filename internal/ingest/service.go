@@ -308,6 +308,14 @@ type stagedFile struct {
 	prevKey     string // registry storage key (noop keeps it)
 	key         string // storage key when version > 0
 	replaced    bool   // superseded earlier version → reindex
+	// blobPlane marks the files whose bytes the blob plane owns (the
+	// raw-dedupe path: same-batch-referenced attachment-class files, and
+	// noops over a legacy blob-keyed registry row). add-storage-v3: such
+	// files SKIP their upload_files row — the blob plane's refcount plus
+	// the attachments/run_artifacts rows ARE the record. The flag never
+	// sets for files that keep rows: result JSONs, context files,
+	// globals, parse errors (quarantine), orphans and late arrivals.
+	blobPlane bool
 }
 
 func (st stagedFile) registryVersion() int {
@@ -1078,6 +1086,19 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// TWICE on the object plane (raw + blob) at ~474MiB extra. Files NOT
 	// referenced this batch (late arrivals, orphans, context files, raw
 	// inputs for re-parse) keep their raw copies exactly as before.
+	//
+	// REGISTRY-SKIP (add-storage-v3): such a file also skips its
+	// upload_files ROW — the blob plane's refcount plus the attachments
+	// table are the record (the owner-shape specimen showed ~43k
+	// attachment rows per report ≈ 190MiB of DB that mirrored blob bytes
+	// one-to-one). The classification is exactly the raw-dedupe
+	// classification: parseFile's default branch AND a same-batch
+	// declared ref — a file that parsed as ANYTHING structured (results,
+	// props, globals) or failed to parse keeps its row, so re-parse,
+	// quarantine and late-arrival flows all keep their registry anchor.
+	// A noop over a LEGACY blob-keyed row (seeded by pre-v3 builds) is
+	// blobPlane too: its row already exists and points at the blob, so
+	// the re-upload mints no shadow noop row.
 	blobBases := make(map[string]bool)
 	for i := range p.parsed {
 		for _, r := range p.parsed[i].results {
@@ -1112,9 +1133,27 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		if st.version > 0 {
 			if blobBases[path.Base(f.Name)] && attachmentClassFile(p.parsed[i]) {
 				st.key = blobKey(p.org, st.hash)
+				st.blobPlane = true
+				// NOOP ANCHOR, blob-plane half (add-storage-v3): the file has
+				// no registry row to noop against, but the ATTACHMENTS plane
+				// is the record — byte-identical re-sends of a file this run
+				// already linked report noop exactly like registry-tracked
+				// files (the idempotent re-upload contract every client and
+				// importfmt test pins). Model the hit as a legacy blob-keyed
+				// noop (prevKey = the blob key) so every downstream path —
+				// outcome, row skip, the late-arrival heal — treats it the
+				// same way. Fresh first uploads probe and miss once.
+				if linkedBefore, lerr := s.attachmentsLinkedTx(ctx, tx, p.testRun.ID, st.hash); lerr != nil {
+					return out, lerr
+				} else if linkedBefore {
+					st.version, st.prevVersion = 0, 1
+					st.prevKey = st.key
+				}
 			} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
 				return out, fmt.Errorf("store raw: %w", perr)
 			}
+		} else if IsBlobKey(st.prevKey) {
+			st.blobPlane = true // noop over a legacy blob-keyed row
 		}
 		out.staged[i] = st
 	}
@@ -1194,6 +1233,17 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			oc.Status = OutcomeStored
 		}
 		out.outcomes[i] = oc
+		// REGISTRY-SKIP (add-storage-v3): a file whose bytes the blob
+		// plane owns gets NO upload_files row — the blob refcount plus the
+		// attachments/run_artifacts rows are the record, and the ~43k
+		// per-report mirror rows were the DB's second-biggest table at the
+		// owner shape. Every file that keeps a row (results, props,
+		// globals, quarantine, orphans, late arrivals, legacy blob-keyed
+		// STORED rows) still lands below unchanged; the outcome still
+		// reports stored/noop per file — the response is not the registry.
+		if st.blobPlane {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, q(`
 			INSERT INTO upload_files (id, org_id, batch_id, testrun_id, project_id, filename, version,
 				content_hash, size, storage_key, status, detail, created_at)
@@ -1813,6 +1863,27 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 	return &v, nil
 }
 
+// attachmentsLinkedTx reports whether this testRun already carries a
+// LIVE attachments row for the content hash — the blob-plane noop anchor
+// for registry-skipped files (add-storage-v3): byte-identical re-sends
+// of a linked attachment report noop like registry-tracked files do.
+// Tombstoned refs do not count (their bytes may be GC'd; a re-send is a
+// legitimate re-store). Read inside the batch transaction; the hash
+// index answers in ~1 row probe.
+func (s *Service) attachmentsLinkedTx(ctx context.Context, tx *sql.Tx, testRunID, hash string) (bool, error) {
+	var one int
+	err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM attachments WHERE testrun_id = ? AND hash = ? AND deleted_at IS NULL LIMIT 1`),
+		testRunID, hash).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("attachment noop probe: %w", err)
+	}
+	return true, nil
+}
+
 // latestRegistryTx returns the newest stored registry row for (testRun,
 // filename), read inside the batch transaction behind the testRun-row lock
 // (noop rows are shadows of the stored version and are skipped): version 0
@@ -1915,13 +1986,15 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	for i := range staged {
 		st := &staged[i]
 		base := path.Base(st.input.Name)
-		if len(parsed[i].results) > 0 || parsed[i].err != nil || (st.version == 0 && !IsBlobKey(st.prevKey)) ||
+		if len(parsed[i].results) > 0 || parsed[i].err != nil || (st.version == 0 && !st.blobPlane) ||
 			IsAllure2Context(base) {
 			continue
 		}
-		// NOTE: a version-0 no-op whose registry key IS a blob key flows
-		// through: the dedupe skipped its raw copy, so the blob store is
-		// the retryable half — an earlier transient failure heals here.
+		// NOTE: a version-0 no-op over a BLOB-KEYED registry row (the
+		// legacy raw-dedupe shape) flows through: the dedupe skipped its
+		// raw copy, so the blob store is the retryable half — an earlier
+		// transient failure heals here. Fresh blob-plane files (no row,
+		// add-storage-v3) flow through too: version > 0, same reasoning.
 		if refIndex == nil {
 			refIndex = s.buildAttRefIndex(ctx, testRunID)
 		}
@@ -1949,6 +2022,17 @@ func recordLinkedRef(linked map[string]map[string]bool, resultID, name string) {
 		linked[resultID] = map[string]bool{}
 	}
 	linked[resultID][name] = true
+}
+
+// RetireAttachmentRefs strips the given (result → names) declared refs
+// from the owning results' attachments_json — the same bounded chunk pass
+// the batch lane runs post-link, exported for the tus completion consumer
+// (add-storage-v3: tus-uploaded attachments retire their declared-ref JSON
+// exactly like ingest-side links; behavior parity pinned by tests). Idempotent
+// (absent names are a no-op) and best-effort by the same law as the ingest
+// pass: a leftover declared ref is inert.
+func (s *Service) RetireAttachmentRefs(ctx context.Context, testRunID string, linked map[string]map[string]bool) {
+	s.retireLinkedAttachmentRefs(ctx, testRunID, linked)
 }
 
 // retireLinkedAttachmentRefs strips this batch's LINKED declared refs
