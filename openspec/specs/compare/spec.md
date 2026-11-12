@@ -71,3 +71,22 @@ status).
   content-differs / one-sided flags) — the same primitive on the page
   and the direct view, never a second divergent list
 
+### Requirement: Legacy compare URLs
+
+`/projects/:p/compare?left&right&leftRun&rightRun` (cross-run, A≠B) SHALL
+routes into HISTORY mode (anchor+base = left, target = right, no
+probe fetch — the case resolves from the anchor's document);
+same-run pairs (?run=, or leftRun==rightRun) route into MATRIX mode.
+One-sided, empty and ?case= links keep the direct CompareResultsView
+as the honest fallback. `/defects/:id/compare` redirects into defect
+mode (query + hash preserved, defect id → ?defect=); the standalone
+DefectCompareView is retired — its behavior lives in the shell's
+defect mode.
+
+#### Scenario: the legacy front door
+
+- **WHEN** a legacy cross-run link opens
+- **THEN** the shell's history mode renders with the anchor's own
+  attempt list, base = the anchor, target = the linked historical
+  attempt
+

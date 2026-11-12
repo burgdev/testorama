@@ -4,7 +4,7 @@
 
 ### Requirement: The unified compare shell
 
-ONE shell renders the three compare modes (history, matrix, defect)
+ONE shell SHALL renders the three compare modes (history, matrix, defect)
 at `/projects/:p/compare/:mode` (the mode is a PATH segment — it
 changes the entity). Row 1: `← back to origin` · the h1 · the Mode
 switch · the spacer · the pinned-base trigger · Swap · Diff | Side by
@@ -36,7 +36,7 @@ presentation, `/` focuses the filter. The split bounds law applies
 
 ### Requirement: History mode is case-scoped
 
-The history rail is THE TEST'S OWN attempts (one row per run: run
+The history rail SHALL is THE TEST'S OWN attempts (one row per run: run
 identity, date, status, the HistoryKeyPicker's label chips) — never
 the whole-run case list. Base defaults to the attempt the user came
 from. The run-scope pairing stays reachable as the toolbar link
@@ -54,7 +54,7 @@ history token grammar over the loaded attempts.
 
 ### Requirement: Matrix mode is a parameter table
 
-The matrix rail is a compact TABLE: columns = ONLY the parameters
+The matrix rail SHALL is a compact TABLE: columns = ONLY the parameters
 that VARY across the variants (constants collapse into one muted
 "Shared:" caption); cells differing from the base read the
 --tor-diff-* tokens (the table previews the parameter diff); the
@@ -93,7 +93,7 @@ so the tab is matrix mode's preview.
 
 ### Requirement: Defect mode in the shell
 
-The defect rail is the existing CaseRunGroups (case × run), the
+The defect rail SHALL is the existing CaseRunGroups (case × run), the
 endpoint's base resolution stays authoritative (the Oldest default
 entry clears ?base=), and the bulk tiers (Compare selected · Split
 selected off… · Mute selected cases… · Link cases) ride the rail's
@@ -113,7 +113,7 @@ steps); Side by side renders through DualReport.
 
 ### Requirement: The mode switch
 
-A segmented control History · Matrix · Defect (count badges; matrix
+A segmented control History SHALL · Matrix · Defect (count badges; matrix
 carries the variant count, history the attempt count). Unavailable
 modes stay VISIBLE, disabled, with their reason as the tooltip ("No
 parameter variants", "Not linked to a defect"). Switching KEEPS the
@@ -131,7 +131,7 @@ segment carries the anchor result's defect (?defect=; several defects
 
 ### Requirement: The pair line is the mode's what-differs
 
-PairHeader's line 2 is mode-specific: history renders
+PairHeader's line 2 SHALL is mode-specific: history renders
 `RUN-AAA · #24 · date → RUN-BBB · #25 · date` plus every CHANGED run
 property as a diff chip; matrix renders only the CHANGED params as
 chips (`browser chrome → firefox`) with "+N identical" as a muted
@@ -147,11 +147,11 @@ fingerprint. Sections identical on both sides collapse (the C2 law).
 - **THEN** line 2 carries exactly one diff chip plus "+2 identical",
   and the diff body's Parameters lead marks the changed row
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Legacy compare URLs
 
-`/projects/:p/compare?left&right&leftRun&rightRun` (cross-run, A≠B)
+`/projects/:p/compare?left&right&leftRun&rightRun` (cross-run, A≠B) SHALL
 routes into HISTORY mode (anchor+base = left, target = right, no
 probe fetch — the case resolves from the anchor's document);
 same-run pairs (?run=, or leftRun==rightRun) route into MATRIX mode.
