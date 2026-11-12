@@ -536,21 +536,32 @@ func defectGroupTree(rows []treeRow, links map[string]defectLink, node []string,
 }
 
 // defectLinksForRun loads the run's latest-attempt results' confirmed
-// defect links, scoped to the project (d.project_id — projects are
+// defect links, scoped to the project set (d.project_id — projects are
 // globally unique, the verdict seam's own boundary; merges DETACH the
 // source's occurrences, so a voided defect owns nothing here by
-// construction). One row per (result, defect); a result linked to
-// several defects resolves to its LOWEST defect id — one result, one
-// count (the tree's first-value law). Links for results the tree is
-// not showing (hidden, filtered out) simply never match a row.
-func (s *Service) defectLinksForRun(ctx context.Context, project, testRun string) (map[string]defectLink, error) {
+// construction). ids is the scope's project id set: [project] on a
+// real read, the EFFECTIVE member set on a virtual one (defects live
+// in the member the run belongs to — the virtual id itself owns
+// none). One row per (result, defect); a result linked to several
+// defects resolves to its LOWEST defect id — one result, one count
+// (the tree's first-value law). Links for results the tree is not
+// showing (hidden, filtered out) simply never match a row.
+func (s *Service) defectLinksForRun(ctx context.Context, ids []string, testRun string) (map[string]defectLink, error) {
+	if len(ids) == 0 {
+		return map[string]defectLink{}, nil // defense in depth: the empty relation
+	}
+	inPh := placeholders(len(ids))
+	inArgs := make([]any, len(ids))
+	for i, id := range ids {
+		inArgs[i] = id
+	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT o.result_id, o.defect_id, d.title, d.state
 		FROM defect_occurrences o
 		JOIN test_results r ON r.id = o.result_id
 		JOIN defects d ON d.id = o.defect_id
-		WHERE o.testrun_id = ? AND r.is_latest = 1 AND d.project_id = ?
-		ORDER BY o.result_id, o.defect_id`), testRun, project)
+		WHERE o.testrun_id = ? AND r.is_latest = 1 AND d.project_id IN (`+inPh+`)
+		ORDER BY o.result_id, o.defect_id`), append([]any{testRun}, inArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -734,7 +745,7 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 	// The defect grouping joins its own level (no label read); the
 	// classic path reads label values for the grouper's label levels.
 	if defectMode {
-		links, lerr := s.defectLinksForRun(ctx, project, testRun)
+		links, lerr := s.defectLinksForRun(ctx, sc.projectIDs(), testRun)
 		if lerr != nil {
 			return nil, s.internalQ(lerr)
 		}

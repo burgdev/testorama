@@ -318,7 +318,7 @@ func (s *Service) compileTestRunWhere(ctx context.Context, org, project string, 
 	// ?show=hidden view, set (and role-checked) by the handler.
 	where = andHidden(where, showHidden, hiddenRunPred)
 	if ast != nil {
-		resolve, aerr := s.testRunFieldResolver(ctx, org, project, ast)
+		resolve, aerr := s.testRunFieldResolver(ctx, org, project, sc.projectIDs(), ast)
 		if aerr != nil {
 			return "", nil, aerr
 		}
@@ -834,7 +834,7 @@ func (s *Service) resultsWhere(ctx context.Context, org, project, testRun string
 	where = andHidden(where, showHidden, hiddenResultPred)
 	args := append([]any{testRun}, pargs...)
 	if ast != nil {
-		resolve, aerr := s.resultFieldResolver(ctx, org, project, ast)
+		resolve, aerr := s.resultFieldResolver(ctx, org, project, sc.projectIDs(), ast)
 		if aerr != nil {
 			return "", nil, aerr
 		}
@@ -1404,7 +1404,7 @@ func (s *Service) CaseHistory(ctx context.Context, org, project, caseID string, 
 	where = andHidden(where, o.ShowHidden, hiddenResultPred)
 	args := append([]any{caseID}, rargs...)
 	if ast != nil {
-		hResolve, aerr := s.historyFieldResolver(ctx, org, project, ast)
+		hResolve, aerr := s.historyFieldResolver(ctx, org, project, sc.projectIDs(), ast)
 		if aerr != nil {
 			return nil, aerr
 		}

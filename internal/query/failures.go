@@ -114,9 +114,20 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	// First occurrence project-wide: one bounded keyset probe per group
-	// (the partial index ix_results_message_key carries it), over
-	// non-hidden runs unless the maintainer view asked otherwise.
+	// First occurrence across the scope's project set: the URL project
+	// on a real read, every EFFECTIVE member on a virtual one (the
+	// aggregate view the virtual project IS — a key first seen in ANY
+	// member's runs is the first occurrence the view reports; the run
+	// gate above already refused zero-member scopes). One bounded keyset
+	// probe per group (the partial index ix_results_message_key carries
+	// it), over non-hidden runs unless the maintainer view asked
+	// otherwise.
+	ids := sc.projectIDs()
+	inPh := placeholders(len(ids))
+	inArgs := make([]any, len(ids))
+	for i, id := range ids {
+		inArgs[i] = id
+	}
 	hid := map[bool]string{true: "", false: " AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r.testrun_id AND lh.hidden = 1)"}[showHidden]
 	for _, key := range order {
 		g := groups[key]
@@ -124,9 +135,9 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 		var sinceRun string
 		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 			`SELECT r.created_at, r.testrun_id
-			 FROM test_results r
-			 WHERE r.project_id = ? AND r.message_key = ?`+hid+`
-			 ORDER BY r.created_at ASC, r.id ASC LIMIT 1`), project, key).Scan(&since, &sinceRun)
+				 FROM test_results r
+				 WHERE r.project_id IN (`+inPh+`) AND r.message_key = ?`+hid+`
+				 ORDER BY r.created_at ASC, r.id ASC LIMIT 1`), append(append([]any{}, inArgs...), key)...).Scan(&since, &sinceRun)
 		if err == nil {
 			g.g.Since = since
 			g.g.SinceRun = sinceRun

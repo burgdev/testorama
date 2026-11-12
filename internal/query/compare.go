@@ -406,14 +406,7 @@ func (s *Service) gateCompareRun(ctx context.Context, sc *pscope, project, run s
 // real project id); a miss is an honest "not purged" — the generic
 // missing-run answer stands.
 func (s *Service) runPurgeTombstoned(ctx context.Context, sc *pscope, run string) bool {
-	ids := []string{sc.project}
-	if sc.virtual != nil {
-		ids = ids[:0]
-		for _, m := range sc.virtual.Members {
-			ids = append(ids, m.Project)
-		}
-	}
-	for _, p := range ids {
+	for _, p := range sc.projectIDs() {
 		var one int
 		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 			`SELECT 1 FROM run_purge_tombstones WHERE run_id = ? AND project_id = ?`), run, p).Scan(&one)

@@ -1005,6 +1005,31 @@ func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *
 	_, _ = w.Write(data)
 }
 
+// synthesisProject resolves the project id the synthesis planes key
+// on: the URL project for a real read; for a VIRTUAL id the run's
+// REAL project (the synthesizer binds its own project equality, so a
+// virtual id — which owns no runs — would 404 a run the visibility
+// gate just proved viewable; the run's member is the only honest
+// build key). The gates above (auth middleware + viewerRunVisible)
+// already proved the run visible through the virtual scope, so this
+// resolution only redirects the build, never the access: the data
+// served is exactly what the gates admitted. A store failure on the
+// virtual resolution fails CLOSED (503) — the same posture the query
+// seam's resolveScope takes; a missing run maps to the caller's own
+// no-oracle miss shape.
+func (s *Server) synthesisProject(r *http.Request, project, testRun string) (string, error) {
+	vp, verr := s.virtualProject(r.Context(), s.org(r), project)
+	if verr != nil {
+		return "", &ingest.APIError{Status: 503, Code: "virtual-unavailable",
+			Message:  "the virtual project could not be resolved: " + verr.Error(),
+			Guidance: "retry; if this persists, an operator must check the database"}
+	}
+	if vp == nil {
+		return project, nil // a real project (or the resolver's cached miss)
+	}
+	return s.reports.TestRunProjectID(r.Context(), testRun)
+}
+
 // handleReportStatus answers the UI's routing question (spec 06 API):
 // {mode, available, synthesis_ok, vendored_version} — embedded viewer vs
 // link-out. The auth middleware enforces this /api/v1 route (scope
@@ -1021,7 +1046,15 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
 		return
 	}
-	snap, err := s.reports.Build(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
+	// VIRTUAL URL: the synthesis keys on the run's REAL member project
+	// (fix-virtual-project-resolution — the build's own project equality
+	// never resolved through virtual_project_members before).
+	buildProject, serr := s.synthesisProject(r, r.PathValue("project"), r.PathValue("testRun"))
+	if serr != nil {
+		s.handleViewerBuildErr(w, serr)
+		return
+	}
+	snap, err := s.reports.Build(r.Context(), buildProject, r.PathValue("testRun"))
 	if err != nil {
 		if errors.Is(err, reports.ErrTestRunNotFound) {
 			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "testrun-not-found",
@@ -1057,8 +1090,20 @@ func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request)
 	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
 		return
 	}
+	// VIRTUAL URL: the snapshot plane keys on the run's REAL member
+	// project (same resolution as report-status above).
+	attProject, serr := s.synthesisProject(r, r.PathValue("project"), r.PathValue("testRun"))
+	if serr != nil {
+		if errors.Is(serr, reports.ErrTestRunNotFound) {
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "result-not-found",
+				Message: "no such result in this testRun"})
+			return
+		}
+		s.writeErr(w, serr)
+		return
+	}
 	items, err := s.reports.AttachmentsFor(r.Context(),
-		r.PathValue("project"), r.PathValue("testRun"), r.PathValue("result"))
+		attProject, r.PathValue("testRun"), r.PathValue("result"))
 	if err != nil {
 		if errors.Is(err, reports.ErrResultNotFound) || errors.Is(err, reports.ErrTestRunNotFound) {
 			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "result-not-found",

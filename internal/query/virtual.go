@@ -108,6 +108,29 @@ func (s *Service) resolveScope(ctx context.Context, org, project string) (*pscop
 	return sc, nil
 }
 
+// projectIDs resolves the scope's project id set for surfaces that
+// key rows by project but cannot host projectWhere's compiled
+// predicate — IN-list subqueries over results/defects and per-project
+// registry unions: [project] for a real read, the EFFECTIVE member set
+// for a virtual one (the set the member join resolves to at THIS
+// moment — dynamic membership is live by construction: "virtual
+// project can change anytime, and still should show the corresponding
+// runs", the owner's law). Stored member order is the deterministic
+// tie-break for registry unions (first member wins a key typed
+// differently in two members). A zero-member virtual set returns
+// empty — callers past the run gates never see it (projectWhere's 1=0
+// refused the read first).
+func (sc *pscope) projectIDs() []string {
+	if sc.virtual == nil {
+		return []string{sc.project}
+	}
+	ids := make([]string, 0, len(sc.virtual.Members))
+	for _, m := range sc.virtual.Members {
+		ids = append(ids, m.Project)
+	}
+	return ids
+}
+
 // orgPred renders the tenancy predicate for one table alias: a real org
 // pins the alias to it; "" (the instance scope) adds nothing — the
 // operator principal sees every org. Prefixed with AND by callers that

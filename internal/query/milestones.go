@@ -1962,33 +1962,49 @@ func (s *Service) MilestoneOfRun(ctx context.Context, org, testRunID string) (st
 
 // --- the per-request field resolver (typed dimensions + milestone tokens) ------
 
-// typedPropDefs loads the project's CONFIRMED property_keys as
+// typedPropDefs loads the scope's CONFIRMED property_keys as
 // kPropTyped field defs (base keys and their derived groups). Only
 // confirmed BASE keys drive RSQL semantics (the user law: "the confirmed
 // type drives RSQL comparison"); inferred base rows are the settings
 // surface's confidence view. DERIVED group rows ride their parent's
 // confirmation whatever their own status (they register only under a
 // confirmed-with-regex parent, and their types refine from real values).
-func (s *Service) typedPropDefs(ctx context.Context, org, project string) (map[string]fieldDef, error) {
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT key, parent_key, type FROM property_keys WHERE project_id = ? AND (status = 'confirmed' OR parent_key <> '')`), project)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
+//
+// ids is the scope's project id set (sc.projectIDs()): a REAL read
+// passes one id (today's behavior exactly); a VIRTUAL read passes
+// every EFFECTIVE member — the typed semantics of the aggregate view
+// are the UNION of the members' registries, resolved first-wins in
+// stored member order (deterministic; a key typed differently in two
+// members keeps the earlier member's type). Without the union, every
+// confirmed comparison would silently degrade to plain text under a
+// virtual URL — the same key, different semantics per URL.
+func (s *Service) typedPropDefs(ctx context.Context, ids []string) (map[string]fieldDef, error) {
 	out := map[string]fieldDef{}
-	for rows.Next() {
-		var key, parent, typ string
-		if err := rows.Scan(&key, &parent, &typ); err != nil {
+	for _, project := range ids {
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT key, parent_key, type FROM property_keys WHERE project_id = ? AND (status = 'confirmed' OR parent_key <> '')`), project)
+		if err != nil {
 			return nil, err
 		}
-		if !model.ValidPropType(typ) {
-			continue
+		for rows.Next() {
+			var key, parent, typ string
+			if err := rows.Scan(&key, &parent, &typ); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			if !model.ValidPropType(typ) {
+				continue
+			}
+			if _, dup := out[key]; dup {
+				continue // first member wins (stored member order)
+			}
+			out[key] = fieldDef{kind: kPropTyped, prop: key, propType: typ, derived: parent != ""}
 		}
-		out[key] = fieldDef{kind: kPropTyped, prop: key, propType: typ, derived: parent != ""}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
 	}
 	return out, nil
 }
@@ -2050,11 +2066,11 @@ func (s *Service) milestoneTokensOf(ctx context.Context, org, project string, n 
 // first (milestone fields carrying the resolved tokens), then the
 // confirmed typed-dimension overlay, then the property fallback — the
 // pre-registry behavior, byte-for-byte, for unregistered keys.
-func (s *Service) testRunFieldResolver(ctx context.Context, org, project string, ast node) (resolver, *ingest.APIError) {
+func (s *Service) testRunFieldResolver(ctx context.Context, org, project string, ids []string, ast node) (resolver, *ingest.APIError) {
 	var typed map[string]fieldDef
 	var tokens map[string]string
 	if ast != nil {
-		t, err := s.typedPropDefs(ctx, org, project)
+		t, err := s.typedPropDefs(ctx, ids)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -2080,8 +2096,8 @@ func (s *Service) testRunFieldResolver(ctx context.Context, org, project string,
 
 // resultFieldResolver wraps the testRun resolver under the testrun.
 // prefix (results/history inherit run fields through the l join).
-func (s *Service) resultFieldResolver(ctx context.Context, org, project string, ast node) (resolver, *ingest.APIError) {
-	base, aerr := s.testRunFieldResolver(ctx, org, project, ast)
+func (s *Service) resultFieldResolver(ctx context.Context, org, project string, ids []string, ast node) (resolver, *ingest.APIError) {
+	base, aerr := s.testRunFieldResolver(ctx, org, project, ids, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -2104,8 +2120,8 @@ func (s *Service) resultFieldResolver(ctx context.Context, org, project string, 
 // historyFieldResolver is the history-view variant: created maps to
 // the run's created_at (the history surface's own field), everything
 // else rides the results resolver.
-func (s *Service) historyFieldResolver(ctx context.Context, org, project string, ast node) (resolver, *ingest.APIError) {
-	base, aerr := s.resultFieldResolver(ctx, org, project, ast)
+func (s *Service) historyFieldResolver(ctx context.Context, org, project string, ids []string, ast node) (resolver, *ingest.APIError) {
+	base, aerr := s.resultFieldResolver(ctx, org, project, ids, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
