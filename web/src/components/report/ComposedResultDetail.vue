@@ -812,7 +812,12 @@ async function loadHistory() {
   }
 }
 
-watch([activeTab, historyFilter], ([tab]) => {
+watch([activeTab, historyFilter, doc], ([tab]) => {
+  // doc is a source: a fresh load with ?tab=history never CHANGES the
+  // tab (it initializes to history), so the watch alone would not fire
+  // until the doc arrives — and without it, the doc's arrival (the
+  // caseId becoming available) also re-arms the load. Both the tab
+  // switch and the doc landing trigger the fetch for the active tab.
   if (tab === 'history') {
     void historyPrefs.load()
     void loadHistory()
