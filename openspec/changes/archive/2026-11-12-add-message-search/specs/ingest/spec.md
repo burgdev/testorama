@@ -1,6 +1,6 @@
 # ingest spec delta: dictionary-resolved failure texts at insert (add-message-search)
 
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: The result writer resolves failure texts through the dictionaries
 
