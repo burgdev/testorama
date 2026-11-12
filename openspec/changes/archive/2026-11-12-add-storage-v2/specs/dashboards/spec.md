@@ -1,6 +1,6 @@
 # dashboards spec delta: group-by-value under the labels dictionary (add-storage-v2)
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Label-value widget queries are project-scoped seeks
 
