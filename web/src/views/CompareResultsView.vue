@@ -276,7 +276,12 @@ const attachmentPairs = computed(() => {
  *  QUERY: the session flags (?nav=0, ?show=hidden) ride along (the
  *  85a3f48 query-keep law) — but the compare's OWN pair params
  *  (left/right/leftRun/rightRun/run/case) are dropped: they belong
- *  to this page, not to the report. */
+ *  to this page, not to the report. fix-compare-unified item 3: the
+ *  ORIGINATING TAB (?tab=) is not a compare-own key, so it rides
+ *  back untouched — and the back link also restores the SELECTION
+ *  hash (?#left — the vs links' left side is the viewed result), so
+ *  Back lands on the SAME test on the SAME tab, never the overview
+ *  (where ?tab= would be inert). */
 const COMPARE_OWN_KEYS = new Set(['left', 'right', 'leftRun', 'rightRun', 'run', 'case'])
 /** the pair's run: the same-run ?run= first, then the loaded pair's
  *  left side (the run being viewed — vs links set left = current),
@@ -289,8 +294,13 @@ const backTarget = computed(() => {
     const first = Array.isArray(v) ? v[0] : v
     if (first !== null && first !== undefined) query[k] = String(first)
   }
+  // the viewed result (the pair's LEFT side) re-selects on the report
+  // — only when a left side and its run are known; the testruns-list
+  // fallback carries no hash
+  const leftRid = routeQuery('left')
+  const hash = backRun.value && leftRid ? `#${encodeURIComponent(leftRid)}` : route.hash
   return backRun.value
-    ? { name: 'testrun-report', params: { project: project.value, testrunId: backRun.value }, query }
+    ? { name: 'testrun-report', params: { project: project.value, testrunId: backRun.value }, query, hash }
     : { name: 'testruns', params: { project: project.value }, query }
 })
 const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Back to test runs'))
