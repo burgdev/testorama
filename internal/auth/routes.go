@@ -697,6 +697,12 @@ func buildSpecs() []routeSpec {
 		// admin-plane usage read — org/project scope param, audited; usage
 		// is an admin resource (scope.go), so read:* never unlocks it.
 		sp(http.MethodGet, Scope{"usage", "read"}, KindGlobal, "api", "v1", "admin", "usage"),
+		// The freshness verb (add-usage-precompute): recomputes the usage
+		// rollup (derived data — usage_snapshots) on demand and answers the
+		// same envelope. No user content is written, so it rides the SAME
+		// usage:read plane as the read — a read-level trigger, audited like
+		// every usage read; no new scope exists.
+		sp(http.MethodPost, Scope{"usage", "read"}, KindGlobal, "api", "v1", "admin", "usage", "refresh"),
 	}
 }
 

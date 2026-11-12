@@ -319,6 +319,131 @@ func UsageHistory(ctx context.Context, d *db.DB, projectID string, days int) ([]
 	return out, rows.Err()
 }
 
+// UsageHistoryAll reads the trailing N days of snapshots for EVERY
+// project at once (one range scan, oldest first, grouped by project) —
+// the storage view's per-project cards previously paid one query per
+// card (UsageHistory ×N); the rollup read path asks once. The org-total
+// row ("") is EXCLUDED — org trends read UsageHistory. Sparse like the
+// single-scope reader: days without buckets do not appear.
+func UsageHistoryAll(ctx context.Context, d *db.DB, days int) (map[string][]UsageTrendPoint, error) {
+	if days <= 0 || days > 366 {
+		days = 14
+	}
+	cutoff := time.Now().UTC().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
+		SELECT project_id, bucket_day, blob_bytes, db_bytes, result_rows, attachment_count, pinned_blob_bytes
+		FROM usage_snapshots
+		WHERE project_id <> '' AND bucket_day >= ?
+		ORDER BY project_id, bucket_day`), cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("usage: history-all scan: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string][]UsageTrendPoint)
+	for rows.Next() {
+		var p string
+		var pt UsageTrendPoint
+		if err := rows.Scan(&p, &pt.Day, &pt.BlobBytes, &pt.DBBytes, &pt.ResultRows, &pt.AttachmentCount, &pt.PinnedBlobBytes); err != nil {
+			return nil, err
+		}
+		out[p] = append(out[p], pt)
+	}
+	return out, rows.Err()
+}
+
+// --- the rollup read + build (openspec add-usage-precompute) -------------------
+//
+// The storage view's <500ms last mile: usage_snapshots IS the usage
+// rollup (per project, per day, last write of the day wins — the
+// quota job has written it since 00030; the analytics-rollup job and
+// the manual refresh verb carry it too). The view reads the LATEST
+// bucket (one PK-range scan over a handful of rows — cost independent
+// of the ledger's shape) instead of aggregating the blobs ledger live
+// (~1.2s floor at the owner shape even after the index wave). No new
+// table, no analytics_daily columns: the existing series carries
+// blob/pinned/DB/row figures and the as-of stamp (created_at).
+
+// UsageRollup is the latest rollup state the storage view serves.
+type UsageRollup struct {
+	// BucketDay is the latest written UTC day (YYYY-MM-DD).
+	BucketDay string `json:"bucket_day"`
+	// AsOf is the bucket's last write time (unix ms, MAX(created_at)
+	// over its rows) — the freshness stamp the view renders.
+	AsOf int64 `json:"as_of"`
+	// Projects holds one row per project in the latest bucket.
+	Projects map[string]UsageTrendPoint `json:"projects"`
+	// Org is the org-total ("") row: the dedupe-aware union figures.
+	Org UsageTrendPoint `json:"org"`
+}
+
+// LatestUsageRollup reads the newest usage_snapshots bucket (per-project
+// rows + the org-total row + the as-of stamp). nil, nil = NO rollup
+// exists yet (fresh install, jobs never ran) — the caller falls back to
+// the legacy live aggregation; every other failure is an error.
+func LatestUsageRollup(ctx context.Context, d *db.DB) (*UsageRollup, error) {
+	var day string
+	err := d.Read.QueryRowContext(ctx, `SELECT MAX(bucket_day) FROM usage_snapshots`).Scan(&day)
+	if errors.Is(err, sql.ErrNoRows) || day == "" {
+		return nil, nil // no snapshots yet — the live fallback signal
+	}
+	if err != nil {
+		return nil, fmt.Errorf("usage: rollup bucket scan: %w", err)
+	}
+	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
+		SELECT project_id, blob_bytes, db_bytes, result_rows, attachment_count, pinned_blob_bytes, created_at
+		FROM usage_snapshots
+		WHERE bucket_day = ?`), day)
+	if err != nil {
+		return nil, fmt.Errorf("usage: rollup read: %w", err)
+	}
+	defer rows.Close()
+	out := &UsageRollup{BucketDay: day, Projects: map[string]UsageTrendPoint{}}
+	for rows.Next() {
+		var p string
+		var pt UsageTrendPoint
+		var wroteAt int64
+		if serr := rows.Scan(&p, &pt.BlobBytes, &pt.DBBytes, &pt.ResultRows, &pt.AttachmentCount, &pt.PinnedBlobBytes, &wroteAt); serr != nil {
+			return nil, serr
+		}
+		pt.Day = day
+		if p == "" {
+			out.Org = pt
+		} else {
+			out.Projects[p] = pt
+		}
+		if wroteAt > out.AsOf {
+			out.AsOf = wroteAt
+		}
+	}
+	if rerr := rows.Err(); rerr != nil {
+		return nil, rerr
+	}
+	return out, nil
+}
+
+// RecomputeUsageRollup rebuilds NOW's usage snapshot from the live
+// ledger (the same single computation the quota job runs — ledger usage
+// + the context probes inside WriteUsageSnapshots) and returns the fresh
+// rollup. Two carriers share this verb: the analytics-rollup job's
+// per-pass write (the existing hourly cadence — no second scheduler)
+// and the manual refresh verb on the storage view. Cost at the owner
+// shape is the maintenance budget (<2s per sweep), NOT the view's
+// interactive budget — the view only reads.
+func RecomputeUsageRollup(ctx context.Context, d *db.DB, now time.Time) (*UsageRollup, error) {
+	global, err := GlobalUsage(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	per, err := ProjectUsageAll(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	if err := WriteUsageSnapshots(ctx, d, now, per, global); err != nil {
+		return nil, err
+	}
+	return LatestUsageRollup(ctx, d)
+}
+
 // --- next-sweep estimate ----------------------------------------------------------
 
 // NextSweep estimates when the retention sweep next runs: the gc job's

@@ -1709,7 +1709,8 @@ var stampLaneInventory = map[string]stampLaneDisposition{
 	"GET /api/v1/admin/audit": {"org-filter", "ListAuditOrg for org-bound principals; instance plane whole-stream"},
 
 	// --- usage analytics (add-audit-fixes-3 finding 2) ------------------------
-	"GET /api/v1/admin/usage": {"org-store", "orgRootStamp binds the view (TestOrgsUsageViewOrgBound)"},
+	"GET /api/v1/admin/usage":  {"org-store", "orgRootStamp binds the view (TestOrgsUsageViewOrgBound)"},
+	"POST /api/v1/admin/usage/refresh": {"org-store", "the freshness verb answers the SAME org-bound envelope (orgRootStamp); the recompute itself is instance-wide derived data"},
 
 	// --- the orgs root plane (add-audit-fixes-3 finding 4 + orgScope) ---------
 	"POST /api/v1/admin/orgs":        {"instance-gate", "org creation is instance-plane (org.create.denied)"},

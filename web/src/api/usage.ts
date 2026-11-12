@@ -66,6 +66,10 @@ export interface UsageView {
   scope: 'org' | 'project'
   org_id: string | null
   generated_at: number
+  /** the usage rollup's last-write stamp (epoch ms) — the data's
+   * freshness; 0 = no rollup exists yet and the figures answered live
+   * (add-usage-precompute) */
+  as_of: number
   blob_bytes: number
   blob_bytes_additive: boolean
   pinned_blob_bytes: number
@@ -85,5 +89,17 @@ export async function fetchUsage(opts: { scope?: 'org' | 'project'; project?: st
   if (opts.project) params.project = opts.project
   if (opts.days) params.days = opts.days
   const out = await api<{ data: UsageView }>('/api/v1/admin/usage', { params })
+  return out.data
+}
+
+/** The freshness verb (add-usage-precompute): recompute the usage rollup
+ * from the live ledger now (the maintenance cost, seconds at ref-heavy
+ * shapes) and answer the SAME envelope — swap the payload in, one round
+ * trip. Derived data only: it rides the same usage:read grant as the read. */
+export async function refreshUsage(opts: { scope?: 'org' | 'project'; project?: string; days?: number } = {}): Promise<UsageView> {
+  const params: Record<string, string | number> = { scope: opts.scope ?? 'org' }
+  if (opts.project) params.project = opts.project
+  if (opts.days) params.days = opts.days
+  const out = await api<{ data: UsageView }>('/api/v1/admin/usage/refresh', { method: 'POST', params })
   return out.data
 }

@@ -35,6 +35,7 @@ function view(over: Partial<UsageView> = {}): UsageView {
     scope: 'org',
     org_id: null,
     generated_at: 1730000000000,
+    as_of: Date.now() - 5 * 60_000,
     blob_bytes: 400,
     blob_bytes_additive: false,
     pinned_blob_bytes: 100,
@@ -181,6 +182,77 @@ describe('StorageView', () => {
     expect(w.text()).toContain('no snapshots yet')
     expect(w.text()).toContain('pa')
     expect(w.text()).toContain('pb')
+    w.unmount()
+  })
+
+  it('renders the as-of stamp and states the rollup delta policy', async () => {
+    apiMock.mockResolvedValue({ data: view() })
+    const w = mount(StorageView)
+    await flushPromises()
+    // the freshness law: the stamp names the data's age, the copy says
+    // where the figures come from (the rollup, not a live aggregation)
+    expect(w.find('.stamp').text()).toMatch(/^as of \d{1,2}:\d{2}/)
+    expect(w.text()).toContain('hourly usage rollup')
+    expect(w.text()).toContain('never by aggregating the ledger live')
+    w.unmount()
+  })
+
+  it('renders a stale stamp with its date, and the live label on the fallback', async () => {
+    // older than today → the date rides along; the time renders in the
+    // RUNNER's locale, so the expectation is built with the same
+    // formatter the view uses (never a hard-coded 24h string)
+    const old = new Date()
+    old.setDate(old.getDate() - 3)
+    old.setHours(23, 45, 0, 0)
+    apiMock.mockResolvedValue({ data: view({ as_of: old.getTime() }) })
+    const w = mount(StorageView)
+    await flushPromises()
+    const hm = old.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const stamp = w.find('.stamp').text()
+    expect(stamp).toMatch(/^as of [A-Za-z]{3} \d{1,2}, /)
+    expect(stamp).toContain(hm)
+    w.unmount()
+
+    // as_of = 0: the no-rollup-yet fallback answered live
+    apiMock.mockResolvedValue({ data: view({ as_of: 0 }) })
+    const w2 = mount(StorageView)
+    await flushPromises()
+    expect(w2.find('.stamp').text()).toBe('live figures')
+    w2.unmount()
+  })
+
+  it('refresh recomputes on demand and swaps the fresh envelope in', async () => {
+    apiMock.mockResolvedValueOnce({ data: view() })
+    const fresh = view({ as_of: Date.now(), blob_bytes: 900, pinned_blob_bytes: 250 })
+    apiMock.mockResolvedValueOnce({ data: fresh })
+    const w = mount(StorageView)
+    await flushPromises()
+    expect(w.find('.stat-value').text()).toContain('400 B')
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    // the verb POSTs the refresh endpoint with the same query shape
+    expect(apiMock).toHaveBeenLastCalledWith('/api/v1/admin/usage/refresh', expect.objectContaining({
+      method: 'POST',
+      params: expect.objectContaining({ scope: 'org', days: 14 }),
+    }))
+    // the fresh envelope swapped in without a remount
+    const stats = w.findAll('.stat-value').map(s => s.text())
+    expect(stats[0]).toContain('900 B')
+    expect(stats[1]).toContain('250 B')
+    w.unmount()
+  })
+
+  it('keeps the rendered figures when a refresh fails', async () => {
+    apiMock.mockResolvedValueOnce({ data: view() })
+    apiMock.mockRejectedValueOnce(new Error('ledger busy'))
+    const w = mount(StorageView)
+    await flushPromises()
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('refresh failed')
+    // the previously rendered figures stay on the page
+    expect(w.find('.stat-value').text()).toContain('400 B')
+    expect(w.find('table').exists()).toBe(true)
     w.unmount()
   })
 })

@@ -14,7 +14,7 @@
  * 1px border per DESIGN.md; tabular figures on every number.
  */
 import { computed, onMounted, ref } from 'vue'
-import { fetchUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
+import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
 import { ApiError } from '@/api/client'
 import { errorText } from '@/lib/errorText'
 import { humanBytes } from '@/lib/format'
@@ -27,6 +27,8 @@ const DAYS = 14
 const loading = ref(true)
 const loadErr = ref<{ message: string; guidance?: string } | null>(null)
 const view = ref<UsageView | null>(null)
+const refreshing = ref(false)
+const refreshErr = ref<string | null>(null)
 
 const ladderKeys: Array<[keyof UsageView['retention'], string]> = [
   ['attachments_large_days', 'large attachments'],
@@ -92,19 +94,79 @@ const nextSweep = computed(() => {
   return `~${rel} (daily at ${n.anchor} local, estimate)`
 })
 
+/** the freshness law (add-usage-precompute): every figure is the rollup's
+ * as-of state, never a live aggregation — the stamp says how old, the
+ * refresh verb recomputes now. 0 = the live fallback (no rollup yet). */
+const asOfLabel = computed(() => {
+  const v = view.value
+  if (!v || !v.as_of) return 'live figures'
+  const at = new Date(v.as_of)
+  const sameDay = new Date(v.as_of).toDateString() === new Date().toDateString()
+  const hm = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return sameDay ? `as of ${hm}` : `as of ${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${hm}`
+})
+
+/** the manual freshness verb: recompute the rollup on demand, swap the
+ * fresh envelope in place — a failure keeps the rendered figures and
+ * surfaces inline (the page never blanks for a failed refresh). */
+async function refresh(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  refreshErr.value = null
+  try {
+    view.value = await refreshUsage({ scope: 'org', days: DAYS })
+  } catch (e) {
+    const c = errorText(e)
+    refreshErr.value = `refresh failed: ${c.message}${c.guidance ? ` — ${c.guidance}` : ''}`
+  } finally {
+    refreshing.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
 <template>
   <section class="storage">
     <header class="head">
-      <h1 class="title">
-        Storage
-      </h1>
-      <p class="sub">
-        External blobs and database bytes, per org and project, from the blob ledger and daily
-        snapshots
-      </p>
+      <div class="head-text">
+        <h1 class="title">
+          Storage
+        </h1>
+        <p class="sub">
+          External blobs and database bytes, per org and project, from the hourly usage rollup
+          — every figure is the rollup’s as-of state; uploads landing since then appear on
+          the next sweep or a refresh, never by aggregating the ledger live
+        </p>
+      </div>
+      <div
+        v-if="view"
+        class="freshness"
+      >
+        <span
+          class="stamp"
+          :title="view.as_of ? 'the usage rollup’s last write — the data’s age' : 'no rollup yet: figures answered live'"
+        >{{ asOfLabel }}</span>
+        <button
+          type="button"
+          class="refresh"
+          :disabled="refreshing"
+          @click="refresh"
+        >
+          <span
+            v-if="refreshing"
+            class="spin"
+            aria-hidden="true"
+          /> {{ refreshing ? 'Refreshing…' : 'Refresh' }}
+        </button>
+        <p
+          v-if="refreshErr"
+          class="refresh-err"
+          role="alert"
+        >
+          {{ refreshErr }}
+        </p>
+      </div>
     </header>
 
     <LoadingSkeleton v-if="loading" />
@@ -294,6 +356,83 @@ onMounted(load)
   margin: 4px 0 0;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-base);
+  max-width: 70ch;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* freshness: the as-of stamp + the refresh verb (add-usage-precompute) */
+.freshness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stamp {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.refresh {
+  font-size: var(--tor-text-sm);
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.refresh:hover:not(:disabled),
+.refresh:focus-visible {
+  border-color: var(--color-nav-item-text-active);
+}
+
+.refresh:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.refresh .spin {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-text-muted);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: tor-spin 700ms linear infinite;
+  vertical-align: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh .spin {
+    animation-duration: 1400ms;
+  }
+}
+
+@keyframes tor-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-err {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-intent-danger-text);
+  flex-basis: 100%;
 }
 
 .pane {

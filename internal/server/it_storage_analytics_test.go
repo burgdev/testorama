@@ -215,6 +215,138 @@ func TestUsageAPITrendFromSnapshots(t *testing.T) {
 	}
 }
 
+// TestUsageViewReadsRollupNotLedger (openspec add-usage-precompute): the
+// view's open path serves the PRECOMPUTED rollup — ledger changes after
+// the last rollup pass do NOT move the figures (as_of stamps them) —
+// until the manual refresh verb recomputes from the live ledger.
+func TestUsageViewReadsRollupNotLedger(t *testing.T) {
+	e := newObsEnv(t, nil)
+	seedUsageWorld(t, e)
+	if err := writeSnapshotsForTest(t, e); err != nil {
+		t.Fatal(err)
+	}
+	// The ledger moves AFTER the rollup pass: a new 500-byte blob lands
+	// on pa (refcount 1). The view must keep serving the rollup's world.
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	now := int64(1730000000000)
+	exec(`INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at) VALUES ('new', 500, 500, 1, ?)`, now)
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a-new', 'pa', 'L-pa', 'r-pa', 'new.bin', 'application/octet-stream', 500, 'new', 'blobs/new', ?)`, now)
+
+	type envelope struct {
+		Data struct {
+			AsOf      int64 `json:"as_of"`
+			BlobBytes int64 `json:"blob_bytes"`
+			Projects  []struct {
+				ID        string `json:"id"`
+				BlobBytes int64  `json:"blob_bytes"`
+			} `json:"projects"`
+		} `json:"data"`
+	}
+	code, raw := e.get("/api/v1/admin/usage?scope=org", adminToken)
+	if code != 200 {
+		t.Fatalf("usage = %d: %s", code, truncate(raw, 300))
+	}
+	var got envelope
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Data.BlobBytes != 400 {
+		t.Fatalf("org blob_bytes = %d, want 400 — the view serves the ROLLUP, not the mutated ledger", got.Data.BlobBytes)
+	}
+	if got.Data.AsOf == 0 {
+		t.Fatal("as_of must stamp the rollup's write (the freshness law)")
+	}
+	for _, p := range got.Data.Projects {
+		if p.ID == "pa" && p.BlobBytes != 400 {
+			t.Fatalf("pa blob_bytes = %d, want the rollup's 400 (the new blob waits for the next pass)", p.BlobBytes)
+		}
+	}
+
+	// The refresh verb recomputes from the live ledger NOW: the union
+	// grows to 900 (400 shared + 500 new — still one copy of 'shared'),
+	// pa's card counts both its hashes, and the stamp advances.
+	code, raw = e.post("/api/v1/admin/usage/refresh", adminToken, "")
+	if code != 200 {
+		t.Fatalf("refresh = %d: %s", code, truncate(raw, 300))
+	}
+	var fresh envelope
+	if err := json.Unmarshal([]byte(raw), &fresh); err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Data.BlobBytes != 900 {
+		t.Fatalf("refreshed org blob_bytes = %d, want 900 (the live union)", fresh.Data.BlobBytes)
+	}
+	if fresh.Data.AsOf == 0 || fresh.Data.AsOf < got.Data.AsOf {
+		t.Fatalf("refreshed as_of = %d, must advance past %d", fresh.Data.AsOf, got.Data.AsOf)
+	}
+	for _, p := range fresh.Data.Projects {
+		if p.ID == "pa" && p.BlobBytes != 900 {
+			t.Fatalf("refreshed pa blob_bytes = %d, want 900 (shared + new)", p.BlobBytes)
+		}
+	}
+
+	// The refresh answer is audited like every usage read (the after
+	// payload is JSON-escaped INSIDE the audit list's `after` string).
+	code, raw = e.get("/api/v1/admin/audit?limit=50", adminToken)
+	if code != 200 || !strings.Contains(raw, `\"refresh\":true`) {
+		t.Fatalf("refresh must be audited with its marker (code=%d): %s", code, truncate(raw, 300))
+	}
+}
+
+// TestUsageViewLiveFallbackWhenNoRollup: no snapshot rows exist (fresh
+// install, jobs never ran) — the read answers the LIVE world once with
+// as_of 0 (the view renders "live"), never an empty rollup view.
+func TestUsageViewLiveFallbackWhenNoRollup(t *testing.T) {
+	e := newObsEnv(t, nil)
+	seedUsageWorld(t, e)
+	// Deliberately NO writeSnapshotsForTest here.
+	code, raw := e.get("/api/v1/admin/usage?scope=org", adminToken)
+	if code != 200 {
+		t.Fatalf("usage = %d: %s", code, truncate(raw, 300))
+	}
+	var out struct {
+		Data struct {
+			AsOf      int64 `json:"as_of"`
+			BlobBytes int64 `json:"blob_bytes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Data.BlobBytes != 400 || out.Data.AsOf != 0 {
+		t.Fatalf("fallback = blob %d as_of %d, want the live 400 with as_of 0", out.Data.BlobBytes, out.Data.AsOf)
+	}
+}
+
+// TestUsageRefreshAuthBoundary: the refresh verb rides the SAME admin
+// plane as the read — viewer wildcards never reach it, an explicit
+// usage:read grant does (no new scope exists; derived data only).
+func TestUsageRefreshAuthBoundary(t *testing.T) {
+	e := newObsEnv(t, nil)
+	seedUsageWorld(t, e)
+	viewer := e.mintKey(t, `{"name":"v","scopes":["read:*"]}`)
+	if code, _ := e.post("/api/v1/admin/usage/refresh", viewer, ""); code != 403 {
+		t.Fatalf("viewer refresh = %d, want 403 (usage is an admin resource)", code)
+	}
+	if code, _ := e.post("/api/v1/admin/usage/refresh", "", ""); code != 401 {
+		t.Fatalf("anonymous refresh = %d, want 401", code)
+	}
+	usageKey := e.mintKey(t, `{"name":"u","scopes":["usage:read"]}`)
+	if code, raw := e.post("/api/v1/admin/usage/refresh", usageKey, ""); code != 200 {
+		t.Fatalf("usage:read refresh = %d: %s", code, truncate(raw, 300))
+	}
+	// The read's query contract validates the same way.
+	if code, _ := e.post("/api/v1/admin/usage/refresh?days=bogus", usageKey, ""); code != 400 {
+		t.Fatal("bad days must 400 on refresh too")
+	}
+}
+
 func TestRunPinUnpinAPI(t *testing.T) {
 	e := newObsEnv(t, nil)
 	seedUsageWorld(t, e)

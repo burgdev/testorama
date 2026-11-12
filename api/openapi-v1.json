@@ -9635,6 +9635,36 @@
         },
         "type": "object"
       },
+      "UploadLease": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "graceMs": {
+                "description": "warmth window; refresh at ~grace/3 to keep a session alive through quiet phases",
+                "format": "int64",
+                "type": "integer"
+              },
+              "leaseRefreshedAt": {
+                "description": "epoch ms — the stamp this call wrote",
+                "format": "int64",
+                "type": "integer"
+              },
+              "testrunId": {
+                "description": "",
+                "type": "string"
+              },
+              "uploading": {
+                "description": "true while the lease is warm",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "UsageTrendPoint": {
         "description": "One day of the usage time series (sparse — days without a written bucket do not appear)",
         "properties": {
@@ -9676,6 +9706,11 @@
           "data": {
             "description": "",
             "properties": {
+              "as_of": {
+                "description": "epoch ms — the usage rollup's last-write stamp (the data's freshness); 0 = no rollup exists yet and every figure answered live (add-usage-precompute)",
+                "format": "int64",
+                "type": "integer"
+              },
               "attachment_count": {
                 "description": "live attachment refs",
                 "format": "int64",
@@ -9700,7 +9735,7 @@
                 "type": "string"
               },
               "generated_at": {
-                "description": "epoch ms",
+                "description": "epoch ms — the response build time",
                 "format": "int64",
                 "type": "integer"
               },
@@ -12386,7 +12421,38 @@
     },
     "/api/v1/admin/usage": {
       "get": {
-        "description": "Storage usage analytics: blob bytes (dedupe-aware — per-project figures are NOT additive; the org total is the UNION of distinct hashes), pinned bytes, DB bytes (org = measured whole-DB, project = labeled row-proportional estimate), row/attachment counts, quota state incl. unreachable, the effective retention ladder + rules, next-sweep estimate, and the daily snapshot trend",
+        "description": "Storage usage analytics (openspec add-usage-precompute: served from the precomputed usage rollup — the latest usage_snapshots bucket — never live ledger aggregation; as_of stamps the data): blob bytes (dedupe-aware — per-project figures are NOT additive; the org total is the UNION of distinct hashes), pinned bytes, DB bytes (org = measured whole-DB, project = labeled row-proportional estimate), row/attachment counts, quota state incl. unreachable, the effective retention ladder + rules, next-sweep estimate, and the daily snapshot trend. as_of=0 means no rollup exists yet and the figures answered live",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Get storage usage analytics",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/usage/refresh": {
+      "post": {
+        "description": "The freshness verb (add-usage-precompute): recomputes the usage rollup from the live ledger on demand (the maintenance cost — seconds at ref-heavy shapes) and answers the SAME envelope as the GET with the advanced as_of stamp. Derived data only (usage_snapshots) — rides the usage:read plane and is audited like every usage read",
         "parameters": [
           {
             "description": "org (default) | project",
@@ -12435,7 +12501,7 @@
             "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
           }
         },
-        "summary": "Get storage usage analytics",
+        "summary": "Recompute the usage rollup now",
         "tags": [
           "admin"
         ]
@@ -26779,6 +26845,65 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testruns/{testRun}/upload-lease": {
+      "post": {
+        "description": "Uploader handshake (idempotent): the first POST opens a live testRun's upload lease, every POST refreshes it; while warm the run presents uploading and the implicit/timeout finishes hold off. The response carries the grace window — refresh at ~grace/3",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadLease"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Begin or refresh the upload lease",
+        "tags": [
+          "live"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns/{testRun}/uploads": {
       "post": {
         "description": "Upload results/attachments to an explicit live testRun (zip | multipart | JSON)",
@@ -26803,6 +26928,14 @@
             "description": "wrapper executor context (JSON executor object) stored on the testRun at arrival",
             "in": "header",
             "name": "X-Testrun-Executor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = open-or-refresh the run's upload lease in this batch's transaction (the lease handshake's per-batch refresh)",
+            "in": "header",
+            "name": "X-Testrun-Lease",
             "schema": {
               "type": "string"
             }
@@ -27474,7 +27607,7 @@
     },
     "/api/v1/projects/{project}/uploads": {
       "post": {
-        "description": "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1",
+        "description": "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1 (a warm upload lease suppresses the auto-finish — the uploader finishes explicitly)",
         "parameters": [
           {
             "in": "path",
@@ -27512,6 +27645,14 @@
             "description": "wrapper executor context (JSON executor object) stored on the testRun at arrival — the first batch may create the run",
             "in": "header",
             "name": "X-Testrun-Executor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = open-or-refresh the resolved run's upload lease in this batch's transaction (the lease handshake's per-batch refresh)",
+            "in": "header",
+            "name": "X-Testrun-Lease",
             "schema": {
               "type": "string"
             }

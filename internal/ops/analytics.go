@@ -122,7 +122,8 @@ type AnalyticsSummary struct {
 	ProjectsRolled   int64 `json:"projects_rolled"`
 	DaysRolled       int64 `json:"days_rolled"`
 	RowsWritten      int64 `json:"rows_written"`
-	Backlog          bool  `json:"backlog"` // a walk hit its cap — next pass continues
+	UsageAsOf        int64 `json:"usage_as_of"` // the usage rollup's fresh as-of stamp (0 = write failed)
+	Backlog          bool  `json:"backlog"`     // a walk hit its cap — next pass continues
 }
 
 // RunAnalyticsRollup runs one incremental pass: both watermark walks,
@@ -237,6 +238,20 @@ func RunAnalyticsRollup(ctx context.Context, d *db.DB, opts AnalyticsOptions) (*
 	// --- the trailing-day rollup + the walk-marked stale days -------------
 	if err := rollupTrailing(ctx, d, opts, sum, dayRefs); err != nil {
 		return nil, err
+	}
+
+	// --- the usage rollup rides the SAME cadence (add-usage-precompute) ---
+	// usage_snapshots is the storage view's precompute; this job's hourly
+	// pass rewrites today's bucket so the view's as-of stamp stays fresh
+	// even when the quota job is interval-disabled (CLI-only deployments
+	// keep `job run analytics-rollup` first-class). Best effort like the
+	// quota job's write: a failure logs + reports usage_as_of=0, never
+	// fails the analytics pass. Cost is the maintenance budget (<2s at
+	// the owner shape), paid here — never on the view's open path.
+	if ru, uerr := RecomputeUsageRollup(ctx, d, opts.now()); uerr != nil {
+		opts.log().Warn("analytics rollup: usage snapshot write failed", "err", uerr.Error())
+	} else if ru != nil {
+		sum.UsageAsOf = ru.AsOf
 	}
 	return sum, nil
 }

@@ -19,12 +19,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
@@ -33,6 +35,7 @@ import (
 
 func (s *Server) routesStorage(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/admin/usage", s.handleUsageView)
+	m.HandleFunc("POST /api/v1/admin/usage/refresh", s.handleUsageRefresh)
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/pin", s.handleRunPin(true))
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/unpin", s.handleRunPin(false))
 }
@@ -84,6 +87,7 @@ type usageView struct {
 	Scope           string                `json:"scope"`  // org | project
 	OrgID           *string               `json:"org_id"` // null until add-orgs-tenancy backfills
 	GeneratedAt     int64                 `json:"generated_at"`
+	AsOf            int64                 `json:"as_of"` // the rollup's last-write stamp; 0 = answered live (no rollup yet)
 	BlobBytes       int64                 `json:"blob_bytes"`
 	BlobAdditive    bool                  `json:"blob_bytes_additive"` // false: per-project figures are non-additive
 	PinnedBlobBytes int64                 `json:"pinned_blob_bytes"`
@@ -110,12 +114,18 @@ type usageNextSweep struct {
 	LastOutcome string `json:"last_outcome"`
 }
 
-// handleUsageView serves GET /api/v1/admin/usage?scope=org|project
-// (&project=<id> for the project scope, &days=<trend length, default 14>).
-// Every read is audited (A8); every number comes from the ledger, the
-// snapshots table or a DB probe — the storage backend is never touched.
-func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+// usageQuery is the shared GET/refresh query contract (scope, project,
+// days) — the refresh verb answers the SAME envelope as the read.
+type usageQuery struct {
+	scope   string
+	project string
+	days    int
+	ok      bool // false = the response was already written
+}
+
+// parseUsageQuery validates ?scope / ?project / ?days (default org, 14
+// days); on a bad days value it writes the 400 itself and reports ok=false.
+func (s *Server) parseUsageQuery(w http.ResponseWriter, q url.Values) usageQuery {
 	scope := q.Get("scope")
 	if scope == "" {
 		scope = "org"
@@ -125,10 +135,22 @@ func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
 		if n, err := strconv.Atoi(v); err != nil || n <= 0 || n > 366 {
 			s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400, Code: "bad-days",
 				Message: "days must be a positive integer ≤ 366, got " + strconv.Quote(v)})
-			return
+			return usageQuery{ok: false}
 		} else {
 			days = n
 		}
+	}
+	return usageQuery{scope: scope, project: q.Get("project"), days: days, ok: true}
+}
+
+// handleUsageView serves GET /api/v1/admin/usage?scope=org|project
+// (&project=<id> for the project scope, &days=<trend length, default 14>).
+// Every read is audited (A8); every number comes from the rollup
+// (usage_snapshots) or a DB probe — the storage backend is never touched.
+func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
+	q := s.parseUsageQuery(w, r.URL.Query())
+	if !q.ok {
+		return
 	}
 	ctx := r.Context()
 	// ORG BINDING (add-audit-fixes-3 finding 2): the org stamp the
@@ -138,15 +160,47 @@ func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
 	// blob/pinned unions, row counts — the per-project plane never
 	// answers outside the caller's tenant).
 	org := s.orgRootStamp(r)
-	view, aerr := s.buildUsageView(ctx, org, scope, q.Get("project"), days)
+	view, aerr := s.buildUsageView(ctx, org, q.scope, q.project, q.days)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
 	p := auth.PrincipalFromContext(ctx)
 	s.audit.Record(ctx, auth.AuditEntry{
-		Actor: p.Actor(), Action: auth.AuditUsageRead, Target: "usage:" + scope,
-		After: map[string]any{"scope": scope, "days": days}, SourceIP: s.clientIP(r),
+		Actor: p.Actor(), Action: auth.AuditUsageRead, Target: "usage:" + q.scope,
+		After: map[string]any{"scope": q.scope, "days": q.days}, SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": view})
+}
+
+// handleUsageRefresh serves POST /api/v1/admin/usage/refresh (openspec
+// add-usage-precompute): the manual freshness verb — recompute the usage
+// rollup from the live ledger NOW (the maintenance cost, ~seconds at
+// ref-heavy shapes), then answer the SAME envelope as the GET so the
+// caller swaps the payload in one round trip. Recomputed derived data
+// only: no user content is written, so the verb rides the usage:read
+// plane; the answer is audited like every usage read (usage.read rows
+// with refresh=true).
+func (s *Server) handleUsageRefresh(w http.ResponseWriter, r *http.Request) {
+	q := s.parseUsageQuery(w, r.URL.Query())
+	if !q.ok {
+		return
+	}
+	ctx := r.Context()
+	if _, err := ops.RecomputeUsageRollup(ctx, s.db, time.Now()); err != nil {
+		s.writeErr(w, apiErrUsage(500, "usage-scan", err.Error()))
+		return
+	}
+	org := s.orgRootStamp(r)
+	view, aerr := s.buildUsageView(ctx, org, q.scope, q.project, q.days)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(ctx)
+	s.audit.Record(ctx, auth.AuditEntry{
+		Actor: p.Actor(), Action: auth.AuditUsageRead, Target: "usage:" + q.scope,
+		After: map[string]any{"scope": q.scope, "days": q.days, "refresh": true}, SourceIP: s.clientIP(r),
 	})
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": view})
 }
@@ -155,10 +209,138 @@ func (s *Server) handleUsageView(w http.ResponseWriter, r *http.Request) {
 // scope). org non-empty binds every figure to that org (an org-stamped
 // principal's view); "" is the whole-instance view (the operator
 // plane, unchanged).
+//
+// READ PATH (openspec add-usage-precompute): the instance plane reads
+// the PRECOMPUTED rollup — usage_snapshots' latest bucket, one PK-range
+// scan whose cost is independent of the ledger's shape — because live
+// aggregation floored ~1.2s at the owner shape even after the index
+// wave. The rollup path stamps as_of; two shapes keep the legacy live
+// path: org-bound principals (their per-tenant unions cannot come from
+// instance-total rows — their precompute is the tenancy lane's work)
+// and the no-rollup-yet fresh install (empty DBs answer live in
+// milliseconds; the next scheduled pass or a manual refresh writes the
+// first bucket).
 func (s *Server) buildUsageView(ctx context.Context, org, scope, project string, days int) (*usageView, *ingest.APIError) {
 	if scope != "org" && scope != "project" {
 		return nil, apiErrUsage(400, "bad-scope", "scope must be org or project, got "+strconv.Quote(scope))
 	}
+	ids, err := s.projectIDs(ctx, org)
+	if err != nil {
+		return nil, apiErrUsage(500, "project-scan", err.Error())
+	}
+	if scope == "project" {
+		if project == "" {
+			return nil, apiErrUsage(400, "project-required", "scope=project needs ?project=<id>")
+		}
+		if !containsStr(ids, project) {
+			return nil, apiErrUsage(404, "project-not-found", "no such project "+project)
+		}
+	}
+	rollup, rerr := ops.LatestUsageRollup(ctx, s.db)
+	if rerr != nil {
+		return nil, apiErrUsage(500, "rollup-scan", rerr.Error())
+	}
+	if org == "" && rollup != nil {
+		return s.buildUsageViewRollup(ctx, scope, project, days, ids, rollup)
+	}
+	return s.buildUsageViewLive(ctx, org, scope, project, days, ids)
+}
+
+// buildUsageViewRollup is the instance plane's precomputed path: every
+// byte/row figure comes from the rollup's latest bucket (as_of stamps
+// it); the ONLY live reads left are cheap metadata — the project list,
+// the quota/retention config resolution, the jobs registry (next sweep)
+// and the in-memory quota-run state. The just-now ledger delta (uploads
+// landing since the stamp) is deliberately NOT aggregated live: the
+// hourly cadence or the manual refresh verb picks it up (the stated
+// delta policy — add-usage-precompute).
+func (s *Server) buildUsageViewRollup(ctx context.Context, scope, project string, days int, ids []string, rollup *ops.UsageRollup) (*usageView, *ingest.APIError) {
+	// Quota + retention resolution mirrors the status endpoint (env >
+	// config dir; a malformed env degrades to the error view, not a 500).
+	retView, err := s.retentionView()
+	if err != nil {
+		return nil, apiErrUsage(503, "retention-unresolved", err.Error())
+	}
+	now := time.Now()
+	out := &usageView{Scope: scope, GeneratedAt: now.UnixMilli(), AsOf: rollup.AsOf, BlobAdditive: false}
+
+	// Org totals: the UNION of distinct hashes (the rollup's org row),
+	// never the sum of project rows — BlobAdditive=false is the label
+	// law (A3). DB bytes: the whole-DB figure probed at write time; the
+	// method label rides by dialect (the writer probed that dialect).
+	out.BlobBytes = rollup.Org.BlobBytes
+	out.PinnedBlobBytes = rollup.Org.PinnedBlobBytes
+	out.DBBytes = rollup.Org.DBBytes
+	out.DBBytesMethod = ops.DBBytesSQLite
+	if s.db.Dialect == db.DialectPostgres {
+		out.DBBytesMethod = ops.DBBytesPostgres
+	}
+	out.ResultRows = rollup.Org.ResultRows
+	out.AttachmentCount = rollup.Org.AttachmentCount
+	unreachable := s.usageUnreachable()
+	out.Quota = usageQuotaView{Bytes: retView.Quota.GlobalBytes, Used: out.BlobBytes,
+		SoftPct: ops.DefaultQuotaSoftPct, Unreachable: unreachable["global"]}
+	if retView.Quota.GlobalBytes > 0 {
+		pct := float64(out.BlobBytes) / float64(retView.Quota.GlobalBytes)
+		out.Quota.Pct = &pct
+		out.Quota.OverSoft = pct >= ops.DefaultQuotaSoftPct
+	}
+	out.Retention = usageRetentionView{Ladder: retView.Global, Rules: len(retView.RulesFor(""))}
+	trend, terr := ops.UsageHistory(ctx, s.db, "", days)
+	if terr != nil {
+		return nil, apiErrUsage(500, "trend-scan", terr.Error())
+	}
+	out.Trend = trend
+
+	// Every project's trailing trend in ONE scan (the per-card queries
+	// were the old path's N+1); a project missing from the bucket (created
+	// since the last pass) renders zero figures + "no snapshots yet" —
+	// the as-of stamp carries the staleness.
+	historyAll, herr := ops.UsageHistoryAll(ctx, s.db, days)
+	if herr != nil {
+		return nil, apiErrUsage(500, "trend-scan", herr.Error())
+	}
+	if scope == "org" {
+		out.Projects = make([]usageProjectView, 0, len(ids))
+		for _, p := range ids {
+			row := rollup.Projects[p]
+			out.Projects = append(out.Projects, s.usageProjectCardFromFigures(retView, p,
+				row.BlobBytes, row.PinnedBlobBytes, row.DBBytes,
+				row.ResultRows, row.AttachmentCount, unreachable[p], historyAll[p]))
+		}
+		out.NextSweep = s.usageNextSweep(ctx, now)
+		return out, nil
+	}
+	// Project scope: the same card, promoted to the top level.
+	row := rollup.Projects[project]
+	card := s.usageProjectCardFromFigures(retView, project,
+		row.BlobBytes, row.PinnedBlobBytes, row.DBBytes,
+		row.ResultRows, row.AttachmentCount, unreachable[project], historyAll[project])
+	out.BlobBytes = card.BlobBytes
+	out.PinnedBlobBytes = card.PinnedBlobBytes
+	out.DBBytes = card.DBBytes
+	out.DBBytesMethod = card.DBBytesMethod
+	out.ResultRows = card.ResultRows
+	out.AttachmentCount = card.AttachmentCount
+	if limit, ok := retView.Quota.For(project); ok {
+		pct := float64(card.BlobBytes) / float64(limit)
+		out.Quota = usageQuotaView{Bytes: limit, Used: card.BlobBytes, Pct: &pct,
+			SoftPct: ops.DefaultQuotaSoftPct, OverSoft: pct >= ops.DefaultQuotaSoftPct, Unreachable: unreachable[project]}
+	}
+	ladder := retView.LadderFor(project)
+	out.Retention = usageRetentionView{Ladder: ladder, Override: ladder != retView.Global,
+		Rules: len(retView.RulesFor(project))}
+	out.Trend = card.Trend
+	out.NextSweep = s.usageNextSweep(ctx, now)
+	return out, nil
+}
+
+// buildUsageViewLive is the legacy whole-live path: org-bound
+// principals (per-tenant unions) and the no-rollup-yet fresh install
+// (as_of stays 0 — the view renders "live"). Behavior identical to the
+// pre-precompute read; the shape is the perf floor this change removes
+// from the instance plane's open path.
+func (s *Server) buildUsageViewLive(ctx context.Context, org, scope, project string, days int, ids []string) (*usageView, *ingest.APIError) {
 	// Quota + retention resolution mirrors the status endpoint (env >
 	// config dir; a malformed env degrades to the error view, not a 500).
 	retView, err := s.retentionView()
@@ -181,18 +363,6 @@ func (s *Server) buildUsageView(ctx context.Context, org, scope, project string,
 	global, err := ops.GlobalUsage(ctx, s.db)
 	if err != nil {
 		return nil, apiErrUsage(500, "usage-scan", err.Error())
-	}
-	ids, err := s.projectIDs(ctx, org)
-	if err != nil {
-		return nil, apiErrUsage(500, "project-scan", err.Error())
-	}
-	if scope == "project" {
-		if project == "" {
-			return nil, apiErrUsage(400, "project-required", "scope=project needs ?project=<id>")
-		}
-		if !containsStr(ids, project) {
-			return nil, apiErrUsage(404, "project-not-found", "no such project "+project)
-		}
 	}
 	perDB, dbMethod, dberr := s.usageDBBytes(ctx)
 	if dberr != nil {
@@ -261,8 +431,12 @@ func (s *Server) buildUsageView(ctx context.Context, org, scope, project string,
 	if scope == "org" {
 		out.Projects = make([]usageProjectView, 0, len(ids))
 		for _, p := range ids {
-			out.Projects = append(out.Projects, s.usageProjectCard(ctx, retView, p, perDB[p], dbMethod,
-				projects[p], pinned[p], resultRows[p], attCounts[p], unreachable[p], days))
+			trend, terr := ops.UsageHistory(ctx, s.db, p, days)
+			if terr != nil {
+				trend = nil // the card degrades to no-sparkline, never a 500
+			}
+			out.Projects = append(out.Projects, s.usageProjectCardFromFigures(retView, p,
+				projects[p], pinned[p], perDB[p], resultRows[p], attCounts[p], unreachable[p], trend))
 		}
 		out.NextSweep = s.usageNextSweep(ctx, now)
 		return out, nil
@@ -289,11 +463,28 @@ func (s *Server) buildUsageView(ctx context.Context, org, scope, project string,
 	return out, nil
 }
 
-// usageProjectCard builds one project's analytics card. DB bytes here are
-// the row-proportional ESTIMATE (DBBytesEstimate=true — A7 label law).
+// usageProjectCard builds one project's card from LIVE figures (the
+// legacy path) — trend read per card. DB bytes here are the
+// row-proportional ESTIMATE (DBBytesEstimate=true — A7 label law).
 func (s *Server) usageProjectCard(ctx context.Context, retView ops.RetentionView, project string,
 	dbBytes int64, dbMethod string, blobBytes, pinnedBytes, resultRows, attCount int64,
 	unreachable bool, days int) usageProjectView {
+	trend, err := ops.UsageHistory(ctx, s.db, project, days)
+	if err != nil {
+		trend = nil // the card degrades to no-sparkline, never a 500
+	}
+	return s.usageProjectCardFromFigures(retView, project, blobBytes, pinnedBytes, dbBytes,
+		resultRows, attCount, unreachable, trend)
+}
+
+// usageProjectCardFromFigures assembles one project's card from
+// already-read figures + trend — the rollup path passes the bucket row
+// and the one-scan history; the live path wraps this with its own
+// queries. DB bytes are the row-proportional ESTIMATE
+// (DBBytesEstimate=true — A7 label law, unchanged by the precompute).
+func (s *Server) usageProjectCardFromFigures(retView ops.RetentionView, project string,
+	blobBytes, pinnedBytes, dbBytes, resultRows, attCount int64,
+	unreachable bool, trend []ops.UsageTrendPoint) usageProjectView {
 	ladder := retView.LadderFor(project)
 	qv := usageQuotaView{Used: blobBytes, SoftPct: ops.DefaultQuotaSoftPct, Unreachable: unreachable}
 	if limit, ok := retView.Quota.For(project); ok && limit > 0 {
@@ -302,12 +493,11 @@ func (s *Server) usageProjectCard(ctx context.Context, retView ops.RetentionView
 		qv.Pct = &pct
 		qv.OverSoft = pct >= ops.DefaultQuotaSoftPct
 	}
-	trend, err := ops.UsageHistory(ctx, s.db, project, days)
-	if err != nil {
-		trend = nil // the card degrades to no-sparkline, never a 500
+	if trend == nil {
+		trend = []ops.UsageTrendPoint{} // array, never null (the wire law)
 	}
 	return usageProjectView{ID: project, BlobBytes: blobBytes, PinnedBlobBytes: pinnedBytes,
-		DBBytes: dbBytes, DBBytesEstimate: true, DBBytesMethod: dbMethod,
+		DBBytes: dbBytes, DBBytesEstimate: true, DBBytesMethod: ops.DBBytesEstimate,
 		ResultRows: resultRows, AttachmentCount: attCount, Quota: &qv,
 		Retention: usageRetentionView{Ladder: ladder, Override: ladder != retView.Global,
 			Rules: len(retView.RulesFor(project))},

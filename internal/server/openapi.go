@@ -781,7 +781,10 @@ func apiRoutes() []apiRoute {
 		// ledger, the usage_snapshots series or a DB probe (zero
 		// storage-backend calls); reads carry usage:read and are audited.
 		{Method: "GET", Path: "/api/v1/admin/usage", Summary: "Get storage usage analytics",
-			Desc: "Storage usage analytics: blob bytes (dedupe-aware — per-project figures are NOT additive; the org total is the UNION of distinct hashes), pinned bytes, DB bytes (org = measured whole-DB, project = labeled row-proportional estimate), row/attachment counts, quota state incl. unreachable, the effective retention ladder + rules, next-sweep estimate, and the daily snapshot trend",
+			Desc: "Storage usage analytics (openspec add-usage-precompute: served from the precomputed usage rollup — the latest usage_snapshots bucket — never live ledger aggregation; as_of stamps the data): blob bytes (dedupe-aware — per-project figures are NOT additive; the org total is the UNION of distinct hashes), pinned bytes, DB bytes (org = measured whole-DB, project = labeled row-proportional estimate), row/attachment counts, quota state incl. unreachable, the effective retention ladder + rules, next-sweep estimate, and the daily snapshot trend. as_of=0 means no rollup exists yet and the figures answered live",
+			Tags: admin, RespRef: "UsageView"},
+		{Method: "POST", Path: "/api/v1/admin/usage/refresh", Summary: "Recompute the usage rollup now",
+			Desc: "The freshness verb (add-usage-precompute): recomputes the usage rollup from the live ledger on demand (the maintenance cost — seconds at ref-heavy shapes) and answers the SAME envelope as the GET with the advanced as_of stamp. Derived data only (usage_snapshots) — rides the usage:read plane and is audited like every usage read",
 			Tags: admin, RespRef: "UsageView",
 			Query: []apiParam{{"scope", "org (default) | project"}, {"project", "project id (scope=project)"}, {"days", "trend length in days (default 14, max 366)"}}},
 		{Method: "GET", Path: "/api/v1/admin/audit", Summary: "Query the audit log",
@@ -2261,7 +2264,8 @@ func buildSchemas() map[string]any {
 			"data": obj("", map[string]any{
 				"scope":               str("org | project"),
 				"org_id":              map[string]any{"type": []any{"string", "null"}, "description": "null until add-orgs-tenancy backfills"},
-				"generated_at":        num("epoch ms"),
+				"generated_at":        num("epoch ms — the response build time"),
+				"as_of":               num("epoch ms — the usage rollup's last-write stamp (the data's freshness); 0 = no rollup exists yet and every figure answered live (add-usage-precompute)"),
 				"blob_bytes":          num("dedupe-aware SUM over DISTINCT hashes the scope's live refs point at"),
 				"blob_bytes_additive": boo("false — the label law: per-project figures are NOT additive; the org total is the UNION of distinct hashes"),
 				"pinned_blob_bytes":   num("bytes held by pinned runs (still counted toward quota)"),

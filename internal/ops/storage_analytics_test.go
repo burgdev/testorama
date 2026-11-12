@@ -389,7 +389,10 @@ func TestUsageSnapshotsOrgUnionAndTrend(t *testing.T) {
 	// figure counts it fully; the org row counts it ONCE (union of
 	// distinct hashes) — per-project figures are non-additive by law.
 	d, _ := openOpsDB(t)
-	now := time.Now()
+	// Fixed mid-day UTC clock: a wall-clock `now` flaked whenever the
+	// run crossed UTC midnight — now and now.Add(1h) landed on different
+	// bucket days and the "one bucket" assertions saw two.
+	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	ctx := context.Background()
 	exec := func(q string, args ...any) {
 		t.Helper()
