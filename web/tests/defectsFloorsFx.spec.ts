@@ -89,8 +89,7 @@ function stripComments(text: string): string {
  *                      like row-compare 'vs' and the base mark)
  *                      + .r-rid (the owner round 2026-11-10: the
  *                      auxiliary res_ id) + .r-att-latest (the
- *                      attempt list's 'latest' mark)
- *   SignatureTab       .src-chip (computed/override mono source chip)
+ *                      attempt list's 'latest' mark) *   SignatureTab       .src-chip (computed/override mono source chip)
  *                      + .ktag (entry/root-cause window tags)
  *                      + .split-rows li (run-id chips)
  *                      + .split-x (the chips' × glyph)
@@ -108,12 +107,14 @@ function stripComments(text: string): string {
  *   CasesTab           .hint (the mutes guidance sentence)
  *   CaseResultsTab     .c-muted-tag ("muted" state word) + .c-msg
  *                      (the failure message line)
- *   RunsRow            .r-status-word ("failed") + .r-dur (duration
- *                      value) + .r-msg (message line) + .r-changed
- *                      ("changed"/"attached" data marks) + the owner
- *                      round's .r-match (the match-state words) +
- *                      .r-retrycount (the retry count) + .r-att-no
- *                      (the attempt words)
+ *   RunsRow            .r-status-word is GONE (fix-ui-polish item 1:
+ *                      the shape-coded icon carries the word in
+ *                      title/aria); .r-rid + .r-runctx + .r-branch
+ *                      (the By-test-name first chip, item 4) +
+ *                      .r-att-latest + .r-vs ride aux; the content
+ *                      floor marks (.r-dur, .r-msg, .r-changed, the
+ *                      accent .r-attached (item 3), .r-match,
+ *                      .r-retrycount, .r-prop, .r-att-no) read min
  *   SignatureTab       .kgap (frames-between note) + .knote (the
  *                      deduped-frames + Maintainers notes) + .tcases
  *                      (case-count value) + .tmeta ("the pinned merge
@@ -151,10 +152,14 @@ const LEDGER: Record<string, [number, number]> = {
   // fix-defect-runs-parity: the runs surface extraction (opus 4.3) —
   // RunsTab's ledger split across the family: RunsRow keeps the aux
   // ids (.r-rid, .r-runctx, .r-att-latest, .r-vs) and the content
-  // floor marks (match/status/duration/message/props/changed/retry/
-  // attempt words); RunsGroupHeader's branch chip + when read aux,
-  // its prop chips + overflow + popover keys ride min as content
-  'components/defects/runs/RunsRow.vue': [4, 8],
+  // floor marks (match/duration/message/props/changed/retry/attempt
+  // words); RunsGroupHeader's branch chip + when read aux, its prop
+  // chips + overflow + popover keys ride min as content.
+  // fix-ui-polish: RunsRow +.r-branch aux (item 4), +.r-attached min
+  // (item 3), -.r-status-word (item 1: the word rides the icon's
+  // title/aria), the res_ id moved into the expanded panel (item 2,
+  // still .r-rid aux there)
+  'components/defects/runs/RunsRow.vue': [5, 8],
   'components/defects/runs/RunsGroupHeader.vue': [2, 3],
   'components/defects/tabs/SignatureTab.vue': [4, 6],
 }
@@ -227,7 +232,9 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     expect(block('components/defects/DefectHeader.vue', '.state-item-tag {')).toContain(
       'var(--tor-text-min)',
     )
-    expect(block('components/defects/runs/RunsRow.vue', '.r-status-word {')).toContain(
+    // fix-ui-polish item 1: .r-status-word is gone; the accent
+    // 'attached' mark (item 3) joins the content floor spots
+    expect(block('components/defects/runs/RunsRow.vue', '.r-attached {')).toContain(
       'var(--tor-text-min)',
     )
     expect(block('components/defects/runs/RunsRow.vue', '.r-dur {')).toContain(

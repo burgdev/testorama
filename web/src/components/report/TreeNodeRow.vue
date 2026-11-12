@@ -544,7 +544,14 @@ function leafOrder(child: TreeNode): number | undefined {
   min-width: 40px;
   text-align: right;
 }
-</style>
+
+/* ══ REVIVED (fix-ui-polish): the block below once sat PAST the
+ * style block's closing tag — silently dropped by the SFC parser
+ * (an end tag inside a CSS comment still closes the element), so the
+ * features it styles rendered unstyled (children reveal, load-more,
+ * the reduced-motion chevron, leaf markers). Moved back inside; a
+ * source-scan spec (treeStylesRevival.spec.ts) keeps it here — and
+ * never write the literal end tag in a comment again. */
 
 /* recursive children container: the reveal (ux-overhaul P2, purposeful
  * motion — expansion explains containment). Opacity + 2px rise only,
@@ -611,3 +618,4 @@ function leafOrder(child: TreeNode): number | undefined {
 .leaf-marker :deep(svg) {
   display: inline-flex;
 }
+</style>

@@ -60,6 +60,9 @@ const props = defineProps<{
   expanded: boolean
   /** the popover's open state is the surface's (one at a time) */
   propsOpen: boolean
+  /** the tree's roving tabindex (fix-ui-polish item 8): 0 on the
+   *  surface's ONE focused stop, -1 on every other band */
+  treeTabindex?: number
 }>()
 
 const emit = defineEmits<{
@@ -102,16 +105,25 @@ function groupTail(): string {
 <template>
   <!-- opus 1.1/1.2: the RAISED band — identity + count on line 1, the
        props on line 2, ONE border under the block; sticky while the
-       group's rows scroll past -->
+       group's rows scroll past. fix-ui-polish item 8: the band is the
+       tree's LEVEL-1 treeitem (the surface owns the key walk); the
+       disclosure button keeps its own aria pair (the pinned M8
+       contract) and joins the band's single stop at tabindex -1 -->
   <div
     class="r-head"
     :class="{ open: expanded }"
+    role="treeitem"
+    :aria-expanded="expanded"
+    :aria-level="1"
+    :tabindex="treeTabindex ?? 0"
+    :data-tree-key="group.key"
     @click="onBandClick"
   >
     <div class="r-headrow">
       <button
         class="r-gtoggle"
         type="button"
+        tabindex="-1"
         :aria-expanded="expanded"
         :aria-controls="`runs-group-rows-${group.key}`"
         :data-testid="group.kind === 'run' ? `runs-toggle-${group.key}` : `runs-case-toggle-${group.key}`"
@@ -147,6 +159,7 @@ function groupTail(): string {
       <template v-if="group.kind === 'run'">
         <router-link
           class="r-run tor-mono"
+          tabindex="-1"
           :to="{
             name: 'testrun-report',
             params: { project: project, testrunId: group.key },
@@ -210,12 +223,15 @@ function groupTail(): string {
         ref="moreBtnEl"
         class="r-props-more"
         type="button"
+        tabindex="-1"
         :aria-expanded="propsOpen"
         :aria-controls="`runs-propop-${group.key}`"
         :data-testid="`runs-props-more-${group.key}`"
         :title="`Show every property of run ${group.key}`"
         @click.stop="onToggleProps"
-      >+{{ group.hiddenProps.length }}</button>
+      >
+        +{{ group.hiddenProps.length }}
+      </button>
     </div>
   </div>
   <!-- opus 5.2: the full-set popover — the overlay surface, focus in
@@ -226,9 +242,9 @@ function groupTail(): string {
     class="r-propwrap"
   >
     <div
+      :id="`runs-propop-${group.key}`"
       ref="popoverEl"
       class="r-propop"
-      :id="`runs-propop-${group.key}`"
       role="dialog"
       tabindex="-1"
       :aria-label="`Properties of test run ${group.runTitle || group.key}`"
@@ -239,7 +255,9 @@ function groupTail(): string {
           v-for="[k, v] in group.allProps"
           :key="k"
         >
-          <dt class="tor-mono">{{ k }}</dt>
+          <dt class="tor-mono">
+            {{ k }}
+          </dt>
           <dd>{{ v }}</dd>
         </template>
       </dl>
@@ -271,6 +289,12 @@ function groupTail(): string {
 }
 .r-head:hover {
   background: var(--color-control-bg-hover);
+}
+/* the treeitem's own focus ring (fix-ui-polish item 8: the band
+ * carries the tree's roving tab stop) */
+.r-head:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
 /* the disclosure button: the band's chevron, its own tab stop */
 .r-gtoggle {

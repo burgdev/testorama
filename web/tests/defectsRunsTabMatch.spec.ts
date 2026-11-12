@@ -213,17 +213,41 @@ afterEach(() => {
 const byTid = (w: Awaited<ReturnType<typeof mountTab>>, tid: string) =>
   w.find(`[data-testid="${tid}"]`)
 
-// ── item 2: the full name is the label, the res_ id is auxiliary ─────────────
+// ── item 2: the full name is the label; the res_ id rides the panel ────────
 
-describe('the row label anatomy (owner item 2)', () => {
-  it('the case full name is the primary label; the res_ id rides auxiliary mono', async () => {
+describe('the row label anatomy (owner item 2 + fix-ui-polish item 2)', () => {
+  it('the case full name is the primary label; the res_ id lives in the expanded panel, never at list level', async () => {
     const w = await mountTab()
-    const main = byTid(w, 'runs-row-res_b1latest0000000000000000').find('.r-main')
+    const row = byTid(w, 'runs-row-res_b1latest0000000000000000')
+    const main = row.find('.r-main')
     expect(main.text()).toContain('tests.LoginTests.test_login_fails')
+    // fix-ui-polish item 2: the id was noise at list level — the row
+    // strip carries NO res_ text; the full id rides the anchor's title
+    expect(main.text()).not.toContain('res_b1lates')
+    expect(row.text()).not.toContain('res_b1lates')
+    expect(main.attributes('title')).toContain('res_b1latest0000000000000000')
+    // the expanded panel carries the FULL id (mono, titled)
+    await byTid(w, 'runs-expand-res_b1latest0000000000000000').trigger('click')
+    await flushPromises()
     const rid = byTid(w, 'runs-rid-res_b1latest0000000000000000')
-    expect(rid.text()).toBe('res_b1lates') // auxiliary: res_ + 7, mono 2xs
+    expect(rid.exists()).toBe(true)
+    expect(rid.text()).toBe('res_b1latest0000000000000000')
     expect(rid.classes()).toContain('tor-mono')
     expect(rid.attributes('title')).toBe('res_b1latest0000000000000000')
+    w.unmount()
+  })
+
+  it('the status word is gone from the row; the shape-coded icon carries it in title/aria (fix-ui-polish item 1)', async () => {
+    const w = await mountTab()
+    // no visible status word anywhere in the list
+    expect(w.findAll('.r-status-word')).toHaveLength(0)
+    const row = byTid(w, 'runs-row-res_b1latest0000000000000000')
+    expect(row.text()).not.toMatch(/\bfailed\b/)
+    // the word rides the status icon's title + aria-label
+    const icon = row.find('.r-main .r-status')
+    expect(icon.attributes('title')).toBe('Failed')
+    expect(icon.attributes('aria-label')).toBe('Failed')
+    expect(icon.attributes('role')).toBe('img')
     w.unmount()
   })
 })

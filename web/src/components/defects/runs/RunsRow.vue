@@ -1,16 +1,19 @@
-<script setup lang="ts">
+<script lang="ts">
 /**
  * RunsRow (openspec fix-defect-runs-parity, opus 4.3): ONE row of the
  * shared runs surface — the row grammar every subject kind renders
  * (a confirmed defect, a suggestion, a mute: the SAME component family).
  *
  * THE ROW (owner round 2026-11-10 items 2+3+5, restyled by the opus
- * polish pass): the LAST attempt of one (case, run) pair — attempts
- * never render as peer rows (the retry law); the count rides an
- * icon+number affordance that opens the attempt list. The primary
- * label is the test's FULL NAME (the res_ id rides auxiliary mono);
- * under the By-test-name grouping the case IS the group, so the row's
- * label becomes its RUN identity.
+ * polish pass + fix-ui-polish): the LAST attempt of one (case, run)
+ * pair — attempts never render as peer rows (the retry law); the
+ * count rides an icon+number affordance that opens the attempt list.
+ * The primary label is the test's FULL NAME (the res_ id moved into
+ * the expanded panel, fix-ui-polish item 2: noise at list level); the
+ * status WORD is gone from the row (item 1: the icon is shape-coded,
+ * the word rides its title/aria); under the By-test-name grouping the
+ * case IS the group, so the row's label becomes its RUN identity and
+ * the BRANCH chip leads the chips (item 4).
  *
  * THE FIXED RIGHT CLUSTER (opus 2.1): [match chip ~9ch][retry][duration
  * 7ch right][vs slot] — the name and the message share the flexible
@@ -24,14 +27,7 @@
  * the bell-off muted chip instead of the match chip on its failures
  * (the mute's grammar, kept through the shared core).
  */
-import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon } from '@allurereport/web-components/core'
 import type { RouteLocationRaw } from 'vue-router'
-import { humanDuration } from '@/lib/format'
-import { resultReportPath } from '@/lib/reportUrls'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
-import TorIcon from '@/components/TorIcon.vue'
-import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 
 /** the wire row widened by the surface's derivations (see RunsSurface) */
 export interface RunsRowData {
@@ -74,6 +70,30 @@ export interface RunsRowDoc {
   trace: string
 }
 
+/** a failure row renders a body in its collapsible */
+export function isFailureRow(r: RunsRowData): boolean {
+  const s = r.status || 'failed'
+  return s === 'failed' || s === 'broken' || s === 'unknown'
+}
+
+/** does the row have anything to disclose? (attempts beyond the first,
+ *  or a failure body to render — a plain passed row has neither).
+ *  EXPORTED for the surface's keyboard walk (fix-ui-polish item 8),
+ *  which asks the same question for →/← row disclosure. */
+export function hasRowDisclosure(r: RunsRowData): boolean {
+  return r.retries > 0 || isFailureRow(r)
+}
+</script>
+
+<script setup lang="ts">
+import { PreactIsland } from '@/lib/preactIsland'
+import { TreeItemIcon } from '@allurereport/web-components/core'
+import { humanDuration } from '@/lib/format'
+import { resultReportPath } from '@/lib/reportUrls'
+import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import TorIcon from '@/components/TorIcon.vue'
+import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
+
 const props = defineProps<{
   project: string
   row: RunsRowData
@@ -85,6 +105,9 @@ const props = defineProps<{
   doc: RunsRowDoc | 'loading' | undefined
   /** the just-attached occurrence's transient mark (defects only) */
   attached: boolean
+  /** the tree's roving tabindex (fix-ui-polish item 8): 0 on the
+   *  surface's ONE focused stop, -1 on every other row */
+  treeTabindex?: number
 }>()
 
 const emit = defineEmits<{ toggle: [] }>()
@@ -98,17 +121,6 @@ function primaryLabel(r: RunsRowData): string {
 /** the auxiliary mono id (res_ + 7; the full id rides the title) */
 function ridShort(rid: string): string {
   return rid.slice(0, 11)
-}
-
-function isFailureRow(r: RunsRowData): boolean {
-  const s = r.status || 'failed'
-  return s === 'failed' || s === 'broken' || s === 'unknown'
-}
-
-/** does the row have anything to disclose? (attempts beyond the first,
- *  or a failure body to render — a plain passed row has neither) */
-function hasDisclosure(r: RunsRowData): boolean {
-  return r.retries > 0 || isFailureRow(r)
 }
 
 function matchTitle(state: RunsRowData['matchState']): string {
@@ -138,6 +150,14 @@ function rowLabel(r: RunsRowData): string {
   if (props.groupBy !== 'tests') return primaryLabel(r)
   return `${shortRunId(r.testrunId)} ${runNameTail(r.runTitle) ?? r.runTitle ?? ''}`.trim()
 }
+
+/** the status WORD (fix-ui-polish item 1): the icon is shape-coded, so
+ *  the visible word is gone from the row — it rides the icon's
+ *  title/aria-label instead (status never color-alone: shape + word) */
+function statusWord(r: RunsRowData): string {
+  const s = r.status || 'unknown'
+  return s[0]!.toUpperCase() + s.slice(1)
+}
 </script>
 
 <template>
@@ -145,14 +165,29 @@ function rowLabel(r: RunsRowData): string {
     class="r-rowwrap"
     :data-testid="`runs-row-${row.resultId}`"
   >
-    <div class="r-row">
+    <!-- fix-ui-polish item 8: the row strip is a TREEITEM of the
+         surface's tree (role=tree on RunsSurface) — ONE roving tab
+         stop per row; the strip's own controls (expand, the result
+         link, retry, vs) ride tabindex=-1 and are driven by the
+         tree's keys (Enter follows the result link); the expanded
+         panel's content below keeps its natural tab stops (it is
+         disclosure content, not tree structure) -->
+    <div
+      class="r-row"
+      role="treeitem"
+      :aria-expanded="hasRowDisclosure(row) ? expanded : undefined"
+      :aria-level="2"
+      :tabindex="treeTabindex ?? 0"
+      :data-tree-key="row.resultId"
+    >
       <!-- opus 2.2: the 26px chevron gutter ALWAYS renders — a spacer
            when the row has nothing to disclose, so every row's cluster
            starts at the same x -->
       <button
-        v-if="hasDisclosure(row)"
+        v-if="hasRowDisclosure(row)"
         class="r-expand"
         type="button"
+        tabindex="-1"
         :aria-expanded="expanded"
         :aria-controls="`runs-row-doc-${row.resultId}`"
         :data-testid="`runs-expand-${row.resultId}`"
@@ -184,19 +219,28 @@ function rowLabel(r: RunsRowData): string {
       />
       <router-link
         class="r-main"
+        tabindex="-1"
         :to="resultReportPath(project, row.testrunId, row.resultId)"
         :title="`open ${primaryLabel(row)} (${row.resultId}) in its run report`"
       >
-        <PreactIsland
+        <!-- fix-ui-polish item 1: the status icon is SHAPE-coded; the
+             word rides the wrapper's title/aria-label (status never
+             color-alone), no visible word in the row -->
+        <span
           class="r-status"
+          role="img"
+          :title="statusWord(row)"
+          :aria-label="statusWord(row)"
+        ><PreactIsland
           :comp="TreeItemIcon"
           :island-props="{ status: row.status || 'unknown' }"
-        />
+        /></span>
         <!-- the context label: under By test run the test's FULL NAME
-             (owner item 2, the res_ id rides auxiliary mono); under By
-             test name the case IS the group — the row's label becomes
-             its RUN identity (mono short id + tail). opus 2.5: names
-             read text-primary; teal + underline only on hover -->
+             (owner item 2, the res_ id rides the expanded panel);
+             under By test name the case IS the group — the row's label
+             becomes its RUN identity (mono short id + tail), with the
+             BRANCH chip leading the run's chips (item 4). opus 2.5:
+             names read text-primary; teal + underline only on hover -->
         <template v-if="groupBy === 'tests'">
           <span
             class="r-runctx tor-mono"
@@ -206,18 +250,19 @@ function rowLabel(r: RunsRowData): string {
             class="r-case"
             :title="row.runTitle"
           >{{ runNameTail(row.runTitle) ?? row.runTitle }}</span>
+          <span
+            v-if="row.branch"
+            class="r-branch"
+            :title="`branch ${row.branch}`"
+          >{{ row.branch }}</span>
         </template>
         <span
           v-else
           class="r-case"
         >{{ primaryLabel(row) }}</span>
-        <span
-          class="r-rid tor-mono"
-          :title="row.resultId"
-          :data-testid="`runs-rid-${row.resultId}`"
-        >{{ ridShort(row.resultId) }}</span>
         <!-- owner round 3, item 8 under the tests grouping: the row's
-             run's CHOSEN property chips (the history row grammar) -->
+             run's CHOSEN property chips (the history row grammar),
+             AFTER the branch chip (item 4) -->
         <span
           v-for="[k, v] in groupBy === 'tests' ? row.rowProps : []"
           :key="`p-${k}`"
@@ -234,9 +279,11 @@ function rowLabel(r: RunsRowData): string {
           class="r-changed"
           title="This failure's body differs from the subject's first occurrence"
         >changed</span>
+        <!-- fix-ui-polish item 3: 'attached' is the confirm's own
+             feedback — the ACCENT family, never the amber diff mark -->
         <span
           v-if="attached"
-          class="r-changed"
+          class="r-attached"
           data-testid="runs-row-attached"
           title="Just attached by the confirm you ran"
         >attached</span>
@@ -264,11 +311,6 @@ function rowLabel(r: RunsRowData): string {
           :name="row.matchState === 'matched' ? 'dot' : row.matchState === 'skipped' ? 'minus' : 'check'"
           :size="11"
         />{{ row.matchState === 'matched' ? 'match' : row.matchState === 'ran' ? 'no match' : row.matchState === 'skipped' ? 'skipped' : 'passed' }}</span>
-        <span
-          v-if="row.matchState !== 'matched' && subjectKind !== 'mute'"
-          class="r-status-word"
-          :class="`r-${row.status}`"
-        >{{ row.status }}</span>
       </router-link>
       <!-- opus 2.1, the cluster's interactive tail: SIBLINGS of the row
            anchor (never nested links), fixed order [retry][duration
@@ -277,6 +319,7 @@ function rowLabel(r: RunsRowData): string {
         v-if="row.retries > 0"
         class="r-retrycount"
         type="button"
+        tabindex="-1"
         :aria-expanded="expanded"
         :aria-controls="`runs-row-doc-${row.resultId}`"
         :data-testid="`runs-retry-${row.resultId}`"
@@ -293,6 +336,7 @@ function rowLabel(r: RunsRowData): string {
         <router-link
           v-if="row.showVs && row.vs"
           class="r-vs"
+          tabindex="-1"
           :to="row.vs"
           :title="`Compare this row with the same case in ${row.vsBase}`"
           :data-testid="`runs-vs-${row.resultId}`"
@@ -308,13 +352,22 @@ function rowLabel(r: RunsRowData): string {
         >vs</span>
       </span>
     </div>
-    <!-- the row's collapsible: the attempt list (when retried) + the
-         failure through the report's ONE error renderer (V3 §2) -->
+    <!-- the row's collapsible: the result id (fix-ui-polish item 2:
+         the res_ id lives HERE, never at list level), the attempt list
+         (when retried) + the failure through the report's ONE error
+         renderer (V3 §2) -->
     <div
       v-if="expanded"
       :id="`runs-row-doc-${row.resultId}`"
       class="r-doc"
     >
+      <p
+        class="r-docid r-rid tor-mono"
+        :data-testid="`runs-rid-${row.resultId}`"
+        :title="row.resultId"
+      >
+        {{ row.resultId }}
+      </p>
       <ul
         v-if="row.retries > 0"
         class="r-attempts"
@@ -394,6 +447,12 @@ function rowLabel(r: RunsRowData): string {
 .r-row:hover {
   background: var(--color-control-bg-hover);
 }
+/* the treeitem's own focus ring (fix-ui-polish item 8: the row strip
+ * carries the tree's roving tab stop) */
+.r-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
 .r-expand {
   flex: none;
   display: inline-flex;
@@ -463,10 +522,35 @@ function rowLabel(r: RunsRowData): string {
   color: var(--color-link-text);
   text-decoration: underline;
 }
-/* the auxiliary res_ id (FX-4's 2xs id license) */
+/* the auxiliary res_ id (FX-4's 2xs id license) — list level dropped
+ * it (fix-ui-polish item 2); the expanded panel's id line reuses the
+ * same license with block spacing */
 .r-rid {
   flex: none;
   color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+.r-docid {
+  margin: 0 0 var(--tor-space-2);
+  overflow-wrap: anywhere;
+}
+/* the BRANCH chip under By test name (fix-ui-polish item 4): the
+ * header's branch-chip grammar, the first chip after the run
+ * identity (an auxiliary ref chip, the .r-branch classification) */
+.r-branch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 8px;
+  height: 18px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-2xs);
 }
 /* the quiet prop chip: the history view's key=value grammar, mono,
@@ -504,6 +588,20 @@ function rowLabel(r: RunsRowData): string {
   border-radius: var(--tor-radius-control);
   background: var(--tor-diff-bg-subtle);
   color: var(--tor-diff-text);
+  font-size: var(--tor-text-min);
+}
+/* fix-ui-polish item 3: the transient 'attached' mark is the
+ * confirm's own feedback — the ACCENT family (teal), never the amber
+ * diff mark (the two say different things); the DashboardView
+ * accent-chip pair (accent-bg-subtle + nav-item-text-active) keeps
+ * the word AA on both themes */
+.r-attached {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-nav-item-text-active);
   font-size: var(--tor-text-min);
 }
 .r-dur {
@@ -563,9 +661,11 @@ function rowLabel(r: RunsRowData): string {
   outline-offset: 1px;
   border-radius: var(--tor-radius-control);
 }
+/* fix-ui-polish item 7: the dead vs reads text-muted with NO
+ * opacity trick — muted already measures AA, opacity would drop it
+ * below the floor */
 .r-vs.dead {
   color: var(--color-text-muted);
-  opacity: 0.6;
   cursor: default;
 }
 /* the match badge: SHAPE plus tone, never color alone — matched fills
@@ -623,11 +723,6 @@ function rowLabel(r: RunsRowData): string {
   height: 16px;
   padding: 0 6px;
   gap: 3px;
-}
-.r-status-word {
-  flex: none;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-min);
 }
 /* the row's collapsible: the attempt list + the failure block */
 .r-doc {

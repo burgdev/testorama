@@ -30,7 +30,7 @@
  * RunsTab's laws, carried unchanged (see RunsRow/RunsGroupHeader for
  * the row and band anatomy).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { DefectOccurrenceView, HistoryItem, ResultDetail } from '@/api/types'
 import { errorText } from '@/lib/errorText'
@@ -39,7 +39,7 @@ import CompareFilterBar, {
   type FilterChip,
 } from '../compare/CompareFilterBar.vue'
 import { rowVsSides, vsCompareTarget } from '../compare/comparePicker'
-import RunsRow, { type RunsRowData, type RunsRowDoc } from './RunsRow.vue'
+import RunsRow, { hasRowDisclosure, type RunsRowData, type RunsRowDoc } from './RunsRow.vue'
 import RunsGroupHeader, { type RunsGroupData } from './RunsGroupHeader.vue'
 import { useHistoryPrefs, parseHistoryColumnKey } from '@/stores/historyPrefs'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
@@ -361,6 +361,26 @@ function toggleKey(key: string) {
   else next.add(key)
   expanded.value = next
 }
+
+// --- Expand all / Collapse all (fix-ui-polish item 6: quiet buttons
+//     on the tool row's first line; they act on the VISIBLE groups) ---
+
+function expandAll() {
+  expanded.value = new Set(displayGroups.value.map((g) => g.key))
+}
+
+function collapseAll() {
+  expanded.value = new Set()
+}
+
+const allExpanded = computed(
+  () =>
+    displayGroups.value.length > 0 &&
+    displayGroups.value.every((g) => expanded.value.has(g.key)),
+)
+const noneExpanded = computed(
+  () => displayGroups.value.length === 0 || displayGroups.value.every((g) => !expanded.value.has(g.key)),
+)
 
 // --- the count sentences (opus 1.6: the visible anatomy is Counter +
 //     'of N'; the FULL sentence rides title/aria) ----------------------------------
@@ -829,12 +849,159 @@ const displayGroups = computed<(RunsGroupData & { rows: RunsRowData[] })[]>(() =
   })
 })
 
-/** the tool row's loaded summary: runs × tests actually in the feed */
+/** the tool row's loaded summary (fix-ui-polish item 5): the honest
+ *  universe line 'N test runs · N tests', stating 'loaded so far'
+ *  when a page is still behind the pager */
 const summaryLine = computed(() => {
   const runs = groups.value.length
   const tests = new Set(allRows.value.map((r) => r.caseId)).size
-  return `${runs} run${runs === 1 ? '' : 's'} · ${tests} test${tests === 1 ? '' : 's'}`
+  const base = `${runs} test run${runs === 1 ? '' : 's'} · ${tests} test${tests === 1 ? '' : 's'}`
+  return loadedAll.value ? base : `${base} loaded so far`
 })
+
+// --- the keyboard tree walk (fix-ui-polish item 8; the CaseRunGroups
+//     grammar): the surface is a role=tree — group bands are level-1
+//     treeitems, rows level 2; ↑/↓ walk the visible stops, →/←
+//     expand/collapse, Home/End land on the ends, Enter OPENS (a group
+//     toggles, a row follows its result link) --------------------------
+
+const treeEl = ref<HTMLElement | null>(null)
+const focusKey = ref('')
+
+interface TreeStop {
+  key: string
+  kind: 'group' | 'row'
+  /** the stop's group (a row's parent band) */
+  groupKey: string
+}
+
+/** the VISIBLE flat list (collapsed groups' rows are not stops) */
+const treeStops = computed<TreeStop[]>(() => {
+  const out: TreeStop[] = []
+  for (const g of displayGroups.value) {
+    out.push({ key: g.key, kind: 'group', groupKey: g.key })
+    if (expanded.value.has(g.key))
+      for (const r of g.rows) out.push({ key: r.resultId, kind: 'row', groupKey: g.key })
+  }
+  return out
+})
+
+/** the ONE tab stop: the focused stop while it stays visible, else
+ *  the first stop (a collapsed group releases the walk's stop) */
+const treeTabstop = computed(() => {
+  const stops = treeStops.value
+  return stops.some((s) => s.key === focusKey.value) ? focusKey.value : (stops[0]?.key ?? '')
+})
+
+watch(treeStops, (stops) => {
+  if (!stops.some((s) => s.key === focusKey.value)) focusKey.value = stops[0]?.key ?? ''
+})
+
+function stopTabIndex(key: string): 0 | -1 {
+  return treeTabstop.value === key ? 0 : -1
+}
+
+/** attribute-selector escape: jsdom may lack CSS.escape — a minimal
+ *  quotes/backslash escape covers the key grammar we emit */
+function selEscape(s: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(s)
+  return s.replace(/["\\]/g, '\\$&')
+}
+
+function focusStop(key: string) {
+  focusKey.value = key
+  void nextTick(() => {
+    treeEl.value?.querySelector<HTMLElement>(`[data-tree-key="${selEscape(key)}"]`)?.focus()
+  })
+}
+
+function findRow(key: string): RunsRowData | undefined {
+  for (const g of displayGroups.value)
+    for (const r of g.rows) if (r.resultId === key) return r
+  return undefined
+}
+
+function onTreeKeydown(e: KeyboardEvent) {
+  const t = e.target as HTMLElement
+  const key = t.dataset.treeKey ?? ''
+  if (!key) return // only the tree's own stops carry keys
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const stops = treeStops.value
+  const idx = stops.findIndex((s) => s.key === key)
+  const stop = stops[idx]
+  if (!stop) return
+  const stopEvent = () => {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  switch (e.key) {
+    case 'ArrowDown': {
+      stopEvent()
+      const next = stops[idx + 1]
+      if (next) focusStop(next.key)
+      break
+    }
+    case 'ArrowUp': {
+      stopEvent()
+      const prev = stops[idx - 1]
+      if (prev) focusStop(prev.key)
+      break
+    }
+    case 'Home': {
+      stopEvent()
+      if (stops[0]) focusStop(stops[0]!.key)
+      break
+    }
+    case 'End': {
+      stopEvent()
+      const last = stops[stops.length - 1]
+      if (last) focusStop(last.key)
+      break
+    }
+    case 'ArrowRight': {
+      if (stop.kind === 'group') {
+        stopEvent()
+        if (!expanded.value.has(stop.key)) toggleKey(stop.key)
+        else {
+          const firstRow = stops[idx + 1]
+          if (firstRow && firstRow.kind === 'row') focusStop(firstRow.key)
+        }
+      } else {
+        const row = findRow(key)
+        if (row && hasRowDisclosure(row) && !isRowExpanded(row)) {
+          stopEvent()
+          toggleRow(row)
+        }
+      }
+      break
+    }
+    case 'ArrowLeft': {
+      if (stop.kind === 'group') {
+        if (expanded.value.has(stop.key)) {
+          stopEvent()
+          toggleKey(stop.key)
+        }
+      } else {
+        stopEvent()
+        const row = findRow(key)
+        if (row && isRowExpanded(row)) toggleRow(row)
+        else focusStop(stop.groupKey)
+      }
+      break
+    }
+    case 'Enter':
+    case ' ': {
+      stopEvent()
+      if (stop.kind === 'group') toggleKey(stop.key)
+      else {
+        // Enter OPENS: the row's primary action is its result link
+        const el = treeEl.value?.querySelector<HTMLElement>(`[data-tree-key="${selEscape(key)}"]`)
+        el?.querySelector<HTMLAnchorElement>('a.r-main')?.click()
+      }
+      break
+    }
+  }
+}
 
 // --- the row docs (fetch once per row on first expand) -----------------------------
 
@@ -975,7 +1142,9 @@ const emptyCopy = computed(() => {
                 data-testid="runs-groupby-runs"
                 title="One group per test run, its tests listed under it"
                 @click="pickGroupBy('runs')"
-              >By test run</button>
+              >
+                By test run
+              </button>
               <button
                 type="button"
                 role="radio"
@@ -986,9 +1155,34 @@ const emptyCopy = computed(() => {
                 data-testid="runs-groupby-tests"
                 title="One group per test name, its runs listed under it"
                 @click="pickGroupBy('tests')"
-              >By test name</button>
+              >
+                By test name
+              </button>
             </div>
           </div>
+          <!-- fix-ui-polish item 6: the quiet list verbs — expand and
+               collapse every visible group; disabled when there is
+               nothing left to do (an honest quiet state) -->
+          <button
+            class="r-quiet"
+            type="button"
+            data-testid="runs-expand-all"
+            :disabled="allExpanded"
+            title="Expand every group"
+            @click="expandAll"
+          >
+            Expand all
+          </button>
+          <button
+            class="r-quiet"
+            type="button"
+            data-testid="runs-collapse-all"
+            :disabled="noneExpanded"
+            title="Collapse every group"
+            @click="collapseAll"
+          >
+            Collapse all
+          </button>
           <span class="r-fill" />
           <span
             class="r-summary tor-nums"
@@ -1021,38 +1215,53 @@ const emptyCopy = computed(() => {
         </button>
       </p>
       <template v-else>
-        <section
-          v-for="g in displayGroups"
-          :key="g.key"
-          class="r-group"
-          :data-testid="g.kind === 'run' ? `runs-group-${g.key}` : `runs-case-${g.key}`"
+        <!-- fix-ui-polish item 8: the list is a TREE — group bands at
+             level 1, rows at level 2, ONE roving tab stop; the keys
+             walk, expand and open (see onTreeKeydown) -->
+        <div
+          ref="treeEl"
+          class="r-tree"
+          role="tree"
+          :aria-label="`Test runs of ${subjectNoun}`"
+          data-testid="runs-tree"
+          @keydown="onTreeKeydown"
         >
-          <RunsGroupHeader
-            :project="project"
-            :group="g"
-            :expanded="expanded.has(g.key)"
-            :props-open="propsOpenRun === g.key"
-            @toggle="toggleKey(g.key)"
-            @toggle-props="toggleProps(g.key)"
-          />
-          <div
-            v-if="expanded.has(g.key)"
-            :id="`runs-group-rows-${g.key}`"
+          <section
+            v-for="g in displayGroups"
+            :key="g.key"
+            class="r-group"
+            :data-testid="g.kind === 'run' ? `runs-group-${g.key}` : `runs-case-${g.key}`"
           >
-            <RunsRow
-              v-for="r in g.rows"
-              :key="r.resultId"
+            <RunsGroupHeader
               :project="project"
-              :row="r"
-              :group-by="groupBy"
-              :subject-kind="subjectKind"
-              :expanded="isRowExpanded(r)"
-              :doc="rowDocs.get(r.resultId)"
-              :attached="subjectKind === 'defect' && carriesAttached(r)"
-              @toggle="toggleRow(r)"
+              :group="g"
+              :expanded="expanded.has(g.key)"
+              :props-open="propsOpenRun === g.key"
+              :tree-tabindex="stopTabIndex(g.key)"
+              @toggle="toggleKey(g.key)"
+              @toggle-props="toggleProps(g.key)"
             />
-          </div>
-        </section>
+            <div
+              v-if="expanded.has(g.key)"
+              :id="`runs-group-rows-${g.key}`"
+              role="group"
+            >
+              <RunsRow
+                v-for="r in g.rows"
+                :key="r.resultId"
+                :project="project"
+                :row="r"
+                :group-by="groupBy"
+                :subject-kind="subjectKind"
+                :expanded="isRowExpanded(r)"
+                :doc="rowDocs.get(r.resultId)"
+                :attached="subjectKind === 'defect' && carriesAttached(r)"
+                :tree-tabindex="stopTabIndex(r.resultId)"
+                @toggle="toggleRow(r)"
+              />
+            </div>
+          </section>
+        </div>
       </template>
       <!-- the pager stays reachable under an active filter: a later
            page may hold the matches the current one lacks -->
@@ -1182,6 +1391,31 @@ const emptyCopy = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
+}
+/* the quiet list verbs (fix-ui-polish item 6): the r-retry chip
+ * grammar — bordered, control height, quiet until hovered */
+.r-quiet {
+  flex: none;
+  padding: 1px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.r-quiet:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.r-quiet:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.r-quiet:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .r-fill {
   flex: 1;
