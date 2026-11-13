@@ -3200,7 +3200,15 @@ const durationText = computed(() => {
 .rp-bare {
   height: 100dvh;
 }
-@media (max-width: 980px) {
+/* THE NARROW TIER (≤1023 — Block 0 R1: was 980, moved onto the tier
+ * line so the shell's mini rail and the report's posture change
+ * together; owner decision D2). B0-01 STOPGAP: `.rp .rp-right` (two
+ * classes) deliberately outranks the `.rp-right { display: flex }`
+ * base rule further down — equal specificity plus later source order
+ * was winning there, so BOTH panes stacked at 390 and the tree, the
+ * report's core, starved. Narrow = tree-only TODAY; the real compact
+ * pattern (tree + detail sheet) is R3. */
+@media (max-width: 1023px) {
   .rp {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3208,7 +3216,7 @@ const durationText = computed(() => {
     display: none; /* narrow: the browser is the surface (the external
                       route serves chrome-free details) */
   }
-  .rp-right {
+  .rp .rp-right {
     display: none;
   }
 }

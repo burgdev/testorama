@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 # token-lint.sh — every referenced var(--tor-*) token must be defined
-# (openspec add-test-strategy, layer 3).
+# (openspec add-test-strategy, layer 3), and @media width values must
+# be the two viewport tier lines (openspec add-fable-deep-review,
+# Block 0 R1 — §2.1 THE MOBILE LAW).
 #
 # The missing-token bug this guards against: a component references
 # var(--tor-space-5), nothing defines it, the property silently
 # resolves to nothing (or the initial value) — visually broken, green in
 # every unit test because jsdom does not compute custom-property
 # resolution. This lint makes it a hard gate instead.
+#
+# The breakpoint bug section 3 guards against: a surface hand-rolls
+# `@media (max-width: 980px)` and the app grows six unrelated width
+# lines, none named, none shared (Block 0 found exactly that). CSS
+# cannot read custom properties inside @media, so the tier boundaries
+# from web/src/lib/viewport.ts (COMPACT_MAX=640, NARROW_MAX=1023) are
+# allowed ONLY as their literal px values — any other max-width/
+# min-width in an @media under web/src re-invents a tier and fails.
 #
 # Law (spec: Design tokens resolve): every --tor-* referenced from web/
 # — via var(--tor-…) in styles/templates, or as a bare quoted token name
@@ -54,7 +64,35 @@ if [ "${#missing[@]}" -gt 0 ]; then
     fail=1
 fi
 
+# ── 3. @media width values = the two tier lines (Block 0 R1, §2.1) ─────────
+# The named viewport tiers live in web/src/lib/viewport.ts
+# (COMPACT_MAX=640, NARROW_MAX=1023). CSS may express their boundaries
+# ONLY as the literal pairs below (max-width from below, min-width from
+# above) — one line per tier edge, in either direction. Anything else
+# under web/src is an ad-hoc breakpoint; migrate it to useViewport() or
+# the nearest tier. (Convention: the @media rule and its width feature
+# sit on ONE line — the codebase has no multiline @media prelude.)
+media_checked=0
+while IFS=: read -r file lineno content; do
+    media_checked=$((media_checked + 1))
+    while IFS= read -r tok; do
+        [ -n "$tok" ] || continue
+        kind=${tok%%:*}
+        val=${tok#*:}
+        val=${val//[[:space:]]/}
+        case "${kind}:${val}" in
+            'max-width:640px' | 'max-width:1023px' | 'min-width:641px' | 'min-width:1024px') ;;
+            *)
+                echo "token-lint: AD-HOC BREAKPOINT ${file}:${lineno} ${tok} — @media width values under web/src must be the two tier lines from web/src/lib/viewport.ts (max-width: 640px compact / 1023px narrow; min-width: 641px / 1024px). Migrate to useViewport() or the nearest tier." >&2
+                fail=1
+                ;;
+        esac
+    done < <(printf '%s\n' "$content" \
+        | grep -oE '(max-width|min-width)[[:space:]]*:[[:space:]]*[0-9]+(\.[0-9]+)?[a-z%]*')
+done < <(grep -rn '@media' web/src --include='*.vue' --include='*.css' 2>/dev/null \
+    | grep -E '(max-width|min-width)')
+
 if [ "$fail" = 0 ]; then
-    echo "token-lint: OK — ${#referenced[@]} var() refs + ${#quoted[@]} quoted refs, all defined in tokens.css/brand.css"
+    echo "token-lint: OK — ${#referenced[@]} var() refs + ${#quoted[@]} quoted refs, all defined in tokens.css/brand.css; ${media_checked} @media width rule(s) on the tier lines (640/1023)"
 fi
 exit "$fail"

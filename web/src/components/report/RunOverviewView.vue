@@ -479,7 +479,8 @@ const durationText = computed(() => {
   outline-offset: 1px;
 }
 
-@media (max-width: 860px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 860px */
+@media (max-width: 1023px) {
   .ov-grid { grid-template-columns: 1fr; }
 }
 </style>

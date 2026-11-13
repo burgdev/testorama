@@ -272,7 +272,8 @@ small.bad {
   opacity: 0.55;
   cursor: default;
 }
-@media (max-width: 700px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 700px */
+@media (max-width: 640px) {
   .grid {
     grid-template-columns: 1fr;
   }

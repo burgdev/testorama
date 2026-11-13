@@ -399,7 +399,10 @@ onMounted(async () => {
   color: var(--color-text-muted);
 }
 
-@media (max-width: 720px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 720px. The hidden
+ * rate/runs cells are B0-17's finding (D6: mobile may show less) —
+ * their second-line restyle rides the space-landing lane. */
+@media (max-width: 640px) {
   .member {
     grid-template-columns: 1fr auto;
   }

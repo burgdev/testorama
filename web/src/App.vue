@@ -35,6 +35,7 @@ import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadge
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
@@ -107,17 +108,21 @@ watch(
 const { value: navCollapsed, set: setNavCollapsed } = useUserPref<boolean>('nav_collapsed', false)
 
 /** ONE rail law, TWO triggers (fix round, blocking): the CSS breakpoint
- *  already renders the mini treatment at <=860px, but the COMPONENTS
- *  (badge dot vs chip, the info button vs inline text) and the .mini
- *  class followed the PREF alone — a narrow viewport got a 56px rail
- *  with expanded-chrome children (chips, the inline info text).
- *  railMini is the union: the pref OR the same 860px media query. */
-const narrow = ref(false)
-const railMini = computed(() => navCollapsed.value || narrow.value)
-let railMq: MediaQueryList | undefined
-function onRailMq(e: MediaQueryListEvent) {
-  narrow.value = e.matches
-}
+ *  already renders the mini treatment at the NARROW tier (≤1023px), but
+ *  the COMPONENTS (badge dot vs chip, the info button vs inline text)
+ *  and the .mini class followed the PREF alone — a narrow viewport got
+ *  a 56px rail with expanded-chrome children (chips, the inline info
+ *  text). railMini is the union: the pref OR the viewport — the rail
+ *  is mini at BOTH tiers below wide (narrow AND compact: a 390 phone
+ *  is compact, not narrow, and it still gets the mini rail today —
+ *  the compact bottom bar is R2), so the component state keys on
+ *  !wide, the exact range of the CSS rule below with no band gaps.
+ *  The tier line is lib/viewport.ts's (Block 0 R1): the rail goes
+ *  mini on the SAME 1023px line the panes change posture on (owner
+ *  decision D2: shell and panes change posture together — 861–1023
+ *  changes, the 1440 desktop is untouched). */
+const { wide } = useViewport()
+const railMini = computed(() => navCollapsed.value || !wide.value)
 
 /** the topbar filter exists only on routes whose list reads ?filter=;
  *  the CONTEXT rides route meta — the component never infers it from
@@ -491,14 +496,8 @@ onMounted(async () => {
   // key-auth lifecycle: client dispatches tor:* window events
   window.addEventListener('tor:unauthorized', onUnauthorized)
   window.addEventListener('tor:keychange', onKeyChange)
-  // the narrow trigger of the rail law above: matchMedia mirrors the
-  // 860px CSS breakpoint into the component state (guarded — jsdom and
-  // exotic embedders may not implement it)
-  if (typeof window.matchMedia === 'function') {
-    railMq = window.matchMedia('(max-width: 860px)')
-    narrow.value = railMq.matches
-    railMq.addEventListener('change', onRailMq)
-  }
+  // (the rail's narrow trigger now rides useViewport — @/lib/viewport,
+  // Block 0 R1: the shell and the panes change tier together)
   refreshBadges()
   // the ambient badge poll (60s, hidden tabs skip): the rail nudges,
   // it never races the live surfaces' own refreshes
@@ -510,7 +509,6 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('tor:unauthorized', onUnauthorized)
   window.removeEventListener('tor:keychange', onKeyChange)
-  railMq?.removeEventListener('change', onRailMq)
   if (badgeTimer) clearInterval(badgeTimer)
 })
 
@@ -1560,7 +1558,10 @@ function initials(name: string): string {
   outline-offset: 1px;
 }
 
-@media (max-width: 860px) {
+/* the NARROW tier (≤1023, Block 0 R1 / owner decision D2 — was 860:
+ * the shell and the panes change posture on the same tier line, see
+ * lib/viewport.ts) */
+@media (max-width: 1023px) {
   .shell {
     grid-template-columns: 56px 1fr;
     grid-template-areas: 'sidenav topbar' 'sidenav content';

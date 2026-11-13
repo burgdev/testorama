@@ -35,6 +35,7 @@ ALLOW=(
   'web/tests/security/playwright.config.ts|launchOptions|Playwright API option — the same legitimate code-use class as chromium.launch (browser config, not product vocabulary)'
   'evidence/sweep/audit.mjs|chromium.launch|Playwright API call — the ux-architecture-audit sweep harness (evidence scripts, not product copy)'
   'evidence/sweep/sweep.mjs|chromium.launch|Playwright API call — the fix-one-shell sweep harness (audit.mjs pointed at the scratch server, same class)'
+  'scripts/screenshot-sweep.mjs|chromium.launch|Playwright API call — the fable Block 0 evidence sweep (same class as the audit/fix-one-shell harnesses: browser automation, not product copy)'
   'openspec/changes/redo-docs/|launch|the audit change names the vocabulary gate in its prose (gates section); dies when the change archives'
   'openspec/specs/api-vocabulary/spec.md|/launches|the retired upstream path IS the 404 contract (spec data, not prose)'
   'openspec/FOLLOWUPS.md|launch gate|historical ledger line naming this task; dies when the ledger closes to a pointer (task 11)'

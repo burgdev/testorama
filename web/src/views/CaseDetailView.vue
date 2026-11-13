@@ -822,7 +822,8 @@ async function onMembersChanged() {
   position: sticky;
   top: var(--tor-space-3);
 }
-@media (max-width: 900px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 900px */
+@media (max-width: 1023px) {
   .collab-grid {
     grid-template-columns: 1fr;
   }

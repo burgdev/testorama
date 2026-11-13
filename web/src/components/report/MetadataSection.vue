@@ -334,7 +334,8 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 .meta-more :deep(.preact-island) {
   display: inline-flex;
 }
-@media (max-width: 560px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 560px */
+@media (max-width: 640px) {
   .meta-grid {
     grid-template-columns: minmax(0, 1fr);
   }

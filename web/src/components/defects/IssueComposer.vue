@@ -345,7 +345,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
   gap: var(--tor-space-3);
   min-height: 0;
 }
-@media (max-width: 720px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 720px */
+@media (max-width: 640px) {
   .c-body {
     grid-template-columns: minmax(0, 1fr);
   }

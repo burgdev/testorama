@@ -263,8 +263,9 @@ describe('R2/R4: flush panes + .tor-type-v1 (CSS-pinned: jsdom cannot lay out)',
     // no card chrome on either pane (the report's flush law)
     expect(css).not.toContain('radius-pane')
     expect(css).not.toContain('shadow-sm')
-    // one column below 980px (the report's rule)
-    expect(css).toContain('@media (max-width: 980px)')
+    // one column at the NARROW tier (the report's rule — Block 0 R1:
+    // the tier line from @/lib/viewport.ts, was 980px)
+    expect(css).toContain('@media (max-width: 1023px)')
   })
 
   it('the lane CSS: a flush bg-raised pane, never a card', () => {
@@ -297,9 +298,10 @@ describe('FX-3 M1: the flush frame (the parity pair is the gate)', () => {
     expect(css).toMatch(/\.defects \{[^}]*height: 100%;/s)
     expect(css).toMatch(/\.defects \{[^}]*background: var\(--color-bg-primary\);/s)
     // FX-3: under the uncapped shell .content no longer scrolls
-    // (overflow: hidden), so at <=980 the VIEW owns the scroll: the
-    // stacked list-above-detail posture stays reachable
-    const narrow = css.slice(css.indexOf('@media (max-width: 980px)'))
+    // (overflow: hidden), so at the narrow tier (<=1023, Block 0 R1)
+    // the VIEW owns the scroll: the stacked list-above-detail posture
+    // stays reachable
+    const narrow = css.slice(css.indexOf('@media (max-width: 1023px)'))
     expect(narrow).toMatch(/\.defects \{[^}]*height: 100%;[^}]*overflow-y: auto;/s)
   })
 

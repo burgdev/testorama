@@ -796,7 +796,8 @@ export default { name: 'SettingsView' }
 .about dd {
   margin: 0;
 }
-@media (max-width: 860px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 860px */
+@media (max-width: 1023px) {
   .layout {
     grid-template-columns: 1fr;
   }

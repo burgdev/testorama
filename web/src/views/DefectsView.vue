@@ -1345,11 +1345,13 @@ onBeforeUnmount(() => {
 /* narrow screens (the report's 980px rule): one column, the browser
  * is the surface, the divider has no pane pair. FX-3 (M1): the route
  * is UNCAPPED like the report's, so .content no longer scrolls
- * (overflow: hidden, padding 0), and at <=980 the VIEW owns the
+ * (overflow: hidden, padding 0), and at the NARROW tier (<=1023) the
+ * VIEW owns the
  * scroll: the stacked list-above-detail posture stays reachable
  * (at wide widths nothing changes: the panes still scroll
  * themselves, the page never scrolls) */
-@media (max-width: 980px) {
+/* the tier line (Block 0 R1, lib/viewport.ts) — was 980px */
+@media (max-width: 1023px) {
   .defects {
     display: flex;
     flex-direction: column;
