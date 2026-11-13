@@ -169,6 +169,9 @@ func TestSessionCookieTokenShape(t *testing.T) {
 
 // TestNewSessionCookieAttributes pins the Set-Cookie law: __Host-session,
 // HttpOnly, Secure, SameSite=Lax, Path=/, never a Domain, MaxAge>0.
+// (Kept over the e2e twin TestSecurityCookieDeliveryAndAttributes: the
+// Tier-2 coverage battery instruments non-server packages ONLY from the
+// unit suites — the IT's exercise of cookie.go does not count there.)
 func TestNewSessionCookieAttributes(t *testing.T) {
 	c := NewSessionCookie("tor_x", time.Now().Add(time.Hour).UnixMilli())
 	if c.Name != "__Host-session" {
@@ -185,67 +188,6 @@ func TestNewSessionCookieAttributes(t *testing.T) {
 	}
 	if c.MaxAge <= 0 {
 		t.Fatalf("MaxAge = %d, want > 0", c.MaxAge)
-	}
-}
-
-// cookieLaneEnv boots the middleware over a real session store and a
-// next handler that reports the principal + whether it arrived by
-// cookie.
-func cookieLaneEnv(t *testing.T, uiOrigins []string) (*httptest.Server, *bearerTestEnv) {
-	t.Helper()
-	e := newBearerTestEnv(t)
-	_, ts, _ := mwEnv(t, ModeKeys, func(cfg *MiddlewareConfig) {
-		cfg.Sessions = e.sessions
-		cfg.SessionCookie = HostSessionCookie
-		cfg.UIOrigins = uiOrigins
-		cfg.Store = nil // isolate the session lane (no key store needed)
-	})
-	return ts, e
-}
-
-// TestCookieLaneMiddleware: the middleware accepts the __Host-session
-// cookie when no Authorization header rides the request, marks the
-// principal ViaCookie, lets the HEADER win when both are present, and
-// never resolves a cookie through the key lane.
-func TestCookieLaneMiddleware(t *testing.T) {
-	ts, e := cookieLaneEnv(t, nil)
-	// GET with cookie (no Origin needed on reads).
-	req, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects", nil)
-	req.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: e.cookieTok})
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("cookie-authenticated GET = %d, want 200", resp.StatusCode)
-	}
-	// A PAT-shaped cookie value must NOT ride the key lane (there is no
-	// key store wired here — but the shape pins the law: the cookie lane
-	// is sessions-only).
-	req2, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects", nil)
-	req2.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: "tor_totally_a_pat_0123456789"})
-	resp2, err := ts.Client().Do(req2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp2.Body.Close()
-	if resp2.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("PAT-shaped cookie = %d, want 401 (a cookie is never an API key)", resp2.StatusCode)
-	}
-	// Authorization header beats the cookie (spec: authenticated by the
-	// header, not the cookie) — an INVALID header with a VALID cookie
-	// still 401s, proving the header lane owns the request.
-	req3, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects", nil)
-	req3.Header.Set("Authorization", "Bearer tor_invalid_token_000000000000000")
-	req3.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: e.cookieTok})
-	resp3, err := ts.Client().Do(req3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp3.Body.Close()
-	if resp3.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("header+cookie: invalid header = %d, want 401 (the header wins)", resp3.StatusCode)
 	}
 }
 

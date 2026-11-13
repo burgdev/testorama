@@ -163,35 +163,6 @@ func (f *fixture) pass() error {
 	return f.router.Pass(context.Background())
 }
 
-func TestRouterImmediateDelivery(t *testing.T) {
-	f := newFixture(t)
-	f.sub("user:admin", "testrun.finished", "chan.ok", DigestImmediate, "verdict != passed")
-	insertRun(t, f.db, "p1", "r1", "finished")
-	insertEvent(t, f.db, "e1", "testrun.finished", "p1", "r1", `{"verdict":"failed","counters":{"newFails":2}}`)
-
-	if err := f.pass(); err != nil {
-		t.Fatalf("pass: %v", err)
-	}
-	if got := f.deliverer.count("chan.ok"); got != 1 {
-		t.Fatalf("deliveries = %d, want 1", got)
-	}
-	d := f.deliverer.last("chan.ok")
-	if d.Event.ID != "e1" || d.Subscription.Audience != "user:admin" ||
-		d.Subscription.Recipient != "ops@example.test" || d.BatchCount != 1 || d.Reason != "immediate" {
-		t.Fatalf("delivery context: %+v", d)
-	}
-	if !f.audit.has(AuditSent) {
-		t.Fatalf("no sent audit row: %v", f.audit.actions())
-	}
-	// Cursor advanced: a second pass is a no-op.
-	if err := f.pass(); err != nil {
-		t.Fatalf("second pass: %v", err)
-	}
-	if got := f.deliverer.count("chan.ok"); got != 1 {
-		t.Fatalf("re-delivery after advance: %d", got)
-	}
-}
-
 func TestRouterPredicateFiltersAndMuteSkips(t *testing.T) {
 	f := newFixture(t)
 	f.sub("user:admin", "testrun.finished", "chan.ok", DigestImmediate, "verdict != passed")

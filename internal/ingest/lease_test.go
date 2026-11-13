@@ -53,43 +53,6 @@ func TestLeaseGraceDefaultAndAlignment(t *testing.T) {
 	}
 }
 
-func TestLeaseCarryingBatchSuppressesImplicitFinish(t *testing.T) {
-	s := newBareService(t)
-	ctx := context.Background()
-
-	// A lease-carrying batch with NO live=1: the batch it would normally
-	// finish implicitly stays live — its own stamp protects it.
-	res, aerr := s.IngestBatch(ctx, "", BatchRequest{
-		Project: "acme", ExternalRef: "lease-1", Lease: true, Files: fixtureFiles(t)})
-	if aerr != nil {
-		t.Fatalf("lease batch: %v", aerr)
-	}
-	if res.Lifecycle != "live" {
-		t.Fatalf("lease batch lifecycle = %s, want live (implicit finish suppressed)", res.Lifecycle)
-	}
-
-	// The headerless batch on the WARM lease also stays live.
-	res, aerr = s.IngestBatch(ctx, "", BatchRequest{
-		Project: "acme", ExternalRef: "lease-1", Files: fixtureFiles(t)})
-	if aerr != nil {
-		t.Fatalf("headerless batch: %v", aerr)
-	}
-	if res.Lifecycle != "live" {
-		t.Fatalf("headerless batch on warm lease lifecycle = %s, want live", res.Lifecycle)
-	}
-
-	// A classic batch on a run with NO lease finishes implicitly (the
-	// default lane is untouched by the handshake).
-	res, aerr = s.IngestBatch(ctx, "", BatchRequest{
-		Project: "acme", ExternalRef: "classic-1", Files: fixtureFiles(t)})
-	if aerr != nil {
-		t.Fatalf("classic batch: %v", aerr)
-	}
-	if res.Lifecycle != "finished" {
-		t.Fatalf("classic batch lifecycle = %s, want finished (implicit)", res.Lifecycle)
-	}
-}
-
 func TestColdLeaseHeaderlessBatchFinishesImplicitly(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()

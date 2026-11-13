@@ -95,46 +95,6 @@ func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 	}
 }
 
-// TestImplicitBatchFinishKeepsExecutorAndFileProps: path 2 of 3 — a
-// project-level upload whose batch creates AND implicitly finishes the run
-// (the testo upload batch lane) carries the wrapper executor (batch
-// request) + environment.properties (file) and finishes with BOTH attached.
-func TestImplicitBatchFinishKeepsExecutorAndFileProps(t *testing.T) {
-	s := newBareService(t)
-	res, aerr := s.IngestBatch(context.Background(), model.DefaultOrgID, BatchRequest{
-		Project: "proj", ExternalRef: "ci#2",
-		Executor: json.RawMessage(wrapperExec),
-		Files: []FileInput{
-			{Name: "environment.properties", Content: []byte("ci.exit_code=0\nhost=runner-7\n")},
-		},
-	})
-	if aerr != nil {
-		t.Fatalf("IngestBatch: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
-	}
-	if res.Lifecycle != "finished" {
-		t.Fatalf("lifecycle = %s, want finished (implicit batch)", res.Lifecycle)
-	}
-	var reason string
-	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
-		`SELECT finish_reason FROM testruns WHERE id = ?`), res.TestRunID).Scan(&reason); err != nil {
-		t.Fatalf("read finish_reason: %v", err)
-	}
-	if reason != "implicit-batch" {
-		t.Fatalf("finish_reason = %q, want implicit-batch", reason)
-	}
-	props := propsOf(t, s, res.TestRunID)
-	for key, want := range map[string]string{
-		"executor.name/executor": "testorama-agent",
-		"build.order/executor":   "42",
-		"ci.exit_code/file":      "0",
-		"host/file":              "runner-7",
-	} {
-		if got := props[key]; got != want {
-			t.Errorf("%s = %q, want %q (implicit finish must inherit both lanes)", key, got, want)
-		}
-	}
-}
-
 // TestExplicitFinishDoesNotDuplicate: path 1 of 3 — the wrapper pins the
 // executor at creation, then sends the SAME context on the explicit
 // finish: idempotent, one row per key, values unchanged.

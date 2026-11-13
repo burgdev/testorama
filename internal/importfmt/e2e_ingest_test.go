@@ -106,43 +106,6 @@ func TestIdempotentDoubleImportModelLayer(t *testing.T) {
 	}
 }
 
-// TestReportImportVerdictAtModelLayer pins what the GENUINE report fixture
-// produces after the model layer's retry chaining: the flaky test's LATEST
-// attempt passed while its hidden earlier attempt failed (flaky, passed);
-// login-with-steps failed; broken-with-exception broken; nested-steps
-// passed. The per-step and fixture-level attachment bytes link to results.
-func TestReportImportVerdictAtModelLayer(t *testing.T) {
-	srv := httptest.NewServer(http.FileServer(http.Dir("testdata/report")))
-	t.Cleanup(srv.Close)
-	svc := newIngestService(t)
-	reg := NewRegistry()
-	ctx := context.Background()
-
-	out, err := reg.ImportURL(ctx, srv.URL+"/", "", Options{})
-	if err != nil {
-		t.Fatalf("import: %v", err)
-	}
-	res, aerr := svc.IngestBatch(ctx, model.DefaultOrgID, ingest.BatchRequest{Project: "e2e", Files: out.Files})
-	if aerr != nil {
-		t.Fatalf("IngestBatch: %d %s", aerr.Status, aerr.Message)
-	}
-	if res.Counts.Total != 4 || res.Counts.Passed != 2 || res.Counts.Failed != 1 || res.Counts.Broken != 1 {
-		t.Fatalf("counts: %+v (flaky case's LATEST attempt is the passed one)", res.Counts)
-	}
-	if res.Counts.Flaky != 1 {
-		t.Fatalf("flaky = %d, want 1 (retry attempts disagreed)", res.Counts.Flaky)
-	}
-	if res.Verdict != "failed" {
-		t.Fatalf("verdict = %s, want failed", res.Verdict)
-	}
-	// The external ref resolved from the batch's executor.json widget
-	// (buildOrder 7 → shape-job#7): the report import rides the standard
-	// testRun-resolution path, no new identity scheme.
-	if res.ExternalRef != "shape-job#7" {
-		t.Fatalf("externalRef = %q, want shape-job#7", res.ExternalRef)
-	}
-}
-
 // TestStaticReportEnvironmentExecutorLandInRun pins owner bug 2: a
 // static-hosted (no-listing) Allure 2 report import must carry the
 // report's environment properties and executor info into the INGESTED

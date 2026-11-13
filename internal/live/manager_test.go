@@ -50,6 +50,10 @@ func TestSubscribeEmptyTopicsMatchesAll(t *testing.T) {
 	}
 }
 
+// TestSubscribeExplicitTopicsStayScoped (restored by the review's
+// coverage MUST): the IT subsumption holds (TestSSETopicFiltering),
+// but Tier 2 instruments non-server lines only from unit suites — the
+// drop cost matches' explicit-topic branches (100% → 81.8%).
 func TestSubscribeExplicitTopicsStayScoped(t *testing.T) {
 	m := New(nil, Options{})
 	sub := m.Subscribe([]string{"project.a", "testrun.l1"}, "")
