@@ -17,7 +17,7 @@
  * authoring stays in text; chips are for the 95% case).
  */
 
-export const OPS = ['==', '!=', '=gt=', '=ge=', '=lt=', '=le=', '=in=', '=out='] as const
+export const OPS = ['==', '!=', '=gt=', '=ge=', '=lt=', '=le=', '=in=', '=out=', '~='] as const
 export type Op = (typeof OPS)[number]
 
 export interface Chip {
@@ -178,4 +178,52 @@ export function dropToken(filter: string, index: number): string {
   const parts = splitTopLevel(filter, ';')
   parts.splice(index, 1)
   return parts.join(';')
+}
+
+// ─── the expert lane's syntax highlighter (fix-filter-round-2, task 3) ────
+
+/** one highlighted span of an RSQL expression */
+export interface RsqlSpan {
+  text: string
+  kind: 'key' | 'op' | 'val' | 'sep' | 'grp'
+}
+
+const HL_RE = new RegExp(
+  [
+    "('(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\")", // quoted strings
+    `(${OPS.map((o) => o.replace(/=/g, '=')).join('|')})`, // operators
+    '([(),;])', // parens + separators
+    '([A-Za-z0-9_.:@#/\\-]+)', // identifiers / bare values
+    '(\\s+)',
+  ].join('|'),
+  'g',
+)
+
+/** Tokenize an RSQL expression into key/op/value spans for the
+ *  expert lane's coloring. A small state machine: words before an
+ *  operator are keys, words after it are values; `;` `,` `(` return to
+ *  key position. Anything unmatched falls through as a value span so
+ *  the highlight layer always paints EXACTLY the source text (the
+ *  overlay law: the lane's textarea and its highlight never diverge). */
+export function highlightRsql(src: string): RsqlSpan[] {
+  const out: RsqlSpan[] = []
+  let mode: 'key' | 'val' = 'key'
+  let last = 0
+  for (const m of src.matchAll(HL_RE)) {
+    const idx = m.index ?? 0
+    if (idx > last) out.push({ text: src.slice(last, idx), kind: 'val' })
+    last = idx + m[0].length
+    const [full, quoted, op, grp, word, space] = m
+    if (quoted) out.push({ text: full, kind: mode })
+    else if (op) {
+      out.push({ text: full, kind: 'op' })
+      mode = 'val'
+    } else if (grp) {
+      out.push({ text: full, kind: 'grp' })
+      if (grp !== ')') mode = 'key'
+    } else if (word) out.push({ text: full, kind: mode })
+    else if (space) out.push({ text: full, kind: 'sep' })
+  }
+  if (last < src.length) out.push({ text: src.slice(last), kind: 'val' })
+  return out
 }

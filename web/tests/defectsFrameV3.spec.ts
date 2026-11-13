@@ -917,7 +917,7 @@ describe('the cheap minors (folded)', () => {
     // a search fires a reload; 'expected' keeps the two fingerprint
     // suggestions (the Suggested group returns with 2 rows)
     vi.useFakeTimers()
-    await w.find('[data-testid="defect-search"]').setValue('expected')
+    await w.find('[data-testid="defect-search-input"]').setValue('expected')
     vi.advanceTimersByTime(300)
     await flushPromises()
     vi.useRealTimers()

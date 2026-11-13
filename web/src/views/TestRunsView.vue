@@ -24,6 +24,7 @@ import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
+import { filterContains } from '@/lib/filterContexts'
 import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -115,7 +116,11 @@ watch(
     if (!id) return
     if (savedDefs.value) {
       const f = savedDefs.value.find((x) => x.id === id)
-      if (f && f.filter !== filter.value) patchQuery({ filter: f.filter })
+      // THE COMBINE LAW (fix-filter-round-2): resolving ?saved= must
+      // never REPLACE a query that already carries the template
+      // (applied in-session beside other conditions) — the resolver
+      // is for deep links whose ?filter= is absent or foreign
+      if (f && !filterContains(filter.value, f.filter)) patchQuery({ filter: f.filter })
       return
     }
     const mySeq = ++savedSeq
@@ -124,7 +129,7 @@ watch(
       if (mySeq !== savedSeq) return
       savedDefs.value = env.data
       const f = env.data.find((x) => x.id === id)
-      if (f && f.filter !== filter.value) patchQuery({ filter: f.filter })
+      if (f && !filterContains(filter.value, f.filter)) patchQuery({ filter: f.filter })
     } catch {
       /* deep link with a dead/unknown saved id: leave the query untouched;
                  the pill still shows and the user can clear it. */

@@ -23,6 +23,7 @@ import { api } from '@/api/client'
 import type { SavedFilter } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import {
+  filterContains,
   joinConnector,
   normalizeRsql,
   quickChipFilters,
@@ -31,7 +32,7 @@ import {
   scopeWords,
   type FilterContext,
 } from '@/lib/filterContexts'
-import { fromRsqlChains, isChip } from '@/lib/rsql'
+import { fromRsqlChains, isChip, toRsqlChains } from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = withDefaults(
@@ -102,18 +103,13 @@ function onDocPointerdown(e: PointerEvent) {
 /** quick candidates: project quick list, then viewer favorites */
 const candidates = computed(() => quickChipFilters(allFilters.value, projectQuickIds.value))
 
-/** a chip is pressed when its expression is active as a top-level group */
+/** a chip is pressed when its expression is already active — the
+ *  whole query, a whole chain, a parenthesized group, or a single
+ *  bare term of a chain (filterContains: the combine law's other
+ *  half — an already-active template is never re-added, and pressing
+ *  it again removes it instead of duplicating) */
 function isActive(f: SavedFilter): boolean {
-  const target = normalizeRsql(f.filter)
-  if (!target) return false
-  if (normalizeRsql(props.filter) === target) return true
-  for (const chain of fromRsqlChains(props.filter)) {
-    if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')) === target) return true
-    if (chain.length === 1 && !isChip(chain[0]!) && chain[0]!.raw.startsWith('(') && chain[0]!.raw.endsWith(')')) {
-      if (normalizeRsql(chain[0]!.raw) === target) return true
-    }
-  }
-  return false
+  return filterContains(props.filter, f.filter)
 }
 
 /** visible chips: the cap is 6, further limited by measured width (the
@@ -122,7 +118,10 @@ const VISIBLE_CAP = 6
 const visible = computed(() => candidates.value.slice(0, VISIBLE_CAP))
 const overflow = computed(() => candidates.value.slice(VISIBLE_CAP))
 
-/** clicking: toggle the named token in the query (the connector rule) */
+/** clicking: toggle the named token in the query (the connector
+ *  rule). The COMBINE LAW (fix 5): the add path appends (<expr>) and
+ *  never replaces; serialization goes through toRsqlChains so quoted
+ *  values round-trip verbatim. */
 function toggle(f: SavedFilter) {
   if (isActive(f)) {
     removeFilter(f)
@@ -133,24 +132,41 @@ function toggle(f: SavedFilter) {
   const chains = fromRsqlChains(props.filter).map((c) => [...c])
   if (conn === 'and' && chains.length) chains[chains.length - 1]!.push({ raw })
   else chains.push([{ raw }])
-  emit('update:filter', chains.map((c) => c.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')).filter(Boolean).join(','))
+  emit('update:filter', toRsqlChains(chains))
   if (!annotatedIds.value.includes(f.id)) {
     emit('update:saved', [...annotatedIds.value, f.id].join(','))
   }
 }
 
+/** remove ONLY the covered term — the whole query when it IS the
+ *  template, else the covered chain / paren group / bare chip. The
+ *  owner's filter terms beside the template stay put. */
 function removeFilter(f: SavedFilter) {
   const target = normalizeRsql(f.filter)
   const chains = fromRsqlChains(props.filter).map((c) => [...c])
-  const next = chains.filter(
-    (chain) =>
-      normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')) !== target &&
-      !(chain.length === 1 && !isChip(chain[0]!) && normalizeRsql(chain[0]!.raw) === target),
-  )
-  emit(
-    'update:filter',
-    next.map((c) => c.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')).filter(Boolean).join(','),
-  )
+  if (!target) return
+  if (normalizeRsql(props.filter) === target) {
+    emit('update:filter', '')
+  } else {
+    for (let ci = 0; ci < chains.length; ci++) {
+      const chain = chains[ci]!
+      if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')) === target) {
+        chains.splice(ci, 1)
+        break
+      }
+      const ti = chain.findIndex(
+        (t) =>
+          (isChip(t) && normalizeRsql(`${t.key}${t.op}${t.value}`) === target) ||
+          (!isChip(t) && t.raw.startsWith('(') && t.raw.endsWith(')') && normalizeRsql(t.raw) === target),
+      )
+      if (ti >= 0) {
+        chain.splice(ti, 1)
+        if (!chain.length) chains.splice(ci, 1)
+        break
+      }
+    }
+    emit('update:filter', toRsqlChains(chains))
+  }
   if (annotatedIds.value.includes(f.id)) {
     emit('update:saved', annotatedIds.value.filter((x) => x !== f.id).join(','))
   }

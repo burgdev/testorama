@@ -33,6 +33,7 @@ import { useAuthStore } from '@/stores/auth'
 import { canMaintainProject } from '@/lib/collab'
 import { builtinEnumValues, 
   contextNoun,
+  filterContains,
   joinConnector,
   loadFieldRegistries,
   normalizeRsql,
@@ -45,7 +46,7 @@ import { builtinEnumValues,
   type PickerGroup,
 } from '@/lib/filterContexts'
 import { CASE_FIELDS, scalarComparable } from '@/lib/caseFields'
-import { fromRsqlChains, isChip, toRsqlChains, type Chip, type FilterToken, type Op } from '@/lib/rsql'
+import { fromRsqlChains, highlightRsql, isChip, toRsqlChains, type Chip, type FilterToken, type Op } from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
 import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
 import TorFilterPicker from './TorFilterPicker.vue'
@@ -69,8 +70,16 @@ const props = withDefaults(
     testid?: string
     /** the text-mode input's accessible label (defaults to placeholder) */
     label?: string
+    /** nested-in-a-dialog mode (fix 4): the picker + condition
+     *  popovers render IN FLOW inside the dialog body — they never
+     *  escape the dialog's scroll pane or cover its footer */
+    pickersInline?: boolean
+    /** grammar hook for free-typed input (fix 6b): the report's
+     *  words/tags/messages grammar maps to RSQL before the commit —
+     *  bare text still parses into chips */
+    rawGrammar?: (text: string) => string
   }>(),
-  { saved: '', context: 'testruns', layout: 'bar', mode: 'rsql', placeholder: '', error: '', project: '', testid: '', label: '' },
+  { saved: '', context: 'testruns', layout: 'bar', mode: 'rsql', placeholder: '', error: '', project: '', testid: '', label: '', pickersInline: false, rawGrammar: undefined },
 )
 
 const emit = defineEmits<{
@@ -95,6 +104,7 @@ const OP_SYMBOL: Record<string, string> = {
   '=le=': '≤',
   '=in=': 'in',
   '=out=': 'not in',
+  '~=': '~',
 }
 
 // ── the model (OR-chains; the server grammar) ─────────────────────────
@@ -159,6 +169,19 @@ function coverOf(f: SavedFilter): TermRef[] | null {
         t.raw.startsWith('(') && t.raw.endsWith(')') &&
         normalizeRsql(t.raw) === target
       ) {
+        return [{ t, ci, ti }]
+      }
+    }
+  }
+  // ONE BARE CHIP of a chain (fix 5, the combine law's other half):
+  // a single-predicate template applied beside other conditions lives
+  // as os==linux;verdict==failed — the template's term stays covered,
+  // the named chip keeps rendering beside the other condition and the
+  // ?saved= annotation never dies mid-combine
+  for (let ci = 0; ci < chains.value.length; ci++) {
+    for (let ti = 0; ti < chains.value[ci]!.length; ti++) {
+      const t = chains.value[ci]![ti]!
+      if (isChip(t) && normalizeRsql(`${t.key}${t.op}${t.value}`) === target) {
         return [{ t, ci, ti }]
       }
     }
@@ -312,17 +335,21 @@ function removeValue(ci: number, ti: number, v: string) {
 }
 
 /** apply a saved filter as a named token: (<expr>) with the connector
- *  rule (same key set joins or, design §4.3) + its annotation */
+ *  rule (same key set joins or, design §4.3) + its annotation.
+ *  THE COMBINE LAW (fix 5): an expression already active (bare or
+ *  wrapped) is annotated, never re-added — the bar keeps ONE named
+ *  chip, no duplicate raw tokens beside it. */
 function addSavedFilter(f: SavedFilter) {
+  if (!annotatedIds.value.includes(f.id)) {
+    emit('update:saved', [...annotatedIds.value, f.id].join(','))
+  }
+  if (filterContains(props.filter, f.filter)) return
   const conn = joinConnector(props.filter, f.filter)
   const raw = `(${f.filter})`
   update((list) => {
     if (conn === 'and' && list.length) list[list.length - 1]!.push({ raw })
     else list.push([{ raw }])
   })
-  if (!annotatedIds.value.includes(f.id)) {
-    emit('update:saved', [...annotatedIds.value, f.id].join(','))
-  }
 }
 
 // ── registries + picker groups ────────────────────────────────────────
@@ -382,17 +409,60 @@ const rootEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
 const tokensEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
+/** focus-within the ROOT (input, tokens, popovers — never just the
+ *  input). THE FOCUS LAW (fix 2): the editing overlay STAYS OPEN
+ *  through in-bar interactions; only blur-outside or Esc collapses. */
 const inputFocused = ref(false)
 const dialogOpen = ref(false)
 
 const editing = computed(() => inputFocused.value || popKind.value !== null || dialogOpen.value)
 watch(editing, (on) => editStore.set(on), { immediate: true })
 
+let collapseTimer: ReturnType<typeof setTimeout> | null = null
+/** a pointerdown INSIDE the bar suppresses collapse for a grace
+ *  window: browsers that do not focus buttons on click (Safari) blur
+ *  the input first and open the token's popover only on click — the
+ *  overlay must survive that gap (the owner's +N regression) */
+let pointerGuardUntil = 0
+
+function onRootPointerdown(e: PointerEvent) {
+  if (rootEl.value?.contains(e.target as Node)) pointerGuardUntil = performance.now() + 400
+}
+function onRootFocusin() {
+  if (collapseTimer) {
+    clearTimeout(collapseTimer)
+    collapseTimer = null
+  }
+  inputFocused.value = true
+}
+function onRootFocusout(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null
+  if (to && rootEl.value?.contains(to)) return
+  scheduleCollapse()
+}
+/** collapse only when focus truly left the bar: no popover open, no
+ *  in-flight pointer interaction, activeElement outside the root */
+function scheduleCollapse() {
+  if (collapseTimer != null) return
+  collapseTimer = setTimeout(() => {
+    collapseTimer = null
+    if (popKind.value || dialogOpen.value) return
+    if (performance.now() < pointerGuardUntil) {
+      scheduleCollapse()
+      return
+    }
+    const active = document.activeElement
+    if (active && rootEl.value?.contains(active)) return
+    inputFocused.value = false
+  }, 160)
+}
+
 function closePopovers(keepEditing = false) {
   popKind.value = null
   condWork.value = null
   namedCard.value = null
-  if (!keepEditing && !inputFocused.value) {
+  if (!keepEditing) {
+    scheduleCollapse()
     void nextTick(() => scheduleFit())
   }
 }
@@ -408,6 +478,7 @@ function onDocPointerdown(e: PointerEvent) {
 onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocPointerdown)
+  if (collapseTimer) clearTimeout(collapseTimer)
   editStore.set(false)
   if (ro) ro.disconnect()
 })
@@ -722,10 +793,17 @@ async function saveCurrent() {
 const draft = ref('')
 const dialogPanelEl = ref<HTMLElement | null>(null)
 const rsqlLane = ref('')
+/** EXPERT MODE (fix 3): the raw RSQL lane is hidden by default (the
+ *  old power-mode law); switched on it renders syntax-highlighted
+ *  (key muted, op distinct, value colored — tokens.css colors only) */
+const expertMode = ref(false)
+const rsqlSpans = computed(() => highlightRsql(rsqlLane.value))
+const laneWrapEl = ref<HTMLElement | null>(null)
 
 function openDialog() {
   draft.value = props.filter
   rsqlLane.value = props.filter
+  expertMode.value = false
   dialogOpen.value = true
   popKind.value = null
   void nextTick(() => dialogPanelEl.value?.focus())
@@ -735,11 +813,27 @@ function syncLane() {
   rsqlLane.value = draft.value
 }
 
+/** the highlight overlay scrolls with the lane (never diverge) */
+function onLaneScroll(e: Event) {
+  const ta = e.target as HTMLTextAreaElement
+  const pre = laneWrapEl.value?.querySelector<HTMLPreElement>('.torf-lane-hl')
+  if (pre) {
+    pre.scrollTop = ta.scrollTop
+    pre.scrollLeft = ta.scrollLeft
+  }
+}
+
 function applyDialog() {
   const value = rsqlLane.value.trim() || draft.value
   dialogOpen.value = false
   emit('update:filter', value)
 }
+
+/** the dialog kept the overlay up (dialogOpen is an editing state);
+ *  when it closes, collapse unless focus already returned to the bar */
+watch(dialogOpen, (open) => {
+  if (!open) scheduleCollapse()
+})
 
 function onBarKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -756,7 +850,8 @@ function commitRaw() {
   const v = input.value.trim()
   input.value = ''
   if (!v) return
-  const parsed = fromRsqlChains(v)
+  const text = props.rawGrammar ? props.rawGrammar(v) : v
+  const parsed = fromRsqlChains(text)
   if (!parsed.length) return
   update((list) => {
     parsed.forEach((chain, i) => {
@@ -832,6 +927,11 @@ function onTextKeydown(e: KeyboardEvent) {
 
 const helpOpen = ref(false)
 
+/** fallthrough attrs (aria-keyshortcuts, data-*) land on the TEXT
+ * INPUT in text mode (the interactive element) and on the root in
+ * rsql mode — hosts advertise keyboard shortcuts where they work */
+defineOptions({ inheritAttrs: false })
+
 defineExpose({
   focus: () => (props.mode === 'text' ? textEl.value?.focus() : inputEl.value?.focus()),
 })
@@ -857,6 +957,7 @@ defineExpose({
       :placeholder="placeholder || 'Search'"
       :aria-label="label || placeholder || 'Search'"
       :data-testid="testid ? `${testid}-input` : 'tor-filter-input'"
+      v-bind="$attrs"
       @input="emit('update:filter', ($event.target as HTMLInputElement).value)"
       @keydown="onTextKeydown"
     >
@@ -882,11 +983,18 @@ defineExpose({
     class="torf"
     :class="{ block: layout === 'block' }"
     data-testid="tor-filter"
+    v-bind="$attrs"
     @keydown="onBarKeydown"
+    @focusin="onRootFocusin"
+    @focusout="onRootFocusout"
+    @pointerdown.capture="onRootPointerdown"
   >
-    <!-- the host slot keeps 32px while the editing bar overlays (§2.2) -->
+    <!-- the host slot keeps 32px while the editing bar overlays (§2.2);
+         AT REST the bar itself is the in-flow 32px row — the slot exists
+         only while editing (fix 1: a permanent slot doubled the root to
+         64px and hung the bar ~16px below the breadcrumb baseline) -->
     <div
-      v-if="layout === 'bar'"
+      v-if="layout === 'bar' && editing"
       class="torf-slot"
       aria-hidden="true"
     />
@@ -919,7 +1027,7 @@ defineExpose({
             type="button"
             :data-tok="item.id"
             :aria-label="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}`"
-            :title="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}`"
+            :title="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}: ${item.seg.named.filter}`"
             data-testid="filter-named-token"
             @click.stop="openNamedCard(item.seg.named!)"
             @keydown="onTokenKeydown($event, item.id)"
@@ -954,13 +1062,16 @@ defineExpose({
             </span>
           </button>
 
-          <!-- plain terms: raw chip or field+value pairs -->
+          <!-- plain terms: raw chip or field+value pairs — NEVER inside a
+               named segment (fix 5, image 3: the named chip is the ONE
+               render of its covered terms; raw tokens beside it are the
+               duplication bug) -->
           <template
             v-for="term in item.seg.terms"
             :key="`${term.ci}:${term.ti}`"
           >
             <span
-              v-if="!isChip(term.t) && !hiddenIds.has(item.id)"
+              v-if="!item.seg.named && !isChip(term.t) && !hiddenIds.has(item.id)"
               class="tok raw"
               :data-tok="`${term.ci}:${term.ti}`"
             >
@@ -977,7 +1088,7 @@ defineExpose({
                 />
               </button>
             </span>
-            <template v-else-if="isChip(term.t) && !hiddenIds.has(item.id)">
+            <template v-else-if="!item.seg.named && isChip(term.t) && !hiddenIds.has(item.id)">
               <button
                 class="tok field"
                 :class="{ unknown: !offered.has(term.t.key) }"
@@ -1079,13 +1190,19 @@ defineExpose({
           {{ nextConn }}
         </button>
 
-        <!-- the +N overflow counter (rest only) -->
+        <!-- the +N overflow counter (rest only). The pointerdown
+             PREVENTS the button's own focus steal: focusing the INPUT
+             opens the editing overlay, whose v-if REMOVES this button
+             mid-click — a stolen focus would die with the unmounted
+             button (focus → body) and the collapse timer would undo the
+             open (the owner's +N regression, caught in the live pass) -->
         <button
           v-if="hiddenCount > 0 && !editing"
           class="tok more"
           type="button"
           :aria-label="`${hiddenCount} more conditions, show all`"
           data-testid="filter-overflow"
+          @pointerdown.prevent="inputEl?.focus()"
           @click.stop="inputEl?.focus()"
         >
           +{{ hiddenCount }}
@@ -1120,8 +1237,6 @@ defineExpose({
           spellcheck="false"
           data-testid="filter-input"
           @keydown="onInputKeydown"
-          @focus="inputFocused = true"
-          @blur="inputFocused = false"
         >
       </div>
 
@@ -1183,10 +1298,13 @@ defineExpose({
       {{ error }}
     </p>
 
-    <!-- the two-pane picker popover -->
+    <!-- the two-pane picker popover (IN FLOW when nested in a
+         dialog — fix 4: contained by the dialog body, never over the
+         footer) -->
     <div
       v-if="popKind === 'picker'"
       class="torf-pop"
+      :class="{ inline: pickersInline }"
       data-testid="filter-popover"
       @keydown.esc="closePopovers()"
     >
@@ -1206,6 +1324,7 @@ defineExpose({
     <div
       v-else-if="popKind === 'cond' && condWork"
       class="torf-pop cond"
+      :class="{ inline: pickersInline }"
       role="dialog"
       :aria-label="`Condition ${condWork.key}`"
       data-testid="filter-popover"
@@ -1399,6 +1518,7 @@ defineExpose({
           :context="context"
           layout="block"
           :project="project"
+          pickers-inline
           @update:filter="(v) => (namedDraft = v)"
         />
         <div class="named-row">
@@ -1469,16 +1589,51 @@ defineExpose({
             :context="context"
             layout="block"
             :project="project"
+            pickers-inline
             @update:filter="(v) => { draft = v; syncLane() }"
           />
-          <textarea
-            v-model="rsqlLane"
-            class="torf-lane tor-mono"
-            rows="3"
-            aria-label="Raw RSQL"
-            data-testid="filter-dialog-rsql"
-            @input="draft = rsqlLane"
-          />
+          <!-- EXPERT MODE (fix 3): the raw RSQL lane is OFF by default
+               (the old power-mode law); on = syntax-highlighted,
+               two-way synced with the tokens above -->
+          <div class="torf-expert">
+            <label class="torf-expert-toggle">
+              <input
+                type="checkbox"
+                class="switch"
+                role="switch"
+                :checked="expertMode"
+                aria-label="Expert mode: edit the raw RSQL"
+                data-testid="filter-dialog-expert"
+                @change="expertMode = ($event.target as HTMLInputElement).checked"
+              >
+              <span class="torf-expert-label">Expert mode</span>
+              <span class="torf-expert-note">Edit the raw RSQL</span>
+            </label>
+            <div
+              v-if="expertMode"
+              ref="laneWrapEl"
+              class="torf-lanewrap"
+              data-testid="filter-dialog-rsql-lane"
+            >
+              <pre
+                class="torf-lane-hl tor-mono"
+                aria-hidden="true"
+              ><template
+                 v-for="(s, i) in rsqlSpans"
+                 :key="i"
+               ><span :class="`hl-${s.kind}`">{{ s.text }}</span></template><br></pre>
+              <textarea
+                v-model="rsqlLane"
+                class="torf-lane tor-mono"
+                rows="4"
+                aria-label="Raw RSQL"
+                data-testid="filter-dialog-rsql"
+                spellcheck="false"
+                @input="draft = rsqlLane"
+                @scroll="onLaneScroll"
+              />
+            </div>
+          </div>
           <div class="torf-dialog-foot">
             <button
               class="named-btn"
@@ -2069,6 +2224,21 @@ defineExpose({
   height: 24px;
 }
 
+/* ── the inline popover variant (fix 4): nested in a dialog, the
+ * picker/value-step render IN FLOW — the dialog body scrolls, the
+ * footer is pushed down, never covered or clipped ── */
+.torf-pop.inline {
+  position: static;
+  margin-top: var(--tor-space-2);
+  box-shadow: none;
+  animation: none;
+  max-width: none;
+}
+.torf-pop.inline .tfp {
+  width: 100%;
+  max-width: none;
+}
+
 /* the expand dialog */
 .torf-backdrop {
   position: fixed;
@@ -2109,6 +2279,86 @@ defineExpose({
   background: var(--color-control-bg);
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
+}
+
+/* ── EXPERT MODE (fix 3): a labeled switch; the lane is a textarea
+ * over its highlight layer — identical font metrics (12px floor,
+ * tokens.css colors only: key muted, op distinct, value colored) */
+.torf-expert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.torf-expert-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.torf-expert-toggle .switch {
+  accent-color: var(--color-intent-primary-bg);
+  width: 14px;
+  height: 14px;
+}
+.torf-expert-toggle:focus-within {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--tor-radius-control);
+}
+.torf-expert-label {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.torf-expert-note {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.torf-lanewrap {
+  position: relative;
+}
+.torf-lanewrap .torf-lane {
+  font-size: var(--tor-text-2xs);
+  line-height: 1.5;
+  min-height: 88px;
+  /* the typed text is INVISIBLE: the highlight layer beneath paints
+ * it; only the caret and selection show the lane is live */
+  color: transparent;
+  caret-color: var(--color-text-primary);
+  resize: vertical;
+}
+.torf-lanewrap .torf-lane::selection {
+  background: var(--color-accent-bg-subtle);
+}
+.torf-lane-hl {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: var(--tor-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  overflow: hidden;
+  pointer-events: none;
+  font-size: var(--tor-text-2xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--color-text-secondary);
+}
+.hl-key {
+  color: var(--color-text-muted);
+}
+.hl-op {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+.hl-val {
+  color: var(--color-intent-primary-text);
+}
+.hl-grp,
+.hl-sep {
+  color: var(--color-text-muted);
 }
 .torf-dialog-foot {
   display: flex;

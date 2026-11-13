@@ -80,4 +80,25 @@ describe('the topbar filter coalescer (the saved-annotation law)', () => {
     expect(q.filter).toBe('os==linux;verdict==failed')
     expect(q.saved).toBe('sf-1')
   })
+
+  it('THE MIRROR LAW (fix-filter-round-2): a saved-only edit keeps the still-active ?filter=', async () => {
+    // an annotation dying because the query drifted emits update:saved
+    // alone; the flush must carry the filter forward — dropping it
+    // emptied the URL and the owner's whole filter vanished mid-combine
+    routeState.query = { filter: 'os==linux;verdict==failed', saved: 'sf-1' }
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+
+    const bar = w.findComponent({ name: 'TorFilter' })
+    bar.vm.$emit('update:saved', '')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 10))
+
+    expect(replaceSpy).toHaveBeenCalled()
+    const q = replaceSpy.mock.lastCall?.[0]?.query ?? {}
+    expect(q.filter).toBe('os==linux;verdict==failed')
+    expect(q.saved).toBeUndefined()
+    w.unmount()
+  })
 })

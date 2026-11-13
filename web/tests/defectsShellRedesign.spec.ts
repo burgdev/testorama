@@ -471,7 +471,7 @@ describe('the right pane pager (A1: prev/next + n / total over the filtered list
 
   it('the pager follows the FILTERED list (search narrows the total)', async () => {
     const w = await mountDefects()
-    await w.find('[data-testid="defect-search"]').setValue('login')
+    await w.find('[data-testid="defect-search-input"]').setValue('login')
     // the debounced reload lands the filtered page
     await vi.waitFor(async () => {
       await flushPromises()

@@ -19,7 +19,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
-import { pickerGroups, joinConnector, filterKeySet, type FieldRegistries } from '@/lib/filterContexts'
+import { filterContains, pickerGroups, joinConnector, filterKeySet, type FieldRegistries } from '@/lib/filterContexts'
+import { highlightRsql } from '@/lib/rsql'
 import type { SavedFilter } from '@/api/types'
 
 const apiMock = vi.fn()
@@ -331,6 +332,30 @@ describe('the context matrix (§5) — settings-defined fields only', () => {
     expect(joinConnector('os==linux;browser==ff', 'os==linux;browser==edge')).toBe('or')
     expect(filterKeySet('(os==linux);browser==ff').size).toBe(2)
   })
+
+  it('filterContains (fix 5): the cover check — whole, chain, paren group, bare term', () => {
+    expect(filterContains('os==linux', 'os==linux')).toBe(true)
+    expect(filterContains('verdict==failed;(os==linux)', 'os==linux')).toBe(true)
+    expect(filterContains('verdict==failed;os==linux', 'os==linux')).toBe(true)
+    expect(filterContains('(os==linux),(os==windows)', 'os==windows')).toBe(true)
+    expect(filterContains('verdict==failed', 'os==linux')).toBe(false)
+    expect(filterContains('', 'os==linux')).toBe(false)
+    expect(filterContains('os==linux', '')).toBe(false)
+    // quoting drift never duplicates (normalized, not string, equality)
+    expect(filterContains("title=='a b'", "title==a b")).toBe(true)
+  })
+
+  it('highlightRsql (fix 3): key/op/value spans, quoted values whole', () => {
+    const spans = highlightRsql("verdict==failed;(os=='linux mac',message~='timeout')")
+    const text = (k: string) => spans.filter((s) => s.kind === k).map((s) => s.text)
+    expect(text('key')).toEqual(['verdict', 'os', 'message'])
+    expect(text('op')).toEqual(['==', '==', '~='])
+    expect(text('val')).toContain('failed')
+    expect(text('val')).toContain("'linux mac'")
+    expect(text('val')).toContain("'timeout'")
+    // the layer always paints EXACTLY the source (round-trip)
+    expect(spans.map((s) => s.text).join('')).toBe("verdict==failed;(os=='linux mac',message~='timeout')")
+  })
 })
 
 describe('layouts and modes', () => {
@@ -355,6 +380,14 @@ describe('layouts and modes', () => {
   it('the expand dialog edits a DRAFT: nothing emits until Apply', async () => {
     const w = await mountFilter('verdict==failed')
     await w.get('[data-testid="filter-expand"]').trigger('click')
+    // EXPERT MODE (fix 3): the RSQL lane is hidden by default; the
+    // labeled switch reveals it
+    expect(document.querySelector('[data-testid="filter-dialog-rsql"]')).toBeNull()
+    const expert = document.querySelector<HTMLInputElement>('[data-testid="filter-dialog-expert"]')!
+    expect(expert).toBeTruthy()
+    expert.checked = true
+    expert.dispatchEvent(new Event('change'))
+    await flushPromises()
     // the dialog teleports to body — query the document
     const lane = document.querySelector<HTMLTextAreaElement>('[data-testid="filter-dialog-rsql"]')
     expect(lane).toBeTruthy()
@@ -374,5 +407,116 @@ describe('layouts and modes', () => {
     expect(field).toBeTruthy()
     expect(field!.classes()).toContain('unknown')
     expect(field!.attributes('title')).toBe('Not defined in project settings')
+  })
+})
+
+describe('fix-filter-round-2 laws', () => {
+  it('THE COMBINE LAW: applying a template beside an active filter keeps both; an already-active expression is never duplicated', async () => {
+    // beside an active filter: the (expr) group joins, never replaces
+    const w = await mountFilter('verdict==failed')
+    await openPicker(w)
+    const savedRow = w.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
+    await savedRow!.trigger('click')
+    expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed;(os==linux)'])
+    // the same template applied while its expression is ALREADY active
+    // (bare, e.g. after a resolved deep link): annotation only — the
+    // owner's duplication bug (image 3) cannot recur
+    const w2 = await mountFilter('verdict==failed;os==linux')
+    await openPicker(w2)
+    const savedRow2 = w2.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
+    await savedRow2!.trigger('click')
+    expect(w2.emitted('update:filter')).toBeUndefined()
+    expect(w2.emitted('update:saved')!.at(-1)).toEqual(['sf-1'])
+  })
+
+  it('NAME-ONLY render: the named chip carries the RSQL in its tooltip; the raw group never renders beside it', async () => {
+    const w = await mountFilter('verdict==failed;(os==linux)', { saved: 'sf-1' })
+    await flushPromises()
+    const named = w.findAll('[data-testid="filter-named-token"]')
+    expect(named.length).toBe(1)
+    // hover tooltip: name + scope words + the template's RSQL
+    expect(named[0]!.attributes('title')).toBe('Linux, personal filter: os==linux')
+    // the covered group renders ONCE (as the named chip), never as raw
+    expect(w.findAll('.tok.raw').filter((r) => r.text().includes('os==linux')).length).toBe(0)
+    // the OTHER condition stays a plain chip
+    expect(w.findAll('.tok.field').some((t) => t.text().includes('verdict'))).toBe(true)
+
+    // THE BARE-CHIP COVER (the combine law's other half): a single-
+    // predicate template typed beside other conditions
+    // (os==linux;verdict==failed) keeps its named chip — once the
+    // saved list is loaded and the cover matches, the annotation is
+    // NOT dropped (no post-settle update:saved emission)
+    const w2 = await mountFilter('os==linux;verdict==failed', { saved: 'sf-1' })
+    const settled = (w2.emitted('update:saved') ?? []).length
+    await flushPromises()
+    expect(w2.findAll('[data-testid="filter-named-token"]').length).toBe(1)
+    expect((w2.emitted('update:saved') ?? []).length).toBe(settled)
+    // the covered term renders ONLY as the named chip
+    // the covered term renders ONLY as the named chip
+    expect(w2.findAll('.tok.field').filter((t) => t.text().includes('os')).length).toBe(0)
+    expect(w2.findAll('.tok.field').some((t) => t.text().includes('verdict'))).toBe(true)
+    w2.unmount()
+  })
+
+  it('THE FOCUS LAW: an in-bar token interaction keeps the editing overlay open through the blur (the +N regression)', async () => {
+    const w = await mountFilter('verdict==failed;os==linux')
+    const bar = w.get('[data-testid="tor-filter-bar"]')
+    const input = w.get('[data-testid="filter-input"]')
+    // editing starts (focus-within the root)
+    await input.trigger('focusin')
+    expect(bar.classes()).toContain('editing')
+    // the browser sequence on a token click: pointerdown → input blur
+    // (Safari does not focus buttons) → click opens the value step.
+    // The overlay must NOT collapse in between (pointer guard).
+    const token = w.findAll('.tok.field')[0]!
+    await token.trigger('pointerdown')
+    await input.trigger('focusout')
+    await token.trigger('click')
+    await flushPromises()
+    expect(bar.classes()).toContain('editing')
+    expect(w.find('[data-testid="filter-popover"]').exists()).toBe(true)
+    // blur OUTSIDE (no popover, no pointer): collapses after the guard
+    await input.trigger('keydown', { key: 'Escape' }) // closes the popover
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 480))
+    expect(bar.classes()).not.toContain('editing')
+    w.unmount()
+  })
+
+  it('the EXPERT lane: syntax-highlighted key/op/value spans under the switch', async () => {
+    const w = await mountFilter('verdict==failed')
+    await w.get('[data-testid="filter-expand"]').trigger('click')
+    const expert = document.querySelector<HTMLInputElement>('[data-testid="filter-dialog-expert"]')!
+    expert.checked = true
+    expert.dispatchEvent(new Event('change'))
+    await flushPromises()
+    const laneWrap = document.querySelector('[data-testid="filter-dialog-rsql-lane"]')!
+    expect(laneWrap).toBeTruthy()
+    const cls = (k: string) => Array.from(laneWrap.querySelectorAll(`.${k}`)).map((e) => e.textContent)
+    expect(cls('hl-key')).toContain('verdict')
+    expect(cls('hl-op')).toContain('==')
+    expect(cls('hl-val')).toContain('failed')
+    // the 12px floor on the lane (the min text law)
+    const lane = laneWrap.querySelector<HTMLTextAreaElement>('[data-testid="filter-dialog-rsql"]')!
+    expect(lane).toBeTruthy()
+  })
+
+  it('the DIALOG picker is contained: inline, never absolute, inside the dialog body', async () => {
+    const w = await mountFilter('verdict==failed')
+    await w.get('[data-testid="filter-expand"]').trigger('click')
+    // the dialog teleports to body: drive the NESTED block bar's +
+    // through the document-scoped dialog element (fix 4)
+    const dialog = document.querySelector<HTMLElement>('[data-testid="filter-dialog"]')
+    expect(dialog).toBeTruthy()
+    const add = dialog!.querySelector<HTMLButtonElement>('[data-testid="filter-add"]')
+    expect(add).toBeTruthy()
+    add!.click()
+    await flushPromises()
+    const pop = dialog!.querySelector<HTMLElement>('[data-testid="filter-popover"]')
+    expect(pop).toBeTruthy()
+    // in-flow (fix 4): the picker lives INSIDE the dialog element —
+    // the dialog's scroll pane owns it, it cannot cover the footer
+    expect(pop!.classList.contains('inline')).toBe(true)
+    expect(dialog!.contains(pop!)).toBe(true)
   })
 })

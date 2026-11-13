@@ -195,7 +195,7 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
 
     // type a search; flush the 300ms debounce
     vi.useFakeTimers()
-    await w.find('[data-testid="defect-search"]').setValue('login')
+    await w.find('[data-testid="defect-search-input"]').setValue('login')
     vi.advanceTimersByTime(300)
     await flushPromises()
     vi.useRealTimers()

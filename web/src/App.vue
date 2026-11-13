@@ -180,7 +180,13 @@ function patchFilterQuery(patch: { filter?: string; saved?: string }) {
     for (const [k, val] of Object.entries(route.query)) {
       if (val !== undefined && val !== '' && k !== 'filter' && k !== 'saved') q[k] = String(val)
     }
+    // THE MIRROR LAW (fix-filter-round-2): a patch that carries ONLY
+    // ?saved= (an annotation dying because the query drifted) must
+    // keep the still-active ?filter= — exactly as a filter-only edit
+    // keeps a matching annotation. Dropping it emptied the URL and the
+    // whole filter vanished (the owner's combine finding)
     if (hasFilter && f) q.filter = f
+    else if (!hasFilter && route.query.filter) q.filter = String(route.query.filter)
     // a filter-only edit must NOT drop a still-matching ?saved=
     // annotation (the topbar law; TestRunsView/CasesView pattern)
     if (hasSaved ? !!s : route.query.saved) q.saved = String(hasSaved ? s : route.query.saved)

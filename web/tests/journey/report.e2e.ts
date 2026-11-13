@@ -106,7 +106,10 @@ test('status tabs: the failed tab narrows the tree to failures', async ({ page, 
 test('search: the report search narrows to matching results', async ({ page, clean }) => {
   await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
-  await page.getByTestId('report-search').fill('api/login')
+  // fix-filter-round-2: the search bar is TorFilter (run-results) —
+  // typed text commits on Enter (the words/tags/message: grammar)
+  await page.getByTestId('filter-input').fill('api/login')
+  await page.getByTestId('filter-input').press('Enter')
   // flat list mode replaces the tree: the match is present, non-matches
   // are not (scoped to the FLAT list — the hidden tree's text stays in
   // the DOM under v-show, so report-browser as a whole keeps it)
@@ -278,10 +281,14 @@ test('tag/label popup (item 11): Copy + Filter — Filter composes the token int
   await expect(pop).toBeVisible()
   await expect(pop.getByTestId('tlp-copy')).toBeVisible()
 
-  // Filter composes story:rendering into the search bar (the token
-  // parser's grammar) and the flat list narrows to the story's result
+  // Filter composes story:rendering into the search bar as a
+  // label.story chip (fix-filter-round-2: the model is RSQL now) and
+  // the flat list narrows to the story's result
   await pop.getByTestId('tlp-filter').click()
-  await expect(page.getByTestId('report-search')).toHaveValue(/story:rendering/)
+  // the narrow pane collapses the chip behind +N at rest; opening the
+  // editing overlay (the +N click) renders every token
+  await page.getByTestId('filter-overflow').click()
+  await expect(page.locator('.rp-search .tok.value')).toContainText(/rendering/i)
   await expect(page.locator('.rp-flat')).toBeVisible()
   await expect(page.locator('.rp-flat')).toContainText('charts/echarts-renders')
 

@@ -397,6 +397,26 @@ export function normalizeRsql(filter: string): string {
     .join(',')
 }
 
+/** does `current` already carry `expr` as one of its top-level terms?
+ *  (fix-filter-round-2, task 5 — the combine law's dedupe + the URL
+ *  resolver's guard). TRUE when expr covers the whole query, one whole
+ *  OR-chain, one parenthesized raw group, or one single-predicate term
+ *  of a chain (a bare chip). Normalized equality, never string
+ *  identity — quoting/order drift must not duplicate a template. */
+export function filterContains(current: string, expr: string): boolean {
+  const target = normalizeRsql(expr)
+  if (!expr.trim() || !target) return false
+  if (normalizeRsql(current) === target) return true
+  for (const chain of fromRsqlChains(current)) {
+    if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')) === target) return true
+    for (const t of chain) {
+      if (isChip(t) && normalizeRsql(`${t.key}${t.op}${t.value}`) === target) return true
+      if (!isChip(t) && t.raw.startsWith('(') && t.raw.endsWith(')') && normalizeRsql(t.raw) === target) return true
+    }
+  }
+  return false
+}
+
 // ─── saved-filter helpers ────────────────────────────────────────────────
 
 export type FilterScope = 'personal' | 'group' | 'project'

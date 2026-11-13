@@ -932,7 +932,7 @@ describe('the keyboard map (§2.5)', () => {
   it('/ focuses the search box; keys stay inert inside inputs', async () => {
     const wrapper = await mountDefects()
     await key('/')
-    const search = wrapper.find('[data-testid="defect-search"]').element as HTMLInputElement
+    const search = wrapper.find('[data-testid="defect-search-input"]').element as HTMLInputElement
     expect(document.activeElement).toBe(search)
     // a keydown born inside the input never reaches the map
     await key('j', search)

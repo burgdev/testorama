@@ -245,4 +245,17 @@ describe('the one-height token law (the height gate)', () => {
     // .tor-type-v1 never moves the token box
     expect(TOKENS_CSS).not.toMatch(/\.tor-type-v1\s*\{[^}]*--tor-filter-token-h/)
   })
+
+  it('the rest bar carries NO overlay slot (fix 1: the topbar sag — a permanent 32px slot under the in-flow bar doubled the root to 64px and hung the visible bar ~16px below the breadcrumb baseline)', async () => {
+    const wrapper = await mountFilter(EVERYTHING, 'sf-1')
+    await flushPromises()
+    expect(wrapper.find('.torf-slot').exists()).toBe(false)
+    // while editing, the slot holds the 32px host row and the bar
+    // overlays it absolutely (§2.2 unchanged)
+    await wrapper.get('[data-testid="filter-input"]').trigger('focusin')
+    await flushPromises()
+    expect(wrapper.find('.torf-slot').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="tor-filter-bar"]').classes()).toContain('editing')
+    wrapper.unmount()
+  })
 })

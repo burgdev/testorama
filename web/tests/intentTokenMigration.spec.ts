@@ -279,10 +279,12 @@ const ZONE_CONFLICT: Record<string, number> = {
   // fix-one-shell C2: 14 → 13 — the boot error became the shared
   // ResourceState (neutral copy, no status hue; its 2 reads went away)
   // add-message-search: 13 → 16 — the report search bar's message
-  // chips (.rp-tagchip.is-message bg/border/text) are status-TRUE
-  // usage (a failure-message filter reads as the failed lane), riding
-  // this file's pinned count.
-  'src/views/TestRunReportView.vue': 16,
+  // chips (.rp-tagchip.is-message bg/border/text) were status-TRUE
+  // usage (a failure-message filter reads as the failed lane).
+  // fix-filter-round-2: the search bar became TorFilter (run-results
+  // context) and the message chips became standard value chips —
+  // 16 → 12, riding this file's pinned count.
+  'src/views/TestRunReportView.vue': 12,
   'src/views/CasesView.vue': 3, // .badge.stale ledger + .flakebar-fill.zero
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,

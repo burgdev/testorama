@@ -42,6 +42,7 @@ const OP_SYMBOL: Record<string, string> = {
   '=le=': '≤',
   '=in=': 'in',
   '=out=': 'not in',
+  '~=': '~',
 }
 const OP_HELP: Record<string, string> = {
   '==': 'equals one value',
@@ -52,6 +53,7 @@ const OP_HELP: Record<string, string> = {
   '=le=': 'less or equal',
   '=in=': 'one of the selected values',
   '=out=': 'none of the selected values',
+  '~=': 'contains the text (full text)',
 }
 const SCALAR_OPS = new Set(['=gt=', '=ge=', '=lt=', '=le='])
 

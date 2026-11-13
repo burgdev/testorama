@@ -30,6 +30,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { projectLabel } from '@/lib/nav'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -446,7 +447,12 @@ const searchModel = computed({
   set: (v: string) => emit('update:search', v),
 })
 
-const searchEl = ref<HTMLInputElement | null>(null)
+/** THE unified filter shell (fix-filter-round-2, task 6a): the
+ *  defects search is TorFilter mode="text" — the same 32px shell as
+ *  every filterable surface (search glyph, input, clear), the ?q=
+ *  behavior unchanged. RSQL mode arrives when the server exposes
+ *  defect fields (the recorded follow-up). */
+const searchFilter = ref<InstanceType<typeof TorFilter> | null>(null)
 
 /** the overlay guard's lane half: the menus, an armed T2 strip, the
  *  category row or the bulk mute surface — while one is open the
@@ -467,7 +473,7 @@ function overlayOpen(): boolean {
 }
 
 defineExpose({
-  focusSearch: () => searchEl.value?.focus(),
+  focusSearch: () => searchFilter.value?.focus(),
   focusRow,
   overlayOpen,
   escClose,
@@ -782,37 +788,19 @@ const showExplainer = computed(
     <!-- R6: the FILTER CLUSTER in the report's order — search, quick
          row, then the status chips (all fixed; the rows scroll) -->
     <div class="rl-controls">
-      <!-- 1. the search (the report's rp-search grammar) -->
-      <div class="rl-search">
-        <TorIcon
-          name="search"
-          :size="14"
-        />
-        <input
-          ref="searchEl"
-          v-model="searchModel"
-          class="rl-search-input"
-          type="search"
-          placeholder="Search defects, messages, test cases…"
-          aria-keyshortcuts="/"
-          aria-label="Find by title, message or case"
-          data-testid="defect-search"
-          spellcheck="false"
-        >
-        <button
-          v-if="searchModel"
-          type="button"
-          class="rl-search-x"
-          aria-label="Clear search"
-          data-testid="defect-search-clear"
-          @click="searchModel = ''"
-        >
-          <TorIcon
-            name="x"
-            :size="13"
-          />
-        </button>
-      </div>
+      <!-- 1. the search: THE one filter shell, text mode (the report's
+           rp-search grammar — 32px, glyph + input + clear) -->
+      <TorFilter
+        ref="searchFilter"
+        class="rl-search"
+        :filter="searchModel"
+        mode="text"
+        placeholder="Search defects, messages, test cases…"
+        label="Find by title, message or case"
+        testid="defect-search"
+        aria-keyshortcuts="/"
+        @update:filter="searchModel = $event"
+      />
 
       <!-- 2. the quick row: select-all · Category ▾ · Override · Sort -->
       <div class="rl-quick">
@@ -1649,48 +1637,13 @@ const showExplainer = computed(
   background: var(--color-bg-raised);
   container-type: inline-size;
 }
+/* the unified filter shell (fix 6a): TorFilter text mode brings its
+ * own 32px shell — the column cluster only neutralizes the bar-row
+ * flex law and takes the full cluster width */
 .rl-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 2px 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-muted);
-}
-.rl-search:focus-within {
-  border-color: var(--color-focus-ring);
-}
-.rl-search-input {
-  flex: 1;
-  min-width: 60px;
-  border: 0;
-  background: none;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-}
-.rl-search-input:focus {
-  outline: none;
-}
-.rl-search-x {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.rl-search-x:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+  width: 100%;
+  max-width: none;
 }
 
 /* the quick row: NEVER wraps (the report's rp-quick law) — labels

@@ -79,6 +79,8 @@ import type {
   TreeNode,
 } from '@/api/types'
 import { absTime, humanBytes, humanDuration, passRatePct, relTime } from '@/lib/format'
+import { fromRsqlChains, isChip, quoteValue, toRsqlChains, unquoteValue } from '@/lib/rsql'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
@@ -413,10 +415,11 @@ async function fetchResults() {
           limit: FLAT_PAGE,
           order: orderParams(),
           ...showParams.value,
-          // message tokens ride the WIRE: the flat page caps at 500 rows
-          // while a real run carries 802+ — the client set alone would
-          // silently miss matches beyond the load (add-message-search).
-          ...(messageRsql.value ? { filter: messageRsql.value } : {}),
+          // the search's WIRE half rides the flat fetch: message FTS
+          // + the picker's wire predicates — the flat page caps at 500
+          // rows while a real run carries 802+ — the client set alone
+          // would silently miss matches beyond the load
+          ...(resultsWire.value ? { filter: resultsWire.value } : {}),
         },
       },
     )
@@ -659,37 +662,63 @@ const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: st
   { value: 'malfunctioned', label: 'Malfunctioned', icon: allureIcons.lineAlertsMalfunctioned, hint: 'Broken now, passed or failed before' },
 ]
 
+/** the picker's wire-filterable predicates (everything except the
+ *  client-side name/label dimensions): status, retry, flaky,
+ *  duration… — the results grammar the server accepts on the tree
+ *  and results endpoints. Serialized with the model's structure kept
+ *  (OR-chains and parenthesized raw groups ride verbatim). */
+const wireExtras = computed(() => {
+  const chains = fromRsqlChains(resultsFilter.value)
+    .map((chain) => chain.filter((t) => !isChip(t) || (t.key !== 'name' && !t.key.startsWith('label.') && t.key !== 'message')))
+    .filter((chain) => chain.length)
+  return toRsqlChains(chains)
+})
+
+/** the server-side half of the search model (the message FTS
+ *  predicates + the picker's wire predicates): rides BOTH the tree
+ *  filter and the flat page fetch — the wire resolution is beyond any
+ *  client page cap. Words/tags stay client derivations (flat mode
+ *  replaces the tree for those). */
+const resultsWire = computed(() => [messageRsql.value, wireExtras.value].filter(Boolean).join(';'))
+
 /** the server-side tree filter (RSQL over the results grammar): status
- *  + retry + flaky are wire-filterable; message tokens ride it too
- *  (the FTS dimension — same grammar); search words/transition stay
- *  client derivations over the flat set (flat mode replaces the tree). */
+ *  + retry + flaky are wire-filterable; the search's wire half rides
+ *  it too (the FTS dimension — same grammar); search words/transition
+ *  stay client derivations over the flat set (flat mode replaces the
+ *  tree). */
 const treeFilter = computed(() =>
   [
     statusRsql.value,
     retryOnly.value ? 'retry==true' : '',
     flakyOnly.value ? 'flaky==true' : '',
-    messageRsql.value,
+    resultsWire.value,
   ]
     .filter(Boolean)
     .join(';'),
 )
 
-// --- search: free words + tag tokens + message tokens, chips rendered IN the bar ----------
+// --- search: THE unified filter, context run-results (fix-filter-round-2
+// task 7 — the recorded resume point). TorFilter owns the bar; the
+// words/tags/messages grammar maps onto the RSQL model: free WORDS →
+// name~=, `key:value` TAGS → label.<kind>==, `message:` TERMS →
+// message~= (server-side full-text: the wire filter carries it
+// because the flat page caps at 500 rows while a real run carries 802
+// results — only the server sees the full set). name/label stay
+// client derivations; every other predicate rides the wire. The
+// tree-search parity surface (status counts, transitions, the tag
+// menu) is untouched.
 
-const searchInput = ref('')
-/** the token grammar: free WORDS match names; `key:value` TAGS match
- *  labels; `message:` TERMS match failure message text — a bare term
- *  (`message:timeout`) or a quoted phrase (`message:"connection
- *  timeout"`), server-side full-text (add-message-search: the wire
- *  filter carries it because the flat page caps at 500 rows while a
- *  real run carries 802 results — only the server sees the full set). */
+const resultsFilter = ref('')
 const MESSAGE_TOKEN = 'message:'
-const searchTokens = computed(() => {
-  const words: string[] = []
-  const tags: string[] = []
+
+/** the free-typed grammar hook (TorFilter's rawGrammar): maps the
+ *  typed text onto RSQL predicates BEFORE the commit — the tokens
+ *  land as real, individually removable chips. */
+function searchGrammar(text: string): string {
+  const out: string[] = []
   const messages: string[] = []
-  // Quoted message phrases first: message:"some phrase" spans whitespace.
-  let rest = searchInput.value.replace(/message:"([^"]*)"/g, (_m, phrase: string) => {
+  // quoted message phrases first: message:"some phrase" spans whitespace
+  let rest = text.replace(/message:"([^"]*)"/g, (_m, phrase: string) => {
     const t = phrase.trim()
     if (t) messages.push(t)
     return ' '
@@ -697,14 +726,49 @@ const searchTokens = computed(() => {
   for (const raw of rest.split(/\s+/)) {
     const t = raw.trim()
     if (!t) continue
-    if (t.startsWith(MESSAGE_TOKEN)) {
+    if (t.toLowerCase().startsWith(MESSAGE_TOKEN)) {
       const term = t.slice(MESSAGE_TOKEN.length)
       if (term) messages.push(term)
-    } else if (t.includes(':')) tags.push(t.toLowerCase())
-    else words.push(t.toLowerCase())
+    } else if (/^[A-Za-z][A-Za-z0-9_-]*:[^:\s]+$/.test(t)) {
+      const i = t.indexOf(':')
+      out.push(`label.${t.slice(0, i).toLowerCase()}==${quoteValue(t.slice(i + 1))}`)
+    } else {
+      out.push(`name~=${quoteValue(t)}`)
+    }
+  }
+  for (const m of messages) out.push(`message~=${quoteValue(m)}`)
+  return out.join(';')
+}
+
+/** the token buckets derived FROM the RSQL model — the same three
+ *  dimensions the old text grammar parsed, now chip-backed */
+const searchTokens = computed(() => {
+  const words: string[] = []
+  const tags: string[] = []
+  const messages: string[] = []
+  for (const chain of fromRsqlChains(resultsFilter.value)) {
+    for (const t of chain) {
+      if (!isChip(t)) continue
+      // lowercase at build: matchesSearch compares against lowercased
+      // name/labels (the old grammar's law); the chips render from the
+      // token chains, so their display keeps the typed case
+      if (t.key === 'name' && t.value) words.push(unquoteValue(t.value).toLowerCase())
+      else if (t.key.startsWith('label.') && t.value) tags.push(`${t.key.slice('label.'.length)}:${unquoteValue(t.value)}`.toLowerCase())
+      else if (t.key === 'message' && t.value) messages.push(unquoteValue(t.value).toLowerCase())
+    }
   }
   return { words, tags, messages }
 })
+/** case-insensitive membership against the lowercased token set
+ *  (typed `env:Staging` matches the menu's `staging`) */
+function tagActive(v: string): boolean {
+  const needle = v.toLowerCase()
+  return searchTokens.value.tags.some((x) => x.toLowerCase() === needle)
+}
+function messageActive(v: string): boolean {
+  const needle = v.toLowerCase()
+  return searchTokens.value.messages.some((x) => x.toLowerCase() === needle)
+}
 const searchActive = computed(
   () => !!(searchTokens.value.words.length || searchTokens.value.tags.length || searchTokens.value.messages.length),
 )
@@ -742,49 +806,54 @@ const tagOptions = computed(() => {
     .map(([value, n]) => ({ value, n }))
 })
 
+/** one predicate term lands in the model as a CHIP (individually
+ *  removable, connector-aware); the bar re-renders from the RSQL */
+function appendSearchTerm(pred: string) {
+  const chains = fromRsqlChains(resultsFilter.value).map((c) => [...c])
+  const term = fromRsqlChains(pred)[0]!
+  if (chains.length) chains[chains.length - 1]!.push(...term)
+  else chains.push([...term])
+  resultsFilter.value = toRsqlChains(chains)
+}
+
+/** remove every chip matching a predicate filter (key + value) */
+function removeSearchTerm(match: (key: string, value: string) => boolean) {
+  const chains = fromRsqlChains(resultsFilter.value).map((c) => [...c])
+  for (let ci = chains.length - 1; ci >= 0; ci--) {
+    const chain = chains[ci]!
+    for (let ti = chain.length - 1; ti >= 0; ti--) {
+      const t = chain[ti]!
+      if (isChip(t) && match(t.key, unquoteValue(t.value))) chain.splice(ti, 1)
+    }
+    if (!chain.length) chains.splice(ci, 1)
+  }
+  resultsFilter.value = toRsqlChains(chains)
+}
+
+/** a tag chip: `kind:value` → label.<kind>==<value>; an already-active
+ *  tag toggles OFF (the menu's active state is the same read) */
 function addTagChip(value: string) {
   tagMenuOpen.value = false
-  const tags = new Set(searchTokens.value.tags)
-  tags.add(value.toLowerCase())
-  const words = searchTokens.value.words.join(' ')
-  const messages = searchTokens.value.messages.map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
-  searchInput.value = `${words ? words + ' ' : ''}${[...tags].join(' ')}${messages ? ' ' + messages : ''}`
-  void nextTick(() => searchBox.value?.focus())
+  const v = value.toLowerCase()
+  if (tagActive(v)) {
+    removeSearchTerm((key, val) => key.startsWith('label.') && `${key.slice('label.'.length)}:${val}` === v)
+    return
+  }
+  const i = v.indexOf(':')
+  appendSearchTerm(`label.${v.slice(0, i)}==${quoteValue(v.slice(i + 1))}`)
 }
 /** the suggestion menu's message lane: click-to-add a failure message
- *  as a quoted chip (the failure census's first line — its terms match
- *  the full text server-side, word-prefix full-text). */
+ *  as a chip (the failure census's first line — its terms match the
+ *  full text server-side, word-prefix full-text). */
 function addMessageChip(text: string) {
   tagMenuOpen.value = false
   const phrase = chipPhrase(text)
-  if (!phrase || searchTokens.value.messages.includes(phrase)) return
-  const words = searchTokens.value.words.join(' ')
-  const tags = searchTokens.value.tags.join(' ')
-  const messages = [...searchTokens.value.messages, phrase].map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
-  searchInput.value = `${words ? words + ' ' : ''}${tags ? tags + ' ' : ''}${messages}`
-  void nextTick(() => searchBox.value?.focus())
+  if (!phrase) return
+  if (!searchTokens.value.messages.includes(phrase)) appendSearchTerm(`message~=${quoteValue(phrase)}`)
 }
 /** ITEM 11: the detail's tag/label popup Filter lands here — the SAME
- *  chip path the tags-menu uses (the search bar's token parser at the
- *  input is the single grammar; the bar composes words + tokens). */
-
-/** remove one tag token from the input (chip ×) */
-function removeTag(value: string) {
-  const tags = searchTokens.value.tags.filter((t) => t !== value)
-  const words = searchTokens.value.words.join(' ')
-  const messages = searchTokens.value.messages.map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
-  searchInput.value = `${words ? words + ' ' : ''}${tags.join(' ')}${messages ? ' ' + messages : ''}`
-  void nextTick(() => searchBox.value?.focus())
-}
-
-/** remove one message chip (×): drops the phrase, keeps words/tags */
-function removeMessage(value: string) {
-  const messages = searchTokens.value.messages.filter((m) => m !== value).map((m) => `${MESSAGE_TOKEN}"${m}"`).join(' ')
-  const words = searchTokens.value.words.join(' ')
-  const tags = searchTokens.value.tags.join(' ')
-  searchInput.value = `${words ? words + ' ' : ''}${tags ? tags + ' ' : ''}${messages}`
-  void nextTick(() => searchBox.value?.focus())
-}
+ *  chip path the tags-menu uses (the model's grammar is the single
+ *  truth; the bar composes the chips). */
 
 /** the message suggestion lane (add-message-search): the run's top
  *  failure messages from the failure census (already fetched for the
@@ -795,8 +864,6 @@ const messageOptions = computed(() =>
     .slice(0, 8)
     .map((g) => ({ value: chipPhrase(g.message), n: g.count })),
 )
-
-const searchBox = ref<HTMLInputElement | null>(null)
 
 // --- per-case transitions (the Transition quick filter's derivation) --------------
 // The wire has no per-result transition; the case history endpoint does
@@ -1679,7 +1746,7 @@ watch(
       retryOnly.value = false
       flakyOnly.value = false
       transition.value = ''
-      searchInput.value = ''
+      resultsFilter.value = ''
       transitionMap.value = new Map()
       fullSize.value = false
       hideConfirm.value = false
@@ -1741,11 +1808,11 @@ watch([() => run.value, results], () => {
 
 // order changes refetch the flat set (the pager follows the new order)
 watch(orderKey, () => void fetchResults())
-// message tokens change the WIRE filter (add-message-search): the flat
-// fetch refetches with the composed message~= predicates — the loaded
-// set must reflect the server-side full-text resolution (beyond any
+// the wire half changes the fetch (add-message-search + the picker's
+// predicates): the flat fetch refetches with the composed wire filter
+// — the loaded set must reflect the server-side resolution (beyond any
 // client page cap). Words/tags stay client-side (no refetch).
-watch(messageRsql, (now, before) => {
+watch(resultsWire, (now, before) => {
   if (now !== before) void fetchResults()
 })
 
@@ -1852,7 +1919,7 @@ function clearFilters() {
   retryOnly.value = false
   flakyOnly.value = false
   transition.value = ''
-  searchInput.value = ''
+  resultsFilter.value = ''
 }
 
 const durationText = computed(() => {
@@ -2477,70 +2544,20 @@ const durationText = computed(() => {
             class="rp-search"
             @keydown="onPopoverKey"
           >
-            <TorIcon
-              name="search"
-              :size="14"
+            <!-- THE unified filter (task 7): the search bar IS TorFilter,
+                 context run-results — the typed words/tags/message:
+                 grammar, the picker's Result/Label/Text groups, and
+                 removable value chips, all in the one bar. The tags
+                 MENU beside it is the kept parity surface. -->
+            <TorFilter
+              class="rp-torfilter"
+              :filter="resultsFilter"
+              context="run-results"
+              :raw-grammar="searchGrammar"
+              placeholder="Search tests: words, env:staging tags, message:timeout"
+              label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
+              @update:filter="resultsFilter = $event"
             />
-            <span
-              v-for="t in searchTokens.tags"
-              :key="t"
-              class="rp-tagchip"
-            >
-              <TorIcon
-                name="tag"
-                :size="10"
-              />
-              {{ t }}
-              <button
-                type="button"
-                class="rp-tagchip-x"
-                :aria-label="`Remove tag ${t}`"
-                :data-testid="`tag-chip-x-${t}`"
-                @click="removeTag(t)"
-              >×</button>
-            </span>
-            <span
-              v-for="m in searchTokens.messages"
-              :key="m"
-              class="rp-tagchip is-message"
-              :title="`message contains: ${m}`"
-            >
-              <TorIcon
-                name="alert"
-                :size="10"
-              />
-              <span class="rp-msgchip-text">{{ m }}</span>
-              <button
-                type="button"
-                class="rp-tagchip-x"
-                :aria-label="`Remove message filter ${m}`"
-                :data-testid="`message-chip-x-${m}`"
-                @click="removeMessage(m)"
-              >×</button>
-            </span>
-            <input
-              ref="searchBox"
-              v-model="searchInput"
-              class="rp-search-input"
-              type="text"
-              placeholder="Search tests: tags env:staging, messages message:timeout"
-              aria-label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
-              data-testid="report-search"
-              spellcheck="false"
-            >
-            <button
-              v-if="searchActive"
-              type="button"
-              class="rp-search-x"
-              aria-label="Clear search"
-              data-testid="report-search-clear"
-              @click="searchInput = ''"
-            >
-              <TorIcon
-                name="x"
-                :size="13"
-              />
-            </button>
             <button
               type="button"
               class="rp-search-tags"
@@ -2570,7 +2587,7 @@ const durationText = computed(() => {
                 type="button"
                 class="rp-pop-item"
                 role="menuitem"
-                :class="{ active: searchTokens.tags.includes(t.value) }"
+                :class="{ active: tagActive(t.value) }"
                 @click="addTagChip(t.value)"
               >
                 <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
@@ -2597,7 +2614,7 @@ const durationText = computed(() => {
                   type="button"
                   class="rp-pop-item"
                   role="menuitem"
-                  :class="{ active: searchTokens.messages.includes(m.value) }"
+                  :class="{ active: messageActive(m.value) }"
                   :title="`message contains: ${m.value}`"
                   @click="addMessageChip(m.value)"
                 >
@@ -3767,71 +3784,19 @@ const durationText = computed(() => {
 }
 
 /* search bar: chips IN the bar (never loose chips outside it) */
+/* the search row: THE unified filter (TorFilter brings its own 32px
+ * shell + chips) + the tags menu button — the parity surface */
 .rp-search {
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 2px 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-muted);
 }
-.rp-search:focus-within {
-  border-color: var(--color-focus-ring);
-}
-.rp-search-input {
+.rp-torfilter {
   flex: 1;
-  min-width: 60px;
-  border: 0;
-  background: none;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-}
-.rp-search-input:focus {
-  outline: none;
-}
-.rp-tagchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  max-width: 46%;
-  padding: 1px 4px 1px 7px;
-  border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
-  border: 1px solid var(--color-accent-border);
-  color: var(--color-intent-primary-text);
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.rp-tagchip-x {
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  font-size: var(--tor-text-sm);
-  line-height: 1;
-  padding: 0 2px;
-}
-.rp-tagchip-x:hover {
-  color: var(--color-status-failed-text);
-}
-/* the message chip: same grammar, different lane — the failure-tinted
- * affordance (the alert glyph + failed-tinted text) so a message filter
- * never reads as a label filter; the text ellipsizes like the tags */
-.rp-tagchip.is-message {
-  background: var(--color-status-failed-bg-subtle, var(--color-accent-bg-subtle));
-  border-color: var(--color-status-failed-border, var(--color-accent-border));
-  color: var(--color-status-failed-text);
-}
-.rp-msgchip-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: none;
 }
 /* the suggestion menu's message lane: one-line entries, ellipsized
  * (failure first lines run long), count right-aligned like the tags */
@@ -3846,7 +3811,6 @@ const durationText = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rp-search-x,
 .rp-search-tags {
   flex: none;
   display: inline-flex;
@@ -3860,7 +3824,6 @@ const durationText = computed(() => {
   color: var(--color-text-muted);
   cursor: pointer;
 }
-.rp-search-x:hover,
 .rp-search-tags:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);

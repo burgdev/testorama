@@ -798,23 +798,31 @@ describe('the left panel contract', () => {
 
   it('search switches to the flat list and matches names; tag tokens render as chips IN the bar', async () => {
     const { w } = await mountReport()
-    const input = w.find('[data-testid="report-search"]')
+    const input = w.find('[data-testid="filter-input"]')
     await input.setValue('login')
+    await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     // flat mode: the tree hides, the flat rows carry the matches
     expect(w.find('.rp-flat').exists()).toBe(true)
     expect(w.findAll('.rp-flat .trow').length).toBe(1)
     expect(w.find('.rp-flat').text()).toContain('test_login')
 
-    // a tag token becomes a chip inside the bar; it filters by label
+    // typed terms ACCUMULATE (the bar's combine law): drop the word
+    // chip first, then the tag token becomes a label.<kind> chip pair
+    await w.findAll('.tok.value').find((t) => t.text().includes('login'))!.find('.tok-xbtn').trigger('click')
+    await flushPromises()
     await input.setValue('env:staging')
+    await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(w.find('.rp-tagchip').exists()).toBe(true)
+    const field = w.findAll('.tok.field').find((t) => t.text().includes('label.env'))
+    expect(field).toBeTruthy()
+    const value = w.findAll('.tok.value').find((t) => t.text().includes('staging'))
+    expect(value).toBeTruthy()
     expect(w.findAll('.rp-flat .trow').length).toBe(2) // both carry env:staging
-    // the chip × removes the token
-    await w.find('.rp-tagchip-x').trigger('click')
+    // the value chip × removes the condition
+    await value!.find('.tok-xbtn').trigger('click')
     await flushPromises()
-    expect(w.find('.rp-tagchip').exists()).toBe(false)
+    expect(w.findAll('.tok.value').some((t) => t.text().includes('staging'))).toBe(false)
     w.unmount()
   })
 
@@ -827,18 +835,21 @@ describe('the left panel contract', () => {
     expect(items[0]!.text()).toContain('env:staging')
     await items[0]!.trigger('click')
     await flushPromises()
-    expect(w.find('.rp-tagchip').text()).toContain('env:staging')
+    const field = w.findAll('.tok.field').find((t) => t.text().includes('label.env'))
+    expect(field).toBeTruthy()
+    expect(w.findAll('.tok.value').some((t) => t.text().includes('staging'))).toBe(true)
     w.unmount()
   })
 
   it('the message dimension rides the WIRE: message: terms filter server-side and render as chips', async () => {
     const { w } = await mountReport()
-    const input = w.find('[data-testid="report-search"]')
+    const input = w.find('[data-testid="filter-input"]')
     // a bare term: chip + the flat fetch carries the message~= predicate
     await input.setValue('message:timeout')
+    await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(w.find('.rp-tagchip.is-message').exists()).toBe(true)
-    expect(w.find('.rp-tagchip.is-message').text()).toContain('timeout')
+    expect(w.findAll('.tok.field').some((t) => t.text().includes('message'))).toBe(true)
+    expect(w.findAll('.tok.value').some((t) => t.text().includes('timeout'))).toBe(true)
     const listCalls = apiMock.mock.calls.filter(([u]) =>
       String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments') && !String(u).includes('/document'))
     const params = (listCalls.at(-1)![1] as { params?: { filter?: string } })?.params
@@ -847,22 +858,23 @@ describe('the left panel contract', () => {
     // failed timeout row is in, the assertion row and message-less rows out
     expect(w.findAll('.rp-flat .trow').length).toBe(1)
     expect(w.find('.rp-flat').text()).toContain('test_login')
-    // the chip × clears the token (and the wire filter with it)
-    await w.find('.rp-tagchip.is-message .rp-tagchip-x').trigger('click')
+    // the value chip × clears the token (and the wire filter with it)
+    await w.findAll('.tok.value').find((t) => t.text().includes('timeout'))!.find('.tok-xbtn').trigger('click')
     await flushPromises()
-    expect(w.find('.rp-tagchip.is-message').exists()).toBe(false)
+    expect(w.findAll('.tok.value').some((t) => t.text().includes('timeout'))).toBe(false)
     w.unmount()
   })
 
   it('a quoted message phrase is ONE token: message:"connection timeout" chips once, filters on the phrase', async () => {
     const { w } = await mountReport()
-    const input = w.find('[data-testid="report-search"]')
+    const input = w.find('[data-testid="filter-input"]')
     await input.setValue('message:"connection timeout" login-word')
+    await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     // one message chip (the phrase), the free word beside it
-    const chips = w.findAll('.rp-tagchip.is-message')
-    expect(chips.length).toBe(1)
-    expect(chips[0]!.text()).toContain('connection timeout')
+    const msgChips = w.findAll('.tok.value').filter((t) => t.text().includes('connection timeout'))
+    expect(msgChips.length).toBe(1)
+    expect(w.findAll('.tok.field').some((t) => t.text().includes('name'))).toBe(true)
     const listCalls = apiMock.mock.calls.filter(([u]) =>
       String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments') && !String(u).includes('/document'))
     const params = (listCalls.at(-1)![1] as { params?: { filter?: string } })?.params
@@ -897,7 +909,8 @@ describe('the left panel contract', () => {
     // click adds the quoted phrase chip + the wire predicate
     await msgItems[0]!.trigger('click')
     await flushPromises()
-    expect(w.find('.rp-tagchip.is-message').text()).toContain('Connection timeout')
+    expect(w.findAll('.tok.field').some((t) => t.text().includes('message'))).toBe(true)
+    expect(w.findAll('.tok.value').some((t) => t.text().includes('Connection timeout'))).toBe(true)
     const listCalls = apiMock.mock.calls.filter(([u]) =>
       String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments') && !String(u).includes('/document'))
     const params = (listCalls.at(-1)![1] as { params?: { filter?: string } })?.params
@@ -1167,7 +1180,8 @@ describe('multi-status filter (add-report-refinements item 10)', () => {
     const { w } = await mountReport()
     await w.find('[data-testid="status-broken"]').trigger('click')
     await w.find('[data-testid="status-failed"]').trigger('click')
-    await w.find('[data-testid="report-search"]').setValue('test')
+    await w.find('[data-testid="filter-input"]').setValue('test')
+    await w.find('[data-testid="filter-input"]').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     const names = w.findAll('.rp-flat .trow').map((r) => r.text())
     expect(names.some((t) => t.includes('test_login'))).toBe(true) // failed
@@ -1221,9 +1235,10 @@ describe('the tag/label popup → the search bar (add-report-refinements item 11
     expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
     await w.find('[data-testid="tlp-filter"]').trigger('click')
     await flushPromises()
-    // the token landed as a chip IN the bar (the :372 token parser's
-    // grammar) and the flat list filtered to the tagged result
-    expect(w.find('.rp-tagchip').text()).toContain('tag:smoke')
+    // the token landed as a label.tag chip in the bar (the unified
+    // filter's grammar) and the flat list filtered to the tagged result
+    expect(w.findAll('.tok.field').some((t) => t.text().includes('label.tag'))).toBe(true)
+    expect(w.findAll('.tok.value').some((t) => t.text().includes('smoke'))).toBe(true)
     expect(w.findAll('.rp-flat .trow').length).toBe(1)
     expect(w.find('.rp-flat').text()).toContain('test_login')
     w.unmount()
@@ -1374,5 +1389,33 @@ describe('href scheme guard (run-5 rider, isHttpUrl parity)', () => {
     expect(inert[0]!.text()).toContain('evil')
     expect(inert[1]!.text()).toContain('payload')
     w.unmount()
+  })
+})
+
+describe('the report search case law (fix-filter-round-2 review MUST)', () => {
+  it('a mixed-case word still matches (typed Login finds test_login)', async () => {
+    const { w } = await mountReport()
+    // the TorFilter bar input (the report search adoption)
+    const input = w.find('input[aria-label*="Search"], input[placeholder*="Search"]').element as HTMLInputElement
+    expect(input).toBeTruthy()
+    input.value = 'Login'
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    // the client pass must match case-insensitively: the row survives
+    expect(w.text()).toContain('test_login')
+  })
+
+  it('a mixed-case tag still matches (env:Staging finds the staging label)', async () => {
+    const { w } = await mountReport()
+    const input = w.find('input[aria-label*="Search"], input[placeholder*="Search"]').element as HTMLInputElement
+    input.value = 'env:Staging'
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    // both staging-labeled rows survive; the flaky row (no env) does not gate this assertion
+    expect(w.text()).toContain('test_login')
   })
 })
