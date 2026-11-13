@@ -9,6 +9,11 @@
  * vision critic round) diffs the pairs after demo rebuilds
  * (`just parity-capture`).
  *
+ * fix-parity-capture: every *-selected capture PROVES the selection
+ * (the chosen node's detail surface rendered) before screenshotting,
+ * and FAILS LOUDLY naming the view + node when it cannot — a silent
+ * unselected pair is worse than a red chore.
+ *
  * Usage (managed by the root justfile's parity-capture recipe — the
  * journey server must be up and seeded):
  *   TOR_JOURNEY_BASE=http://127.0.0.1:8891 node tests/journey/parity-capture.mjs [runRef]
@@ -103,7 +108,9 @@ const VIEWS = [
     selectNode: 'v3/history-mode',
     historyTab: true,
     // the awesome tree boots collapsed at the SUITE level — the leaf is
-    // only reachable after expanding its suite row
+    // only reachable after expanding its suite row (the row TOGGLES: the
+    // chore clicks it only while the leaf is hidden and VERIFIES the
+    // reveal — fix-parity-capture task 3)
     expandSuite: 'Journey / V3 history',
     settle: 2500, // the viewer's boot paint on a freshly synthesized run
   },
@@ -120,6 +127,65 @@ const VIEWPORTS = [
   { width: 1920, height: 1080, suffix: '-1920', only: ['tree', 'tree-selected', 'awesome', 'awesome-selected'] },
   { width: 2560, height: 1440, suffix: '-2560', only: ['tree', 'tree-selected', 'awesome', 'awesome-selected'] },
 ]
+
+/**
+ * PROVE-OR-FAIL selection helpers (openspec fix-parity-capture): a
+ * *-selected pair is captured only after the chosen node's detail
+ * surface is PROVEN to render; otherwise the chore throws naming the
+ * view and the node — never a silent unselected pair.
+ */
+
+/** OUR viewer: the tree rows carry the tree-node-<name> testid, and
+ *  the detail surface (composed-result-detail) renders the node's
+ *  name heading (.info-name) — every step waited for, loudly. */
+async function selectTestoramaNode(page, view, nodeName) {
+  try {
+    await page.locator(`[data-testid="tree-node-${nodeName}"]`).first().click({ timeout: 8000 })
+    const surface = page.locator('[data-testid="composed-result-detail"]').first()
+    await surface.waitFor({ state: 'visible', timeout: 8000 })
+    const name = surface.locator('.info-name').first()
+    await name.waitFor({ state: 'visible', timeout: 8000 })
+    const rendered = (await name.innerText()).trim()
+    if (rendered !== nodeName) throw new Error(`detail rendered "${rendered}" instead of "${nodeName}"`)
+  } catch (err) {
+    throw new Error(`parity: ${view.name}: selection of "${nodeName}" not proven — ${err.message}`, { cause: err })
+  }
+}
+
+/** The vendored awesome report's OWN tree semantics (never a blind
+ *  document-wide text match): rows carry data-tree-node-id (leaves
+ *  testid tree-leaf, suites tree-section), the selected result is
+ *  pinned as the URL hash (#<uid> — the SAME uid its row carries),
+ *  and the detail surface renders the node name as its level-1
+ *  heading. The suite row TOGGLES expansion (clicking an expanded
+ *  suite collapses it): click only while the leaf is hidden, then
+ *  VERIFY the reveal — the leaf row becoming visible. */
+async function selectAwesomeNode(page, view, nodeName, suiteName) {
+  try {
+    const leafTitle = page.locator('[data-tree-node-id]').getByText(nodeName, { exact: true }).first()
+    // the tree must paint first (freshly synthesized runs boot slowly)
+    await page.locator('[data-tree-node-id]').first().waitFor({ state: 'visible', timeout: 10000 })
+    if (!(await leafTitle.isVisible().catch(() => false))) {
+      if (!suiteName) {
+        await leafTitle.waitFor({ state: 'visible', timeout: 4000 })
+      } else {
+        const suite = page.locator('[data-testid="tree-section"]').filter({ hasText: suiteName }).first()
+        await suite.click({ timeout: 8000 })
+        try {
+          await leafTitle.waitFor({ state: 'visible', timeout: 8000 })
+        } catch (expandErr) {
+          throw new Error(`suite row "${suiteName}" did not expand to reveal the leaf`, { cause: expandErr })
+        }
+      }
+    }
+    const uid = await leafTitle.evaluate((el) => el.closest('[data-tree-node-id]').getAttribute('data-tree-node-id'))
+    await leafTitle.click()
+    await page.waitForFunction((want) => location.hash === want, `#${uid}`, { timeout: 8000 })
+    await page.getByRole('heading', { level: 1, name: nodeName, exact: true }).first().waitFor({ state: 'visible', timeout: 8000 })
+  } catch (err) {
+    throw new Error(`parity: ${view.name}: awesome selection of "${nodeName}" not proven — ${err.message}`, { cause: err })
+  }
+}
 
 const runId = await findRun(runRef)
 const v3RunId = await findRun('journey-v3#1').catch(() => runId) // v3 pair target (seed-journey.sh)
@@ -172,21 +238,16 @@ try {
           }
         }
         if (view.select || view.selectNode) {
-          if (view.expandSuite) {
-            await page.getByText(view.expandSuite, { exact: true }).first().click({ timeout: 4000 }).catch(() => {})
-            await page.waitForTimeout(600)
-          }
           // select the seeded failure in whichever tree renders (the v3
-          // views pin their own node)
+          // views pin their own node) — PROVE-OR-FAIL per viewer: the
+          // detail surface must render for the node before any
+          // screenshot (fix-parity-capture)
           const nodeName = view.selectNode ?? 'api/login'
-          const leaf = page.locator(`[data-testid="tree-node-${nodeName}"]`).first()
-          try {
-            await leaf.click({ timeout: 4000 })
-          } catch {
-            // awesome's own tree: rows are its components — click by text
-            await page.getByText(nodeName, { exact: true }).first().click({ timeout: 4000 }).catch(() => {})
+          if (view.name.startsWith('awesome')) {
+            await selectAwesomeNode(page, view, nodeName, view.expandSuite)
+          } else {
+            await selectTestoramaNode(page, view, nodeName)
           }
-          await page.waitForTimeout(800)
         }
         // report-v3 item 3: reveal the trace (the message is the toggle)
         // so the pair shows the clipped body + the "…" row, not the
@@ -195,14 +256,25 @@ try {
           await page.getByTestId('err-message').click({ timeout: 4000 }).catch(() => {})
           await page.waitForTimeout(400)
         }
-        // report-v3 item 5: open the HISTORY tab on both viewers (ours:
-        // detail-tab-history; awesome: test-result-tab-history) and, on
+        // report-v3 item 5: open the HISTORY tab on both viewers and, on
         // ours, engage the union picker's platform column so the quick
         // chips render in the pair (best effort — the picker is a
-        // preference, not a precondition)
+        // preference, not a precondition).
+        // fix-parity-capture: prove-or-fail on BOTH viewers. The old
+        // awesome click targeted [data-testid="test-result-tab-history"]
+        // — an id that exists only as a keyboard-shortcut key inside the
+        // bundle, never in the DOM — so the click silently never landed
+        // and the pair showed the Overview tab. awesome's tab is its own
+        // "History<n>" button (proof: its test-result-history-item
+        // renders); ours is detail-tab-history (proof: the tab-gated
+        // detail-panel-history renders).
         if (view.historyTab) {
-          for (const sel of ['[data-testid="detail-tab-history"]', '[data-testid="test-result-tab-history"]']) {
-            await page.locator(sel).first().click({ timeout: 4000 }).catch(() => {})
+          if (view.name.startsWith('awesome')) {
+            await page.getByRole('button', { name: /^History/ }).first().click({ timeout: 8000 })
+            await page.locator('[data-testid="test-result-history-item"]').first().waitFor({ state: 'visible', timeout: 8000 })
+          } else {
+            await page.locator('[data-testid="detail-tab-history"]').first().click({ timeout: 8000 })
+            await page.locator('[data-testid="detail-panel-history"]').first().waitFor({ state: 'visible', timeout: 8000 })
           }
           await page.waitForTimeout(600)
           if (view.name === 'history-v3') {
