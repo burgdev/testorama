@@ -1,0 +1,19 @@
+# Serena project config (openspec add-fable-deep-review; the semantic
+# tooling for the claude lanes — token-efficient symbol navigation)
+language: en
+languages:
+  - go
+  - typescript
+workspace_folders:
+  - web
+ignored_paths:
+  - node_modules
+  - .git
+  - .demo
+  - .journey
+  - .parity
+  - .review
+  - _work
+  - archive
+  - web/dist
+  - internal/reports/vendor

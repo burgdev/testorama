@@ -74,3 +74,4 @@ web/tests/security/.artifacts/
 .parity/
 .demo-auth/
 .dast/
+.review/
