@@ -42,6 +42,14 @@ sanity). A manifest entry that no longer matches a test in the package
 SHALL fail the tier with an actionable message (replace the entry in
 the same change that removed the test).
 
+#### Scenario: A manifest entry goes stale
+
+- **WHEN** a change removes or renames a test named in
+  `scripts/server-smoke-it.txt`
+- **THEN** Tier 1 fails with a message naming the stale entry, and the
+  change replaces the entry with the removed test's merged target
+  before landing
+
 ### Requirement: Slow-family valve
 
 Tier 2's carve-out SHALL be the committed manifest
@@ -51,12 +59,25 @@ The carve applies ONLY where TESTORAMA_SKIP_SLOW=1 is set; `just
 test-server` and Tier 3 always run the full list. The security sweep
 families SHALL NOT be carved from Tier 2.
 
+#### Scenario: The carve-out applies
+
+- **WHEN** Tier 2 runs with TESTORAMA_SKIP_SLOW=1
+- **THEN** tests matching `scripts/server-slow-it.txt` prefixes are
+  skipped while every other test — security sweep families included —
+  runs
+
 ### Requirement: Coverage in Tier 2
 
 Tier 2 SHALL run the Go tests with `-cover` and merge every battery
 shard profile with the rest-packages profile into a single profile
 file, printing the total coverage percentage. CI SHALL upload the
 profile as an artifact.
+
+#### Scenario: The merged profile reports the total
+
+- **WHEN** Tier 2 completes its battery shards
+- **THEN** the shard profiles and the rest-packages profile merge into
+  one file and the run prints the total coverage percentage
 
 ### Requirement: Per-process baseline DB
 
@@ -66,6 +87,13 @@ of running the migration chain per test. The baseline SHALL be
 migrated but EMPTY (no seeded rows — tests keep from-scratch
 semantics). `TESTORAMA_NO_BASELINE_DB=1` SHALL restore per-test
 migration (the bisection valve).
+
+#### Scenario: A new env copies the baseline
+
+- **WHEN** a test binary's first `newEnv` runs
+- **THEN** the harness builds the migrated empty schema once and the
+  env receives a copy, keeping from-scratch test semantics without
+  per-test migration
 
 ### Requirement: Parallel where isolated
 
@@ -95,4 +123,34 @@ closure (package identity from the last node_modules path segment,
 never substrings); a vendor module that statically imports app code
 SHALL disable the split (automatic chunking fallback) rather than
 risk a cross-chunk cycle.
+
+#### Scenario: The budget holds on a web build
+
+- **WHEN** the SPA production build completes
+- **THEN** the gzipped entry chunk plus its static vendor chunks stay
+  under 300KB and the check fails the build when exceeded
+
+### Requirement: Parity capture proves selection
+
+The parity screenshot chore SHALL prove, before capturing any
+*-selected pair, that the intended test node is actually selected (the
+detail pane rendered for it), and SHALL fail loudly when the selection
+cannot be made — never capture a silently unselected pair.
+
+Rationale: the recorded awesome-selected capture gap — the
+best-effort text-click fallback can miss, weakening the pair evidence
+without any signal.
+
+#### Scenario: The awesome tree selection lands
+
+- **WHEN** the chore selects a node in the vendored awesome report
+- **THEN** the capture waits for the node's detail surface to render
+  and only then screenshots
+
+#### Scenario: The selection cannot be made
+
+- **WHEN** the node row cannot be located or the detail pane does not
+  render within the timeout
+- **THEN** the chore fails with an error naming the view and node — no
+  screenshot is written for that pair
 
