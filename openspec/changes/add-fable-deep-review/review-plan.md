@@ -118,3 +118,14 @@ Block 0 sets the law; refactor lanes implement it; every later
 surface block checks against it. Desktop never regresses (the 1440
 pairs before/after are the gate); mobile shows everything, and
 functionality may reduce.
+
+## The delegation ruling (owner, 2026-11-13, verbatim)
+
+> "Let fable decide future decisions, i am away for many hours"
+
+While the owner is away, fable's judgment STANDS for product decisions
+(soft answers firmed — e.g. D3; new calls in any block; deferrals
+beyond should/nice). Everything fable decides is recorded verbatim in
+the block docs with a `FABLE-DECIDED:` prefix for the owner's review
+on return. Nothing sits owner-BLOCKED during the absence; the board
+runs autonomously per the pipeline.
