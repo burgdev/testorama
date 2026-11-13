@@ -31,7 +31,7 @@ import { useToastStore } from '@/stores/toast'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import { useAuthStore } from '@/stores/auth'
 import { canMaintainProject } from '@/lib/collab'
-import {
+import { builtinEnumValues, 
   contextNoun,
   joinConnector,
   loadFieldRegistries,
@@ -356,6 +356,10 @@ function scalarAllowed(key: string): boolean {
  *  result-context keys try it too (the server stays the oracle) */
 let vseq = 0
 async function valuesFor(key: string): Promise<{ value: string; count?: number }[]> {
+  // built-in enums answer LOCALLY (schema knowledge — the suggest
+  // endpoint has no vocabulary for them); data-driven keys fall through
+  const local = builtinEnumValues(key)
+  if (local) return local
   const mySeq = ++vseq
   try {
     const resp = await api<unknown>('/api/v1/query/suggest', {

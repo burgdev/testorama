@@ -17,7 +17,7 @@
  * with or — Linux plus Windows reads "Linux or Windows", never an
  * empty AND. Clicking a pressed chip removes it.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { SavedFilter } from '@/api/types'
@@ -87,6 +87,10 @@ async function load() {
   }
 }
 onMounted(load)
+// a save (or remove) updates ?saved= → the prop changes → the list
+// must refetch or a freshly-saved favorite stays invisible until a
+// full page reload (the visual-pass finding)
+watch(() => props.saved, () => { void load() })
 
 onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))

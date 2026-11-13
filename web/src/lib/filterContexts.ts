@@ -90,13 +90,33 @@ export function isTestrunGrammar(context: FilterContext): boolean {
   return context === 'testruns' || context === 'dashboard' || context === 'run-history'
 }
 
+/** static vocabulary for one built-in enum key (verdict, lifecycle,
+ *  milestone.status, result status): the value step's local source.
+ *  The suggest endpoint answers DATA-DRIVEN vocabularies (labels,
+ *  properties); built-in enums are schema knowledge. */
+export function builtinEnumValues(key: string): { value: string }[] | null {
+  for (const defs of Object.values(BUILTINS)) {
+    for (const d of defs ?? []) {
+      if (d.key === key) return d.values ?? null
+    }
+  }
+  return null
+}
+
 // ─── built-in fields (the schema — always offered) ────────────────────────
 
-interface BuiltinDef { key: string; name: string; kind: FieldKind }
+interface BuiltinDef {
+  key: string
+  name: string
+  kind: FieldKind
+  /** static enum vocabulary (built-in enums carry their values; the
+   *  value step renders them as the checkbox list) */
+  values?: { value: string }[]
+}
 
 const BUILTINS: Partial<Record<GroupKey, BuiltinDef[]>> = {
   status: [
-    { key: 'verdict', name: 'verdict', kind: 'enum' },
+    { key: 'verdict', name: 'verdict', kind: 'enum', values: [{ value: 'failed' }, { value: 'passed' }, { value: 'broken' }, { value: 'skipped' }, { value: 'unknown' }] },
     { key: 'flaky', name: 'flaky count', kind: 'number' },
     { key: 'known_fails', name: 'known fails', kind: 'number' },
     { key: 'new_fails', name: 'new fails', kind: 'number' },
@@ -109,7 +129,7 @@ const BUILTINS: Partial<Record<GroupKey, BuiltinDef[]>> = {
     { key: 'success_ratio', name: 'success ratio', kind: 'number' },
   ],
   run: [
-    { key: 'lifecycle', name: 'lifecycle', kind: 'enum' },
+    { key: 'lifecycle', name: 'lifecycle', kind: 'enum', values: [{ value: 'live' }, { value: 'finished' }] },
     { key: 'created', name: 'created', kind: 'date' },
     { key: 'start', name: 'start', kind: 'date' },
     { key: 'finished', name: 'finished', kind: 'date' },
@@ -120,11 +140,11 @@ const BUILTINS: Partial<Record<GroupKey, BuiltinDef[]>> = {
   ],
   milestone: [
     { key: 'milestone', name: 'milestone (name or alias)', kind: 'text' },
-    { key: 'milestone.status', name: 'milestone status', kind: 'enum' },
+    { key: 'milestone.status', name: 'milestone status', kind: 'enum', values: [{ value: 'open' }, { value: 'released' }, { value: 'archived' }] },
     { key: 'milestone.isnull', name: 'has no milestone', kind: 'bool' },
   ],
   result: [
-    { key: 'status', name: 'result status', kind: 'enum' },
+    { key: 'status', name: 'result status', kind: 'enum', values: [{ value: 'failed' }, { value: 'passed' }, { value: 'broken' }, { value: 'skipped' }, { value: 'unknown' }] },
     { key: 'name', name: 'test name', kind: 'text' },
     { key: 'full_name', name: 'full name', kind: 'text' },
     { key: 'duration', name: 'duration', kind: 'number' },
