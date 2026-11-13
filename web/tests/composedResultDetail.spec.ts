@@ -472,14 +472,21 @@ describe('ComposedResultDetail — composed sections', () => {
     ])
     // ITEM 7: the content-less data tabs are native disabled (=
     // keyboard-skip by construction) + aria-disabled + data-empty;
-    // Summary stays on
+    // Summary stays on. History is the exception since
+    // fix-history-matrix: the per-run collapse ALWAYS yields this
+    // testrun's own entry, so the badge reads 1 and the tab stays
+    // enabled (the badge/list agreement law) — dimming it would hide
+    // reachable content
     const state = (id: string) => w.find(`[data-testid="detail-tab-${id}"]`)
-    for (const empty of ['history', 'retries', 'metrics', 'attachments']) {
+    for (const empty of ['retries', 'metrics', 'attachments']) {
       const t = state(empty)
       expect(t.attributes('disabled')).toBeDefined()
       expect(t.attributes('aria-disabled')).toBe('true')
       expect(t.attributes('data-empty')).toBe('true')
     }
+    expect(state('history').attributes('disabled')).toBeUndefined()
+    expect(state('history').attributes('aria-disabled')).toBe('false') // bound, but false
+    expect(state('history').text()).toContain('1')
     expect(state('summary').attributes('disabled')).toBeUndefined()
     // M5 (fix-compare-unified): the variant fetch fires WITH the doc
     // now — under this bare mock it lands empty, so Matrix dims +
@@ -994,8 +1001,9 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(apiMock.mock.calls.length).toBe(callsBefore)
     expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(1)
     expect(w.find('[data-testid="composed-history"]').text()).toContain('nightly #41')
-    // the count is honest: 1 of 2
-    expect(w.find('[data-testid="history-filter-count"]').text()).toBe('1 of 2 attempts')
+    // the count is honest: 1 of 2 (per-RUN since the per-run collapse —
+    // the prior run's latest attempt is the passed one)
+    expect(w.find('[data-testid="history-filter-count"]').text()).toBe('1 of 2 runs')
     await input.setValue('status==bogus')
     await flushPromises()
     expect(w.find('[data-testid="composed-history"]').exists()).toBe(false)
@@ -1113,6 +1121,159 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(hints.text()).toContain('duration needs a number')
     // the bad filter matches nothing — never silently everything
     expect(w.find('[data-testid="composed-history"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  // --- fix-history-matrix: the per-run collapse law ---------------------------------
+
+  it('fix-history-matrix: the History list collapses to ONE entry per testrun (the latest attempt) — 8 current-run attempts + 3 prior list 2 entries, badge agreeing', async () => {
+    // the owner's exact case: two runs, the current one carrying 8
+    // attempts (retries), the prior 3 — the wire answers created:desc
+    const att = (id: string, run: string, title: string, created: number, status = 'failed') => ({
+      ...result, id, status, createdAt: created,
+      testrun: { id: run, title, lifecycle: 'finished', createdAt: created },
+    })
+    const currentRun = Array.from({ length: 8 }, (_, i) => att(`cur-${8 - i}`, 'l1', 'current run', 9000 - i))
+    const priorRun = Array.from({ length: 3 }, (_, i) => att(`pri-${3 - i}`, 'lprior', 'nightly #41', 8000 - i, i === 0 ? 'passed' : 'failed'))
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return doc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return { data: [...currentRun, ...priorRun] }
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    // the badge counts the collapsed set (prior runs + this run = 2)
+    expect(w.find('[data-testid="detail-tab-history"]').text()).toContain('2')
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    // ONE row per testrun: 2 rows, not 11 attempts (li only — the
+    // expand toggle's testid shares the history-run- prefix)
+    const runs = w.findAll('li[data-testid^="history-run-"]')
+    expect(runs).toHaveLength(2)
+    expect(w.findAll('[data-testid="composed-history"] li.row')).toHaveLength(2)
+    // the row IS the run's LATEST attempt: cur-8 (newest) for l1,
+    // pri-3 for lprior; the prior run's link deep-links its newest
+    expect(w.find('[data-testid="history-run-l1"]').text()).toContain('this testrun')
+    expect(w.find('[data-testid="history-run-lprior"]').find('a.row-link').attributes('href')).toContain('#pri-3')
+    expect(w.find('[data-testid="history-run-lprior"]').find('[title="passed"]').exists()).toBe(true)
+    // the attempt-count markers: ×8 and ×3, and they toggle expansion
+    const curToggle = w.find('[data-testid="history-run-toggle-l1"]')
+    const priToggle = w.find('[data-testid="history-run-toggle-lprior"]')
+    expect(curToggle.text()).toContain('×8')
+    expect(priToggle.text()).toContain('×3')
+    expect(curToggle.attributes('aria-expanded')).toBe('false')
+    // collapsed by default: no earlier attempts render
+    expect(w.findAll('[data-testid^="history-attempt-"]')).toHaveLength(0)
+    // the owner refinement — expand IN PLACE: the run's 7 earlier
+    // attempts appear under the entry, then collapse again
+    await curToggle.trigger('click')
+    await flushPromises()
+    expect(curToggle.attributes('aria-expanded')).toBe('true')
+    const subs = w.findAll('[data-testid^="history-attempt-"]')
+    expect(subs).toHaveLength(7)
+    expect(subs[0]!.attributes('data-testid')).toBe('history-attempt-cur-7') // newest first under the latest
+    // the expanded attempts deep-link their exact result
+    expect(subs[0]!.find('a.row-link').attributes('href')).toContain('#cur-7')
+    await curToggle.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid^="history-attempt-"]')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('fix-history-matrix: the matrix collapses per parameter combination — never a duplicate base row, and the current row clearly highlighted', async () => {
+    // the owner's case: fixation_light On (viewed, retried) + Off; the
+    // wire (created:desc) carries the viewed result, an On retry, the
+    // On chain HEAD (a second On!), the Off combination twice — the
+    // table must render exactly 2 rows
+    const onOff = (id: string, value: string, created: number, retryOf = '') => ({
+      ...result, id, createdAt: created, retryOf,
+      parameters: [{ name: 'fixation_light', value }],
+    })
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document'))
+        return { ...doc, fullName: 'test_demo#test_matrix', parameters: [{ name: 'fixation_light', value: 'On' }] }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testruns/') && u.includes('/results'))
+        return {
+          data: [
+            onOff(result.id, 'On', 900),      // the viewed result (the base row)
+            onOff('off-new', 'Off', 850),     // Off's latest attempt
+            onOff('off-old', 'Off', 800, 'off-new'), // Off's retry — same combination
+            onOff('on-retry', 'On', 700, result.id), // an On retry — the BASE combination
+            onOff('on-head', 'On', 600),      // the On chain head — the base combination again
+          ],
+        }
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    // the badge counts the rendered rows: the two combinations
+    expect(w.find('[data-testid="detail-tab-matrix"]').text()).toContain('2')
+    await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
+    await flushPromises()
+    const matrix = w.find('[data-testid="composed-matrix"]')
+    expect(matrix.exists()).toBe(true)
+    const rows = matrix.findAll('tr[data-testid^="pvt-row-"]')
+    expect(rows).toHaveLength(2)
+    // NEVER a duplicate base row: the On chain head + On retry are gone
+    expect(matrix.find('[data-testid="pvt-row-on-head"]').exists()).toBe(false)
+    expect(matrix.find('[data-testid="pvt-row-on-retry"]').exists()).toBe(false)
+    expect(matrix.find('[data-testid="pvt-row-off-old"]').exists()).toBe(false) // Off deduped to its latest
+    expect(matrix.find('[data-testid="pvt-row-off-new"]').exists()).toBe(true)
+    // the base/current row is CLEARLY highlighted: the row emphasis +
+    // the visible 'current' mark (never color alone)
+    const baseRow = matrix.find(`[data-testid="pvt-row-${result.id}"]`)
+    expect(baseRow.classes()).toContain('base')
+    expect(baseRow.find('[data-testid="pvt-base-mark"]').text()).toBe('current')
+    expect(matrix.find('[data-testid="pvt-row-off-new"]').classes()).not.toContain('base')
+    w.unmount()
+  })
+
+  it('fix-history-matrix: the columns picker anchors to its trigger and clamps inside the content area (never under the sidebar)', async () => {
+    // one parameter sibling so the Matrix tab stays open (its chipbar
+    // hosts the picker at the pane's LEFT edge — the owner's repro)
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return doc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      if (u.includes('/testruns/') && u.includes('/results'))
+        return { data: [{ ...result, id: 'sib-firefox', createdAt: 50, parameters: [{ name: 'browser', value: 'firefox' }] }] }
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="detail-panel-matrix"]').exists()).toBe(true)
+    const rect = (left: number, top: number, width: number, height: number) => ({
+      left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) })
+    const hkp = w.find('.hkp').element as HTMLElement
+    const btn = w.find('.hkp-btn').element as HTMLElement
+    // the matrix chipbar's picker sits at the pane's LEFT edge (the
+    // owner's clipped-menu repro geometry)
+    hkp.getBoundingClientRect = () => rect(200, 10, 90, 24)
+    btn.getBoundingClientRect = () => rect(200, 10, 90, 24)
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    const pop = w.find('.hkp-pop').element as HTMLElement
+    pop.getBoundingClientRect = () => rect(0, 0, 340, 220)
+    // re-place with the popover measured (the resize leg reuses the
+    // same placement the open uses)
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    // right-aligned would be 290-340 = -50 → clamped to the 8px
+    // viewport floor → 8 in .hkp space (hkp left = 200)
+    expect(pop.style.left).toBe('-192px')
+    expect(pop.style.right).toBe('auto')
+    // with room to spare the popover right-aligns WITH the trigger:
+    // trigger right 690 − width 340 = 350 viewport → 350 − 600 (hkp
+    // left) = −250 in .hkp space
+    hkp.getBoundingClientRect = () => rect(600, 10, 90, 24)
+    btn.getBoundingClientRect = () => rect(600, 10, 90, 24)
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(pop.style.left).toBe('-250px')
     w.unmount()
   })
 

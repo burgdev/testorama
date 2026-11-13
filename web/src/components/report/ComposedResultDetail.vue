@@ -251,7 +251,15 @@ watch(activeTab, (tab) => {
   void router.replace({ query, hash: route.hash })
 })
 
-const historyCount = computed(() => doc.value?.history?.length ?? 0)
+/** fix-history-matrix (the badge/list agreement law): the badge
+ *  counts the COLLAPSED set — ONE entry per testrun. The doc's
+ *  history array carries one entry per PRIOR run (is_latest per run,
+ *  the current run excluded server-side — synthesize.go), so the
+ *  per-run total is the prior runs + THIS run's own entry (the case
+ *  always has its viewed attempt there). Deduped by run id for
+ *  safety; stable under the status chips (those filter the SERVER
+ *  fetch — view state, not the tab's total content). */
+const historyCount = computed(() => new Set((doc.value?.history ?? []).map((h) => h.id)).size + 1)
 const retriesCount = computed(() => doc.value?.retries?.length ?? 0)
 const attachmentsCount = computed(() => allAttachments.value.length)
 const metricsCount = computed(() => doc.value?.testorama?.metrics?.length ?? 0)
@@ -259,7 +267,12 @@ const metricsCount = computed(() => doc.value?.testorama?.metrics?.length ?? 0)
 function tabCount(key: Tab): number {
   switch (key) {
     case 'history': return historyCount.value
-    case 'matrix': return matrixRows.value.length
+    // fix-history-matrix (the agreement law): the badge counts the
+    // table's ROWS — the deduped combinations with the current
+    // variant included (the owner's 2-combination case reads 2, the
+    // table renders 2); zero siblings stays badge-less (the tab is
+    // honestly empty — a lone current variant is not a matrix)
+    case 'matrix': return matrixRows.value.length ? matrixRows.value.length + 1 : 0
     case 'retries': return retriesCount.value
     case 'metrics': return metricsCount.value
     case 'attachments': return attachmentsCount.value
@@ -738,15 +751,65 @@ const historyFilter = computed(() => {
   return statuses.map((s) => `status==${s}`).join(',')
 })
 
-/** the client-side view: quick chip AND text tokens over the LOADED
- *  attempts (the status chips stay server-side — they refetch); the
- *  composition is the spec's AND-with-the-status-RSQL */
+/** fix-history-matrix (the per-run collapse, owner ruling 2026-11-13):
+ *  the History list shows ONE entry per testrun — the LATEST attempt
+ *  of the case in that run (the fetch arrives created:desc, so the
+ *  first attempt seen per run id is the newest) — with the run's
+ *  attempt count as a marker. The owner refinement: the retries stay
+ *  reachable IN PLACE — the count marker toggles the run's earlier
+ *  attempts open/closed ("it should be possible to collapse out the
+ *  retries, they might be sometimes from interest"); collapsed by
+ *  default. Per-attempt DETAIL keeps its home in the Retries tab. */
+interface HistoryRunRow {
+  /** '' when the wire row carries no testrun block */
+  runId: string
+  /** the run's LATEST attempt — the row's representative */
+  latest: HistoryItem
+  /** newest → oldest (the fetch order), latest included */
+  attempts: HistoryItem[]
+  /** the CURRENT testrun's own entry (the this-testrun marker) */
+  isThisRun: boolean
+}
+
+const historyRunRows = computed<HistoryRunRow[]>(() => {
+  const byRun = new Map<string, HistoryRunRow>()
+  for (const h of historyRows.value) {
+    const runId = h.testrun?.id ?? ''
+    const row = byRun.get(runId)
+    if (row) row.attempts.push(h)
+    else byRun.set(runId, { runId, latest: h, attempts: [h], isThisRun: runId === props.testrunId })
+  }
+  return [...byRun.values()]
+})
+
+/** the client-side view: quick chip AND text tokens over the COLLAPSED
+ *  runs (the status chips stay server-side — they refetch); the latest
+ *  attempt is the run's representative, so what renders is what
+ *  filters. The composition is the spec's AND-with-the-status-RSQL. */
 const visibleHistory = computed(() => {
   const parts = [historyQuick.value, historyText.value.trim()].filter(Boolean)
   const expr = parts.join(';')
-  if (!expr) return historyRows.value
-  return historyRows.value.filter((h) => matchesHistory(h, expr))
+  if (!expr) return historyRunRows.value
+  return historyRunRows.value.filter((r) => matchesHistory(r.latest, expr))
 })
+
+/** in-place expansion state: which runs show their earlier attempts
+ *  (per run id, off by default — the collapse is the default law) */
+const expandedRuns = ref(new Set<string>())
+function toggleRunAttempts(row: HistoryRunRow) {
+  const next = new Set(expandedRuns.value)
+  if (next.has(row.runId)) next.delete(row.runId)
+  else next.add(row.runId)
+  expandedRuns.value = next
+}
+function runExpanded(row: HistoryRunRow): boolean {
+  return row.attempts.length > 1 && expandedRuns.value.has(row.runId)
+}
+/** an attempt's ordinal from the run's START (the oldest attempt is 1);
+ *  i is the index in attempts (0 = the latest) */
+function attemptOrdinal(row: HistoryRunRow, i: number): number {
+  return row.attempts.length - i
+}
 
 /** the chosen label/property columns for THIS project (the union
  *  picker's committed subset, persisted per user) */
@@ -892,9 +955,9 @@ async function loadMatrix() {
     const merged = paramsOfItem(selfWire ?? props.result)
     for (const p of doc.value?.parameters ?? []) merged[p.name] = String(p.value ?? '')
     matrixSelfParams.value = merged
-    matrixRows.value = (Array.isArray(env.data) ? env.data : []).filter(
-      (r) => r.id !== props.result.id && !r.retryOf,
-    )
+    // the per-variant collapse: dedupe to the latest attempt per
+    // combination, the base combination never duplicated
+    matrixRows.value = dedupeVariantRows(Array.isArray(env.data) ? env.data : [], props.result.id, comboKey(merged))
   } catch (err) {
     if (mySeq !== xseq) return
     matrixError.value = (err as Error).message
@@ -924,8 +987,35 @@ const matrixDocs = ref<Record<string, ResultDetail>>({})
 let mdseq = 0
 
 /** the CURRENT result's own parameters (wire row merged with the
- * viewed doc — loadMatrix composes it) */
+ *  viewed doc — loadMatrix composes it) */
 const matrixSelfParams = ref<Record<string, string>>({})
+
+/** fix-history-matrix (the per-variant collapse): one row per
+ *  PARAMETER COMBINATION — the LATEST attempt (the listing arrives
+ *  created:desc, so the first row seen per combination wins), NEVER a
+ *  duplicate of the base combination (the viewed variant IS that
+ *  row). A retry whose wire row carries no parameters cannot name its
+ *  combination — the retry linkage still drops it (attempts are the
+ *  Retries tab's domain); retries that DO carry parameters dedupe by
+ *  their combination like any other row. */
+function comboKey(params: Record<string, string>): string {
+  return Object.keys(params)
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join('\x00')
+}
+
+function dedupeVariantRows(rows: ResultItem[], selfId: string, selfKey: string): ResultItem[] {
+  const byCombo = new Map<string, ResultItem>()
+  for (const r of rows) {
+    if (r.id === selfId) continue
+    if (r.retryOf && !r.parameters?.length) continue
+    const key = comboKey(paramsOfItem(r))
+    if (key === selfKey) continue
+    if (!byCombo.has(key)) byCombo.set(key, r)
+  }
+  return [...byCombo.values()]
+}
 
 function loadMatrixDocs() {
   const mySeq = ++mdseq
@@ -1784,7 +1874,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           class="chipbar-note"
           data-testid="history-filter-count"
         >
-          {{ visibleHistory.length }} of {{ historyRows.length }} attempts
+          {{ visibleHistory.length }} of {{ historyRunRows.length }} runs
         </p>
         <p
           v-if="historyLoading"
@@ -1805,90 +1895,161 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           class="rows"
           data-testid="composed-history"
         >
-          <li
-            v-for="h in visibleHistory"
-            :key="h.id"
-            class="row"
-            :class="{ current: h.id === result.id }"
+          <!-- fix-history-matrix: ONE row per testrun (the latest
+               attempt), the earlier attempts expanding IN PLACE behind
+               the count marker (owner refinement — collapsed by
+               default; per-attempt detail stays in the Retries tab) -->
+          <template
+            v-for="run in visibleHistory"
+            :key="run.runId || run.latest.id"
           >
-            <!-- M6 (the compare affordance): the FIRST cell is the ONE
-                 icon button — a real router-link (middle-click = new
-                 tab), the git-compare glyph, 24px. The CURRENT attempt
-                 carries the Base glyph in that slot (it is what every
-                 other row compares against); the trailing 'vs' text is
-                 gone. -->
-            <CompareButton
-              v-if="h.id !== result.id"
-              :to="{
-                name: 'compare-mode',
-                params: { ...projectParams(project), mode: 'history' },
-                query: { run: testrunId, result: result.id, ...compareFlags() },
-                hash: `#${encodeURIComponent(h.id)}`,
-              }"
-              label="Compare with this result"
-              :data-testid="`history-compare-${h.id}`"
-            />
-            <CompareButton
-              v-else
-              base
-              :data-testid="`history-compare-base-${h.id}`"
-            />
-            <span
-              class="row-icon"
-              :title="h.status"
-              :aria-label="h.status"
+            <li
+              class="row"
+              :class="{ current: run.isThisRun }"
+              :data-testid="`history-run-${run.runId || run.latest.id}`"
             >
-              <PreactIsland
-                :comp="TreeItemIcon"
-                :island-props="{ status: h.status }"
+              <!-- M6 (the compare affordance): the FIRST cell is the ONE
+                   icon button — a real router-link (middle-click = new
+                   tab), the git-compare glyph, 24px. THIS RUN's entry
+                   carries the Base glyph in that slot (it is what every
+                   other row compares against); the trailing 'vs' text is
+                   gone. -->
+              <CompareButton
+                v-if="!run.isThisRun"
+                :to="{
+                  name: 'compare-mode',
+                  params: { ...projectParams(project), mode: 'history' },
+                  query: { run: testrunId, result: result.id, ...compareFlags() },
+                  hash: `#${encodeURIComponent(run.latest.id)}`,
+                }"
+                label="Compare with this result"
+                :data-testid="`history-compare-${run.latest.id}`"
               />
-            </span>
-            <span class="row-main">
-              <router-link
-                v-if="h.testrun?.id && h.id !== result.id"
-                class="row-link tor-mono"
-                :to="{ path: reportRoutePath(project, h.testrun.id, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: { ...route.query } }"
-                :title="`Open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
-              >{{ h.testrun.title || h.testrun.externalRef || shortRunId(h.testrun.id) }}</router-link>
-              <span
+              <CompareButton
                 v-else
-                class="row-link current-run"
-              >this testrun</span>
-            </span>
-            <!-- item 5: DATES not "n times ago" — absolute, the relative
-                 age as the tooltip -->
-            <span
-              class="row-meta tor-nums"
-              :title="relTime(h.createdAt)"
-              data-testid="history-row-date"
-            >{{ humanDuration(h.duration) }} · {{ absTime(h.createdAt) }}</span>
-            <!-- the chosen subset renders per attempt: LABELS as quick
-                 filter chips (click platform=Elara → only Elara), run
-                 properties as quiet chips -->
-            <span class="row-dims">
-              <template
-                v-for="d in historyDims(h)"
-                :key="`${d.lane}:${d.key}=${d.value}`"
+                base
+                :data-testid="`history-compare-base-${run.latest.id}`"
+              />
+              <span
+                class="row-icon"
+                :title="run.latest.status"
+                :aria-label="run.latest.status"
               >
-                <button
-                  v-if="d.lane === 'label'"
-                  class="dimchip quick"
-                  type="button"
-                  :class="{ active: historyQuick === `label.${d.key}==${d.value}` }"
-                  :aria-pressed="historyQuick === `label.${d.key}==${d.value}`"
-                  :title="`Filter to ${d.key}: ${d.value}`"
-                  :data-testid="`history-dim-${d.key}`"
-                  @click="toggleQuickChip(d.key, d.value)"
-                >({{ d.key }}|{{ d.value }})</button>
+                <PreactIsland
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: run.latest.status }"
+                />
+              </span>
+              <span class="row-main">
+                <router-link
+                  v-if="run.runId && !run.isThisRun"
+                  class="row-link tor-mono"
+                  :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(run.latest.id), query: { ...route.query } }"
+                  :title="`Open this exact test in ${run.latest.testrun?.title || run.latest.testrun?.externalRef || run.runId}`"
+                >{{ run.latest.testrun?.title || run.latest.testrun?.externalRef || shortRunId(run.runId) }}</router-link>
                 <span
                   v-else
-                  class="dimchip prop"
-                  :title="`run property ${d.key}`"
-                  :data-testid="`history-prop-${d.key}`"
-                >{{ d.key }}={{ d.value }}</span>
-              </template>
-            </span>
-          </li>
+                  class="row-link current-run"
+                >this testrun</span>
+              </span>
+              <!-- the collapse/expand affordance (owner refinement): the
+                   attempt-count marker IS the toggle — ×N with the
+                   chevron, aria-expanded carrying the state -->
+              <button
+                v-if="run.attempts.length > 1"
+                class="row-toggle"
+                type="button"
+                :aria-expanded="runExpanded(run)"
+                :aria-label="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
+                :title="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
+                :data-testid="`history-run-toggle-${run.runId || run.latest.id}`"
+                @click="toggleRunAttempts(run)"
+              >
+                <span
+                  class="row-toggle-caret"
+                  :class="{ open: runExpanded(run) }"
+                  aria-hidden="true"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+                  />
+                </span>
+                <span class="tor-nums">×{{ run.attempts.length }}</span>
+              </button>
+              <!-- item 5: DATES not "n times ago" — absolute, the relative
+                   age as the tooltip -->
+              <span
+                class="row-meta tor-nums"
+                :title="relTime(run.latest.createdAt)"
+                data-testid="history-row-date"
+              >{{ humanDuration(run.latest.duration) }} · {{ absTime(run.latest.createdAt) }}</span>
+              <!-- the chosen subset renders per run (the latest attempt's
+                   values): LABELS as quick filter chips (click
+                   platform=Elara → only Elara), run properties as quiet
+                   chips -->
+              <span class="row-dims">
+                <template
+                  v-for="d in historyDims(run.latest)"
+                  :key="`${d.lane}:${d.key}=${d.value}`"
+                >
+                  <button
+                    v-if="d.lane === 'label'"
+                    class="dimchip quick"
+                    type="button"
+                    :class="{ active: historyQuick === `label.${d.key}==${d.value}` }"
+                    :aria-pressed="historyQuick === `label.${d.key}==${d.value}`"
+                    :title="`Filter to ${d.key}: ${d.value}`"
+                    :data-testid="`history-dim-${d.key}`"
+                    @click="toggleQuickChip(d.key, d.value)"
+                  >({{ d.key }}|{{ d.value }})</button>
+                  <span
+                    v-else
+                    class="dimchip prop"
+                    :title="`run property ${d.key}`"
+                    :data-testid="`history-prop-${d.key}`"
+                  >{{ d.key }}={{ d.value }}</span>
+                </template>
+              </span>
+            </li>
+            <!-- the run's EARLIER attempts (only while expanded): quiet
+                 sub-rows — status icon, the attempt's ordinal, duration +
+                 date; prior-run attempts deep-link their exact result -->
+            <li
+              v-for="(h, hi) in runExpanded(run) ? run.attempts.slice(1) : []"
+              :key="h.id"
+              class="row sub"
+              :data-testid="`history-attempt-${h.id}`"
+            >
+              <span
+                class="row-icon"
+                :title="h.status"
+                :aria-label="h.status"
+              >
+                <PreactIsland
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: h.status }"
+                />
+              </span>
+              <span class="row-main">
+                <router-link
+                  v-if="run.runId && h.id !== result.id"
+                  class="row-link tor-mono"
+                  :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: { ...route.query } }"
+                  title="Open this exact attempt"
+                >attempt {{ attemptOrdinal(run, hi + 1) }}</router-link>
+                <span
+                  v-else
+                  class="row-link current-run"
+                  title="This attempt is open"
+                >attempt {{ attemptOrdinal(run, hi + 1) }} · viewing</span>
+              </span>
+              <span
+                class="row-meta tor-nums"
+                :title="relTime(h.createdAt)"
+              >{{ humanDuration(h.duration) }} · {{ absTime(h.createdAt) }}</span>
+            </li>
+          </template>
         </ul>
         <p
           v-else-if="historyRows.length"
@@ -1958,6 +2119,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           data-testid="composed-matrix"
           :variants="matrixVariants"
           :base-rid="result.id"
+          base-label="current"
           :labels-of="(rid: string) => matrixDims(matrixRows.find((m) => m.id === rid) ?? ({ id: rid } as ResultItem))"
         >
           <template #lead="{ variant }">
@@ -2966,6 +3128,48 @@ button.dimchip.quick.active {
   background: var(--tor-row-selected);
   border-radius: var(--tor-radius-control);
   padding: 2px 6px;
+}
+/* fix-history-matrix: the per-run collapse's toggle — the attempt-count
+ * marker (×N + chevron) is itself the affordance; quiet chip grammar */
+.row-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  line-height: 18px;
+  padding: 0 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.row-toggle:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+.row-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.row-toggle-caret {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.row-toggle-caret.open {
+  transform: rotate(180deg);
+}
+/* the expanded earlier attempts: indented under the run's row (past
+ * the compare-icon column), a hairline spine tying them to their run,
+ * quieter than the run row itself */
+.row.sub {
+  margin-left: calc(24px + var(--tor-space-3));
+  padding-left: var(--tor-space-2);
+  border-left: 2px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
 }
 .row-main {
   flex: 1;

@@ -126,11 +126,12 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     await flushPromises()
 
     // M5: the variant fetch fired WITH the doc — the count badge rides
-    // the tab strip before any click (3 siblings after self + retry
-    // exclusion)
+    // the tab strip before any click. fix-history-matrix: the badge
+    // counts the RENDERED rows (the deduped combinations with the
+    // current variant included — 3 siblings + self = 4)
     const matrixTab = w.find('[data-testid="detail-tab-matrix"]')
     expect(matrixTab.attributes('disabled')).toBeUndefined()
-    expect(matrixTab.text()).toContain('3')
+    expect(matrixTab.text()).toContain('4')
     // the fetch happened exactly once (the upfront trigger + the
     // fetched-key guard — never once per click; the DOC mount route
     // /results/{rid}/document is not the sibling list) — and it opts
@@ -158,8 +159,11 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     // item 1b + S5: the test NAME is never repeated — the parameter
     // values ARE the row
     expect(matrix.text()).not.toContain('test_login_matrix[chromium-bob]')
-    // the current row carries the base mark, never a compare link
-    expect(matrix.find('[data-testid="pvt-row-r1"]').text()).toContain('base')
+    // the current row carries the CURRENT mark (fix-history-matrix:
+    // the tab names the base 'current' — the viewed variant), never a
+    // compare link
+    expect(matrix.find('[data-testid="pvt-row-r1"]').text()).toContain('current')
+    expect(matrix.find('[data-testid="pvt-row-r1"]').classes()).toContain('base')
     expect(matrix.find('[data-testid="matrix-compare-r1"]').exists()).toBe(false)
 
     // M6+M7 (retargeted by M1): the compare entry is the first-cell

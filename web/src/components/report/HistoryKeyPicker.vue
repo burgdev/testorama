@@ -35,6 +35,58 @@ const store = useHistoryPrefs()
 const open = ref(false)
 const search = ref('')
 const root = ref<HTMLElement | null>(null)
+const btnEl = ref<HTMLElement | null>(null)
+const popEl = ref<HTMLElement | null>(null)
+
+/** fix-history-matrix (the clipped columns menu): the popover anchors
+ *  to its TRIGGER and clamps inside the content area. The old static
+ *  `right: 0` aligned the popover's right edge with the trigger's —
+ *  fine where the picker ends a full chipbar (the History tab), but
+ *  the Matrix chipbar's picker sits at the pane's LEFT edge, so a
+ *  340px popover slid left UNDER the nav sidebar. Measured on open
+ *  (and on window/pane resize): right-aligned under the trigger when
+ *  there is room, else slid right to stay clear of the sidebar (the
+ *  app shell's in-flow nav column, when present) and inside the
+ *  nearest clipping pane, never past the viewport's right edge. */
+const popStyle = ref<{ left: string; right: string; maxWidth: string } | null>(null)
+
+function placePopover() {
+  const btn = btnEl.value
+  const pop = popEl.value
+  const host = root.value
+  if (!btn || !pop || !host) return
+  const b = btn.getBoundingClientRect()
+  const vwRight = (window.innerWidth || document.documentElement.clientWidth || 1024) - 8
+  // the content area's left bound: the nearest clipping ancestor
+  // (the report's detail pane), the shell's sidenav when mounted, and
+  // an 8px viewport floor — bare embeds (?nav=0) carry no sidenav
+  let leftFloor = 8
+  let el: HTMLElement | null = host.parentElement
+  while (el) {
+    const o = getComputedStyle(el)
+    if ([o.overflow, o.overflowX, o.overflowY].some((v) => v && v !== 'visible')) {
+      leftFloor = Math.max(leftFloor, el.getBoundingClientRect().left + 4)
+      break
+    }
+    el = el.parentElement
+  }
+  const nav = document.querySelector('nav.sidenav')
+  if (nav) leftFloor = Math.max(leftFloor, nav.getBoundingClientRect().right + 8)
+  const width = Math.min(pop.getBoundingClientRect().width || 340, Math.max(180, vwRight - leftFloor))
+  let left = b.right - width // right-aligned with the trigger…
+  left = Math.max(left, leftFloor) // …slid right when it would leave the content area
+  left = Math.min(left, Math.max(leftFloor, vwRight - width)) // never past the viewport's right
+  popStyle.value = {
+    left: `${Math.round(left - host.getBoundingClientRect().left)}px`,
+    right: 'auto',
+    maxWidth: `${Math.round(width)}px`,
+  }
+}
+
+let ro: ResizeObserver | null = null
+function onWindowResize() {
+  if (open.value) placePopover()
+}
 
 /** the UNION across runs: label kinds from the attempts' labels,
  *  property keys from the owning runs' properties — each with its
@@ -119,15 +171,31 @@ async function setOpen(on: boolean) {
   if (on) {
     void store.load()
     await nextTick()
+    // anchored + clamped BEFORE the focus lands (fix-history-matrix)
+    placePopover()
+    if (typeof ResizeObserver !== 'undefined') {
+      ro?.disconnect()
+      ro = new ResizeObserver(() => placePopover())
+      if (root.value) ro.observe(root.value)
+      if (popEl.value) ro.observe(popEl.value)
+    }
     document.getElementById('history-key-search')?.focus()
+  } else {
+    ro?.disconnect()
+    ro = null
   }
 }
 
 function onDocClick(e: MouseEvent) {
   if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
 }
+window.addEventListener('resize', onWindowResize)
 onMounted(() => document.addEventListener('click', onDocClick))
-onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClick)
+  window.removeEventListener('resize', onWindowResize)
+  ro?.disconnect()
+})
 
 /** a remembered column the current history no longer carries (the
  *  preference outlives the data) never renders — the chosen count only
@@ -140,6 +208,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
     class="hkp"
   >
     <button
+      ref="btnEl"
       class="hkp-btn"
       type="button"
       :aria-expanded="open"
@@ -161,7 +230,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
     </button>
     <div
       v-if="open"
+      ref="popEl"
       class="hkp-pop"
+      :style="popStyle"
       role="dialog"
       aria-label="Choose history columns"
       data-testid="history-key-picker"
@@ -286,6 +357,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   background: var(--tor-chip-bg);
   line-height: 15px;
 }
+/* the popover's geometry is MEASURED (fix-history-matrix): left/
+ * right/max-width ride the inline :style — anchored to the trigger,
+ * clamped to the content area (never under the sidenav). The CSS
+ * right:0/top stay the no-measure fallback (and the vertical anchor). */
 .hkp-pop {
   position: absolute;
   top: calc(100% + 6px);

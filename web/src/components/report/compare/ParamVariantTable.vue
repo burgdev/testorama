@@ -41,9 +41,14 @@ const props = withDefaults(
     groupBy?: string
     /** per-row label chips (the HistoryKeyPicker columns — S5) */
     labelsOf?: (rid: string) => { key: string; value: string }[]
+    /** fix-history-matrix: the base row's mark word — the report's
+     *  Matrix tab names it 'current' (the variant being viewed IS the
+     *  current version — the owner: 'just clearly highlight the
+     *  current/base version'); the compare rail keeps 'base' */
+    baseLabel?: 'base' | 'current'
     /** sort: '' (default order) or `param:asc|desc` */
   }>(),
-  { targetRid: '', groupBy: '', labelsOf: undefined },
+  { targetRid: '', groupBy: '', labelsOf: undefined, baseLabel: 'base' },
 )
 
 const emit = defineEmits<{
@@ -196,7 +201,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
             v-for="v in g.rows"
             :key="v.rid"
             class="pvt-row"
-            :class="{ target: v.rid === targetRid }"
+            :class="{ target: v.rid === targetRid, base: v.rid === baseRid }"
             :data-testid="`pvt-row-${v.rid}`"
             tabindex="0"
             @click="onRowClick(v, $event)"
@@ -206,11 +211,9 @@ function onRowClick(v: MatrixVariant, e: Event) {
               <span
                 v-if="v.rid === baseRid"
                 class="pvt-base"
-                title="Comparison base: the other rows compare against this variant"
-              ><span
-                class="pvt-base-dot"
-                aria-hidden="true"
-              />base</span>
+                :title="baseLabel === 'current' ? 'The current version — the variant being viewed; the other rows compare against it' : 'Comparison base: the other rows compare against this variant'"
+                data-testid="pvt-base-mark"
+              >{{ baseLabel }}</span>
               <button
                 v-else
                 type="button"
@@ -262,7 +265,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
           v-for="v in flatRows"
           :key="v.rid"
           class="pvt-row"
-          :class="{ target: v.rid === targetRid }"
+          :class="{ target: v.rid === targetRid, base: v.rid === baseRid }"
           :data-testid="`pvt-row-${v.rid}`"
           tabindex="0"
           @click="onRowClick(v, $event)"
@@ -272,11 +275,9 @@ function onRowClick(v: MatrixVariant, e: Event) {
             <span
               v-if="v.rid === baseRid"
               class="pvt-base"
-              title="Comparison base: the other rows compare against this variant"
-            ><span
-              class="pvt-base-dot"
-              aria-hidden="true"
-            />base</span>
+              :title="baseLabel === 'current' ? 'The current version — the variant being viewed; the other rows compare against it' : 'Comparison base: the other rows compare against this variant'"
+              data-testid="pvt-base-mark"
+            >{{ baseLabel }}</span>
             <button
               v-else
               type="button"
@@ -415,6 +416,15 @@ function onRowClick(v: MatrixVariant, e: Event) {
 .pvt-row.target {
   background: var(--color-accent-bg-subtle);
 }
+/* fix-history-matrix: the base/current row is CLEARLY the current
+ * version (owner ruling) — row emphasis beyond the quiet mark: the
+ * selected-row law's tint + an inset accent edge, readable with or
+ * without color (the chip text carries the meaning). Placed after
+ * :hover so the emphasis survives the row hover. */
+.pvt-row.base {
+  background: var(--tor-row-selected);
+  box-shadow: inset 2px 0 0 var(--color-accent-border);
+}
 .pvt-c {
   padding: 3px var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
@@ -441,19 +451,22 @@ function onRowClick(v: MatrixVariant, e: Event) {
 .pvt-c-lead {
   white-space: nowrap;
 }
-/* the base mark: glyph + text, never hue alone (M3) */
+/* the base mark (fix-history-matrix rework): a filled chip — accent
+ * border + subtle tint + the intent text, the WORD carrying the
+ * meaning (never hue alone); the old gray dot read as nothing */
 .pvt-base {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
-}
-.pvt-base-dot {
-  width: 7px;
-  height: 7px;
+  padding: 0 7px;
+  border: 1px solid var(--color-accent-border);
   border-radius: 999px;
-  background: var(--color-text-secondary);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
 }
 /* "Set as base": quiet until the row hovers/focuses (M1) */
 .pvt-setbase {
