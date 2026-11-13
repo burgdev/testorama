@@ -326,3 +326,35 @@ owner: D1–D6. Re-show after R1 + R7 (the fixed sweep at 390 for every
 route incl. settings, storage, the report tabs by click, compare, and
 one open sheet/drawer), then after R2–R4 for the shell, report and
 dashboards pairs.
+
+## 8. The owner's rulings (2026-11-13, verbatim)
+
+> "1. Bottom bar
+> 2. Yes
+> 3. Probably scrolling?
+> 4. Hidden
+> 5. Filter builder mobile
+> 6. Don understand, mobile can show less"
+
+Decoded into the law (round 2 reviews against these):
+
+- **D1 — CONFIRMED: bottom tab bar** at compact (NOT the drawer;
+  fable's recommendation overridden — the rail becomes a bottom bar,
+  thumb-friendly; invent the component, one nav law)
+- **D2 — CONFIRMED: the rail breakpoint moves 860 → 1023** (shell and
+  panes change posture together)
+- **D3 — LEANING: scrolling table with fades** for test runs at
+  compact ("probably" — implement scrolling first; cards remain a
+  follow-up if the scroll proves awkward in use)
+- **D4 — CONFIRMED: dashboard Edit hidden at compact** with the
+  "edit on a wider screen" note
+- **D5 — CONFIRMED: the filter builder reaches mobile** (saved chips
+  + free text + the builder sheet — fable's recommended variant)
+- **D6 — THE LAW SOFTENED: mobile may show less.** The strict
+  "no display:none on data" rule is NOT adopted; at compact, data may
+  be hidden or reduced (the owner's words: "mobile can show less").
+  Blocks 1a/1b grade on: primary content visible, secondary content
+  reachable or honestly reduced — never a broken layout.
+
+R2 (shell) now builds the BOTTOM BAR, not the drawer. R5 implements
+the scrolling tables.
