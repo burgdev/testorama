@@ -107,6 +107,29 @@
   --tor-chip-bg: var(--color-control-bg);
   --tor-chip-border: var(--color-border-subtle);
   --tor-chip-text: var(--color-text-primary);
+
+  /* FILTER GEOMETRY (fix-filter-unification design §1.1): the
+   * one-height law — every inline item in a filter bar is exactly
+   * --tor-filter-token-h tall (24), the bar exactly --tor-control-h
+   * (32; token + 3+3 padding + 1+1 border), so connectors can never
+   * drift off the chip baseline again. Heights are DECLARED on every
+   * bar child (box-sizing border-box), never inherited from the line
+   * box — the root cause of the and/or bug. */
+  --tor-filter-token-h: 24px;
+  --tor-filter-gap: var(--tor-space-1);
+  --tor-filter-pad-y: 3px;
+  --tor-filter-pad-x: 6px;
+  --tor-filter-line: calc(var(--tor-filter-token-h) + var(--tor-filter-gap));
+  --tor-filter-lines-max: 3;
+  --tor-filter-max-h: calc(var(--tor-control-h) + (var(--tor-filter-lines-max) - 1) * var(--tor-filter-line));
+  --tor-filter-max-w: 560px;
+  --tor-filter-chip-max-w: 240px;
+  --tor-filter-quick-h: 28px;
+  --tor-filter-picker-w: 480px;
+  --tor-filter-picker-nav-w: 152px;
+  --tor-filter-picker-row-h: var(--tor-control-h);
+  --tor-filter-picker-max-h: 420px;
+  --tor-filter-dialog-w: 640px;
   --tor-surface-card: var(--color-bg-primary);
   --tor-live-pulse: var(--tor-spring-500);
 

@@ -22,7 +22,7 @@ import {
 import TorIcon from '@/components/TorIcon.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import ToastStack from '@/components/ToastStack.vue'
-import FilterBuilder from '@/components/FilterBuilder.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
@@ -119,8 +119,13 @@ function onRailMq(e: MediaQueryListEvent) {
   narrow.value = e.matches
 }
 
-/** the topbar filter exists only on routes whose list reads ?filter= */
+/** the topbar filter exists only on routes whose list reads ?filter=;
+ *  the CONTEXT rides route meta — the component never infers it from
+ *  the route name (the fix-filter-unification law) */
 const filterable = computed(() => route.meta.filterable === true)
+const filterContext = computed(
+  () => (route.meta.filterContext as 'testruns' | 'cases' | undefined) ?? 'testruns',
+)
 
 /** ONE SHELL (fix-one-shell, the audit's M4): the breadcrumb ALWAYS
  *  lives in the top bar — the split views (report, compare, defects)
@@ -153,16 +158,40 @@ const embedMode = computed(
     (route.name === 'defect-detail' && route.query.nav === '0'),
 )
 const filter = computed(() => (route.query.filter as string) ?? '')
+const savedIds = computed(() => (route.query.saved as string) ?? '')
 
-/** one navigation per filter change; a manual edit clears the saved pill
- *  (the apply path sets both together — the single-navigation fix). */
+/** one navigation per filter change; filter + saved-annotation edits
+ *  coalesce (TorFilter emits both synchronously — a setTimeout(0)
+ *  flush keeps the single-navigation contract). */
+const pendingPatch: { filter?: string; saved?: string } = {}
+let patchTimer: ReturnType<typeof setTimeout> | null = null
+function patchFilterQuery(patch: { filter?: string; saved?: string }) {
+  if ('filter' in patch) pendingPatch.filter = patch.filter
+  if ('saved' in patch) pendingPatch.saved = patch.saved
+  if (patchTimer) return
+  patchTimer = setTimeout(() => {
+    patchTimer = null
+    const hasFilter = 'filter' in pendingPatch
+    const hasSaved = 'saved' in pendingPatch
+    const { filter: f, saved: s } = pendingPatch
+    delete pendingPatch.filter
+    delete pendingPatch.saved
+    const q: Record<string, string> = {}
+    for (const [k, val] of Object.entries(route.query)) {
+      if (val !== undefined && val !== '' && k !== 'filter' && k !== 'saved') q[k] = String(val)
+    }
+    if (hasFilter && f) q.filter = f
+    // a filter-only edit must NOT drop a still-matching ?saved=
+    // annotation (the topbar law; TestRunsView/CasesView pattern)
+    if (hasSaved ? !!s : route.query.saved) q.saved = String(hasSaved ? s : route.query.saved)
+    router.replace({ query: q })
+  })
+}
 function setFilter(v: string) {
-  const q: Record<string, string> = {}
-  for (const [k, val] of Object.entries(route.query)) {
-    if (val !== undefined && val !== '' && k !== 'filter' && k !== 'saved') q[k] = String(val)
-  }
-  if (v) q.filter = v
-  router.replace({ query: q })
+  patchFilterQuery({ filter: v })
+}
+function setSaved(v: string) {
+  patchFilterQuery({ saved: v })
 }
 
 // ── blocker #1 (ux-overhaul): Settings opens the CURRENT project ──────
@@ -903,12 +932,16 @@ function initials(name: string): string {
           </template>
         </nav>
 
-        <!-- the global filter: in-box chip builder, exactly on filterable
-             routes (URL state ?filter= is the single source of truth) -->
-        <FilterBuilder
+        <!-- the global filter: THE one TorFilter, exactly on filterable
+             routes (URL state ?filter= + ?saved= is the single source of
+             truth; the context rides route meta) -->
+        <TorFilter
           v-if="filterable"
           :filter="filter"
+          :saved="savedIds"
+          :context="filterContext"
           @update:filter="setFilter"
+          @update:saved="setSaved"
         />
         <span
           v-else

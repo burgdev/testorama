@@ -22,7 +22,7 @@
  * here, so the list is never emptier than the truth we have).
  *
  * KEYBOARD (the house standard): the WAI-ARIA editable-combobox shape
- * FilterBuilder uses — the filter input is the combobox (aria-expanded,
+ * TorFilter uses — the filter input is the combobox (aria-expanded,
  * aria-controls, aria-activedescendant), ↓/↑ walk the options (clamped,
  * the 3-dot menu's law), Home/End jump, Enter picks, Escape closes and
  * returns focus to the trigger. Options are li[role=option] with real
@@ -243,7 +243,7 @@ function onTriggerKey(e: KeyboardEvent) {
   }
 }
 
-/** the combobox keys on the filter input (FilterBuilder's shape):
+/** the combobox keys on the filter input (the filter bar's shape):
  * ↓/↑ walk (clamped, like the 3-dot menu), Home/End jump, Enter picks
  * the active option, Escape closes back to the trigger */
 function onFilterKey(e: KeyboardEvent) {

@@ -62,7 +62,9 @@
  * redirect onto it).
  *
  * meta.filterable marks the routes whose list reads ?filter= — the topbar
- * filter builder (App.vue) shows itself exactly there.
+ * filter (TorFilter) shows itself exactly there; meta.filterContext names
+ * the filter context (lib/filterContexts) the surface runs — the component
+ * never infers context from the route name.
  *
  * This module is PURE DATA (no createRouter call): tests rebuild a real
  * router (memory history) from the SAME array to resolve nav targets
@@ -169,7 +171,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/spaces/:spaceId/projects/:project/testcases',
     name: 'cases',
     component: () => import('@/views/CasesView.vue'),
-    meta: { filterable: true },
+    meta: { filterable: true, filterContext: 'cases' },
   },
   {
     path: '/spaces/:spaceId/projects/:project/testcases/:caseId',
@@ -185,7 +187,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/spaces/:spaceId/projects/:project/testruns',
     name: 'testruns',
     component: () => import('@/views/TestRunsView.vue'),
-    meta: { filterable: true },
+    meta: { filterable: true, filterContext: 'testruns' },
   },
   {
     // MILESTONES (openspec add-analytics-foundations §4): the release

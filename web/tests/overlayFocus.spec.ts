@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter } from 'vue-router'
+
 import { defineComponent, nextTick, ref } from 'vue'
 
 const apiMock = vi.fn()
@@ -22,7 +22,6 @@ vi.mock('@/api/client', () => ({
 }))
 
 const FilterHelpDialog = (await import('@/components/FilterHelpDialog.vue')).default
-const SavedFiltersMenu = (await import('@/components/SavedFiltersMenu.vue')).default
 const MyTokens = (await import('@/components/settings/MyTokens.vue')).default
 
 beforeEach(() => {
@@ -113,59 +112,6 @@ describe('FilterHelpDialog — the focus-trap contract', () => {
     await flushPromises()
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement?.id).toBe('help-trigger')
-  })
-})
-
-describe('SavedFiltersMenu — the focus-trap contract', () => {
-  async function mountMenu() {
-    apiMock.mockResolvedValue({
-      data: [
-        { id: 'f1', name: 'main only', filter: 'branch==main', favorite: true },
-        { id: 'f2', name: 'red', filter: 'verdict==failed', favorite: false },
-      ],
-    })
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/projects/:project/testruns', component: { template: '<div />' } }],
-    })
-    await router.push('/projects/demo/testruns')
-    await router.isReady()
-    const w = mount(SavedFiltersMenu, {
-      props: { filter: 'branch==main' },
-      global: { plugins: [router] },
-      attachTo: document.body,
-    })
-    await flushPromises()
-    return w
-  }
-
-  async function openMenu() {
-    const trigger = document.querySelector<HTMLElement>('[data-testid="saved-filters-trigger"]')!
-    trigger.focus()
-    trigger.click()
-    await flushPromises()
-    return trigger
-  }
-
-  it('focus lands inside the panel on open; Tab wraps over its focusables', async () => {
-    await mountMenu()
-    await openMenu()
-    const panel = document.querySelector<HTMLElement>('[data-testid="saved-filters-panel"]')!
-    expect(panel).toBeTruthy()
-    expect(document.activeElement).toBe(panel)
-
-    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
-    await nextTick()
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Name this filter')
-  })
-
-  it('Esc closes and returns focus to the Saved trigger', async () => {
-    await mountMenu()
-    const trigger = await openMenu()
-    esc()
-    await flushPromises()
-    expect(document.querySelector('[data-testid="saved-filters-panel"]')).toBeNull()
-    expect(document.activeElement).toBe(trigger)
   })
 })
 

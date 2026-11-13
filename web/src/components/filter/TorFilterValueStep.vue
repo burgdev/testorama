@@ -1,0 +1,316 @@
+<script setup lang="ts">
+/**
+ * TorFilterValueStep (fix-filter-unification design §6): the value
+ * half of a condition — breadcrumb header, the operator submenu, the
+ * value search + checkbox list, and No value. Embedded BOTH in the
+ * two-pane picker (right pane swap on Enter) and in the condition
+ * popover (clicking a field chip); the parent owns the work state and
+ * the commit, this component is pure presentation + search filtering.
+ */
+import { computed, ref } from 'vue'
+import { NSelect } from 'naive-ui'
+import TorIcon from '@/components/TorIcon.vue'
+import { OPS, type Op } from '@/lib/rsql'
+
+const props = defineProps<{
+  fieldKey: string
+  values: { value: string; count?: number }[]
+  loading?: boolean
+  /** scalar comparators allowed for this kind (numeric/date) */
+  scalar: boolean
+  op: Op
+  selected: string[]
+  noValue: boolean
+  /** free-form typed values may be added (no closed vocab) */
+  freeform?: boolean
+}>()
+
+const emit = defineEmits<{
+  'set-op': [op: Op]
+  toggle: [value: string, on: boolean]
+  'no-value': [on: boolean]
+  'add-free': [value: string]
+  back: []
+}>()
+
+const OP_SYMBOL: Record<string, string> = {
+  '==': '=',
+  '!=': '≠',
+  '=gt=': '>',
+  '=ge=': '≥',
+  '=lt=': '<',
+  '=le=': '≤',
+  '=in=': 'in',
+  '=out=': 'not in',
+}
+const OP_HELP: Record<string, string> = {
+  '==': 'equals one value',
+  '!=': 'not equals',
+  '=gt=': 'greater than',
+  '=ge=': 'greater or equal',
+  '=lt=': 'less than',
+  '=le=': 'less or equal',
+  '=in=': 'one of the selected values',
+  '=out=': 'none of the selected values',
+}
+const SCALAR_OPS = new Set(['=gt=', '=ge=', '=lt=', '=le='])
+
+const opOptions = computed(() =>
+  OPS.map((o) => ({
+    value: o,
+    label: OP_SYMBOL[o] ?? o,
+    disabled: SCALAR_OPS.has(o) && !props.scalar,
+  })),
+)
+
+const search = ref('')
+
+const shown = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return props.values
+  return props.values.filter((v) => v.value.toLowerCase().includes(q))
+})
+
+function addFree() {
+  const v = search.value.trim()
+  if (!v) return
+  search.value = ''
+  emit('add-free', v)
+}
+</script>
+
+<template>
+  <div
+    class="vstep"
+    data-testid="filter-value-step"
+  >
+    <div class="vstep-head">
+      <button
+        class="vstep-back"
+        type="button"
+        aria-label="Back to the field list"
+        @click="emit('back')"
+      >
+        <TorIcon
+          name="back"
+          :size="13"
+        />
+        <span class="tor-mono vstep-key">{{ fieldKey }}</span>
+      </button>
+    </div>
+    <div class="vstep-op">
+      <span class="vstep-op-label">Filter conditions</span>
+      <NSelect
+        :value="op"
+        :options="opOptions"
+        size="small"
+        :consistent-menu-width="false"
+        style="width: 108px"
+        aria-label="Filter conditions"
+        @update:value="(o: string) => emit('set-op', o as Op)"
+      />
+    </div>
+    <p class="vstep-note">
+      {{ SCALAR_OPS.has(op) && !scalar ? `${fieldKey} is categorical: switch the operator or pick values` : OP_HELP[op] }}
+    </p>
+    <input
+      v-model="search"
+      class="vstep-search"
+      type="text"
+      placeholder="Search values…"
+      spellcheck="false"
+      data-testid="filter-value-search"
+      @keydown.enter.prevent="addFree"
+      @keydown.backspace="!search && emit('back')"
+    >
+    <p
+      v-if="loading"
+      class="vstep-note"
+    >
+      suggesting values…
+    </p>
+    <ul
+      v-else
+      class="vstep-list"
+    >
+      <li v-if="freeform && search.trim() && !shown.some((v) => v.value === search.trim())">
+        <button
+          class="vstep-row"
+          type="button"
+          @click="addFree"
+        >
+          <span class="tor-mono">add “{{ search.trim() }}”…</span>
+        </button>
+      </li>
+      <li
+        v-for="v in shown"
+        :key="v.value"
+      >
+        <label class="vstep-check">
+          <input
+            type="checkbox"
+            class="checkbox"
+            :checked="selected.includes(v.value)"
+            @change="emit('toggle', v.value, ($event.target as HTMLInputElement).checked)"
+          >
+          <span class="tor-mono">{{ v.value }}</span>
+          <span
+            v-if="v.count !== undefined"
+            class="vstep-count tor-nums"
+          >{{ v.count }}</span>
+        </label>
+      </li>
+      <li v-if="!shown.length && !search.trim()">
+        <p class="vstep-note">
+          No values known. Type one below and press Enter.
+        </p>
+      </li>
+    </ul>
+    <label class="vstep-novalue">
+      <span class="nv-glyph tor-mono">{ }</span>
+      <span>No value</span>
+      <input
+        type="checkbox"
+        class="switch"
+        role="switch"
+        :checked="noValue"
+        data-testid="filter-no-value"
+        @change="emit('no-value', ($event.target as HTMLInputElement).checked)"
+      >
+    </label>
+  </div>
+</template>
+
+<style scoped>
+.vstep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  min-width: 0;
+}
+.vstep-head {
+  display: flex;
+}
+.vstep-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+  padding: 2px 6px 2px 2px;
+  border-radius: var(--tor-radius-control);
+  min-width: 0;
+}
+.vstep-back:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.vstep-key {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vstep-op {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+}
+.vstep-op-label {
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+.vstep-op :deep(.n-base-selection) {
+  --n-height: 28px !important;
+  border-radius: var(--tor-radius-control);
+}
+.vstep-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.vstep-search {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.vstep-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.vstep-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--tor-space-2);
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.vstep-row:hover {
+  background: var(--color-control-bg-hover);
+}
+.vstep-check {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: 5px 8px;
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.vstep-check:hover {
+  background: var(--color-control-bg-hover);
+}
+.vstep-check .checkbox {
+  accent-color: var(--color-intent-primary-bg);
+}
+.vstep-count {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.vstep-novalue {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  margin-top: var(--tor-space-1);
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--tor-space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.nv-glyph {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.vstep-novalue .switch {
+  margin-left: auto;
+  accent-color: var(--color-intent-primary-bg);
+}
+</style>

@@ -14,7 +14,7 @@ import { NSelect } from 'naive-ui'
 import type { DashboardDoc, DashboardTimePreset } from '@/api/types'
 import { MILESTONE_FILTER_KEY, MILESTONE_TOKEN_OPTIONS } from '@/lib/dashboardFilters'
 import TorIcon from '@/components/TorIcon.vue'
-import FilterBuilder from '@/components/FilterBuilder.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 
 const doc = defineModel<DashboardDoc>({ required: true })
 
@@ -28,7 +28,7 @@ const emit = defineEmits<{ 'set-default': []; delete: []; change: [] }>()
 // (visibility/scope is NOT a doc field: it rides the row PUT through
 // the store's scope moves — the panel only SHOWS the current scope)
 
-// ── the pinned filter (§4): FilterBuilder, the same surface viewers read ──
+// ── the pinned filter (§4): TorFilter, the same surface viewers read ──
 const pinned = computed({
   get: () => doc.value.filters?.pinned ?? '',
   set: (v: string) => {
@@ -148,8 +148,10 @@ function doDelete() {
 
     <div class="f">
       <span>Pinned filter (every widget, viewers cannot remove it)</span>
-      <FilterBuilder
+      <TorFilter
         :filter="pinned"
+        context="dashboard"
+        layout="block"
         data-testid="settings-pinned"
         @update:filter="pinned = $event"
       />

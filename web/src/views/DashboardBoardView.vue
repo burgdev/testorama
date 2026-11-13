@@ -323,7 +323,7 @@ async function copyEmbed(wid: string) {
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return
   // the text-entry guard (review fix-first 3, the consequence-strip bug
-  // class): FilterBuilder's suggestion dismissal consumes Esc WITHOUT
+  // class): TorFilter's popover dismissal consumes Esc WITHOUT
   // preventDefault — an Esc aimed at an input/textarea/select/
   // contenteditable never steals focus/bare mode from under the cursor
   const t = e.target
@@ -411,6 +411,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       v-if="dashboard?.doc && !editing && !bare"
       :project="project"
       :doc="dashboard.doc"
+      quick-chips
       data-testid="board-filter-bar"
     />
 

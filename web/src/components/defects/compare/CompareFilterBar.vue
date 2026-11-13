@@ -24,7 +24,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
-import TorIcon from '@/components/TorIcon.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 
 export interface FilterChip {
   key: string
@@ -41,7 +41,7 @@ export interface FilterChip {
   title?: string
 }
 
-const props = defineProps<{
+defineProps<{
   chips: FilterChip[]
   /** v-model:filter — the filter text ('' = off) */
   filter?: string
@@ -57,7 +57,7 @@ const emit = defineEmits<{
   chip: [key: string]
 }>()
 
-const inputEl = ref<HTMLInputElement | null>(null)
+const torfEl = ref<InstanceType<typeof TorFilter> | null>(null)
 
 /** `/` focuses the filter from anywhere on the page (the report
  * reader's law; inert while an editable holds focus so typing a `/`
@@ -67,18 +67,11 @@ function onWindowKeydown(e: KeyboardEvent) {
   const t = e.target
   if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
   e.preventDefault()
-  inputEl.value?.focus()
+  torfEl.value?.focus()
 }
 
 onMounted(() => window.addEventListener('keydown', onWindowKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
-
-function onInputKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    if (props.filter) emit('update:filter', '')
-    else inputEl.value?.blur()
-  }
-}
 
 function chipTitle(c: FilterChip): string {
   if (c.title) return c.title
@@ -93,28 +86,19 @@ function chipTitle(c: FilterChip): string {
   >
     <label class="cfb-field">
       <span class="cfb-slash tor-mono">/</span>
-      <input
-        ref="inputEl"
-        class="cfb-input"
-        type="text"
-        :value="filter ?? ''"
+      <!-- THE one filter component, text mode (fix-filter-unification:
+           the ad-hoc input retires into TorFilter; the toggle chips stay
+           Allure Counter islands — parity reused, not reinvented) -->
+      <TorFilter
+        ref="torfEl"
+        class="cfb-torf"
+        mode="text"
+        :filter="filter ?? ''"
         :placeholder="filterPlaceholder ?? 'Filter…'"
-        :aria-label="filterLabel ?? 'Filter'"
-        data-testid="compare-filter-input"
-        @input="emit('update:filter', ($event.target as HTMLInputElement).value)"
-        @keydown="onInputKeydown"
-      >
-      <button
-        v-if="filter"
-        type="button"
-        class="cfb-clear"
-        aria-label="Clear the filter"
-        data-testid="compare-filter-clear"
-        @click="emit('update:filter', ''); inputEl?.focus()"
-      ><TorIcon
-        name="x"
-        :size="12"
-      /></button>
+        :label="filterLabel ?? 'Filter'"
+        :testid="'compare-filter'"
+        @update:filter="(v: string) => emit('update:filter', v)"
+      />
     </label>
     <div
       class="cfb-chips"
@@ -171,54 +155,13 @@ function chipTitle(c: FilterChip): string {
   font-size: var(--tor-text-2xs);
   line-height: 14px;
 }
-.cfb-input {
+/* the TorFilter text shell fills the field slot (the `/` hint overlays
+ * it, right-offset 24px clears the clear button TorFilter renders) */
+.cfb-torf {
   width: 100%;
-  height: var(--tor-control-h, 24px);
-  box-sizing: border-box;
-  padding: 0 40px 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-}
-.cfb-input::placeholder {
-  color: var(--color-text-muted);
-}
-.cfb-input:hover {
-  border-color: var(--color-border-strong);
-}
-.cfb-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
-/* M12 (fix-status-contrast): the clear ✕ gets a 24px minimum HIT area
- * (WCAG 2.5.8) — the box grows, the 12px icon never does; it rides
- * the field's right edge, absolutely positioned as before */
-.cfb-clear {
-  position: absolute;
-  right: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-  line-height: 1;
-  cursor: pointer;
-}
-.cfb-clear:hover {
-  color: var(--color-text-primary);
-  background: var(--color-control-bg-hover);
-}
-.cfb-clear:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  max-width: none;
+  min-width: 0;
+  flex: 0 1 240px;
 }
 .cfb-chips {
   display: flex;

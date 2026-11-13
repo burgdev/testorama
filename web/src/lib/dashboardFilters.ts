@@ -43,7 +43,7 @@ export interface FilterSelection {
  *  field resolves through an EXISTS shape, not a bare column, so the
  *  facet histogram would build broken SQL — the menu offers the two
  *  RELATIVE tokens (resolved per-request server-side) and points name
- *  picks at the pinned/ad-hoc FilterBuilder, where the same RSQL field
+ *  picks at the pinned/ad-hoc TorFilter, where the same RSQL field
  *  accepts names and aliases verbatim. */
 export const MILESTONE_FILTER_KEY = 'milestone'
 

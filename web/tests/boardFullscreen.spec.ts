@@ -295,7 +295,7 @@ describe('focus in place (?focus=<wid>, §5.2)', () => {
     world()
     const { router, w } = await boot('/projects/demo/dashboards/p1?focus=w5')
     // the filter bar is active in focus mode: open the ad-hoc builder —
-    // FilterBuilder's Esc (closing its editing state) neither
+    // TorFilter's Esc (closing its editing state) neither
     // preventDefaults nor stops propagation
     await w.find('[data-testid="filter-adhoc-trigger"]').trigger('click')
     await flushPromises()

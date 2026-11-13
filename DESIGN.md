@@ -151,6 +151,20 @@ before it is code).
   `--tor-text-min`, which stays 12px inside the parity scale — the floor holds
   everywhere, and whether the report follows the full bump remains a separate parity
   decision (ours-vs-awesome pair), never a drive-by.
+* **Filter geometry** (fix-filter-unification design §1.1): `--tor-filter-token-h`
+  24 — EVERY inline item in a filter bar, declared height (box border-box), never a
+  line-box byproduct (the and/or height bug's root cause); the bar is
+  `--tor-control-h` 32 (token + `--tor-filter-pad-y` 3+3 + 1+1 border). Gap
+  `--tor-filter-gap` 4 both axes; one extra wrapped line costs `--tor-filter-line`
+  28; the editing overlay caps at `--tor-filter-max-h` 88 (3 lines) then scrolls;
+  `--tor-filter-lines-max` 3 is the cap itself. Widths: bar `--tor-filter-max-w` 560
+  (host-overridable), chip text ellipsis at `--tor-filter-chip-max-w` 240, picker
+  `--tor-filter-picker-w` 480 (nav `--tor-filter-picker-nav-w` 152 + list), picker
+  rows `--tor-filter-picker-row-h` 32, picker list `--tor-filter-picker-max-h` 420,
+  expand dialog `--tor-filter-dialog-w` 640. Standalone quick-favorite chips are
+  `--tor-filter-quick-h` 28 (a 28px target inside a 32px row). A component test
+  gates every token type at 24 / the bar at 32 in both themes and inside
+  `.tor-type-v1` (the height cannot drift back quietly).
 * Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 34 (`--tor-row-height`, up
   from 32 — 14px cells need the air); controls stay 32 (`--tor-control-h`).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report

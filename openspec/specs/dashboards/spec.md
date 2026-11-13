@@ -348,7 +348,7 @@ The grid editor SHALL be keyboard-operable per the a11y law: Tab
   its config, scroll it into view, and play a one-shot 320ms accent
   outline pulse (skipped under reduced motion). The builder SHALL be
   split: DashboardGridEditor (grid + gestures), WidgetConfigPanel (the
-  shared FilterBuilder with raw-RSQL text mode, the pinned-filters
+  shared TorFilter with raw-RSQL text mode, the pinned-filters
   read-only line, a group-by select fed by registry keys + label kinds,
   and a Display section: x-axis labels / run label / legend, stored as
   widget.display), DashboardSettingsPanel (name, visibility, pinned +

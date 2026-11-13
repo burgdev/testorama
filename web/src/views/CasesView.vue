@@ -18,6 +18,7 @@ import { useToastStore } from '@/stores/toast'
 import StatusLabel from '@/components/StatusLabel.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -46,6 +47,39 @@ const setShowHidden = (v: boolean) => {
   if (v) q.show = 'hidden'
   else delete q.show
   router.replace({ query: q })
+}
+
+/** quick favorite chips (fix-filter-unification §4.1): same pattern as
+ *  Test runs — outside the topbar input, one click from the table. The
+ *  filter + saved annotation patch in ONE coalesced navigation. */
+const savedId = computed(() => (route.query.saved as string) ?? '')
+const quickPatch: { filter?: string; saved?: string } = {}
+let quickTimer: ReturnType<typeof setTimeout> | null = null
+function onQuickPatch(patch: { filter?: string; saved?: string }) {
+  if ('filter' in patch) quickPatch.filter = patch.filter
+  if ('saved' in patch) quickPatch.saved = patch.saved
+  if (quickTimer) return
+  quickTimer = setTimeout(() => {
+    quickTimer = null
+    const hasFilter = 'filter' in quickPatch
+    const hasSaved = 'saved' in quickPatch
+    const { filter: f, saved: s } = quickPatch
+    delete quickPatch.filter
+    delete quickPatch.saved
+    const q: Record<string, string> = {}
+    for (const [k, v2] of Object.entries(route.query)) {
+      if (v2 !== undefined && v2 !== '') q[k] = String(v2)
+    }
+    if (hasFilter) {
+      if (f) q.filter = f
+      else delete q.filter
+    }
+    if (hasSaved) {
+      if (s) q.saved = s
+      else delete q.saved
+    }
+    router.replace({ query: q })
+  })
 }
 /** The removed-tests window from the list envelope ("not seen in N days"). */
 const staleDays = ref(30)
@@ -211,6 +245,17 @@ async function assignMe(c: CaseItem) {
         {{ showHidden ? 'showing hidden' : 'show hidden' }}
       </button>
     </header>
+
+    <!-- quick favorite chips outside the input (fix-filter-unification
+         §4.1): one click from the table, the same muscle memory as Test
+         runs. The filter itself stays the topbar TorFilter surface. -->
+    <TorFilterQuickChips
+      context="cases"
+      :filter="filter"
+      :saved="savedId"
+      @update:filter="(v) => onQuickPatch({ filter: v })"
+      @update:saved="(v) => onQuickPatch({ saved: v })"
+    />
 
     <!-- the filter lives in the topbar (direction doc §3): the chip builder
      + ?filter= URL state are one global surface for every filterable list -->

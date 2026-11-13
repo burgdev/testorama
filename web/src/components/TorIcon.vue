@@ -46,6 +46,7 @@ import {
   Pin,
   PinOff,
   Lock,
+  Bookmark,
   Funnel,
   ChartPie,
   Activity,
@@ -138,6 +139,10 @@ const LUCIDE: Record<string, Component> = {
   pin: Pin,
   'pin-off': PinOff,
   lock: Lock,
+  // FILTER UNIFICATION (fix-filter-unification): the named-token mark
+  // (a saved filter never reads as a field) — allureIcons has no
+  // bookmark concept, Lucide Bookmark is concept-exact
+  bookmark: Bookmark,
   filter: Funnel,
   pie: ChartPie,
   activity: Activity,

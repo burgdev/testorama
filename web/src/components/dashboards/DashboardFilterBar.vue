@@ -4,7 +4,7 @@
  * row directly under the tab strip — the pinned chips (lock glyph,
  * author-fixed), the quick-filter dropdown chips (≤ 6 author-declared
  * menus whose values come from the facets query, scoped by the pinned
- * filter), the + Filter ad-hoc popover (the SHARED FilterBuilder), the
+ * filter), the + Filter ad-hoc popover (the one TorFilter), the
  * time-range picker, and Reset when the viewer deviated from defaults.
  *
  * Selections live in the URL (?v.<key>=, ?filter=, ?from/&to=) so a
@@ -28,16 +28,20 @@ import {
   type FilterSelection,
   type MilestoneTokenOption,
 } from '@/lib/dashboardFilters'
-import { fromRsqlChains, isChip } from '@/lib/rsql'
+import { fromRsqlChains, isChip, toRsqlChains } from '@/lib/rsql'
 import type { DashboardDoc, FacetValue } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
-import FilterBuilder from '@/components/FilterBuilder.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
+import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 
 const props = defineProps<{
   project: string
   doc: DashboardDoc
   /** edit mode: the ad-hoc popover offers "Pin to dashboard" (§4.1) */
   editable?: boolean
+  /** quick favorite chips in the row (fix-filter-unification §4.1);
+   * off on the bare TV board (kiosk, no interaction) */
+  quickChips?: boolean
 }>()
 const emit = defineEmits<{
   changed: [selection: FilterSelection]
@@ -158,7 +162,7 @@ function varSummary(v: { key: string; label?: string }): string {
   return sel.join(', ')
 }
 
-// ── + Filter: the ad-hoc popover (shared FilterBuilder) ────────────────
+// ── + Filter: the ad-hoc popover (the one TorFilter) ────────────────
 
 const adhocOpen = ref(false)
 const adhocDraft = ref('')
@@ -178,6 +182,29 @@ function commitAdhoc() {
 function pinAdhoc() {
   if (adhocDraft.value.trim()) emit('pin', adhocDraft.value.trim())
   adhocOpen.value = false
+}
+
+// ── quick favorite chips (fix-filter-unification §4.1): inside the 40px
+// row, behind a hairline divider, before + Filter — one filter row per
+// board, no second row. The chips toggle against pinned + ad-hoc ANDed,
+// but a click writes only the AD-HOC lane (the pinned filter is
+// author-fixed and never widened by a viewer click).
+
+const pinnedComposite = computed(() => {
+  const parts = [pinned.value, selection.value.adhoc].filter(Boolean)
+  return parts.join(';')
+})
+function applyQuickChip(v: string) {
+  let next = v
+  for (const chain of fromRsqlChains(pinned.value)) {
+    const raw = toRsqlChains([chain])
+    next = next.split(raw).join('')
+  }
+  next = next.replace(/^[;,]+|[;,]+$/g, '').replace(/;{2,}/g, ';').replace(/,{2,}/g, ',')
+  setQuery((q) => {
+    if (next.trim()) q.filter = next.trim()
+    else delete q.filter
+  })
 }
 
 // ── the time-range picker (§4.1) ───────────────────────────────────────
@@ -344,7 +371,24 @@ const timeSummary = computed(() => {
       </div>
     </NPopover>
 
-    <!-- + Filter: the shared FilterBuilder popover (ad-hoc, ?filter=) -->
+    <!-- quick favorite chips (fix-filter-unification §4.1): inside the
+         40px row, behind a hairline divider, BEFORE + Filter — one filter
+         row per board, no second row -->
+    <template v-if="quickChips">
+      <span
+        v-if="vars.length || pinned"
+        class="quick-sep"
+        aria-hidden="true"
+      />
+      <TorFilterQuickChips
+        context="dashboard"
+        :filter="pinnedComposite"
+        :project="project"
+        @update:filter="applyQuickChip"
+      />
+    </template>
+
+    <!-- + Filter: the ad-hoc TorFilter popover (block layout, ?filter=) -->
     <NPopover
       v-model:show="adhocOpen"
       trigger="click"
@@ -366,8 +410,11 @@ const timeSummary = computed(() => {
         </button>
       </template>
       <div class="adhoc-pop">
-        <FilterBuilder
+        <TorFilter
           :filter="adhocDraft"
+          context="dashboard"
+          layout="block"
+          :project="project"
           data-testid="filter-adhoc-builder"
           @update:filter="applyAdhoc"
         />
@@ -473,6 +520,13 @@ const timeSummary = computed(() => {
 }
 .spacer {
   flex: 1;
+}
+/* the hairline before the quick favorite chips (§4.1): 1px x 16px */
+.quick-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--color-border-subtle);
 }
 .chip {
   display: inline-flex;

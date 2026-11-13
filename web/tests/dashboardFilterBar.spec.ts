@@ -280,9 +280,9 @@ describe('Pin to dashboard (edit mode only, §4.1)', () => {
     await flushPromises()
     // an empty draft has nothing to pin: the control stays hidden
     expect(document.body.querySelector('[data-testid="filter-pin"]')).toBeNull()
-    // a built filter (the FilterBuilder emits update:filter) offers the pin
-    const FilterBuilderC = (await import('@/components/FilterBuilder.vue')).default
-    const fb = edit.findComponent(FilterBuilderC)
+    // a built filter (the ad-hoc TorFilter emits update:filter) offers the pin
+    const TorFilterC = (await import('@/components/filter/TorFilter.vue')).default
+    const fb = edit.findComponent(TorFilterC)
     fb.vm.$emit('update:filter', 'verdict==failed')
     await flushPromises()
     const pin = document.body.querySelector('[data-testid="filter-pin"]') as HTMLButtonElement

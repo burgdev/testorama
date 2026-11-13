@@ -3,7 +3,7 @@
  * WidgetConfigPanel (add-dashboard-refactoring §3.4, slice C): the
  * per-widget guided config. Changes from the old inline panel:
  *
- * - Filter: the SHARED FilterBuilder (the chip builder, with its raw
+ * - Filter: TorFilter (the one filter component, block layout, with the
  *   RSQL text mode) instead of a bare RSQL input, plus the read-only
  *   "Also filtered by" line listing the dashboard's pinned filters so
  *   authors see the composition (§4).
@@ -23,7 +23,7 @@ import { api } from '@/api/client'
 import { KPI_METRICS, runLabelSpec } from '@/lib/dashboardCharts'
 import type { DashboardFilterVar, LabelKind, Widget, WidgetDisplay } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
-import FilterBuilder from '@/components/FilterBuilder.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 
 const widget = defineModel<Widget>({ required: true })
 
@@ -34,7 +34,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ change: [] }>()
 
-// ── the FilterBuilder binding (chips + raw RSQL text mode) ────────────
+// ── the TorFilter binding (block layout + picker) ────────────
 const filter = computed({
   get: () => widget.value.query.filters ?? '',
   set: (v: string) => {
@@ -183,8 +183,11 @@ function toggleIgnore(layer: IgnoreLayer) {
 
     <div class="f">
       <span>Filter (the dashboard layers compose on top)</span>
-      <FilterBuilder
+      <TorFilter
         :filter="filter"
+        :context="widget.query.source === 'results' ? 'dashboard-results' : 'dashboard'"
+        layout="block"
+        :project="projectForKinds"
         data-testid="config-filters"
         @update:filter="filter = $event"
       />

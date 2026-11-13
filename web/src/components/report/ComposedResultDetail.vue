@@ -73,6 +73,7 @@ import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allu
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import { fetchResultDoc } from './resultDoc'
 import CompareButton from './compare/CompareButton.vue'
 import ParamVariantTable from './compare/ParamVariantTable.vue'
@@ -1746,21 +1747,22 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           />
           <!-- report-v3 item 5: the client-side token filter over the
                LOADED attempts (same grammar as the filter bar; ANDs with
-               the status chips above) -->
-          <input
-            v-model="historyText"
-            class="hfilter"
-            type="search"
-            spellcheck="false"
-            aria-label="Filter the loaded attempts"
+               the status chips above). fix-filter-unification: the ONE
+               component's text-mode shell carries it. -->
+          <TorFilter
+            class="hfilter-torf"
+            mode="text"
+            testid="history-filter"
+            label="Filter the loaded attempts"
             placeholder="filter: platform==Elara"
-            data-testid="history-filter-input"
-          >
+            :filter="historyText"
+            @update:filter="historyText = $event"
+          />
           <button
-            v-if="historyQuick || historyText"
+            v-if="historyQuick"
             class="hclear"
             type="button"
-            data-testid="history-filter-clear"
+            data-testid="history-filter-clear-all"
             @click="clearClientFilter"
           >
             clear
@@ -2854,29 +2856,20 @@ button.tag-chip:focus-visible {
   height: 16px;
   background: var(--color-border-default);
 }
-/* the client-side token filter (report-v3 item 5): a boxed control in
- * the toolbar — mono (it is a query language), grows to fill */
-.hfilter {
+/* the client-side token filter (report-v3 item 5): the ONE component's
+ * text-mode shell — mono input (it is a query language), grows to fill */
+.hfilter-torf {
   flex: 1;
   min-width: 200px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
+  max-width: none;
+}
+.hfilter-torf :deep(.torf-textinput) {
   font-family: var(--tor-font-mono);
   font-size: var(--tor-text-xs);
 }
-.hfilter:focus {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-  border-color: var(--color-border-strong);
-}
-.hfilter::placeholder {
-  color: var(--color-text-muted);
+.hfilter-torf :deep(.torf-textinput)::placeholder {
   font-family: var(--tor-font-ui);
-  opacity: 0.9;
+  color: var(--color-text-muted);
   /* the pair critic's P2: a clipped placeholder cuts mid-token —
    * ellipsis keeps the hint honest on narrow panes */
   text-overflow: ellipsis;

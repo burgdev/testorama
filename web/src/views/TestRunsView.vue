@@ -23,7 +23,7 @@ import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
-import SavedFiltersMenu from '@/components/SavedFiltersMenu.vue'
+import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -79,12 +79,27 @@ const setGroupBy = (v: string) =>
     latest_per_group: v && latestPerGroup.value ? '1' : undefined,
   })
 
-/** Applying a saved filter is ONE navigation (filter + saved id together).
- *  The review's clobber came from two synchronous router.replace calls
- *  (update:filter then use-saved), each built from the same stale
- *  route.query — the second overwrote the first's filter. */
-function onSavedApply(f: { id: string; filter: string }) {
-  patchQuery({ filter: f.filter, saved: f.id })
+/** Applying a saved filter is ONE navigation (filter + saved id
+ *  together) — the quick chips emit both synchronously, so a
+ *  setTimeout(0) coalescer keeps the single-navigation contract. */
+const quickPatch: { filter?: string; saved?: string } = {}
+let quickTimer: ReturnType<typeof setTimeout> | null = null
+function onQuickPatch(patch: { filter?: string; saved?: string }) {
+  if ('filter' in patch) quickPatch.filter = patch.filter
+  if ('saved' in patch) quickPatch.saved = patch.saved
+  if (quickTimer) return
+  quickTimer = setTimeout(() => {
+    quickTimer = null
+    const hasFilter = 'filter' in quickPatch
+    const hasSaved = 'saved' in quickPatch
+    const { filter: f, saved: s } = quickPatch
+    delete quickPatch.filter
+    delete quickPatch.saved
+    const next: Record<string, string | undefined> = {}
+    if (hasFilter) next.filter = f || undefined
+    if (hasSaved) next.saved = s || undefined
+    patchQuery(next)
+  })
 }
 
 // --- ?saved=<id> deep links -------------------------------------------
@@ -646,9 +661,14 @@ onBeforeUnmount(() => loadSeq++)
           aria-hidden="true"
         />
         <div class="cluster">
-          <SavedFiltersMenu
+          <!-- quick favorite chips OUTSIDE the input (design §4.1): they
+               replace the SavedFiltersMenu slot — one click from the table -->
+          <TorFilterQuickChips
+            context="testruns"
             :filter="filter"
-            @apply="onSavedApply"
+            :saved="savedId"
+            @update:filter="(v) => onQuickPatch({ filter: v })"
+            @update:saved="(v) => onQuickPatch({ saved: v })"
           />
           <div class="groupby">
             <span
@@ -704,29 +724,9 @@ onBeforeUnmount(() => loadSeq++)
       </div>
     </header>
 
-    <!-- the filter itself lives in the topbar (direction doc §3): chips,
-     power mode, and suggestions are one global surface; this view keeps
-     the saved-filter pill + toolbar. -->
-
-    <template v-if="savedId">
-      <p
-        class="savedpill"
-        data-testid="saved-pill"
-      >
-        saved filter active
-        <button
-          type="button"
-          class="savedpill-x"
-          aria-label="Clear saved filter"
-          @click="patchQuery({ saved: undefined, filter: undefined })"
-        >
-          <TorIcon
-            name="x"
-            :size="11"
-          />
-        </button>
-      </p>
-    </template>
+    <!-- the filter itself lives in the topbar (direction doc §3): the
+         one TorFilter surface; saved filters read as named tokens there
+         and the quick chips above are the fast path. -->
 
     <!-- ux-overhaul blocker #2: a failed refresh KEEPS the loaded
          table/groups; the stale note rides above them (ErrorState only
@@ -1184,29 +1184,5 @@ onBeforeUnmount(() => loadSeq++)
 .csv:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-.savedpill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  margin: 0;
-  padding: 2px 8px;
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-xs);
-  color: var(--color-nav-item-text-active);
-  background: var(--color-nav-item-bg-active);
-}
-.savedpill-x {
-  display: inline-flex;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 50%;
-}
-.savedpill-x:hover {
-  background: var(--color-nav-item-bg-active-hover);
 }
 </style>
