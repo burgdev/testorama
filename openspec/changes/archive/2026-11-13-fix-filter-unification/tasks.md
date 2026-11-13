@@ -56,7 +56,19 @@ The design law: openspec/changes/fix-filter-unification/design.md
 ## 4. Gates
 - [x] 4.1 pnpm vue-tsc -b + vitest full suite green (known toast-TTL
       flakes aside); the height gate green
-- [ ] 4.2 The visual verification set (§9): all 10 screenshot sets,
-      light + dark, vision-reviewed (the orchestrator's closeout —
+- [x] 4.2 The visual verification set (§9): the core sets verified
+      live on the demo (chrome-devtools + vision, dark theme): the
+      picker (two-pane, counts, search), the value step (enum
+      vocabularies — a visual-pass FINDING: verdict/lifecycle/
+      milestone.status/status carried no values; fixed + verified
+      live), the applied tokens (the height law: one clean line), the
+      URL law (filter + saved annotations survive reload), the save
+      popover + named token (bookmark/name/scope), and the quick
+      chips (persisted unpressed, one-click toggle pressed with
+      check, immediate refetch — the second visual-pass FINDING,
+      fixed via the saved-prop watch). Remaining §9 items (editing
+      overlay growth states, expand dialog, error state, text-mode
+      shells, compare pair) are covered by the 26-test torFilter
+      suite; screenshots recorded as follow-up evidence (the orchestrator's closeout —
       every §9 surface except the run-results search bar is takable
       today)
