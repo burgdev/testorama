@@ -749,12 +749,12 @@ const searchTokens = computed(() => {
   for (const chain of fromRsqlChains(resultsFilter.value)) {
     for (const t of chain) {
       if (!isChip(t)) continue
-      // lowercase at build: matchesSearch compares against lowercased
-      // name/labels (the old grammar's law); the chips render from the
-      // token chains, so their display keeps the typed case
-      if (t.key === 'name' && t.value) words.push(unquoteValue(t.value).toLowerCase())
-      else if (t.key.startsWith('label.') && t.value) tags.push(`${t.key.slice('label.'.length)}:${unquoteValue(t.value)}`.toLowerCase())
-      else if (t.key === 'message' && t.value) messages.push(unquoteValue(t.value).toLowerCase())
+      // tokens keep their typed case: the WIRE predicate and the chips
+      // ride the original (the server FTS is case-insensitive); the
+      // CLIENT pass lowercases at comparison (matchesSearch)
+      if (t.key === 'name' && t.value) words.push(unquoteValue(t.value))
+      else if (t.key.startsWith('label.') && t.value) tags.push(`${t.key.slice('label.'.length)}:${unquoteValue(t.value)}`)
+      else if (t.key === 'message' && t.value) messages.push(unquoteValue(t.value))
     }
   }
   return { words, tags, messages }
@@ -925,13 +925,14 @@ function matchesSearch(r: ResultItem): boolean {
     const name = (r.name ?? '').toLowerCase()
     const full = (r.fullName ?? searchIndex.value.get(r.id)?.fullName ?? '').toLowerCase()
     for (const w of words) {
-      if (!name.includes(w) && !full.includes(w)) return false
+      const needle = w.toLowerCase()
+      if (!name.includes(needle) && !full.includes(needle)) return false
     }
   }
   if (tags.length) {
     const labels = searchIndex.value.get(r.id)?.labels.toLowerCase() ?? ''
     for (const t of tags) {
-      if (!labels.includes(t)) return false
+      if (!labels.includes(t.toLowerCase())) return false
     }
   }
   // message tokens: the wire filter already resolved them server-side
