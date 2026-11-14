@@ -59,6 +59,38 @@ type BatchResult struct {
 	Verdict      string `json:"verdict"`
 	Counts       Counts `json:"counters"`
 	Created      bool   `json:"created"`
+	// Files carries the per-file outcomes (fix-upload-dedup): stored /
+	// noop (deduped: identical content already in this testRun) /
+	// quarantined — the same accounting the remote-import lane derives
+	// its "imported N, deduped M" line from.
+	Files []FileOutcome `json:"files"`
+}
+
+// FileOutcome mirrors the ingest FileOutcome (the batch response's
+// per-file status block).
+type FileOutcome struct {
+	Filename string `json:"filename"`
+	Status   string `json:"status"` // stored | noop | quarantined | error | indexed
+	Version  int    `json:"version"`
+	Hash     string `json:"hash,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// FileOutcomeCounts summarizes a batch's file outcomes into the
+// imported/deduped/quarantined vocabulary (noop = deduped: identical
+// content already landed in this testRun).
+func FileOutcomeCounts(files []FileOutcome) (stored, deduped, quarantined int) {
+	for _, f := range files {
+		switch f.Status {
+		case "stored", "indexed":
+			stored++
+		case "noop":
+			deduped++
+		case "quarantined":
+			quarantined++
+		}
+	}
+	return stored, deduped, quarantined
 }
 
 // APIError mirrors the API error envelope; Retryable is derived from the

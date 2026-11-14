@@ -5,6 +5,7 @@
 //	testo admin reconcile    recompute + diff case aggregates (--repair)
 //	testo admin openapi      print the v1 OpenAPI document
 //	testo admin job run|list the spec-09 job registry (central scheduling)
+//	testo admin repair …     one-off data repairs (upload-duplicates)
 //
 // The previous flat spellings (migrate, doctor, reconcile, openapi, job)
 // remain hidden aliases at the top level.
@@ -33,6 +34,8 @@ func AdminGroup(args []string) error {
 		return defectBackfillCmd(rest)
 	case "fingerprint-recompute":
 		return fingerprintRecomputeCmd(rest)
+	case "repair":
+		return repairCmd(rest)
 	case "openapi":
 		return openapiCmd(rest)
 	case "job":
@@ -99,6 +102,7 @@ var adminGroupSpec = &groupSpec{
 		"testorama admin reconcile [--repair] [--watch] [flags]",
 		"testorama admin defect-backfill [--project <id>] [flags]",
 		"testorama admin fingerprint-recompute [--project <id>] [flags]",
+		"testorama admin repair upload-duplicates [--project <id>] [--apply] [flags]",
 		"testorama admin openapi [flags]",
 		"testorama admin job run <name> [--dry-run] [flags]",
 		"testorama admin job list [flags]",
@@ -143,6 +147,15 @@ var adminGroupSpec = &groupSpec{
 			examples: []string{
 				"testorama admin fingerprint-recompute",
 				"testorama admin fingerprint-recompute --project demo",
+			},
+		},
+		{
+			usage:   "admin repair upload-duplicates",
+			short:   "collapse results multiplied by identical re-uploads (keep the earliest per content identity, hide the rest, recompute aggregates; dry-run default; idempotent)",
+			flagsFn: func(fs *pflag.FlagSet) { repairUploadDuplicatesFlags(fs) },
+			examples: []string{
+				"testorama admin repair upload-duplicates",
+				"testorama admin repair upload-duplicates --apply",
 			},
 		},
 		{

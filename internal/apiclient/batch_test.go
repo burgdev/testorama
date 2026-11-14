@@ -107,6 +107,48 @@ func TestPostUploadBatchWire(t *testing.T) {
 	}
 }
 
+// TestBatchFilesDecodeAndCounts pins the fix-upload-dedup honest-response
+// seam: the per-file outcomes ride the batch wire (files[].status:
+// stored | noop | quarantined) and FileOutcomeCounts derives the
+// imported/deduped/quarantined vocabulary the direct lane reports —
+// noop = deduped (identical content already in this testRun).
+func TestBatchFilesDecodeAndCounts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"batchId": "b1", "testrunId": "t1", "lifecycle": "finished", "verdict": "passed",
+			"files": []map[string]any{
+				{"filename": "a.json", "status": "stored", "version": 1},
+				{"filename": "r2/a.json", "status": "noop", "version": 1,
+					"detail": "identical content already in this testRun (deduped)"},
+				{"filename": "bad.json", "status": "quarantined", "version": 1},
+			},
+		})
+	}))
+	t.Cleanup(srv.Close)
+
+	c := New(srv.URL, "", 5*time.Second)
+	res, err := c.PostUploadBatch(context.Background(), "acme", "ci#42", "", false,
+		"", strings.NewReader("zip-bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) != 3 {
+		t.Fatalf("files decoded = %d, want 3 (the per-file outcomes ride the wire)", len(res.Files))
+	}
+	if res.Files[1].Status != "noop" || !strings.Contains(res.Files[1].Detail, "deduped") {
+		t.Fatalf("noop outcome = %+v, want the deduped detail", res.Files[1])
+	}
+	stored, deduped, quarantined := FileOutcomeCounts(res.Files)
+	if stored != 1 || deduped != 1 || quarantined != 1 {
+		t.Fatalf("counts = stored %d deduped %d quarantined %d, want 1/1/1", stored, deduped, quarantined)
+	}
+	// The silent case: no files decoded (older server) counts zeros, never panics.
+	if s, d, q := FileOutcomeCounts(nil); s != 0 || d != 0 || q != 0 {
+		t.Fatalf("nil files = %d/%d/%d, want 0/0/0", s, d, q)
+	}
+}
+
 func TestPostUploadBatchSurfacesAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)

@@ -45,6 +45,14 @@ properties (`ci.exit_code`, `ci.duration_ms`).
   was discovered and where it came from.
 - A CI **retry reusing the same ref** appends to the existing run;
   the re-uploaded `environment.properties` supersedes attempt one's.
+- **Identical re-uploads never multiply results**: a file whose exact
+  bytes already landed in the same test run is skipped and reported as
+  `deduped` in the batch response (`imported N, deduped M` on the
+  outcome line), whatever its filename. Changed content — a real
+  retry re-ran the test — still lands and renders as a retry. Runs
+  multiplied by older deployments collapse with
+  `testorama admin repair upload-duplicates` (see
+  [the upgrade guide](../self-hosting/upgrade.md#collapse-upload-multiplied-runs)).
 - `--format json` prints one event object per line (`test run`,
   `batch`, `tus`, `finish`, `exit`) for CI logging.
 

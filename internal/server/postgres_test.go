@@ -188,8 +188,12 @@ func TestPostgresConcurrentFirstSighting(t *testing.T) {
 	}
 	results := queryStrings(t, e,
 		`SELECT id FROM test_results WHERE testrun_id = ?`, testRuns[0])
-	if len(results) != racers*3 {
-		t.Fatalf("result rows = %d, want %d (retries kept, is_latest=0)", len(results), racers*3)
+	// The racers' bytes are IDENTICAL under distinct filenames — exactly
+	// the per-run content-dedup shape (fix-upload-dedup): one racer's
+	// batch lands (3 rows), the other racers are no-op+deduped. The
+	// race this test pins is the TESTRUN first-sighting, which stays.
+	if len(results) != 3 {
+		t.Fatalf("result rows = %d, want 3 (one racer landed; the other %d deduped by the per-run content law)", len(results), racers-1)
 	}
 	// All racers upload the SAME cases (identical stable keys): the testRun
 	// de-duplicates to 2 cases — 1 passed, 1 flaky checkout — regardless of

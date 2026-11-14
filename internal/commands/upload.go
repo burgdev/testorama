@@ -520,6 +520,10 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 // (add-cli-verbosity): the testrun outcome line is the invocation's
 // CONTRACT — stderr, printed at every level — while the per-batch line
 // is verbose-class narration; json stays on stdout, untouched.
+// A batch that DEDUPED files (fix-upload-dedup: identical content
+// already in this testRun) gets one honest summary line at the normal
+// level — the same "imported N, deduped M" vocabulary the remote-import
+// lane reports, so a re-upload never looks like a silent no-op.
 func printUploadOutcome(res batchResult) {
 	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	if ui.Styled() {
@@ -530,6 +534,10 @@ func printUploadOutcome(res batchResult) {
 		ui.Contract("testrun %s (%s) %s/%s — %s", res.TestRunID, res.ExternalRef,
 			res.Lifecycle, res.Verdict, res.Counts)
 		ui.Note(cli.LevelVerbose, "batch %s: %s", res.BatchID, res.Counts)
+	}
+	if stored, deduped, quarantined := apiclient.FileOutcomeCounts(res.Files); deduped > 0 || quarantined > 0 {
+		ui.Meta("batch %s: imported %d, deduped %d, quarantined %d",
+			res.BatchID, stored, deduped, quarantined)
 	}
 }
 

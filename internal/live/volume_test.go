@@ -128,11 +128,41 @@ func newVolumeReplica(t *testing.T, core *volumeCore, mappings []config.VolumeMa
 
 func resultFixture(t *testing.T) []byte {
 	t.Helper()
+	return resultFixtureFor(t, "login")
+}
+
+// resultFixtureFor renders the login fixture as a DISTINCT case (unique
+// uuid/historyId/testCaseId/name) — fix-upload-dedup's per-run content
+// law means byte-identical result files under different names dedupe
+// (one attempt, honestly), so tests that land several cases in one run
+// must give each case its own content, exactly like a real CI run does.
+func resultFixtureFor(t *testing.T, caseName string) []byte {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "ingest", "testdata", "allure2", "00-login-passed-result.json"))
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}
-	return data
+	s := string(data)
+	for _, rep := range []struct{ from, to string }{
+		{"9a0f6c3e-1111-4aaa-9001-000000000001", "9a0f6c3e-1111-4aaa-9001-" + fmt.Sprintf("%012d", caseSeq(caseName))},
+		{"hist-login-1", "hist-" + caseName + "-1"},
+		{"tc-login-1", "tc-" + caseName + "-1"},
+		{"user can log in", "user can log in (" + caseName + ")"},
+		{"AuthTests.user can log in", "AuthTests.user can log in (" + caseName + ")"},
+	} {
+		s = strings.Replace(s, rep.from, rep.to, 1)
+	}
+	return []byte(s)
+}
+
+// caseSeq maps a case name to a stable numeric suffix (deterministic
+// fixtures: re-runs upload identical bytes for the same case).
+func caseSeq(name string) int {
+	n := 0
+	for _, r := range name {
+		n = (n*31 + int(r)) % 1_000_000_000
+	}
+	return n
 }
 
 func writeResult(t *testing.T, dir, name string, content []byte) {
@@ -244,7 +274,7 @@ func TestVolumeWatcherIngestsAndAutoFinishes(t *testing.T) {
 	r := newVolumeReplica(t, newVolumeCore(t, 3*time.Second), []config.VolumeMapping{fastMapping(watch)}, "vol-a")
 
 	for i := 1; i <= 3; i++ {
-		writeResult(t, watch, fmt.Sprintf("case%d-result.json", i), resultFixture(t))
+		writeResult(t, watch, fmt.Sprintf("case%d-result.json", i), resultFixtureFor(t, fmt.Sprintf("case%d", i)))
 		// Each file lands as its own settled batch before the next write:
 		// the sequence proves progressive ingest, not one end-of-run dump.
 		pollFor(t, 5*time.Second, func() (bool, string) {
@@ -342,7 +372,7 @@ func TestVolumeWatcherLeaseSingleWatcherAcrossReplicas(t *testing.T) {
 	r1 := newVolumeReplica(t, core, []config.VolumeMapping{m}, "vol-a")
 	r2 := newVolumeReplica(t, core, []config.VolumeMapping{m}, "vol-b")
 
-	writeResult(t, watch, "case1-result.json", resultFixture(t))
+	writeResult(t, watch, "case1-result.json", resultFixtureFor(t, "case1"))
 	pollFor(t, 5*time.Second, func() (bool, string) {
 		n := queryInt(t, core.d, `SELECT COUNT(*) FROM test_results WHERE filename = 'case1-result.json'`)
 		return n == 1, "first result not ingested yet"
@@ -366,7 +396,7 @@ func TestVolumeWatcherLeaseSingleWatcherAcrossReplicas(t *testing.T) {
 	pollFor(t, 6*time.Second, func() (bool, string) {
 		return owner() != first && owner() != "", "lease not handed over yet"
 	})
-	writeResult(t, watch, "case2-result.json", resultFixture(t))
+	writeResult(t, watch, "case2-result.json", resultFixtureFor(t, "case2"))
 	pollFor(t, 6*time.Second, func() (bool, string) {
 		n := queryInt(t, core.d, `SELECT COUNT(*) FROM test_results WHERE filename = 'case2-result.json'`)
 		return n == 1, "post-takeover result not ingested yet"
@@ -450,7 +480,7 @@ func TestVolumeWatcherMappingEditApplies(t *testing.T) {
 	m := fastMapping(watch) // project acme, ref nightly#1
 	r := newVolumeReplica(t, newVolumeCore(t, time.Minute), []config.VolumeMapping{m}, "vol-a")
 
-	writeResult(t, watch, "case1-result.json", resultFixture(t))
+	writeResult(t, watch, "case1-result.json", resultFixtureFor(t, "case1"))
 	pollFor(t, 5*time.Second, func() (bool, string) {
 		n := queryInt(t, r.d, `SELECT COUNT(*) FROM test_results WHERE filename = 'case1-result.json' AND project_id = 'acme'`)
 		return n == 1, "case1 not ingested into acme yet"
@@ -463,7 +493,7 @@ func TestVolumeWatcherMappingEditApplies(t *testing.T) {
 	edited.Project = "acme2"
 	r.setMappings([]config.VolumeMapping{edited})
 
-	writeResult(t, watch, "case2-result.json", resultFixture(t))
+	writeResult(t, watch, "case2-result.json", resultFixtureFor(t, "case2"))
 	pollFor(t, 8*time.Second, func() (bool, string) {
 		n := queryInt(t, r.d, `SELECT COUNT(*) FROM test_results WHERE filename = 'case2-result.json' AND project_id = 'acme2'`)
 		return n == 1, "case2 not ingested into the edited mapping's project acme2"

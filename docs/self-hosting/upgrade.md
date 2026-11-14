@@ -86,3 +86,33 @@ Alert on the WARN line or `/readyz` instead.
 2. Read the [changelog](https://github.com/burgdev/testorama/blob/main/CHANGELOG.md).
 3. After the rollout: `curl /readyz` on one replica, and watch the
    boot banner (`db=… storage=… auth=…`) for surprises.
+
+## Post-upgrade data repairs
+
+One-off collapse commands live under `testorama admin repair` (dry-run
+by default, `--apply` to write, idempotent — re-run to confirm clean).
+
+### Collapse upload-multiplied runs
+
+Re-uploading the same report into the same test run used to land every
+file as a new version whenever the filenames differed between uploads
+(a fresh zip or directory name per session), multiplying the run's
+results into phantom retries. Uploads now deduplicate by content hash
+within the run — identical files report as `deduped` in the upload
+response, changed content (a real retry) still lands.
+
+Runs that already multiplied keep their phantom retries until you
+collapse them:
+
+```console
+$ testorama admin repair upload-duplicates            # dry-run: what would collapse
+$ testorama admin repair upload-duplicates --apply    # collapse, keep earliest per attempt
+$ testorama admin repair upload-duplicates --apply    # re-run: clean, exit 0
+```
+
+The pass keeps the earliest result per content identity, hides the
+rest (soft-hidden, `hidden_reason=upload-duplicate-repair` — reversible
+like any result hide), and recomputes the run's counters and case
+aggregates. Real attempts — a retry re-ran the test, so its timing or
+status differs — never collapse. `--project <id>` scopes the pass;
+`--json` gives the machine report.

@@ -153,6 +153,8 @@ func main() {
 		err = full.AdminGroup(commands.Prepend(args[1:], "doctor"))
 	case "reconcile":
 		err = full.AdminGroup(commands.Prepend(args[1:], "reconcile"))
+	case "repair": // the dispatch brief's flat spelling: testorama repair …
+		err = full.AdminGroup(commands.Prepend(args[1:], "repair"))
 	case "openapi":
 		err = full.AdminGroup(commands.Prepend(args[1:], "openapi"))
 	case "job":

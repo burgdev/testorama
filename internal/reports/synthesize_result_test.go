@@ -253,8 +253,11 @@ func TestResultSnapshotETag(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.appendToProject("etag", testRun, []ingest.FileInput{{
-		Name:    "10-another-retry-result.json",
-		Content: []byte(strings.Replace(string(retry), `"stop": 1727740802000`, `"stop": 1727740902000`, 1)),
+		Name: "10-another-retry-result.json",
+		// Fresh stop time: the attempt must be REAL content (identical
+		// bytes would dedupe per-run — fix-upload-dedup — and never move
+		// the seq). The pattern tracks the fixture's stop timestamp.
+		Content: []byte(strings.Replace(string(retry), `"stop": 1767139205200`, `"stop": 1767139305200`, 1)),
 	}})
 	rs3, err := syn.ResultSnapshotFor(e.ctx, "", testRun, latest.ID)
 	if err != nil {
