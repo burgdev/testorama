@@ -28,6 +28,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
 import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import { effectiveRefreshMode, modeIsLive, useBoardAutoRefresh } from '@/components/dashboards/boardRefresh'
+import { useViewport } from '@/lib/viewport'
 import { TV_SCALE } from '@/components/dashboards/tvScale'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
@@ -72,11 +73,16 @@ watch([project, dashboardId], load)
 /** the /edit ROUTE entry gate: a URL-visited edit of a project board
  *  the caller cannot maintain never mounts the builder (startEdit's
  *  fork is the UI gate, but the route itself must hold it too) — the
- *  visitor lands on the view, whose Edit button offers the fork */
+ *  visitor lands on the view, whose Edit button offers the fork.
+ *  COMPACT (R4, owner ruling D4 — verbatim "Hidden"): the drag/resize
+ *  builder does not exist at ≤640, so an /edit URL on a phone lands on
+ *  the view the same way; the More sheet's "Edit needs a wider screen"
+ *  note is the honest signpost */
+const { compact } = useViewport()
 watch(
-  () => [editing.value, dashboard.value?.id, editIsCopy.value] as const,
-  ([edits, , isCopy]) => {
-    if (edits && isCopy && dashboard.value) {
+  () => [editing.value, dashboard.value?.id, editIsCopy.value, compact.value] as const,
+  ([edits, , isCopy, atCompact]) => {
+    if (edits && (isCopy || atCompact) && dashboard.value) {
       router.replace({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
     }
   },
@@ -501,7 +507,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
           hint="Widgets you add in edit mode appear here."
         >
           <button
-            v-if="!bare && !tv"
+            v-if="!bare && !tv && !compact"
             class="verb"
             type="button"
             data-testid="board-empty-edit"

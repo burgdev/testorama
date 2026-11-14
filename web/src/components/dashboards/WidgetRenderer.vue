@@ -346,6 +346,10 @@ const finalOption = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* R4 / B0-03: titles ellipsis honestly, never collapse — the
+   * overflow:hidden already zeroes the flex min-size, the explicit
+   * min-width keeps that intent legible at the compact pair's floor */
+  min-width: 0;
 }
 .wmark {
   flex: none;
@@ -457,15 +461,33 @@ const finalOption = computed(() => {
   justify-content: center;
   gap: 4px;
   padding: var(--tor-space-2);
+  /* R4 / B0-20: the tile is its own width context so the value can
+   * scale with it — the 2-up compact pair and the promoted narrow
+   * tiles feed the clamp below */
+  container-type: inline-size;
+  container-name: kpi-tile;
+  min-width: 0;
 }
 .kpi-value {
-  font-size: calc(var(--tor-text-kpi) * var(--tor-dash-scale));
+  /* B0-20: a KPI value never clips on the left again — it scales with
+   * the tile (cqw) between the text-lg floor and the kpi token (which
+   * the TV scale still multiplies), and wraps rather than clips when
+   * even the floor cannot fit one line */
+  font-size: clamp(var(--tor-text-lg), 16cqw, calc(var(--tor-text-kpi) * var(--tor-dash-scale)));
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--color-text-primary);
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .kpi-sub {
   font-size: calc(var(--tor-text-2xs) * var(--tor-dash-scale));
   color: var(--color-text-muted);
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 </style>

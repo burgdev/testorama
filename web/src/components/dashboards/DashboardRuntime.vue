@@ -26,7 +26,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
 import { composeWidgetQuery, defaultSelection, type FilterSelection } from '@/lib/dashboardFilters'
-import { GAP, GRID_COLS, ROW_H, migrateDoc } from '@/lib/dashboardLayout'
+import { GAP, GRID_COLS, ROW_H, migrateDoc, narrowFlow, readingOrder, stackHeight } from '@/lib/dashboardLayout'
+import { useViewport } from '@/lib/viewport'
 import { markBoardRefreshed, useBoardRefreshState } from './boardRefresh'
 import { TV_SCALE } from './tvScale'
 import WidgetRenderer from './WidgetRenderer.vue'
@@ -116,19 +117,6 @@ watch([() => props.doc, sel, generation], load, { deep: true })
 // changed); plain focus toggles do NOT (the data is already there)
 watch(() => props.solo, load)
 
-const gridStyle = computed(() => {
-  const rows = Math.max(
-    ...docV2.value.widgets.map((w) => w.gridPos.y + w.gridPos.h),
-    1,
-  )
-  return {
-    'grid-template-columns': `repeat(${GRID_COLS}, minmax(0, 1fr))`,
-    'grid-auto-rows': `${ROW_H}px`,
-    'grid-template-rows': `repeat(${rows}, ${ROW_H}px)`,
-    gap: `${GAP}px`,
-  } as Record<string, string>
-})
-
 /** the opt-out mark for one widget's header (§4.2): "ignores time range" */
 function markFor(w: Widget): string {
   const ig = w.query.ignoreDashboardFilters ?? []
@@ -151,6 +139,50 @@ function isStale(w: Widget): boolean {
 function menuEnabled(): boolean {
   return !!props.dashboardId && !props.tv && !singleId.value
 }
+
+// ── THE MOBILE LAW (fable Block 0 §2.4, R4): the tier owns the grid ──
+//
+// wide   ≥1024  the doc's own 24-col geometry, byte-for-byte (the
+//              1440 pair is pixel-stable — the gate)
+// narrow 641–1023  the grid STAYS 24-col but sub-6-col widgets promote
+//              to 6 and KPI tiles to 12 (tiles 2-up); promotion changes
+//              spans so the positions re-flow (narrowFlow)
+// compact ≤640  the grid UNSTACKS: a flowing column in (y,x) reading
+//              order — every widget full width at its honest
+//              h×ROW_H height, KPI tiles pairing 2-up on a 150px floor
+//              (minmax(150px,1fr) as flex, so a tile never squeezes to
+//              a letter; below ~312px the pair falls to 1-up, never
+//              clips — B0-03)
+const { compact, narrow } = useViewport()
+
+/** narrow: id → the promoted, re-flowed GridPos; wide/compact: null
+ * (wide renders the doc's own positions, compact places nothing) */
+const flow = computed(() => (narrow.value ? narrowFlow(docV2.value.widgets) : null))
+
+/** the rendered order: reading order in the stack, doc order on the
+ * grid (the grid places absolutely; the stack flows) */
+const ordered = computed(() => (compact.value ? readingOrder(docV2.value.widgets) : docV2.value.widgets))
+
+/** one widget's placement for the active tier */
+function cellStyle(w: Widget): Record<string, string> {
+  if (compact.value) return { height: `${stackHeight(w.gridPos.h)}px` }
+  const p = flow.value?.get(w.id) ?? w.gridPos
+  return { gridColumn: `${p.x + 1} / span ${p.w}`, gridRow: `${p.y + 1} / span ${p.h}` }
+}
+
+const gridStyle = computed(() => {
+  const bottoms = docV2.value.widgets.map((w) => {
+    const p = flow.value?.get(w.id) ?? w.gridPos
+    return p.y + p.h
+  })
+  const rows = Math.max(...bottoms, 1)
+  return {
+    'grid-template-columns': `repeat(${GRID_COLS}, minmax(0, 1fr))`,
+    'grid-auto-rows': `${ROW_H}px`,
+    'grid-template-rows': `repeat(${rows}, ${ROW_H}px)`,
+    gap: `${GAP}px`,
+  } as Record<string, string>
+})
 </script>
 
 <template>
@@ -228,15 +260,16 @@ function menuEnabled(): boolean {
     <div
       v-else
       class="grid"
+      :class="{ stack: compact }"
       :style="gridStyle"
       data-testid="dashboard-grid"
     >
       <div
-        v-for="w in docV2.widgets"
+        v-for="w in ordered"
         :key="w.id"
         class="cell"
-        :class="{ stale: isStale(w) }"
-        :style="{ gridColumn: `${w.gridPos.x + 1} / span ${w.gridPos.w}`, gridRow: `${w.gridPos.y + 1} / span ${w.gridPos.h}` }"
+        :class="{ stale: isStale(w), kpi: compact && w.type === 'kpi' }"
+        :style="cellStyle(w)"
       >
         <WidgetRenderer
           :widget="w"
@@ -282,6 +315,24 @@ function menuEnabled(): boolean {
   position: relative;
   min-width: 0;
   min-height: 0;
+}
+/* R4 (§2.4 compact): the 24-col grid becomes a stacked flow — every
+ * widget full width in (y,x) reading order at its honest h×ROW_H
+ * height; KPI tiles pair 2-up on a 150px floor (the law's
+ * minmax(150px,1fr) as flex — the floor falls to 1-up only below
+ * ~312px, it NEVER squeezes a tile to a letter, B0-03). The tier
+ * comes from useViewport (the class exists only at compact); the
+ * grid-template-* style bindings above are inert on a flex container */
+.grid.stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+.grid.stack .cell {
+  flex: 1 1 100%;
+}
+.grid.stack .cell.kpi {
+  flex: 1 0 150px;
 }
 /* §4.2: keep last data, dim to 0.6, the 2px progress hairline on top —
  * never a loading replace (the layout stays stable) */

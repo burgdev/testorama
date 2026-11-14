@@ -147,3 +147,49 @@ export function pxGeometry(p: GridPos, rowH: number, gap: number): { top: number
     height: p.h * rowH + (p.h - 1) * gap,
   }
 }
+
+// ── the mobile-law geometry (fable Block 0 §2.4, R4) ──────────────────
+
+/**
+ * The compact stack's height math, ONE home: a widget keeps its row
+ * footprint honestly — h rows × ROW_H plus the (h-1) inner gaps — so a
+ * stacked chart keeps the aspect its desktop gridPos promises.
+ */
+export function stackHeight(h: number): number {
+  return h * ROW_H + (h - 1) * GAP
+}
+
+/**
+ * The compact stack's render order (§2.4: "order by (y, x)") — the
+ * wide grid places by absolute coordinates so doc order is free; the
+ * stack flows, so its order is READING order.
+ */
+export function readingOrder<T extends { gridPos: GridPos }>(widgets: T[]): T[] {
+  return [...widgets].sort((a, b) => a.gridPos.y - b.gridPos.y || a.gridPos.x - b.gridPos.x)
+}
+
+/**
+ * narrowFlow (§2.4 narrow tier): the grid STAYS 24 columns, but
+ * widgets narrower than NARROW_PROMOTE_MIN promote to it and KPI
+ * tiles promote to NARROW_TILE_COLS (tiles pair 2-up). Promotion
+ * changes spans, so positions re-flow through firstFit in (y, x)
+ * order (in-place span swaps would overlap the doc's neighbors — a
+ * 4×w=6 tile row promoted to 12 spans half the grid). Heights are
+ * untouched; the result maps widget id → the tier's GridPos. Wide
+ * NEVER flows (the 1440 pair is pixel-stable).
+ */
+export const NARROW_PROMOTE_MIN = 6
+export const NARROW_TILE_COLS = 12
+
+export function narrowFlow(widgets: Widget[]): Map<string, GridPos> {
+  const out = new Map<string, GridPos>()
+  const placed: { gridPos: GridPos }[] = []
+  for (const w of readingOrder(widgets)) {
+    const floor = w.type === 'kpi' ? NARROW_TILE_COLS : NARROW_PROMOTE_MIN
+    const width = Math.min(Math.max(w.gridPos.w, floor), GRID_COLS)
+    const fit = firstFit(placed, width, w.gridPos.h)
+    placed.push({ gridPos: fit })
+    out.set(w.id, fit)
+  }
+  return out
+}

@@ -30,14 +30,16 @@
  * a cadence is shareable; the doc's auto-refresh default is the
  * fallback) and the ⛶ fullscreen button (→ ?nav=0, filters preserved).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown, NPopover } from 'naive-ui'
+import { NDropdown, NDrawer, NPopover } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardNewPopover from './DashboardNewPopover.vue'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
+import { useScrollFades } from '@/composables/useScrollFades'
 import {
   effectiveRefreshMode,
   REFRESH_CHOICES,
@@ -65,6 +67,69 @@ const onBoard = computed(() => route.name === 'board' || route.name === 'board-e
  *  right cluster while in board-edit — no second Edit/refresh/fullscreen
  *  while already editing, ux-overhaul major 8's one-Edit law) */
 const viewing = computed(() => route.name === 'board')
+
+// ── THE MOBILE LAW (fable Block 0 §2.4, R4): the tiers own the strip ──
+//
+// wide    the measured strip (tabs beyond the width collapse into the
+//         More popover) — unchanged, the 1440 pair is pixel-stable
+// narrow  the strip SCROLL-FADES (§2.4 "tab strip scroll-fade"): every
+//         pinned tab rendered, the scroller carries the data-scroll
+//         edge masks (the useScrollFades law, §2.6)
+// compact the 34px underline strip is replaced by the 24px CHIP strip
+//         (the picker's narrow variant — TorFilterPicker's tfp-navchip
+//         grammar), and the toolbar collapses to ONE More in the
+//         shell's grammar (aria-expanded + a bottom sheet, BottomBar's
+//         More): the ⟳ cadence, fullscreen and the D4 Edit note ride
+//         the sheet; the Edit button itself is HIDDEN (owner ruling:
+//         "Hidden" — "Edit needs a wider screen" is the honest note)
+const { compact, narrow, wide } = useViewport()
+
+const listEl = ref<HTMLElement | null>(null)
+const listFade = useScrollFades(listEl)
+const chipsEl = ref<HTMLElement | null>(null)
+const chipsFade = useScrollFades(chipsEl)
+
+/** the active tab rides into view when the strip scrolls (narrow's
+ *  scroller, compact's chips) — on route change and on tier entry */
+function scrollActiveIntoView() {
+  const el = compact.value ? chipsEl.value : narrow.value ? listEl.value : null
+  if (!el) return
+  const active = el.querySelector('[aria-selected="true"]')
+  if (!(active instanceof HTMLElement)) return
+  const left = active.offsetLeft - el.offsetLeft
+  if (left < el.scrollLeft || left + active.offsetWidth > el.scrollLeft + el.clientWidth) {
+    el.scrollTo({ left: Math.max(0, left - 8) })
+  }
+}
+watch([activeId, compact, narrow], () => void nextTick(scrollActiveIntoView))
+
+// ── the compact More sheet (the shell's grammar, R2's BottomBar) ──────
+const sheetOpen = ref(false)
+const sheetBtn = ref<HTMLButtonElement | null>(null)
+
+/** the drawer law (§2.6): the opener gets focus back */
+function onSheetAfterLeave() {
+  sheetBtn.value?.focus()
+}
+
+function pickRefreshInSheet(value: string) {
+  pickRefresh(value)
+  sheetOpen.value = false
+}
+
+function fullscreenFromSheet() {
+  sheetOpen.value = false
+  openFullscreen(activeId.value)
+}
+
+/** the ⟳ control's current choice as a REFRESH_CHOICES value (the
+ *  sheet's rows mark the effective cadence, like the desktop menu) */
+const refreshValue = computed(() => {
+  const m = refreshMode.value
+  if (m.kind === 'run') return 'run'
+  if (m.kind === 'off') return 'off'
+  return String(m.sec)
+})
 /** the roving tabindex follows the ACTIVE board; when no tab matches
  *  (a stale board URL, the not-found state) the FIRST tab is the tab
  *  stop so the strip is never unreachable by keyboard */
@@ -112,6 +177,13 @@ const visibleCount = ref(Number.MAX_SAFE_INTEGER)
 const GAP = 4
 
 function recomputeOverflow() {
+  // the tier law (§2.4): the measured prefix exists ONLY at wide —
+  // narrow scroll-fades every tab, compact chips scroll; nothing is
+  // ever hidden behind a measurement below the wide tier
+  if (!wide.value) {
+    visibleCount.value = Number.MAX_SAFE_INTEGER
+    return
+  }
   const el = stripEl.value
   if (!el || typeof ResizeObserver === 'undefined') return
   // no layout (jsdom / pre-paint): show everything, never clip to 1
@@ -136,10 +208,25 @@ function recomputeOverflow() {
 }
 
 let ro: ResizeObserver | null = null
-onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !stripEl.value) return
-  ro = new ResizeObserver(() => recomputeOverflow())
-  ro.observe(stripEl.value)
+// the observer rides the REF, not onMounted: the strip unmounts at
+// compact (v-if) and remounts on the way back — a stale observer on
+// the detached node would freeze the measured prefix at "everything"
+watch(
+  stripEl,
+  (node) => {
+    ro?.disconnect()
+    if (!node || typeof ResizeObserver === 'undefined') return
+    ro = new ResizeObserver(() => recomputeOverflow())
+    ro.observe(node)
+    void nextTick(recomputeOverflow)
+  },
+  { immediate: true },
+)
+// a tier flip back to wide re-measures (the RO above also fires when
+// the strip regains its width; the belt-and-suspenders watch covers
+// the flip with no size change)
+watch(wide, () => {
+  visibleCount.value = Number.MAX_SAFE_INTEGER
   void nextTick(recomputeOverflow)
 })
 onBeforeUnmount(() => ro?.disconnect())
@@ -185,10 +272,13 @@ function onTabClick(e: MouseEvent, id: string) {
 
 const tabAnchors = ref<HTMLElement[]>([])
 function collectAnchor(el: unknown) {
-  // function refs rebuild the list each patch; unknown = unmounted slot
+  // function refs rebuild the list each patch; unknown = unmounted slot.
+  // BOTH strips carry [role=tab] — the wide/narrow strip and the
+  // compact chips — so the keyboard walk queries whichever is mounted
   void el
   void nextTick(() => {
-    tabAnchors.value = stripEl.value ? [...stripEl.value.querySelectorAll<HTMLElement>('[role="tab"]')] : []
+    const host = stripEl.value ?? chipsEl.value
+    tabAnchors.value = host ? [...host.querySelectorAll<HTMLElement>('[role="tab"]')] : []
   })
 }
 
@@ -204,7 +294,8 @@ function focusTab(i: number) {
 function focusTabId(id: string) {
   const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id
   void nextTick(() => {
-    stripEl.value?.querySelector<HTMLElement>(`[data-testid="tab-${esc}"]`)?.focus()
+    const host = stripEl.value ?? chipsEl.value
+    host?.querySelector<HTMLElement>(`[data-testid="tab-${esc}"]`)?.focus()
   })
 }
 
@@ -427,6 +518,7 @@ const moreSections = computed(() => {
 
 function openBoard(id: string) {
   moreShow.value = false
+  sheetOpen.value = false
   router.push({ name: 'board', params: { ...projectParams(props.project), dashboardId: id } })
 }
 
@@ -516,14 +608,91 @@ defineExpose({
 
 <template>
   <div class="dtabs-wrap">
+    <!-- COMPACT (R4, §2.4): the 24px chip strip (the picker's narrow
+         variant) + the ONE More trigger (the shell's grammar) — the
+         34px underline strip and its right cluster never render at
+         this tier (Edit included: D4, "Hidden" — the sheet carries
+         the honest note) -->
     <div
+      v-if="compact"
+      class="dchips-row"
+    >
+      <nav
+        ref="chipsEl"
+        class="dchips"
+        role="tablist"
+        aria-label="Project dashboards"
+        data-testid="dashboard-tabs"
+        :data-scroll="chipsFade"
+      >
+        <a
+          v-for="(t, i) in visibleRows"
+          :key="t.id"
+          :ref="collectAnchor"
+          :href="tabHref(t.id)"
+          class="dchip"
+          :class="{ active: t.id === activeId && onBoard, default: t.id === defaultId }"
+          role="tab"
+          draggable="false"
+          :aria-selected="t.id === activeId && onBoard ? 'true' : 'false'"
+          :aria-label="tabAria(t)"
+          :tabindex="(onBoard && t.id === activeId) || (!activeInStrip && i === 0) ? 0 : -1"
+          :data-testid="`tab-${t.id}`"
+          @click="onTabClick($event, t.id)"
+          @keydown="onTabKeydown($event, t, i)"
+        >
+          <TorIcon
+            v-if="t.id === defaultId"
+            name="home"
+            :size="12"
+            class="mark"
+            aria-hidden="true"
+          />
+          <span class="tname">{{ t.name }}</span>
+          <TorIcon
+            v-if="t.scope === 'personal'"
+            name="user"
+            :size="12"
+            class="mark me"
+            aria-hidden="true"
+          />
+        </a>
+      </nav>
+      <button
+        ref="sheetBtn"
+        class="more-trigger"
+        type="button"
+        data-testid="dashboard-more-trigger"
+        :aria-expanded="sheetOpen"
+        aria-haspopup="dialog"
+        :aria-label="sheetOpen ? 'Close more dashboard tools' : 'Open more dashboard tools (boards, auto-refresh, fullscreen)'"
+        @click="sheetOpen = !sheetOpen"
+      >
+        <TorIcon
+          name="more"
+          :size="14"
+        />
+        More
+        <span class="tor-nums">{{ everyRow.length }}</span>
+      </button>
+    </div>
+
+    <!-- WIDE + NARROW: the strip (narrow: the strip scroll-fades, every
+         pinned tab rendered; wide: the measured prefix + More) -->
+    <div
+      v-else
       ref="stripEl"
       class="dtabs"
       role="tablist"
       aria-label="Project dashboards"
       data-testid="dashboard-tabs"
     >
-      <ul class="dtabs-list">
+      <ul
+        ref="listEl"
+        class="dtabs-list"
+        :class="{ scroll: narrow }"
+        :data-scroll="narrow ? listFade : undefined"
+      >
         <li
           v-for="(t, i) in visibleRows"
           :key="t.id"
@@ -748,6 +917,170 @@ defineExpose({
       @select="onMenuSelect"
       @clickoutside="menuShow = false"
     />
+
+    <!-- COMPACT (R4): the toolbar's More, the SHELL'S grammar (R2's
+         BottomBar More — aria-expanded trigger + a bottom NDrawer, not
+         a desktop popover): the ⟳ cadence rows, Open fullscreen, and
+         the D4 note ride the sheet on board routes; the boards browser
+         (search + sections + New/Manage) rides it on every route. A
+         cadence pick or fullscreen closes it; Escape/Backdrop close it
+         (NDrawer defaults); focus returns to the trigger -->
+    <NDrawer
+      v-if="compact"
+      v-model:show="sheetOpen"
+      placement="bottom"
+      height="auto"
+      aria-label="More dashboard tools"
+      data-testid="dashboard-more-sheet"
+      @after-leave="onSheetAfterLeave"
+    >
+      <div class="dsheet">
+        <div class="dsheet-head">
+          <span class="dsheet-title">More</span>
+          <button
+            class="dsheet-close"
+            type="button"
+            aria-label="Close more dashboard tools"
+            data-testid="dashboard-more-close"
+            @click="sheetOpen = false"
+          >
+            <TorIcon
+              name="x"
+              :size="14"
+            />
+          </button>
+        </div>
+
+        <template v-if="viewing && activeBoard">
+          <section
+            class="dsheet-sec"
+            aria-label="Auto-refresh"
+          >
+            <h3 class="more-h">
+              Auto-refresh
+            </h3>
+            <ul class="dsheet-choices">
+              <li
+                v-for="c in REFRESH_CHOICES"
+                :key="c.value"
+              >
+                <button
+                  class="dsheet-choice"
+                  type="button"
+                  :aria-current="refreshValue === c.value ? 'true' : undefined"
+                  :data-testid="`sheet-refresh-${c.value}`"
+                  @click="pickRefreshInSheet(c.value)"
+                >
+                  <span>{{ c.label }}</span>
+                  <TorIcon
+                    v-if="refreshValue === c.value"
+                    name="check"
+                    :size="14"
+                    class="dsheet-check"
+                  />
+                </button>
+              </li>
+            </ul>
+          </section>
+          <button
+            class="dsheet-row"
+            type="button"
+            data-testid="sheet-fullscreen"
+            @click="fullscreenFromSheet"
+          >
+            <TorIcon
+              name="fullscreen"
+              :size="16"
+            />
+            Open fullscreen
+          </button>
+          <!-- D4 (the owner's ruling, verbatim "Hidden"): Edit does not
+               render at compact — the honest note says why and where -->
+          <p
+            class="dsheet-note"
+            data-testid="sheet-edit-note"
+          >
+            <TorIcon
+              name="pencil"
+              :size="13"
+            />
+            Edit needs a wider screen
+          </p>
+        </template>
+
+        <div class="more-menu dsheet-boards">
+          <input
+            v-model="moreQuery"
+            class="more-search"
+            type="search"
+            placeholder="Search dashboards"
+            aria-label="Search dashboards"
+            data-testid="more-search"
+          >
+          <p
+            v-if="!moreSections.length"
+            class="more-empty"
+          >
+            Nothing matches "{{ moreQuery }}".
+          </p>
+          <section
+            v-for="s in moreSections"
+            :key="s.key"
+            class="more-sec"
+            :aria-label="s.label"
+          >
+            <h3 class="more-h">
+              {{ s.label }}
+            </h3>
+            <ul class="more-list">
+              <li
+                v-for="r in s.rows"
+                :key="`${s.key}-${r.id}`"
+                class="more-row"
+                :class="{ active: r.id === activeId }"
+              >
+                <button
+                  class="more-open"
+                  type="button"
+                  :data-testid="`more-open-${r.id}`"
+                  @click="openBoard(r.id)"
+                >
+                  <span class="more-name">{{ r.name }}</span>
+                  <span class="more-count tor-nums">{{ r.widgets }}</span>
+                </button>
+                <button
+                  class="more-pin"
+                  type="button"
+                  :aria-label="r.pinned ? `Unpin ${r.name}` : `Pin ${r.name}`"
+                  :title="r.pinned ? 'Unpin' : 'Pin to tabs'"
+                  :data-testid="`more-pin-${r.id}`"
+                  @click.stop="togglePin(r)"
+                >
+                  <TorIcon
+                    :name="r.pinned ? 'pin' : 'pin-off'"
+                    :size="13"
+                  />
+                </button>
+              </li>
+            </ul>
+          </section>
+          <footer class="more-foot">
+            <DashboardNewPopover
+              :project="props.project"
+              @created="sheetOpen = false"
+            />
+            <router-link
+              class="more-manage"
+              :to="{ name: 'dashboards-manage', params: projectParams(props.project) }"
+              data-testid="more-manage"
+              @click="sheetOpen = false"
+            >
+              Manage dashboards
+            </router-link>
+          </footer>
+        </div>
+      </div>
+    </NDrawer>
   </div>
 </template>
 
@@ -778,6 +1111,136 @@ defineExpose({
   flex: 1;
   white-space: nowrap;
 }
+/* NARROW (R4, §2.4 "tab strip scroll-fade"): every pinned tab
+ * renders and the strip scrolls — bar hidden, the data-scroll edge
+ * fades (useScrollFades, §2.6) mark the edges that hold more; smooth
+ * scroll is motion-safe only */
+.dtabs-list.scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-right: var(--tor-space-2);
+}
+.dtabs-list.scroll::-webkit-scrollbar {
+  display: none;
+}
+.dtabs-list.scroll[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.dtabs-list.scroll[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.dtabs-list.scroll[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 24px),
+    linear-gradient(to left, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dtabs-list.scroll {
+    scroll-behavior: smooth;
+  }
+}
+/* ── COMPACT (R4, §2.4): the chip strip row ───────────────────────── */
+/* the row: the chip strip scrolls (fades below), the ONE More trigger
+ * sits right — no underline strip, no ⟳/⛶/Edit cluster at this tier */
+.dchips-row {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-width: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding-bottom: var(--tor-space-2);
+}
+/* the chips ARE the picker's narrow variant (TorFilterPicker's
+ * tfp-navstrip/tfp-navchip grammar, fable-decided): a horizontally
+ * scrolling strip of 24px chips — bar hidden, the data-scroll fades */
+.dchips {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 2px 2px; /* the active tint's breathing room, no clip */
+}
+.dchips::-webkit-scrollbar {
+  display: none;
+}
+.dchips[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+}
+.dchips[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+}
+.dchips[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 20px),
+    linear-gradient(to left, transparent 0, #fff 20px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dchips {
+    scroll-behavior: smooth;
+  }
+}
+/* the chips ARE the picker's narrow variant (TorFilterPicker's
+ * tfp-navstrip/tfp-navchip grammar, fable-decided): a horizontally
+ * scrolling strip of 24px chips — bar hidden, the data-scroll fades.
+ * Scoped as `.dchips a.dchip` on purpose: the DESKTOP tab rules
+ * (`a[role='tab'] { height: 34px … }` + the active ::after underline)
+ * match chips too (they are role=tab anchors) and would win the tie —
+ * the chip grammar is NOT the 34px underline grammar */
+.dchips a.dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--tor-filter-token-h);
+  box-sizing: border-box;
+  padding: 0 var(--tor-space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.dchips a.dchip:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.dchips a.dchip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* the ACTIVE law is the picker chip's: the nav tint pill (never an
+ * underline — the 34px strip's grammar does not exist at this tier,
+ * and its ::after bar is explicitly retired) */
+.dchips a.dchip.active {
+  background: var(--color-nav-item-bg-active);
+  border-color: transparent;
+  color: var(--color-nav-item-text-active);
+}
+.dchips a.dchip[aria-selected='true']::after {
+  content: none;
+}
+.dchips a.dchip .tname {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dchips a.dchip.default .mark {
+  color: var(--color-nav-item-text-active);
+  opacity: 0.75;
+}
+/* the compact row's More trigger rides the shared .more-trigger below */
+
 .dtab-slot {
   position: relative;
   display: flex;
@@ -959,6 +1422,128 @@ a[role='tab'][aria-selected='true']::after {
 
 <style>
 /* the More popover content — UNSCOPED: NPopover portals to body */
+
+/* ── COMPACT (R4): the toolbar's More SHEET — UNSCOPED for the same
+ * reason (NDrawer portals its panel to body). The shell's More-sheet
+ * grammar (R2's BottomBar): head row + full-width rows ≥44px (thumb
+ * targets, §2.6), safe-area bottom padding, reduced motion handled by
+ * the drawer laws BottomBar already ships */
+.dsheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-4) var(--tor-space-4) calc(var(--tor-space-4) + env(safe-area-inset-bottom));
+}
+.dsheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dsheet-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.dsheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.dsheet-close:hover,
+.dsheet-close:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.dsheet-close:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.dsheet-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dsheet-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* a cadence row: the shell's sheet-row density — full-width, ≥44px,
+ * the active choice marked by the check glyph + aria-current (never
+ * color alone) */
+.dsheet-choice,
+.dsheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+  min-height: 44px;
+  padding: 0 var(--tor-space-2);
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-md);
+  text-align: left;
+  cursor: pointer;
+}
+.dsheet-row {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.dsheet-choice:hover,
+.dsheet-row:hover,
+.dsheet-choice:focus-visible,
+.dsheet-row:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.dsheet-choice:focus-visible,
+.dsheet-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.dsheet-choice[aria-current='true'] {
+  background: var(--color-nav-item-bg-active);
+  color: var(--color-nav-item-text-active);
+}
+.dsheet-check {
+  color: var(--color-nav-item-text-active);
+}
+/* D4's honest note: muted, an icon + the owner's words — Edit is
+ * HIDDEN at compact, and this is the spot that says where it went */
+.dsheet-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: var(--tor-space-2);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+/* the boards browser reuses the popover's .more-menu grammar; in the
+ * drawer it goes full-width and the drawer owns the scroll */
+.dsheet .dsheet-boards.more-menu {
+  width: auto;
+  max-height: none;
+  overflow-y: visible;
+  padding: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--tor-space-2);
+}
+
 .more-menu {
   display: flex;
   flex-direction: column;
