@@ -277,7 +277,7 @@ describe('MilestonesView', () => {
       },
       '/testruns': { data: [], page: { limit: 1, total: 0 } },
     })
-    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
     await flushPromises()
     await w.find('[data-testid="milestone-create-toggle"]').trigger('click')
     await w.find('[data-testid="milestone-create-name"]').setValue('1.5.0')
@@ -301,7 +301,7 @@ describe('MilestonesTable', () => {
     })
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone()] },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     await w.find('[data-testid="milestone-expand-1.4.0"]').trigger('click')
@@ -332,7 +332,7 @@ describe('MilestonesTable', () => {
     })
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone()] },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
@@ -358,7 +358,7 @@ describe('MilestonesTable', () => {
     })
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone()] },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
@@ -379,7 +379,7 @@ describe('MilestonesTable', () => {
     })
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone()] },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
@@ -404,7 +404,7 @@ describe('MilestonesTable', () => {
     })
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone()] },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
@@ -468,7 +468,7 @@ describe('MilestonesTable', () => {
     })
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_0', name: '1.3.0', runCount: 0 })] },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     // 3 runs assigned: refused, with the reason on the button
@@ -502,7 +502,7 @@ describe('MilestonesTable', () => {
           milestone({ id: 'mst_arc', name: '1.2.0', status: 'archived' }),
         ],
       },
-      global: { stubs: { RouterLink: RouterLinkStub } },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
     const verbs = async (name: string) => {

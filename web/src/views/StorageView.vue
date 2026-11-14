@@ -18,11 +18,20 @@ import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, 
 import { ApiError } from '@/api/client'
 import { errorText } from '@/lib/errorText'
 import { humanBytes } from '@/lib/format'
+import { useScrollFades } from '@/composables/useScrollFades'
 import MetricSparkline from '@/components/MetricSparkline.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 
 const DAYS = 14
+
+// ── the scroll-fade scroller (fable Block 0 R5, §2.3): the per-project
+// table scrolls inside [data-scroll] with edge fades (only while an
+// edge holds more) and pins the PROJECT column (§2.4's storage row:
+// “the tor-nums table scroll-fade with a sticky first column”) — the
+// identity a row keeps while its numbers scroll away
+const tableScrollEl = ref<HTMLElement | null>(null)
+const tableFade = useScrollFades(tableScrollEl)
 
 const loading = ref(true)
 const loadErr = ref<{ message: string; guidance?: string } | null>(null)
@@ -259,81 +268,93 @@ onMounted(load)
             estimates ({{ projects[0]?.db_bytes_method ?? 'row-proportional' }}).
           </p>
         </div>
-        <table class="tor-nums">
-          <thead>
-            <tr>
-              <th scope="col">
-                Project
-              </th>
-              <th scope="col">
-                Blobs
-              </th>
-              <th scope="col">
-                Trend ({{ DAYS }}d)
-              </th>
-              <th scope="col">
-                Pinned
-              </th>
-              <th scope="col">
-                DB, estimated
-              </th>
-              <th scope="col">
-                Rows
-              </th>
-              <th scope="col">
-                Quota
-              </th>
-              <th scope="col">
-                Retention
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="p in projects"
-              :key="p.id"
-            >
-              <th scope="row">
-                {{ p.id }}
-              </th>
-              <td>{{ humanBytes(p.blob_bytes) }}</td>
-              <td>
-                <MetricSparkline
-                  v-if="points(p.trend).length > 1"
-                  :name="`${p.id} blob bytes`"
-                  :points="points(p.trend)"
-                />
-                <span
-                  v-else
-                  class="no-trend"
-                >no snapshots yet</span>
-              </td>
-              <td>{{ humanBytes(p.pinned_blob_bytes) }}</td>
-              <td>{{ humanBytes(p.db_bytes) }}</td>
-              <td>{{ p.result_rows.toLocaleString() }}</td>
-              <td>
-                <span
-                  v-if="p.quota && p.quota.bytes"
-                  :class="{ soft: p.quota.over_soft }"
-                >{{ humanBytes(p.quota.used) }} / {{ humanBytes(p.quota.bytes) }}</span>
-                <span
-                  v-else
-                  class="muted"
-                >none</span>
-              </td>
-              <td>
-                <span
-                  v-if="p.retention.override"
-                  class="override"
-                >shortened</span>
-                <span
-                  v-else
-                  class="muted"
-                >org default</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div
+          ref="tableScrollEl"
+          class="tscroll"
+          :data-scroll="tableFade"
+        >
+          <table class="tor-nums">
+            <thead>
+              <tr>
+                <th
+                  scope="col"
+                  class="pin pin-1 pin-last"
+                >
+                  Project
+                </th>
+                <th scope="col">
+                  Blobs
+                </th>
+                <th scope="col">
+                  Trend ({{ DAYS }}d)
+                </th>
+                <th scope="col">
+                  Pinned
+                </th>
+                <th scope="col">
+                  DB, estimated
+                </th>
+                <th scope="col">
+                  Rows
+                </th>
+                <th scope="col">
+                  Quota
+                </th>
+                <th scope="col">
+                  Retention
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="p in projects"
+                :key="p.id"
+              >
+                <th
+                  scope="row"
+                  class="pin pin-1 pin-last"
+                >
+                  {{ p.id }}
+                </th>
+                <td>{{ humanBytes(p.blob_bytes) }}</td>
+                <td>
+                  <MetricSparkline
+                    v-if="points(p.trend).length > 1"
+                    :name="`${p.id} blob bytes`"
+                    :points="points(p.trend)"
+                  />
+                  <span
+                    v-else
+                    class="no-trend"
+                  >no snapshots yet</span>
+                </td>
+                <td>{{ humanBytes(p.pinned_blob_bytes) }}</td>
+                <td>{{ humanBytes(p.db_bytes) }}</td>
+                <td>{{ p.result_rows.toLocaleString() }}</td>
+                <td>
+                  <span
+                    v-if="p.quota && p.quota.bytes"
+                    :class="{ soft: p.quota.over_soft }"
+                  >{{ humanBytes(p.quota.used) }} / {{ humanBytes(p.quota.bytes) }}</span>
+                  <span
+                    v-else
+                    class="muted"
+                  >none</span>
+                </td>
+                <td>
+                  <span
+                    v-if="p.retention.override"
+                    class="override"
+                  >shortened</span>
+                  <span
+                    v-else
+                    class="muted"
+                  >org default</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </template>
   </section>
@@ -624,5 +645,48 @@ tbody tr:last-child th {
 
 .quota .soft {
   color: var(--color-intent-warning-text);
+}
+
+/* ── narrow + compact: the scroll-fade table (Block 0 R5, §2.3 + §2.4's
+ * storage row) ─────────────────────────────────────────────────────────
+ * The pane keeps its padding; the inner .tscroll is the scrollport:
+ * bar hidden, the useScrollFades masks on data-scroll mark the edge
+ * with more (never at rest), contain: paint keeps the wide table out
+ * of the document's scrollable overflow (measured: the 8-column
+ * table's box leaks through an overflow clip alone). The PROJECT
+ * column pins; border-collapse flips to separate at the tiers (sticky
+ * cells are unreliable under collapse; spacing 0 + the existing
+ * bottom borders render identically). Wide (≥1024) never enters. */
+@media (max-width: 1023px) {
+  .tscroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    contain: paint;
+  }
+  .tscroll::-webkit-scrollbar {
+    display: none;
+  }
+  .tscroll[data-scroll='start'],
+  .tscroll[data-scroll='middle'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .tscroll table {
+    border-collapse: separate;
+    border-spacing: 0;
+    white-space: nowrap;
+    min-width: 100%;
+  }
+  .tscroll .pin {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--color-bg-raised);
+  }
+  .tscroll .pin-last {
+    border-right: 1px solid var(--color-border-subtle);
+  }
+  .tscroll tbody tr:hover .pin {
+    background: var(--color-control-bg-hover);
+  }
 }
 </style>

@@ -23,9 +23,11 @@ import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
+import { useViewport } from '@/lib/viewport'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import { filterContains } from '@/lib/filterContexts'
 import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
+import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
@@ -40,6 +42,12 @@ const route = useRoute()
 const router = useRouter()
 const { projectParams } = useSpaceNav()
 const toast = useToastStore()
+
+// the tier (Block 0 §2.1): compact collapses the toolbar's secondary
+// actions behind the ⋯ More (R5 §2.4) — Auto + refresh (the live
+// heartbeat, §2.5's always-visible law) and the grouping select stay
+// inline; narrow/wide keep the full toolbar
+const { compact } = useViewport()
 
 const project = computed(() => (route.params.project as string) ?? '')
 
@@ -588,6 +596,43 @@ watch(project, fetchLabelKinds, { immediate: true })
 const hasAny = computed(() => total.value > 0)
 const filteredEmpty = computed(() => !loading.value && !error.value && !groupBy.value && items.value.length === 0)
 
+// the compact ⋯ menu (R5 §2.4): the toolbar's secondary actions —
+// Show hidden, Latest per group (grouping only), CSV. Toggles carry
+// their live state as the check glyph; CSV keeps its disabled law.
+const toolbarMore = computed<ToolbarMoreItem[]>(() => [
+  {
+    key: 'show-hidden',
+    label: showHidden.value ? 'Showing hidden' : 'Show hidden',
+    icon: 'eye',
+    on: showHidden.value,
+    title:
+      'Hidden runs stay out of every list and statistic; maintainers can list them here to unhide or inspect (the server role-gates the view)',
+    testid: 'more-show-hidden',
+    action: () => setShowHidden(!showHidden.value),
+  },
+  ...(singleKeyGroup.value
+    ? [
+        {
+          key: 'latest-per-group',
+          label: 'Latest per group',
+          icon: 'layers',
+          on: latestPerGroup.value,
+          title: 'Show only the newest run in every group',
+          testid: 'more-latest-per-group',
+          action: () => setLatestPerGroup(!latestPerGroup.value),
+        },
+      ]
+    : []),
+  {
+    key: 'csv',
+    label: 'CSV',
+    icon: 'download',
+    disabled: exporting.value || (!hasAny.value && !groupBy.value),
+    testid: 'more-csv',
+    action: () => void exportCsv(),
+  },
+])
+
 onBeforeUnmount(() => loadSeq++)
 </script>
 
@@ -650,6 +695,7 @@ onBeforeUnmount(() => loadSeq++)
             <span class="tor-sr">Refresh testruns</span>
           </button>
           <button
+            v-if="!compact"
             class="live-pill"
             :class="{ on: showHidden }"
             type="button"
@@ -692,7 +738,7 @@ onBeforeUnmount(() => loadSeq++)
             />
           </div>
           <button
-            v-if="singleKeyGroup"
+            v-if="singleKeyGroup && !compact"
             class="live-pill"
             :class="{ on: latestPerGroup }"
             type="button"
@@ -714,6 +760,7 @@ onBeforeUnmount(() => loadSeq++)
         />
         <div class="cluster">
           <button
+            v-if="!compact"
             class="csv"
             type="button"
             :disabled="exporting || (!hasAny && !groupBy)"
@@ -725,6 +772,15 @@ onBeforeUnmount(() => loadSeq++)
             />
             <span>CSV</span>
           </button>
+          <!-- compact (R5 §2.4): the secondary actions collapse behind
+               the ⋯ More — the shell's grammar; Auto + refresh (the live
+               state, §2.5) and the grouping select stay inline -->
+          <ToolbarMore
+            v-if="compact"
+            label="Test runs toolbar, more actions"
+            testid="testruns-toolbar-more"
+            :items="toolbarMore"
+          />
         </div>
       </div>
     </header>
@@ -990,6 +1046,19 @@ onBeforeUnmount(() => loadSeq++)
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
   border-bottom: 1px solid var(--color-border-subtle);
+}
+/* ── narrow + compact (Block 0 R5): the grouped section rows wrap
+ * instead of pushing the document wide (measured docSW 716 at 390 —
+ * a flex row of nowrap chips/bars overflows its box). The 2-line
+ * fold is the compact row vocabulary (§2.4); no data hides. */
+@media (max-width: 1023px) {
+  .grow {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .grow-ref {
+    flex: 1 1 120px;
+  }
 }
 .grow:last-of-type {
   border-bottom: 0;

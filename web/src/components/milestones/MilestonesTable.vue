@@ -6,12 +6,13 @@
  * consequence-first), inline rename (the old name keeps resolving as an
  * alias), merge-into, and delete (refuses while runs are assigned).
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { MilestoneCaseItem, MilestoneItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { absTime, relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { useScrollFades } from '@/composables/useScrollFades'
 import TorIcon from '@/components/TorIcon.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { deleteMilestone, fetchMilestone, fetchMilestoneCases, mergeMilestones, patchMilestone } from './api'
@@ -23,6 +24,16 @@ const props = defineProps<{ project: string; milestones: MilestoneItem[] }>()
 const emit = defineEmits<{ (e: 'changed'): void }>()
 
 const toast = useToastStore()
+
+// ── the scroll-fade scroller (fable Block 0 R5, §2.3): narrow/compact
+// scrolls the table inside [data-scroll] with edge fades (only while
+// an edge holds more) and pins the MILESTONE name — the identity
+// column (§2.6) — so a row stays nameable mid-scroll. The scroller
+// carries contain: paint (the wide-table leak law, see the CSS); that
+// is why the row menu below TELEPORTS: paint containment would clip a
+// last-row menu at the table's bottom edge.
+const scrollEl = ref<HTMLElement | null>(null)
+const tableFade = useScrollFades(scrollEl)
 
 // ── census expand (one open row at a time) ────────────────────────────────
 
@@ -192,13 +203,99 @@ async function transition(m: MilestoneItem, to: string) {
 // ── the row menu ──────────────────────────────────────────────────────────
 
 const menuFor = ref('')
-
-function toggleMenu(id: string) {
-  menuFor.value = menuFor.value === id ? '' : id
+/** the teleported menu's viewport coords (fixed; set from the trigger
+ *  at open — scroll closes the menu instead of letting it detach) */
+const menuStyle = ref<Record<string, string>>({})
+/** the teleported menu element (refs bind through Teleport; a
+ *  FUNCTION ref — a string ref inside the v-for collects an array,
+ *  the renameInput lesson two screens up) */
+const menuEl = ref<HTMLElement | null>(null)
+function setMenuEl(el: unknown) {
+  menuEl.value = el instanceof HTMLElement ? el : null
 }
 
+function toggleMenu(id: string) {
+  if (menuFor.value === id) {
+    menuFor.value = ''
+    return
+  }
+  menuFor.value = id
+  void nextTick(() => {
+    positionMenu()
+    // the popover law: opening a menu moves focus INTO it (the menu
+    // lives at body level — far from the trigger in tab order), so
+    // Escape/arrows work where the user actually is. preventScroll:
+    // the browser's focus-scroll would trip the scroll-closer below
+    // and slam the menu shut the instant it opens
+    menuEl.value?.querySelector<HTMLElement>('button.menu-item:not(:disabled)')?.focus({ preventScroll: true })
+  })
+}
+
+/** close + hand focus back to the ⋮ (§2.6) */
+function closeRowMenu() {
+  const id = menuFor.value
+  menuFor.value = ''
+  if (id) rowMenuBtns.get(id)?.focus()
+}
+
+function positionMenu() {
+  const btn = rowMenuBtns.get(menuFor.value)
+  if (!btn) return
+  const r = btn.getBoundingClientRect()
+  // right-aligned under the ⋮ (fixed positioning: the menu floats at
+  // the viewport, body-level — safe above every contained scroller)
+  menuStyle.value = {
+    top: `${Math.round(r.bottom) + 4}px`,
+    right: `${Math.round(window.innerWidth - r.right)}px`,
+  }
+}
+
+/** ANY scroll (the pane, the table scroller, the page) either
+ *  REPOSITIONS the menu under its ⋮ (the row is still on screen — the
+ *  menu tracks it like a sticky popover) or closes it (the anchor
+ *  left the viewport). A plain close-on-scroll would also eat the
+ *  browser's queued scroll event that lands right after the opening
+ *  click (measured: .tscroll fires its scroll event 1ms AFTER the
+ *  click that opened the menu). */
+function onAnyScroll() {
+  const open = menuFor.value
+  const btn = open ? rowMenuBtns.get(open) : undefined
+  if (!open || !btn) return
+  const r = btn.getBoundingClientRect()
+  if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
+    menuFor.value = ''
+  } else {
+    positionMenu()
+  }
+}
+
+/** a pointerdown outside the trigger and the menu closes (the popover
+ *  law — the same one ToolbarMore ships) */
+function onDocPointerdown(e: PointerEvent) {
+  const open = menuFor.value
+  if (!open) return
+  const btn = rowMenuBtns.get(open)
+  const t = e.target as Node
+  if (btn?.contains(t) || menuEl.value?.contains(t)) return
+  menuFor.value = ''
+}
+
+watch(menuFor, (v) => {
+  if (v) {
+    window.addEventListener('scroll', onAnyScroll, true)
+    document.addEventListener('pointerdown', onDocPointerdown)
+  } else {
+    window.removeEventListener('scroll', onAnyScroll, true)
+    document.removeEventListener('pointerdown', onDocPointerdown)
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onAnyScroll, true)
+  document.removeEventListener('pointerdown', onDocPointerdown)
+})
+
 function onMenuKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') menuFor.value = ''
+  if (e.key === 'Escape') closeRowMenu()
 }
 
 // ── merge (into a target; old name keeps resolving) ───────────────────────
@@ -292,410 +389,428 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
     class="tbl-wrap"
     data-testid="milestones-table"
   >
-    <table class="tbl">
-      <thead>
-        <tr>
-          <th><span class="tor-sr">Expand</span></th>
-          <th>Milestone</th>
-          <th>Status</th>
-          <th>Verdict</th>
-          <th>Readiness</th>
-          <th class="tor-nums">
-            Runs
-          </th>
-          <th class="tor-nums">
-            Open defects
-          </th>
-          <th>Dates</th>
-          <th><span class="tor-sr">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <template
-          v-for="m in milestones"
-          :key="m.id"
-        >
-          <tr
-            :class="{ dim: m.status === 'archived', busy: actingId === m.id }"
-            :data-testid="`milestone-row-${m.name}`"
+    <div
+      ref="scrollEl"
+      class="tscroll"
+      :data-scroll="tableFade"
+    >
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th><span class="tor-sr">Expand</span></th>
+            <th class="pin pin-1 pin-last">
+              Milestone
+            </th>
+            <th>Status</th>
+            <th>Verdict</th>
+            <th>Readiness</th>
+            <th class="tor-nums">
+              Runs
+            </th>
+            <th class="tor-nums">
+              Open defects
+            </th>
+            <th>Dates</th>
+            <th><span class="tor-sr">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template
+            v-for="m in milestones"
+            :key="m.id"
           >
-            <td class="exp">
-              <button
-                type="button"
-                class="iconbtn"
-                :aria-expanded="expandedId === m.id"
-                :aria-label="`Readiness census for ${m.name}`"
-                :data-testid="`milestone-expand-${m.name}`"
-                @click="toggleExpand(m)"
-              >
-                <TorIcon
-                  :name="expandedId === m.id ? 'chevron-down' : 'chevron-right'"
-                  :size="13"
-                />
-              </button>
-            </td>
-            <td class="namecell">
-              <template v-if="renamingId === m.id">
-                <input
-                  ref="renameInput"
-                  v-model="renameDraft"
-                  class="name-input"
-                  type="text"
-                  maxlength="256"
-                  aria-label="Milestone name"
-                  @keydown.enter.prevent="commitRename(m)"
-                  @keydown.esc.prevent="cancelRename()"
-                  @blur="commitRename(m)"
-                >
-                <p class="rename-hint">
-                  The old name keeps resolving as an alias (CI on the old tag
-                  lands here).
-                </p>
-              </template>
-              <template v-else>
-                <span class="name">{{ m.name }}</span>
-                <span class="meta">
-                  <span
-                    v-if="m.kind === 'iteration'"
-                    class="kindtag"
-                    title="iteration: membership is computed from run dates, never assigned"
-                  >iteration</span>
-                  <span
-                    v-if="m.aliasCount"
-                    class="aliascount"
-                    :title="`${m.aliasCount} aliases: renamed-from and merged names keep resolving`"
-                  >{{ m.aliasCount }} alias{{ m.aliasCount === 1 ? '' : 'es' }}</span>
-                  <span
-                    class="origin"
-                    :title="`origin ${m.origin}`"
-                  >{{ m.origin }}</span>
-                </span>
-              </template>
-            </td>
-            <td>
-              <span
-                class="statusword"
-                :class="m.status"
-              >{{ m.status }}</span>
-            </td>
-            <td>
-              <span
-                class="mst-verdict"
-                :class="verdictBadge(m.verdict).tone"
-                :data-testid="`milestone-verdict-${m.name}`"
-                :title="verdictFrozen(m) && m.verdictAt
-                  ? `frozen at release (${absTime(m.verdictAt)})`
-                  : 'recomputed as runs finish'"
-              >
-                <span
-                  class="dot"
-                  aria-hidden="true"
-                />
-                {{ verdictBadge(m.verdict).label }}
-                <TorIcon
-                  v-if="verdictFrozen(m) && !verdictBadge(m.verdict).empty"
-                  class="frozen"
-                  name="lock"
-                  :size="11"
-                />
-              </span>
-            </td>
-            <td>
-              <template v-if="m.caseTotal">
-                <span class="census-bar">
-                  <span
-                    v-for="b in readinessOf(m)"
-                    :key="b.cls"
-                    class="seg"
-                    :class="b.cls"
-                    :style="{ width: `${(b.n / m.caseTotal) * 100}%` }"
-                    :title="`${b.n} ${b.label}`"
-                  />
-                </span>
-                <span class="census-total tor-nums">{{ m.caseTotal }}</span>
-              </template>
-              <span
-                v-else
-                class="nocases"
-                title="no run assigned to this milestone has finished yet"
-              >no case data</span>
-            </td>
-            <td class="tor-nums">
-              <a
-                v-if="m.runCount"
-                class="runlink"
-                :href="runsHref(m)"
-              >{{ m.runCount }}</a>
-              <span
-                v-else
-                class="nocases"
-              >0</span>
-            </td>
-            <td
-              class="tor-nums"
-              :class="{ zero: !m.openDefects }"
-              title="defects introduced here and still open"
+            <tr
+              :class="{ dim: m.status === 'archived', busy: actingId === m.id }"
+              :data-testid="`milestone-row-${m.name}`"
             >
-              {{ m.openDefects }}
-            </td>
-            <td class="dates">
-              {{ dateLine(m) }}
-            </td>
-            <td class="acts">
-              <span class="rowmenu">
+              <td class="exp">
                 <button
-                  :ref="setMenuBtn(m.id)"
                   type="button"
                   class="iconbtn"
-                  :aria-expanded="menuFor === m.id"
-                  aria-label="Milestone actions"
-                  :data-testid="`milestone-menu-${m.name}`"
-                  @click="toggleMenu(m.id)"
+                  :aria-expanded="expandedId === m.id"
+                  :aria-label="`Readiness census for ${m.name}`"
+                  :data-testid="`milestone-expand-${m.name}`"
+                  @click="toggleExpand(m)"
                 >
                   <TorIcon
-                    name="more"
-                    :size="14"
+                    :name="expandedId === m.id ? 'chevron-down' : 'chevron-right'"
+                    :size="13"
                   />
                 </button>
-                <div
-                  v-if="menuFor === m.id"
-                  class="pop menu"
-                  role="menu"
-                  aria-label="Milestone actions"
-                  @keydown="onMenuKeydown"
-                >
-                  <button
-                    type="button"
-                    class="menu-item"
-                    role="menuitem"
-                    @click="startRename(m)"
+              </td>
+              <td class="namecell pin pin-1 pin-last">
+                <template v-if="renamingId === m.id">
+                  <input
+                    ref="renameInput"
+                    v-model="renameDraft"
+                    class="name-input"
+                    type="text"
+                    maxlength="256"
+                    aria-label="Milestone name"
+                    @keydown.enter.prevent="commitRename(m)"
+                    @keydown.esc.prevent="cancelRename()"
+                    @blur="commitRename(m)"
                   >
-                    Rename…
-                  </button>
-                  <button
-                    type="button"
-                    class="menu-item"
-                    role="menuitem"
-                    :disabled="m.status === 'archived'"
-                    @click="startMerge(m)"
-                  >
-                    Merge into…
-                  </button>
-                  <button
-                    v-for="t in transitionsOf(m.status)"
-                    :key="t.to"
-                    type="button"
-                    class="menu-item"
-                    role="menuitem"
-                    :title="t.hint"
-                    @click="armTransition(m, t.to, t.label, t.hint)"
-                  >
-                    {{ t.label }}…
-                  </button>
-                  <button
-                    type="button"
-                    class="menu-item danger"
-                    role="menuitem"
-                    :disabled="m.runCount > 0"
-                    :title="m.runCount > 0 ? `${m.runCount} runs are assigned: merge it instead` : 'delete the milestone'"
-                    @click="armDelete(m)"
-                  >
-                    Delete…
-                  </button>
-                </div>
-              </span>
-            </td>
-          </tr>
-          <!-- ux-overhaul F4: the armed T2 confirm (transition/delete)
-               sits HERE, in place under the row it acts on -->
-          <tr
-            v-if="confirming && confirming.m.id === m.id && (confirming.kind === 'transition' || confirming.kind === 'delete')"
-            class="census-row confirm-row"
-          >
-            <td :colspan="9">
-              <ConsequenceStrip
-                v-if="confirming.kind === 'transition'"
-                :label="`Set ${m.name} to ${confirming.to}`"
-                :copy="confirming.hint"
-                :verb="confirming.label"
-                :busy="actingId === m.id"
-                :testid="`milestone-confirm-${m.id}`"
-                :verb-testid="`milestone-confirm-verb-${m.id}`"
-                @confirm="transition(confirming.m, confirming.to)"
-                @cancel="cancelRowConfirm(m.id)"
-              />
-              <ConsequenceStrip
-                v-else
-                :label="`Delete ${m.name}`"
-                :copy="`${m.name} is removed. This only works while no runs are assigned; merge it instead to keep history.`"
-                verb="Delete"
-                :busy="actingId === m.id"
-                :testid="`milestone-confirm-${m.id}`"
-                :verb-testid="`milestone-confirm-verb-${m.id}`"
-                @confirm="remove(confirming.m)"
-                @cancel="cancelRowConfirm(m.id)"
-              />
-            </td>
-          </tr>
-          <!-- the census expand -->
-          <tr
-            v-if="expandedId === m.id"
-            class="census-row"
-          >
-            <td :colspan="9">
-              <div
-                class="census"
-                data-testid="milestone-census"
-              >
-                <p
-                  v-if="readinessSummary(m)"
-                  class="census-line"
+                  <p class="rename-hint">
+                    The old name keeps resolving as an alias (CI on the old tag
+                    lands here).
+                  </p>
+                </template>
+                <template v-else>
+                  <span class="name">{{ m.name }}</span>
+                  <span class="meta">
+                    <span
+                      v-if="m.kind === 'iteration'"
+                      class="kindtag"
+                      title="iteration: membership is computed from run dates, never assigned"
+                    >iteration</span>
+                    <span
+                      v-if="m.aliasCount"
+                      class="aliascount"
+                      :title="`${m.aliasCount} aliases: renamed-from and merged names keep resolving`"
+                    >{{ m.aliasCount }} alias{{ m.aliasCount === 1 ? '' : 'es' }}</span>
+                    <span
+                      class="origin"
+                      :title="`origin ${m.origin}`"
+                    >{{ m.origin }}</span>
+                  </span>
+                </template>
+              </td>
+              <td>
+                <span
+                  class="statusword"
+                  :class="m.status"
+                >{{ m.status }}</span>
+              </td>
+              <td>
+                <span
+                  class="mst-verdict"
+                  :class="verdictBadge(m.verdict).tone"
+                  :data-testid="`milestone-verdict-${m.name}`"
+                  :title="verdictFrozen(m) && m.verdictAt
+                    ? `frozen at release (${absTime(m.verdictAt)})`
+                    : 'recomputed as runs finish'"
                 >
-                  {{ readinessSummary(m) }}
-                </p>
-                <p class="census-filter">
-                  <button
-                    v-for="f in ['', 'failed', 'broken', 'passed', 'unknown', 'skipped']"
-                    :key="f || 'all'"
-                    type="button"
-                    class="chip"
-                    :class="{ on: casesStatus === f }"
-                    @click="filterCases(m, f)"
-                  >
-                    {{ f || 'all' }}
-                  </button>
-                </p>
-                <p
-                  v-if="aliases.length"
-                  class="census-aliases"
-                >
-                  aliases: <span
-                    v-for="a in aliases"
-                    :key="a"
-                    class="chip"
-                  >{{ a }}</span>
-                </p>
-                <p
-                  v-if="casesLoading"
-                  class="census-note"
-                >
-                  Loading the case census…
-                </p>
-                <table
-                  v-else-if="cases.length"
-                  class="census-table"
-                >
-                  <thead>
-                    <tr>
-                      <th>Case</th>
-                      <th>Status</th>
-                      <th>Stamping run</th>
-                      <th>Updated</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="c in cases"
-                      :key="c.caseId"
-                    >
-                      <td>
-                        <router-link
-                          :to="`/projects/${encodeURIComponent(project)}/testcases/${encodeURIComponent(c.caseId)}`"
-                          class="casename"
-                        >{{ c.fullName || c.caseId }}</router-link>
-                      </td>
-                      <td>
-                        <StatusChip
-                          :status="c.status"
-                          compact
-                        />
-                        <span
-                          v-if="c.known"
-                          class="known"
-                          title="a defect open at stamp time owns this failure"
-                        >known</span>
-                      </td>
-                      <td>
-                        <router-link
-                          :to="`/projects/${encodeURIComponent(project)}/testruns/${encodeURIComponent(c.testrunId)}/report`"
-                          class="tor-mono"
-                          :title="c.testrunId"
-                        >{{ shortRunId(c.testrunId) }}</router-link>
-                      </td>
-                      <td>{{ relTime(c.updatedAt) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p
+                  <span
+                    class="dot"
+                    aria-hidden="true"
+                  />
+                  {{ verdictBadge(m.verdict).label }}
+                  <TorIcon
+                    v-if="verdictFrozen(m) && !verdictBadge(m.verdict).empty"
+                    class="frozen"
+                    name="lock"
+                    :size="11"
+                  />
+                </span>
+              </td>
+              <td>
+                <template v-if="m.caseTotal">
+                  <span class="census-bar">
+                    <span
+                      v-for="b in readinessOf(m)"
+                      :key="b.cls"
+                      class="seg"
+                      :class="b.cls"
+                      :style="{ width: `${(b.n / m.caseTotal) * 100}%` }"
+                      :title="`${b.n} ${b.label}`"
+                    />
+                  </span>
+                  <span class="census-total tor-nums">{{ m.caseTotal }}</span>
+                </template>
+                <span
                   v-else
-                  class="census-note"
-                >
-                  No case stamps in this view.
-                </p>
-              </div>
-            </td>
-          </tr>
-          <!-- the merge picker -->
-          <tr
-            v-if="mergingId === m.id"
-            class="census-row"
-          >
-            <td :colspan="9">
-              <div
-                class="merge"
-                data-testid="milestone-merge"
+                  class="nocases"
+                  title="no run assigned to this milestone has finished yet"
+                >no case data</span>
+              </td>
+              <td class="tor-nums">
+                <a
+                  v-if="m.runCount"
+                  class="runlink"
+                  :href="runsHref(m)"
+                >{{ m.runCount }}</a>
+                <span
+                  v-else
+                  class="nocases"
+                >0</span>
+              </td>
+              <td
+                class="tor-nums"
+                :class="{ zero: !m.openDefects }"
+                title="defects introduced here and still open"
               >
-                <label for="">Merge {{ m.name }} into</label>
-                <NSelect
-                  v-model:value="mergeTarget"
-                  class="merge-select"
-                  :options="mergeTargets"
-                  placeholder="choose a target…"
-                  data-testid="milestone-merge-target"
-                />
-                <button
-                  v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
-                  :ref="setMergeBtn(m.id)"
-                  type="button"
-                  class="primary small"
-                  :disabled="!mergeTarget || actingId === m.id"
-                  data-testid="milestone-merge-commit"
-                  @click="commitMerge(m)"
-                >
-                  Merge
-                </button>
-                <button
-                  v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
-                  type="button"
-                  class="ghost small"
-                  @click="mergingId = ''; confirming = null"
-                >
-                  Cancel
-                </button>
-                <!-- ux-overhaul F4: the T2 confirm lives HERE, in place under
-                     the picker (never window.confirm) -->
+                {{ m.openDefects }}
+              </td>
+              <td class="dates">
+                {{ dateLine(m) }}
+              </td>
+              <td class="acts">
+                <span class="rowmenu">
+                  <button
+                    :ref="setMenuBtn(m.id)"
+                    type="button"
+                    class="iconbtn"
+                    :aria-expanded="menuFor === m.id"
+                    aria-label="Milestone actions"
+                    :data-testid="`milestone-menu-${m.name}`"
+                    @click="toggleMenu(m.id)"
+                    @keydown.escape.prevent="menuFor = ''"
+                  >
+                    <TorIcon
+                      name="more"
+                      :size="14"
+                    />
+                  </button>
+                  <!-- TELEPORTED (R5): the table scroller carries contain:
+                     paint (the document-overflow law), which clips an
+                     in-table popover at the table's edge — the menu
+                     floats at the viewport instead (fixed, right-aligned
+                     under its ⋮; any scroll closes it) -->
+                  <Teleport to="body">
+                    <div
+                      v-if="menuFor === m.id"
+                      :ref="setMenuEl"
+                      class="pop menu teleported"
+                      :style="menuStyle"
+                      role="menu"
+                      aria-label="Milestone actions"
+                      @keydown="onMenuKeydown"
+                    >
+                      <button
+                        type="button"
+                        class="menu-item"
+                        role="menuitem"
+                        @click="startRename(m)"
+                      >
+                        Rename…
+                      </button>
+                      <button
+                        type="button"
+                        class="menu-item"
+                        role="menuitem"
+                        :disabled="m.status === 'archived'"
+                        @click="startMerge(m)"
+                      >
+                        Merge into…
+                      </button>
+                      <button
+                        v-for="t in transitionsOf(m.status)"
+                        :key="t.to"
+                        type="button"
+                        class="menu-item"
+                        role="menuitem"
+                        :title="t.hint"
+                        @click="armTransition(m, t.to, t.label, t.hint)"
+                      >
+                        {{ t.label }}…
+                      </button>
+                      <button
+                        type="button"
+                        class="menu-item danger"
+                        role="menuitem"
+                        :disabled="m.runCount > 0"
+                        :title="m.runCount > 0 ? `${m.runCount} runs are assigned: merge it instead` : 'delete the milestone'"
+                        @click="armDelete(m)"
+                      >
+                        Delete…
+                      </button>
+                    </div>
+                  </Teleport>
+                </span>
+              </td>
+            </tr>
+            <!-- ux-overhaul F4: the armed T2 confirm (transition/delete)
+               sits HERE, in place under the row it acts on -->
+            <tr
+              v-if="confirming && confirming.m.id === m.id && (confirming.kind === 'transition' || confirming.kind === 'delete')"
+              class="census-row confirm-row"
+            >
+              <td :colspan="9">
                 <ConsequenceStrip
-                  v-if="confirming && confirming.kind === 'merge' && confirming.m.id === m.id"
-                  class="merge-confirm"
-                  :label="`Merge ${m.name}`"
-                  :copy="mergeCopy(m)"
-                  verb="Merge"
+                  v-if="confirming.kind === 'transition'"
+                  :label="`Set ${m.name} to ${confirming.to}`"
+                  :copy="confirming.hint"
+                  :verb="confirming.label"
                   :busy="actingId === m.id"
-                  testid="milestone-merge-confirm"
-                  verb-testid="milestone-merge-confirm-verb"
-                  @confirm="fireMerge(m)"
-                  @cancel="cancelMerge(m.id)"
+                  :testid="`milestone-confirm-${m.id}`"
+                  :verb-testid="`milestone-confirm-verb-${m.id}`"
+                  @confirm="transition(confirming.m, confirming.to)"
+                  @cancel="cancelRowConfirm(m.id)"
                 />
-                <p class="merge-hint">
-                  Every run, alias and defect stamp moves; {{ m.name }} keeps
-                  resolving as the target's alias.
-                </p>
-              </div>
-            </td>
-          </tr>
-        </template>
-      </tbody>
-    </table>
+                <ConsequenceStrip
+                  v-else
+                  :label="`Delete ${m.name}`"
+                  :copy="`${m.name} is removed. This only works while no runs are assigned; merge it instead to keep history.`"
+                  verb="Delete"
+                  :busy="actingId === m.id"
+                  :testid="`milestone-confirm-${m.id}`"
+                  :verb-testid="`milestone-confirm-verb-${m.id}`"
+                  @confirm="remove(confirming.m)"
+                  @cancel="cancelRowConfirm(m.id)"
+                />
+              </td>
+            </tr>
+            <!-- the census expand -->
+            <tr
+              v-if="expandedId === m.id"
+              class="census-row"
+            >
+              <td :colspan="9">
+                <div
+                  class="census"
+                  data-testid="milestone-census"
+                >
+                  <p
+                    v-if="readinessSummary(m)"
+                    class="census-line"
+                  >
+                    {{ readinessSummary(m) }}
+                  </p>
+                  <p class="census-filter">
+                    <button
+                      v-for="f in ['', 'failed', 'broken', 'passed', 'unknown', 'skipped']"
+                      :key="f || 'all'"
+                      type="button"
+                      class="chip"
+                      :class="{ on: casesStatus === f }"
+                      @click="filterCases(m, f)"
+                    >
+                      {{ f || 'all' }}
+                    </button>
+                  </p>
+                  <p
+                    v-if="aliases.length"
+                    class="census-aliases"
+                  >
+                    aliases: <span
+                      v-for="a in aliases"
+                      :key="a"
+                      class="chip"
+                    >{{ a }}</span>
+                  </p>
+                  <p
+                    v-if="casesLoading"
+                    class="census-note"
+                  >
+                    Loading the case census…
+                  </p>
+                  <table
+                    v-else-if="cases.length"
+                    class="census-table"
+                  >
+                    <thead>
+                      <tr>
+                        <th>Case</th>
+                        <th>Status</th>
+                        <th>Stamping run</th>
+                        <th>Updated</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="c in cases"
+                        :key="c.caseId"
+                      >
+                        <td>
+                          <router-link
+                            :to="`/projects/${encodeURIComponent(project)}/testcases/${encodeURIComponent(c.caseId)}`"
+                            class="casename"
+                          >{{ c.fullName || c.caseId }}</router-link>
+                        </td>
+                        <td>
+                          <StatusChip
+                            :status="c.status"
+                            compact
+                          />
+                          <span
+                            v-if="c.known"
+                            class="known"
+                            title="a defect open at stamp time owns this failure"
+                          >known</span>
+                        </td>
+                        <td>
+                          <router-link
+                            :to="`/projects/${encodeURIComponent(project)}/testruns/${encodeURIComponent(c.testrunId)}/report`"
+                            class="tor-mono"
+                            :title="c.testrunId"
+                          >{{ shortRunId(c.testrunId) }}</router-link>
+                        </td>
+                        <td>{{ relTime(c.updatedAt) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p
+                    v-else
+                    class="census-note"
+                  >
+                    No case stamps in this view.
+                  </p>
+                </div>
+              </td>
+            </tr>
+            <!-- the merge picker -->
+            <tr
+              v-if="mergingId === m.id"
+              class="census-row"
+            >
+              <td :colspan="9">
+                <div
+                  class="merge"
+                  data-testid="milestone-merge"
+                >
+                  <label for="">Merge {{ m.name }} into</label>
+                  <NSelect
+                    v-model:value="mergeTarget"
+                    class="merge-select"
+                    :options="mergeTargets"
+                    placeholder="choose a target…"
+                    data-testid="milestone-merge-target"
+                  />
+                  <button
+                    v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
+                    :ref="setMergeBtn(m.id)"
+                    type="button"
+                    class="primary small"
+                    :disabled="!mergeTarget || actingId === m.id"
+                    data-testid="milestone-merge-commit"
+                    @click="commitMerge(m)"
+                  >
+                    Merge
+                  </button>
+                  <button
+                    v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
+                    type="button"
+                    class="ghost small"
+                    @click="mergingId = ''; confirming = null"
+                  >
+                    Cancel
+                  </button>
+                  <!-- ux-overhaul F4: the T2 confirm lives HERE, in place under
+                     the picker (never window.confirm) -->
+                  <ConsequenceStrip
+                    v-if="confirming && confirming.kind === 'merge' && confirming.m.id === m.id"
+                    class="merge-confirm"
+                    :label="`Merge ${m.name}`"
+                    :copy="mergeCopy(m)"
+                    verb="Merge"
+                    :busy="actingId === m.id"
+                    testid="milestone-merge-confirm"
+                    verb-testid="milestone-merge-confirm-verb"
+                    @confirm="fireMerge(m)"
+                    @cancel="cancelMerge(m.id)"
+                  />
+                  <p class="merge-hint">
+                    Every run, alias and defect stamp moves; {{ m.name }} keeps
+                    resolving as the target's alias.
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
     <!-- keep the expanded row honest for template tooling -->
     <span
       v-if="expandedRow"
@@ -1060,5 +1175,69 @@ button.chip.on {
 .iconbtn:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+
+/* the teleported row menu (R5): fixed at the viewport, right-aligned
+ * under its ⋮ — body-level, above every contained scroller */
+.pop.menu.teleported {
+  position: fixed;
+  margin: 0;
+  z-index: 1000;
+}
+
+/* ── narrow + compact: the scroll-fade table (Block 0 R5, §2.3) ────────
+ * The .tscroll scroller carries the useScrollFades masks (data-scroll;
+ * an edge fades ONLY while more waits past it) and pins the MILESTONE
+ * name — the identity column. border-collapse flips to separate at
+ * the tiers (sticky cells are unreliable under collapse; spacing 0 +
+ * the existing bottom borders render identically). contain: paint
+ * closes Chromium's wide-table leak into the document's scrollable
+ * overflow (docSW 421 measured at 390 with the wrap alone). Wide
+ * (≥1024) never enters this block — the 1440 table is untouched. */
+@media (max-width: 1023px) {
+  .tbl-wrap {
+    overflow: hidden;
+  }
+  .tscroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    contain: paint;
+  }
+  .tscroll::-webkit-scrollbar {
+    display: none;
+  }
+  .tscroll[data-scroll='start'],
+  .tscroll[data-scroll='middle'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .tbl {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .tscroll .pin {
+    position: sticky;
+    z-index: 2;
+    background: var(--color-bg-primary);
+  }
+  .tscroll th.pin {
+    background: var(--color-bg-canvas);
+  }
+  .tscroll .pin-1 {
+    left: 0;
+  }
+  .tscroll .pin-last {
+    border-right: 1px solid var(--color-border-subtle);
+  }
+  tbody tr:hover .pin {
+    background: var(--color-row-bg-hover);
+  }
+}
+@media (max-width: 640px) {
+  /* compact: the pinned name caps so the scroll window keeps room
+   * (D6 — mobile shows less; the census carries the rest) */
+  .namecell {
+    min-width: 0;
+    max-width: 52vw;
+  }
 }
 </style>

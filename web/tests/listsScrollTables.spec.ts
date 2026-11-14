@@ -1,0 +1,376 @@
+/**
+ * Lists scroll-fade spec (fable Block 0 R5, §2.3 + D3 + §2.4 compact
+ * toolbars): the list surfaces keep their TABLES at compact/narrow —
+ * they scroll inside [data-scroll] scrollers with edge fades keyed to
+ * useScrollFades (only while an edge holds more), pin the identity
+ * column (verdict+ref at narrow per §2.4; the identity alone at
+ * compact, D6), and collapse the toolbars' secondary actions behind
+ * the ⋯ More at compact.
+ *
+ * jsdom lays nothing out and computes no media queries — the DOM wiring
+ * is asserted mounted (scroller element, data-scroll binding, pin
+ * classes, the compact toolbar swap via steered MediaQueryLists, the
+ * viewport.spec pattern), and the GEOMETRY law is pinned at its source
+ * (the scrollLaw precedent: the raw style rules that establish the
+ * posture — contain: paint closes Chromium's wide-table leak into the
+ * document scroll area, the masks fade the edge that holds more, the
+ * compact unpin) because a stubbed CSS engine cannot prove rendering.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { defineComponent, h, ref } from 'vue'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const apiMock = vi.fn()
+const downloadMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  downloadUrl: (...a: unknown[]) => downloadMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+const { COMPACT_MAX } = await import('@/lib/viewport')
+const TestRunTable = (await import('@/components/TestRunTable.vue')).default
+const ToolbarMore = (await import('@/components/ToolbarMore.vue')).default
+const { useStickyColumns } = await import('@/composables/useStickyColumns')
+import type { TestRunItem } from '@/api/types'
+
+/** source text of a workspace file (vitest stubs CSS — read the bytes) */
+function src(rel: string): string {
+  return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+}
+
+const runTableVue = src('../src/components/TestRunTable.vue')
+const casesVue = src('../src/views/CasesView.vue')
+const milestonesVue = src('../src/components/milestones/MilestonesTable.vue')
+const storageVue = src('../src/views/StorageView.vue')
+
+/** true when a CSS rule `selector { … decl … }` exists in source
+ *  (rules may sit indented inside @media blocks — the lookbehind
+ *  tolerates the leading whitespace) */
+function ruleHas(source: string, selector: string, decl: string): boolean {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // the selector may lead a comma group (`sel,\n  sel2 { … }`)
+  const re = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{[^}]*${esc(decl)}`)
+  return re.test(source)
+}
+
+const now = Date.now()
+const RUN: TestRunItem = {
+  id: 'r1',
+  projectId: 'demo',
+  lifecycle: 'finished',
+  verdict: 'passed',
+  createdAt: now,
+  resultSeq: 1,
+  externalRef: 'main#42',
+  counters: { passed: 2, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 2, flaky: 0 },
+}
+
+function mountTable(extra: Record<string, unknown> = {}) {
+  return mount(TestRunTable, {
+    props: { project: 'demo', items: [RUN], order: 'created:desc', total: 1, loadingMore: false, ...extra },
+    global: { stubs: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+  })
+}
+
+// ── the steerable tiers (the viewport.spec pattern: one mql per query,
+// a blanket matches:true would assert two tiers at once) ──────────────
+function makeMql(initial: boolean) {
+  const listeners = new Set<(e: { matches: boolean }) => void>()
+  return {
+    matches: initial,
+    addEventListener: (_k: string, fn: (e: { matches: boolean }) => void) => {
+      listeners.add(fn)
+    },
+    removeEventListener: (_k: string, fn: (e: { matches: boolean }) => void) => {
+      listeners.delete(fn)
+    },
+  }
+}
+const compactMql = makeMql(false)
+const narrowMql = makeMql(false)
+function stubTiers() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => (query.includes(`max-width: ${COMPACT_MAX}px)`) ? compactMql : narrowMql)),
+  )
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  Element.prototype.scrollTo = () => {}
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('no transport in tests')))
+  apiMock.mockReset()
+  apiMock.mockImplementation(async (path: string) => {
+    const p = String(path)
+    if (p.includes('/settings/label-kinds')) return { data: [] }
+    if (p.endsWith('/filters')) return { data: [] }
+    if (p.endsWith('/properties')) return { data: [] }
+    if (p.endsWith('/testcases')) return { data: [], page: { total: 0 } }
+    if (p.endsWith('/testruns')) return { data: [RUN], page: { total: 1 } }
+    return { data: [] }
+  })
+  downloadMock.mockReset()
+  downloadMock.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  compactMql.matches = false
+  narrowMql.matches = false
+  document.body.innerHTML = ''
+})
+
+describe('the scroll-fade scroller (every list table)', () => {
+  it('TestRunTable wraps the table in a [data-scroll] scroller wired to useScrollFades', () => {
+    const w = mountTable()
+    const scroller = w.find('.tablewrap .tscroll')
+    expect(scroller.exists()).toBe(true)
+    // the binding is live (jsdom fits everything: 'none' — the masks
+    // key on start/middle/end only, so nothing renders at rest)
+    expect(scroller.attributes('data-scroll')).toBe('none')
+    expect(scroller.find('table.ltable').exists()).toBe(true)
+    // the load-more row rides OUTSIDE the scroller (never masked)
+    expect(w.find('.tablewrap > .more').exists()).toBe(false)
+  })
+
+  it('flat mode pins verdict + ref (the §2.4 first-two law); grouped pins the group key', () => {
+    const flat = mountTable()
+    const heads = flat.findAll('thead th')
+    expect(heads[0]!.classes()).toContain('pin-1')
+    expect(heads[1]!.classes()).toContain('pin-2')
+    expect(heads[1]!.classes()).toContain('pin-last')
+    const cells = flat.findAll('tbody tr:first-child td')
+    expect(cells[0]!.classes()).toContain('pin-1')
+    expect(cells[1]!.classes()).toContain('pin-2')
+
+    const grouped = mountTable({
+      items: [],
+      groups: [{ group: { branch: 'main' }, testruns: 1, counters: RUN.counters, successRatio: 1 }],
+      groupKeys: ['branch'],
+    })
+    expect(grouped.find('table.ltable').classes()).toContain('grouped')
+    expect(grouped.find('thead th').classes()).toContain('pin-1')
+    expect(grouped.find('tbody td').classes()).toContain('pin-1')
+  })
+})
+
+describe('the geometry law, pinned at source (jsdom computes no CSS)', () => {
+  it('the scroller contains paint, hides the bar, and fades ONLY the edge with more', () => {
+    for (const source of [runTableVue, casesVue, milestonesVue, storageVue]) {
+      // contain: paint — the wide-table leak fix (docSW 850/421 measured)
+      expect(ruleHas(source, '.tscroll', 'contain: paint'), 'contain: paint').toBe(true)
+      expect(ruleHas(source, '.tscroll', 'scrollbar-width: none'), 'bar hidden').toBe(true)
+      // the RIGHT edge fades while columns wait past it; 'none' (rest)
+      // matches no rule — and the gradient points `to left` so the
+      // right edge is the one that dissolves
+      expect(
+        source.includes(`[data-scroll='start'],\n  .tscroll[data-scroll='middle']`) ||
+          source.includes(`.tscroll[data-scroll='start'],`),
+        'the start/middle masks',
+      ).toBe(true)
+      expect(source.includes('linear-gradient(to left, transparent 0, #fff 24px)'), 'right-edge gradient').toBe(true)
+      // no mask at 'end': the pinned column's border is the affordance
+      expect(source.includes(`[data-scroll='end']`), 'no end mask over the pinned identity').toBe(false)
+    }
+  })
+
+  it('the pinned identity: sticky cells with opaque backgrounds and the separator rule', () => {
+    expect(ruleHas(runTableVue, '.tscroll .pin', 'position: sticky')).toBe(true)
+    expect(ruleHas(runTableVue, '.tscroll .pin-2', 'left: var(--pin-1, 0px)')).toBe(true)
+    expect(ruleHas(runTableVue, '.tscroll .pin-last', 'border-right: 1px solid var(--color-border-subtle)')).toBe(true)
+    // hover keeps the pinned row legible (opaque, the row's hover tint)
+    expect(ruleHas(runTableVue, 'tbody tr:hover .pin', 'background: var(--color-row-bg-hover)')).toBe(true)
+    // compact: the verdict chip unpins, the TESTRUN — the identity —
+    // pins to the edge alone (D6), capped so the scroll window breathes
+    expect(ruleHas(runTableVue, '.ltable:not(.grouped) .pin-1', 'position: static')).toBe(true)
+    expect(ruleHas(runTableVue, '.ltable:not(.grouped) .pin-2', 'left: 0')).toBe(true)
+    expect(ruleHas(runTableVue, '.refcell', 'max-width: 46vw')).toBe(true)
+    // cases/milestones/storage pin their identity at left:0
+    expect(ruleHas(casesVue, '.tscroll .pin-1', 'left: 0')).toBe(true)
+    expect(ruleHas(milestonesVue, '.tscroll .pin-1', 'left: 0')).toBe(true)
+    expect(ruleHas(storageVue, '.tscroll .pin', 'left: 0')).toBe(true)
+    // collapse tables flip to separate at the tiers (sticky under
+    // collapse is unreliable; spacing 0 renders the same hairlines)
+    expect(ruleHas(milestonesVue, '.tbl', 'border-collapse: separate')).toBe(true)
+    expect(ruleHas(storageVue, '.tscroll table', 'border-collapse: separate')).toBe(true)
+  })
+
+  it('every new @media sits on the two tier lines (the token-lint law holds)', () => {
+    for (const source of [runTableVue, casesVue, milestonesVue, storageVue]) {
+      const medias = source.match(/@media[^{]+/g) ?? []
+      for (const m of medias) {
+        expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion')).toBe(true)
+      }
+    }
+  })
+})
+
+describe('useStickyColumns (the measured pin offset)', () => {
+  it('publishes the header column width as --pin-1 on the scroller', async () => {
+    const el = document.createElement('div')
+    const table = document.createElement('table')
+    const thead = document.createElement('thead')
+    const tr = document.createElement('tr')
+    const th = document.createElement('th')
+    Object.defineProperty(th, 'offsetWidth', { get: () => 101 })
+    tr.appendChild(th)
+    thead.appendChild(tr)
+    table.appendChild(thead)
+    el.appendChild(table)
+
+    let scroller!: ReturnType<typeof useStickyColumns>
+    const Host = defineComponent({
+      setup() {
+        const r = ref<HTMLElement | null>(el)
+        scroller = useStickyColumns(r)
+        return () => h('div')
+      },
+    })
+    mount(Host, { attachTo: document.body })
+    await flushPromises()
+    expect(el.style.getPropertyValue('--pin-1')).toBe('101px')
+    void scroller
+  })
+})
+
+describe('ToolbarMore (the compact ⋯, the shell More grammar)', () => {
+  it('opens on the trigger (aria-expanded + the menu), fires an item, returns focus, closes', async () => {
+    const fired = vi.fn()
+    const w = mount(ToolbarMore, {
+      props: { label: 'Test runs toolbar, more actions', items: [{ key: 'a', label: 'Show hidden', action: fired }] },
+      attachTo: document.body,
+    })
+    const btn = w.find('button.tmore-btn')
+    expect(btn.attributes('aria-expanded')).toBe('false')
+    expect(btn.attributes('aria-haspopup')).toBe('menu')
+    await btn.trigger('click')
+    expect(btn.attributes('aria-expanded')).toBe('true')
+    const item = w.find('.menu-item')
+    expect(item.attributes('role')).toBe('menuitem')
+    await item.trigger('click')
+    expect(fired).toHaveBeenCalledOnce()
+    expect(btn.attributes('aria-expanded')).toBe('false')
+    // §2.6: the opener gets focus back
+    expect(document.activeElement).toBe(btn.element)
+  })
+
+  it('Escape closes with focus returned; a pointerdown outside closes; toggles carry the check glyph; disabled items do not fire', async () => {
+    const toggle = vi.fn()
+    const dead = vi.fn()
+    const w = mount(ToolbarMore, {
+      props: {
+        label: 'more',
+        items: [
+          { key: 'a', label: 'Show hidden', on: true, action: toggle },
+          { key: 'b', label: 'CSV', disabled: true, action: dead },
+        ],
+      },
+      attachTo: document.body,
+    })
+    const btn = w.find('button.tmore-btn')
+    // the quiet at-rest dot says a toggle is on behind the menu
+    expect(w.find('.tmore-on').exists()).toBe(true)
+    await btn.trigger('click')
+    const menuItems = w.findAll('.menu-item')
+    expect(menuItems[0]!.find('.mi-check').exists()).toBe(true)
+    await menuItems[1]!.trigger('click')
+    expect(dead).not.toHaveBeenCalled() // disabled: no fire, menu stays
+    await w.find('.pop.menu').trigger('keydown', { key: 'Escape' })
+    expect(w.find('.pop.menu').exists()).toBe(false)
+    expect(document.activeElement).toBe(btn.element)
+
+    await btn.trigger('click')
+    expect(w.find('.pop.menu').exists()).toBe(true)
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(w.find('.pop.menu').exists()).toBe(false)
+    void toggle
+  })
+})
+
+describe('the compact toolbar swap (TestRunsView, §2.4 + §2.5)', () => {
+  let router: Router
+
+  async function mountRuns() {
+    const { default: TestRunsView } = await import('@/views/TestRunsView.vue')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/projects/:project/testruns', name: 'testruns', component: TestRunsView },
+        { path: '/projects/:project/testruns/:testrunId', name: 'testrun-detail', component: { template: '<div />' } },
+        { path: '/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } },
+        { path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/report', name: 'testrun-report-space', component: { template: '<div />' } },
+      ],
+    })
+    await router.push({ path: '/projects/demo/testruns' })
+    await router.isReady()
+    const w = mount(TestRunsView, { attachTo: document.body, global: { plugins: [pinia, router] } })
+    await flushPromises()
+    return w
+  }
+
+  it('wide/narrow: the full toolbar (secondary actions inline, no ⋯)', async () => {
+    stubTiers()
+    const w = await mountRuns()
+    expect(w.find('[data-testid="testruns-toolbar-more"]').exists()).toBe(false)
+    expect(w.find('[data-testid="show-hidden"]').exists()).toBe(true)
+    expect(w.find('.csv').exists()).toBe(true)
+  })
+
+  it('compact: Auto + refresh stay inline (§2.5 live law); Show hidden / Latest per group / CSV collapse behind the ⋯', async () => {
+    stubTiers()
+    compactMql.matches = true
+    // nothing loaded: the CSV disabled law must ride INTO the menu
+    apiMock.mockImplementation(async (path: string) => {
+      const p = String(path)
+      if (p.endsWith('/testruns')) return { data: [], page: { total: 0 } }
+      if (p.includes('/settings/label-kinds')) return { data: [] }
+      if (p.endsWith('/filters')) return { data: [] }
+      if (p.endsWith('/properties')) return { data: [] }
+      return { data: [] }
+    })
+    const w = await mountRuns()
+    // the primary cluster stays (the live heartbeat)
+    expect(w.find('[data-testid="live-auto"]').exists()).toBe(true)
+    expect(w.find('[data-testid="manual-refresh"]').exists()).toBe(true)
+    // the secondary actions are behind the ⋯, not inline
+    expect(w.find('[data-testid="show-hidden"]').exists()).toBe(false)
+    expect(w.find('.csv').exists()).toBe(false)
+    const more = w.find('[data-testid="testruns-toolbar-more"]')
+    expect(more.exists()).toBe(true)
+    expect(more.attributes('aria-label')).toBe('Test runs toolbar, more actions')
+    await more.trigger('click')
+    const menu = w.find('.pop.menu')
+    expect(menu.exists()).toBe(true)
+    const labels = menu.findAll('.menu-item').map((b) => b.text())
+    expect(labels.some((t) => t.includes('Show hidden'))).toBe(true)
+    expect(labels.some((t) => t.includes('CSV'))).toBe(true)
+    // CSV keeps its disabled law inside the menu (nothing loaded yet)
+    const csv = menu.findAll('.menu-item').find((b) => b.text().includes('CSV'))!
+    expect(csv.attributes('disabled')).toBeDefined()
+  })
+
+  it('compact: firing Show hidden from the ⋯ drives the same ?show=hidden navigation', async () => {
+    stubTiers()
+    compactMql.matches = true
+    const w = await mountRuns()
+    await w.find('[data-testid="testruns-toolbar-more"]').trigger('click')
+    const item = w.findAll('.menu-item').find((b) => b.text().includes('Show hidden'))!
+    await item.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.show).toBe('hidden')
+  })
+})

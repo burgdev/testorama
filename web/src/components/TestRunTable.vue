@@ -18,6 +18,8 @@ import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { stabilityTags, windowMedianMs, type StabilityTag } from '@/lib/runStability'
+import { useScrollFades } from '@/composables/useScrollFades'
+import { useStickyColumns } from '@/composables/useStickyColumns'
 import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 import TorIcon from './TorIcon.vue'
@@ -152,190 +154,211 @@ function tagsOf(l: TestRunItem): StabilityTag[] {
 }
 
 const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
+
+// ── the scroll-fade scroller (fable Block 0 R5, §2.3 + D3) ────────────────
+// Narrow/compact keeps the TABLE (D3, the owner's leaning: scrolling
+// with fades, cards only if the scroll proves awkward) — the tables
+// scroll inside [data-scroll] with edge fades (useScrollFades: the
+// masks appear ONLY while there is more content past an edge, never
+// at rest) and pin the identity columns (§2.6: verdict + testrun at
+// narrow — §2.4's law; the testrun alone at compact, D6's
+// mobile-shows-less). useStickyColumns measures the verdict column
+// so the ref cell's pin offset tracks its real width.
+const scrollEl = ref<HTMLElement | null>(null)
+const fade = useScrollFades(scrollEl)
+useStickyColumns(scrollEl)
 </script>
 
 <template>
   <div class="tablewrap">
-    <table
-      class="ltable"
-      data-testid="testrun-table"
+    <div
+      ref="scrollEl"
+      class="tscroll"
+      :data-scroll="fade"
     >
-      <thead>
-        <tr v-if="!groups">
-          <th
-            scope="col"
-            class="sortable"
-            :aria-sort="currentSort?.key === 'verdict' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
-          >
-            <button
-              type="button"
-              :aria-label="sortAria('verdict')"
-              @click="toggleSort('verdict')"
+      <table
+        class="ltable"
+        :class="{ grouped: !!groups }"
+        data-testid="testrun-table"
+      >
+        <thead>
+          <tr v-if="!groups">
+            <th
+              scope="col"
+              class="sortable pin pin-1"
+              :aria-sort="currentSort?.key === 'verdict' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
             >
-              Verdict <TorIcon
-                name="chevron-down"
-                :size="11"
-              />
-            </button>
-          </th>
-          <th
-            scope="col"
-            class="sortable"
-            :aria-sort="currentSort?.key === 'external_ref' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
-          >
-            <button
-              type="button"
-              :aria-label="sortAria('external_ref')"
-              @click="toggleSort('external_ref')"
+              <button
+                type="button"
+                :aria-label="sortAria('verdict')"
+                @click="toggleSort('verdict')"
+              >
+                Verdict <TorIcon
+                  name="chevron-down"
+                  :size="11"
+                />
+              </button>
+            </th>
+            <th
+              scope="col"
+              class="sortable pin pin-2 pin-last"
+              :aria-sort="currentSort?.key === 'external_ref' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
             >
-              TestRun <TorIcon
-                name="chevron-down"
-                :size="11"
-              />
-            </button>
-          </th>
-          <!-- Triage (fix-honest-verdicts, audit M6): the column never
+              <button
+                type="button"
+                :aria-label="sortAria('external_ref')"
+                @click="toggleSort('external_ref')"
+              >
+                TestRun <TorIcon
+                  name="chevron-down"
+                  :size="11"
+                />
+              </button>
+            </th>
+            <!-- Triage (fix-honest-verdicts, audit M6): the column never
                showed lifecycle — 'finished' is the resting state and only
                the EXCEPTIONS render (live badge, hidden/finish flags,
                new-fails/flaky/slow stability tags). The honest name for
                that family is triage, not lifecycle. -->
-          <th scope="col">
-            Triage
-          </th>
-          <th
-            scope="col"
-            class="sortable"
-            :aria-sort="currentSort?.key === 'start' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
-          >
-            <button
-              type="button"
-              :aria-label="sortAria('start')"
-              @click="toggleSort('start')"
+            <th scope="col">
+              Triage
+            </th>
+            <th
+              scope="col"
+              class="sortable"
+              :aria-sort="currentSort?.key === 'start' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
             >
-              Started <TorIcon
-                name="chevron-down"
-                :size="11"
-              />
-            </button>
-          </th>
-          <th
-            scope="col"
-            class="num"
-          >
-            Duration
-          </th>
-          <th
-            scope="col"
-            class="sortable"
-            :aria-sort="currentSort?.key === 'total' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
-          >
-            <button
-              type="button"
-              :aria-label="sortAria('total')"
-              @click="toggleSort('total')"
+              <button
+                type="button"
+                :aria-label="sortAria('start')"
+                @click="toggleSort('start')"
+              >
+                Started <TorIcon
+                  name="chevron-down"
+                  :size="11"
+                />
+              </button>
+            </th>
+            <th
+              scope="col"
+              class="num"
             >
-              Counters <TorIcon
-                name="chevron-down"
-                :size="11"
-              />
-            </button>
-          </th>
-          <th
-            scope="col"
-            class="sortable num"
-            :aria-sort="currentSort?.key === 'success_ratio' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
-          >
-            <button
-              type="button"
-              :aria-label="sortAria('success_ratio')"
-              @click="toggleSort('success_ratio')"
+              Duration
+            </th>
+            <th
+              scope="col"
+              class="sortable"
+              :aria-sort="currentSort?.key === 'total' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
             >
-              Pass <TorIcon
-                name="chevron-down"
-                :size="11"
-              />
-            </button>
-          </th>
-        </tr>
-        <tr v-else>
-          <th
-            v-for="k in groupKeys"
-            :key="k"
-            scope="col"
+              <button
+                type="button"
+                :aria-label="sortAria('total')"
+                @click="toggleSort('total')"
+              >
+                Counters <TorIcon
+                  name="chevron-down"
+                  :size="11"
+                />
+              </button>
+            </th>
+            <th
+              scope="col"
+              class="sortable num"
+              :aria-sort="currentSort?.key === 'success_ratio' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+            >
+              <button
+                type="button"
+                :aria-label="sortAria('success_ratio')"
+                @click="toggleSort('success_ratio')"
+              >
+                Pass <TorIcon
+                  name="chevron-down"
+                  :size="11"
+                />
+              </button>
+            </th>
+          </tr>
+          <tr v-else>
+            <th
+              v-for="(k, ki) in groupKeys"
+              :key="k"
+              scope="col"
+              :class="ki === 0 ? 'pin pin-1 pin-last' : undefined"
+            >
+              {{ k }}
+            </th>
+            <th scope="col">
+              Test runs
+            </th>
+            <th scope="col">
+              Counters
+            </th>
+            <th
+              scope="col"
+              class="num"
+            >
+              Pass rate
+            </th>
+          </tr>
+        </thead>
+        <tbody v-if="groups">
+          <tr
+            v-for="(g, i) in groups"
+            :key="i"
+            class="grow"
+            :class="{ focused: focusedRow === i }"
+            tabindex="0"
           >
-            {{ k }}
-          </th>
-          <th scope="col">
-            Test runs
-          </th>
-          <th scope="col">
-            Counters
-          </th>
-          <th
-            scope="col"
-            class="num"
+            <td
+              v-for="(k, ki) in groupKeys"
+              :key="k"
+              class="tor-mono groupkey"
+              :class="ki === 0 ? 'pin pin-1 pin-last' : undefined"
+            >
+              {{ g.group[k] ?? '—' }}
+            </td>
+            <td class="tor-nums">
+              {{ g.testruns }}
+            </td>
+            <td><CounterBar :counts="g.counters" /></td>
+            <td class="tor-nums num">
+              {{ g.successRatio === null || g.successRatio === undefined ? '—' : `${Math.round(g.successRatio * 100)}%` }}
+            </td>
+          </tr>
+        </tbody>
+        <tbody v-else>
+          <tr
+            v-for="(l, i) in items"
+            :key="l.id"
+            :ref="(el) => { if (el) rowEls[i] = el as HTMLTableRowElement }"
+            class="row"
+            :class="{ focused: focusedRow === i }"
+            tabindex="0"
+            :data-testrun="l.id"
+            @click="emit('open', l.id)"
+            @keydown="onRowKeydown($event, l.id)"
+            @focus="focusedRow = i"
           >
-            Pass rate
-          </th>
-        </tr>
-      </thead>
-      <tbody v-if="groups">
-        <tr
-          v-for="(g, i) in groups"
-          :key="i"
-          class="grow"
-          :class="{ focused: focusedRow === i }"
-          tabindex="0"
-        >
-          <td
-            v-for="k in groupKeys"
-            :key="k"
-            class="tor-mono groupkey"
-          >
-            {{ g.group[k] ?? '—' }}
-          </td>
-          <td class="tor-nums">
-            {{ g.testruns }}
-          </td>
-          <td><CounterBar :counts="g.counters" /></td>
-          <td class="tor-nums num">
-            {{ g.successRatio === null || g.successRatio === undefined ? '—' : `${Math.round(g.successRatio * 100)}%` }}
-          </td>
-        </tr>
-      </tbody>
-      <tbody v-else>
-        <tr
-          v-for="(l, i) in items"
-          :key="l.id"
-          :ref="(el) => { if (el) rowEls[i] = el as HTMLTableRowElement }"
-          class="row"
-          :class="{ focused: focusedRow === i }"
-          tabindex="0"
-          :data-testrun="l.id"
-          @click="emit('open', l.id)"
-          @keydown="onRowKeydown($event, l.id)"
-          @focus="focusedRow = i"
-        >
-          <td>
-            <StatusLabel :status="l.verdict || 'unknown'" />
-          </td>
-          <td class="refcell">
-            <div class="refstack">
-              <RouterLink
-                class="tor-mono ref"
-                :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
-                :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
-                @click.stop
-              >{{ testrunRef(l) }}</RouterLink>
-              <span
-                v-if="hasDistinctTitle(l)"
-                class="reftitle"
-                :title="l.title"
-              >{{ l.title }}</span>
-            </div>
-          </td>
-          <td>
-            <!-- LIFECYCLE NOISE (ux-overhaul P2): 'finished' is the resting
+            <td class="pin pin-1">
+              <StatusLabel :status="l.verdict || 'unknown'" />
+            </td>
+            <td class="refcell pin pin-2 pin-last">
+              <div class="refstack">
+                <RouterLink
+                  class="tor-mono ref"
+                  :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
+                  :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                  @click.stop
+                >{{ testrunRef(l) }}</RouterLink>
+                <span
+                  v-if="hasDistinctTitle(l)"
+                  class="reftitle"
+                  :title="l.title"
+                >{{ l.title }}</span>
+              </div>
+            </td>
+            <td>
+              <!-- LIFECYCLE NOISE (ux-overhaul P2): 'finished' is the resting
                  state: spelling it on every row was noise. Only the
                  EXCEPTIONS render: the live/uploading badge, stale/hidden
                  flags, a non-explicit finish reason — and the row's STABILITY
@@ -344,64 +367,65 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
                  UPLOADING (add-upload-lease): the live grammar's word for a
                  warm-leased run — the pulsing dot + 'uploading', replacing
                  both the bare live guess and the ended? flag. -->
-            <span
-              v-if="l.lifecycle === 'live'"
-              class="lifecycle live"
-              :data-testid="l.uploading ? 'run-uploading' : 'run-live'"
-            ><span
-              class="tor-live-dot"
-              aria-hidden="true"
-            /> {{ l.uploading ? 'uploading' : 'live' }}</span>
-            <span
-              v-if="lifecycleInconsistent(l)"
-              class="lifecycle-flag"
-              title="lifecycle says live but an end time is recorded: data inconsistency"
-            >ended?</span>
-            <span
-              v-if="l.hidden"
-              class="lifecycle-flag hidden-flag"
-              :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? `: ${l.hiddenReason}` : ''}${l.purge ? ': purge pending (GC after the grace window)' : ''}`"
-            >{{ l.purge ? 'deleted†' : 'hidden' }}</span>
-            <span
-              v-else-if="l.finishReason && l.lifecycle !== 'live' && l.finishReason !== 'explicit'"
-              class="lifecycle-flag"
-              :title="`finished by ${l.finishReason}`"
-            >{{ l.finishReason }}</span>
-            <span
-              v-for="t in tagsOf(l)"
-              :key="t.kind"
-              class="stag"
-              :class="t.kind"
-              :title="t.title"
-              :data-testid="`stag-${t.kind}-${l.id}`"
-            ><PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
-            /><span class="stag-label tor-nums">{{ t.label }}</span></span>
-          </td>
-          <td class="muted tor-nums">
-            {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
-          </td>
-          <td class="muted tor-mono num">
-            {{ duration(l) }}
-          </td>
-          <td class="countercell">
-            <CounterBar
-              :counts="l.counters"
-              compact
-              bar-width="90px"
-              :flash="flashOf(l.id)"
-            />
-          </td>
-          <td
-            class="tor-nums num"
-            :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
-          >
-            {{ passRate(l.counters) }}
-          </td>
-        </tr>
-      </tbody>
-    </table>
+              <span
+                v-if="l.lifecycle === 'live'"
+                class="lifecycle live"
+                :data-testid="l.uploading ? 'run-uploading' : 'run-live'"
+              ><span
+                class="tor-live-dot"
+                aria-hidden="true"
+              /> {{ l.uploading ? 'uploading' : 'live' }}</span>
+              <span
+                v-if="lifecycleInconsistent(l)"
+                class="lifecycle-flag"
+                title="lifecycle says live but an end time is recorded: data inconsistency"
+              >ended?</span>
+              <span
+                v-if="l.hidden"
+                class="lifecycle-flag hidden-flag"
+                :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? `: ${l.hiddenReason}` : ''}${l.purge ? ': purge pending (GC after the grace window)' : ''}`"
+              >{{ l.purge ? 'deleted†' : 'hidden' }}</span>
+              <span
+                v-else-if="l.finishReason && l.lifecycle !== 'live' && l.finishReason !== 'explicit'"
+                class="lifecycle-flag"
+                :title="`finished by ${l.finishReason}`"
+              >{{ l.finishReason }}</span>
+              <span
+                v-for="t in tagsOf(l)"
+                :key="t.kind"
+                class="stag"
+                :class="t.kind"
+                :title="t.title"
+                :data-testid="`stag-${t.kind}-${l.id}`"
+              ><PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
+              /><span class="stag-label tor-nums">{{ t.label }}</span></span>
+            </td>
+            <td class="muted tor-nums">
+              {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
+            </td>
+            <td class="muted tor-mono num">
+              {{ duration(l) }}
+            </td>
+            <td class="countercell">
+              <CounterBar
+                :counts="l.counters"
+                compact
+                bar-width="90px"
+                :flash="flashOf(l.id)"
+              />
+            </td>
+            <td
+              class="tor-nums num"
+              :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
+            >
+              {{ passRate(l.counters) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div
       v-if="!groups && showLoadMore"
       class="more"
@@ -629,5 +653,76 @@ td.num.ok {
 .more-btn:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* ── narrow + compact: the scroll-fade table (Block 0 R5, D3) ────────────
+ * The pane keeps its border/radius/shadow; the INNER .tscroll is the
+ * scrollport: bar hidden, the useScrollFades masks key on data-scroll
+ * and mark the edge that holds more (only while it does — 'none' at
+ * rest renders no mask). contain: paint is load-bearing: Chromium
+ * lets a wide table's auto-layout box leak into the document's
+ * scrollable overflow through the flex/grid chain even under an
+ * overflow clip (measured: docSW 850 at 390 with the QA5 wrap alone)
+ * — containment closes the leak; the document gate passes at 390.
+ *
+ * Pinned identity (§2.6): verdict + ref at narrow (§2.4's first-two
+ * law; --pin-1 from useStickyColumns tracks the verdict column's real
+ * width); at compact the verdict chip unpins and the TESTRUN — the
+ * identity column — pins to the edge alone (D6: mobile shows less).
+ * Wide (≥1024) never enters this block: the 1440 posture is
+ * byte-identical. */
+@media (max-width: 1023px) {
+  .tablewrap {
+    overflow: hidden;
+  }
+  .tscroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    contain: paint;
+  }
+  .tscroll::-webkit-scrollbar {
+    display: none;
+  }
+  /* the RIGHT edge fades while more columns wait past it. The left
+   * affordance is the pinned column's border (a left mask would fade
+   * the pinned identity itself). */
+  .tscroll[data-scroll='start'],
+  .tscroll[data-scroll='middle'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .tscroll .pin {
+    position: sticky;
+    z-index: 2;
+    background: var(--color-bg-primary);
+  }
+  .tscroll th.pin {
+    background: var(--color-bg-canvas);
+  }
+  .tscroll .pin-1 {
+    left: 0;
+  }
+  .tscroll .pin-2 {
+    left: var(--pin-1, 0px);
+  }
+  .tscroll .pin-last {
+    border-right: 1px solid var(--color-border-subtle);
+  }
+  tbody tr:hover .pin,
+  .row.focused:focus-visible .pin {
+    background: var(--color-row-bg-hover);
+  }
+}
+@media (max-width: 640px) {
+  /* compact: the verdict chip rides with the scroll (D6); the ref is
+   * the identity that stays, capped so the scroll window keeps room */
+  .ltable:not(.grouped) .pin-1 {
+    position: static;
+  }
+  .ltable:not(.grouped) .pin-2 {
+    left: 0;
+  }
+  .refcell {
+    max-width: 46vw;
+  }
 }
 </style>

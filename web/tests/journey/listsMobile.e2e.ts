@@ -1,0 +1,172 @@
+/**
+ * Lists at 390 (fable Block 0 R5, §4 gates + D3): the list surfaces
+ * keep their tables — they scroll inside [data-scroll] scrollers with
+ * edge fades, pin the identity column, and collapse the toolbars'
+ * secondary actions behind the ⋯ More at compact.
+ *
+ * This is the lane's Playwright leg of THE MOBILE LAW gates:
+ *   §4.3  document.documentElement.scrollWidth <= 390 AND no element
+ *         crossing the viewport's right edge except inside a
+ *         [data-scroll] scroll-fade container (testruns measured 850
+ *         before the lane — contain: paint closes the leak)
+ *   §2.3  the fade actually renders on the edge that holds more (the
+ *         B0-07 lesson: assert the computed mask, not just the state)
+ *         and the pinned identity stays at the scroller's left edge
+ *         while the row scrolls under it (§2.6)
+ *   §2.4  the compact ⋯ toolbar: primary actions inline, secondary in
+ *         the menu, a menu verb still drives the URL (?show=hidden)
+ *
+ * A dedicated touch context (the fixture's `clean` guard is bound to
+ * the fixture page — the guard below mirrors helpers.ts, the nav.e2e
+ * precedent). Milestones need data to scroll: the journey seed has
+ * none, so the journey creates one via the API (the dashboards
+ * journeys' create-and-clean pattern).
+ */
+import { test, expect } from './helpers'
+import type { Page } from '@playwright/test'
+
+const VW = 390
+
+/** §4.3: the document never grows a horizontal scrollbar, and nothing
+ *  escapes the viewport except inside a [data-scroll] scroller */
+async function assertScrollGate(page: Page, where: string) {
+  const docSW = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(docSW, `${where}: documentElement.scrollWidth <= ${VW}`).toBeLessThanOrEqual(VW)
+  const escapers = await page.evaluate((vw) => {
+    const out: string[] = []
+    for (const el of document.querySelectorAll('*')) {
+      const b = el.getBoundingClientRect()
+      if (b.width > 0 && b.right > vw + 1 && !el.closest('[data-scroll]')) {
+        out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}→${Math.round(b.right)}`)
+        if (out.length >= 5) break
+      }
+    }
+    return out
+  }, VW)
+  expect(escapers, `${where}: no element crosses the right edge outside [data-scroll]`).toEqual([])
+}
+
+/** the scroller fades the edge that holds more and pins the identity
+ *  column while the row scrolls away under it */
+async function assertScrollFade(page: Page, where: string, pinSelector: string) {
+  const scroller = page.locator('[data-scroll]').first()
+  await expect(scroller, `${where}: the [data-scroll] scroller renders`).toBeVisible()
+  const state = await scroller.evaluate((el) => el.getAttribute('data-scroll'))
+  expect(['start', 'middle'], `${where}: the table overflows (state=${state})`).toContain(state)
+  // the fade RENDERS (B0-07): the mask fades the edge with more — the
+  // gradient points `to left` so the RIGHT edge dissolves
+  const mask = await scroller.evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)
+  expect(mask, `${where}: the right-edge fade mask computes`).toContain('to left')
+  // §2.6: the identity column stays at the scroller's left edge
+  await scroller.evaluate((el) => {
+    el.scrollLeft = 220
+  })
+  await expect(page.locator(pinSelector).first()).toBeVisible()
+  const pinned = await page.evaluate(
+    ([sel]) => {
+      const sc = document.querySelector('[data-scroll]')
+      const pin = document.querySelector(sel!)
+      if (!sc || !pin) return null
+      return { pinLeft: Math.round(pin.getBoundingClientRect().left), scLeft: Math.round(sc.getBoundingClientRect().left) }
+    },
+    [pinSelector],
+  )
+  expect(pinned, `${where}: the pinned identity column exists`).not.toBeNull()
+  expect(Math.abs(pinned!.pinLeft - pinned!.scLeft), `${where}: the identity column stays pinned at the scroller edge`).toBeLessThanOrEqual(2)
+}
+
+test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbars, the document gate', async ({ browser }) => {
+  const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: VW, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const failures: string[] = []
+  const page = await context.newPage()
+  page.on('response', (r) => {
+    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+  })
+  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
+  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+
+  // ── TEST RUNS (the 850px offender this lane closes) ────────────────────
+  await page.goto('/projects/demo/testruns')
+  await page.waitForSelector('[data-testid="testrun-table"]')
+  await page.waitForTimeout(600) // the live SSE settles
+  await assertScrollGate(page, 'testruns')
+  await assertScrollFade(page, 'testruns', 'td.refcell')
+
+  // the compact toolbar (§2.4 + §2.5): Auto + refresh inline, the
+  // secondary actions behind the ⋯, a menu verb drives the URL
+  await expect(page.getByTestId('live-auto')).toBeVisible()
+  await expect(page.getByTestId('manual-refresh')).toBeVisible()
+  await expect(page.getByTestId('show-hidden')).toHaveCount(0)
+  const more = page.getByTestId('testruns-toolbar-more')
+  await expect(more).toBeVisible()
+  await more.click()
+  const menu = page.locator('.pop.menu')
+  await expect(menu).toBeVisible()
+  await expect(menu.getByTestId('more-csv')).toBeVisible()
+  await menu.getByTestId('more-show-hidden').click()
+  await expect(page).toHaveURL(/show=hidden/)
+  await expect(menu).toHaveCount(0)
+  // the toggle's state rides back into the menu (the check glyph)
+  await more.click()
+  await expect(menu.getByTestId('more-show-hidden').locator('.mi-check')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pop.menu')).toHaveCount(0)
+  // the URL toggle OFF again (leave the seed as found)
+  await more.click()
+  await menu.getByTestId('more-show-hidden').click()
+  await expect(page).not.toHaveURL(/show=hidden/)
+
+  // ── TEST CASES ─────────────────────────────────────────────────────────
+  await page.goto('/projects/demo/testcases')
+  await page.waitForSelector('[data-testid="cases-table"]')
+  await assertScrollGate(page, 'cases')
+  await assertScrollFade(page, 'cases', 'td.cname')
+  // §2.4: "muted only / show hidden into ⋯" — nothing else to inline
+  await expect(page.getByTestId('cases-toolbar-more')).toBeVisible()
+  await expect(page.locator('.muted-toggle')).toHaveCount(0)
+
+  // ── MILESTONES (the seed has none: create one, verify, clean up) ───────
+  const msName = `r5-scroll-${Date.now()}`
+  const created = await page.request.post('/api/v1/projects/demo/milestones', {
+    data: { name: msName, kind: 'milestone' },
+  })
+  expect(created.ok()).toBeTruthy()
+  const msId = (await created.json()).data.id as string
+  try {
+    await page.goto('/projects/demo/milestones')
+    await page.waitForSelector('[data-testid="milestones-table"]')
+    await assertScrollGate(page, 'milestones')
+    await assertScrollFade(page, 'milestones', 'td.namecell')
+    // the row ⋮ menu ESCAPES the contained scroller (teleported): the
+    // last row's menu must render in full at the viewport
+    await page.getByTestId(`milestone-menu-${msName}`).click()
+    const rowMenu = page.locator('.pop.menu.teleported')
+    await expect(rowMenu).toBeVisible()
+    await expect(rowMenu.getByText('Rename…')).toBeVisible()
+    const box = await rowMenu.boundingBox()
+    expect(box, 'the teleported menu has a real box').toBeTruthy()
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844)
+    await page.keyboard.press('Escape')
+    await expect(rowMenu).toBeHidden()
+  } finally {
+    const del = await page.request.delete(`/api/v1/projects/demo/milestones/${encodeURIComponent(msId)}`)
+    // a 409 (runs assigned) would also be fine for cleanup purposes
+    expect([200, 204, 409]).toContain(del.status())
+  }
+
+  // ── STORAGE (§2.4: "the tor-nums table scroll-fade with a sticky
+  //    first column") ─────────────────────────────────────────────────────
+  await page.goto('/storage')
+  await page.waitForSelector('.table-pane table')
+  await assertScrollGate(page, 'storage')
+  await assertScrollFade(page, 'storage', '.table-pane tbody th[scope="row"]')
+
+  expect(failures, 'lists at 390: zero failed fetches').toEqual([])
+  await context.close()
+})

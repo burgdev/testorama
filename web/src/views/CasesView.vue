@@ -15,6 +15,8 @@ import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { canCollabWrite, myUserId } from '@/lib/collab'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { useViewport } from '@/lib/viewport'
+import { useScrollFades } from '@/composables/useScrollFades'
 import StatusLabel from '@/components/StatusLabel.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -22,10 +24,46 @@ import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
 
 const route = useRoute()
 const router = useRouter()
 const { projectParams } = useSpaceNav()
+
+// the tier (Block 0 §2.1): compact collapses the two header toggles
+// behind the ⋯ More (R5 §2.4 — “muted only / show hidden into ⋯”);
+// the list itself scrolls with fades at narrow/compact (below)
+const { compact } = useViewport()
+
+// ── the scroll-fade scroller (R5 §2.3): the case table scrolls inside
+// [data-scroll] with edge fades (only while an edge holds more), the
+// CASE name — the identity column — pinned so a row stays nameable
+const tableScrollEl = ref<HTMLElement | null>(null)
+const tableFade = useScrollFades(tableScrollEl)
+
+// the compact ⋯ items: both are view toggles — the check glyph carries
+// the state, the title the maintainer wording
+const toolbarMore = computed<ToolbarMoreItem[]>(() => [
+  {
+    key: 'muted-only',
+    label: 'muted only',
+    icon: 'bell-off',
+    on: showMutedOnly.value,
+    testid: 'more-muted-only',
+    action: () => {
+      showMutedOnly.value = !showMutedOnly.value
+    },
+  },
+  {
+    key: 'show-hidden',
+    label: showHidden.value ? 'showing hidden' : 'show hidden',
+    icon: 'eye',
+    on: showHidden.value,
+    title: 'Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)',
+    testid: 'more-show-hidden',
+    action: () => setShowHidden(!showHidden.value),
+  },
+])
 
 const project = computed(() => (route.params.project as string) ?? '')
 const filter = computed(() => (route.query.filter as string) ?? '')
@@ -212,38 +250,47 @@ async function assignMe(c: CaseItem) {
       </div>
       <!-- ordering (ux-overhaul P2): the FILTER first (muted only), the
            maintainer VIEW toggle (show hidden) after a soft separator —
-           two kinds of control, never interleaved -->
-      <button
-        class="muted-toggle"
-        :class="{ on: showMutedOnly }"
-        type="button"
-        :aria-pressed="showMutedOnly"
-        @click="showMutedOnly = !showMutedOnly"
-      >
-        <TorIcon
-          name="bell-off"
-          :size="13"
+           two kinds of control, never interleaved. At compact (R5 §2.4)
+           both collapse behind the ⋯ More; the title carries the page -->
+      <template v-if="!compact">
+        <button
+          class="muted-toggle"
+          :class="{ on: showMutedOnly }"
+          type="button"
+          :aria-pressed="showMutedOnly"
+          @click="showMutedOnly = !showMutedOnly"
+        >
+          <TorIcon
+            name="bell-off"
+            :size="13"
+          />
+          muted only
+        </button>
+        <span
+          class="head-sep"
+          aria-hidden="true"
         />
-        muted only
-      </button>
-      <span
-        class="head-sep"
-        aria-hidden="true"
+        <button
+          class="muted-toggle quiet"
+          :class="{ on: showHidden }"
+          type="button"
+          :aria-pressed="showHidden"
+          title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
+          @click="setShowHidden(!showHidden)"
+        >
+          <TorIcon
+            name="eye"
+            :size="13"
+          />
+          {{ showHidden ? 'showing hidden' : 'show hidden' }}
+        </button>
+      </template>
+      <ToolbarMore
+        v-else
+        label="Test cases toolbar, more actions"
+        testid="cases-toolbar-more"
+        :items="toolbarMore"
       />
-      <button
-        class="muted-toggle quiet"
-        :class="{ on: showHidden }"
-        type="button"
-        :aria-pressed="showHidden"
-        title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
-        @click="setShowHidden(!showHidden)"
-      >
-        <TorIcon
-          name="eye"
-          :size="13"
-        />
-        {{ showHidden ? 'showing hidden' : 'show hidden' }}
-      </button>
     </header>
 
     <!-- quick favorite chips outside the input (fix-filter-unification
@@ -294,134 +341,143 @@ async function assignMe(c: CaseItem) {
       v-else
       class="tablewrap"
     >
-      <table
-        class="ctable"
-        data-testid="cases-table"
+      <div
+        ref="tableScrollEl"
+        class="tscroll"
+        :data-scroll="tableFade"
       >
-        <thead>
-          <tr>
-            <th scope="col">
-              <span class="tor-sr">Status</span>
-            </th>
-            <th scope="col">
-              Case
-            </th>
-            <th scope="col">
-              Owner
-            </th>
-            <th
-              scope="col"
-              class="num"
+        <table
+          class="ctable"
+          data-testid="cases-table"
+        >
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="tor-sr">Status</span>
+              </th>
+              <th
+                scope="col"
+                class="pin pin-1 pin-last"
+              >
+                Case
+              </th>
+              <th scope="col">
+                Owner
+              </th>
+              <th
+                scope="col"
+                class="num"
+              >
+                Runs
+              </th>
+              <th scope="col">
+                Flakiness
+              </th>
+              <th scope="col">
+                Last seen
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in shown"
+              :key="c.id"
+              :data-case="c.id"
+              tabindex="0"
+              @click="router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: c.id } })"
+              @keydown.enter.prevent="router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: c.id } })"
             >
-              Runs
-            </th>
-            <th scope="col">
-              Flakiness
-            </th>
-            <th scope="col">
-              Last seen
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="c in shown"
-            :key="c.id"
-            :data-case="c.id"
-            tabindex="0"
-            @click="router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: c.id } })"
-            @keydown.enter.prevent="router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: c.id } })"
-          >
-            <td>
-              <StatusLabel :status="c.currentStatus || 'unknown'" />
-            </td>
-            <td class="cname">
-              <div class="cname-main">
-                {{ c.name || c.fullName || c.stableKey }}
-              </div>
-              <!-- the tc: hash rides the row title only (ux-overhaul P2:
+              <td>
+                <StatusLabel :status="c.currentStatus || 'unknown'" />
+              </td>
+              <td class="cname pin pin-1 pin-last">
+                <div class="cname-main">
+                  {{ c.name || c.fullName || c.stableKey }}
+                </div>
+                <!-- the tc: hash rides the row title only (ux-overhaul P2:
                    the always-on mono subline was noise under every name);
                    it still shows when nothing human exists -->
-              <div
-                v-if="!(c.name || c.fullName)"
-                class="cname-full tor-mono"
-              >
-                {{ c.stableKey }}
-              </div>
-            </td>
-            <td class="cowner">
-              <span
-                v-if="c.ownerName"
-                class="owner-name"
-                :title="`owner: ${c.ownerName}${c.ownerId ? ` (${c.ownerId})` : ''}`"
-              >{{ c.ownerName }}</span>
-              <button
-                v-else-if="collabWrite && meUser"
-                class="assign-quick"
-                type="button"
-                data-testid="assign-quick"
-                :disabled="assigning === c.id"
-                title="take ownership of this case"
-                @click.stop="assignMe(c)"
-              >
-                <TorIcon
-                  name="user"
-                  :size="12"
-                />
-                assign me
-              </button>
-              <span
-                v-else
-                class="owner-none"
-                aria-label="no owner"
-              >–</span>
-            </td>
-            <td class="tor-nums cruns">
-              {{ c.runs }}
-            </td>
-            <td class="cflake">
-              <!-- flakiness (ux-overhaul P2, the triple fix): ONE
+                <div
+                  v-if="!(c.name || c.fullName)"
+                  class="cname-full tor-mono"
+                >
+                  {{ c.stableKey }}
+                </div>
+              </td>
+              <td class="cowner">
+                <span
+                  v-if="c.ownerName"
+                  class="owner-name"
+                  :title="`owner: ${c.ownerName}${c.ownerId ? ` (${c.ownerId})` : ''}`"
+                >{{ c.ownerName }}</span>
+                <button
+                  v-else-if="collabWrite && meUser"
+                  class="assign-quick"
+                  type="button"
+                  data-testid="assign-quick"
+                  :disabled="assigning === c.id"
+                  title="take ownership of this case"
+                  @click.stop="assignMe(c)"
+                >
+                  <TorIcon
+                    name="user"
+                    :size="12"
+                  />
+                  assign me
+                </button>
+                <span
+                  v-else
+                  class="owner-none"
+                  aria-label="no owner"
+                >–</span>
+              </td>
+              <td class="tor-nums cruns">
+                {{ c.runs }}
+              </td>
+              <td class="cflake">
+                <!-- flakiness (ux-overhaul P2, the triple fix): ONE
                    quantitative readout — the micro-bar + its % number; the
                    old third representation (the flaky badge) said the
                    same thing twice. Mute/stale badges carry the words. -->
-              <span
-                class="flakebar-wrap"
-                :title="`flaky in ${Math.round(share(c) * 100)}% of the trailing window's testruns`"
-              >
                 <span
-                  class="flakebar"
-                  aria-hidden="true"
+                  class="flakebar-wrap"
+                  :title="`flaky in ${Math.round(share(c) * 100)}% of the trailing window's testruns`"
                 >
                   <span
-                    class="flakebar-fill"
-                    :class="{ zero: share(c) === 0 }"
-                    :style="{ width: `${Math.max(3, Math.round(share(c) * 100))}%` }"
-                  />
+                    class="flakebar"
+                    aria-hidden="true"
+                  >
+                    <span
+                      class="flakebar-fill"
+                      :class="{ zero: share(c) === 0 }"
+                      :style="{ width: `${Math.max(3, Math.round(share(c) * 100))}%` }"
+                    />
+                  </span>
+                  <span class="tor-nums flakebar-num">{{ Math.round(share(c) * 100) }}%</span>
                 </span>
-                <span class="tor-nums flakebar-num">{{ Math.round(share(c) * 100) }}%</span>
-              </span>
-              <span
-                v-if="c.muted"
-                class="badge muted"
-                title="An active mute suppresses this case's failures"
-              >muted</span>
-              <span
-                v-if="c.stale"
-                class="badge stale"
-                :title="`Not seen in a run within the project's stale window (${staleDays} days): possibly removed from the suite`"
-              >not seen in {{ staleDays }}d</span>
-              <span
-                v-if="c.hidden"
-                class="badge muted"
-                :title="`hidden by ${c.hiddenBy || 'unknown'}${c.hiddenReason ? `: ${c.hiddenReason}` : ''}`"
-              >{{ c.purge ? 'deleted†' : 'hidden' }}</span>
-            </td>
-            <td class="tor-nums clast">
-              {{ relTime(c.lastSeen) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                <span
+                  v-if="c.muted"
+                  class="badge muted"
+                  title="An active mute suppresses this case's failures"
+                >muted</span>
+                <span
+                  v-if="c.stale"
+                  class="badge stale"
+                  :title="`Not seen in a run within the project's stale window (${staleDays} days): possibly removed from the suite`"
+                >not seen in {{ staleDays }}d</span>
+                <span
+                  v-if="c.hidden"
+                  class="badge muted"
+                  :title="`hidden by ${c.hiddenBy || 'unknown'}${c.hiddenReason ? `: ${c.hiddenReason}` : ''}`"
+                >{{ c.purge ? 'deleted†' : 'hidden' }}</span>
+              </td>
+              <td class="tor-nums clast">
+                {{ relTime(c.lastSeen) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 </template>
@@ -651,5 +707,55 @@ async function assignMe(c: CaseItem) {
   color: var(--color-status-failed-text);
   background: var(--color-control-bg-hover);
   border: 1px dashed var(--color-status-failed-border);
+}
+
+/* ── narrow + compact: the scroll-fade table (Block 0 R5, §2.3) ────────
+ * Same law as TestRunTable: the pane keeps its chrome, the inner
+ * .tscroll is the scrollport (bar hidden, the useScrollFades masks on
+ * data-scroll mark the edge with more — never at rest), contain:
+ * paint closes Chromium's wide-table leak into the document's
+ * scrollable overflow (docSW 711 measured at 390 without it), and
+ * the CASE name — the identity column — pins (§2.6). Wide (≥1024)
+ * never enters this block. */
+@media (max-width: 1023px) {
+  .tablewrap {
+    overflow: hidden;
+  }
+  .tscroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    contain: paint;
+  }
+  .tscroll::-webkit-scrollbar {
+    display: none;
+  }
+  .tscroll[data-scroll='start'],
+  .tscroll[data-scroll='middle'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .tscroll .pin {
+    position: sticky;
+    z-index: 2;
+    background: var(--color-bg-primary);
+  }
+  .tscroll th.pin {
+    background: var(--color-bg-canvas);
+  }
+  .tscroll .pin-1 {
+    left: 0;
+  }
+  .tscroll .pin-last {
+    border-right: 1px solid var(--color-border-subtle);
+  }
+  .ctable tbody tr:hover .pin {
+    background: var(--color-row-bg-hover);
+  }
+}
+@media (max-width: 640px) {
+  /* compact: the pinned name caps so the scroll window keeps room
+   * (D6 — mobile shows less; the detail page carries the full name) */
+  .cname {
+    max-width: 54vw;
+  }
 }
 </style>
