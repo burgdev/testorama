@@ -129,3 +129,16 @@ beyond should/nice). Everything fable decides is recorded verbatim in
 the block docs with a `FABLE-DECIDED:` prefix for the owner's review
 on return. Nothing sits owner-BLOCKED during the absence; the board
 runs autonomously per the pipeline.
+
+## The advisor protocol (owner ruling, 2026-11-14, verbatim)
+
+> "Can u improve token usage for fable? You can do the heavy work,
+> fable is advisor .."
+
+The blocks flip to advisor mode: the ORCHESTRATOR (or a cheap zai lane)
+does the heavy reading and writes a compact evidence digest (the
+surface summaries + file:line citations + verbatim excerpts of the
+critical code + the prior findings' closure state). Fable receives the
+digest and JUDGES it — spot-checking only the excerpts it distrusts,
+never bulk-reading the repo. Fable's window spends on judgment, not
+ingestion. Digest per block: block-N-evidence.md, capped ~400 lines.
