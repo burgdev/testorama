@@ -14,9 +14,17 @@
  * router-links keep middle-click/open-in-new-tab working. Interactive
  * tails (the report's run switcher) ride the #tail slot with an
  * automatic separator before them.
+ *
+ * COMPACT (fable Block 0 R2, §2.2): at ≤640 a trail longer than two
+ * segments compresses to FIRST … LAST — the middle folds behind one
+ * muted ellipsis whose title carries the folded labels; every visible
+ * segment keeps its own title. The tail slot rides after the last
+ * segment as always (the report's switcher IS the compact tail).
  */
+import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import TorIcon from '@/components/TorIcon.vue'
+import { useViewport } from '@/lib/viewport'
 
 /** one trail segment: a link when `to` is set, the aria-current leaf
  *  when it is not. Labels arrive PRE-RESOLVED — the project NAME, the
@@ -31,7 +39,25 @@ export interface CrumbSegment {
   testid?: string
 }
 
-withDefaults(defineProps<{ segments: CrumbSegment[]; testid?: string }>(), { testid: undefined })
+const props = withDefaults(defineProps<{ segments: CrumbSegment[]; testid?: string }>(), { testid: undefined })
+
+/** the compact tier (Block 0 R1's composable — jsdom defaults wide, so
+ *  every existing mount keeps the full trail in tests) */
+const { compact } = useViewport()
+
+/** the compressed trail: first … last when compact and longer than
+ *  two segments; the identity of every segment is preserved by the
+ *  folded labels riding the ellipsis's title */
+const shownSegments = computed(() => {
+  const segs = props.segments
+  if (!compact.value || segs.length <= 2) return segs
+  return [segs[0]!, segs[segs.length - 1]!]
+})
+const foldedLabels = computed(() =>
+  compact.value && props.segments.length > 2
+    ? props.segments.slice(1, -1).map((s) => s.label).join(' / ')
+    : '',
+)
 </script>
 
 <template>
@@ -41,7 +67,7 @@ withDefaults(defineProps<{ segments: CrumbSegment[]; testid?: string }>(), { tes
     :data-testid="testid"
   >
     <template
-      v-for="(s, i) in segments"
+      v-for="(s, i) in shownSegments"
       :key="i"
     >
       <span
@@ -49,6 +75,20 @@ withDefaults(defineProps<{ segments: CrumbSegment[]; testid?: string }>(), { tes
         class="bc-sep"
         aria-hidden="true"
       >/</span>
+      <!-- the compact fold: the ellipsis replaces the middle segments
+           BETWEEN two separators before the LAST segment (titles keep
+           them discoverable) -->
+      <template v-if="foldedLabels && i === shownSegments.length - 1">
+        <span
+          class="bc-sep bc-fold"
+          aria-hidden="true"
+          :title="foldedLabels"
+        >…</span>
+        <span
+          class="bc-sep"
+          aria-hidden="true"
+        >/</span>
+      </template>
       <router-link
         v-if="s.to"
         class="bc-crumb"

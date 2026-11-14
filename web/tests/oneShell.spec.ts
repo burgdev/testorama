@@ -131,6 +131,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
 })
 
 // ── 1. the trail-visibility law (M4) ─────────────────────────────────────────
@@ -177,6 +178,71 @@ describe('ONE SHELL (M4) — the top-bar trail on run-scoped routes', () => {
     setRoute('testrun-compare', { project: 'demo', testrunId: 'run_bogus' })
     const w = await mountApp()
     expect(w.find('.crumbs [data-testid="crumb-compare-run"]').text()).toBe('run_bogus')
+    w.unmount()
+  })
+})
+
+// ── the compact tier (Block 0 R2): the compressed trail ────────────────────
+
+describe('ONE SHELL at compact (Block 0 R2) — the crumb compression', () => {
+  /** jsdom computes no media queries — the compact query answers true,
+   *  the narrow one false (a real 390px viewport); the tier law is
+   *  lib/viewport.ts's */
+  function stubCompact() {
+    const mk = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => (q.includes('max-width: 640px)') ? mk(true) : mk(false))))
+  }
+
+  it('a section route keeps root + project + leaf — nothing folds, the root is icon-only', async () => {
+    stubCompact()
+    setRoute('testruns')
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    expect(trail.exists()).toBe(true)
+    expect(trail.find('.crumb-ellipsis').exists()).toBe(false)
+    // the section leaf IS the last segment on a list route — it stays
+    expect(trail.find('.crumb-section').text()).toBe('Test runs')
+    // the root folds to its icon; the title AND the aria-label keep it
+    // named (an icon-only link never goes anonymous)
+    const root = trail.find('.crumb.root')
+    expect(root.text()).not.toContain('Projects')
+    expect(root.attributes('aria-label')).toBe('All projects')
+    expect(root.attributes('title')).toBe('All projects')
+    // the project select STAYS (§2.5 must-stay-visible: the selectors)
+    expect(w.findAllComponents(NSelect).some((c) => c.attributes('data-testid') === 'project-switcher')).toBe(true)
+    w.unmount()
+  })
+
+  it('the report trail compresses to [icon] [project] … [run switcher]; the ellipsis titles the fold', async () => {
+    stubCompact()
+    useRunContextStore().setRun(RUN as never)
+    setRoute('testrun-report', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    // the folded middle: the section leaf is gone behind the ellipsis
+    const ell = trail.find('.crumb-ellipsis')
+    expect(ell.exists()).toBe(true)
+    expect(ell.attributes('title')).toBe('Test runs')
+    expect(trail.find('.crumb-section').exists()).toBe(false)
+    // the LAST segment stays: the run switcher carries the run's title
+    expect(trail.find('[data-testid="run-switcher"]').exists()).toBe(true)
+    expect(trail.find('[data-testid="run-switcher"]').text()).toContain('Nightly #141')
+    // and the project select rides beside the root as always
+    expect(w.findAllComponents(NSelect).some((c) => c.attributes('data-testid') === 'project-switcher')).toBe(true)
+    w.unmount()
+  })
+
+  it('the compare trail folds the run link; the Compare leaf stays the last segment', async () => {
+    stubCompact()
+    useRunContextStore().setRun(RUN as never)
+    setRoute('testrun-compare', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    expect(trail.find('[data-testid="crumb-compare-run"]').exists()).toBe(false)
+    const ell = trail.find('.crumb-ellipsis')
+    expect(ell.attributes('title')).toBe('Test runs / Nightly #141')
+    const leaves = trail.findAll('[aria-current="page"]')
+    expect(leaves.at(-1)!.text()).toBe('Compare')
     w.unmount()
   })
 })

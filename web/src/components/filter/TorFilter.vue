@@ -536,7 +536,7 @@ onMounted(() => {
     { immediate: true },
   )
 })
-watch([() => props.filter, editing, hiddenCount], () => scheduleFit())
+watch([() => props.filter, () => props.layout, editing, hiddenCount], () => scheduleFit())
 
 // ── the picker (§6) ───────────────────────────────────────────────────
 

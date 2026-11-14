@@ -219,6 +219,31 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
   })
 })
 
+describe('THE COMPACT TIER (Block 0 R2, owner decision D1: the bottom bar owns the nav)', () => {
+  it('the stylesheet contract: the rail unmounts at ≤640 and the shell is one column with a bottom-bar row', async () => {
+    // jsdom lays nothing out — the CONTRACT lives in the component
+    // source (the file's own precedent below): the compact block HIDES
+    // the rail (one primary nav per tier — the bottom tab bar is it),
+    // the grid becomes one column × three rows, and the topbar's two
+    // rows are deliberate (the filter rides a full-width second row)
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
+    // the one compact literal the token lint pins (viewport.ts's law)
+    expect(src).toMatch(/@media \(max-width: 640px\)/)
+    const compact = src.slice(src.indexOf('@media (max-width: 640px)'))
+    // the rail leaves the grid
+    expect(compact).toMatch(/\.sidenav\s*\{[^}]*display:\s*none/)
+    // one column, three rows: topbar / content / bottombar
+    expect(compact).toMatch(/grid-template-areas:\s*'topbar' 'content' 'bottombar'/)
+    // the crumbs shrink before the identity cluster wraps (§2.2)
+    expect(compact).toMatch(/\.crumbs\s*\{[^}]*flex:\s*1 1 auto/)
+    // row 2: the filter block is ordered LAST and takes the full width
+    expect(compact).toMatch(/\.topbar\s*>\s*:deep\(\.torf\)\s*\{[^}]*order:\s*3/)
+    expect(compact).toMatch(/\.topbar\s*>\s*:deep\(\.torf\)\s*\{[^}]*flex:\s*1 1 100%/)
+  })
+})
+
 describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', () => {
   it('mini DOM keeps icon-first rows (owner round 2026-11-10: reading from the left) while the labels clip; the head stays [brand, toggle]', async () => {
     const w = mount(App, { attachTo: document.body })

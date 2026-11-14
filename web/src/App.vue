@@ -25,6 +25,7 @@ import ToastStack from '@/components/ToastStack.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
+import BottomBar, { type BottomTab } from '@/components/nav/BottomBar.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
@@ -121,7 +122,7 @@ const { value: navCollapsed, set: setNavCollapsed } = useUserPref<boolean>('nav_
  *  mini on the SAME 1023px line the panes change posture on (owner
  *  decision D2: shell and panes change posture together — 861–1023
  *  changes, the 1440 desktop is untouched). */
-const { wide } = useViewport()
+const { wide, compact } = useViewport()
 const railMini = computed(() => navCollapsed.value || !wide.value)
 
 /** the topbar filter exists only on routes whose list reads ?filter=;
@@ -365,6 +366,25 @@ function isNavActive(item: { name: string }): boolean {
   return item.name === 'settings' ? route.name === 'settings' : isActive(item.name)
 }
 
+/** the COMPACT nav (Block 0 R2, owner decision D1 — the bottom bar):
+ *  the same items, hrefs, active law, and badge grammar as the rail,
+ *  pre-resolved into tab rows for nav/BottomBar.vue. The rail's tail
+ *  (Storage + Settings) rides the More sheet — a tab bar holds the
+ *  five sections, the tail opens from the sixth tab. */
+function toBottomTab(item: (typeof NAV_ITEMS)[number]): BottomTab {
+  return {
+    name: item.name,
+    label: item.label,
+    icon: item.icon,
+    href: navTarget(item),
+    active: isNavActive(item),
+    aria: navAriaLabel(item),
+    badge: badges.badgeFor(item.name),
+  }
+}
+const bottomTabs = computed<BottomTab[]>(() => mainNavItems.value.map(toBottomTab))
+const bottomMoreTabs = computed<BottomTab[]>(() => tailNavItems.value.map(toBottomTab))
+
 /** the accessible name of one nav item: label + the badge's meaning —
  *  the DOT (mini) and the count chip (expanded) are aria-hidden, so the
  *  LINK carries the full sense ("Test runs (3 new test runs)") */
@@ -408,6 +428,26 @@ function switchBoard(id: string | null) {
   if (!id || !project.value) return
   void router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: id } })
 }
+
+/** THE COMPACT CRUMB COMPRESSION (Block 0 R2, §2.2): at ≤640 the trail
+ *  reads [Projects icon] / [project select] / … / [last segment] — the
+ *  middle folds behind one ellipsis when a TAIL follows the section
+ *  (the report's run switcher, the compare run + Compare leaf, the
+ *  board's dashboard select). On plain section routes the section
+ *  leaf IS the last segment and stays. Every visible segment keeps
+ *  its title; the ellipsis carries the folded labels as its title. */
+const crumbHasTail = computed(
+  () =>
+    (!!project.value && onReport.value) ||
+    (!!project.value && onCompare.value && !!reportRunId.value) ||
+    (onBoard.value && boardOptions.value.length > 0),
+)
+const crumbEllipsisTitle = computed(() => {
+  const parts: string[] = []
+  if (sectionLabel.value) parts.push(sectionLabel.value)
+  if (project.value && onCompare.value && reportRunId.value) parts.push(compareRunTitle.value)
+  return parts.join(' / ')
+})
 
 // ── the run segment (fix-one-shell M4): the trail's tail on run-scoped
 // routes. The REPORT's tail is the RunSwitcher itself — a control, the
@@ -799,12 +839,18 @@ function initials(name: string): string {
             class="crumb root"
             to="/projects"
             title="All projects"
+            :aria-label="compact ? 'All projects' : undefined"
           >
             <TorIcon
               name="projects"
               :size="13"
             />
-            <span>Projects</span>
+            <!-- COMPACT (R2): the root folds to its icon — the label is
+                 the first thing the width gives up, the title keeps it -->
+            <span
+              v-if="!compact"
+              class="crumb-root-label"
+            >Projects</span>
           </router-link>
           <!-- M10 (fix-one-shell): the project select exists ONLY where a
                project is in scope — on global pages the old disabled-
@@ -847,8 +893,23 @@ function initials(name: string): string {
               </template>
             </NSelect>
           </template>
+          <!-- THE COMPACT ELLIPSIS (R2, the compression's fold): when a
+               tail follows the section at ≤640, everything between the
+               project select and the last segment collapses behind one
+               muted … carrying the folded labels as its title -->
+          <template v-if="compact && crumbHasTail">
+            <span
+              class="crumb-sep"
+              aria-hidden="true"
+            >/</span>
+            <span
+              class="crumb-ellipsis"
+              aria-hidden="true"
+              :title="crumbEllipsisTitle"
+            >…</span>
+          </template>
           <span
-            v-if="sectionLabel"
+            v-if="sectionLabel && !(compact && crumbHasTail)"
             class="crumb-sep"
             aria-hidden="true"
           >/</span>
@@ -858,9 +919,11 @@ function initials(name: string): string {
                the dashboard selector — carries the active board's name.
                Other sections keep the plain aria-current leaf. The leaf
                needs NO project in scope (M10): Settings and Storage name
-               themselves after the root. -->
+               themselves after the root. COMPACT (R2): the section folds
+               behind the ellipsis when a tail follows — the page's h1 and
+               the active tab already carry it. -->
           <router-link
-            v-if="sectionLabel && onBoard"
+            v-if="sectionLabel && onBoard && !compact"
             class="crumb-section link"
             :to="{ name: 'dashboards', params: projectParams(project) }"
           >
@@ -871,7 +934,7 @@ function initials(name: string): string {
             <span>{{ sectionLabel }}</span>
           </router-link>
           <span
-            v-else-if="sectionLabel"
+            v-else-if="sectionLabel && !(compact && crumbHasTail)"
             class="crumb-section"
             aria-current="page"
           >{{ sectionLabel }}</span>
@@ -896,16 +959,21 @@ function initials(name: string): string {
             />
           </template>
           <template v-else-if="project && onCompare && reportRunId">
-            <span
-              class="crumb-sep"
-              aria-hidden="true"
-            >/</span>
-            <router-link
-              class="crumb-run-link"
-              :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: reportRunId } }"
-              :title="`Open the report of ${compareRunTitle}`"
-              data-testid="crumb-compare-run"
-            >{{ compareRunTitle }}</router-link>
+            <!-- COMPACT (R2): the run link is part of the folded middle —
+                 the ellipsis's title carries it; the Compare leaf stays
+                 as the trail's last segment -->
+            <template v-if="!compact">
+              <span
+                class="crumb-sep"
+                aria-hidden="true"
+              >/</span>
+              <router-link
+                class="crumb-run-link"
+                :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: reportRunId } }"
+                :title="`Open the report of ${compareRunTitle}`"
+                data-testid="crumb-compare-run"
+              >{{ compareRunTitle }}</router-link>
+            </template>
             <span
               class="crumb-sep"
               aria-hidden="true"
@@ -938,12 +1006,15 @@ function initials(name: string): string {
 
         <!-- the global filter: THE one TorFilter, exactly on filterable
              routes (URL state ?filter= + ?saved= is the single source of
-             truth; the context rides route meta) -->
+             truth; the context rides route meta). COMPACT (R2): row 2 of
+             the two-row topbar — layout=block is the in-flow wrapping
+             bar (§2.2), full-width below the crumb row -->
         <TorFilter
           v-if="filterable"
           :filter="filter"
           :saved="savedIds"
           :context="filterContext"
+          :layout="compact ? 'block' : 'bar'"
           @update:filter="setFilter"
           @update:saved="setSaved"
         />
@@ -1041,6 +1112,22 @@ function initials(name: string): string {
       >
         <router-view />
       </main>
+
+      <!-- THE COMPACT NAV (Block 0 R2, owner decision D1 — CONFIRMED
+           "Bottom bar", fable's drawer overridden): at ≤640 the rail
+           leaves the grid (display:none below) and the bottom tab bar
+           IS the primary nav — thumb-friendly, the rail's items and
+           active grammar, safe-area padded. Mounted ONLY at compact so
+           exactly one primary nav lives in the tree per tier. -->
+      <BottomBar
+        v-if="compact"
+        class="shell-bottombar"
+        :tabs="bottomTabs"
+        :more="bottomMoreTabs"
+        :space-options="spaceOptions.length > 1 ? spaceOptions : []"
+        :current-space="currentSpace"
+        @select-space="switchSpace"
+      />
     </div>
     <ToastStack />
   </NConfigProvider>
@@ -1600,6 +1687,80 @@ function initials(name: string): string {
   }
   .content {
     padding: var(--tor-space-4);
+  }
+}
+
+/* the COMPACT tier (≤640, Block 0 R2 / owner decision D1): the rail
+ * leaves the grid — nav/BottomBar.vue (the bottom tab bar) IS the
+ * primary nav — and the topbar is TWO DELIBERATE ROWS: crumbs + the
+ * identity/theme cluster, then the global filter as a full-width
+ * block (layout=block), never an accidental wrap. Ordered AFTER the
+ * narrow block so the single-column shell wins where both match. */
+@media (max-width: 640px) {
+  .shell,
+  .shell.mini-nav {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: 'topbar' 'content' 'bottombar';
+  }
+  /* one primary nav per tier: the rail unmounts from the a11y tree
+   * (the bottom bar carries its items, badges, tail, space selector
+   * and build stamp — the More sheet) */
+  .sidenav {
+    display: none;
+  }
+  .shell-bottombar {
+    grid-area: bottombar;
+  }
+  /* ROW 1: the compressed crumb trail + identity/theme. The crumbs
+   * shrink (min-width 0, flex-grow) BEFORE the identity cluster can
+   * wrap (§2.2 — the pre-R2 overflow: .crumbs { flex: none }) */
+  .topbar {
+    padding: var(--tor-space-1) var(--tor-space-3);
+    row-gap: var(--tor-space-2);
+  }
+  .crumbs {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--tor-space-1);
+  }
+  .crumb-project {
+    width: auto;
+    max-width: 38vw;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .crumb-section,
+  .crumb-run,
+  .crumb-run-link {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .crumb-section {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crumb-run :deep(.rs-trigger) {
+    max-width: 34vw;
+  }
+  /* the compression's fold: a muted ellipsis that never grows the
+   * trail (the title carries the folded labels) */
+  .crumb-ellipsis {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+  .chip-name {
+    max-width: 96px;
+  }
+  /* ROW 2: the global filter as the full-width block (TorFilter's
+   * layout=block — the in-flow wrapping bar, §2.2) */
+  .topbar > :deep(.torf) {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .content {
+    padding: var(--tor-space-3);
   }
 }
 </style>

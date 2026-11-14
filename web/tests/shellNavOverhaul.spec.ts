@@ -245,6 +245,33 @@ describe('blocker #4 — the project switch works on every surface', () => {
   })
 })
 
+// ── the compact tier (Block 0 R2, D1): the bottom bar's tabs ───────────────
+
+describe('the compact tier (Block 0 R2, D1) — the bottom bar tabs land on the same section lists', () => {
+  it('the tabs carry the rail hrefs and mark the active section aria-current', async () => {
+    const mk = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => (query.includes('max-width: 640px)') ? mk(true) : mk(false))),
+    )
+    setRoute('testruns', { project: 'demo' })
+    const w = await mountApp()
+    const bar = w.find('[data-testid="bottom-bar"]')
+    expect(bar.exists()).toBe(true)
+    // navTarget's resolved href (the same router.resolve truth the rail
+    // reads) rides every tab
+    const runs = bar.findAll('a').find((t) => t.text().includes('Test runs'))
+    expect(runs?.attributes('href')).toBe('/testruns')
+    expect(runs?.attributes('aria-current')).toBe('page')
+    // the sections are all there — the full rail grammar, no splits
+    const text = bar.text()
+    for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects', 'Milestones', 'More']) {
+      expect(text).toContain(label)
+    }
+    w.unmount()
+  })
+})
+
 // ── major #7: the highlight + the shell trail ─────────────────────────────────
 
 describe('major #7 — nav highlight + crumb section derive from DETAIL_SECTIONS', () => {

@@ -256,9 +256,18 @@ describe('nav badges on the rail (lane G6)', () => {
   it('narrow viewport = mini COMPONENTS (fix round): matchMedia drives the same rail law as the pref', async () => {
     // the blocking repro: at <=860px the CSS forced a 56px rail, but the
     // badge rendered the CHIP and the info row stayed inline TEXT —
-    // railMini is the union (pref OR breakpoint) the components follow
-    const mql = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
-    vi.stubGlobal('matchMedia', vi.fn(() => mql))
+    // railMini is the union (pref OR breakpoint) the components follow.
+    // R2: the stub is QUERY-ROUTED (a real 800px viewport matches the
+    // narrow query and NOT the compact one) — App consumes `compact`
+    // now (the bottom bar), and the old blanket matches:true stub would
+    // assert two tiers at once (viewport.ts's own law)
+    const mkMql = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    const compactMql = mkMql(false)
+    const narrowMql = mkMql(true)
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => (query.includes('max-width: 640px)') ? compactMql : narrowMql)),
+    )
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
@@ -280,8 +289,38 @@ describe('nav badges on the rail (lane G6)', () => {
     // the info row is the button form (never the expanded inline text)
     expect(w.find('[data-testid="nav-info-btn"]').exists()).toBe(true)
     expect(w.find('[data-testid="nav-info-text"]').exists()).toBe(false)
+    // NARROW, not compact: no bottom bar (that is the ≤640 law, R2)
+    expect(w.find('[data-testid="bottom-bar"]').exists()).toBe(false)
     // and the media query is wired to re-evaluate on resize
-    expect(mql.addEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+    expect(narrowMql.addEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+    w.unmount()
+  })
+  it('compact: the BOTTOM BAR carries the badge grammar — dots on the tab icons, the meaning in the aria-label (R2, D1)', async () => {
+    // the compact tier: the same badge law on the fourth rail trigger —
+    // the bottom tab bar. Dots ride the tab icons (the mini grammar),
+    // the link's aria-label carries the full sense
+    const mk = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => (query.includes('max-width: 640px)') ? mk(true) : mk(false))),
+    )
+    // mount on a NON-visiting surface (milestones stamps nothing —
+    // VISIT_SECTIONS clears testruns/cases only), so the Test runs
+    // badge survives to ride the tab
+    routeState.name = 'milestones'
+    routeState.fullPath = '/projects/demo/milestones'
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    const bar = w.find('[data-testid="bottom-bar"]')
+    expect(bar.exists()).toBe(true)
+    const runs = bar.findAll('.bar-tab').find((t) => t.text().includes('Test runs'))
+    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    expect(runs?.find('[data-testid="nav-badge-dot"]').exists()).toBe(true)
+    // the mounted surface's own tab carries the active grammar
+    const active = bar.find('.bar-tab.active')
+    expect(active.text()).toContain('Milestones')
+    expect(active.attributes('aria-current')).toBe('page')
     w.unmount()
   })
 })
