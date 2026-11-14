@@ -269,12 +269,14 @@ test('login door renders with the login-unavailable notice (auth=none)', async (
   clean('login page')
 })
 
-// The fix-round mobile journey (blocking #1 + #2): a dedicated TOUCH
-// context — the default fixture context has no hasTouch, and tap()
-// throws without it. The zero-failed-fetches law still holds: the
-// guard below mirrors helpers.ts (the fixture's `clean` is bound to
-// the fixture page, not this one).
-test('nav rail fix round: at 390px the rail is mini with DOT badges, and a TAP pins the info popover', async ({ browser }) => {
+// The mobile nav journey (fix round → R2/D1: the owner CONFIRMED the
+// bottom tab bar — "R2 (shell) now builds the BOTTOM BAR, not the
+// drawer"; R3 keeps the law honest here): a dedicated TOUCH context —
+// the default fixture context has no hasTouch, and tap() throws
+// without it. The zero-failed-fetches law still holds: the guard below
+// mirrors helpers.ts (the fixture's `clean` is bound to the fixture
+// page, not this one).
+test('nav at 390px: the bottom bar is the primary nav (D1), DOT badges on its tabs, and a TAP pins the info popover in the More sheet', async ({ browser }) => {
   const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
   const context = await browser.newContext({
     baseURL,
@@ -297,17 +299,18 @@ test('nav rail fix round: at 390px the rail is mini with DOT badges, and a TAP p
     page.getByTestId('dashboard-tabs').or(page.getByTestId('dashboard-template-picker')).first(),
   ).toBeVisible()
 
-  // The breakpoint owns the rail (one rail law, two triggers): the
-  // collapse toggle governs only the PREF, so at this width it is
-  // HIDDEN (Opus re-verify I1) — assert that instead of driving a
-  // control whose click cannot change anything visible.
+  // ONE PRIMARY NAV PER TIER (§2.2, D1): at compact the rail unmounts
+  // from view (the bottom bar carries its items, badges, tail, space
+  // selector and build stamp — the More sheet). The collapse toggle
+  // hides with the rail (it governs only the PREF, Opus I1).
   const toggle = page.getByTestId('nav-collapse-toggle')
   await expect(toggle).toBeHidden()
   const rail = page.locator('nav.sidenav')
-  await expect(rail).toHaveClass(/mini/) // forced by the breakpoint
-  await page.waitForTimeout(400) // let the resize transition settle
-  const railBox = (await rail.boundingBox()) as { x: number; width: number }
-  expect(railBox.width).toBeLessThanOrEqual(60) // the 56px breakpoint rail
+  await expect(rail).toBeHidden() // D1: the bar is the nav at 390
+  const bar = page.locator('[data-testid="bottom-bar"]')
+  await expect(bar).toBeVisible()
+  const barHeight = (await bar.boundingBox()) as { height: number }
+  expect(barHeight.height).toBeGreaterThanOrEqual(52) // thumb targets
 
   // a fresh run lands in demo AFTER the baseline stamp, then the
   // switcher rescopes to demo — the badge must appear as the DOT form
@@ -317,36 +320,67 @@ test('nav rail fix round: at 390px the rail is mini with DOT badges, and a TAP p
   expect(resp.ok()).toBeTruthy()
   await page.getByTestId('project-switcher').click()
   await page.locator('.n-base-select-option', { hasText: /^demo$/ }).click()
-  await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
-  const runs = page.locator('nav.sidenav a.nav-item', { hasText: 'Test runs' })
+  await page.waitForTimeout(600) // the nav-badges store refreshes on scope change
+  // ONE NAV LAW (the rail's own grammar on the bar's tab): the link's
+  // aria-label carries the full meaning, the icon carries the DOT
+  const runs = bar.locator('a.bar-tab', { hasText: 'Test runs' })
   await expect(runs).toHaveAttribute('aria-label', /Test runs \(\d+ new test runs?\)/)
-  // DOT ONLY (the user ruling, honored at the breakpoint too): the dot
-  // sits in the icon slot, NO count chip anywhere in the rail
-  await expect(runs.locator('.nav-icon [data-testid="nav-badge-dot"]')).toBeVisible()
+  // DOT ONLY (the user ruling, honored at the tier too): the dot sits
+  // in the icon slot, NO count chip anywhere in the bar
+  await expect(runs.locator('.bar-icon [data-testid="nav-badge-dot"]')).toBeVisible()
   await expect(page.locator('[data-testid="nav-badge-chip"]')).toHaveCount(0)
 
-  // the info row is the BUTTON form (never the expanded inline text)
-  const infoBtn = page.getByTestId('nav-info-btn')
-  await expect(infoBtn).toBeVisible()
-  await expect(page.getByTestId('nav-info-text')).toHaveCount(0)
+  // the rail's TAIL (Storage + Settings, the build stamp) rides the
+  // More sheet; the build stamp is the sheet's inline TEXT row (the
+  // button+popover form belongs to the mini rail — the narrow tier's
+  // leg below pins that contract)
+  await page.getByTestId('bottombar-more').tap()
+  const sheet = page.locator('[data-testid="bottombar-more-sheet"]')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByTestId('nav-info-text')).toBeVisible()
+  await expect(sheet.getByTestId('nav-info-btn')).toHaveCount(0)
+  await page.keyboard.press('Escape') // the drawer law: Esc closes
+  await expect(sheet).toBeHidden()
+
+  expect(failures, 'mobile journey: zero failed fetches').toEqual([])
+  await context.close()
+
+  // ── the TAP-PIN contract lives on the MINI RAIL now (the narrow
+  // tier, 641–1023: the rail is the nav there, its info row the button
+  // + popover form — at compact the bar's More sheet carries the
+  // stamp as plain text, so the fix-round touch law lands here) ──
+  const narrowCtx = await browser.newContext({
+    baseURL,
+    viewport: { width: 800, height: 844 },
+    hasTouch: true,
+  })
+  const npage = await narrowCtx.newPage()
+  npage.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  await npage.goto('/projects/mobile/dashboards')
+  await appReady(npage)
+  const nrail = npage.locator('nav.sidenav')
+  await expect(nrail).toHaveClass(/mini/) // forced by the tier line (1023)
+  await expect(npage.locator('[data-testid="bottom-bar"]')).toHaveCount(0) // the bar is compact-only
+  const ninfoBtn = npage.getByTestId('nav-info-btn')
+  await expect(ninfoBtn).toBeVisible()
   // THE TAP CONTRACT (fix round): one tap leaves the popover SHOWN —
   // the old hover+focus+click sequence opened and closed it in one
   // gesture; it must stay shown until tapped away
-  await infoBtn.tap()
-  const tip = page.getByTestId('nav-build-tip')
-  await expect(tip).toHaveClass(/shown/) // the CLASS is the contract (I2)
-  await expect(infoBtn).toHaveAttribute('aria-expanded', 'true')
-  await page.waitForTimeout(500) // no hover-close path may fire post-tap
-  await expect(tip).toHaveClass(/shown/) // still pinned (I2: toBeVisible proved nothing)
-  await expect(infoBtn).toHaveAttribute('aria-expanded', 'true')
+  await ninfoBtn.tap()
+  const ntip = npage.getByTestId('nav-build-tip')
+  await expect(ntip).toHaveClass(/shown/) // the CLASS is the contract (I2)
+  await expect(ninfoBtn).toHaveAttribute('aria-expanded', 'true')
+  await npage.waitForTimeout(500) // no hover-close path may fire post-tap
+  await expect(ntip).toHaveClass(/shown/) // still pinned (I2: toBeVisible proved nothing)
+  await expect(ninfoBtn).toHaveAttribute('aria-expanded', 'true')
   // tap-away closes (the touch-first dismissal). The popover's hidden
   // state is the CLASS (opacity 0 — the span stays mounted so
   // aria-describedby always resolves; Playwright's visibility check
   // ignores opacity, so the contract here is the shown class)
-  await page.locator('main').tap({ position: { x: 200, y: 300 } })
-  await expect(tip).not.toHaveClass(/shown/)
-  await expect(infoBtn).toHaveAttribute('aria-expanded', 'false')
+  await npage.locator('main').tap({ position: { x: 300, y: 300 } })
+  await expect(ntip).not.toHaveClass(/shown/)
+  await expect(ninfoBtn).toHaveAttribute('aria-expanded', 'false')
 
-  expect(failures, 'mobile journey: zero failed fetches').toEqual([])
-  await context.close()
+  expect(failures, 'nav journeys: zero failed fetches').toEqual([])
+  await narrowCtx.close()
 })

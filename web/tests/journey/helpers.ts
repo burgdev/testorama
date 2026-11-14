@@ -60,9 +60,13 @@ export const test = base.extend<{ clean: FetchAssert }>({
 
 export { expect }
 
-/** wait for the SPA to be alive: the sidenav renders (app boot done) */
+/** wait for the SPA to be alive: the nav rendered (app boot done) —
+ *  the sidenav at narrow/wide, the bottom tab bar at compact (Block 0
+ *  R2, owner decision D1: at ≤640 the rail unmounts from view and the
+ *  bar IS the primary nav; appReady must not assert the wide posture
+ *  on a phone viewport) */
 export async function appReady(page: Page): Promise<void> {
-  await expect(page.locator('nav.sidenav')).toBeVisible()
+  await expect(page.locator('nav.sidenav:visible, [data-testid="bottom-bar"]:visible').first()).toBeVisible()
 }
 
 /**

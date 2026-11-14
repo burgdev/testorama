@@ -42,6 +42,10 @@ function src(rel: string): string {
 const baseCss = src('../src/styles/base.css')
 const appVue = src('../src/App.vue')
 const reportVue = src('../src/views/TestRunReportView.vue')
+// R3 (Block 0): the detail payload — and its .rp-detail scroll rule —
+// moved into ReportDetailBody.vue (the wide pane and the compact
+// sheet render the same body); the scroll law follows the rule
+const detailBodyVue = src('../src/components/report/ReportDetailBody.vue')
 const externalVue = src('../src/views/ReportExternalView.vue')
 const viewerVue = src('../src/components/report/ReportViewer.vue')
 
@@ -77,7 +81,7 @@ describe('per-pane scroll law — the document never scrolls', () => {
     expect(ruleHas(reportVue, '.rp', 'height: 100%')).toBe(true)
     expect(ruleHas(reportVue, '.rp-bare', 'height: 100dvh')).toBe(true)
     expect(ruleHas(reportVue, '.rp-scroll', 'overflow-y: auto')).toBe(true)
-    expect(ruleHas(reportVue, '.rp-detail', 'overflow-y: auto')).toBe(true)
+    expect(ruleHas(detailBodyVue, '.rp-detail', 'overflow-y: auto')).toBe(true)
   })
 
   it('the full-size dialog scrolls inside its own body, never the page', () => {

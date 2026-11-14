@@ -21,7 +21,7 @@
  * More trigger carries aria-expanded + aria-haspopup="dialog" — the
  * gate's aria/Tab law for the shell's one expandable.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { NDrawer, NSelect } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
@@ -46,7 +46,7 @@ export interface BottomTab {
   badge?: NavBadgeModel | null
 }
 
-defineProps<{
+const props = defineProps<{
   /** the main sections — the tab bar itself */
   tabs: BottomTab[]
   /** the rail's tail (Storage + Settings) — the More sheet's rows */
@@ -62,6 +62,12 @@ const emit = defineEmits<{ (e: 'select-space', id: string): void }>()
 const route = useRoute()
 const moreOpen = ref(false)
 const moreBtn = ref<HTMLButtonElement | null>(null)
+
+/** the tail's active state IS the More tab's (R2 review nit, fable-
+ *  decided): when Storage or Settings is the page, the tab bar's one
+ *  highlighted tab is More — the same tint pill + aria-current grammar
+ *  as a direct tab (the sheet's own row carries it too while open) */
+const moreActive = computed(() => props.more.some((t) => t.active))
 
 /** a navigation from the sheet closes it — the bar reflects the move;
  *  the sheet is NEVER URL state (no history entry, §2.2) */
@@ -119,7 +125,9 @@ function selectSpace(id: string | number | null) {
       ref="moreBtn"
       class="bar-tab more"
       type="button"
+      :class="moreActive ? 'active' : undefined"
       :aria-expanded="moreOpen"
+      :aria-current="moreActive ? 'page' : undefined"
       aria-haspopup="dialog"
       :aria-label="moreOpen ? 'Close more navigation' : 'Open more navigation (Storage, Settings, spaces)'"
       data-testid="bottombar-more"
@@ -191,6 +199,7 @@ function selectSpace(id: string | number | null) {
               :aria-current="t.active ? 'page' : undefined"
               :aria-label="t.aria"
               :title="t.aria"
+              @click="moreOpen = false"
             >
               <span class="bar-icon">
                 <TorIcon

@@ -65,6 +65,14 @@
 .info-data > .info-stage {
   flex-shrink: 0;
 }
+/* the STATUS is the row's identity (fable Block 0 R3, found live at
+ * 390 in the detail sheet): the generic `> * { min-width: 0 }` let the
+ * pill squeeze below its word and wrap mid-word ("Pass/ed") — a
+ * status that wraps is never readable at any width; the pill refuses
+ * to shrink, the row's overflow-hidden clips the tail honestly */
+.info-data > .info-status {
+  flex-shrink: 0;
+}
 .info-data > * {
   display: inline-flex;
   align-items: center;

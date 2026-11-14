@@ -236,4 +236,40 @@ describe('the More sheet (the rail tail + space selector + build stamp)', () => 
     expect(settings?.getAttribute('aria-current')).toBe('page')
     w.unmount()
   })
+
+  // ── R2 review nits (R3 lane, fable-decided: both cheap shell polish) ──────
+
+  it('the MORE tab marks the tail active: on /settings the More tab carries the tint pill + aria-current (the one highlighted tab)', async () => {
+    routeState.name = 'settings'
+    routeState.fullPath = '/settings?project=demo'
+    const w = await mountAppAt(true)
+    const more = w.find('[data-testid="bottombar-more"]')
+    expect(more.classes()).toContain('active')
+    expect(more.attributes('aria-current')).toBe('page')
+    // the DIRECT tabs never fake currency: none of them is active on /settings
+    const activeLinks = w.findAll('a.bar-tab.active')
+    expect(activeLinks.length).toBe(0)
+    w.unmount()
+  })
+
+  it('a SAME-ROUTE tap on a More row closes the sheet (the route watcher alone never fires — vue-router dedupes identical navigations)', async () => {
+    routeState.name = 'settings'
+    routeState.fullPath = '/settings?project=demo'
+    const w = await mountAppAt(true)
+    await openMore(w)
+    expect(sheet()).toBeTruthy()
+    const settings = [...(sheet()?.querySelectorAll('a') ?? [])].find((a) => a.textContent?.includes('Settings'))
+    expect(settings).toBeTruthy()
+    // the tapped row targets the CURRENT route: no route.name change,
+    // no navigation event — only the row's own click may close it
+    settings!.click()
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-testid="bottombar-more"]').attributes('aria-expanded')).toBe('false')
+    await vi.waitFor(() => {
+      const el = sheet()
+      expect(el === null || el.style.display === 'none').toBe(true)
+    })
+    w.unmount()
+  })
 })

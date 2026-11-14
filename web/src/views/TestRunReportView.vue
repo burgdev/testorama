@@ -63,7 +63,7 @@
  * parity: collapsible summary sections, hide-with-confirmation, the
  * transition quick filter, full-size dialog, external view.
  */
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
@@ -99,7 +99,8 @@ import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
-import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
+import DetailSheet from '@/components/DetailSheet.vue'
+import ReportDetailBody from '@/components/report/ReportDetailBody.vue'
 import ResourceState from '@/components/ResourceState.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -109,12 +110,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunContextStore } from '@/stores/runContext'
 import { useScrollFades } from '@/composables/useScrollFades'
-
-/** the OVERVIEW dashboard (report-ux-refinements item 2): composed,
- *  never duplicated — the same RunOverviewView the retired run-detail
- *  route rendered; async so the report's own boot never waits on the
- *  chart chunk; `embedded` drops its Show report button (we are it). */
-const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOverviewView.vue'))
+import { useViewport } from '@/lib/viewport'
 
 const route = useRoute()
 const router = useRouter()
@@ -606,6 +602,52 @@ watch(
   () => route.hash,
   () => onHashChange(),
 )
+
+// ── THE SHEET POSTURE (fable Block 0 R3, §2.3/§2.4 the report row) ──
+// Below the wide tier the right pane leaves the grid (R1's tree-only
+// stopgap stays as the pane posture) and the selection — the #res_
+// hash, the URL law — pushes the DETAIL SHEET: hardware Back pops the
+// pushed hash and the sheet closes with zero new state. The sheet is
+// open exactly when a result is selected; the OVERVIEW sheet (the
+// Overview button at the non-wide tiers, §2.4: "the Overview is
+// reached by the Overview button and is the sheet too") is VIEW
+// state like the shell's More sheet — never URL state, no history
+// entry.
+const { compact, wide } = useViewport()
+const overviewSheet = ref(false)
+const sheetOpen = computed(() => !wide.value && (!!selected.value || overviewSheet.value))
+
+/** a selection arriving under an open overview sheet takes the sheet
+ *  over (the hash is the truth; the overview flag folds away) */
+watch(selected, (s) => {
+  if (s) overviewSheet.value = false
+})
+
+const sheetTitle = computed(() =>
+  selected.value ? (selected.value.name || selected.value.stableKey || 'Test details') : 'Overview',
+)
+
+/** every close path (the sheet's Back, Escape, the backdrop tap)
+ *  routes here: a selection clears via the URL law, the overview
+ *  sheet just folds its flag */
+function onSheetClose() {
+  if (selected.value) {
+    clearSelection()
+    return
+  }
+  overviewSheet.value = false
+}
+
+/** the Overview button: at wide it IS the dismissal (the pane shows
+ *  the overview); below wide there is no pane — the button opens the
+ *  overview sheet instead */
+function onOverviewButton() {
+  if (!wide.value) {
+    overviewSheet.value = true
+    return
+  }
+  clearSelection()
+}
 
 // --- filters ---------------------------------------------------------------------
 
@@ -1112,6 +1154,20 @@ watch(paneTab, (v) => {
   }
 })
 
+/** THE SUMMARY FOLD (Block 0 R3, §2.4 the report row): at compact the
+ *  run-summary panel folds under the tab strip — COLLAPSED BY DEFAULT
+ *  so the tree (the report's core) takes the pane's height. Pure view
+ *  state; the CSS owns the instant default (`.rp-pane-panel` hides at
+ *  ≤640 unless `.fold-open`) so the first compact paint is already
+ *  folded — no pre-mount flash of the wide posture. Picking a tab
+ *  opens the fold (the strip stays the switcher); the strip's chevron
+ *  is the honest disclosure (aria-expanded + aria-controls). */
+const summaryFold = ref(false)
+function onPaneTabClick(key: PaneTab) {
+  paneTab.value = key
+  if (compact.value) summaryFold.value = true
+}
+
 /** WAI-ARIA tabs, the full pattern (review round): ROVING tabindex
  *  (0 on the selected tab, -1 on the rest) + ←/→/Home/End — selection
  *  follows focus (automatic activation, the ARIA Authoring Practices
@@ -1493,14 +1549,21 @@ function switchRun(r: SwitchRun) {
  *  focus return. The items are buttons, so Tab/Enter come free; the
  *  roving handler below adds the WAI-ARIA menu arrows. */
 interface MenuItem {
-  key: 'awesome' | 'fullsize' | 'external' | 'hide'
+  key: 'awesome' | 'reporturl' | 'fullsize' | 'external' | 'hide'
   label: string
   disabled?: boolean
   danger?: boolean
 }
 const menuItems = computed<MenuItem[]>(() => [
   { key: 'awesome', label: 'Open in Allure' },
-  { key: 'fullsize', label: 'Full size', disabled: !selected.value },
+  // B0-19 (R3): at compact the headrow's External report chip yields
+  // its room (back · Overview · ⋮ is all 390 fits) — the chip's target
+  // (the executor's own report) moves into the menu; the Full size
+  // item reduces away (§2.4: the sheet is already full)
+  ...(compact.value && report.value?.mode === 'embedded'
+    ? [{ key: 'reporturl' as const, label: 'External report', disabled: !safeHref(report.value?.url) }]
+    : []),
+  ...(compact.value ? [] : [{ key: 'fullsize' as const, label: 'Full size', disabled: !selected.value }]),
   { key: 'external', label: 'Open external', disabled: !selected.value },
   { key: 'hide', label: run.value?.hidden ? 'Unhide run' : 'Hide run…', danger: !run.value?.hidden },
 ])
@@ -1522,6 +1585,12 @@ function onMenu(key: string | number) {
   menuOpen.value = false
   void nextTick(() => menuBtn.value?.focus())
   if (key === 'awesome') window.open(awesomeHref.value, '_blank', 'noopener')
+  else if (key === 'reporturl') {
+    // B0-19: the compact menu carries the chip's target (the
+    // executor's own report) once the chip yields its room
+    const href = safeHref(report.value?.url)
+    if (href) window.open(href, '_blank', 'noopener')
+  }
   else if (key === 'fullsize' && selected.value) fullSize.value = true
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
   else if (key === 'hide') hideConfirm.value = true
@@ -1759,6 +1828,10 @@ watch(
       // the globals section is run-scoped the same way (a stale fold
       // under the new run's summary would lie harder than a badge)
       runGlobals.value = null
+      // R3: the sheet posture's view state never leaks across runs —
+      // the overview sheet folds, the compact summary fold re-collapses
+      overviewSheet.value = false
+      summaryFold.value = false
       // ITEM 2: the pane tab is session-scoped PER PROJECT — a run switch
       // inside the same project keeps it, a project switch restores that
       // project's own pick (the tree grouping's law)
@@ -2041,7 +2114,7 @@ const durationText = computed(() => {
             class="rp-back"
             data-testid="report-overview-btn"
             title="Show the run overview"
-            @click="clearSelection()"
+            @click="onOverviewButton()"
           >
             <span>Overview</span>
           </button>
@@ -2222,42 +2295,63 @@ const durationText = computed(() => {
              header carries verdict + lifecycle + finish). The strip is
              the L1 detail-tab vocabulary; the panel is height-capped so
              the tree keeps its room (long lists scroll inside). -->
-        <div
-          ref="paneTabsEl"
-          class="rp-pane-tabs"
-          role="tablist"
-          aria-label="Run summary sections"
-          :data-scroll="paneTabsFade"
-          @keydown="onPaneTabsKeydown"
-        >
-          <button
-            v-for="t in PANE_TABS"
-            :id="`pane-tab-${t.key}`"
-            :key="t.key"
-            type="button"
-            class="rp-pane-tab"
-            role="tab"
-            :aria-selected="paneTab === t.key"
-            :tabindex="paneTab === t.key ? 0 : -1"
-            :data-testid="`pane-tab-${t.key}`"
-            @click="paneTab = t.key"
+        <!-- the strip + its compact fold toggle share one row: the tabs
+             stay the switcher at every tier, the chevron (compact only)
+             is the honest disclosure for the panel below (R3 §2.4) -->
+        <div class="rp-pane-head">
+          <div
+            ref="paneTabsEl"
+            class="rp-pane-tabs"
+            role="tablist"
+            aria-label="Run summary sections"
+            :data-scroll="paneTabsFade"
+            @keydown="onPaneTabsKeydown"
           >
-            <PreactIsland
-              class="rp-pane-tab-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: t.icon, size: 'xs' }"
-            />
-            <span class="rp-pane-tab-label">{{ t.label }}</span>
-            <PreactIsland
-              v-if="paneTabCount(t.key) > 0"
-              :comp="Counter"
-              :island-props="{ count: paneTabCount(t.key), size: 's' }"
+            <button
+              v-for="t in PANE_TABS"
+              :id="`pane-tab-${t.key}`"
+              :key="t.key"
+              type="button"
+              class="rp-pane-tab"
+              role="tab"
+              :aria-selected="paneTab === t.key"
+              :tabindex="paneTab === t.key ? 0 : -1"
+              :data-testid="`pane-tab-${t.key}`"
+              @click="onPaneTabClick(t.key)"
+            >
+              <PreactIsland
+                class="rp-pane-tab-icon"
+                :comp="SvgIcon"
+                :island-props="{ id: t.icon, size: 'xs' }"
+              />
+              <span class="rp-pane-tab-label">{{ t.label }}</span>
+              <PreactIsland
+                v-if="paneTabCount(t.key) > 0"
+                :comp="Counter"
+                :island-props="{ count: paneTabCount(t.key), size: 's' }"
+              />
+            </button>
+          </div>
+          <button
+            v-if="compact"
+            type="button"
+            class="rp-pane-fold"
+            :aria-expanded="summaryFold"
+            :aria-controls="`pane-panel-${paneTab}`"
+            aria-label="Toggle the run summary section"
+            data-testid="report-summary-fold"
+            @click="summaryFold = !summaryFold"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="14"
             />
           </button>
         </div>
         <div
           :id="`pane-panel-${paneTab}`"
           class="rp-pane-panel"
+          :class="{ 'fold-open': summaryFold }"
           role="tabpanel"
           :data-testid="`pane-panel-${paneTab}`"
           :aria-labelledby="`pane-tab-${paneTab}`"
@@ -2932,7 +3026,15 @@ const durationText = computed(() => {
     />
 
     <!-- ══ RIGHT: full-height details, pager top right ══ -->
+    <!-- R3 (Block 0 §2.3/§2.4): the pane exists ONLY at wide. Below the
+         wide tier the pane left the grid with R1's stopgap and the
+         selection pushes the DETAIL SHEET instead — the same payload
+         (ReportDetailBody), the same affordances (the rightbar's pager
+         · prev/next · ↗ external as the sheet header's actions; the
+         Back is the sheet's own), the full-size modal reduces away
+         (§2.4: the sheet is already full) -->
     <section
+      v-if="wide"
       class="rp-right"
       aria-label="Test details"
       @keydown="onPanelKeydown"
@@ -3026,68 +3128,88 @@ const durationText = computed(() => {
         </button>
       </div>
 
-      <div class="rp-detail">
-        <div
-          v-if="selected"
-          :key="selected.id"
-          class="rp-detail-body"
-        >
-          <!-- the last-10 history strip (add-analytics-foundations §4):
-               the per-test recent surface above the detail, fetch mode
-               (the routed case-history endpoint; seq-guarded in the
-               component), the viewed run's cell marked -->
-          <LastRunsStrip
-            class="rp-lastruns"
-            :project="project"
-            :case-id="selected.caseId"
-            :current-run-id="testrunId"
-            data-testid="report-lastruns"
-          />
-          <ComposedResultDetail
-            :project="project"
-            :testrun-id="testrunId"
-            :result="selected"
-            offer-filter-tags
-            @filter-tag="addTagChip"
-          />
-        </div>
-        <div
-          v-else-if="selectLoading"
-          class="rp-detail-state"
-          aria-busy="true"
-        >
-          resolving result…
-        </div>
-        <div
-          v-else-if="selectMissing"
-          class="rp-detail-card"
-          data-testid="report-select-missing"
-        >
-          <p class="rp-card-title">
-            The linked result does not exist in this testrun.
-          </p>
-          <p class="rp-dim">
-            It may have been pruned, or the link is stale.
-          </p>
-        </div>
-        <!-- ITEM 2 (report-ux-refinements): nothing selected → the
-             OVERVIEW dashboard (Allure parity: the AWESOME report opens
-             on its overview). Composed, never duplicated — the same
-             RunOverviewView the retired run-detail route rendered;
-             embedded mode drops its Show report button (we are it). -->
-        <div
-          v-else
-          class="rp-overview"
-          data-testid="report-overview-pane"
-        >
-          <RunOverview
-            :project="project"
-            :testrun-id="testrunId"
-            embedded
-          />
-        </div>
-      </div>
+      <ReportDetailBody
+        :project="project"
+        :testrun-id="testrunId"
+        :selected="selected"
+        :select-loading="selectLoading"
+        :select-missing="selectMissing"
+        @filter-tag="addTagChip"
+      />
     </section>
+
+    <!-- the compact/narrow detail SHEET: open = the URL's selection
+         (hardware Back closes it) or the Overview button's view-state
+         flag. The header is the rightbar's law: Back · title · the
+         pager/prev/next/external cluster. -->
+    <DetailSheet
+      v-else
+      :open="sheetOpen"
+      :title="sheetTitle"
+      :label="selected ? 'Test details' : 'Run overview'"
+      @close="onSheetClose"
+      @pane-keydown="onPanelKeydown"
+    >
+      <template #actions>
+        <template v-if="selected">
+          <span
+            class="rp-pager-pos tor-nums"
+            data-testid="report-pager-pos"
+          >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests` }}</span>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!pagerContext.prev"
+            title="Previous test (←)"
+            aria-label="Previous test"
+            data-testid="report-prev"
+            @click="goNeighbor(-1)"
+          >
+            <TorIcon
+              name="chevron-up"
+              :size="15"
+            />
+          </button>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!pagerContext.next"
+            title="Next test (→)"
+            aria-label="Next test"
+            data-testid="report-next"
+            @click="goNeighbor(1)"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="15"
+            />
+          </button>
+          <span class="rp-right-sep" />
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!externalHref"
+            title="Open this test standalone (chrome-free, shareable)"
+            aria-label="Open external"
+            data-testid="report-external"
+            @click="externalHref && router.push({ path: externalHref })"
+          >
+            <TorIcon
+              name="external"
+              :size="14"
+            />
+          </button>
+        </template>
+      </template>
+      <ReportDetailBody
+        :project="project"
+        :testrun-id="testrunId"
+        :selected="selected"
+        :select-loading="selectLoading"
+        :select-missing="selectMissing"
+        @filter-tag="addTagChip"
+      />
+    </DetailSheet>
 
     <!-- hide confirmation (ALWAYS before hiding; no delete lives here) -->
     <NModal
@@ -3216,6 +3338,10 @@ const durationText = computed(() => {
     display: none; /* narrow: the browser is the surface (the external
                       route serves chrome-free details) */
   }
+  /* belt for the PRE-MOUNT frame: the pane renders only at wide now
+   * (v-if), but useViewport settles its tiers in onMounted — this
+   * rule keeps the one desktop-painted frame at ≤1023 pane-free, so
+   * the compact paint never flashes the wide posture */
   .rp .rp-right {
     display: none;
   }
@@ -3225,14 +3351,11 @@ const durationText = computed(() => {
  * visuals live in --tor-split-* tokens + the component — nothing
  * hand-rolled here anymore */
 
-/* the OVERVIEW pane (item 2): the composed dashboard rides the detail
- * pane's scroll, centered with a reading-friendly cap — a dashboard,
- * not a full-bleed table */
-.rp-overview {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6);
-}
+/* [R3] the .rp-overview / .rp-detail / .rp-detail-body / .rp-lastruns /
+ * .rp-detail-state / .rp-detail-card / .rp-card-title rules moved
+ * VERBATIM into components/report/ReportDetailBody.vue — the payload
+ * owns its states' styles now (the pane and the sheet render the same
+ * body); the wide pane's pixels are unchanged */
 
 /* boot error + link card */
 /* C2 (fix-one-shell): the boot error is the shared ResourceState —
@@ -3523,6 +3646,64 @@ const durationText = computed(() => {
   padding: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
   scrollbar-width: thin;
+}
+
+/* the strip + the compact fold toggle: one row. At wide/narrow the
+ * wrapper is a transparent block (the strip unchanged, pixel-stable);
+ * at compact it flexes so the disclosure chevron stays pinned right
+ * while the tabs scroll-fade under it */
+.rp-pane-head {
+  flex: none;
+}
+.rp-pane-fold {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  margin: 2px var(--tor-space-1) 2px 0;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.rp-pane-fold:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-pane-fold:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-pane-fold :deep(svg) {
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.rp-pane-fold[aria-expanded='true'] :deep(svg) {
+  transform: rotate(180deg);
+}
+@media (max-width: 640px) {
+  .rp-pane-head {
+    display: flex;
+    align-items: flex-start;
+  }
+  .rp-pane-head .rp-pane-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* THE SUMMARY FOLD (R3 §2.4): the run-summary panel is COLLAPSED BY
+   * DEFAULT at compact so the tree takes the pane's height. The CSS
+   * owns the default (not a v-show) so the first compact paint is
+   * already folded — the pre-mount frame never flashes the panel */
+  .rp-pane-panel:not(.fold-open) {
+    display: none;
+  }
+  /* B0-19: at compact the headrow keeps back · Overview · ⋮ — the
+   * external chip yields its room (the ⋮ menu carries the link) */
+  .rp-headrow .rp-extchip {
+    display: none;
+  }
 }
 
 /* summary section internals */
@@ -4148,60 +4329,6 @@ const durationText = computed(() => {
 }
 .rp-right-spacer {
   flex: 1;
-}
-.rp-detail {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.rp-detail-body {
-  /* THE DETAIL CROSSFADE (ux-overhaul P2): 120ms — a selection change
-   * swaps the pane fast, reading as a crossfade against the resting
-   * pane; the keyed remount replays it per result.
-   * NO MAX-WIDTH CAP (item 4): the detail fills the pane at every
-   * width — 1920 and 2560 verified by screenshot assertions; the
-   * readable-length law yields to the user's explicit fill order. */
-  animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
-  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
-}
-/* the last-10 history strip rides the detail body's top and separates
- * from the composed detail with a soft rule (never a side stripe) */
-.rp-lastruns {
-  padding-bottom: var(--tor-space-2);
-  margin-bottom: var(--tor-space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.rp-detail-state {
-  padding: var(--tor-space-6);
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.rp-detail-state p {
-  margin: 0;
-}
-/* the NO-RECORD CARD (item 4, Q1 resolved — Allure's own empty state
- * is a card): one centered raised card on the pane, never a full-bleed
- * void; both no-record surfaces (nothing selected / stale link) wear it */
-.rp-detail-card {
-  margin: var(--tor-space-6) auto 0;
-  width: min(520px, calc(100% - var(--tor-space-6)));
-  padding: var(--tor-space-4) var(--tor-space-4) var(--tor-space-6);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-pane);
-  background: var(--color-bg-raised);
-  box-shadow: var(--tor-shadow-sm);
-  text-align: center;
-}
-.rp-card-title {
-  margin: 0 0 var(--tor-space-1);
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
 }
 
 /* confirm dialog */
