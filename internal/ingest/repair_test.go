@@ -178,6 +178,21 @@ func TestRepairCollapsesMultipliedRun(t *testing.T) {
 	if hidden != 3 {
 		t.Fatalf("hidden rows = %d, want 3 soft-hidden with reason %q", hidden, repairHideReason)
 	}
+	// The is_latest law (upload-dedup review finding 1): a hidden row
+	// never keeps the latest flag. Every collapsed twin here WAS the
+	// latest landing of its case (the re-landing flipped is_latest onto
+	// the twin), so this pins the hide statement's is_latest = 0 directly
+	// — a hidden latest row is exactly the shape that once contributed
+	// phantom defect occurrences through the is_latest-only join.
+	var hiddenLatest int
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM test_results WHERE testrun_id = ? AND hidden = 1 AND is_latest = 1`),
+		run).Scan(&hiddenLatest); err != nil {
+		t.Fatal(err)
+	}
+	if hiddenLatest != 0 {
+		t.Fatalf("%d hidden rows still carry is_latest = 1 (latest is a visible-chain property)", hiddenLatest)
+	}
 
 	// Counters re-derived: the run's true verdict shape (login passed,
 	// checkout failed→passed = flaky).

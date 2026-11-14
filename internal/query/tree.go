@@ -545,7 +545,11 @@ func defectGroupTree(rows []treeRow, links map[string]defectLink, node []string,
 // none). One row per (result, defect); a result linked to several
 // defects resolves to its LOWEST defect id — one result, one count
 // (the tree's first-value law). Links for results the tree is not
-// showing (hidden, filtered out) simply never match a row.
+// showing (hidden, filtered out) simply never match a row — and the
+// join itself pairs is_latest with the visible seam (hidden = 0), so a
+// hidden row that still carries is_latest=1 (a pre-fix repair hide or
+// any legacy writer) contributes no occurrence at all (upload-dedup
+// review finding 1, defense in depth).
 func (s *Service) defectLinksForRun(ctx context.Context, ids []string, testRun string) (map[string]defectLink, error) {
 	if len(ids) == 0 {
 		return map[string]defectLink{}, nil // defense in depth: the empty relation
@@ -560,7 +564,7 @@ func (s *Service) defectLinksForRun(ctx context.Context, ids []string, testRun s
 		FROM defect_occurrences o
 		JOIN test_results r ON r.id = o.result_id
 		JOIN defects d ON d.id = o.defect_id
-		WHERE o.testrun_id = ? AND r.is_latest = 1 AND d.project_id IN (`+inPh+`)
+		WHERE o.testrun_id = ? AND r.is_latest = 1 AND r.hidden = 0 AND d.project_id IN (`+inPh+`)
 		ORDER BY o.result_id, o.defect_id`), append([]any{testRun}, inArgs...)...)
 	if err != nil {
 		return nil, err

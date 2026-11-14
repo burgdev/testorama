@@ -190,9 +190,10 @@ func (s *Service) setHiddenTx(ctx context.Context, tx *sql.Tx, target HideTarget
 
 	case HideResult:
 		var hiddenAt sql.NullInt64
-		err := tx.QueryRowContext(ctx, q(`SELECT project_id, testrun_id, `+hiddenCols+`
+		var caseID string
+		err := tx.QueryRowContext(ctx, q(`SELECT project_id, testrun_id, case_id, `+hiddenCols+`
 			FROM test_results WHERE id = ? AND project_id = ?`), id, project).
-			Scan(&rowProject, &testRunID,
+			Scan(&rowProject, &testRunID, &caseID,
 				&before.Hidden, &before.HiddenBy, &hiddenAt, &before.HiddenReason, &before.Purge)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, notFoundAPI("result", id)
@@ -202,6 +203,23 @@ func (s *Service) setHiddenTx(ctx context.Context, tx *sql.Tx, target HideTarget
 		}
 		before.HiddenAt = hiddenAt.Int64
 		if err := writeHidden(ctx, tx, q, "test_results", id, hidden, purge, actor, reason, now, &after); err != nil {
+			return nil, s.internalErr(err)
+		}
+		// The is_latest law (upload-dedup review finding 1): latest is a
+		// property of the case's VISIBLE chain, never of a hidden row. The
+		// hidden row loses the flag and the newest visible attempt takes it
+		// (a hide promotes the predecessor, an unhide restores the returned
+		// row when it is newest), retry_of relinking so the chain never
+		// dangles into hidden rows — the repair collapse's own semantics.
+		// This runs BEFORE the counter seam so RefreshVerdict's
+		// is_latest-paired known-fails math agrees with recountTx's
+		// last-visible-attempt derivation.
+		if hidden {
+			if _, err := tx.ExecContext(ctx, q(`UPDATE test_results SET is_latest = 0 WHERE id = ?`), id); err != nil {
+				return nil, s.internalErr(err)
+			}
+		}
+		if err := s.rethreadCaseTx(ctx, tx, testRunID, caseID); err != nil {
 			return nil, s.internalErr(err)
 		}
 		// Option A: the parent run's stored counters re-derive (live runs
@@ -222,11 +240,7 @@ func (s *Service) setHiddenTx(ctx context.Context, tx *sql.Tx, target HideTarget
 		}
 		countersNew, haveCounters = fresh, true
 		eventType = pickEvent(hidden, events.ResultHidden, events.ResultUnhidden)
-		cids, qerr := distinctCaseIDs(ctx, tx, q, `SELECT case_id FROM test_results WHERE id = ?`, id)
-		if qerr != nil {
-			return nil, s.internalErr(qerr)
-		}
-		caseMaint = cids
+		caseMaint = []string{caseID}
 
 	case HideCase:
 		var hiddenAt sql.NullInt64

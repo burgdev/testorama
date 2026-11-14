@@ -1145,9 +1145,13 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			st.version = 0 // idempotent no-op: counters unchanged (spec 02)
 		case landed[st.hash]:
 			// Content identity: these exact bytes already landed in this
-			// testRun (another filename, or an older version of this one —
-			// e.g. a reverted replacement). Skipped honestly: noop outcome,
-			// the landed record anchors the registry shadow row.
+			// testRun (another filename, or an older version of this one).
+			// REVERTED CONTENT STAYS A NO-OP, by design: re-uploading a
+			// file's OLD bytes after a replacement does not roll the
+			// registry back — the NEWER version stays current (it is the
+			// live landing) and the old bytes report deduped, because they
+			// already landed once. Skipped honestly: noop outcome, the
+			// landed record anchors the registry shadow row.
 			st.version = 0
 			st.deduped = true
 			v, key, derr := s.landedVersionTx(ctx, tx, p.testRun.ID, st.hash)

@@ -182,6 +182,68 @@ func TestTreeDefectGroupExpansion(t *testing.T) {
 	}
 }
 
+// TestTreeDefectHiddenLatestContributesNoOccurrence (upload-dedup
+// review finding 1, defense in depth): the occurrence join pairs
+// is_latest with the visible seam. A hidden row that STILL carries
+// is_latest=1 — the pre-fix repair-hide shape, or any legacy writer —
+// must contribute no occurrence: not to the link map, not to the
+// bucket counters. The drift state is seeded EXACTLY so (hidden=1,
+// is_latest left on) to pin the guard against legacy data the write-side
+// fix can no longer produce but older deployments left behind.
+func TestTreeDefectHiddenLatestContributesNoOccurrence(t *testing.T) {
+	t.Parallel()
+	s := dgSeed(t)
+	ctx := context.Background()
+
+	// Sanity: r1's link resolves before the hide.
+	links, lerr := s.defectLinksForRun(ctx, []string{"dgt"}, "run-dg")
+	if lerr != nil {
+		t.Fatalf("links: %v", lerr)
+	}
+	if _, ok := links[dgRes(1)]; !ok || links[dgRes(1)].defectID != "dfc_a" {
+		t.Fatalf("setup: r1 must link dfc_a, got %+v", links[dgRes(1)])
+	}
+
+	// The drift state: hide r1 WITHOUT touching its latest flag.
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`UPDATE test_results SET hidden = 1 WHERE id = ?`), dgRes(1)); err != nil {
+		t.Fatalf("hide r1: %v", err)
+	}
+
+	links, lerr = s.defectLinksForRun(ctx, []string{"dgt"}, "run-dg")
+	if lerr != nil {
+		t.Fatalf("links after hide: %v", lerr)
+	}
+	if _, ok := links[dgRes(1)]; ok {
+		t.Fatal("hidden latest row contributed an occurrence (join must pair is_latest with hidden = 0)")
+	}
+	if _, ok := links[dgRes(2)]; !ok {
+		t.Fatal("visible latest r2 lost its occurrence")
+	}
+
+	// The tree's bucket agrees: dfc_a spans r2 and r3 only, and the run's
+	// honest totals drop r1 with it.
+	res, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", "run-dg", TreeOpts{Group: "defect"})
+	if aerr != nil {
+		t.Fatalf("tree: %v", aerr)
+	}
+	var a *TreeNode
+	for i := range res.Children {
+		if res.Children[i].Key == "dfc_a" {
+			a = &res.Children[i]
+		}
+	}
+	if a == nil {
+		t.Fatal("dfc_a group missing after hiding one of its results")
+	}
+	if a.Counters.Total != 2 || a.Counters.Failed != 1 || a.Counters.Broken != 1 {
+		t.Errorf("dfc_a counters = %+v, want total=2 failed=1 broken=1 (the hidden latest row never counts)", a.Counters)
+	}
+	if res.Results != 5 {
+		t.Errorf("root results = %d, want 5 (r1 hidden)", res.Results)
+	}
+}
+
 // TestTreeDefectGroupByToken: group_by=defect is the same grouper (the
 // design's tree token) — the classic mode's vocabulary lands on the one
 // implementation.

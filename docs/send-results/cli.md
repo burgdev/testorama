@@ -48,9 +48,12 @@ properties (`ci.exit_code`, `ci.duration_ms`).
 - **Identical re-uploads never multiply results**: a file whose exact
   bytes already landed in the same test run is skipped and reported as
   `deduped` in the batch response (`imported N, deduped M` on the
-  outcome line), whatever its filename. Changed content — a real
-  retry re-ran the test — still lands and renders as a retry. Runs
-  multiplied by older deployments collapse with
+  outcome line), whatever its filename. That includes a file's OLD
+  bytes re-uploaded after a replacement: the newer version stays
+  current — a re-upload never rolls content back — and the old bytes
+  report `deduped` because they already landed once. Changed content —
+  a real retry re-ran the test — still lands and renders as a retry.
+  Runs multiplied by older deployments collapse with
   `testorama admin repair upload-duplicates` (see
   [the upgrade guide](../self-hosting/upgrade.md#collapse-upload-multiplied-runs)).
 - `--format json` prints one event object per line (`test run`,

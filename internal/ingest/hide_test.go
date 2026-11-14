@@ -212,6 +212,91 @@ func TestHideCaseResurrectsOnNewIngest(t *testing.T) {
 	}
 }
 
+// TestHideLatestResultRethreadsLatestFlag (upload-dedup review finding
+// 1): is_latest is a property of the case's VISIBLE chain, never of a
+// hidden row. Hiding the latest attempt clears the flag on the hidden
+// row and promotes the predecessor — the case stays counted, by its
+// last visible attempt; unhiding restores the returned row when it is
+// the newest. The repair collapse enforces the same law.
+func TestHideLatestResultRethreadsLatestFlag(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+	// One case, two attempts (same historyId, distinct files): failed
+	// then passed — the passed twin is the case's latest attempt.
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
+		Project: "p", ExternalRef: "ci#42", Files: []FileInput{
+			mkResult("checkout-attempt1", "hist-checkout", "failed"),
+			mkResult("checkout-attempt2", "hist-checkout", "passed"),
+			mkResult("login", "hist-login", "passed"),
+		}})
+	if aerr != nil {
+		t.Fatalf("upload: %d %s", aerr.Status, aerr.Message)
+	}
+	run := res.TestRunID
+	latest, err := s.resultIDForFile(ctx, run, "checkout-attempt2-result.json")
+	if err != nil {
+		t.Fatalf("latest id: %v", err)
+	}
+	counts := func() (passed, failed, flaky, total int64) {
+		t.Helper()
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT cnt_passed, cnt_failed, cnt_flaky, cnt_total FROM testruns WHERE id = ?`), run).
+			Scan(&passed, &failed, &flaky, &total); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if p, f, fl, tot := counts(); p != 2 || f != 0 || fl != 1 || tot != 2 {
+		t.Fatalf("setup counters = passed %d failed %d flaky %d total %d, want 2/0/1/2", p, f, fl, tot)
+	}
+
+	if _, aerr := s.SetHidden(ctx, model.DefaultOrgID, HideResult, "p", latest, true, false, "user:u1", "wrong attempt"); aerr != nil {
+		t.Fatalf("hide: %v", aerr)
+	}
+	// The hidden row never keeps the latest flag.
+	var hiddenLatest int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT is_latest FROM test_results WHERE id = ?`), latest).Scan(&hiddenLatest); err != nil {
+		t.Fatal(err)
+	}
+	if hiddenLatest != 0 {
+		t.Fatal("hidden row kept is_latest = 1 (latest is a visible-chain property)")
+	}
+	// The predecessor is promoted: exactly one visible latest, and it is
+	// the FAILED attempt — the case stays counted by its last visible
+	// attempt (counters re-derived through the same seam).
+	var promoted string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id FROM test_results WHERE testrun_id = ? AND case_id =
+			(SELECT case_id FROM test_results WHERE id = ?) AND hidden = 0 AND is_latest = 1`),
+		run, latest).Scan(&promoted); err != nil {
+		t.Fatalf("visible latest after hide: %v", err)
+	}
+	if promoted == latest {
+		t.Fatal("the hidden row itself is still the case's visible latest")
+	}
+	if p, f, fl, tot := counts(); p != 1 || f != 1 || fl != 0 || tot != 2 {
+		t.Fatalf("counters after hide = passed %d failed %d flaky %d total %d, want 1/1/0/2", p, f, fl, tot)
+	}
+
+	// Unhide: the returned row is the newest again — latest restored,
+	// counters back to the two-case shape.
+	if _, aerr := s.SetHidden(ctx, model.DefaultOrgID, HideResult, "p", latest, false, false, "user:u1", ""); aerr != nil {
+		t.Fatalf("unhide: %v", aerr)
+	}
+	var restored int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT is_latest FROM test_results WHERE id = ?`), latest).Scan(&restored); err != nil {
+		t.Fatal(err)
+	}
+	if restored != 1 {
+		t.Fatal("unhide did not restore the newest attempt's is_latest")
+	}
+	if p, f, fl, tot := counts(); p != 2 || f != 0 || fl != 1 || tot != 2 {
+		t.Fatalf("counters after unhide = passed %d failed %d flaky %d total %d, want 2/0/1/2", p, f, fl, tot)
+	}
+}
+
 func TestHiddenResultDoesNotResurrectOnReingest(t *testing.T) {
 	e := newHideEnv(t)
 	ctx := context.Background()

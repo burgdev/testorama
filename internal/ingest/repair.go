@@ -15,7 +15,7 @@
 // soft-hidden exactly like a human result-hide (hidden_by=system,
 // hidden_reason=upload-duplicate-repair — reversible, never a hard
 // delete). is_latest and the retry_of chain re-thread onto the visible
-// attempts, the run's counters re-derive through the existing verdict
+// attempts (a hidden row never keeps the latest flag), the run's counters re-derive through the existing verdict
 // seam (RefreshVerdict live / RefreshCounters frozen — the hide-path
 // split), and the case layer recomputes through Maintain with
 // ReasonRepair (no events: a repair must not replay history).
@@ -286,6 +286,10 @@ func (s *Service) repairApplyRun(ctx context.Context, testRunID, project string,
 
 	// Soft-hide exactly like the human hide path: the flag block is the
 	// reversible record (purge stays off — the GC never owns a repair).
+	// The hidden twin also loses the latest flag here — is_latest is a
+	// property of the VISIBLE chain (the law the human seam shares), so a
+	// hidden row is never the case's latest attempt; rethreadCaseTx
+	// re-promotes the newest visible attempt below.
 	for i := 0; i < len(hide); i += repairChunk {
 		end := i + repairChunk
 		if end > len(hide) {
@@ -300,7 +304,7 @@ func (s *Service) repairApplyRun(ctx context.Context, testRunID, project string,
 			args = append(args, id)
 		}
 		if _, err := tx.ExecContext(ctx, q(
-			`UPDATE test_results SET hidden = 1, hidden_by = ?, hidden_at = COALESCE(hidden_at, ?),
+			`UPDATE test_results SET hidden = 1, is_latest = 0, hidden_by = ?, hidden_at = COALESCE(hidden_at, ?),
 			 hidden_reason = ?, purge = 0 WHERE id IN (`+strings.Join(marks, ",")+`)`), args...); err != nil {
 			return fmt.Errorf("repair: hide rows %s: %w", testRunID, err)
 		}
@@ -347,29 +351,32 @@ func (s *Service) repairApplyRun(ctx context.Context, testRunID, project string,
 	return tx.Commit()
 }
 
-// rethreadCaseTx rewrites one case's visible chain inside the repair
-// transaction: is_latest on the newest visible attempt, retry_of linking
-// each visible attempt to its predecessor (first attempt: no retry).
+// rethreadCaseTx rewrites one case's visible chain inside the caller's
+// transaction (shared by the repair collapse and the human result-hide
+// seam): is_latest on the newest visible attempt, retry_of linking each
+// visible attempt to its predecessor (first attempt: no retry). Hidden
+// rows are never touched — both hide paths clear the hidden row's
+// is_latest flag themselves before re-threading.
 func (s *Service) rethreadCaseTx(ctx context.Context, tx *sql.Tx, testRunID, caseID string) error {
 	q := s.db.Rebind
 	rows, err := tx.QueryContext(ctx, q(
 		`SELECT id FROM test_results WHERE testrun_id = ? AND case_id = ? AND hidden = 0
 		 ORDER BY seq, id`), testRunID, caseID)
 	if err != nil {
-		return fmt.Errorf("repair: visible chain %s/%s: %w", testRunID, caseID, err)
+		return fmt.Errorf("rethread: visible chain %s/%s: %w", testRunID, caseID, err)
 	}
 	ids := []string{}
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return fmt.Errorf("repair: scan chain: %w", err)
+			return fmt.Errorf("rethread: scan chain: %w", err)
 		}
 		ids = append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("repair: chain rows: %w", err)
+		return fmt.Errorf("rethread: chain rows: %w", err)
 	}
 	prev := ""
 	for i, id := range ids {
@@ -380,7 +387,7 @@ func (s *Service) rethreadCaseTx(ctx context.Context, tx *sql.Tx, testRunID, cas
 		if _, err := tx.ExecContext(ctx, q(
 			`UPDATE test_results SET is_latest = ?, retry_of = ? WHERE id = ?`),
 			latest, prev, id); err != nil {
-			return fmt.Errorf("repair: rethread %s: %w", id, err)
+			return fmt.Errorf("rethread: %s: %w", id, err)
 		}
 		prev = id
 	}
