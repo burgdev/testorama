@@ -554,11 +554,17 @@ describe('R8: the List|Table toggle lives in the ⋯ menu', () => {
 // ── R5 + R13 + the advisor's fit mitigations (CSS-pinned) ───────────────────
 
 describe('R5/R13: the 36px row anatomy (the advisor round #2 assertions)', () => {
-  it('the row CSS: 36px single line, the title slot keeps its width, no 40px count minimum', () => {
+  it('the row CSS: 36px single line at desktop, the title slot keeps its width, no 40px count minimum', () => {
     const css = RegistryRowRaw.slice(RegistryRowRaw.indexOf('<style'))
     // the TreeNodeRow anatomy: 36px min-height, one line
     expect(css).toContain('min-height: 36px')
-    expect(css).not.toContain('-webkit-line-clamp')
+    // the clamp is COMPACT-ONLY (Block 0 R6 / B0-10: titles wrap to 2
+    // lines at ≤640); the desktop anatomy stays a single unclamped
+    // line — assert it by cutting the css at the compact tier block
+    const compactAt = css.indexOf('@media (max-width: 640px)')
+    expect(compactAt).toBeGreaterThan(0)
+    expect(css.slice(0, compactAt)).not.toContain('-webkit-line-clamp')
+    expect(css.slice(compactAt)).toContain('-webkit-line-clamp: 2')
     // the title slot is the ONE flexible element (min-width: 0) — the
     // count never steals a minimum width (advisor: no 40px min)
     expect(css).toContain('flex: 1 1 auto;\n  min-width: 0')

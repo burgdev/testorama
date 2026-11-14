@@ -1302,4 +1302,34 @@ const pageTitle = 'Compare'
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
+
+/* ── THE STACKED TIER (≤1023 — fable Block 0 R6, §2.4 compare row:
+ *    narrow = stack): this page's rail|pair grid carries the same
+ *    240/280 minimum tracks as CompareShell's and cannot fit the
+ *    tier — the change list stacks above the pair area (the list
+ *    keeps the upper share and scrolls itself), the resizable split
+ *    drops, and DualReport owns the pair area's base-over-target
+ *    stacking. The header's selectors already wrap; the Diff | Side
+ *    by side toggle stays reachable in that row */
+@media (max-width: 1023px) {
+  .cv-head {
+    padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-1);
+  }
+  .cv-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .cv-body :deep(.tor-split) {
+    display: none; /* the stack has no pane pair to resize */
+  }
+  .cv-list {
+    flex: 1 1 40%;
+    min-height: 120px;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .cv-right {
+    flex: 1 1 60%;
+    min-height: 0;
+  }
+}
 </style>

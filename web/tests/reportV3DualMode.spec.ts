@@ -244,13 +244,18 @@ describe('DualReport (S3)', () => {
     w.unmount()
   })
 
-  it('below 1280px: Base/Current tabs show one column at a time', async () => {
+  it('the wide fit band (1024–1279): Base/Current tabs show one column at a time', async () => {
+    // Block 0 R6: below 1023 the tabs are GONE (the stacked dual —
+    // §2.4); the fit rule lives only in the wide band that cannot fit
+    // both columns. The stub matches ONLY the 1279 query — a blanket
+    // matches:true would assert compact+narrow at once (useViewport's
+    // queries) and land in the stack instead
     const real = window.matchMedia
-    window.matchMedia = vi.fn().mockReturnValue({
-      matches: true,
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('1279'),
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
-    })
+    }))
     try {
       const w = mountDual({
         pair: PAIRS[0],
@@ -264,6 +269,60 @@ describe('DualReport (S3)', () => {
       await w.find('[data-testid="dual-tab-current"]').trigger('click')
       expect(w.find('[data-testid="dual-col-base"]').classes()).toContain('dr-col-hidden')
       expect(w.find('[data-testid="dual-col-current"]').classes()).not.toContain('dr-col-hidden')
+      w.unmount()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
+  it('THE STACKED DUAL (Block 0 R6, §2.4 compare row): at compact BOTH panes render base-over-target — no tabs, no hidden column', async () => {
+    const real = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width: 640px)'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    try {
+      const w = mountDual({
+        pair: PAIRS[0],
+        baseResult: nameRow('b-nf', 'case-nf', 'test case-nf', 'demo#case-nf'),
+        currentResult: nameRow('c-nf', 'case-nf', 'test case-nf', 'demo#case-nf'),
+      })
+      await flushPromises()
+      // the stack replaces the tabs: both sides visible at once
+      expect(w.find('[data-testid="dual-tabs"]').exists()).toBe(false)
+      expect(w.find('.dr-panes').classes()).toContain('dr-panes-stacked')
+      expect(w.find('.dr-panes').attributes('data-stacked')).toBe('true')
+      expect(w.find('[data-testid="dual-col-base"]').classes()).not.toContain('dr-col-hidden')
+      expect(w.find('[data-testid="dual-col-current"]').classes()).not.toContain('dr-col-hidden')
+      // each pane keeps its pinned side label (the sticky mode chip)
+      expect(w.find('[data-testid="dual-col-base"]').text()).toContain('Base')
+      expect(w.find('[data-testid="dual-col-current"]').text()).toContain('Current')
+      expect(w.findAllComponents({ name: 'ComposedResultDetail' })).toHaveLength(2)
+      w.unmount()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
+  it('NARROW (641–1023) gets the same stacked dual (§2.4: the compare row calls narrow "stack")', async () => {
+    const real = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width: 1023px)'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    try {
+      const w = mountDual({
+        pair: PAIRS[0],
+        baseResult: nameRow('b-nf', 'case-nf', 'test case-nf', 'demo#case-nf'),
+        currentResult: nameRow('c-nf', 'case-nf', 'test case-nf', 'demo#case-nf'),
+      })
+      await flushPromises()
+      expect(w.find('[data-testid="dual-tabs"]').exists()).toBe(false)
+      expect(w.find('.dr-panes').classes()).toContain('dr-panes-stacked')
+      expect(w.find('[data-testid="dual-col-current"]').classes()).not.toContain('dr-col-hidden')
+      w.unmount()
     } finally {
       window.matchMedia = real
     }

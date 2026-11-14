@@ -614,6 +614,41 @@ defineExpose({
     display: none;
   }
 }
+
+/* ── the COMPACT row (Block 0 R6 / B0-10, §2.4 defects row): the
+ *    title is PRIMARY content — it takes the full first line and
+ *    wraps to a second (line-clamped at 2) instead of ellipsizing at
+ *    ~20 chars, and the kind chip + override mark flow onto the
+ *    title's last line with the occurrence count docked at the
+ *    row's foot ("chip + count on line 2"). The state icon keeps its
+ *    20px slot beside the title's first line; the tier literal is
+ *    the law's (§2.1 — only 640/1023 under web/src) ── */
+@media (max-width: 640px) {
+  .row {
+    align-items: flex-start;
+  }
+  .sicon {
+    margin-top: 7px; /* the icon centers on the title's first line */
+  }
+  .dopen {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    row-gap: 2px;
+  }
+  .dname {
+    flex: 1 1 100%;
+    white-space: normal;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* the count docks to the row's foot = the chip line */
+  .cnt {
+    align-self: flex-end;
+    padding-bottom: 3px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .mark .checkbox {
     transition: none;

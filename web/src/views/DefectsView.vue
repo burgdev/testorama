@@ -39,10 +39,13 @@ import { api } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
 import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
 import { useToastStore } from '@/stores/toast'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
+import DetailSheet from '@/components/DetailSheet.vue'
+import TorIcon from '@/components/TorIcon.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
 import DefectView from '@/components/defects/DefectView.vue'
 import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
@@ -53,6 +56,7 @@ import {
   matchesQuick,
   queueConfirmNeedsStrip,
   rowSearchText,
+  rowTitle,
   sortValueOf,
   buildUnifiedRows,
   type RegistryChip,
@@ -111,6 +115,20 @@ const deferred = useDeferredAction()
 deferred.install()
 provide(DEFERRED_ACTION_KEY, deferred)
 
+// --- the tier (Block 0 §2.1, R6): compact adopts the SHEET for the
+//     registry's master-detail — the list is the page, the selection
+//     pushes the detail as the full-screen DetailSheet (§2.4 defects
+//     row: "the list is the page, /defects/:id is the sheet — replaces
+//     the stack at compact for consistency with the report"). The
+//     NARROW tier keeps the landed stack; WIDE keeps the split -------
+const { compact, narrow } = useViewport()
+
+/** the sheet posture: open exactly when the URL says a row is
+ *  selected (the §2.3 URL law — the existing push/replace grammar in
+ *  useDefectsRoute already carries it: opening PUSHES, hardware Back
+ *  closes with zero new state) */
+const compactSheet = computed(() => compact.value && !!selectionId.value)
+
 const loading = ref(true)
 /** skeleton rows only on the FIRST load: action-triggered reloads swap
  *  data in place (unmounting the panes would also kill toast actions
@@ -140,9 +158,13 @@ const splitLayout = computed(() => view.value === 'list' || !!selectionId.value)
 /** DETAIL V2 F2: the in-place FULL width (?full=1 — the list hides, the
  *  shell stays, the view takes the whole content area; Q1) and the
  *  standalone width (?nav=0&full=1: bare, chrome-free via App.vue's
- *  embed rule) */
+ *  embed rule). At COMPACT the sheet IS the full-screen detail (§2.4
+ *  reduces: the width toggle is a wide/narrow capability), so the
+ *  full layout never engages there — the list stays the page */
 const standalone = computed(() => route.query.nav === '0')
-const fullLayout = computed(() => !!selectionId.value && (full.value || standalone.value))
+const fullLayout = computed(
+  () => !!selectionId.value && (full.value || standalone.value) && !compact.value,
+)
 /** the lane's anatomy: a selection forces the two-line rows (the table
  *  cannot live in a 240px pane) */
 const laneView = computed<'list' | 'table'>(() =>
@@ -866,17 +888,35 @@ function escLadder(): boolean {
   return false
 }
 
-/** the ONE window handler: every key routes through the dispatcher */
+/** the ONE window handler: every key routes through the dispatcher.
+ *  While the COMPACT SHEET covers the registry, the list keys are
+ *  inert (the list is hidden under the overlay — j/k would move a
+ *  cursor nobody can see); the detail-context letters stay live (the
+ *  sheet IS the detail) and Escape is answered by the drawer itself
+ *  plus the ladder below */
 function onKeydown(e: KeyboardEvent) {
   runDefectsKeymap(e, {
-    moveCursor,
+    moveCursor: (d) => {
+      if (compactSheet.value) return
+      moveCursor(d)
+    },
     openCursorRow: () => {
+      if (compactSheet.value) return
       const row = rows.value[cursorIndex.value]
       if (row) onOpenRow(row)
     },
-    toggleCursorSelect,
-    focusSearch: () => registryLane.value?.focusSearch(),
-    confirmCursorRow,
+    toggleCursorSelect: (range) => {
+      if (compactSheet.value) return
+      toggleCursorSelect(range)
+    },
+    focusSearch: () => {
+      if (compactSheet.value) return
+      registryLane.value?.focusSearch()
+    },
+    confirmCursorRow: () => {
+      if (compactSheet.value) return
+      confirmCursorRow()
+    },
     undo: () => deferred.undo(),
     toggleHelp: () => (helpOpen.value = !helpOpen.value),
     toggleFull: () => {
@@ -1067,20 +1107,45 @@ const overviewDefectRows = computed(() => {
     .map((r) => r.defect!)
 })
 
-/** the right pane element: m10 (the Opus sweep) — in one-column mode
- *  (≤980px) the detail stacks BELOW the list, so a selection from
- *  the list must bring it into view or the tap reads as dead (the
- *  sweep's finding). The report's own narrow precedent hands details
- *  to a dedicated page (the external route serves chrome-free
- *  details); the defect registry has no standalone detail route and
- *  the stacked posture is the landed FX-3 design, so the pane
- *  scrolls itself into view instead. Motion-safe: instant under
- *  prefers-reduced-motion; row-to-row switches (prev/next, ←/→) do
- *  not re-scroll — the pane is already on screen */
+/** the sheet's title: the selected row's line-1 name (defect title /
+ *  sample message / case name) — the loaded universe answers even
+ *  when a filter hides the row from the rendered list */
+const sheetTitle = computed(() => {
+  const row = allRows.value.find((r) => r.id === selectionId.value)
+  return row ? rowTitle(row) : 'Defect details'
+})
+
+/** every sheet close path (Back · Escape · backdrop) routes through
+ *  the URL law's close — behaves like hardware Back (§2.5 Esc) */
+function onSheetClose() {
+  closeDetail()
+}
+
+/** the sheet's standalone link (the rightbar's ↗ in the wide pane):
+ *  the defect subject's chrome-free URL (?nav=0&full=1) — suggestions
+ *  and mutes live on the registry route only, so theirs stays disabled
+ *  exactly like the pane's button */
+function openStandalone() {
+  if (!selectedDefectId.value) return
+  void router.push({
+    name: 'defect-detail',
+    params: { ...projectParams(project.value), defectId: selectedDefectId.value },
+    query: { ...route.query, nav: '0', full: '1' },
+  })
+}
+
+/** the right pane element: m10 (the Opus sweep) — in the NARROW stack
+ *  (the tier the law keeps) the detail lays out BELOW the list, so a
+ *  selection from the list must bring it into view or the tap reads
+ *  as dead (the sweep's finding). At COMPACT the sheet owns the
+ *  detail (the overlay brings itself into view; the list never
+ *  scrolls), at WIDE the pane is beside the list. Motion-safe:
+ *  instant under prefers-reduced-motion; row-to-row switches
+ *  (prev/next, ←/→) do not re-scroll — the pane is already on screen */
 const rightEl = ref<HTMLElement | null>(null)
 watch(selectionId, (id, prev) => {
   if (!id || prev) return
-  if (!window.matchMedia('(max-width: 980px)').matches) return
+  if (!narrow.value) return
   void nextTick(() => {
     const el = rightEl.value
     if (el && typeof el.scrollIntoView === 'function') {
@@ -1205,7 +1270,12 @@ onBeforeUnmount(() => {
          sep · Full size · Open standalone · Close), self-scrolling;
          the OVERVIEW shows when nothing is selected (the owner's
          ruling). At full width (?full=1, F2) this pane spans the whole
-         content area — the list hides, the shell stays ══ -->
+         content area — the list hides, the shell stays.
+         At COMPACT (R6) the pane NEVER carries the detail — the sheet
+         owns it — so the pane stays the stacked OVERVIEW under the
+         overlay: the page column's layout is IDENTICAL open and
+         closed, which is what keeps the list scroll alive (an
+         overlay, not a swap — §2.3) ══ -->
     <section
       v-if="splitLayout"
       ref="rightEl"
@@ -1216,7 +1286,7 @@ onBeforeUnmount(() => {
       @keydown="onRightKeydown"
     >
       <DefectView
-        v-if="selectionId"
+        v-if="selectionId && !compact"
         ref="detailRef"
         :project="project"
         :defect-id="selectedDefectId"
@@ -1267,6 +1337,105 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <!-- ══ the COMPACT detail SHEET (R6, §2.3/§2.4): the registry is the
+         page; a selection pushes the detail as the full-screen drawer
+         whose header is Back · title · the rightbar's pager cluster.
+         Open = the URL (the composable's push/replace law); every
+         close path routes to closeDetail() so hardware Back, the Back
+         button and Escape all land in the same place; the list under
+         the overlay never unmounts, so its scroll survives ══ -->
+    <DetailSheet
+      v-if="compact"
+      :open="compactSheet"
+      :title="sheetTitle"
+      label="Defect details"
+      @close="onSheetClose"
+      @pane-keydown="onRightKeydown"
+    >
+      <template #actions>
+        <template v-if="selectionId">
+          <span
+            class="rp-pager-pos tor-nums"
+            data-testid="defect-pager-pos"
+          >{{ pagerText }}</span>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="pagerIndex <= 0"
+            title="Previous row (←)"
+            aria-label="Previous row"
+            data-testid="defect-prev"
+            @click="goNeighbor(-1)"
+          >
+            <TorIcon
+              name="chevron-up"
+              :size="15"
+            />
+          </button>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="pagerIndex < 0 || pagerIndex >= rows.length - 1"
+            title="Next row (→)"
+            aria-label="Next row"
+            data-testid="defect-next"
+            @click="goNeighbor(1)"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="15"
+            />
+          </button>
+          <span class="rp-right-sep" />
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!selectedDefectId"
+            title="Open standalone (chrome-free, shareable)"
+            aria-label="Open standalone"
+            data-testid="defect-standalone"
+            @click="openStandalone"
+          >
+            <TorIcon
+              name="external"
+              :size="14"
+            />
+          </button>
+        </template>
+      </template>
+      <DefectView
+        v-if="selectionId"
+        ref="detailRef"
+        :project="project"
+        :defect-id="selectedDefectId"
+        :suggestion="selectedSuggestion"
+        :mute="selectedMute"
+        :rows="[...openRows, ...closedRows]"
+        :pattern-prefill="patternPrefill"
+        :open-suggestions="queue"
+        :arm="armStrip"
+        :acting="acting"
+        :attached-result-id="attachedResultId"
+        :full="full || standalone"
+        :standalone="standalone"
+        :sheet="true"
+        :pager-text="pagerText"
+        :pager-index="pagerIndex"
+        :row-count="rows.length"
+        @changed="() => void load()"
+        @prefill-consumed="patternPrefill = null"
+        @review-queue="setChips(new Set(['queue']))"
+        @confirm="confirmSuggestion"
+        @dismiss="dismissSuggestion"
+        @demute="liftMute"
+        @open-defect="openDefect"
+        @prev="goNeighbor(-1)"
+        @next="goNeighbor(1)"
+        @close="closeDetail()"
+        @toggle-full="setFull(!full)"
+      />
+    </DetailSheet>
+
     <KeyboardHelp
       :open="helpOpen"
       @close="helpOpen = false"
@@ -1274,6 +1443,7 @@ onBeforeUnmount(() => {
   </section>
 </template>
 
+<style scoped src="../styles/detail-chrome.css"></style>
 <style scoped>
 /* the run-report anatomy (R2): FLUSH full-height panes on the report
  * grid — left pane px + the separator track + the detail; the page
@@ -1381,5 +1551,23 @@ onBeforeUnmount(() => {
   .def-scroll {
     overflow-y: visible;
   }
+}
+
+/* ── the compact sheet's action cluster (R6): detail-chrome.css (the
+ *    scoped import above) carries .rp-iconbtn; these two ride with
+ *    the pane's own bar grammar (DefectView keeps its copies for the
+ *    wide pane) ── */
+.rp-pager-pos {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.rp-right-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--color-border-subtle);
 }
 </style>

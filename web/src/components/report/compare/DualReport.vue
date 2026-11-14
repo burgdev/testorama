@@ -15,11 +15,23 @@
  *
  * Counterpart empty states: a one-sided pair (Added/Removed) renders
  * the missing side's column as "Not in this run" with the note naming
- * where the case lives. Below 1280px the two columns cannot both fit:
- * Base/Current tabs show one at a time.
+ * where the case lives.
+ *
+ * THE TIERS (fable Block 0 R6, §2.4 compare row — the mobile law):
+ *   ≥1280      both columns side by side (the desktop the page was
+ *              built for — unchanged)
+ *   1024–1279  the wide tier's own fit rule (pre-R6, kept): the two
+ *              columns cannot both fit — Base/Current tabs show one
+ *              at a time
+ *   ≤1023      STACKED DUAL: base over target, honest half-heights
+ *              (each pane keeps its Base/Current label pinned at its
+ *              top — the sticky mode chip — and scrolls itself). The
+ *              tier comes from useViewport (§2.1: one source), never
+ *              a local width line.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ResultItem } from '@/api/types'
+import { useViewport } from '@/lib/viewport'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import type { ComparePairW } from './comparePage'
@@ -51,19 +63,26 @@ const currentCounterpart = computed(() =>
     : '',
 )
 
-// --- the narrow-viewport tabs (<1280px: Base/Current, one column at a time) -----------
+// --- the tiers (§2.1: useViewport is the one source) -------------------------
 
-const NARROW_QUERY = '(max-width: 1279px)'
-const narrow = ref(false)
+const { compact, narrow } = useViewport()
+/** ≤1023: base over target, one pane under the other (§2.4) */
+const stacked = computed(() => compact.value || narrow.value)
+
+// --- the wide tier's own fit rule (1024–1279: Base/Current tabs, one column
+//     at a time — the pre-R6 behavior, kept verbatim for the wide band) -------
+
+const WIDE_TABS_QUERY = '(max-width: 1279px)'
+const wideTabs = ref(false)
 let mq: MediaQueryList | null = null
 
 function onMqChange() {
-  narrow.value = !!mq?.matches
+  wideTabs.value = !!mq?.matches
 }
 
 onMounted(() => {
   if (typeof window.matchMedia === 'function') {
-    mq = window.matchMedia(NARROW_QUERY)
+    mq = window.matchMedia(WIDE_TABS_QUERY)
     onMqChange()
     mq.addEventListener('change', onMqChange)
   }
@@ -71,6 +90,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   mq?.removeEventListener('change', onMqChange)
 })
+
+/** the tabs exist only in the wide band that cannot fit both columns
+ *  (1024–1279): below wide the STACK shows both (§2.4) */
+const tabsMode = computed(() => wideTabs.value && !stacked.value)
 
 const activeTab = ref<'base' | 'current'>('base')
 function showPane(side: 'base' | 'current') {
@@ -83,9 +106,10 @@ function showPane(side: 'base' | 'current') {
     class="dr"
     data-testid="dual-report"
   >
-    <!-- below 1280px the columns cannot both fit: Base/Current tabs -->
+    <!-- the wide band's fit rule (1024–1279): the columns cannot both
+         fit — Base/Current tabs. Below wide the STACK shows both -->
     <div
-      v-if="narrow"
+      v-if="tabsMode"
       class="dr-tabs"
       role="group"
       aria-label="Compare side"
@@ -115,11 +139,12 @@ function showPane(side: 'base' | 'current') {
 
     <div
       class="dr-panes"
-      :class="{ 'dr-panes-narrow': narrow }"
+      :class="{ 'dr-panes-tabs': tabsMode, 'dr-panes-stacked': stacked }"
+      :data-stacked="stacked || undefined"
     >
       <section
         class="dr-col"
-        :class="{ 'dr-col-hidden': narrow && activeTab !== 'base' }"
+        :class="{ 'dr-col-hidden': tabsMode && activeTab !== 'base' }"
         aria-label="Base test details"
         data-testid="dual-col-base"
       >
@@ -162,7 +187,7 @@ function showPane(side: 'base' | 'current') {
       />
       <section
         class="dr-col"
-        :class="{ 'dr-col-hidden': narrow && activeTab !== 'current' }"
+        :class="{ 'dr-col-hidden': tabsMode && activeTab !== 'current' }"
         aria-label="Current test details"
         data-testid="dual-col-current"
       >
@@ -247,8 +272,8 @@ function showPane(side: 'base' | 'current') {
 
 /* the two detail columns: an even split with a hairline divider (the
  * page is already the resizable split). Each column scrolls ITSELF
- * (the per-pane law). In the narrow tab mode the hidden column must
- * NOT reserve its track: the grid collapses to ONE column */
+ * (the per-pane law). In the wide band's tab mode the hidden column
+ * must NOT reserve its track: the grid collapses to ONE column */
 .dr-panes {
   flex: 1;
   min-height: 0;
@@ -256,11 +281,20 @@ function showPane(side: 'base' | 'current') {
   grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
   min-width: 0;
 }
-.dr-panes-narrow {
+.dr-panes-tabs {
   grid-template-columns: minmax(0, 1fr);
 }
-.dr-panes-narrow .dr-divider {
+.dr-panes-tabs .dr-divider {
   display: none;
+}
+/* THE STACKED DUAL (≤1023, §2.4): base over target — the same even
+ * split rotated, one honest half-height each (minmax(0,1fr) rows:
+ * neither pane can starve the other), the hairline between them
+ * horizontal. Each pane's Base/Current label stays pinned at its top
+ * — the sticky mode chip — while its body scrolls under it */
+.dr-panes-stacked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 1px minmax(0, 1fr);
 }
 .dr-divider {
   background: var(--color-border-subtle);

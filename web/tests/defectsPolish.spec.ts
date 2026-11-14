@@ -30,10 +30,12 @@
  *   m9   the Closes-when select binds '' (its own "Use project
  *        default" option) and carries the real "Pick a rule"
  *        placeholder; Naive's "Please Select" is gone.
- *   m10  one-column mode (<=980px): selecting a row scrolls the
- *        detail into view (motion-safe; the report's narrow precedent
- *        serves details from a dedicated page, which the defect
- *        registry has no twin of).
+ *   m10  one-column mode (the NARROW tier, 641–1023 — Block 0 R1
+ *        moved the line off the ad-hoc 980): selecting a row scrolls
+ *        the detail into view (motion-safe; the report's narrow
+ *        precedent serves details from a dedicated page, which the
+ *        defect registry has no twin of; at compact the R6 sheet owns
+ *        the detail, so the scroll is narrow-only).
  *   m11  a SELECTED row's label stays neutral under hover and focus:
  *        the link hue is spring green on dark, and a green label on a
  *        selected failed row reads "passed" (DESIGN.md's law).
@@ -439,8 +441,8 @@ describe('m10: one-column mode scrolls the detail into view on select', () => {
     Element.prototype.scrollIntoView = vi.fn()
   })
 
-  it('a fresh selection at <=980px scrolls the detail in, motion-safe', async () => {
-    const restore = stubMatchMedia({ '(max-width: 980px)': true })
+  it('a fresh selection at the NARROW tier (641–1023) scrolls the detail in, motion-safe', async () => {
+    const restore = stubMatchMedia({ '(min-width: 641px) and (max-width: 1023px)': true })
     const w = await mountDefects()
     const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
     scroll.mockClear()
@@ -455,7 +457,7 @@ describe('m10: one-column mode scrolls the detail into view on select', () => {
 
   it('reduced motion scrolls instantly; wide viewports never scroll', async () => {
     const restore = stubMatchMedia({
-      '(max-width: 980px)': true,
+      '(min-width: 641px) and (max-width: 1023px)': true,
       '(prefers-reduced-motion: reduce)': true,
     })
     const w = await mountDefects()

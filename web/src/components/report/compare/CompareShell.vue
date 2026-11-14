@@ -444,4 +444,48 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
     transition: none;
   }
 }
-</style>
+
+/* ── THE STACKED TIER (≤1023 — fable Block 0 R6, §2.4 compare row:
+ *    narrow = stack): the rail|pair grid cannot fit (its minimum
+ *    240+280 tracks exceed the tier), so the body STACKS — the rail
+ *    (the change list / occurrences / variants) takes the upper
+ *    share and scrolls itself, the pair area takes the rest. The
+ *    resizable split drops (§2.4 reduces: drag-resize); the mode
+ *    switchers stay in the wrapped head row, reachable. DualReport
+ *    owns the pair area's own stacking (base over target). The two
+ *    literal lines are the law's (§2.1: 640/1023 only) ── */
+@media (max-width: 1023px) {
+  .csh-head {
+    padding: var(--tor-space-2) var(--tor-space-3);
+  }
+  .csh-row1 {
+    gap: var(--tor-space-2);
+  }
+  .csh-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .csh-body :deep(.tor-split) {
+    display: none; /* the stack has no pane pair to resize */
+  }
+  .csh-rail {
+    flex: 1 1 40%;
+    min-height: 120px;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .csh-right {
+    flex: 1 1 60%;
+    min-height: 0;
+  }
+}
+/* the compact gutter tightens one more step (§2.4 shell row's 12px
+ * gutter law; the head rows still wrap — every switcher reachable) */
+@media (max-width: 640px) {
+  .csh-head {
+    padding: var(--tor-space-2) var(--tor-space-2);
+  }
+  .csh-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}</style>

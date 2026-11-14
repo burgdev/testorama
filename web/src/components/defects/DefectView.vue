@@ -97,6 +97,11 @@ const props = defineProps<{
   full: boolean
   /** ?nav=0&full=1 — the bare, shareable standalone width */
   standalone?: boolean
+  /** COMPACT (Block 0 R6, §2.4): the view rides inside the shell's
+   *  DetailSheet — the pane's right bar drops (the sheet's header owns
+   *  Back · title · the pager cluster; Full size and the pane's Close
+   *  reduce away: the sheet IS the full size, Back/Esc close it) */
+  sheet?: boolean
   /** the pager (walks the FILTERED registry, both widths) */
   pagerText: string
   pagerIndex: number
@@ -1118,8 +1123,13 @@ function openStandalone() {
            (40px bar, bottom rule, xs pager, 30x30 icon buttons, 1x18
            separators) — pager · sep · Full size · Open standalone ·
            Close — built against the report's existing classes; re-point
-           to the shared chrome when V3-0 extracts it -->
-      <div class="rp-rightbar">
+           to the shared chrome when V3-0 extracts it. In the SHEET the
+           bar drops: DetailSheet's header carries Back + the cluster
+           (R6) -->
+      <div
+        v-if="!sheet"
+        class="rp-rightbar"
+      >
         <span class="rp-right-spacer" />
         <template v-if="kind !== 'defect' || detail">
           <span
