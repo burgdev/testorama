@@ -23,14 +23,18 @@ import (
 
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // setProp writes one testRun property directly (bypassing ingest) so filter
-// fixtures can carry exact key/value shapes.
+// fixtures can carry exact key/value shapes — carrying the numeric
+// projection exactly as the write seam would (fable B3-01: ordering
+// filters read num_value, and a raw seed without it would silently
+// drop out of numeric ranges).
 func setProp(t *testing.T, e *env, testRunID, key, value string) {
 	t.Helper()
-	if _, err := e.dbh.Write.Exec(`INSERT INTO testrun_properties (testrun_id, key, value, source)
-		VALUES (?, ?, ?, 'file')`, testRunID, key, value); err != nil {
+	if _, err := e.dbh.Write.Exec(`INSERT INTO testrun_properties (testrun_id, key, value, source, num_value)
+		VALUES (?, ?, ?, 'file', ?)`, testRunID, key, value, model.PropNumProjection(value)); err != nil {
 		t.Fatalf("set prop %s=%s: %v", key, value, err)
 	}
 }

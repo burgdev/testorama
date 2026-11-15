@@ -184,17 +184,31 @@ func TestCompilePropertyInnerJoinEveryOperator(t *testing.T) {
 
 func TestCompileNumericPropertyCoercion(t *testing.T) {
 	t.Parallel()
+	// fable B3-01: ordering with a numeric literal reads the WRITE-TIME
+	// projection (p.num_value), never a query-time CAST.
 	sqlStr, args := compileFor(t, "build_order=gt=40")
-	if !strings.Contains(sqlStr, "CAST(p.value AS REAL)") {
-		t.Errorf("numeric property should cast: %q", sqlStr)
+	if strings.Contains(sqlStr, "CAST") {
+		t.Errorf("numeric property must not cast at query time: %q", sqlStr)
+	}
+	if !strings.Contains(sqlStr, "p.num_value IS NOT NULL AND p.num_value > ?") {
+		t.Errorf("numeric property should read the projection: %q", sqlStr)
 	}
 	if args[1] != float64(40) {
 		t.Errorf("numeric arg %v (%T)", args[1], args[1])
 	}
 	// String value on a plain key stays lexical.
 	sqlStr, _ = compileFor(t, "env==staging")
-	if strings.Contains(sqlStr, "CAST") {
-		t.Errorf("string property should not cast: %q", sqlStr)
+	if strings.Contains(sqlStr, "num_value") {
+		t.Errorf("string property should not touch the projection: %q", sqlStr)
+	}
+	// Untyped equality is EXACT STRING comparison (the ruling):
+	// build==42 compiles to p.value = ?, never a numeric lane.
+	sqlStr, args = compileFor(t, "build==42")
+	if sqlStr != "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value = ?)" {
+		t.Errorf("untyped equality must be string comparison: %q", sqlStr)
+	}
+	if args[1] != "42" {
+		t.Errorf("equality arg %v (%T), want the string verbatim", args[1], args[1])
 	}
 }
 

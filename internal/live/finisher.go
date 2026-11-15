@@ -13,6 +13,7 @@ import (
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // HeartbeatPropKey is the testRun property recording the last heartbeat ms.
@@ -236,10 +237,10 @@ func (m *Manager) Heartbeat(ctx context.Context, projectID, testRunID string) (i
 	}
 	now := time.Now().UnixMilli()
 	if _, err := m.db.Write.ExecContext(ctx, m.db.Rebind(`
-		INSERT INTO testrun_properties (testrun_id, key, value, source)
-		VALUES (?, ?, ?, 'heartbeat')
-		ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`),
-		testRunID, HeartbeatPropKey, strconv.FormatInt(now, 10)); err != nil {
+		INSERT INTO testrun_properties (testrun_id, key, value, source, num_value)
+		VALUES (?, ?, ?, 'heartbeat', ?)
+		ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value, num_value = excluded.num_value`),
+		testRunID, HeartbeatPropKey, strconv.FormatInt(now, 10), model.PropNumProjection(strconv.FormatInt(now, 10))); err != nil {
 		return 0, err
 	}
 	// An OPEN upload lease refreshes with the heartbeat (openspec

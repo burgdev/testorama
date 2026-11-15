@@ -37,6 +37,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/model"
@@ -384,28 +385,18 @@ func writeRunArtifactRow(ctx context.Context, ex runArtifactExecer, q func(strin
 	return name, nil
 }
 
-// dropBlobLedgerRef hands one ref back (the GC's decrement shape:
-// floor at zero, never negative).
+// dropBlobLedgerRef hands one ref back (blobledger.Unref: floor at
+// zero, never negative — the owning seam since fable B3-04).
 func dropBlobLedgerRef(ctx context.Context, ex sqlExecer, q func(string) string, org, hash string) error {
-	_, err := ex.ExecContext(ctx, q(
-		`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END
-		WHERE org_id = ? AND hash = ?`), org, hash)
-	return err
+	return blobledger.Unref(ctx, ex, q, org, hash)
 }
 
 // bumpBlobLedger increments the (org, hash) refcount for a NEW run-
-// artifact ref row (the same ON CONFLICT shape the attachments plane
-// uses; size = uncompressed bytes, compressed where reported).
+// artifact ref row (blobledger.Ref — the canonical upsert: size =
+// uncompressed bytes, compressed where reported, zero-sizes healed on
+// conflict).
 func bumpBlobLedger(ctx context.Context, ex sqlExecer, q func(string) string, org, hash string, size, compressed, now int64) error {
-	_, err := ex.ExecContext(ctx, q(`
-		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
-		VALUES (?, ?, ?, ?, 1, ?)
-		ON CONFLICT (org_id, hash) DO UPDATE SET
-			refcount = blobs.refcount + 1,
-			size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
-			compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
-		org, hash, size, compressed, now)
-	return err
+	return blobledger.Ref(ctx, ex, q, org, hash, size, compressed, now)
 }
 
 // resolveRunArtifacts is the post-commit pass: fill this run's PENDING

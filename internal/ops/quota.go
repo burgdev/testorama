@@ -52,6 +52,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/obs"
@@ -242,118 +243,18 @@ func SnapshotUsage(ctx context.Context, d *db.DB, qv QuotaView, unreachable map[
 
 // --- drift reconcile (sub-pass A) ---------------------------------------------
 
-// ReconcileLedger re-derives the blobs ledger from the attachment rows:
-// refcounts are recomputed, live hashes missing a row are inserted (size
-// from the rows; 0 when the DB never saw one), and rows no attachment row
-// references anymore are dropped. Returns (fixes, driftedHashesSeen) — the
-// drift count is reported BEFORE fixing so operators see it in the audit
-// payload even when the fix is a no-op difference.
+// ReconcileLedger re-derives the blobs ledger from the referrer rows —
+// ALL THREE referrer tables (results attachments, case-comment
+// attachments, run-level artifacts; fable B3-04: the old hand copy
+// counted two and deleted run-artifact-only ledger rows on every
+// pass). The implementation lives in internal/blobledger — the one
+// owning seam whose Referrers list drives this reconcile, the sweep's
+// mark scans and the live-ref checks. Returns (fixes,
+// driftedHashesSeen) — the drift count is reported BEFORE fixing so
+// operators see it in the audit payload even when the fix is a no-op
+// difference.
 func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, drifted int64, err error) {
-	if log == nil {
-		log = slog.Default()
-	}
-	// Drift report first (refcount ≠ live-refs), then the set-based fixes.
-	// Live refs = result attachment rows + comment attachment refs
-	// (add-case-collaboration: the comment row holds refs — both planes
-	// count, or the reconcile would strand comment blobs).
-	rows, qerr := d.Read.QueryContext(ctx, `
-		SELECT b.hash, b.refcount, COALESCE(live.n, 0)
-		FROM blobs b
-		LEFT JOIN (SELECT org_id, hash, SUM(n) n FROM (
-			SELECT org_id, hash, COUNT(*) n FROM attachments WHERE deleted_at IS NULL GROUP BY org_id, hash
-			UNION ALL
-			SELECT org_id, hash, COUNT(*) n FROM case_comment_attachments GROUP BY org_id, hash
-		) u GROUP BY org_id, hash) live
-			ON live.hash = b.hash AND live.org_id = b.org_id
-		WHERE b.refcount <> COALESCE(live.n, 0)`)
-	if qerr != nil {
-		return 0, 0, fmt.Errorf("quota: reconcile drift scan: %w", qerr)
-	}
-	var examples []string
-	for rows.Next() {
-		var h string
-		var have, want int64
-		if serr := rows.Scan(&h, &have, &want); serr != nil {
-			rows.Close()
-			return 0, 0, serr
-		}
-		drifted++
-		if len(examples) < 5 {
-			examples = append(examples, fmt.Sprintf("%s(%d→%d)", shortHash(h), have, want))
-		}
-	}
-	if rerr := rows.Err(); rerr != nil {
-		rows.Close()
-		return 0, 0, rerr
-	}
-	rows.Close()
-	if drifted > 0 {
-		log.Warn("quota: ledger drift reconciled", "hashes", drifted, "examples", strings.Join(examples, ", "))
-	}
-
-	// (1) refcounts ← live refs (portable correlated update). The WHERE
-	// guard narrows the write to drifted rows AND closes the lost-update
-	// race with a concurrent put: an unguarded UPDATE recomputes every
-	// row from this statement's snapshot, so on PG READ COMMITTED a put
-	// that commits mid-scan gets its refcount+1 overwritten with the
-	// stale count. With the guard, a row whose count already matches is
-	// never a target (no lock taken, no rewrite); only rows that actually
-	// drifted — cascaded hard-deletes, which can only OVERcount — are
-	// corrected.
-	if _, err := d.Write.ExecContext(ctx, `
-		UPDATE blobs SET refcount =
-			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.org_id = blobs.org_id AND a.deleted_at IS NULL)
-			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash AND c.org_id = blobs.org_id)
-		WHERE refcount <>
-			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.org_id = blobs.org_id AND a.deleted_at IS NULL)
-			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash AND c.org_id = blobs.org_id)`); err != nil {
-		return fixes, drifted, fmt.Errorf("quota: reconcile refcounts: %w", err)
-	}
-	// (2) missing rows for live hashes (legacy puts, crashed writes).
-	res, err := d.Write.ExecContext(ctx, `
-		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
-		SELECT org_id, hash, MAX(size), 0, SUM(n), MIN(stored_at) FROM (
-			SELECT org_id, hash, size, stored_at, COUNT(*) n FROM attachments
-			WHERE deleted_at IS NULL AND NOT EXISTS
-				(SELECT 1 FROM blobs b WHERE b.org_id = attachments.org_id AND b.hash = attachments.hash)
-			GROUP BY org_id, hash, size, stored_at
-			UNION ALL
-			SELECT c.org_id, c.hash, c.size, cc.created_at, COUNT(*) n FROM case_comment_attachments c
-			JOIN case_comments cc ON cc.id = c.comment_id
-			WHERE NOT EXISTS
-				(SELECT 1 FROM blobs b WHERE b.org_id = c.org_id AND b.hash = c.hash)
-			GROUP BY c.org_id, c.hash, c.size, cc.created_at
-		) live GROUP BY org_id, hash`)
-	if err != nil {
-		return fixes, drifted, fmt.Errorf("quota: reconcile inserts: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		fixes += n
-		log.Warn("quota: ledger rows re-created for live hashes", "rows", n)
-	}
-	// (3) rows nothing references anymore (their object died with the last
-	// referrer's cascade; a refcount=0 row with only tombstoned refs is
-	// kept until those rows cascade away — it counts toward nothing).
-	// Comment attachment refs count as live referrers too.
-	res, err = d.Write.ExecContext(ctx, `
-		DELETE FROM blobs WHERE NOT EXISTS
-			(SELECT 1 FROM attachments a WHERE a.hash = blobs.hash AND a.org_id = blobs.org_id)
-			AND NOT EXISTS
-			(SELECT 1 FROM case_comment_attachments c WHERE c.hash = blobs.hash AND c.org_id = blobs.org_id)`)
-	if err != nil {
-		return fixes, drifted, fmt.Errorf("quota: reconcile deletes: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		fixes += n
-	}
-	return fixes + drifted, drifted, nil
-}
-
-func shortHash(h string) string {
-	if len(h) > 12 {
-		return h[:12]
-	}
-	return h
+	return blobledger.Reconcile(ctx, d, log)
 }
 
 // --- the job -------------------------------------------------------------------
@@ -829,9 +730,7 @@ func quotaWalkAttachments(ctx context.Context, d *db.DB, view RetentionView, opt
 				`UPDATE attachments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`), nowMs, c.id)
 			if uerr == nil {
 				if n, _ := res.RowsAffected(); n > 0 {
-					_, uerr = tx.ExecContext(ctx, d.Rebind(
-						`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END
-						WHERE (org_id, hash) = (SELECT org_id, hash FROM attachments WHERE id = ?)`), c.id)
+					uerr = blobledger.UnrefByRow(ctx, tx, d.Rebind, "attachments", c.id)
 				}
 			}
 			if uerr != nil {
@@ -1026,8 +925,7 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 			_, uerr := tx.ExecContext(ctx, d.Rebind(`DELETE FROM test_results WHERE id = ?`), c.id)
 			if uerr == nil {
 				for _, a := range atts {
-					_, uerr = tx.ExecContext(ctx, d.Rebind(
-						`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE org_id = ? AND hash = ?`), a.orgID, a.hash)
+					uerr = blobledger.Unref(ctx, tx, d.Rebind, a.orgID, a.hash)
 					if uerr != nil {
 						break
 					}

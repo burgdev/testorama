@@ -1152,7 +1152,7 @@ func (s *Service) caseQuery(ctx context.Context, org, project string, o ListOpts
 	for _, c := range cols[:len(cols)-1] {
 		exprs = append(exprs, c.expr)
 	}
-	sel := "WITH n(now) AS (SELECT ?) SELECT " + caseCols + ", " +
+	sel := "WITH n(now) AS (SELECT CAST(? AS BIGINT)) SELECT " + caseCols + ", " +
 		caseFields["current_status"].expr + ", " + caseFields["last_seen"].expr + ", " +
 		caseFields["runs"].expr + ", " + caseFields["flaky"].expr + ", " + caseFields["muted"].expr + ", " +
 		// add-case-layer: percentiles from the maintained aggregate columns
@@ -2922,7 +2922,7 @@ func (s *Service) CaseCount(ctx context.Context, org, project string, o ListOpts
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"WITH n(now) AS (SELECT ?) SELECT COUNT(*) FROM test_cases c WHERE "+where),
+		"WITH n(now) AS (SELECT CAST(? AS BIGINT)) SELECT COUNT(*) FROM test_cases c WHERE "+where),
 		args...).Scan(&total); err != nil {
 		return 0, s.internalQ(err)
 	}

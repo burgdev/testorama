@@ -98,6 +98,7 @@ import (
 	xslog "golang.org/x/exp/slog"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
@@ -906,14 +907,9 @@ func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, 
 		size, hash, blobKeyTus(org, hash), now)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {
-			_, ierr = tx.ExecContext(ctx, q(`
-				INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
-				VALUES (?, ?, ?, ?, 1, ?)
-				ON CONFLICT (org_id, hash) DO UPDATE SET
-					refcount = blobs.refcount + 1,
-					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
-					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
-				org, hash, size, storedSize, now)
+			// blobledger.Ref is the ONE ledger upsert seam (fable B3-04) —
+			// this mirror used to carry its own hand copy of the statement.
+			ierr = blobledger.Ref(ctx, tx, q, org, hash, size, storedSize, now)
 		}
 	}
 	if ierr != nil {

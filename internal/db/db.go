@@ -291,6 +291,15 @@ func (d *DB) Migrate(ctx context.Context) error {
 	if err := d.runMessageSearchBackfill(ctx); err != nil {
 		slog.Warn("db: message_search backfill incomplete (resumed at next boot)", "err", err.Error())
 	}
+	// Numeric property projection pass (fable B3-01, migration 00045):
+	// SQL cannot parse the strict decimal grammar portably (SQLite's
+	// CAST coerces junk to 0, Postgres's raises 22P02), so pre-existing
+	// testrun_properties rows get their num_value computed here — the
+	// same resumable-cursor shape; rows born after the writer change
+	// carry the projection at insert and pass untouched.
+	if err := d.runPropsNumBackfill(ctx); err != nil {
+		slog.Warn("db: props_num backfill incomplete (resumed at next boot)", "err", err.Error())
+	}
 	// One-time auto_vacuum conversion (fix-db-bloat-and-storage-view):
 	// databases created before INCREMENTAL was the default keep the NONE
 	// flag in their header until a VACUUM rewrites the file — without it,

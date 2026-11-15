@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
@@ -201,15 +202,11 @@ func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor
 			return nil, s.internalQ(err)
 		}
 		if n, rerr := res.RowsAffected(); rerr == nil && n == 1 {
-			// Ledger: one live ref gained (the tus/ingest discipline), keyed
-			// (org_id, hash) — cross-org dedupe forbidden (rule 7b).
-			if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-				INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
-				VALUES (?, ?, ?, 0, 1, ?)
-				ON CONFLICT (org_id, hash) DO UPDATE SET
-					refcount = blobs.refcount + 1,
-					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END`),
-				org, a.Hash, a.Size, now); err != nil {
+			// Ledger: one live ref gained — keyed (org_id, hash), cross-org
+			// dedupe forbidden (rule 7b). blobledger.Ref is the owning seam
+			// (fable B3-04): the full upsert, compressed-size heal included
+			// (the old local copy wrote compressed_size 0 and never healed).
+			if err := blobledger.Ref(ctx, tx, s.db.Rebind, org, a.Hash, a.Size, 0, now); err != nil {
 				return nil, s.internalQ(err)
 			}
 		}
@@ -532,9 +529,7 @@ func (s *Service) DeleteComment(ctx context.Context, org, project, caseID, comme
 			return s.internalQ(err)
 		}
 		for _, h := range hashes {
-			if _, err := tx.ExecContext(ctx, s.db.Rebind(
-				`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE org_id = ? AND hash = ?`),
-				org, h); err != nil {
+			if err := blobledger.Unref(ctx, tx, s.db.Rebind, org, h); err != nil {
 				return s.internalQ(err)
 			}
 		}

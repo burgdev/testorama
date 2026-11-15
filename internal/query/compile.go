@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // inListLimit is the =in= guard (spec 04 failure table: >1000 → 413).
@@ -224,6 +225,12 @@ func compileIsNullCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 //	derived keys        → testrun_derived rows; int/float/date compare on
 //	                      num_value (the typed projection), text on value.
 func compileTypedPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if cmp.op == OpIsnull {
+		return propKeyAbsentCmp(cmp, def) // the key question is type-independent
+	}
+	if cmp.op == OpContains {
+		return "", nil, propContainsRefusal(cmp)
+	}
 	if cmp.op == OpIn || cmp.op == OpOut {
 		return compileTypedPropIn(cmp, def)
 	}
@@ -248,11 +255,16 @@ func compileTypedPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		if err != nil {
 			return "", nil, filterErr(cmp.pos, v, "field %q is %s-typed; value %q is not a number", cmp.field, def.propType, v)
 		}
+		// The confirmed numeric lanes read the write-time projection too
+		// (fable B3-01): p.num_value for base keys, d.num_value for derived
+		// groups — the query-time CAST(p.value AS REAL) is gone on both
+		// (float4 collisions above 2^24 on Postgres; junk under the same
+		// key could reach the cast and 500).
 		if def.derived {
 			return fmt.Sprintf("EXISTS (SELECT 1 FROM testrun_derived d WHERE d.testrun_id = l.id AND d.key = ? AND d.num_value IS NOT NULL AND d.num_value %s ?)",
 				sqlOp(cmp.op)), []any{def.prop, n}, nil
 		}
-		return fmt.Sprintf("EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) %s ?)",
+		return fmt.Sprintf("EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.num_value IS NOT NULL AND p.num_value %s ?)",
 			sqlOp(cmp.op)), []any{def.prop, n}, nil
 	case "date":
 		if def.derived {
@@ -310,10 +322,8 @@ func compileTypedPropIn(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		op = "NOT IN"
 	}
 	proj := "tpd.value"
-	if def.derived && numeric {
-		proj = "tpd.num_value"
-	} else if numeric {
-		proj = "CAST(tpd.value AS REAL)"
+	if numeric {
+		proj = "tpd.num_value" // the write-time projection (both lanes)
 	}
 	return fmt.Sprintf("EXISTS (SELECT 1 FROM %s tpd WHERE tpd.testrun_id = l.id AND tpd.key = ? AND %s %s (%s))",
 		table, proj, op, placeholders(len(args))), append([]any{def.prop}, args...), nil
@@ -562,14 +572,32 @@ func boolPred(expr string, cmp *cmpNode, args *[]any) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	*args = append(*args, b)
+	// The comparison is a LITERAL 1/0 against a parenthesized expr,
+	// never a bound parameter and never a chained comparison operator:
+	//   - PG rejects chained comparisons ("COALESCE(…) > 0 = $1" is a
+	//     syntax error there; SQLite accepts and left-associates);
+	//   - boolean-typed-on-PG exprs cannot take an int parameter (pgx
+	//     refuses) and int columns cannot take TRUE/FALSE on PG — the
+	//     defs normalize computed booleans to the same 0/1 CASE shape as
+	//     the stored columns, so a 0/1 literal serves every def on both
+	//     dialects.
 	switch cmp.op {
 	case OpEq:
-		return expr + " = ?", *args, nil
+		return "(" + expr + ") = " + boolLiteral(b), nil, nil
 	case OpNe:
-		return expr + " <> ?", *args, nil
+		return "(" + expr + ") <> " + boolLiteral(b), nil, nil
 	}
 	return "", nil, filterErr(cmp.pos, cmp.op, "boolean fields support == and != only")
+}
+
+// boolLiteral renders a stored-boolean comparison value: every boolean
+// projection in the registries is 0/1 on both dialects (stored integer
+// columns and CASE-normalized computed exprs alike).
+func boolLiteral(b int) string {
+	if b == 1 {
+		return "1"
+	}
+	return "0"
 }
 
 // datePred expands date literals to day bounds (spec 04): == on YYYY-MM-DD
@@ -607,53 +635,67 @@ func datePred(expr string, cmp *cmpNode, args *[]any) (string, []any, error) {
 	return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q", cmp.op)
 }
 
-// compilePropertyCmp builds the EXISTS predicate against testrun_properties.
-// Numeric literals coerce with CAST(value AS REAL); date literals compare
-// lexically on the ISO date prefix (property values are TEXT).
+// compilePropertyCmp builds the EXISTS predicate against testrun_properties
+// (UNCONFIRMED-type properties). The fable B3-01/B3-02 laws:
+//
+//   - equality and membership (==, !=, =in=, =out=) are EXACT STRING
+//     comparison — the confirmed registry drives numeric comparison, and
+//     an unconfirmed key has none (build==42 no longer matches 42.0);
+//   - ordering operators (=gt= =ge= =lt= =le=) with a strict-numeric
+//     literal read the WRITE-TIME projection p.num_value (maintained by
+//     the ingest seam under model.PropNumValue) — never a query-time
+//     CAST: SQLite coerced junk text to 0 (silently wrong rows) and
+//     Postgres raised 22P02 at REAL/float4 precision (an opaque 500);
+//     a run whose stored value is junk has a NULL projection and is
+//     honestly excluded;
+//   - a date-only literal keeps the lexical ISO-date semantics on the
+//     stored text (property values are TEXT);
+//   - =isnull= asks about the KEY (absent/present), not a value;
+//   - ~= refuses with guidance — properties are exact values, not free
+//     text (the full-text lanes are message~= / trace~=).
 func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if cmp.op == OpIsnull {
+		return propKeyAbsentCmp(cmp, def)
+	}
+	if cmp.op == OpContains {
+		return "", nil, propContainsRefusal(cmp)
+	}
+	if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
+		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
+	}
+	switch cmp.op {
+	case OpEq, OpNe, OpIn, OpOut, OpGt, OpGe, OpLt, OpLe:
+	default:
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q", cmp.op, cmp.field)
+	}
 	if cmp.op == OpIn || cmp.op == OpOut {
-		for _, v := range cmp.values {
-			if def.kind == kPropNum && !isNumericLiteral(v) {
-				return "", nil, filterErr(cmp.pos, v, "field %q is numeric; value %q is not a number", cmp.field, v)
-			}
-		}
-		var args []any
-		for _, v := range cmp.values {
-			if def.kind == kPropNum {
-				n, err := parseNumberLiteral(cmp.field, v)
-				if err != nil {
-					return "", nil, err
-				}
-				args = append(args, n)
-			} else {
-				args = append(args, v)
-			}
-		}
+		// Exact string membership (the equality ruling).
 		op := "IN"
 		if cmp.op == OpOut {
 			op = "NOT IN"
 		}
+		args := make([]any, 0, len(cmp.values)+1)
+		args = append(args, def.prop)
+		for _, v := range cmp.values {
+			args = append(args, v)
+		}
 		return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value %s (%s))",
-				op, placeholders(len(args))),
-			append([]any{def.prop}, args...), nil
+			"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value %s (%s))",
+			op, placeholders(len(cmp.values))), args, nil
 	}
 
 	v := cmp.values[0]
-	keyArg := []any{def.prop}
-	numeric := def.kind == kPropNum || isNumericLiteral(v)
-	if numeric {
-		n, err := parseNumberLiteral(cmp.field, v)
-		if err != nil {
-			return "", nil, err
+	// ONLY the ordering operators read the numeric projection (the
+	// ruling: no confirmed type → no numeric equality; ==/!= compare
+	// the stored text exactly).
+	if cmp.op == OpGt || cmp.op == OpGe || cmp.op == OpLt || cmp.op == OpLe {
+		if n, ok := model.PropNumValue(v); ok {
+			// Ordering over the write-time numeric projection: junk values
+			// never coerce, never 500 — they simply have no projection.
+			return fmt.Sprintf(
+				"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.num_value IS NOT NULL AND p.num_value %s ?)",
+				sqlOp(cmp.op)), []any{def.prop, n}, nil
 		}
-		expr := fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) %s ?)",
-			sqlOp(cmp.op))
-		if cmp.op == OpNe {
-			expr = "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) <> ?)"
-		}
-		return expr, append(keyArg, n), nil
 	}
 	if dateOnlyRe.MatchString(v) {
 		// Lexical ISO-date semantics on the stored text.
@@ -682,7 +724,43 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 	// Plain string comparison.
 	return fmt.Sprintf(
 		"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value %s ?)",
-		sqlOp(cmp.op)), append(keyArg, v), nil
+		sqlOp(cmp.op)), append([]any{def.prop}, v), nil
+}
+
+// propContainsRefusal is the B3-02 ruling for ~= on a property: a 400
+// whose guidance names the exact-match operator and the full-text
+// lanes (branch~=feat is the first thing a user tries after learning
+// message~=timeout — it must never compile to broken SQL).
+func propContainsRefusal(cmp *cmpNode) error {
+	return filterErr(cmp.pos, cmp.op,
+		"unsupported operator ~= for property %q (properties are exact values, not free text; use == for exact match or the full-text fields message~= and trace~=)", cmp.field)
+}
+
+// propKeyAbsentCmp is the B3-02 ruling for =isnull= on a property: the
+// question is about the KEY, not a value — true asks for runs WITHOUT
+// the key (NOT EXISTS), false for runs carrying it (EXISTS). The
+// inner-join law leaves no other way to ask "testruns that lack this
+// property", and the key exists independently of any value shape.
+func propKeyAbsentCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if len(cmp.values) > 1 {
+		return "", nil, filterErr(cmp.pos, cmp.field, "boolean fields do not accept value lists")
+	}
+	wantAbsent, err := parseBoolLiteral(cmp.field, cmp.values[0])
+	if err != nil {
+		return "", nil, err
+	}
+	if cmp.op == OpNe {
+		wantAbsent = 1 - wantAbsent // flip (same spelling as compileIsNullCmp)
+	}
+	table := "testrun_properties"
+	if def.derived {
+		table = "testrun_derived"
+	}
+	probe := fmt.Sprintf("EXISTS (SELECT 1 FROM %s p WHERE p.testrun_id = l.id AND p.key = ?)", table)
+	if wantAbsent == 1 {
+		return "NOT " + probe, []any{def.prop}, nil
+	}
+	return probe, []any{def.prop}, nil
 }
 
 // nextDayString returns the lexical successor of an ISO date (day + 1);

@@ -28,6 +28,7 @@ package model
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -127,6 +128,36 @@ func looksLikeCommit(v string) bool {
 		return false
 	}
 	return hexRe.MatchString(v)
+}
+
+// PropNumValue is the WRITE-TIME numeric projection grammar (fable
+// B3-01): a property value projects into testrun_properties.num_value
+// only when it matches the strict decimal/scientific grammar AND lands
+// on a finite float64 — "abc"/"12abc" stay NULL (SQLite's CAST would
+// coerce them to 0/12 and silently match the wrong rows; Postgres would
+// raise 22P02 and 500), and "inf"/"nan"/hex-float spellings the
+// inference already walls out stay unprojected too. The stored text is
+// matched verbatim — no trimming, no case folding.
+func PropNumValue(value string) (float64, bool) {
+	if !floatRe.MatchString(value) {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
+		return 0, false // e.g. "1e999": grammar-valid, out of float64 range
+	}
+	return n, true
+}
+
+// PropNumProjection is the SQL column value for the numeric projection:
+// the float64 under the strict grammar, nil otherwise (SQL NULL). Every
+// testrun_properties write carries it — the ingest seam maintains the
+// projection so the compiler never casts at query time.
+func PropNumProjection(value string) any {
+	if n, ok := PropNumValue(value); ok {
+		return n
+	}
+	return nil
 }
 
 // InferPropType classifies ONE value (the scalar heuristics, first hit

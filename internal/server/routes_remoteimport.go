@@ -1716,10 +1716,10 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 		version = nextVersion()
 	}
 	if _, ierr := s.db.Write.ExecContext(ctx, q(
-		`INSERT INTO testrun_properties (testrun_id, key, value, source)
-		 VALUES (?, ?, ?, 'import')
-		 ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`),
-		testRunID, reports.ReportSnapshotProp, key); ierr != nil {
+		`INSERT INTO testrun_properties (testrun_id, key, value, source, num_value)
+		 VALUES (?, ?, ?, 'import', ?)
+		 ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value, num_value = excluded.num_value`),
+		testRunID, reports.ReportSnapshotProp, key, model.PropNumProjection(key)); ierr != nil {
 		return "", "", 0, fmt.Errorf("snapshot property link: %w", ierr)
 	}
 	return key, hash, obj.Size, nil

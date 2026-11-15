@@ -237,8 +237,8 @@ var caseFields = map[string]fieldDef{
 	"current_status": {expr: "COALESCE((SELECT a.current_status FROM case_aggregates a WHERE a.case_id = c.id), '')", kind: kVocab, vocab: statusVocab, nullable: true},
 	"last_seen":      {expr: "COALESCE((SELECT a.last_seen FROM case_aggregates a WHERE a.case_id = c.id), 0)", kind: kDateMs, nullable: true},
 	"runs":           {expr: "COALESCE((SELECT a.runs FROM case_aggregates a WHERE a.case_id = c.id), 0)", kind: kNumber},
-	"flaky":          {expr: "COALESCE((SELECT a.flaky_ever FROM case_aggregates a WHERE a.case_id = c.id), 0) > 0", kind: kBool},
-	"muted":          {expr: "EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM n)))", kind: kBool},
+	"flaky":          {expr: "(CASE WHEN COALESCE((SELECT a.flaky_ever FROM case_aggregates a WHERE a.case_id = c.id), 0) > 0 THEN 1 ELSE 0 END)", kind: kBool},
+	"muted":          {expr: "(CASE WHEN EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM n))) THEN 1 ELSE 0 END)", kind: kBool},
 	"id":             {expr: "c.id", kind: kString},
 	// Collaboration filters (add-case-collaboration slice 3.2): member
 	// set membership + comment-body substring. The owner/member/reviewer/
@@ -327,9 +327,4 @@ func parseBoolLiteral(field, v string) (int, error) {
 		return 0, nil
 	}
 	return 0, filterErr(0, v, "field %q needs a boolean value (true/false), got %q", field, v)
-}
-
-func isNumericLiteral(v string) bool {
-	_, err := strconv.ParseFloat(v, 64)
-	return err == nil
 }

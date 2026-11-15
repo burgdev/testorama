@@ -96,3 +96,31 @@ func applyChain(ctx context.Context, ts []Transform, results []model.Result) (sk
 	}
 	return skipped, nil
 }
+
+// applyChainOverParsed applies the chain over a parsed batch BEFORE the
+// write transaction (fable B3-03). The chain sees the batch's FLAT
+// result set — one applyChain call per batch, exactly as before the
+// move (a counting transform's observable contract) — over a scratch
+// view whose elements are written back into the parsed files
+// afterwards, so the in-place mutations land on the arrays the commit
+// reads. Noop files that dedupe at staging pay for a transform they did
+// not need; the advisory read-pool registry pre-check that prunes them
+// is a later lane. Runs OUTSIDE commitBatchRetryBusy: a busy restart
+// re-lands rows, never re-invokes a plugin.
+func applyChainOverParsed(ctx context.Context, ts []Transform, parsed []parsedFile) (skipped []string, err error) {
+	flat := make([]model.Result, 0)
+	for i := range parsed {
+		flat = append(flat, parsed[i].results...)
+	}
+	skipped, err = applyChain(ctx, ts, flat)
+	if err != nil {
+		return nil, err
+	}
+	pos := 0
+	for i := range parsed {
+		n := len(parsed[i].results)
+		copy(parsed[i].results, flat[pos:pos+n])
+		pos += n
+	}
+	return skipped, nil
+}

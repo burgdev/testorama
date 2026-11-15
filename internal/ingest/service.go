@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	testcase "github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
@@ -284,10 +285,6 @@ func (s *Service) internalErr(err error) *APIError {
 // (spec 01 failure table — serialized writer for SQLite; unique index +
 // retry for Postgres).
 var errConcurrentCreate = errors.New("entity created concurrently")
-
-// errTransformAbort marks a fail-closed transform rejection: the batch is
-// mapped to 409 with nothing indexed (raw storage stays — append-only).
-var errTransformAbort = errors.New("transform fail-closed")
 
 func isUniqueViolation(err error) bool {
 	if err == nil {
@@ -663,13 +660,33 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	}
 	obs.EndOK(parseSpan)
 
-	// --- 2–4. Staging (registry compare + RAW store), transform hooks and
-	// the batch DB commit run in one write transaction. The seam retries
-	// the WHOLE transaction on SQLite lock contention (locked-517: a
-	// second process writing the same file can starve even a 30s
-	// busy_timeout, and snapshot staleness never waits at all) — the
-	// batch is idempotent (content-addressed raw storage, deterministic
-	// ids, unique-index race handling), so a restart converges.
+	// --- 2. Transform hooks (spec 02's order is an OBSERVABLE order —
+	// raw kept, then transformed, then indexed — not a lock-holding
+	// one; fable B3-03): the chain resolves ONCE, on the caller's
+	// context, and applies to the parsed results BEFORE the write
+	// transaction. Third-party plugin code never runs under the
+	// instance's single write lock (a slow plugin used to stall every
+	// concurrent write and each busy restart re-invoked it), and a
+	// fail-closed abort rejects the batch here, before anything is
+	// staged — stores nothing; the 409's "retry as a unit" is the whole
+	// contract. The resolved chain threads into the commit, so the
+	// recorded chain is exactly the chain that ran.
+	chain := s.batchChain()
+	transformSkipped, terr := applyChainOverParsed(pctx, chain, parsed)
+	if terr != nil {
+		return nil, apiErr(409, "transform-fail-closed", terr.Error(),
+			"the batch was rejected; nothing was indexed — retry as a unit")
+	}
+
+	// --- 3–4. Staging (registry compare + RAW store) and the batch DB
+	// commit run in one write transaction. The seam retries the WHOLE
+	// transaction on SQLite lock contention (locked-517: a second
+	// process writing the same file can starve even a 30s busy_timeout,
+	// and snapshot staleness never waits at all) — the batch is
+	// idempotent (content-addressed raw storage, deterministic ids,
+	// unique-index race handling), so a restart converges. The transform
+	// chain above is OUTSIDE the retry: a restart re-lands rows, never
+	// re-invokes plugins.
 	sctx, storeSpan := obs.StartIngestStage(pctx, "store")
 	batchID := ids.New()
 	commit, cerr := s.commitBatchRetryBusy(sctx, commitParams{
@@ -678,6 +695,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
 		source: p.req.Source, executorProps: p.executorProps, lease: p.req.Lease,
+		chain: chain, transformSkipped: transformSkipped,
 	})
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
@@ -696,10 +714,6 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 				"concurrent first sighting; the batch is retried", "")
 			race.retryTestRun = true
 			return nil, race
-		}
-		if errors.Is(cerr, errTransformAbort) {
-			return nil, apiErr(409, "transform-fail-closed", cerr.Error(),
-				"the batch was rejected; nothing was indexed — retry as a unit")
 		}
 		return nil, s.internalErr(cerr)
 	}
@@ -883,6 +897,14 @@ type commitParams struct {
 	files      []FileInput
 	parsed     []parsedFile // parallel to files
 	now        int64
+	// chain is the transform chain RESOLVED AND APPLIED by the caller
+	// (fable B3-03): the chain runs before this transaction, so the
+	// recorded chain (testruns.transform_chain) is exactly the chain
+	// that executed — one resolved value threaded through busy restarts.
+	chain []Transform
+	// transformSkipped carries the chain's fail-open skips (the
+	// upload_batches.transform_skipped flag); nil/empty = clean run.
+	transformSkipped []string
 	// source is the transport provenance (BatchRequest.Source) — the
 	// quarantine events inside this commit name it (spec 02).
 	source string
@@ -986,10 +1008,12 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
-	// The batch's transform chain, resolved ONCE (declared chain + live
-	// plugin hooks when activated): the recorded chain and the executed
-	// chain must agree, whatever the plugins do mid-flight.
-	chain := s.batchChain()
+	// The batch's transform chain was resolved and applied by the
+	// CALLER, before this transaction (fable B3-03): p.chain is both the
+	// recorded chain (testruns.transform_chain) and the chain that
+	// executed, whatever the plugins do mid-flight — the same value
+	// survives every busy restart.
+	chain := p.chain
 
 	// Outbox ids are monotonic WITHIN this transaction (nonce+seq suffix,
 	// ids.EventSequencer): several events minted in the same millisecond
@@ -1249,13 +1273,11 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 	}
 
-	// --- 2. Transform hooks (spec 02 order: raw committed above,
-	// append-only). Fail-closed aborts before anything is indexed; a
-	// fail-open skip is recorded on the batch row (transform_skipped).
-	skipped, terr := applyChain(ctx, chain, out.results)
-	if terr != nil {
-		return out, fmt.Errorf("%w: %w", errTransformAbort, terr)
-	}
+	// --- 2. Transform hooks: ALREADY APPLIED by the caller, before the
+	// transaction (fable B3-03 — spec 02's order is observable, not
+	// lock-holding). The pre-applied chain's fail-open skips land on the
+	// batch row here (transform_skipped); a fail-closed abort never
+	// reaches this point (the batch was rejected before staging).
 
 	// --- 3. Batch + run-file registry rows: one row per upload attempt,
 	// bound to this batch; the partial unique index keeps one stored row
@@ -1264,7 +1286,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		INSERT INTO upload_batches (id, org_id, project_id, testrun_id, live, transform_skipped, created_at, completed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
 		p.batchID, p.org, p.projectID, p.testRun.ID, boolInt(!p.autoFinish),
-		boolInt(len(skipped) > 0), p.now, p.now); err != nil {
+		boolInt(len(p.transformSkipped) > 0), p.now, p.now); err != nil {
 		return out, fmt.Errorf("insert batch: %w", err)
 	}
 	out.outcomes = make([]FileOutcome, len(p.files))
@@ -1354,12 +1376,12 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 		conflict := `ON CONFLICT (testrun_id, key, source) DO NOTHING`
 		if prop.Source == "file" {
-			conflict = `ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`
+			conflict = `ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value, num_value = excluded.num_value`
 		}
 		if _, err := tx.ExecContext(ctx, q(`
-			INSERT INTO testrun_properties (org_id, testrun_id, key, value, source)
-			VALUES (?, ?, ?, ?, ?) `+conflict),
-			p.org, p.testRun.ID, prop.Key, prop.Value, prop.Source); err != nil {
+			INSERT INTO testrun_properties (org_id, testrun_id, key, value, source, num_value)
+			VALUES (?, ?, ?, ?, ?, ?) `+conflict),
+			p.org, p.testRun.ID, prop.Key, prop.Value, prop.Source, model.PropNumProjection(prop.Value)); err != nil {
 			return out, fmt.Errorf("insert testrun_property %s: %w", prop.Key, err)
 		}
 	}
@@ -2282,14 +2304,8 @@ func (s *Service) storeAttachmentBlob(ctx context.Context, org, projectID, testR
 			// stored bytes where the storage layer reports them. The ledger
 			// is keyed (org_id, hash) — cross-org dedupe FORBIDDEN (rule 7b:
 			// a shared hash across tenants is an existence oracle).
-			_, ierr = tx.ExecContext(ctx, q(`
-				INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
-				VALUES (?, ?, ?, ?, 1, ?)
-				ON CONFLICT (org_id, hash) DO UPDATE SET
-					refcount = blobs.refcount + 1,
-					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
-					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
-				orgID, hash, len(content), obj.Size, now)
+			// blobledger.Ref is the ONE upsert seam (fable B3-04).
+			ierr = blobledger.Ref(ctx, tx, q, orgID, hash, int64(len(content)), obj.Size, now)
 		}
 	}
 	if ierr != nil {
@@ -2834,9 +2850,9 @@ func upsertExecutorProps(ctx context.Context, ex sqlExecer, rebind func(string) 
 			}
 		}
 		if _, err := ex.ExecContext(ctx, rebind(`
-			INSERT INTO testrun_properties (org_id, testrun_id, key, value, source)
-			VALUES ((SELECT org_id FROM testruns WHERE id = ?), ?, ?, ?, ?) ON CONFLICT (testrun_id, key, source) DO NOTHING`),
-			testRunID, testRunID, prop.Key, prop.Value, prop.Source); err != nil {
+			INSERT INTO testrun_properties (org_id, testrun_id, key, value, source, num_value)
+			VALUES ((SELECT org_id FROM testruns WHERE id = ?), ?, ?, ?, ?, ?) ON CONFLICT (testrun_id, key, source) DO NOTHING`),
+			testRunID, testRunID, prop.Key, prop.Value, prop.Source, model.PropNumProjection(prop.Value)); err != nil {
 			return fmt.Errorf("insert executor prop %s: %w", prop.Key, err)
 		}
 	}

@@ -1535,20 +1535,19 @@ func TestTransformFailClosedAbortsIndexing(t *testing.T) {
 	if n := queryStrings(t, e, `SELECT id FROM upload_batches WHERE project_id = 'tf2'`); len(n) != 0 {
 		t.Fatalf("batch rows indexed despite fail-closed abort")
 	}
-	// Raw storage stays (append-only): the retried unit's bytes are parked
-	// (the mint-time run id lives inside the key — assert by prefix).
+	// NOTHING is stored (fable B3-03: the abort happens BEFORE the
+	// transaction — not even the raw object is parked; the 409's
+	// "retry as a unit" is the whole contract). The pre-B3-03 behavior
+	// parked raw bytes first (append-only) — the decided law moved the
+	// abort ahead of staging.
 	objs, lerr := e.store.List(context.Background(), "p/tf2/l/")
 	if lerr != nil {
 		t.Fatalf("list raw: %v", lerr)
 	}
-	parked := false
 	for _, o := range objs {
 		if strings.HasSuffix(o.Key, "/raw/junit-basic.xml") {
-			parked = true
+			t.Fatalf("raw bytes parked despite fail-closed abort (the abort precedes staging): %v", o.Key)
 		}
-	}
-	if !parked {
-		t.Fatalf("raw bytes missing after fail-closed abort (append-only): %v", objs)
 	}
 }
 

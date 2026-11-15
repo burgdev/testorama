@@ -185,7 +185,7 @@ func vpTypedRun(t *testing.T, s *Service, project, run, key, value string, ts in
 		ON CONFLICT(id) DO NOTHING`, project, project)
 	must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_passed, cnt_total)
 		VALUES (?, ?, ?, 'finished', 'passed', ?, ?, 1, 1)`, run, project, "ref-"+run, ts, ts)
-	must(`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, ?, ?, 'file')`, run, key, value)
+	must(`INSERT INTO testrun_properties (testrun_id, key, value, source, num_value) VALUES (?, ?, ?, 'file', ?)`, run, key, value, model.PropNumProjection(value))
 }
 
 // vpConfirmKey confirms a property key's type in one project (the

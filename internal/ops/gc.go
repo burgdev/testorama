@@ -50,6 +50,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/obs"
@@ -424,9 +425,7 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 		if err == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				// Clamp at 0: drift can only overcount, never below.
-				_, err = tx.ExecContext(ctx, d.Rebind(
-					`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END
-					WHERE (org_id, hash) = (SELECT org_id, hash FROM attachments WHERE id = ?)`), c.id)
+				err = blobledger.UnrefByRow(ctx, tx, d.Rebind, "attachments", c.id)
 			}
 		}
 		if err != nil {
@@ -816,15 +815,15 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 	// so the sweep must never confuse two tenants' identical content).
 	mark := map[string]bool{}
 	markKey := func(org, hash string) string { return org + "\x00" + hash }
-	for _, markQ := range []string{
-		`SELECT DISTINCT org_id, hash FROM attachments WHERE deleted_at IS NULL`,
-		`SELECT DISTINCT org_id, hash FROM case_comment_attachments`,
-		// run-level artifacts share the same blob plane (add-run-artifacts):
-		// a run-attachment blob whose only referencing row lives in
-		// run_artifacts must survive the sweep (review re-ver: the GC
-		// reaped every run-artifact blob past grace - orphaned 404s)
-		`SELECT DISTINCT org_id, hash FROM run_artifacts WHERE hash != ''`,
-	} {
+	// The ONE referrer list drives the mark scan (fable B3-04): every
+	// table that references blobs — result attachments, comment
+	// attachments, run-level artifacts — from internal/blobledger, the
+	// ledger's owning seam. The sweep, the reconcile and the live-ref
+	// recheck below can no longer disagree about who references a blob
+	// (they used to: the recheck missed run_artifacts and would have
+	// deleted a live run-artifact blob that appeared after the mark
+	// scan).
+	for _, markQ := range blobledger.MarkScans() {
 		rows, err := d.Read.QueryContext(ctx, markQ)
 		if err != nil {
 			return fmt.Errorf("gc: mark scan: %w", err)
@@ -893,15 +892,12 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		}
 		// Pre-delete re-check: the mark set is stale by design — the
 		// reference may have appeared since (concurrent upload). The
-		// check is org-scoped: another org's copy of the same hash is a
-		// DIFFERENT blob (rule 7b) and never keeps this one alive.
-		var live int
-		if err := d.Read.QueryRowContext(ctx, d.Rebind(`
-			SELECT (SELECT COUNT(*) FROM attachments WHERE org_id = ? AND hash = ? AND deleted_at IS NULL)
-			     + (SELECT COUNT(*) FROM case_comment_attachments WHERE org_id = ? AND hash = ?)`),
-			orgID, hash, orgID, hash).Scan(&live); err != nil {
+		// check is org-scoped and reads the SAME referrer list as the
+		// mark scan (blobledger), so the two can never disagree.
+		live, lerr := blobledger.LiveRefs(ctx, d.Read, d.Rebind, orgID, hash)
+		if lerr != nil {
 			s.Errors++
-			opts.Log.Warn("gc: recheck failed", "org", orgID, "hash", hash, "err", err.Error())
+			opts.Log.Warn("gc: recheck failed", "org", orgID, "hash", hash, "err", lerr.Error())
 			continue
 		}
 		if live > 0 {
@@ -928,8 +924,7 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		// The blob object is gone: drop its ledger row too (guarded on
 		// refcount = 0 — a concurrent put-if-absent re-write that already
 		// acquired a new live ref keeps its row; spec 03 quota ledger).
-		if _, err := d.Write.ExecContext(ctx, d.Rebind(
-			`DELETE FROM blobs WHERE org_id = ? AND hash = ? AND refcount = 0`), orgID, hash); err != nil {
+		if err := blobledger.DropRowIfUnreferenced(ctx, d.Write, d.Rebind, orgID, hash); err != nil {
 			s.Errors++
 			opts.Log.Warn("gc: ledger row drop failed", "org", orgID, "hash", hash, "err", err.Error())
 		}
@@ -948,19 +943,17 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 }
 
 // orphaned reports whether no referrer of any kind — result attachment
-// rows (live or tombstoned) or comment attachment refs — exists for the
-// (org, hash) blob: a blob stranded by a crashed ingest. Org-scoped per
-// the ledger law (rule 7b): another org's identical content is not this
-// blob's referrer.
+// rows (live or tombstoned), comment attachment refs, or run-level
+// artifact rows — exists for the (org, hash) blob: a blob stranded by a
+// crashed ingest. Org-scoped per the ledger law (rule 7b): another
+// org's identical content is not this blob's referrer. Reads the same
+// blobledger referrer list as the sweep and the reconcile.
 func orphaned(ctx context.Context, d *db.DB, orgID, hash string) bool {
-	var n int
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(`
-		SELECT (SELECT COUNT(*) FROM attachments WHERE org_id = ? AND hash = ?)
-		     + (SELECT COUNT(*) FROM case_comment_attachments WHERE org_id = ? AND hash = ?)`),
-		orgID, hash, orgID, hash).Scan(&n); err != nil {
+	ok, err := blobledger.HasAnyRef(ctx, d.Read, d.Rebind, orgID, hash)
+	if err != nil {
 		return false
 	}
-	return n == 0
+	return !ok
 }
 
 func isMissing(err error) bool {
