@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -235,6 +236,135 @@ func TestPropertyBigIntPrecision(t *testing.T) {
 	wantValues(t, got, "1500000002")
 	got = filterPropValues(t, s, "pipeline=lt=1500000002", "pipeline")
 	wantValues(t, got, "1500000001")
+}
+
+// seedConfirmedDerivedKey confirms a BASE key with a derivation regex
+// plus its derived group's registry row (the settings seam's shape:
+// SetPropertyKey writes the parent with its regex; group rows ride the
+// parent's confirmation). The project must already exist — the
+// property_keys FK needs it.
+func seedConfirmedDerivedKey(t *testing.T, d *db.DB, parent, pattern, group, typ string) {
+	t.Helper()
+	if _, err := d.Write.ExecContext(context.Background(), d.Rebind(`
+		INSERT INTO property_keys (org_id, project_id, key, parent_key, type, regex, status,
+			values_seen, values_matching, distinct_values, first_seen_at, updated_at, updated_by)
+		VALUES (?, 'props', ?, '', 'date', ?, 'confirmed', 0, 0, 0, 1, 1, 'props')
+		ON CONFLICT(project_id, key) DO UPDATE SET regex = excluded.regex, status = 'confirmed'`),
+		model.DefaultOrgID, parent, pattern); err != nil {
+		t.Fatalf("seed parent key %s: %v", parent, err)
+	}
+	if _, err := d.Write.ExecContext(context.Background(), d.Rebind(`
+		INSERT INTO property_keys (org_id, project_id, key, parent_key, type, regex, status,
+			values_seen, values_matching, distinct_values, first_seen_at, updated_at, updated_by)
+		VALUES (?, 'props', ?, ?, ?, '', 'confirmed', 0, 0, 0, 1, 1, 'props')
+		ON CONFLICT(project_id, key) DO UPDATE SET type = excluded.type, status = 'confirmed'`),
+		model.DefaultOrgID, parent+"."+group, parent, typ); err != nil {
+		t.Fatalf("seed derived key %s.%s: %v", parent, group, err)
+	}
+}
+
+// TestDerivedDateMsBoundary (fable B3-01's third named test, delivered
+// by B3R2-05): the derived date-ms projection is 8-byte — two stamps
+// 30 s apart stay on OPPOSITE sides of a boundary filter. REAL
+// (Postgres float4) spacing at 1.7e12 ms is 131 s, so the old column
+// class fused the pair: both rows answered every side of the bound.
+// The property rides the REAL ingest seam (uploadPropRun); the derived
+// rows are written by maintainDerivedPropsTx at upload time.
+func TestDerivedDateMsBoundary(t *testing.T) {
+	s, ing, d := bootPropStack(t)
+	ctx := context.Background()
+	// The registry must be confirmed BEFORE the uploads: derived rows
+	// materialize at write time from the confirmed parent's regex.
+	if _, err := d.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, created_at) VALUES ('props', 'props', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	seedConfirmedDerivedKey(t, d, "deploy.at", `^(?P<stamp>\d{13})$`, "stamp", "date")
+	base := int64(1700000000000) // 13-digit ms (the heartbeat shape)
+	late := base + 30*1000       // 30 s past the bound
+	uploadPropRun(t, ing, "ci#dmb-a", "deploy.at", strconv.FormatInt(base, 10))
+	uploadPropRun(t, ing, "ci#dmb-b", "deploy.at", strconv.FormatInt(late, 10))
+
+	got := filterPropValues(t, s, "deploy.at.stamp=lt="+strconv.FormatInt(late, 10), "deploy.at")
+	wantValues(t, got, strconv.FormatInt(base, 10)) // only the early row
+	got = filterPropValues(t, s, "deploy.at.stamp=ge="+strconv.FormatInt(late, 10), "deploy.at")
+	wantValues(t, got, strconv.FormatInt(late, 10)) // only the late row
+	// The RFC3339 literal shape rides the same ms projection.
+	got = filterPropValues(t, s, "deploy.at.stamp=ge=2023-11-14T22:13:50Z", "deploy.at")
+	wantValues(t, got, strconv.FormatInt(late, 10))
+}
+
+// seedRatioRuns seeds finished runs whose success ratio carries float8
+// digits (fable B3R2-05): 123456789/1000000000 = 0.123456789 — REAL
+// (Postgres float4) keeps ~7 significant digits and rounds it to
+// 0.12345679, so an equality or boundary filter answers different rows
+// per dialect. Distinct verdicts give the group lane one run per group
+// (AVG over a single value is that value exactly).
+func seedRatioRuns(t *testing.T, s *Service) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, created_at) VALUES ('ratios', 'ratios', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, verdict, ref  string
+		passed, failed    int64
+		created, finished int64
+	}{
+		{"run-ratio-passed", "passed", "ratio#0", 123456789, 876543211, 1, 1},
+		{"run-ratio-broken", "broken", "ratio#1", 1, 2, 2, 2},
+	} {
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict,
+				created_at, finished_at, cnt_passed, cnt_failed, cnt_total)
+			VALUES (?, 'ratios', ?, 'finished', ?, ?, ?, ?, ?, ?)`),
+			tc.id, tc.ref, tc.verdict, tc.created, tc.finished,
+			tc.passed, tc.failed, tc.passed+tc.failed); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestSuccessRatioFloat8 (fable B3R2-05): success_ratio is a counter
+// ratio — never property text — read through the projection lane as
+// CAST(cnt_passed AS DOUBLE PRECISION)/cnt_total: float8 on BOTH
+// dialects, so the equality/boundary cells and the group AVG answer the
+// same rows/values everywhere. The Postgres twin is the red leg (REAL
+// there is float4).
+func TestSuccessRatioFloat8(t *testing.T) {
+	t.Parallel()
+	s := newMstTestService(t)
+	seedRatioRuns(t, s)
+	ctx := context.Background()
+	res, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "ratios", ListOpts{Filter: "success_ratio==0.123456789", Limit: 10})
+	if aerr != nil {
+		t.Fatalf("success_ratio==: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+	}
+	if len(res.Items) != 1 || res.Items[0].ID != "run-ratio-passed" {
+		t.Fatalf("success_ratio==0.123456789 matched %d runs, want exactly run-ratio-passed", len(res.Items))
+	}
+	res, aerr = s.ListTestRuns(ctx, model.DefaultOrgID, "ratios", ListOpts{Filter: "success_ratio=le=0.123456789", Limit: 10})
+	if aerr != nil {
+		t.Fatalf("success_ratio=le=: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+	}
+	if len(res.Items) != 1 || res.Items[0].ID != "run-ratio-passed" {
+		t.Fatalf("success_ratio=le=0.123456789 matched %d runs, want exactly run-ratio-passed (the boundary is inclusive)", len(res.Items))
+	}
+	// The group lane (the AVG cast in service.go): one finished run per
+	// group averages to the ratio itself, exactly.
+	g, aerr := s.ListTestRuns(ctx, model.DefaultOrgID, "ratios", ListOpts{GroupBy: "verdict", Limit: 10})
+	if aerr != nil {
+		t.Fatalf("group_by=verdict: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+	}
+	for _, grp := range g.Groups {
+		if grp.Group["verdict"] != "passed" {
+			continue
+		}
+		if grp.SuccessRatio != 0.123456789 {
+			t.Fatalf("group success_ratio = %.17g, want exactly 0.123456789 (float8 digits, never float4)", grp.SuccessRatio)
+		}
+	}
 }
 
 // TestIngestMaintainsNumProjection: the WRITE seam maintains the

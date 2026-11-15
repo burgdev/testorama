@@ -242,3 +242,72 @@ func TestTransformAppliedExactlyOncePerBatch(t *testing.T) {
 		t.Fatalf("a succeeding chain must not mark batches transform_skipped (got %d)", skipped)
 	}
 }
+
+// TestBusyRestartDoesNotReinvokeTransforms (fable B3R2-06): an injected
+// authentic SQLITE_BUSY (the captureBusy517 harness through the
+// commitBatchFault seam) restarts the batch commit WHOLE — and the
+// transform chain, resolved and applied ONCE before the seam, is never
+// re-invoked across the restart. Pins BOTH halves of the recorded ==
+// executed law: Apply ran exactly once, and the chain recorded on the
+// testrun is the chain that executed (the same resolved value threads
+// through every restart). Pre-B3-03 the chain ran inside the retry
+// loop and every restart re-invoked every plugin; this test is what
+// keeps the next refactor from moving it back inside.
+func TestBusyRestartDoesNotReinvokeTransforms(t *testing.T) {
+	counter := &countingTransform{}
+	s, _, _ := newTransformService(t, counter)
+	ctx := context.Background()
+
+	// Mint a REAL driver busy error (SQLITE_BUSY_SNAPSHOT, 517) on a
+	// throwaway db pair — the classifier reads the error, not the db.
+	victim, foreign := busyRetryDBs(t)
+	busyErr := captureBusy517(t, victim.Read, foreign)
+
+	faults := 1
+	commitBatchFault = func() error {
+		if faults > 0 {
+			faults--
+			return busyErr
+		}
+		return nil
+	}
+	t.Cleanup(func() { commitBatchFault = nil })
+
+	// busy.json alone would be an unknown file (raw-only); the
+	// -result.json suffix makes it an indexed allure2 result so the
+	// exactly-once landing assert counts real rows.
+	files := oneResultFile("busy")
+	files[0].Name = "busy-result.json"
+
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
+		Project: "proj-busy", ExternalRef: "ci#busy", Files: files,
+	})
+	if aerr != nil {
+		t.Fatalf("batch under an injected busy restart: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+	}
+	if got := counter.count(); got != 1 {
+		t.Fatalf("Apply called %d times across the busy restart, want exactly 1 (a busy restart re-lands rows, never re-invokes a plugin)", got)
+	}
+	// recorded == executed: the run's transform_chain IS the chain that ran.
+	var recorded string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT transform_chain FROM testruns WHERE id = ?`), res.TestRunID).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if want := chainJSON([]Transform{counter}); recorded != want {
+		t.Fatalf("recorded chain %s != executed chain %s — the restart must thread the SAME resolved value", recorded, want)
+	}
+	// And the restart landed the batch exactly once.
+	var results, batches int
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM test_results WHERE filename = 'busy-result.json'`)).Scan(&results); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM upload_batches WHERE testrun_id = ?`), res.TestRunID).Scan(&batches); err != nil {
+		t.Fatal(err)
+	}
+	if results != 1 || batches != 1 {
+		t.Fatalf("after the restart: results = %d, batches = %d, want exactly 1/1 (idempotent re-landing)", results, batches)
+	}
+}

@@ -96,12 +96,15 @@ func (c *testRunCollector) collectActive(ctx context.Context) {
 }
 
 func (c *testRunCollector) collectRatio(ctx context.Context) {
-	// Latest finished/closed testRun per project. CAST AS REAL is portable
-	// SQL (SQLite + Postgres) and avoids integer division; cnt_total = 0
-	// divides by 1, reporting 0 rather than a SQL error.
+	// Latest finished/closed testRun per project. CAST AS DOUBLE
+	// PRECISION is portable SQL (SQLite + Postgres) and avoids integer
+	// division; float8 on both dialects so the gauge carries the same
+	// digits the query surfaces read (REAL is float4 on Postgres —
+	// fable B3R2-05). cnt_total = 0 divides by 1, reporting 0 rather
+	// than a SQL error.
 	rows, err := c.db.Read.QueryContext(ctx, `
 		SELECT l.project_id,
-		       CAST(l.cnt_passed AS REAL) / CASE WHEN l.cnt_total > 0 THEN l.cnt_total ELSE 1 END
+		       CAST(l.cnt_passed AS DOUBLE PRECISION) / CASE WHEN l.cnt_total > 0 THEN l.cnt_total ELSE 1 END
 		FROM testruns l
 		JOIN (SELECT project_id, MAX(finished_at) AS mf FROM testruns
 		      WHERE lifecycle IN ('finished','closed') AND finished_at IS NOT NULL AND hidden = 0

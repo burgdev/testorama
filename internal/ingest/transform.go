@@ -106,7 +106,12 @@ func applyChain(ctx context.Context, ts []Transform, results []model.Result) (sk
 // reads. Noop files that dedupe at staging pay for a transform they did
 // not need; the advisory read-pool registry pre-check that prunes them
 // is a later lane. Runs OUTSIDE commitBatchRetryBusy: a busy restart
-// re-lands rows, never re-invokes a plugin.
+// re-lands rows, never re-invokes a plugin. The Postgres first-sighting
+// race (IngestBatch's process() redo, service.go) DOES call plugins a
+// second time — over a fresh parse, so a transform is never applied
+// twice to the same results, but plugin Apply calls are not globally
+// once-per-batch; "never re-invokes" holds for busy restarts only
+// (pinned by TestBusyRestartDoesNotReinvokeTransforms).
 func applyChainOverParsed(ctx context.Context, ts []Transform, parsed []parsedFile) (skipped []string, err error) {
 	flat := make([]model.Result, 0)
 	for i := range parsed {

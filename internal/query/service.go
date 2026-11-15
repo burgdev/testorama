@@ -550,7 +550,7 @@ agg AS (SELECT %s, COUNT(*) AS testRuns,
 	SUM(cnt_passed) p, SUM(cnt_failed) f, SUM(cnt_broken) b, SUM(cnt_skipped) s,
 	SUM(cnt_unknown) u, SUM(cnt_total) t, SUM(cnt_flaky) fl,
 	SUM(cnt_known_fails) kf, SUM(cnt_new_fails) nf,
-	AVG(CASE WHEN cnt_total > 0 THEN CAST(cnt_passed AS REAL) / cnt_total END) sr
+	AVG(CASE WHEN cnt_total > 0 THEN CAST(cnt_passed AS DOUBLE PRECISION) / cnt_total END) sr
 	FROM ranked%s GROUP BY %s)
 SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDER BY testRuns DESC, %s`,
 		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "),

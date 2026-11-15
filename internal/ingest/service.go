@@ -685,8 +685,11 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// and snapshot staleness never waits at all) — the batch is
 	// idempotent (content-addressed raw storage, deterministic ids,
 	// unique-index race handling), so a restart converges. The transform
-	// chain above is OUTSIDE the retry: a restart re-lands rows, never
-	// re-invokes plugins.
+	// chain above is OUTSIDE the retry: a BUSY restart re-lands rows,
+	// never re-invokes plugins. (The Postgres first-sighting race below
+	// re-runs process() — parse and transform once more: plugins are
+	// called twice there, over a fresh parse, never applied twice to
+	// the same results.)
 	sctx, storeSpan := obs.StartIngestStage(pctx, "store")
 	batchID := ids.New()
 	commit, cerr := s.commitBatchRetryBusy(sctx, commitParams{
@@ -946,6 +949,17 @@ var (
 	busyRetryPause    = 100 * time.Millisecond
 )
 
+// commitBatchFault is a TEST SEAM (fable B3R2-06): when non-nil,
+// commitBatch consults it before opening its transaction, and a
+// busy-class error forces the commitBatchRetryBusy restart path
+// end-to-end. Real contention can no longer reach it on demand — the
+// write pool's BEGIN IMMEDIATE waits busy_timeout=30s, so a foreign
+// holder is absorbed, not surfaced — which is why the pinned property
+// (a busy restart never re-invokes a transform plugin; fable B3-03)
+// needs an injected authentic *sqlite.Error (busy_retry_test.go's
+// captureBusy517 harness). Never set outside tests.
+var commitBatchFault func() error
+
 // retryOnBusy runs fn, restarting it WHOLE while its error classifies
 // as SQLite lock contention (db.IsSQLiteBusy), up to `attempts` calls
 // with exponentially growing pauses between them. Non-contention
@@ -1002,6 +1016,11 @@ func (s *Service) commitBatchRetryBusy(ctx context.Context, p commitParams) (bat
 //nolint:gocyclo // the pipeline order is normative; splitting hides it
 func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit, error) {
 	var out batchCommit
+	if fault := commitBatchFault; fault != nil {
+		if ferr := fault(); ferr != nil {
+			return out, fmt.Errorf("begin: %w", ferr)
+		}
+	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return out, fmt.Errorf("begin: %w", err)

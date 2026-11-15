@@ -92,7 +92,7 @@ var requirementFields = map[string]fieldDef{
 	"cases":        {expr: reqCasesSub, kind: kNumber},
 	"passed":       {expr: reqPassedSub, kind: kNumber},
 	"coverage":     {expr: reqCoverSub, kind: kNumber, nullable: true},
-	"untested":     {expr: reqCasesSub + ` = 0`, kind: kBool},
+	"untested":     {expr: `(CASE WHEN ` + reqCasesSub + ` = 0 THEN 1 ELSE 0 END)`, kind: kBool},
 	"id":           {expr: "q.id", kind: kString},
 }
 
@@ -181,7 +181,7 @@ func (s *Service) reqBoundary(ctx context.Context, org, project string) (*reqBou
 		case "coverage":
 			d.expr = cover
 		case "untested":
-			d.expr = cases + ` = 0`
+			d.expr = `(CASE WHEN ` + cases + ` = 0 THEN 1 ELSE 0 END)`
 		}
 		b.fields[k] = d
 	}

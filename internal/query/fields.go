@@ -176,7 +176,7 @@ var testRunFields = map[string]fieldDef{
 	"flaky":         {expr: "l.cnt_flaky", kind: kNumber, label: "flaky case count"},
 	"known_fails":   {expr: "l.cnt_known_fails", kind: kNumber, label: "fails linked to open defects at finish (snapshot)"},
 	"new_fails":     {expr: "l.cnt_new_fails", kind: kNumber, label: "fails with no open-defect link at finish (snapshot)"},
-	"success_ratio": {expr: "(CASE WHEN l.cnt_total > 0 THEN CAST(l.cnt_passed AS REAL) / l.cnt_total ELSE NULL END)", kind: kNumber, nullable: true},
+	"success_ratio": {expr: "(CASE WHEN l.cnt_total > 0 THEN CAST(l.cnt_passed AS DOUBLE PRECISION) / l.cnt_total ELSE NULL END)", kind: kNumber, nullable: true},
 	"id":            {expr: "l.id", kind: kString},
 	// Milestone fields (add-analytics-foundations). `milestone` matches
 	// name | alias | @current | @previous; `milestone.status` filters
