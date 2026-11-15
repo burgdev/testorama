@@ -604,3 +604,161 @@ api surface (live: /api/v1/projects, /api/v1/admin/spaces,
 (164 captures) + the probe captures (probe-spaces-delete-confirm-,
 probe-board-delete-confirm-), scripts/screenshot-sweep.mjs (the 1b
 extension), .review/probe-*.mjs (the live probes).*
+
+---
+
+## Judgment (advisor round 1 — opus as the owner's standing fallback; fable limit-bound)
+
+Read: review-plan.md + this digest. Captures I opened because I didn't trust
+the claims: `compare-populated-light-mobile`, `milestones-populated-light-{mobile,desktop}`.
+Code I opened to check one new finding: MilestonesView.vue:164-175, the four
+files that use `class="primary small"`, and BottomBar.vue:233-254.
+P1 (space slug) is CLOSED by 52dd202 (review GREEN) and is not re-judged here.
+That also answers open question 1 (blast radius): it was the landed lane's job.
+
+Product bar: would the owner ship this to a team tomorrow? Mostly yes.
+These surfaces are honest, guarded (P3), persistent (P2), numerically
+true (P4), and history-clean (P7). That is a stronger base than 1a had
+at the same point. One surface looks unfinished, and that blocks the verdict.
+
+### Findings
+
+**B1B-01 | must | Milestones (+ ReDerivePanel, MilestonesTable, PropertyTypeRegistry) | NEW: the gatherer missed this.**
+Evidence: in `milestones-populated-light-{desktop,mobile}.png`, "Re-derive"
+and "New milestone" render as browser-default buttons (black 1px border,
+white fill, system font). "show archived" is a native checkbox. Cause:
+MilestonesView.vue:164-167 uses `<button class="primary small">`, and
+nothing styles `.primary`/`.small`. No global rule exists in web/src/styles
+or App.vue (grep). None of the four users' scoped `<style>` blocks defines
+it either. The same class appears in PropertyTypeRegistry.vue,
+ReDerivePanel.vue and MilestonesTable.vue (row actions), so the fault
+spreads past the header.
+Why must: this is the primary verb of a surface that is a top-level tab in
+both the sidebar and the bottom bar. It is the first thing a team sees on
+Milestones. The browser defaults also replace the token hover, focus and
+active states, which breaks user law 9 ("interactions must work correctly").
+Fix: replace the four call sites with the house button (the component or
+class the Defects/Settings verbs use; the impeccable skill + DESIGN.md tokens).
+Style the checkbox like the house toggle/check. Capture before and after,
+light and dark, at both tiers.
+FABLE-DECIDED: graded must, not should. An unstyled primary button reads as
+an unfinished product, which fails the ship-tomorrow bar on its own.
+Cross-block: hand Block 2 a gate idea. Lint for `<button class="…">` whose
+classes resolve to no rule. Today the token lint cannot see a class that
+has no rule at all.
+
+**B1B-02 | should | Compare run-pairing, properties diff at compact | §5.1, confirmed in the capture.**
+`compare-populated-light-mobile.png`: BASE "587363-Mai…" and CURRENT
+"588752-Mai…" are clipped inside side-by-side chips. Touch has no hover, so
+the full value cannot be reached at all. That breaks D6 ("secondary
+reachable or honestly reduced"), and this is the panel's primary content,
+not secondary.
+Fix: at compact, show each changed property as one row with two full-width
+lines, `BASE  <value>` / `CURRENT  <value>`, wrapping with `overflow-wrap:
+anywhere`. Keep side-by-side at narrow and wide.
+Open question 3 answer, FABLE-DECIDED: stacking is fine for parity. The
+awesome report has no compare surface, so DESIGN.md is the only oracle,
+and DESIGN.md has no rule against stacked label-prefixed values.
+Not graded must: the diff tells you *which* property changed and how many
+("1 CHANGED"). Only the value is clipped.
+
+**B1B-03 | should | BottomBar (every surface at 390) | §5.2, confirmed. ROUTES TO BLOCK 0.**
+"Dashboar…" shows in every mobile capture. BottomBar.vue:248 already uses
+`padding: 6px 2px` and :254 uses `--tor-text-min`, so there is no slack
+left to tune. At 360 (the common Android width), "Milestones" and
+"Test cases" will truncate too.
+FABLE-DECIDED (open question 2): keep D1's bottom bar and the full section
+names; vocabulary does not fork, so no "Boards". At compact, the bar
+carries **five** items: Dashboards · Test runs · Test cases · Defects ·
+More. Milestones moves into the More sheet, keeping its active-state
+indicator when the current route is milestones.
+Rationale: this block is literally the *secondary* surfaces. Milestones is
+the least-used of the six and is the one with 0 rows in the demo. The D6
+law ("secondary reachable") permits this exactly.
+Gate: a 360 capture with no ellipsis in any bar label. This is a Block 0
+amendment because it changes D1's item count. Block 0 owns the edit to
+block-0-strategy.md.
+
+**B1B-04 | should | Milestones populated state is UNEVIDENCED | new; the evidence gap behind §5.3.**
+The demo has 0 milestones, so the surface's real state has never been
+captured at either tier: the table with a pinned identity column, fades,
+verdict and readiness cells. B0-12 is therefore closed on code cites only.
+That is the B1A-05 precedent (captures, not cites).
+Fix: the seed (`just demo`) carries two milestones, one open and one
+released, assigned from the existing runs. Capture `milestones-*` at both
+tiers and both themes.
+
+**B1B-05 | nice | Milestones empty-state header overhang at 390 | §5.3, confirmed in the capture.**
+The 6-column header runs flush to the edge ("Open defects" is cut) over an
+empty body. Fix: do not render the `<thead>` when `!visible.length`; the
+empty paragraph is the state. Ride the B1B-01 lane (same file family).
+
+**B1B-06 | nice | Compare transition chips at compact | §5.1 secondary.**
+Nine filter chips wrap to three rows before any content. Six of them are
+disabled zero-count chips (rows 1-3 in the capture). Fix: at compact, hide
+zero-count transition chips. Changed and All always stay visible.
+Unchanged stays visible when it is non-zero. The counts stay honest
+because "Changed 4" is the union. Ride the B1B-02 lane.
+
+**B1B-07 | nice | Settings space-scope empty states (open question 5).**
+Two branches (SettingsView.vue:422-426 general, :515-519 sources) carry no
+action. Three bodies (those two plus :461) speak roadmap jargon: "…lands
+with the space-inheritance API". The deferral is honest; the copy is not
+user language. Fix: give both an action (general → `{scope:'global',
+section:'general'}`; sources → `{scope:'global', section:'requirements'}`).
+Rewrite the bodies to state today's truth without the API name, for
+example "Spaces don't have their own general settings yet. Projects
+inherit from the global settings."
+
+**B1B-08 | nice | BoardWidgetView bare error states (open question 4).**
+For an embed, a bare `<p>` is acceptable in substance: there is no
+navigation to offer inside an iframe. It should still be token-styled and
+centered (muted text, `--tor-text-sm`), with no Retry/Back.
+FABLE-DECIDED: no EmptyState chrome on the bare route. The surface's own
+viewport law (§6) holds.
+
+### The empty/error matrix (open question 6), FABLE-DECIDED
+
+Judge from code except where a real user lands first. Order **one small
+STATES round** (route-intercept fixtures, the B1A-05 pattern) for exactly
+these five states:
+1. **cases fresh-empty + filter-empty**: what a first-run team sees on a
+   top-level tab.
+2. **storage 403/401 guidance**: under real auth, every non-admin who taps
+   Storage in the sidebar lands here.
+3. **compare `cmp-selection-empty`**: the first thing you see on a cold
+   compare deep link.
+4. **board-empty teaching state** (`board-empty`): what a user sees after
+   their first "New dashboard".
+5. **milestones populated**: via the seed, B1B-04.
+
+Noise, judged from code (shared ErrorState/ScopeEmptyState with one
+implementation each; the cites suffice):
+- the tokens/sessions 503 states (auth=none only)
+- the settings section errors beyond spaces
+- the unassigned-lane empty state
+- the boards-manage empty state (new users see the template picker first)
+- the board-widget errors (B1B-08)
+- the milestones 404-not-mounted error (an operator state)
+
+### Cross-block routing
+
+| ID | Stays / routes | Why |
+|---|---|---|
+| B1B-01 | stays 1b (the fix); gate idea → Block 2 | surface defect; the lint is design-system |
+| B1B-02, -05, -06, -07, -08 | stay 1b | Testorama-own surfaces in zone |
+| B1B-03 | **→ Block 0** | changes D1's shell item count |
+| B1B-04 | stays 1b (seed + capture) | evidence for B0-12's closure |
+| P5 role gating | → Block 4 (already logged §6) | needs a real-auth deployment |
+
+The worst three secondary surfaces at 390 against the Block 0 laws, ranked:
+1. Milestones (B1B-01 + B1B-05; the unstyled verbs show at 390 as well)
+2. Compare run-pairing (B1B-02 + B1B-06)
+3. The bottom bar as it shows on every secondary surface (B1B-03)
+
+Everything else in §5's clean list I accept as stated.
+
+**VERDICT: NOT-HAPPY (round 1) — must open: B1B-01 (Milestones' primary
+verbs + three sibling components render browser-default unstyled buttons).
+Shoulds B1B-02, -03 (→ Block 0), -04 to land or be explicitly deferred
+in round 2. Nices -05…-08 may ride the same lanes.**
