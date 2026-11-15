@@ -607,6 +607,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
             <div
               class="prop-val left"
               :class="{ changed: row.changed }"
+              :data-side-label="sideLabels[0]"
             >
               <span
                 v-if="row.onlyLeft"
@@ -626,6 +627,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
             <div
               class="prop-val right"
               :class="{ changed: row.changed }"
+              :data-side-label="sideLabels[1]"
             >
               <span
                 v-if="row.onlyRight"
@@ -1201,6 +1203,59 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 .prop-empty {
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
+}
+
+/* B1B-02 (fix-b1b-musts, FABLE-DECIDED): the compact properties stack.
+ * At ≤640 the side-by-side columns clipped values mid-chip with no
+ * hover to reach them (touch has no hover) — the diff's values ARE the
+ * surface's primary content. Each property becomes: the key, then TWO
+ * full-width rows labelled BASE / CURRENT (the caller's side words,
+ * read from data-side-label), wrapping anywhere — never truncating
+ * mid-value. The column headers fold away (every row carries its own
+ * label); the mirror-divider quits running through stacked rows. The
+ * wide grid above is untouched (the awesome report has no compare
+ * surface: no parity constraint, DESIGN.md is the only oracle). */
+@media (max-width: 640px) {
+  .prop-grid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .prop-grid .prop-header {
+    display: none;
+  }
+  .prop-key {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .prop-grid .prop-val {
+    grid-column: 1 / -1;
+  }
+  .prop-val.right {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .prop-val::before {
+    content: attr(data-side-label);
+    flex: none;
+    min-width: 4.5em;
+    padding-right: 6px;
+    font-size: var(--tor-text-2xs);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+    align-self: flex-start;
+    padding-top: 2px;
+  }
+  .prop-grid .prop-chip {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
 }
 
 /* steps: each row shows left status | name | right status */

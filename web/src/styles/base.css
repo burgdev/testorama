@@ -352,3 +352,84 @@ a:hover {
   outline-offset: 2px;
   border-radius: var(--tor-radius-control);
 }
+
+/* --- the button law (fix-b1b-musts B1B-01) --------------------------------
+ * primary / ghost / small are the app's action-verb vocabulary (~30
+ * components speak it). Four surfaces used the classes with NO
+ * definition anywhere — global or scoped — so the Milestones tab's
+ * main verbs rendered as browser defaults (the Block-1b judgment's
+ * must). ONE shared floor here, the .tor-ghost-chip precedent: a
+ * shared vocabulary gets one house rule at the consensus tokens (the
+ * settings family's 28px control / 0 12 padding / sm body / control
+ * radius; the small modifier 24px / xs). The floor is OPT-IN: it
+ * applies only to .tor-btn carriers (the review fix — a bare floor
+ * leaked its box into scoped sheets that define only SOME properties:
+ * the comments panel's link-style .ghost gained a 28px height, the
+ * dashboard's padding-sized buttons were forced to 28px). A surface
+ * with its own sheet keeps it entirely; the floor never reaches a
+ * class it did not opt in. States are token law: hover, active, disabled,
+ * and FOCUS-VISIBLE ring in both themes (the ring var flips with
+ * [data-theme]). */
+.tor-btn.primary,
+.tor-btn.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+.tor-btn.primary {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.tor-btn.primary:hover:not(:disabled) {
+  background: var(--color-intent-primary-bg-hover);
+  border-color: var(--color-intent-primary-bg-hover);
+}
+.tor-btn.primary:active:not(:disabled) {
+  background: var(--color-intent-primary-bg-active);
+  border-color: var(--color-intent-primary-bg-active);
+}
+.tor-btn.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tor-btn.ghost {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+}
+.tor-btn.ghost:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.tor-btn.ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tor-btn.primary:focus-visible,
+.tor-btn.ghost:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+/* the compact modifier: the table-row / panel actions (24px, xs text —
+ * xs is 13px, above the 12px content floor) */
+.tor-btn.small {
+  height: 24px;
+  padding: 0 10px;
+  font-size: var(--tor-text-xs);
+}
+/* the styled check (the RegistryRow house grammar): a native checkbox
+ * reading the intent accent — never the UA grey, with the ring on
+ * focus (the global :focus-visible rule below covers it) */
+.tor-check {
+  accent-color: var(--color-intent-primary-bg);
+  cursor: pointer;
+}

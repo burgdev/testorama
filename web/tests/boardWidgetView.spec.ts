@@ -210,3 +210,30 @@ describe('the inherited refresh cadence (?refresh=)', () => {
     w.unmount()
   })
 })
+
+describe('B1B-08 (fix-b1b-musts): the bare error states carry the design tokens', () => {
+  it('the not-found/loading states are token-styled AND centered in the embed viewport (no chrome)', async () => {
+    world()
+    const { w } = await boot('/spaces/general/projects/demo/dashboards/zzz/widgets/w1')
+    const p = w.find('.bw-state')
+    expect(p.exists()).toBe(true)
+    expect(p.text()).toContain('Dashboard not found')
+    // no Retry/Back chrome on the bare route (the FABLE ruling)
+    expect(w.find('a').exists()).toBe(false)
+    // source-scan law (jsdom cannot lay out): the state centers in the
+    // viewport and reads the muted sm tokens
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'dashboards', 'BoardWidgetView.vue'), 'utf8')
+    const style = src.slice(src.indexOf('<style'), src.indexOf('</style>'))
+    const block = style.slice(style.indexOf('.bw-state'))
+    expect(block).toContain('var(--tor-text-sm)')
+    expect(block).toContain('var(--color-text-muted)')
+    expect(style).toMatch(/\.bw-state\.bad\s*\{[^}]*--color-status-failed-text/)
+    // centered: the state is the flex child that fills + centers
+    expect(block).toMatch(/flex:\s*1/)
+    expect(block).toMatch(/justify-content:\s*center/)
+    expect(block).toMatch(/align-items:\s*center/)
+    w.unmount()
+  })
+})

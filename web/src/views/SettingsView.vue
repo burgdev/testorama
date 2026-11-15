@@ -422,7 +422,9 @@ function onEmptyNavigate(query: Record<string, string>) {
           <ScopeEmptyState
             v-else-if="scopeKind === 'space'"
             title="No space-level general settings yet"
-            body="The space settings plane lands with the space-inheritance API; until then spaces group projects and carry roles only."
+            body="Spaces don't have their own general settings yet. Projects inherit from the global settings."
+            :action="{ label: 'Open global settings', query: { scope: 'global', section: 'general' } }"
+            @navigate="onEmptyNavigate"
           />
           <template v-else>
             <ReportDefaultsForm
@@ -458,7 +460,7 @@ function onEmptyNavigate(query: Record<string, string>) {
           <ScopeEmptyState
             v-else
             title="No space-level defect policies yet"
-            body="Defect verification resolves global to project to the defect itself; the space plane joins with the space-inheritance API."
+            body="Defect verification resolves global to project to the defect itself; spaces have no policies of their own yet."
             :action="{ label: 'Open a project', query: { scope: 'project', section: 'defects' } }"
             @navigate="onEmptyNavigate"
           />
@@ -515,7 +517,9 @@ function onEmptyNavigate(query: Record<string, string>) {
           <ScopeEmptyState
             v-else
             title="No space-level sources yet"
-            body="Space-plane source lists land with the space-inheritance API; today the base list is global and projects add their own."
+            body="Spaces don't have their own source lists yet. The base list is global and projects add their own."
+            :action="{ label: 'Open global sources', query: { scope: 'global', section: 'requirements' } }"
+            @navigate="onEmptyNavigate"
           />
         </template>
 

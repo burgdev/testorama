@@ -395,7 +395,11 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
       :data-scroll="tableFade"
     >
       <table class="tbl">
-        <thead>
+        <!-- B1B-05 (fix-b1b-musts): NO header over an empty body — the
+             6-column thead overhung the edge at 390 with nothing to
+             scroll under it; the empty paragraph in MilestonesView is
+             the state. The thead returns with the first row. -->
+        <thead v-if="milestones.length">
           <tr>
             <th><span class="tor-sr">Expand</span></th>
             <th class="pin pin-1 pin-last">
@@ -771,7 +775,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                     v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
                     :ref="setMergeBtn(m.id)"
                     type="button"
-                    class="primary small"
+                    class="tor-btn primary small"
                     :disabled="!mergeTarget || actingId === m.id"
                     data-testid="milestone-merge-commit"
                     @click="commitMerge(m)"
@@ -781,7 +785,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                   <button
                     v-if="!(confirming && confirming.kind === 'merge' && confirming.m.id === m.id)"
                     type="button"
-                    class="ghost small"
+                    class="tor-btn ghost small"
                     @click="mergingId = ''; confirming = null"
                   >
                     Cancel

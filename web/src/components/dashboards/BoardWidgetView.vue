@@ -149,10 +149,20 @@ onScopeDispose(() => theme.set(prevMode))
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* B1B-08 (fix-b1b-musts, FABLE-DECIDED): no EmptyState chrome on the
+ * bare route (nothing to navigate inside an iframe, no Retry/Back),
+ * but the state is token-styled AND centered in the embed viewport —
+ * muted sm text, the failed hue on the bad twin, filling the flex
+ * column so loading/error never hug the top-left corner. */
 .bw-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin: var(--tor-space-4);
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
+  text-align: center;
 }
 .bw-state.bad {
   color: var(--color-status-failed-text);

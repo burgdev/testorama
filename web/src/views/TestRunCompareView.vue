@@ -65,6 +65,7 @@ import {
   type TransitionClass,
 } from '@/components/report/compare/comparePage'
 import { reapplyTheme } from '@/composables/useTheme'
+import { useViewport } from '@/lib/viewport'
 import ResourceState from '@/components/ResourceState.vue'
 import { useRunContextStore } from '@/stores/runContext'
 
@@ -769,8 +770,15 @@ watch(baseId, () => void loadContext())
 
 /** the strip's chips (B1/D4: the SHARED bar's shape — Counter counts,
  *  real statuses tint their numeral; "Content changed" keeps the
- *  golden-amber diff mark, a data mark never a status hue) */
-const stripChips = computed<FilterChip[]>(() => [
+ *  golden-amber diff mark, a data mark never a status hue).
+ *  B1B-06 (fix-b1b-musts): at COMPACT the zero-count class chips drop
+ *  out (nine chips wrapped to three rows of noise before any content);
+ *  Changed and All always stay, a class stays while it has pairs or
+ *  holds the press — Changed's count is the union, so the strip stays
+ *  honest. Wide renders every chip. */
+const { compact } = useViewport()
+const stripChips = computed<FilterChip[]>(() => {
+  const all: FilterChip[] = [
   { key: 'changed', label: 'Changed', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value), pressed: filter.value === 'changed', testid: 'cmp-delta-changed', title: `The four transition classes (${filterCount('changed', delta.value ?? EMPTY_DELTA, total.value)} of the whole pairing)` },
   ...TRANSITION_ORDER.map((c) => ({
     key: c as CompareFilter,
@@ -784,7 +792,10 @@ const stripChips = computed<FilterChip[]>(() => [
     title: `Show only ${TRANSITIONS[c].label.toLowerCase()} pairs (${delta.value?.[TRANSITIONS[c].deltaKey] ?? 0} of the whole pairing)`,
   })),
   { key: 'all', label: 'All', count: total.value, pressed: filter.value === 'all', testid: 'cmp-delta-all', title: `Show every pair (${total.value})` },
-])
+  ]
+  if (!compact.value) return all
+  return all.filter((ch) => ch.key === 'changed' || ch.key === 'all' || ch.count > 0 || ch.pressed)
+})
 
 const EMPTY_DELTA: CompareEnvelope['delta'] = {
   newlyFailing: 0,

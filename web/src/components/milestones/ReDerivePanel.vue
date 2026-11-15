@@ -88,7 +88,7 @@ async function runApply() {
   >
     <button
       type="button"
-      class="ghost small"
+      class="tor-btn ghost small"
       :aria-expanded="open"
       data-testid="rederive-toggle"
       @click="toggle"
@@ -113,7 +113,7 @@ async function runApply() {
 
       <button
         type="button"
-        class="primary small"
+        class="tor-btn primary small"
         :disabled="running"
         data-testid="rederive-preview"
         @click="runPreview"
@@ -153,7 +153,7 @@ async function runApply() {
         </p>
         <button
           type="button"
-          class="primary small"
+          class="tor-btn primary small"
           :disabled="running"
           data-testid="rederive-apply"
           @click="runApply"

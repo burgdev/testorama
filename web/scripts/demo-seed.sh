@@ -226,4 +226,63 @@ EOF
   say "err-lane#1 seeded (failed with message+trace+steps)"
 fi
 
+# --- milestones (fix-b1b-musts B1B-04): one OPEN + one RELEASED, assigned
+# from the existing runs — the milestones table's populated state (the
+# pinned identity column, fades, verdict + readiness cells) was never
+# capturable because the demo carried 0 milestones. Idempotent: an
+# existing name is left untouched (create answers 200 instead of 201);
+# assignments re-POST as the same write.
+milestone_state() { # <name> → "<id> <status>" or empty
+  curl -sf "$BASE/api/v1/projects/$PROJECT/milestones?includeArchived=1" \
+    | python3 -c "
+import json, sys
+for m in json.load(sys.stdin)['data']:
+    if m['name'] == '$1':
+        print(m['id'], m['status']); break"
+}
+run_id_by_ref() { # <ref> → id or empty
+  curl -sf "$BASE/api/v1/projects/$PROJECT/testruns?limit=100" \
+    | python3 -c "
+import json, sys
+for r in json.load(sys.stdin)['data']:
+    if r.get('externalRef') == '$1':
+        print(r['id']); break"
+}
+
+if read -r M_OPEN _ <<<"$(milestone_state "Sprint 43")"; [ -z "$M_OPEN" ]; then
+  code=$(post -d "{\"name\":\"Sprint 43\",\"kind\":\"milestone\",\"description\":\"the current iteration: runs land here while it is open\",\"startsAt\":$((NOW - 14 * 86400000)),\"endsAt\":$((NOW + 14 * 86400000))}" \
+    "$BASE/api/v1/projects/$PROJECT/milestones")
+  M_OPEN=$(python3 -c "import json; print((json.load(open('/tmp/seed-resp.json')).get('data') or {})['id'])")
+  say "milestone Sprint 43 seeded open (status $code)"
+fi
+# CONVERGE: an existing Release that never froze (a seed run interrupted
+# mid-block, or the pre-PATCH seed) still takes the freeze transition
+read -r M_REL MS_REL <<<"$(milestone_state "Release 1.3")" || true
+if [ -z "$M_REL" ]; then
+  code=$(post -d "{\"name\":\"Release 1.3\",\"kind\":\"milestone\",\"description\":\"the frozen line: verdicts froze at release\",\"startsAt\":$((NOW - 40 * 86400000)),\"endsAt\":$((NOW - 5 * 86400000))}" \
+    "$BASE/api/v1/projects/$PROJECT/milestones")
+  M_REL=$(python3 -c "import json; print((json.load(open('/tmp/seed-resp.json')).get('data') or {})['id'])")
+  # open → released: the freeze transition (PATCH — the table's frozen
+  # stamp); -f fails the seed loudly if the transition is refused
+  curl -sf -o /dev/null -X PATCH -H 'Content-Type: application/json' \
+    -d '{"status":"released"}' "$BASE/api/v1/projects/$PROJECT/milestones/$M_REL"
+  say "milestone Release 1.3 seeded released (status $code)"
+elif [ "$MS_REL" != "released" ]; then
+  curl -sf -o /dev/null -X PATCH -H 'Content-Type: application/json' \
+    -d '{"status":"released"}' "$BASE/api/v1/projects/$PROJECT/milestones/$M_REL"
+  say "milestone Release 1.3 converged to released (was $MS_REL)"
+fi
+# assign from the EXISTING runs: the newest nightly feeds the open
+# sprint; the oldest nightly froze inside the release
+if R3=$(run_id_by_ref "ci-nightly#3"); [ -n "$R3" ]; then
+  curl -sf -o /dev/null -X POST -H 'Content-Type: application/json' \
+    -d "{\"milestoneId\":\"$M_OPEN\"}" "$BASE/api/v1/projects/$PROJECT/testruns/$R3/milestone" \
+    && say "ci-nightly#3 → Sprint 43"
+fi
+if R1=$(run_id_by_ref "ci-nightly#1"); [ -n "$R1" ]; then
+  curl -sf -o /dev/null -X POST -H 'Content-Type: application/json' \
+    -d "{\"milestoneId\":\"$M_REL\"}" "$BASE/api/v1/projects/$PROJECT/testruns/$R1/milestone" \
+    && say "ci-nightly#1 → Release 1.3"
+fi
+
 say "done — browse $BASE/projects/$PROJECT/testruns"

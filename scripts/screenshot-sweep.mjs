@@ -56,6 +56,7 @@ const RES_FLAKY = 'res_01M7BC5JQWQZMHX9ZTXPWJGNAE' // the flaky pass (1 in-doc r
 const CASE_FXBOB = 'c10499baeed3df944335aae6e' // test_login_matrix[firefox-bob]
 const DEFECT = 'd7b63e79350b0bad3c920822d97fdda4' // the firefox x bob product defect
 const BOARD = 'dsh_24f2ce119207c5e2e619910e783f1681' // the "Trends" board
+const SPACE_ID = 'spc_01M75QMADNA1YBSNF79JGBZN7A' // the testing space (the space-id capture's id)
 // B1A-05: a REAL zero-result finished run (created once via the public
 // API: POST testruns + finish, no results) — the empty-report state
 // rides a real run so every feed answers its true shape (the tree root
@@ -136,6 +137,10 @@ const ROUTES = [
   // and drops it (focus dance; verified by probe), while input-then-+
   // keeps it open with the full field/saved list rendered
   { name: 'filter-overlay', path: `${DEMO}/testruns`, clicks: ['filter-input', 'filter-add'] },
+  // ── fix-b1b-musts B1B-07: the settings space-scope empty states (the
+  //    reworded bodies + the new switch actions to the global plane) ──
+  { name: 'settings-space-general', path: `/settings?scope=space&space=${SPACE_ID}&section=general` },
+  { name: 'settings-space-requirements', path: `/settings?scope=space&space=${SPACE_ID}&section=requirements` },
 ]
 
 const THEMES = ['light', 'dark']
@@ -206,10 +211,13 @@ const STATES = [
     },
   },
   // 8. the empty dashboard: no boards — the template-picker empty state
+  //    (fix-b1b-musts: the list GET carries no query string — the old
+  //    dashboards\? regex never matched, so the capture showed the
+  //    POPULATED manage list while the manifest claimed a fixture)
   {
     name: 'dashboard-empty', state: 'empty', path: `${DEMO}/dashboards`, fixture: 'route-intercept',
     async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/dashboards\?/, (r) => r.fulfill(json(200, { data: [] })))
+      await page.route(/\/api\/v1\/projects\/demo\/dashboards(\?|$)/, (r) => r.fulfill(json(200, { data: [] })))
     },
   },
   // 9. B1b: case detail 404 — a REAL unknown case id (ResourceState
@@ -218,6 +226,76 @@ const STATES = [
   // 10. B1b: board 404 — a REAL unknown dashboard id (the board view's
   //     honest not-found state, DashboardBoardView's HOT BUG GUARD)
   { name: 'board-notfound', state: 'notfound', path: `${DEMO}/dashboards/dsh_01M70YN7Z9NOTFND99BOARD` },
+  // ── Q6's five-state round (fix-b1b-musts, the judgment's empty/error
+  //    matrix): exactly the five states a REAL user lands on first,
+  //    judged capture-worthy; the noise states stay code-judged ──
+  // 11. cases fresh-empty: what a first-run team sees on a top-level tab
+  //     (the cases feed serves nothing)
+  {
+    name: 'cases-empty', state: 'empty', path: `${DEMO}/testcases`, fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/projects\/demo\/testcases\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+    },
+  },
+  // 12. cases filter-empty: a REAL filter that matches nothing (the
+  //     honest filtered state, not a fixture)
+  {
+    name: 'cases-filter-empty', state: 'empty',
+    path: `${DEMO}/testcases?filter=${encodeURIComponent("name=='zzz-no-such-case'")}`,
+  },
+  // 13. storage 403: under real auth every non-admin tapping Storage in
+  //     the sidebar lands here (the admin-plane guidance state)
+  {
+    name: 'storage-forbidden', state: 'error', path: '/storage', fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/admin\/usage/, (r) =>
+        r.fulfill(json(403, { status: 403, error: 'forbidden', message: 'admin plane only (sweep fixture)' })))
+    },
+  },
+  // 14. compare cmp-selection-empty: the first thing a cold compare deep
+  //     link can show — a pairing with no pairs yet (the pane's teaching
+  //     hint, never a dead end)
+  {
+    name: 'compare-selection-empty', state: 'empty',
+    path: `${DEMO}/testruns/${RUN}/compare?base=${RUN_PREV}`, fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/projects\/demo\/testruns\/[^/]+\/compare/, (r) =>
+        r.fulfill(json(200, {
+          data: [],
+          page: { limit: 200, total: 0 },
+          links: { next: '' },
+          delta: { newlyFailing: 0, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 0, removed: 0 },
+          base: { id: RUN_PREV, resolved: 'explicit' },
+          current: { id: RUN },
+        })))
+    },
+  },
+  // 15. the empty board teaching state: what a user sees after their
+  //     first "New dashboard" (one board, no widgets yet)
+  {
+    name: 'board-teaching-empty', state: 'empty', path: `${DEMO}/dashboards/dsh_01M70YN7Z9EMPTY99BOARDXX`,
+    fixture: 'route-intercept',
+    async setup(page) {
+      // the list GET carries no query string: match the bare path too
+      await page.route(/\/api\/v1\/projects\/demo\/dashboards(\?|$)/, (r) =>
+        r.fulfill(json(200, {
+          data: [{
+            id: 'dsh_01M70YN7Z9EMPTY99BOARDXX', projectId: 'demo', name: 'First board',
+            scope: 'project', position: 0, createdAt: 1, updatedAt: 1,
+            doc: { version: 2, name: 'First board', widgets: [] },
+          }],
+        })))
+    },
+  },
+  // 16. milestones with data rides the SEED (B1B-04: one open + one
+  //     released milestone, assigned from the existing runs) — the
+  //     populated `milestones` ROUTES capture above IS the evidence;
+  //     this entry just names the state in the manifest for the matrix
+  {
+    name: 'milestones-populated-state', state: 'populated', path: `${DEMO}/milestones`,
+    note: 'the seeded open+released pair (demo-seed.sh) — captured by the ROUTES pass; no fixture',
+    fixture: 'seed',
+  },
 ]
 
 const manifest = []

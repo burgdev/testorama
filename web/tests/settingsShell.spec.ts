@@ -320,3 +320,51 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(pushMock.mock.calls.length).toBe(before)
   })
 })
+
+describe('B1B-07 (fix-b1b-musts): the space-scope empty states carry an action and speak user language', () => {
+  it('general at space scope: an action to the global plane, no roadmap jargon', async () => {
+    routeQuery.scope = 'space'
+    routeQuery.space = 'sp1'
+    routeQuery.section = 'general'
+    const w = await mountView()
+    const empty = w.find('[data-testid="scope-empty"]')
+    expect(empty.exists()).toBe(true)
+    // the roadmap API name is gone: the body states today's truth
+    expect(empty.text()).not.toContain('space-inheritance')
+    const action = w.find('[data-testid="scope-empty-action"]')
+    expect(action.exists()).toBe(true)
+    await action.trigger('click')
+    await flushPromises()
+    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
+    expect(lastCall.query).toEqual({ section: 'general', scope: 'global' })
+    w.unmount()
+  })
+
+  it('requirements at space scope: an action to the global sources plane, no roadmap jargon', async () => {
+    routeQuery.scope = 'space'
+    routeQuery.space = 'sp1'
+    routeQuery.section = 'requirements'
+    const w = await mountView()
+    const empty = w.find('[data-testid="scope-empty"]')
+    expect(empty.exists()).toBe(true)
+    expect(empty.text()).not.toContain('space-inheritance')
+    const action = w.find('[data-testid="scope-empty-action"]')
+    expect(action.exists()).toBe(true)
+    await action.trigger('click')
+    await flushPromises()
+    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
+    expect(lastCall.query).toEqual({ section: 'requirements', scope: 'global' })
+    w.unmount()
+  })
+
+  it('no empty state anywhere speaks the API name (the defects body rewrites too)', async () => {
+    routeQuery.scope = 'space'
+    routeQuery.space = 'sp1'
+    routeQuery.section = 'defects'
+    const w = await mountView()
+    expect(w.text()).not.toContain('space-inheritance')
+    // the defects empty state keeps its action (the pre-existing one)
+    expect(w.find('[data-testid="scope-empty-action"]').exists()).toBe(true)
+    w.unmount()
+  })
+})

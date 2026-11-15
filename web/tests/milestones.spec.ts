@@ -609,3 +609,43 @@ describe('ReDerivePanel', () => {
     expect(w.emitted('applied')).toBeUndefined()
   })
 })
+
+describe('B1B-01/B1B-05 (fix-b1b-musts): the styled verbs + the empty table header', () => {
+  it('the show-archived toggle is a STYLED check (the house accent + focus), not a raw native checkbox', async () => {
+    stubApi({
+      '/milestones': { data: [milestone()] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    const box = w.find('[data-testid="milestones-show-archived"]')
+    expect(box.exists()).toBe(true)
+    // the house check grammar: the ONE shared class (the .tor-ghost-chip
+    // precedent), styled in base.css with the intent accent — the global
+    // :focus-visible rule carries the ring
+    expect(box.attributes('class')).toContain('tor-check')
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'base.css'), 'utf8')
+    const block = css.slice(css.indexOf('.tor-check'))
+    expect(block).toContain('accent-color')
+    expect(block).toContain('--color-intent-primary-bg')
+    w.unmount()
+  })
+
+  it('B1B-05: an EMPTY list renders no table header (the empty paragraph is the state)', async () => {
+    stubApi({
+      '/milestones': { data: [] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    expect(w.find('[data-testid="milestones-table"]').exists()).toBe(true)
+    // no header row over an empty body: the 6-column overhang at 390
+    expect(w.find('[data-testid="milestones-table"] thead').exists()).toBe(false)
+    expect(w.find('[data-testid="milestones-table"] th').exists()).toBe(false)
+    // the empty paragraph IS the state
+    expect(w.find('.empty').text()).toContain('No milestones yet')
+    w.unmount()
+  })
+})

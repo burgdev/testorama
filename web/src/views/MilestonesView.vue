@@ -163,7 +163,7 @@ async function commitCreate() {
         />
         <button
           type="button"
-          class="primary small"
+          class="tor-btn primary small"
           data-testid="milestone-create-toggle"
           @click="creating ? (creating = false) : openCreate()"
         >
@@ -266,7 +266,7 @@ async function commitCreate() {
       </label>
       <button
         type="submit"
-        class="primary small"
+        class="tor-btn primary small"
         :disabled="creatingBusy || !newName.trim()"
         data-testid="milestone-create-commit"
       >
@@ -300,6 +300,7 @@ async function commitCreate() {
             <input
               v-model="showArchived"
               type="checkbox"
+              class="tor-check"
               data-testid="milestones-show-archived"
             >
             show archived
@@ -474,10 +475,14 @@ async function commitCreate() {
 .archived-toggle {
   margin-left: auto;
   display: inline-flex;
+  align-items: baseline;
   gap: 6px;
   font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
   cursor: pointer;
+  /* one unit: the box and its words never break apart at compact
+   * (the flex row may move the whole label to its own line) */
+  white-space: nowrap;
 }
 .empty {
   margin: 0;

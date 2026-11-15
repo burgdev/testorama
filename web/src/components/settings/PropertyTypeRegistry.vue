@@ -225,7 +225,7 @@ watch(
       </div>
       <div class="head-actions">
         <button
-          class="ghost small"
+          class="tor-btn ghost small"
           type="button"
           :disabled="scanning || keysUnavailable"
           title="run the bounded inference scan over recent values"
@@ -342,7 +342,7 @@ watch(
             <td class="acts">
               <button
                 v-if="editingKey !== g.base.key"
-                class="ghost small"
+                class="tor-btn ghost small"
                 type="button"
                 :data-testid="`pt-edit-${g.base.key}`"
                 @click="startEdit(g.base)"
@@ -395,7 +395,7 @@ watch(
                 </label>
                 <button
                   v-if="editRegexOn && editType === 'semver' && editRegex !== SEMVER_PRESET"
-                  class="ghost small"
+                  class="tor-btn ghost small"
                   type="button"
                   data-testid="pt-editor-semver"
                   title="the semver preset: major.minor.patch as int derived fields"
@@ -405,7 +405,7 @@ watch(
                 </button>
                 <button
                   type="button"
-                  class="primary small"
+                  class="tor-btn primary small"
                   :disabled="editBusy"
                   data-testid="pt-editor-save"
                   @click="commitEdit"
@@ -414,7 +414,7 @@ watch(
                 </button>
                 <button
                   type="button"
-                  class="ghost small"
+                  class="tor-btn ghost small"
                   data-testid="pt-editor-cancel"
                   @click="cancelEdit"
                 >
