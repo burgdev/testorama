@@ -115,8 +115,18 @@ for (const vp of VPS) {
     // one context PER THEME (the init script is per-context; closing
     // inside the loop then re-using it was the crash)
     const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h } })
-    // the theme key BOTH viewers read (the parity-capture contract)
-    await ctx.addInitScript((t) => localStorage.setItem('theme', t), theme)
+    // BOTH theme keys (the B1A-01 fix): the awesome viewer reads
+    // 'theme' (the parity-capture contract) but OUR SPA reads
+    // 'testorama.theme' (useTheme STORAGE) — setting only 'theme'
+    // meant every "dark" capture was actually light (the Block-1a
+    // verdict's first must)
+    await ctx.addInitScript(
+      (t) => {
+        localStorage.setItem('theme', t)
+        localStorage.setItem('testorama.theme', t)
+      },
+      theme,
+    )
     const page = await ctx.newPage()
     for (const r of ROUTES) {
       const file = `${r.name}-populated-${theme}-${vp.tag}.png`
