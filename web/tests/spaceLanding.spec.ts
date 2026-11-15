@@ -18,8 +18,12 @@ vi.mock('@/api/client', () => ({
 }))
 
 const pushMock = vi.fn()
+/** the mutable route the view reads (the spaceSelector pattern): the
+ * per-test segment is the case under test — the id form, the slug
+ * form (the server's canonical after heal), the reserved general */
+const routeState = { params: { spaceId: 'sp-42' } as Record<string, string>, query: {} }
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { spaceId: 'sp-42' }, query: {} }),
+  useRoute: () => routeState,
   useRouter: () => ({ push: pushMock, replace: vi.fn() }),
 }))
 
@@ -58,6 +62,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   apiMock.mockReset()
   pushMock.mockReset()
+  routeState.params = { spaceId: 'sp-42' }
 })
 
 afterEach(() => {
@@ -94,6 +99,31 @@ describe('SpaceView (space landing page)', () => {
     const roll = w.findAll('.roll').map((r) => r.text())
     expect(roll.some((t) => t.includes('passed') && t.includes('1'))).toBe(true)
     expect(roll.some((t) => t.includes('no runs') && t.includes('1'))).toBe(true)
+  })
+
+  it("the SLUG form of the space URL (the server's canonical after 301/F5) renders the members", async () => {
+    // fix-space-slug P1: the server heals /spaces/{id} to /spaces/{slug};
+    // the landing must resolve the slug segment to the space id through
+    // the listing (slug derives from spaceName, orgs.Slugify) — not
+    // compare the raw segment to ids (the empty state was the bug)
+    routeState.params = { spaceId: 'platform' } // Slugify('Platform')
+    stubProjectsApi(
+      [proj('alpha', 'sp-42'), proj('beta', 'sp-42'), proj('gamma', 'sp-9'), proj('solo', '')],
+      {},
+    )
+    const w = mount(SpaceView)
+    await flushPromises()
+    expect(w.find('[data-testid="space-title"]').text()).toBe('Platform')
+    expect(w.findAll('[data-testid="space-member"]').map((m) => m.find('.tor-mono').text())).toEqual(['alpha', 'beta'])
+  })
+
+  it('the reserved general segment renders the ungrouped projects, labeled General', async () => {
+    routeState.params = { spaceId: 'general' }
+    stubProjectsApi([proj('alpha', 'sp-42'), proj('solo', ''), proj('solo2', '')], {})
+    const w = mount(SpaceView)
+    await flushPromises()
+    expect(w.find('[data-testid="space-title"]').text()).toBe('General')
+    expect(w.findAll('[data-testid="space-member"]').map((m) => m.find('.tor-mono').text())).toEqual(['solo', 'solo2'])
   })
 
   it('empty/unknown space: the honest empty state, no error', async () => {

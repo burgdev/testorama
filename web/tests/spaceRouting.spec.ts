@@ -34,7 +34,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 const { routes } = await import('@/router/routes')
-const { GENERAL_SPACE, spaceSegmentOf } = await import('@/lib/spaceNav')
+const { GENERAL_SPACE, resolveSpaceScope, spaceSegmentOf, spaceSlugOf } = await import('@/lib/spaceNav')
 
 /** a projects listing row (spaceId '' = ungrouped) */
 function proj(id: string, spaceId = '', spaceName = ''): Record<string, string | number> {
@@ -195,6 +195,42 @@ describe('spaceSegmentOf', () => {
     expect(spaceSegmentOf('solo', items as never)).toBe(GENERAL_SPACE)
     expect(spaceSegmentOf('nope', items as never)).toBe(GENERAL_SPACE)
     expect(spaceSegmentOf('', items as never)).toBe(GENERAL_SPACE)
+  })
+})
+
+// ── C2. the segment RESOLUTION law (fix-space-slug, the opaque-segment
+ //       law's consumer half): a segment may be the id or the slug ────
+
+describe('resolveSpaceScope', () => {
+  const items = [
+    proj('grouped', 'sp1', 'Platform'),
+    proj('other', 'sp2', 'My Space!'),
+    proj('solo', '', ''),
+  ]
+  it('passes an id segment through (the SPA-written form)', () => {
+    expect(resolveSpaceScope('sp1', items as never)).toBe('sp1')
+  })
+  it("resolves a slug segment (the server's canonical after heal) to the space id", () => {
+    expect(resolveSpaceScope('platform', items as never)).toBe('sp1')
+    expect(resolveSpaceScope('my-space', items as never)).toBe('sp2')
+  })
+  it('the reserved general segment (and an empty one) answers the NULL space', () => {
+    expect(resolveSpaceScope(GENERAL_SPACE, items as never)).toBe('')
+    expect(resolveSpaceScope('', items as never)).toBe('')
+  })
+  it('a segment matching nothing answers itself (the honest-unknown path)', () => {
+    expect(resolveSpaceScope('ghost', items as never)).toBe('ghost')
+  })
+})
+
+describe('spaceSlugOf (the orgs.Slugify grammar, mirrored)', () => {
+  it.each([
+    ['Platform', 'platform'],
+    ['My Space!', 'my-space'],
+    ['  QA--Lab  ', 'qa-lab'],
+    ['Тесты', ''],
+  ])('Slugify(%j) = %j', (name, want) => {
+    expect(spaceSlugOf(name)).toBe(want)
   })
 })
 

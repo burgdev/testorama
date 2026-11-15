@@ -41,6 +41,50 @@ export function spaceSegmentOf(
   return items.find((p) => p.id === projectId)?.spaceId || GENERAL_SPACE
 }
 
+/** the space-slug grammar, mirrored from the server (orgs.Slugify —
+ *  internal/orgs/slug.go; internal/auth/spaces.go derives every space
+ *  slug from its name at create AND rename, so the client can resolve
+ *  a healed slug segment from the listing's spaceName without the
+ *  admin plane): lowercase, every character outside [a-z0-9] folds
+ *  into ONE dash, ends trimmed, capped at 64. "" = no alphanumerics. */
+export function spaceSlugOf(name: string): string {
+  let out = ''
+  let lastDash = false
+  for (const ch of name.toLowerCase()) {
+    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+      out += ch
+      lastDash = false
+    } else if (!lastDash) {
+      out += '-'
+      lastDash = true
+    }
+  }
+  out = out.replace(/^-+|-+$/g, '')
+  return out.length > 64 ? out.slice(0, 64).replace(/-+$/, '') : out
+}
+
+/** resolve a URL space segment to the space ID the member filter
+ *  compares (the opaque-segment law, fix-space-slug): the segment may
+ *  be the id OR the slug — the server heals either form to the
+ *  canonical slug on reload, so a post-F5 URL carries the slug and the
+ *  client resolves it through the visibility-scoped listing (spaceId +
+ *  spaceName, the slug derivable). The reserved general segment (and
+ *  an empty one) answers '' — the NULL space. A segment matching
+ *  NOTHING answers itself: the honest-unknown path (zero members, the
+ *  empty state) must stay intact. */
+export function resolveSpaceScope(
+  segment: string,
+  items: ReadonlyArray<{ spaceId?: string; spaceName?: string }>,
+): string {
+  if (!segment || segment === GENERAL_SPACE) return ''
+  if (items.some((p) => (p.spaceId ?? '') === segment)) return segment
+  for (const p of items) {
+    const id = p.spaceId ?? ''
+    if (id && p.spaceName && spaceSlugOf(p.spaceName) === segment) return id
+  }
+  return segment
+}
+
 /** project-route params carrying the space (the add-spaces-first-class
  *  URL law): every router.push / router-link onto a project-scoped
  *  route spreads this in. The segment follows the CURRENT URL when the

@@ -22,7 +22,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, Counts } from '@/api/types'
-import { GENERAL_SPACE, GENERAL_SPACE_LABEL, spaceSegmentOf } from '@/lib/spaceNav'
+import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf } from '@/lib/spaceNav'
 import { passRatePct, relTime } from '@/lib/format'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -41,10 +41,13 @@ const loading = ref(true)
 const latest = ref<Record<string, TestRunItem>>({})
 
 const spaceId = computed(() => String(route.params.spaceId ?? ''))
-/** the semantic scope the URL segment names: the reserved "general"
- *  segment is the NULL space (ungrouped) — add-spaces-first-class made
- *  it a first-class selector target, so the member filter maps it to '' */
-const spaceScope = computed(() => (spaceId.value === GENERAL_SPACE ? '' : spaceId.value))
+/** the semantic scope the URL segment names, RESOLVED (fix-space-slug,
+ * the opaque-segment law): the reserved "general" segment is the NULL
+ * space (ungrouped); an id segment passes through; a SLUG segment (the
+ * server's canonical after 301/F5 — the listing carries spaceName, the
+ * slug derivable) resolves to its space id; unknown answers itself (the
+ * honest empty state) */
+const spaceScope = computed(() => resolveSpaceScope(spaceId.value, projects.items))
 /** member projects of THIS space, in the server's listing order */
 const members = computed(() => projects.items.filter((p) => (p.spaceId ?? '') === spaceScope.value))
 const spaceName = computed(

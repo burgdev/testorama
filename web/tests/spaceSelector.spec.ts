@@ -150,6 +150,20 @@ describe('the space selector (above Dashboards)', () => {
     w.unmount()
   })
 
+  it("a SLUG-form space landing URL (the server's canonical) still highlights the space", async () => {
+    // fix-space-slug audit finding: currentSpace compared the raw
+    // segment to option VALUES (ids) — the slug landing selected
+    // nothing; the segment must resolve through the listing first
+    routeState.name = 'space'
+    routeState.params = { spaceId: 'platform' } // Slugify('Platform')
+    routeState.fullPath = '/spaces/platform'
+    const w = await mountApp()
+    const sel = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'space-switcher')
+    expect(sel).toBeTruthy()
+    expect(sel!.props('value')).toBe('sp1')
+    w.unmount()
+  })
+
   it('switching navigates to the new space landing (the space route)', async () => {
     const w = await mountApp()
     const sel = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'space-switcher')

@@ -35,7 +35,7 @@ import { useRunContextStore } from '@/stores/runContext'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
-import { GENERAL_SPACE, GENERAL_SPACE_LABEL, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
+import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
 import { storedKey } from '@/api/client'
@@ -295,13 +295,17 @@ const spaceOptions = computed(() => {
   return [...byKey.values()]
 })
 /** the ACTIVE space: the current route's segment when it names an
- *  option, else the current project's OWN space — a slug-healed URL
- *  (the server canonicalizes space segments to slugs on reload) still
- *  highlights the right option; global pages with no space in scope
- *  select nothing. */
+ *  option, else the current project's OWN space — global pages with no
+ *  space in scope select nothing. The segment is resolved through the
+ *  listing first (fix-space-slug, the opaque-segment law): a
+ *  slug-healed URL (the server canonicalizes space segments to slugs
+ *  on reload) resolves to its space id, so the highlight holds on the
+ *  space LANDING too — not only on project-scoped routes where the
+ *  project's own space derives it. */
 const currentSpace = computed(() => {
   const seg = route.params.spaceId ? String(route.params.spaceId) : ''
-  if (seg && spaceOptions.value.some((o) => o.value === seg)) return seg
+  const segScope = seg ? resolveSpaceScope(seg, projects.items) : ''
+  if (segScope && spaceOptions.value.some((o) => o.value === segScope)) return segScope
   const p = route.params.project ? String(route.params.project) : ''
   if (!p) return ''
   const derived = spaceSegmentOf(p, projects.items)
