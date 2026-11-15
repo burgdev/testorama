@@ -440,3 +440,137 @@ B3-01 reopens in spirit only through B3R2-01. B3-05 to B3-20 are
 unchanged, outside this lane's scope.
 
 VERDICT: NOT HAPPY (round 2) — open must: B3R2-01 (the finisher's heartbeat CAST overflows int4 on Postgres plus the undelivered CAST lint; a one-statement fix on the projection this lane built). B3-01..B3-04 are closed.
+
+---
+
+## Round 3
+
+Advisor mode, closing look. I read the round-2 section and the
+`f2e6535` diff, and spot-checked the finisher's claim UPDATE and
+heartbeat writer (`finisher.go:125-145, :240-262`), the
+`testrun_properties` PK (`00001_core.sql:252`), the 00045 twins, the
+backfill's boot wiring (`db.go:294-302`), and every remaining `CAST(`
+in non-test Go. This round I also executed: `just testf
+'TestFinisherHeartbeatDelaysTimeout|TestFinisherTimesOutHeartbeatRunPostgres'
+./internal/live` passed (48 s; docker 29.9.3 is up, and the runtime fits
+a real container boot, so the PG leg ran rather than skipped. I did not
+check `-v` output). `just testf TestNoPropertyTextCast ./internal/query`
+passed. Tags as before: **[read]**, **[derived]**, **[probe]**.
+
+### Q1. Does B3R2-01 close on both dialects?
+
+**Yes.** [read + probe]
+
+- **Postgres.** Both predicates now read `MAX(p.num_value)`. The claim
+  UPDATE (`finisher.go:136`) reuses the same `pred` constant, so the
+  SELECT and the claim cannot drift. `num_value` is DOUBLE PRECISION.
+  `GREATEST(bigint, bigint, float8, bigint)` resolves to float8, and a
+  13-digit ms value is exact in float8, so neither overflow nor
+  rounding is possible. The red test covers the three legs I asked for:
+  the stale 13-digit heartbeat (the overflow trigger), a fresh
+  heartbeat through the real writer (`m.Heartbeat`, the pairing), and a
+  file-sourced junk value (the 22P02 leg). It passed against a real
+  container.
+- **SQLite. The change preserves behavior for every value the real
+  writer produces.** [derived] The writer stores
+  `strconv.FormatInt(UnixMilli)`, and both `CAST(… AS INTEGER)` and the
+  strict projection give the same number for it. For junk text the old
+  cast returned 0 and the projection is NULL, which `MAX` skips. Either
+  way the leg ends up `COALESCE(…, 0)`, so junk never delays the
+  timeout. `TestFinisherHeartbeatDelaysTimeout` pins all three
+  behaviors: a real heartbeat delays the timeout, junk does not, and a
+  backdated heartbeat lapses into `finish_reason = timeout`.
+- **The only SQLite divergence is on non-writer text, and it is
+  benign.** SQLite's text-to-INTEGER cast takes the longest integer
+  prefix: `'1.7e12'` became 1 and `'12abc'` became 12. The projection
+  gives 1.7e12 and NULL. Only a file-sourced value can be shaped like
+  that, and the new readings are the more correct ones. This feeds
+  B3R3-01 below. No test needed.
+
+### Q2. Is the lint exhaustive, and does it spare the legal casts?
+
+**The walk is genuinely exhaustive now.** [read] Because of the
+`path != root` guard, the `".."` root is no longer SkipDir'd, and the
+hidden, vendor and archive prunes apply only below it. The
+orchestrator's mutation proof (a probe cast makes the lint fail, and
+removing it makes the lint pass) is the right evidence. I accept it
+without re-running it.
+
+**The regex spares every legal cast left in the tree.** The pattern is
+`CAST\s*\(\s*<ident>\.value\s+AS\s+<type>`. I checked each remaining
+`CAST(` in non-test Go against it:
+
+| Cast | Where | Matches? |
+|---|---|---|
+| `CAST(l.cnt_passed AS REAL)` | `fields.go:177`, `service.go:553`, `collector.go:104` (B3R2-05) | No. `cnt_passed` is not `value`. |
+| `CAST(… AS DOUBLE PRECISION)` | `requirements.go:74`, `requirements.go:173` | No |
+| `CAST(? AS BIGINT)` | `service.go:1155`, `service.go:2925` | No |
+| `CAST(%s AS TEXT)` | `dashboards.go:1431`, `service.go:2186` | No. Both `%s` slots are built-in column expressions only (`dashboards.go:1427` excludes `kProp`/`kPropNum`; `service.go:2182` refuses any expr with parentheses), never property text. |
+
+So `castAllowlist` is correctly empty and cannot rot. The two comment
+hits (`compile.go:260`, `finisher.go:44`) start on `//` lines and are
+skipped as designed. The skip keys on the line where the match starts.
+A cast in code with a trailing comment still fails, so the skip hides
+nothing real.
+
+**Residual blind spots in the regex** are B3R3-03 (nice). None of them
+has an instance in the tree today.
+
+### Q3. Did the fix open new holes?
+
+- **The fix made the finisher depend on the projection: B3R3-02,
+  should.** [derived] Before, the finisher read text and did not care
+  whether the projection was there. Now a heartbeat row whose
+  `num_value` is NULL counts as no heartbeat, and the run can be
+  finished as a spurious timeout while its uploader is still alive.
+  There are two ways to get such a row:
+  - A boot where `runPropsNumBackfill` warns "incomplete" and the boot
+    carries on (`db.go:300-301`).
+  - An old-binary instance writing heartbeats in a mixed fleet, which
+    is the B3R2-04(a) case.
+
+  Nothing goes wrong on a fresh DB, which is all the tests cover. On a
+  single binary it self-heals, because the next real heartbeat's
+  `DO UPDATE` writes `num_value`. It only bites in the window before
+  that heartbeat.
+- **The source filter is still missing: B3R3-01, should.** [read]
+  This is not new; it was in round-2's fix text and was not delivered.
+  The PK is `(testrun_id, key, source)`, so a file-sourced numeric
+  `_heartbeat_at` row lives alongside the heartbeat row, and `MAX`
+  takes the larger. A results file carrying
+  `_heartbeat_at=9999999999999` keeps its run live forever. That breaks
+  the finisher's own "never a forever-live zombie" guarantee. The old
+  cast had the same behavior. The new junk leg only covers non-numeric
+  junk.
+- **The PG docker gate is still open.** It is unchanged: B3R2-07(8)
+  stays a should. This round it ran here, but the battery still does
+  not fail without docker.
+- **The comment-line skip is fine.** See Q2.
+
+### Round-3 findings
+
+`B3R3-01 | should | internal/live/finisher.go:56, :66 | [read] The stale predicate's heartbeat leg reads every source of _heartbeat_at. PK (testrun_id, key, source) lets a file-sourced row sit beside the heartbeat row, so a results file with a far-future numeric _heartbeat_at (e.g. 9999999999999) wins the MAX and the run never times out. That violates the finisher's own "never a forever-live zombie" guarantee. This is not a regression: the old cast did the same, and round-2's fix text named the filter. | Add AND p.source = 'heartbeat' to both predicates. They are one constant pair, so the claim UPDATE follows automatically. Test leg: a file row with now+10y must not keep a stale run live. Add it to TestFinisherHeartbeatDelaysTimeout and to the PG test. | n`
+
+FABLE-DECIDED (B3R3-01): should, not must. Only an authenticated
+uploader can do this, and only to its own project's run. The effect is
+a stuck live badge, not data loss or a 500. It costs one conjunct, so
+it should go into the next live-package touch.
+
+`B3R3-02 | should | internal/live/finisher.go (predicate); internal/db/db.go:300 | [derived] A heartbeat row with a NULL projection is invisible to the finisher. Two sources: a boot where the backfill warns "incomplete" and continues, and an old-binary heartbeat writer in a mixed fleet (B3R2-04(a)). In both cases a live, heartbeating run can be finished with finish_reason=timeout. Single-binary deploys self-heal at the next heartbeat. | Fold into B3R2-04(a). The fleet rule ("all instances on the new binary before 00045's pass") covers the mixed-fleet case. For the incomplete-backfill boot, either delay the finisher's first sweep until the props_num marker is done, or have the pass's NULL re-scan (B3R2-04(a) option 2) run before the live manager starts. | n`
+
+FABLE-DECIDED (B3R3-02): should. Under hard rule 5 there is no
+production Postgres fleet yet, and the single-binary window is at most
+one heartbeat interval.
+
+`B3R3-03 | nice | internal/query/props_cast_lint_test.go propTextCast | [read] Today the regex catches only CAST(<alias>.value AS T). Four shapes slip it: an unaliased CAST(value AS INTEGER) (the finisher's own UPDATE style is alias-free); Postgres p.value::bigint; a wrapped CAST(TRIM(p.value) AS …) or CAST(COALESCE(p.value,'') AS …); and SQLite implicit coercion (p.value + 0, p.value * 1). The walk covers .go files only. The two non-migration .sql files have no cast today (grep empty), but sqlc queries are where hard rule 5 points new SQL. None of these exist in the tree. | Widen to (?i)CAST\s*\((?:[^()]|\([^()]*\))*?\bvalue\b[^)]*\bAS\b, plus \bvalue\s*::\s*\w and \.value\s*[-+*/]\s*\d. Include *.sql outside migrations/. Keep the empty allowlist and add one mutation case per shape to the lint's own test. | n`
+
+### The ID diff
+
+B3R2-01 is closed (the must). B3R3-01 and B3R3-02 are new shoulds, and
+B3R3-03 is a new nice. B3R2-02 to B3R2-09 are unchanged and remain open
+as shoulds and nices. B3R3-02 folds into B3R2-04(a). The lint half of
+B3R2-05 is done: the allowlist is empty because the regex never matched
+the counter-ratio casts. The float4 half (REAL → DOUBLE PRECISION and
+`TestDerivedDateMsBoundary`) is still open.
+
+VERDICT: HAPPY (round 3) — no open musts. B3R2-01 is closed on both dialects (the num_value predicate; the PG red test passed against a real container; the SQLite pairing pinned; the lint walk is exhaustive and correctly spares every legal cast). Block 3 closes: round 1 found B3-01..B3-04, round 2 re-showed them closed and found the fix's hole (B3R2-01), round 3 verified that fix. Carried shoulds: B3R2-02..07, B3R3-01, B3R3-02. Carried nices: B3R2-08, B3R2-09, B3R3-03.
