@@ -121,7 +121,7 @@ const { toasts } = storeToRefs(store)
   color: var(--color-icon-muted);
   cursor: pointer;
   padding: 2px;
-  border-radius: 3px;
+  border-radius: var(--tor-radius-control);
 }
 .toast-close:hover {
   color: var(--color-text-primary);

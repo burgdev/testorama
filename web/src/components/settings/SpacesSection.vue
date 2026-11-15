@@ -449,7 +449,7 @@ export default { name: 'SpacesSection' }
   gap: 4px;
   padding: 2px 4px 2px 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-sm);
   font-family: var(--tor-font-mono);
 }
@@ -461,7 +461,7 @@ export default { name: 'SpacesSection' }
   font-size: var(--tor-text-base);
   line-height: 1;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
 }
 .chip-x:hover {
   background: var(--color-accent-bg-subtle);

@@ -21,21 +21,26 @@
  * brand.css binds): the tinted chip pairs measured 4.18/4.25 light
  * and now read >= 4.9 on every surface and on the composited tint.
  *
- * FILLED GRAMMAR (fix-status-styles, owner round 2026-11-11): the
- * count/badge capsules print WHITE on the status fills; brand.css
- * binds --color-status-*-bg to the nearest AA-with-white step of
- * Allure's own ramps (measured vs #f8fbfa): light failed
- * red-day-darken-4 #dc2626 [4.64] · broken #a23b38 [6.27] · passed
- * green-day-darken-5 #15803d [4.82] · skipped slate-day-darken-4
- * #596a81 [5.30 — darken-3 passed at 4.57 but the critic round read
- * it lighter than the oracle's capsule; one step deeper buys parity
- * AND margin] · unknown violet-day-darken-4 #7855d0 [5.03]; dark
- * failed red-night-darken-6 #cc2028 [5.30] · broken #8f4a44 [6.24] ·
- * passed green-night-darken-7 #008033 [4.88] · skipped
- * gray-neutral-550 #5d6876 [5.44] · unknown purple-night-darken-7
- * #873ba4 [6.32]. These hexes live in brand.css (the CSS seam) —
- * this file feeds TEXT/chart consumers only; charts keep the values
- * below (data, never the badge grammar).
+ * FILLED GRAMMAR (fix-status-styles, owner round 2026-11-11; the ink
+ * law fix-b2-tokens B2-01, FABLE-DECIDED): the count/badge capsules
+ * read the per-status -bg + -on-bg pair from brand.css; the numeral
+ * takes whichever ink (near-white or dark) clears 4.5 on that fill.
+ * failed/broken/skipped/unknown bind the nearest AA-with-near-white
+ * step of Allure's own ramps (measured vs #f8fbfa): light failed
+ * red-day-darken-4 #dc2626 [4.64] · broken #a23b38 [6.27] · skipped
+ * slate-day-darken-4 #596a81 [5.30] · unknown violet-day-darken-4
+ * #7855d0 [5.03]; dark failed red-night-darken-6 #cc2028 [5.30] ·
+ * broken #8f4a44 [6.24] · skipped gray-neutral-550 #5d6876 [5.44] ·
+ * unknown purple-night-darken-7 #873ba4 [6.32]. PASSED keeps the RAW
+ * awesome green (the owner's a47085c/cdc1fdf Allure-parity call) and
+ * takes the DARK ink --tor-status-on-fill-dark #15201f: light
+ * green-day-darken-2 #3bc95d [7.71 with #15201f; the near-white
+ * measured 2.08] · dark green-night-darken-3 #49cb68 [7.97; near-white
+ * 2.01]. Allure's own report prints dark ink (gray-950) on the same
+ * green. Gated by web/tests/statusContrast.spec.ts (every pair, both
+ * themes). These hexes live in brand.css (the CSS seam) — this file
+ * feeds TEXT/chart consumers only; charts keep the values below
+ * (data, never the badge grammar).
  */
 export type Scheme = 'light' | 'dark'
 
@@ -68,4 +73,53 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
     unknown: '#efbcff',
     unstable: '#f59e0b',
   },
+}
+
+/**
+ * THE CATEGORICAL CHART RAMP (DESIGN.md "Charts: categorical ramp 1-8 =
+ * spring, teal, amber, violet, rose, sky, slate, lime — brand-led, then
+ * complementary"; implemented fix-b2-tokens B2-05, FABLE-DECIDED after
+ * the declared ramp existed only on paper): the palette NON-status
+ * series paint from — multi-series metric lines, state-timeline lanes,
+ * non-status count bars, attachment charts. Status series keep
+ * STATUS_PALETTE (status hues only for status data — the
+ * color-semantics law; this ramp deliberately repeats no status
+ * binding).
+ *
+ * Sourcing (the STATUS_PALETTE pattern — real hexes for consumers
+ * canvas/ECharts cannot resolve through var()):
+ *   - spring/teal are OUR brand ramp (brand.css — spring-600 light /
+ *   spring-500 dark; teal-600 light / teal-400 dark);
+ *   - amber/violet/rose/sky/slate mirror the package's own categorical
+ *     steps (its light ramp paints `*-day-darken-1`, its dark ramp
+ *     `*-night-darken-5` — @allurereport/web-components index.css);
+ *   - lime is the docs brand pair (docs/assets/brand.css: olive-600
+ *     light / lime-400 dark).
+ *
+ * Wired as the REGISTERED ECharts theme's `color` array
+ * (lib/echartsCore.ts — closes the ECharts default-palette leak for
+ * every chart at once); series without an explicit color take these
+ * in declaration order.
+ */
+export const CATEGORICAL_PALETTE: Record<Scheme, string[]> = {
+  light: [
+    '#1fa96c', // 1 spring-600 (brand-led)
+    '#046c73', // 2 teal-600 (brand)
+    '#ffe04a', // 3 amber-day-darken-1
+    '#a181ff', // 4 violet-day-darken-1
+    '#f46386', // 5 rose-day-darken-1
+    '#54a8ed', // 6 sky-day-darken-1
+    '#91a3bc', // 7 slate-day-darken-1
+    '#86b709', // 8 olive-600 (lime, docs brand)
+  ],
+  dark: [
+    '#27ca85', // 1 spring-500 (brand-led)
+    '#2f989c', // 2 teal-400 (brand)
+    '#c99f00', // 3 amber-night-darken-5
+    '#8764e0', // 4 violet-night-darken-5
+    '#d4456b', // 5 rose-night-darken-5
+    '#358ccf', // 6 sky-night-darken-5
+    '#6a7c93', // 7 slate-night-darken-5
+    '#bdf62e', // 8 lime-400 (docs brand)
+  ],
 }

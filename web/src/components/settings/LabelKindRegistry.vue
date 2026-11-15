@@ -601,7 +601,7 @@ tr.dim .displayname {
 .status {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
   color: var(--color-text-muted);

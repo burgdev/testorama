@@ -15,6 +15,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -112,6 +114,28 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = ''
+})
+
+describe('the focus law (fix-b2-tokens B2-07): editing is distinguishable from hover', () => {
+  // source-level regression guard for the probe's P3 finding: the
+  // editing bar painted border-strong, IDENTICAL to :hover — the app's
+  // most-used input had no distinguishable keyboard focus (WCAG 2.4.7).
+  const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'filter', 'TorFilter.vue'), 'utf8')
+  const ruleOf = (sel: string): string => {
+    const m = src.match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`))
+    return m?.[1] ?? ''
+  }
+
+  it('.torf-bar.editing takes the focus-ring border (the app-input focus grammar)', () => {
+    const editing = ruleOf('.torf-bar.editing')
+    expect(editing).toContain('border-color: var(--color-focus-ring)')
+    expect(editing).not.toContain('border-strong')
+  })
+
+  it('.torf-bar:hover stays border-strong — hover and focus read DIFFERENT tokens', () => {
+    const hover = ruleOf('.torf-bar:hover')
+    expect(hover).toContain('border-color: var(--color-border-strong)')
+  })
 })
 
 describe('TorFilter chip flows', () => {

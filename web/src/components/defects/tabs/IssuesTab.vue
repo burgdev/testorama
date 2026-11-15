@@ -360,7 +360,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
   min-width: 180px;
   padding: 6px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, var(--tor-radius-control));
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
 }

@@ -359,17 +359,19 @@ const durationText = computed(() => {
 }
 .ov-verdict {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: capitalize;
 }
 /* the verdict pill wears the FILLED grammar (fix-status-styles, owner
- * round 2026-11-11): opaque status fill + the white label, both themes
- * — the awesome anatomy; the -bg slots carry the AA-measured fills. */
-.ov-verdict.passed { background: var(--color-status-passed-bg); color: var(--tor-status-on-fill); }
-.ov-verdict.failed { background: var(--color-status-failed-bg); color: var(--tor-status-on-fill); }
-.ov-verdict.broken { background: var(--color-status-broken-bg); color: var(--tor-status-on-fill); }
+ * round 2026-11-11; the ink law fix-b2-tokens B2-01): opaque status
+ * fill + the per-status on-bg ink, both themes — the awesome anatomy;
+ * the numeral takes whichever ink clears 4.5 on that fill (gated by
+ * web/tests/statusContrast.spec.ts). */
+.ov-verdict.passed { background: var(--color-status-passed-bg); color: var(--color-status-passed-on-bg); }
+.ov-verdict.failed { background: var(--color-status-failed-bg); color: var(--color-status-failed-on-bg); }
+.ov-verdict.broken { background: var(--color-status-broken-bg); color: var(--color-status-broken-on-bg); }
 .ov-verdict.unstable { background: var(--tor-status-unstable-bg-subtle); color: var(--tor-status-unstable-text); }
 /* no-results (fix-honest-verdicts, audit C1): neutral — no tinted fill,
  * muted text, and sentence case rides the word itself (capitalize

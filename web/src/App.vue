@@ -487,9 +487,9 @@ function switchToRun(r: SwitchRun) {
  *  seemly's rgba parser, which cannot resolve var() — those get real hex
  *  per scheme from the same brand ramp (brand.css is the source).
  *  resolved drives the swap, so data-theme and Naive switch together. */
-const BRAND: Record<'light' | 'dark', { primary: string; hover: string; active: string }> = {
-  light: { primary: '#046c73', hover: '#035b62', active: '#03565c' }, // teal-600 ramp
-  dark: { primary: '#1fa96c', hover: '#23b679', active: '#1a9665' }, // spring-600 ramp
+const BRAND: Record<'light' | 'dark', { primary: string; hover: string; active: string; muted: string }> = {
+  light: { primary: '#046c73', hover: '#035b62', active: '#03565c', muted: '#5f6b6a' }, // teal-600 ramp + text-muted
+  dark: { primary: '#1fa96c', hover: '#23b679', active: '#1a9665', muted: '#94a09f' }, // spring-600 ramp + text-muted
 }
 
 const overrides = computed<GlobalThemeOverrides>(() => {
@@ -521,6 +521,12 @@ const overrides = computed<GlobalThemeOverrides>(() => {
     tableColor: 'var(--color-bg-primary)',
     inputColor: 'var(--color-control-bg)',
     actionColor: 'var(--color-bg-canvas)',
+    // the placeholder hex seam (fix-b2-tokens B2-03): Naive's default
+    // light placeholder measured 1.51:1 ("Please Select" on storage);
+    // the muted hex rides the same documented seemly hex seam as the
+    // status/brand colors above — covers NInput/NSelect/NDatePicker
+    placeholderColor: brand.muted,
+    placeholderColorDisabled: brand.muted,
     hoverColor: 'var(--color-row-bg-hover)',
     borderColor: 'var(--color-border-default)',
     dividerColor: 'var(--color-border-subtle)',
@@ -1489,7 +1495,7 @@ function initials(name: string): string {
   min-width: 28px;
   height: 28px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-default);
   cursor: pointer;
   background: var(--color-bg-raised);

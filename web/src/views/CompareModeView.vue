@@ -1711,7 +1711,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
   flex-direction: column;
   padding: 4px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, 8px);
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
 }
@@ -1889,7 +1889,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 .cmv-basemark-dot {
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-text-secondary);
 }
 .cmv-setbase {
@@ -2058,7 +2058,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 .cmv-pairline-chip.diff {
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
   padding: 0 6px;
   line-height: 18px;
 }

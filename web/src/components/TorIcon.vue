@@ -203,7 +203,7 @@ const islandProps = computed(() => ({
     :is="entry"
     v-else-if="entry"
     :size="size"
-    :stroke-width="1.75"
+    :stroke-width="1.5"
     aria-hidden="true"
     style="flex: none"
   />

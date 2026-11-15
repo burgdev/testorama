@@ -813,7 +813,7 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
   position: absolute;
   width: 12px;
   height: 1.5px;
-  border-radius: 1px;
+  border-radius: var(--tor-radius-control);
   background: color-mix(in oklab, var(--color-text-muted) 70%, transparent);
   right: 4px;
   transition: background var(--tor-motion-fast) var(--tor-ease-out);

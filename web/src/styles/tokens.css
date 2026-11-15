@@ -45,6 +45,11 @@
      --tor-space-5 while the token never existed, silently collapsing
      to 0 (the glued overview stats — critic P2-6). */
   --tor-space-1: 4px;
+  /* the 6px half-step (fix-b2-tokens B2-11, FABLE-DECIDED): 302 raw
+     uses made it a real step the scale was missing, not drift — named
+     1-5 (1.5 grid units). No lint for spacing (on-grid raw values are
+     the majority; new code reads tokens, reviewer-enforced). */
+  --tor-space-1-5: 6px;
   --tor-space-2: 8px;
   --tor-space-3: 12px;
   --tor-space-4: 16px;

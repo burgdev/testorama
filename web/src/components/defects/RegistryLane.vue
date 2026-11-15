@@ -1904,7 +1904,7 @@ const showExplainer = computed(
   min-width: 20px;
   height: 17px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   font-size: var(--tor-text-min);
   font-weight: 600;
   line-height: 1;
@@ -2080,7 +2080,7 @@ li.group[aria-expanded='true'] .chev {
   margin-left: auto;
   min-width: 20px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font-size: var(--tor-text-min);

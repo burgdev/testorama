@@ -344,7 +344,7 @@ const showSelector = computed(() => props.scope !== 'global')
   gap: 5px;
   padding: 3px 10px;
   border: none;
-  border-radius: calc(var(--tor-radius-control) - 2px);
+  border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
@@ -407,7 +407,7 @@ const showSelector = computed(() => props.scope !== 'global')
 .chain-toggle:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
-  border-radius: 2px;
+  border-radius: var(--tor-radius-control);
 }
 
 /* the expanded chain: every layer, the winner marked (never color

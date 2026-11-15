@@ -292,6 +292,6 @@ defineExpose({
 }
 .rx-brk {
   background: var(--color-accent-bg-subtle);
-  border-radius: 2px;
+  border-radius: var(--tor-radius-control);
 }
 </style>

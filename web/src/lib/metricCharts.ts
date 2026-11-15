@@ -26,6 +26,8 @@
  * prefs only).
  */
 import type { SeriesGroup, SeriesPoint } from '@/api/types'
+import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
+import { activeChartScheme } from '@/lib/echartsCore'
 
 /** the JSON-safe subset an option tree may carry after validation */
 export type JsonSafe =
@@ -368,7 +370,7 @@ export function composeStateLanes(
     return {
       type: 'custom',
       name: grouped ? dataText(g.group) || name : name,
-      renderItem: laneRenderer(LANE_COLORS[gi % LANE_COLORS.length]),
+      renderItem: laneRenderer(laneColor(gi)),
       encode: { x: [0, 2], y: 1 },
       itemStyle: { borderWidth: 0 },
       data,
@@ -389,9 +391,14 @@ function isOn(p: SeriesPoint): boolean {
   return v === 'on' || v === 'true' || v === '1' || p.value === 1
 }
 
-/** lane accent colors (theme-neutral: canvas cannot resolve CSS vars) —
- *  on-segments take the lane color, off-segments a fixed muted gray. */
-const LANE_COLORS = ['#046c73', '#7e22ce', '#b45309', '#15803d', '#be185d']
+/** lane accent colors — the declared CATEGORICAL ramp (fix-b2-tokens
+ *  B2-05: the old hand-rolled teal/violet/amber/green/pink list was
+ *  neither the package ramp nor DESIGN.md's; green/pink also sat a
+ *  hair from the passed/unknown STATUS hues). Resolved per the ACTIVE
+ *  scheme — canvas cannot resolve CSS vars. On-segments take the lane
+ *  color, off-segments a fixed muted gray. */
+const laneColor = (i: number): string =>
+  CATEGORICAL_PALETTE[activeChartScheme()][i % CATEGORICAL_PALETTE[activeChartScheme()].length]
 
 /** runtime renderItem factory (never serialized): one rect per state
  *  segment, colored in the closure — api.visual('color') is unusable

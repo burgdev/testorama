@@ -90,7 +90,7 @@ Same names as Allure's `semantic.scss`; v2 values (both themes bound in `brand.c
 | `--color-bg-raised` (headers, lifted cards) | `#fcfdfd` | `#1b2424` |
 | `--color-bg-overlay` (menus, dialogs) | `#ffffff` | `#212c2c` |
 | `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#5f6b6a` | `#e8eeed` / `#b8c2c1` / `#94a09f` |
-| `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#253030` / `#324040` / `#475858` |
+| `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#2b3a3a` / `#3a4c4c` / `#475858` |
 | `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 (spring-400) |
 | `--color-focus-ring` | teal-600 | spring-500 |
 | `--color-intent-primary-bg` (hover/active) | teal-600 (darken steps) | spring-600 (darken) |
@@ -165,7 +165,7 @@ before it is code).
   `--tor-filter-quick-h` 28 (a 28px target inside a 32px row). A component test
   gates every token type at 24 / the bar at 32 in both themes and inside
   `.tor-type-v1` (the height cannot drift back quietly).
-* Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 34 (`--tor-row-height`, up
+* Spacing: 4px base → `4 6 8 12 16 20 24 32 48` (6 = the `--tor-space-1-5` half-step, fix-b2-tokens B2-11; 20 = `--tor-space-5`, the card rhythm); table row height 34 (`--tor-row-height`, up
   from 32 — 14px cells need the air); controls stay 32 (`--tor-control-h`).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report
   surfaces · `8` popovers/dialogs · pill (`999`) for status dots/toggles and the
@@ -307,18 +307,28 @@ Allure report. Our own identity rides on teal (chrome/interaction) and type, nev
 status hue. Measured exceptions, all lightness-only (hue never moves):
 
 * `broken` → reddish salmon (lightness-distinct from failed — the decided v2 override).
-* **The filled status grammar (owner round 2026-11-11, fix-status-styles)**:
-  every count/badge capsule is an opaque status fill with the white
-  numeral/label, both themes — the awesome report's grammar ("use the
-  pass color as bg"), total/neutral never takes a status fill, clusters
-  read worst-first (failed, broken, passed, skipped, unknown). Because the
-  raw awesome fills miss AA with white, `--color-status-*-bg` binds the
-  NEAREST AA-passing step of Allure's own ramps (measured ≥ 4.5:1 against
-  the tinted near-white `--tor-status-on-fill`; light: red-day-darken-4,
-  salmon #a23b38, green-day-darken-5, slate-day-darken-4,
-  violet-day-darken-4; dark: red-night-darken-6, #8f4a44,
-  green-night-darken-7, gray-neutral-550, purple-night-darken-7) — hue
-  never moves. The quiet presentations stay quiet: the table/tree
+* **The filled status grammar (owner round 2026-11-11, fix-status-styles;
+  the ink law fix-b2-tokens B2-01, FABLE-DECIDED)**: every count/badge
+  capsule is an opaque status fill, both themes — the awesome report's
+  grammar ("use the pass color as bg"), total/neutral never takes a
+  status fill, clusters read worst-first (failed, broken, passed,
+  skipped, unknown). The ink law: the numeral takes whichever ink
+  (near-white or dark) clears 4.5:1 on that fill — one mechanical rule,
+  gated by `web/tests/statusContrast.spec.ts` (every pair, both themes).
+  failed/broken/skipped/unknown bind the NEAREST AA-passing step of
+  Allure's own ramps with the tinted near-white `--tor-status-on-fill`
+  (measured ≥ 4.5:1; light: red-day-darken-4 [4.64], salmon #a23b38
+  [6.27], slate-day-darken-4 [5.30], violet-day-darken-4 [5.03]; dark:
+  red-night-darken-6 [5.30], #8f4a44 [6.24], gray-neutral-550 [5.44],
+  purple-night-darken-7 [6.32]) — hue never moves. **Passed keeps
+  Allure's ORIGINAL green** (the owner's a47085c/cdc1cdf parity call:
+  light green-day-darken-2, dark green-night-darken-3) and its numeral
+  reads the dark tinted ink `--tor-status-on-fill-dark` `#15201f`
+  (7.71:1 light / 7.97:1 dark, where the near-white measured
+  2.08/2.01) — Allure's own report prints dark ink (gray-950) on the
+  same green, so parity and AA hold together; an AA waiver for white
+  numerals on the raw green would have to be written HERE explicitly,
+  never implicitly in the css. The quiet presentations stay quiet: the table/tree
   dot+label (StatusLabel) and tinted verdict pills read -bg-subtle +
   -text. Status capsules join dots/toggles at pill radius (999). The
   selected tree row = subtle lighter fill + a thin 2px status-colored

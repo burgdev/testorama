@@ -353,7 +353,7 @@ onBeforeUnmount(() => {
 .hkp-count {
   padding: 0 5px;
   border: 1px solid var(--tor-chip-border);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   line-height: 15px;
 }

@@ -935,7 +935,7 @@ tr.disabled {
 .origin-chip {
   padding: 0 7px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   line-height: 16px;
   color: var(--color-text-muted);
@@ -967,7 +967,7 @@ tr.disabled {
   margin: 0 6px 4px 0;
   padding: 2px 8px;
   border: 1px dashed var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }

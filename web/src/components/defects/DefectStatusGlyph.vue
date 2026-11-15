@@ -209,7 +209,7 @@ span.statepill {
   flex-shrink: 0;
   min-width: max-content;
   padding: 2px 10px 2px 3px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   background: var(--sp-bg);
   color: var(--sp-fg);
   white-space: nowrap;

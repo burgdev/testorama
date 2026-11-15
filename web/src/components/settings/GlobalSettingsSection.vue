@@ -326,7 +326,7 @@ td {
   margin-left: 7px;
   padding: 0 7px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   line-height: 16px;
   color: var(--color-text-muted);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
 
 const baseCss = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'base.css'), 'utf8')
 
@@ -68,6 +68,17 @@ describe('B1B-01 — the button law is DEFINED (one shared floor in base.css)', 
   })
 })
 
+/** every .vue/.css under web/src (the family scan's corpus) */
+function walkSrc(dir = join(import.meta.dirname, '..', 'src')): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) out.push(...walkSrc(p))
+    else if (/\.(vue|css)$/.test(name)) out.push(p)
+  }
+  return out
+}
+
 /** the CSS text from a selector's first occurrence to the next
  * top-level rule (enough to hold the selector family + its states) */
 function ruleBlock(css: string, selector: string): string {
@@ -77,6 +88,30 @@ function ruleBlock(css: string, selector: string): string {
   // siblings that follow inside the same family block
   return css.slice(i, i + 2600)
 }
+
+describe('B2-02 — the primary family pairs -bg with -on-bg (every implementation)', () => {
+  // the settings Save button shipped with -text on the fill (1.36:1
+  // light / 1.42:1 dark — a near-invisible label). The family check:
+  // EVERY rule in web/src that paints the intent-primary fill and sets
+  // a text color must read the -on-bg ink; label-less surfaces (dots,
+  // fills, underlines) carry no text and are exempt.
+  it('no rule pairs the primary fill with a non-on-bg text color', () => {
+    const offenders: string[] = []
+    for (const file of walkSrc()) {
+      const rel = relative(join(import.meta.dirname, '..'), file).split(sep).join('/')
+      const css = readFileSync(file, 'utf8')
+      for (const m of css.matchAll(/[^{}]*\{[^}]*\}/g)) {
+        const rule = m[0]
+        if (!/background(?:-color)?\s*:\s*[^;]*var\(--color-intent-primary-bg\)/.test(rule)) continue
+        const color = rule.match(/(?<![-\w])color\s*:\s*([^;}]+)/)?.[1]?.trim()
+        if (color && !color.includes('--color-intent-primary-on-bg')) {
+          offenders.push(`${rel}: ${color} on the primary fill — ${rule.split('{')[0].trim().slice(-70)}`)
+        }
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+})
 
 describe('the floor is opt-in (the review fix: no leak into scoped sheets)', () => {
   it('the floor selectors REQUIRE the tor-btn carrier — a bare .primary never matches', () => {

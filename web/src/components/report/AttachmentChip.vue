@@ -26,6 +26,7 @@ import { attachmentUrl } from './resultDoc'
 import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
 import { useTheme } from '@/composables/useTheme'
+import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
 import { VChart, useChartTheme } from '@/lib/echartsCore'
 import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
@@ -281,9 +282,10 @@ const themedEchartsOption = computed(() => {
   const dark = resolvedTheme.value === 'dark'
   const tokens: Record<string, unknown> = {
     textStyle: { color: dark ? '#e8eeed' : '#15201f' },
-    color: dark
-      ? ['#27ca85', '#5b8def', '#e6a23c', '#e05252', '#9b59b6', '#1abc9c', '#f39c12', '#e74c3c']
-      : ['#046c73', '#3498db', '#e6a23c', '#e74c3c', '#9b59b6', '#1abc9c', '#f39c12', '#c0392b'],
+    // the declared categorical ramp (fix-b2-tokens B2-05): this was a
+    // third private 8-color list; attachment charts now paint from the
+    // same feed as every other non-status series
+    color: CATEGORICAL_PALETTE[dark ? 'dark' : 'light'],
   }
   // deep-merge: user wins for any explicitly-set value
   const merged: Record<string, unknown> = { ...tokens, ...opt }
@@ -1248,7 +1250,7 @@ function prettyHtml(src: string): string {
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
 }
 .att-preview :deep(pre) {
   margin: 0;
@@ -1337,7 +1339,7 @@ function prettyHtml(src: string): string {
 }
 .att-modal-body::-webkit-scrollbar-thumb {
   background: var(--color-border-strong);
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
 }
 .att-modal-body::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-muted);
@@ -1347,7 +1349,7 @@ function prettyHtml(src: string): string {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
 }
 .att-modal-table {
   align-self: stretch;
@@ -1414,7 +1416,7 @@ function prettyHtml(src: string): string {
   width: 100%;
   min-height: 240px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
   /* matches the srcdoc body paint per theme (bg-primary light / the
    * dark literal) — a raw #fff frame flashed white in dark mode
    * (ux-overhaul lane E, audit major #9) */

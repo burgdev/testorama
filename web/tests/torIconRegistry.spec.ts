@@ -138,6 +138,17 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
     expect(source).toMatch(/\.tor-icon-allure :deep\(svg\)\s*\{\s*display:\s*inline;/)
   })
 
+  it('Lucide renders at the 1.5 stroke (the primary set wins — no weight mixing within a surface)', () => {
+    // fix-b2-tokens B2-12: allureIcons render at 1.5; Lucide was pinned
+    // to 1.75, mixing weights inside surfaces that use both
+    const src = readFileSync(
+      join(import.meta.dirname, '..', 'src', 'components', 'TorIcon.vue'),
+      'utf8',
+    )
+    expect(src).toContain(':stroke-width="1.5"')
+    expect(src).not.toContain(':stroke-width="1.75"')
+  })
+
   it('renders an svg for a documented Lucide fallback', () => {
     const wrapper = mount(TorIcon, { props: { name: 'download', size: 16 } })
     expect(wrapper.element.tagName).toBe('svg')

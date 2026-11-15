@@ -360,7 +360,7 @@ export default { name: 'LastRunsStrip' }
   padding: 0;
 }
 .cell.current .mark {
-  border-radius: 999px; /* the pill radius is reserved for status marks */
+  border-radius: var(--tor-radius-pill); /* the pill radius is reserved for status marks */
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }

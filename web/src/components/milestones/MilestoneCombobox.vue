@@ -381,7 +381,7 @@ const label = computed(() =>
   gap: var(--tor-space-2);
   background: var(--color-bg-overlay);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, 8px);
+  border-radius: var(--tor-radius-popover);
   box-shadow: var(--tor-shadow-overlay);
 }
 .mst-search {

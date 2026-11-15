@@ -13,7 +13,7 @@
 import { api } from '@/api/client'
 import { SERIES_EMPHASIS, chartVar } from '@/lib/echartsCore'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
-import { STATUS_PALETTE } from '@/styles/statusPalette'
+import { CATEGORICAL_PALETTE, STATUS_PALETTE } from '@/styles/statusPalette'
 import type {
   CountsBarData,
   KpiValue,
@@ -402,7 +402,13 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
       {
         type: 'bar' as const,
         cursor: 'default' as const,
-        itemStyle: { color: statusColor('unknown', ctx.scheme) },
+        // non-status counts paint CATEGORICAL-1, never a status hue
+        // (fix-b2-tokens B2-05: this was statusColor('unknown') — violet
+        // is the unknown STATUS binding; counts by registry key/label
+        // kind are not status data — the color-semantics law)
+        itemStyle: {
+          color: CATEGORICAL_PALETTE[ctx.scheme ?? theme()][0],
+        },
         ...SERIES_EMPHASIS,
         data: buckets.map((b) => (b[valueKey] ?? 0) as number),
       },

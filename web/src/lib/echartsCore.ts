@@ -32,6 +32,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers'
 import { watch, computed, type ComputedRef } from 'vue'
 import { useTheme } from '@/composables/useTheme'
+import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
 import VChart from 'vue-echarts'
 
 const REGISTRATION = [
@@ -94,6 +95,12 @@ const CHROME_FALLBACK = {
 } as const
 
 export interface ChartChrome {
+  /** the categorical series palette (fix-b2-tokens B2-05): DESIGN.md's
+   * declared ramp (spring, teal, amber, violet, rose, sky, slate, lime),
+   * set as the registered theme's color array so every series WITHOUT
+   * an explicit color takes it in declaration order — ECharts' own
+   * default blue/green palette can never leak through again. */
+  color: string[]
   textStyle: { fontFamily: string; fontSize: number; color: string }
   legend: { textStyle: { color: string }; inactiveColor: string }
   categoryAxis: Record<string, unknown>
@@ -138,6 +145,7 @@ export function chartChrome(_scheme: ChartScheme): ChartChrome {
     nameTextStyle: { color: v.textMuted },
   }
   return {
+    color: CATEGORICAL_PALETTE[activeChartScheme()],
     textStyle: { ...CHART_TEXT_STYLE, fontSize: 13, color: v.textSecondary },
     legend: { textStyle: { color: v.textSecondary }, inactiveColor: v.borderStrong },
     categoryAxis: axes,
@@ -160,14 +168,28 @@ export function torChartThemeName(scheme: ChartScheme): string {
   return `tor-${scheme}`
 }
 
+/** the ACTIVE scheme for chart-side palette feeds (canvas cannot read
+ *  CSS vars): the same data-theme attribute the computed styles resolve
+ *  through — the authoritative answer for "which categorical ramp".
+ *  Exported for metricCharts' lane colors (B2-05). */
+export function activeChartScheme(): ChartScheme {
+  try {
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  } catch {
+    return 'light'
+  }
+}
+
 /** (re-)register both tor themes with the CURRENTLY resolved vars. Both
  *  names carry the same values on purpose: a theme is only ever mounted
  *  while its scheme is active, and every flip re-registers before the
  *  charts re-init — see useChartTheme(). */
 export function registerTorChartThemes(): void {
   const chrome = chartChrome('light')
-  registerTheme(torChartThemeName('light'), chrome)
-  registerTheme(torChartThemeName('dark'), chrome)
+  // the categorical ramp rides the ACTIVE scheme (canvas palette feed —
+  // B2-05; re-registered on every flip like the chrome vars)
+  registerTheme(torChartThemeName('light'), { ...chrome, color: CATEGORICAL_PALETTE[activeChartScheme()] })
+  registerTheme(torChartThemeName('dark'), { ...chrome, color: CATEGORICAL_PALETTE[activeChartScheme()] })
 }
 
 try {

@@ -442,7 +442,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
 .pvt-c-param.differs {
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
 }
 .pvt-c-dur {
   color: var(--color-text-muted);
@@ -460,7 +460,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
   gap: 4px;
   padding: 0 7px;
   border: 1px solid var(--color-accent-border);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-2xs);

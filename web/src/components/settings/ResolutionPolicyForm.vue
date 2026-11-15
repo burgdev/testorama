@@ -434,7 +434,7 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
 .mode {
   padding: 3px 12px;
   border: none;
-  border-radius: calc(var(--tor-radius-control) - 2px);
+  border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
@@ -530,7 +530,10 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
 .btn.primary {
   background: var(--color-intent-primary-bg);
   border-color: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-text);
+  /* the on-bg ink (fix-b2-tokens B2-02): -text on the fill measured
+   * 1.36:1 light / 1.42:1 dark — a near-invisible label on a primary
+   * action; every other .primary pairs -bg with -on-bg */
+  color: var(--color-intent-primary-on-bg);
 }
 .btn:disabled {
   opacity: 0.55;

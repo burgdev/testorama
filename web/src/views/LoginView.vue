@@ -357,7 +357,7 @@ async function submit() {
   width: min(380px, 100%);
   background: var(--color-bg-primary);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-pane, 12px);
+  border-radius: var(--tor-radius-pane);
   box-shadow: var(--tor-shadow-sm);
   padding: var(--tor-space-6);
   display: flex;

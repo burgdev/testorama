@@ -866,7 +866,7 @@ const mutesSummary = computed(() => {
   flex-wrap: wrap;
   padding: var(--tor-space-3);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, var(--tor-radius-control));
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
   width: max-content;
@@ -946,7 +946,7 @@ const mutesSummary = computed(() => {
 .ov-bar {
   display: block;
   width: 100%;
-  border-radius: 1px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-border-strong);
 }
 .ov-tick.hit .ov-bar {

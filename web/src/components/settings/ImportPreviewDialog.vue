@@ -224,7 +224,7 @@ function fmt(v: unknown): string {
   max-height: min(80vh, 720px);
   display: flex;
   flex-direction: column;
-  border-radius: var(--tor-radius-popover, 8px);
+  border-radius: var(--tor-radius-popover);
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
@@ -243,7 +243,7 @@ function fmt(v: unknown): string {
 }
 .plane-chip {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
   color: var(--color-text-muted);
@@ -301,7 +301,7 @@ td.keep {
 .op {
   display: inline-block;
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   line-height: 18px;
   border: 1px solid var(--color-border-default);

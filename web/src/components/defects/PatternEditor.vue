@@ -1038,14 +1038,14 @@ async function clearOverride() {
   flex: none;
   width: 160px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-control-bg);
   overflow: hidden;
 }
 .pat-reti-fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-intent-primary-bg);
   transition: width 200ms cubic-bezier(0.25, 1, 0.5, 1);
 }

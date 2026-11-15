@@ -1738,14 +1738,20 @@ defineExpose({
   height: auto;
   min-height: var(--tor-filter-token-h);
 }
-/* the editing overlay (§2.2): absolute over the 32px host slot */
+/* the editing overlay (§2.2): absolute over the 32px host slot.
+ * THE FOCUS LAW (fix-b2-tokens B2-07): while editing, the bar takes
+ * the FOCUS-RING border — the border swap every other app input uses.
+ * border-strong was indistinguishable from :hover (the app's
+ * most-used input had no distinguishable keyboard focus; WCAG 2.4.7).
+ * .active:not(.editing) keeps the accent border (a pointer-driven
+ * open with the input not focused). */
 .torf-bar.editing {
   position: absolute;
   inset-inline: 0;
   top: 0;
   z-index: 40;
   background: var(--color-bg-overlay);
-  border-color: var(--color-border-strong);
+  border-color: var(--color-focus-ring);
   box-shadow: var(--tor-shadow-md);
   flex-wrap: wrap;
   max-height: var(--tor-filter-max-h);

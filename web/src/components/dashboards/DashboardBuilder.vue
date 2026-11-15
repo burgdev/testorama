@@ -373,7 +373,7 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
   gap: 5px;
   height: 22px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-2xs);

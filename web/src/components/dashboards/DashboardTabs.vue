@@ -1256,7 +1256,7 @@ defineExpose({
   top: 4px;
   bottom: 4px;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-intent-primary-bg);
 }
 a[role='tab'] {
@@ -1293,7 +1293,7 @@ a[role='tab'][aria-selected='true']::after {
   right: 0;
   bottom: -1px;
   height: 2px;
-  border-radius: 1px 1px 0 0;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-intent-primary-bg);
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }

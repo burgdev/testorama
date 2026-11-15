@@ -413,7 +413,7 @@ defineExpose({ download, openFullscreen })
   cursor: pointer;
   width: 100%;
   min-width: 0;
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
   font: inherit;
   color: inherit;
 }
@@ -547,7 +547,7 @@ defineExpose({ download, openFullscreen })
   height: min(85vh, 960px);
   display: flex;
   flex-direction: column;
-  border-radius: var(--tor-radius-popover, 8px);
+  border-radius: var(--tor-radius-popover);
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);

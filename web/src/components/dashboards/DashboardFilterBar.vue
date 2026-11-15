@@ -535,7 +535,7 @@ const timeSummary = computed(() => {
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;

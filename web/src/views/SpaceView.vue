@@ -288,7 +288,7 @@ onMounted(async () => {
 .back:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--tor-radius-control);
 }
 
 .title {

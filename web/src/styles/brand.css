@@ -49,11 +49,22 @@
   --color-border: var(--color-border-default);
   --color-danger: var(--color-intent-danger-text);
 
-  /* THE ON-STATUS INK (fix-status-styles, owner round 2026-11-11): the
-   * white digits/labels every filled status capsule prints. Tinted
-   * near-white (never raw #fff — the neutral law), one value both
-   * schemes: it sits ON the opaque status fill, never on the page. */
+  /* THE ON-STATUS INKS (fix-status-styles, owner round 2026-11-11;
+   * the passed rebind fix-b2-tokens B2-01, FABLE-DECIDED): the inks
+   * every filled status capsule prints. Both tinted (never raw #fff or
+   * #000 — the neutral law), one pair both schemes; they sit ON the
+   * opaque status fills, never on the page. The capsule grammar law:
+   * an opaque status fill; the numeral takes whichever ink (near-white
+   * or dark) clears 4.5 on that fill. failed/broken/skipped/unknown
+   * take the near-white on their AA-darkened fills; PASSED keeps
+   * Allure's original green fill (the owner's a47085c/cdc1cdf parity
+   * call) and takes the DARK ink — the near-white measured 2.08:1
+   * light / 2.01:1 dark on that green, the dark ink 7.71:1 / 7.97:1.
+   * Allure's own awesome report prints dark ink (gray-950) on the
+   * same green — the oracle itself carries this grammar. Gated by
+   * web/tests/statusContrast.spec.ts (every pair, both themes). */
   --tor-status-on-fill: #f8fbfa;
+  --tor-status-on-fill-dark: #15201f;
 
   /* the selected tree row's LEFT accent (fix-status-styles): the
    * row's own status colors it (TreeNodeRow sets it inline per row —
@@ -129,25 +140,28 @@
 
   /* THE FILLED STATUS GRAMMAR (fix-status-styles, owner round 2026-11-11:
    * "use the pass color as bg" — the awesome oracle prints every count
-   * chip as an opaque capsule in the status color with white numerals;
-   * ours printed dark digits and read muted). Bound HERE at the layer-2
-   * seam so every package component (Counter, StatusLabel, the tree
-   * status bar items, TreeItemIcon discs, metadata badges) and our own
-   * capsules wear ONE grammar. The raw awesome light fills measure
-   * UNDER 4.5 with white (failed #f43f3b = 3.59, passed #3bc95d ≈ 2.5,
-   * skipped #a5b7d1 ≈ 2.3, unknown #9473f1 = 3.37) — each fill takes the
-   * NEAREST step of Allure's own ramp that passes AA on the composite
-   * with --tor-status-on-fill (measured, in brackets): failed
+   * chip as an opaque capsule in the status color; ours printed dark
+   * digits and read muted). Bound HERE at the layer-2 seam so every
+   * package component (Counter, StatusLabel, the tree status bar items,
+   * TreeItemIcon discs, metadata badges) and our own capsules wear ONE
+   * grammar. The raw awesome light fills measure UNDER 4.5 with white
+   * (failed #f43f3b = 3.59, passed #3bc95d = 2.08, skipped #a5b7d1 ≈ 2.3,
+   * unknown #9473f1 = 3.37) — so each fill takes whichever step/ink of
+   * Allure's own ramps clears AA (measured, in brackets): failed
    * red-day-darken-4 [4.64], broken = the decided salmon #a23b38 [6.27],
-   * passed green-day-darken-5 [4.82], skipped slate-day-darken-4 [5.30]
-   * (darken-3 passed at 4.57 but the critic round read it lighter than
-   * the oracle's capsule — one step deeper is closer to awesome AND
-   * buys margin), unknown violet-day-darken-4 [5.03]. Hue never moves;
-   * total/neutral surfaces never take a status fill. */
+   * skipped slate-day-darken-4 [5.30], unknown violet-day-darken-4
+   * [5.03] — all with the near-white --tor-status-on-fill. PASSED is the
+   * exception the owner's Allure-parity call made (a47085c + cdc1fdf
+   * moved it back to the RAW awesome green): the fill KEEPS
+   * green-day-darken-2 [the oracle's own value] and the numeral flips
+   * to the DARK ink --tor-status-on-fill-dark [7.71] — Allure's own
+   * report prints dark ink on this exact green, so parity AND AA hold
+   * (fix-b2-tokens B2-01, FABLE-DECIDED). Hue never moves; total/neutral
+   * surfaces never take a status fill. */
   --color-status-failed-bg: var(--palette-red-day-darken-4);
   --color-status-failed-on-bg: var(--tor-status-on-fill);
   --color-status-passed-bg: var(--palette-green-day-darken-2);
-  --color-status-passed-on-bg: var(--tor-status-on-fill);
+  --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
   --color-status-skipped-bg: var(--palette-slate-day-darken-4);
   --color-status-skipped-on-bg: var(--tor-status-on-fill);
   --color-status-unknown-bg: var(--palette-violet-day-darken-4);
@@ -174,6 +188,15 @@
    * package's slate #64748b measures 4.46/4.03 on primary/canvas — same
    * hue, one step darker; every other skipped role stays Allure-true */
   --color-status-skipped-text: #55647a;
+
+  /* info text one step deeper over AA (fix-b2-tokens B2-04): the
+   * package's sky-day-darken-5 #0d71b2 measures 4.18 on the composited
+   * info-bg-subtle over canvas (the nav badge's sticky chip, a hair
+   * under 4.5 live) — same hue, one step down the package's own ramp
+   * (darken-6 #00629e = 5.19 on the same composite, 5.71 on primary);
+   * dark needs no nudge (night-base measures 9.2). Gated by
+   * web/tests/statusContrast.spec.ts. */
+  --color-intent-info-text: var(--palette-sky-day-darken-6);
 }
 
 /* brand slots — DARK (selector matches Allure's dark block exactly). */
@@ -257,17 +280,23 @@
 
   /* the filled status grammar on dark (fix-status-styles, owner round
    * 2026-11-11): the raw awesome dark fills measure UNDER 4.5 with the
-   * on-fill white (failed #ff574f = 3.00, passed #49cb68 ≈ 2.3) — same
-   * law as light, the nearest AA step of Allure's own ramp (measured,
-   * in brackets): failed red-night-darken-6 [5.30], broken stays the
-   * decided salmon #8f4a44 [6.24 — the raw dark broken fill already
-   * passes], passed green-night-darken-7 [4.88], skipped stays the
-   * package's own gray-neutral-550 [5.44 — passes as-is], unknown stays
-   * purple-night-darken-7 [6.32 — passes as-is]. */
+   * on-fill near-white (failed #ff574f = 3.00, passed #49cb68 = 2.01) —
+   * same law as light, whichever step/ink of Allure's own ramp clears
+   * AA (measured, in brackets): failed red-night-darken-6 [5.30],
+   * broken stays the decided salmon #8f4a44 [6.24 — the raw dark
+   * broken fill already passes], skipped stays the package's own
+   * gray-neutral-550 [5.44 — passes as-is], unknown stays
+   * purple-night-darken-7 [6.32 — passes as-is] — all with the
+   * near-white --tor-status-on-fill. PASSED keeps the RAW awesome dark
+   * green green-night-darken-3 [the owner's a47085c/cdc1fdf parity
+   * call] and flips the numeral to the DARK ink
+   * --tor-status-on-fill-dark [7.97 — the dark theme never inherits
+   * the light near-white here; Allure's own dark report prints dark
+   * ink on this green] (fix-b2-tokens B2-01, FABLE-DECIDED). */
   --color-status-failed-bg: var(--palette-red-night-darken-6);
   --color-status-failed-on-bg: var(--tor-status-on-fill);
   --color-status-passed-bg: var(--palette-green-night-darken-3);
-  --color-status-passed-on-bg: var(--tor-status-on-fill);
+  --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
   --color-status-skipped-bg: var(--palette-gray-neutral-550);
   --color-status-skipped-on-bg: var(--tor-status-on-fill);
   --color-status-unknown-bg: var(--palette-purple-night-darken-7);

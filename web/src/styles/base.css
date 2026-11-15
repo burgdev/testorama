@@ -261,32 +261,35 @@ a:hover {
   border: 1px solid transparent;
   white-space: nowrap;
 }
-/* the BADGE grammar (fix-status-styles, owner round 2026-11-11): an
- * opaque capsule in the status fill with the white label — the awesome
- * report's anatomy ("use the pass color as bg"), one grammar both
- * themes. The fill/text pair is the AA-measured -bg + on-fill binding
- * from brand.css (>= 4.5:1 on the composite); the LABEL is the
- * never-color-alone redundancy. The quiet presentations stay quiet:
- * StatusLabel (dot + text) for tables/trees, CounterBar pills for
- * counts. */
+/* the BADGE grammar (fix-status-styles, owner round 2026-11-11; the
+ * ink law fix-b2-tokens B2-01): an opaque capsule in the status fill —
+ * the awesome report's anatomy ("use the pass color as bg"), one
+ * grammar both themes. Every rule reads its OWN status's -bg + -on-bg
+ * pair from brand.css (>= 4.5:1 measured, gated by
+ * web/tests/statusContrast.spec.ts): the numeral takes whichever ink
+ * (near-white or dark) clears 4.5 on that fill — passed's Allure-true
+ * green carries the DARK ink, the AA-darkened fills carry the
+ * near-white. The LABEL is the never-color-alone redundancy. The quiet
+ * presentations stay quiet: StatusLabel (dot + text) for tables/trees,
+ * CounterBar pills for counts. */
 .tor-status-chip.failed {
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-failed-on-bg);
   background: var(--color-status-failed-bg);
 }
 .tor-status-chip.broken {
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-broken-on-bg);
   background: var(--color-status-broken-bg);
 }
 .tor-status-chip.passed {
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-passed-on-bg);
   background: var(--color-status-passed-bg);
 }
 .tor-status-chip.skipped {
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-skipped-on-bg);
   background: var(--color-status-skipped-bg);
 }
 .tor-status-chip.unknown {
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-unknown-on-bg);
   background: var(--color-status-unknown-bg);
 }
 .tor-status-chip.no-results {

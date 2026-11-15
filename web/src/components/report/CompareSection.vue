@@ -1326,7 +1326,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   line-height: 1;
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
-  border-radius: 8px;
+  border-radius: var(--tor-radius-control);
   padding: 1px 5px;
 }
 .step-caret-chev {
@@ -1559,7 +1559,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   letter-spacing: normal;
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
-  border-radius: 8px;
+  border-radius: var(--tor-radius-control);
   padding: 1px 8px;
 }
 .step-none {

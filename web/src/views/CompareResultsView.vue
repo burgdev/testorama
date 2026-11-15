@@ -704,7 +704,7 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
 /* changed values get a subtle tint highlight */
 .changed {
   background: var(--color-accent-bg-subtle);
-  border-radius: 3px;
+  border-radius: var(--tor-radius-control);
   padding: 0 4px;
 }
 

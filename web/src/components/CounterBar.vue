@@ -187,11 +187,16 @@ const summary = computed(() =>
 .lbl.unknown {
   color: var(--color-status-unknown-text);
 }
-/* THE COUNT CAPSULE (fix-status-styles): opaque status fill + the
- * on-fill white numeral, pill radius (the awesome count pill). The
- * fill/text pair is the AA binding from brand.css (>= 4.5:1 measured
- * on the composite); the outside label (or the compact glyph + the
- * container's role=img summary) is the never-hue-alone redundancy. */
+/* THE COUNT CAPSULE (fix-status-styles; the ink law fix-b2-tokens
+ * B2-01): opaque status fill + the per-status ON-BG ink, pill radius
+ * (the awesome count pill). Every status rule reads its OWN -bg/-on-bg
+ * pair from brand.css (>= 4.5:1 measured, gated by
+ * web/tests/statusContrast.spec.ts): the numeral takes whichever ink
+ * (near-white or dark) clears 4.5 on that fill — passed's Allure-true
+ * green carries the DARK ink, the AA-darkened fills the near-white
+ * (the base .pill color is the fallback for a status not listed
+ * here). The outside label (or the compact glyph + the container's
+ * role=img summary) is the never-hue-alone redundancy. */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -206,26 +211,33 @@ const summary = computed(() =>
 }
 .pill.failed {
   background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
 }
 .pill.broken {
   background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
 }
 .pill.passed {
   background: var(--color-status-passed-bg);
+  color: var(--color-status-passed-on-bg);
 }
 .pill.skipped {
   background: var(--color-status-skipped-bg);
+  color: var(--color-status-skipped-on-bg);
 }
 .pill.unknown {
   background: var(--color-status-unknown-bg);
+  color: var(--color-status-unknown-on-bg);
 }
 /* the compact capsule's status glyph: Allure's TreeItemIcon with its
- * disc quieted to a bare WHITE stroke inside the capsule — shape
- * beside the color where no label is visible (runs-list density) */
+ * disc quieted to a bare stroke inside the capsule — shape beside the
+ * color where no label is visible (runs-list density). The stroke
+ * reads currentColor so it follows the capsule's per-status ink
+ * (dark on the passed green, near-white on the AA fills) */
 .pglyph {
   --tree-item-icon-padding: 0;
   --tree-item-icon-bg: transparent;
-  --tree-item-icon-fg: var(--tor-status-on-fill);
+  --tree-item-icon-fg: currentColor;
   display: inline-flex;
   flex: none;
   align-self: center;

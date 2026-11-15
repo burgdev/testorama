@@ -165,7 +165,7 @@ const attFoldProps = computed(() => ({
   letter-spacing: 0.06em;
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
-  border-radius: 8px;
+  border-radius: var(--tor-radius-control);
   padding: 1px 8px;
 }
 /* the fold: the house C2 disclosure law */

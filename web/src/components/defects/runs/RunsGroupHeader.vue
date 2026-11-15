@@ -476,7 +476,7 @@ function groupTail(): string {
   max-width: min(420px, 100%);
   padding: var(--tor-space-2);
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
 }

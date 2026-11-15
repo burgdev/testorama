@@ -304,7 +304,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
   max-height: min(80vh, 720px);
   padding: var(--tor-space-4);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, var(--tor-radius-control));
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
 }

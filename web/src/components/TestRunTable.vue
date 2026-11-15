@@ -505,7 +505,7 @@ th button {
   letter-spacing: inherit;
   cursor: pointer;
   padding: 0;
-  border-radius: 3px;
+  border-radius: var(--tor-radius-control);
 }
 th button:hover {
   color: var(--color-text-primary);

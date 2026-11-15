@@ -2356,7 +2356,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   border: 0;
   background: none;
   padding: 2px;
-  border-radius: 3px;
+  border-radius: var(--tor-radius-control);
   color: var(--color-text-muted);
   cursor: pointer;
   opacity: 0;
@@ -2715,7 +2715,7 @@ button.tag-chip:focus-visible {
   cursor: pointer;
   width: 100%;
   min-width: 0;
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
 }
 .err-message:focus-visible {
   outline: 2px solid var(--color-focus-ring);

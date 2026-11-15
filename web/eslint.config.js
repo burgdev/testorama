@@ -114,6 +114,53 @@ export const safeUrlBinding = {
   },
 }
 
+// tor/no-raw-radius - local rule (openspec fix-b2-tokens B2-10, the
+// font-size rule's template). The radius scale is law (tokens.css):
+// control 6 / popover 8 / card 10 / pane 12 / pill 999 — components
+// never hard-code radii (tokens.css header). After the fix-b2-tokens
+// sweep every declaration reads a token; the allowed literals are the
+// geometry-neutral ones only: 0 (square) and 50% (true circles, where
+// the box size is the radius). The vitest twin (tests/radiusLint.spec.ts)
+// covers plain .css files with this same regex + allowlist.
+export const RAW_RADIUS_ALLOWLIST = ['src/styles/tokens.css']
+
+const RAW_RADIUS_RE = /border-radius:\s*([^;]+);/g
+// one atom or a whitespace compound (corner-specific geometry — a tab
+// top reads "token token 0 0"); every atom must be on-scale
+const RADIUS_ATOM_OK = /^(?:0|50%|var\(--tor-radius-[a-z-]+\))$/
+const RADIUS_VALUE_OK = (v) => v.split(/\s+/).every((a) => RADIUS_ATOM_OK.test(a))
+
+export const noRawRadius = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'require border-radius to come from the --tor-radius-* scale (tokens.css)',
+    },
+    schema: [],
+    messages: {
+      raw: 'Raw border-radius: {{value}} — use a --tor-radius-* token (control/popover/card/pane/pill), 0, or 50%; raw values silently bypass the one radius scale (openspec fix-b2-tokens B2-10).',
+    },
+  },
+  create(context) {
+    const source = context.sourceCode
+    if (!source) return {}
+    return {
+      Program() {
+        for (const m of source.text.matchAll(RAW_RADIUS_RE)) {
+          const value = m[1].trim()
+          if (!RADIUS_VALUE_OK(value)) {
+            context.report({
+              loc: source.getLocFromIndex(m.index ?? 0),
+              messageId: 'raw',
+              data: { value },
+            })
+          }
+        }
+      },
+    }
+  },
+}
+
 // tor/no-raw-font-size - local rule (openspec: add-dashboard-refactoring §6.3).
 //
 // The type scale lives in tokens.css (--tor-text-*) and the sweep moved
@@ -175,7 +222,15 @@ export default tseslint.config(
     },
   },
   {
-    plugins: { tor: { rules: { 'safe-url-binding': safeUrlBinding, 'no-raw-font-size': noRawFontSize } } },
+    plugins: {
+      tor: {
+        rules: {
+          'safe-url-binding': safeUrlBinding,
+          'no-raw-font-size': noRawFontSize,
+          'no-raw-radius': noRawRadius,
+        },
+      },
+    },
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',
@@ -206,14 +261,16 @@ export default tseslint.config(
       'tor/safe-url-binding': 'error',
     },
   },
-  // the raw-font-size ban lives on .vue files ONLY (config block with
-  // its own files scope): the rule scans raw text, and the .ts fixtures
-  // that assert it (tests/eslintNoRawFontSize.spec.ts) would self-flag
-  // if it ran outside .vue
+  // the raw-font-size and raw-radius bans live on .vue files ONLY
+  // (config blocks with their own files scope): the rules scan raw
+  // text, and the .ts fixtures that assert them
+  // (tests/eslintNoRawFontSize.spec.ts, tests/radiusLint.spec.ts)
+  // would self-flag if they ran outside .vue
   {
     files: ['**/*.vue'],
     rules: {
       'tor/no-raw-font-size': 'error',
+      'tor/no-raw-radius': 'error',
     },
   },
 )

@@ -400,7 +400,7 @@ onMounted(load)
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   padding: 2px 10px;
   white-space: nowrap;
 }
@@ -408,7 +408,7 @@ onMounted(load)
 .refresh {
   font-size: var(--tor-text-sm);
   padding: 4px 12px;
-  border-radius: 8px;
+  border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
@@ -459,7 +459,7 @@ onMounted(load)
 .pane {
   background: var(--color-bg-raised);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 12px;
+  border-radius: var(--tor-radius-pane);
   box-shadow: var(--tor-shadow-sm);
   padding: 16px;
 }
@@ -521,7 +521,7 @@ onMounted(load)
 
 .bar {
   height: 8px;
-  border-radius: 6px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-bg-canvas);
   border: 1px solid var(--color-border-subtle);
   overflow: hidden;
@@ -530,7 +530,7 @@ onMounted(load)
 .bar-fill {
   height: 100%;
   background: var(--color-intent-primary-bg);
-  border-radius: 6px;
+  border-radius: var(--tor-radius-pill);
   transition: width 200ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
@@ -552,7 +552,7 @@ onMounted(load)
   color: var(--color-text-primary);
   background: var(--color-accent-bg-subtle);
   border: 1px solid var(--color-accent-border);
-  border-radius: 6px;
+  border-radius: var(--tor-radius-control);
   padding: 2px 8px;
   width: fit-content;
 }

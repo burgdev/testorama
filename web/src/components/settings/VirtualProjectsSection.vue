@@ -642,7 +642,7 @@ export default { name: 'VirtualProjectsSection' }
   align-items: center;
   padding: 2px 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-sm);
   font-family: var(--tor-font-mono);
 }

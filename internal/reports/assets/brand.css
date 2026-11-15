@@ -80,6 +80,13 @@
   --tor-spring-400: #43d99d;
   --tor-spring-500: #27ca85;
   --tor-spring-600: #1fa96c;
+
+  /* THE ON-STATUS INKS (synced from web/src/styles/brand.css,
+   * fix-b2-tokens B2-01): the dark ink passed capsules print on
+   * Allure's raw green (the shell's own gray-950 ink is nearly the
+   * same; ours is teal-tinted per the neutral law). One value both
+   * schemes — it sits ON the opaque status fill, never on the page. */
+  --tor-status-on-fill-dark: #15201f;
 }
 
 /* brand slots — LIGHT.
@@ -136,9 +143,14 @@
   --color-status-failed-text: var(--palette-red-day-darken-5);
   --color-status-passed-text: var(--palette-green-day-darken-6);
 
-  /* filled pill grammar (fix-status-styles D1 + the owner's green ruling):
-   * passed uses Allure's own ramp position — not our AA-darkened variant */
+  /* filled pill grammar (fix-status-styles D1 + the owner's green
+   * ruling a47085c/cdc1fdf; the ink law fix-b2-tokens B2-01): passed
+   * uses Allure's own ramp position — not our AA-darkened variant —
+   * and the numeral reads the DARK ink (7.71:1, where the shell's
+   * near-white fallback measured 2.08:1; the awesome oracle itself
+   * prints dark ink on this green) */
   --color-status-passed-bg: var(--palette-green-day-darken-2);
+  --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
   --tor-status-on-fill: #f8fbfa;
 
   /* skipped text lightness nudge over AA: the package's slate measured
@@ -201,6 +213,14 @@
   /* rail separation: canvas and pane sit one step apart on dark — the
    * default border vanished; the rail earns the strong step */
   --tor-rail-border: var(--color-border-strong);
+
+  /* the passed ink law on dark (fix-b2-tokens B2-01, synced from web
+   * brand.css): the fill keeps Allure's raw dark green
+   * (green-night-darken-3 — also the shell's own value) and the
+   * numeral reads the DARK ink (7.97:1) — never the light theme's
+   * near-white */
+  --color-status-passed-bg: var(--palette-green-night-darken-3);
+  --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
 }
 
 /* ── STATUS COUNT/LABEL CHIPS AT THE SEAM (fix-status-contrast M1,

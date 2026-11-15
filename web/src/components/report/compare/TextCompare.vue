@@ -291,7 +291,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
   font-size: var(--tor-text-xs);
   line-height: 1.5;
   padding: 0 4px;
-  border-radius: 2px;
+  border-radius: var(--tor-radius-control);
 }
 .tc-chunk.tc-added {
   background: var(--color-status-passed-bg-subtle);

@@ -140,7 +140,7 @@ const ariaLabel = computed(
   flex: 1 1 18px;
   min-width: 12px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-border-default);
 }
 .ltrack-line.done {

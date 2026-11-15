@@ -153,7 +153,7 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
   height: min(85vh, 900px);
   display: flex;
   flex-direction: column;
-  border-radius: var(--tor-radius-popover, 8px);
+  border-radius: var(--tor-radius-popover);
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);

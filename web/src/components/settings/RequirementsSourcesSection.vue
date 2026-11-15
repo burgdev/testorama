@@ -455,7 +455,7 @@ tr.disabled { opacity: 0.5; }
 .meta { font-size: var(--tor-text-xs); color: var(--color-text-secondary); }
 
 .origin-chip {
-  padding: 0 7px; border: 1px solid var(--color-border-default); border-radius: 999px;
+  padding: 0 7px; border: 1px solid var(--color-border-default); border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs); line-height: 16px; color: var(--color-text-muted); text-transform: uppercase;
 }
 .origin-chip.project { border-color: var(--color-accent-border); background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }
@@ -488,7 +488,7 @@ tr.disabled { opacity: 0.5; }
 .hidden-hint { margin: 0 0 6px; font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 .hidden-chip {
   display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 4px 0;
-  padding: 2px 8px; border: 1px dashed var(--color-border-default); border-radius: 999px;
+  padding: 2px 8px; border: 1px dashed var(--color-border-default); border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs); color: var(--color-text-muted);
 }
 .unhide { border: none; background: none; color: var(--color-link-text); font-size: var(--tor-text-2xs); cursor: pointer; padding: 0; }

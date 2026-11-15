@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
   width: var(--tor-split-handle-w);
   height: var(--tor-split-handle-h);
   border: 1px solid var(--color-border-default);
-  border-radius: 999px; /* pill — the one reserved pill use beside dots */
+  border-radius: var(--tor-radius-pill); /* pill — the one reserved pill use beside dots */
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-sm);
   opacity: 0;

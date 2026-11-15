@@ -243,13 +243,15 @@
   background: var(--color-accent-bg-subtle);
 }
 /* the count badge (fix-status-styles, owner round 2026-11-11): the
- * FILLED capsule grammar — opaque status fill + the WHITE numeral,
+ * FILLED capsule grammar — opaque status fill + the ON-BG ink,
  * both themes (the awesome oracle; "use the pass color as bg").
  * fix-status-contrast M1 had tinted these (-bg-subtle + -text)
  * because the raw awesome fills missed AA with their on-bg inks; the
- * -bg slots now carry the measured AA fills (brand.css), so the
- * badge IS the color AND the white numeral passes 4.5:1. The stadium
- * shape + bold numeral stay; Total stays NEUTRAL (owner law). */
+ * ink law (fix-b2-tokens B2-01): each status reads its OWN -bg/-on-bg
+ * pair, the numeral taking whichever ink clears 4.5 on that fill
+ * (passed's Allure-true green carries the DARK ink; gated by
+ * web/tests/statusContrast.spec.ts). The stadium shape + bold numeral
+ * stay; Total stays NEUTRAL (owner law). */
 .rp-badge {
   display: inline-flex;
   align-items: center;
@@ -257,7 +259,7 @@
   min-width: 20px;
   height: 17px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-pill);
   font-size: var(--tor-text-min);
   font-weight: 600;
   line-height: 1;
@@ -273,17 +275,17 @@
 }
 .rp-badge.failed {
   background: var(--color-status-failed-bg);
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-failed-on-bg);
 }
 .rp-badge.broken {
   background: var(--color-status-broken-bg);
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-broken-on-bg);
 }
 .rp-badge.passed {
   background: var(--color-status-passed-bg);
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-passed-on-bg);
 }
 .rp-badge.skipped {
   background: var(--color-status-skipped-bg);
-  color: var(--tor-status-on-fill);
+  color: var(--color-status-skipped-on-bg);
 }

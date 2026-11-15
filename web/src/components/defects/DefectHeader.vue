@@ -1064,7 +1064,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   min-width: 24px;
   min-height: 24px;
   margin: -5px 0;
-  border-radius: 2px;
+  border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
 }
 .info-history-dot {
@@ -1269,7 +1269,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   min-width: 180px;
   padding: 6px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, var(--tor-radius-control));
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
 }
@@ -1325,7 +1325,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   width: min(400px, calc(100cqw - 32px));
   padding: 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover, var(--tor-radius-control));
+  border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
 }
