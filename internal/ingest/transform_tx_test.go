@@ -285,6 +285,11 @@ func TestBusyRestartDoesNotReinvokeTransforms(t *testing.T) {
 	if aerr != nil {
 		t.Fatalf("batch under an injected busy restart: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
 	}
+	// airtight (the review's note): if the seam never fired, the test
+	// would pass vacuously — the fault must have been CONSUMED
+	if faults != 0 {
+		t.Fatal("the injected busy never fired — the seam was bypassed; this test proved nothing")
+	}
 	if got := counter.count(); got != 1 {
 		t.Fatalf("Apply called %d times across the busy restart, want exactly 1 (a busy restart re-lands rows, never re-invokes a plugin)", got)
 	}
