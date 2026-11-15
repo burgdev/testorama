@@ -3,6 +3,7 @@ package triage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -533,5 +534,86 @@ func TestSavePatternOverrideValidation(t *testing.T) {
 		if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, c[0], c[1], ""); err != nil {
 			t.Fatalf("override %v must be legal: %v", c, err)
 		}
+	}
+}
+
+// TestB1A04IdenticalFailuresAlwaysAttach — the adversarial mirror of
+// the Block 1a defect-count contradiction (fix-b1a-musts B1A-04): the
+// demo showed a defect claiming "2 with this defect" while the report
+// History carried the byte-identical failure in all 12 runs, with a
+// 10x same-title merge candidate sitting in triage. The engine is
+// innocent of that shape: a defect created from an occurrence must
+// attach EVERY later byte-identical failure (across runs, across
+// batches), the occurrence count must reach N+1, and no message-tier
+// merge candidate may ever open for the shape it already owns. The
+// payload mirrors the demo's real pytest shape (numbers and paths the
+// normalizer must tokenize identically every time).
+func TestB1A04IdenticalFailuresAlwaysAttach(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+
+	// The demo's firefox x bob shape, verbatim in structure: a short
+	// deterministic message over a pytest traceback whose frames carry
+	// numbers and source excerpts the normalizer reduces to the same
+	// lines on every occurrence.
+	msg := "Failed: firefox x bob: session cookie missing for bob on firefox"
+	trace := "browser = 'firefox', user = 'bob'\n" +
+		"@pytest.mark.parametrize(\n" +
+		"    \"user\",\n" +
+		"    [\"alice\", \"bob\", \"carol\"],\n" +
+		")\n" +
+		"test_demo.py:338: Failed\n" +
+		"E   Failed: firefox x bob: session cookie missing for bob on firefox"
+
+	// 1. First occurrence → suggestion → confirm → the defect exists.
+	e.seedResultFull(t, "r-a1", "c-fxbob", "failed", msg, trace)
+	e.poll(t)
+	sg := e.openFingerprintSuggestion(t)
+	if sg == nil {
+		t.Fatal("the first failure must open a fingerprint suggestion")
+	}
+	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	d := e.defectByTitle(t, "session cookie missing")
+	if d.Occurrences != 1 {
+		t.Fatalf("defect must start at 1 occurrence, got %d", d.Occurrences)
+	}
+
+	// 2. THE ADVERSARIAL PART: eleven more runs of the byte-identical
+	// failure (different runs would differ only in ids; the harness
+	// shares one testrun, which only makes attaching easier to miss via
+	// per-run guards — the shape is what matters). Every single one
+	// must attach, the count must climb one by one, and no merge
+	// candidate may open at ANY step.
+	for i := 0; i < 11; i++ {
+		rid := fmt.Sprintf("r-b%02d", i)
+		e.seedResultFull(t, rid, "c-fxbob", "failed", msg, trace)
+		e.poll(t)
+		want := int64(2 + i)
+		if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != want {
+			t.Fatalf("after identical failure %d: occurrences = %d, want %d (the failure stopped attaching)", i+1, got, want)
+		}
+		if sg := e.openFingerprintSuggestion(t); sg != nil {
+			t.Fatalf("identical failure %d must never open triage, got %+v (defectId=%q confidence=%q)",
+				i+1, sg, sg.DefectID, sg.Confidence)
+		}
+		// identity convergence: the stored fingerprint is exactly what
+		// the engine computes for the fresh failure — the invariant the
+		// demo drift violated (stored relic vs live formula)
+		if got := e.count(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND fingerprint = ?`, d.ID,
+			Fingerprint(FingerprintConfig{}, "sk-c-fxbob", "failed", msg, trace)); got != 1 {
+			t.Fatalf("stored fingerprint diverged from the live formula after failure %d", i+1)
+		}
+	}
+
+	// 3. The queue holds nothing for the shape and the occurrence rows
+	// back the count (12 results, 12 rows — the defect page's per-run
+	// strip and the report History must agree).
+	if got := e.count(t, `SELECT COUNT(*) FROM triage_suggestions WHERE state = 'open'`); got != 0 {
+		t.Fatalf("open suggestions after the walk: %d, want 0", got)
+	}
+	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?`, d.ID); got != 12 {
+		t.Fatalf("occurrence rows = %d, want 12 (the report History and the defect must agree)", got)
 	}
 }

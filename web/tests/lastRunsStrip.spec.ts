@@ -17,7 +17,7 @@ vi.mock('@/api/client', () => ({
   ApiError: class extends Error {},
 }))
 
-const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, runIdentityOf } = await import('@/lib/lastRuns')
+const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, fittedCount, runIdentityOf } = await import('@/lib/lastRuns')
 const LastRunsStrip = (await import('@/components/analytics/LastRunsStrip.vue')).default
 
 // the strip's cells are ROUTER-LINKS whose targets carry route.query
@@ -94,28 +94,79 @@ describe('pure: lastRunCells (one cell per RUN, the start-time retry rule)', () 
   })
 })
 
+describe('pure: the B1A-03 fit law — the strip fits its pane, the current run always visible', () => {
+  const mk = (i: number) => historyItem({ id: `r${i}`, createdAt: i, startMs: i, testrun: run(`run_${i}`, `suite #1`) })
+
+  it('fittedCount: floor((w+gap)/(cell+gap)) clamped to [1, max] — 750px fits 9 of 10', () => {
+    expect(fittedCount(750)).toBe(9)
+    expect(fittedCount(832)).toBe(10)
+    expect(fittedCount(400)).toBe(4) // 4 cells: 4·76+3·8=328 ≤ 400 < 5·76+4·8=412
+    expect(fittedCount(40)).toBe(1) // never zero: one cell always renders
+    expect(fittedCount(9999)).toBe(10) // never more than the limit
+  })
+
+  it('lastRunWindow keeps the NEWEST n cells (the oldest drops first, never the current)', () => {
+    const cells = lastRunCells([mk(0), mk(1), mk(2), mk(3), mk(4), mk(5), mk(6), mk(7), mk(8), mk(9)], { currentRunId: 'run_9' })
+    const w = lastRunWindow(cells, 9)
+    expect(w).toHaveLength(9)
+    expect(w.map((c) => c.entry.testrun.id)).toEqual(['run_1', 'run_2', 'run_3', 'run_4', 'run_5', 'run_6', 'run_7', 'run_8', 'run_9'])
+    expect(w.at(-1)?.isCurrent).toBe(true) // the current run survived the fit
+  })
+
+  it('lastRunWindow ENDS AT the current run when the current is older than the newest n (an old viewed run keeps its you-are-here cell)', () => {
+    const cells = lastRunCells([mk(0), mk(1), mk(2), mk(3), mk(4), mk(5), mk(6), mk(7), mk(8), mk(9)], { currentRunId: 'run_2' })
+    const w = lastRunWindow(cells, 4)
+    expect(w.map((c) => c.entry.testrun.id)).toEqual(['run_0', 'run_1', 'run_2'])
+    expect(w.some((c) => c.isCurrent)).toBe(true)
+  })
+
+  it('lastRunWindow with no current run keeps the newest n', () => {
+    const cells = lastRunCells([mk(0), mk(1), mk(2), mk(3)])
+    expect(lastRunWindow(cells, 2).map((c) => c.entry.testrun.id)).toEqual(['run_2', 'run_3'])
+  })
+
+  it('labels are compact DATE-TIME, never the repeated identity tail (B1A-03: eight cells reading "#1 · Nov 9" carry no signal)', () => {
+    const day = (n: number, h = 10) => new Date(2026, 10, n, h, 0).getTime()
+    const spansDays = lastRunCells([
+      historyItem({ createdAt: day(1), testrun: run('run_A', 'suite #1') }),
+      historyItem({ createdAt: day(2), testrun: run('run_B', 'suite #1') }),
+    ])
+    const [a, b] = lastRunLabels(spansDays)
+    expect(a).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/) // "Nov 1, 10:00" — no "#1 ·" prefix
+    expect(b).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(a).not.toContain('#1')
+    const sameDay = lastRunCells([
+      historyItem({ createdAt: day(1, 9), testrun: run('run_A', 'suite #1') }),
+      historyItem({ createdAt: day(1, 11), testrun: run('run_B', 'suite #1') }),
+    ])
+    expect(lastRunLabels(sameDay)[0]).toMatch(/^\d{1,2}:\d{2}$/) // "09:00" — the day is shared, said once
+  })
+})
+
 describe('pure: labels degrade honestly (the chart-label model)', () => {
   const day = (n: number, h = 10) => new Date(2026, 10, n, h, 0).getTime()
-  it('compose identity + date: the #N tail, then the short run id', () => {
+  it('labels are date-time alone (B1A-03); the identity rides the tooltip, not the cell', () => {
     const cells = lastRunCells([
       historyItem({ createdAt: day(1), testrun: { ...run('run_01M6VZA2NM02VB4BP69STV7QT7', 'suite #25') } }),
       historyItem({ createdAt: day(2), testrun: { ...run('run_01M6VZA2NM02VB4BP69STV7Q77', undefined as unknown as string) } }),
     ])
     const [a, b] = lastRunLabels(cells)
-    expect(a).toContain('#25 ·')
-    expect(b).toContain('RUN-STV7Q77 ·')
+    expect(a).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/) // spans days: day + time
+    expect(b).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(a).not.toContain('#25')
+    expect(b).not.toContain('RUN-')
   })
   it('a one-day window keeps only the time; a spans-days window keeps the day', () => {
     const sameDay = lastRunCells([
       historyItem({ createdAt: day(1, 9), testrun: run('run_A', '#1') }),
       historyItem({ createdAt: day(1, 11), testrun: run('run_B', '#2') }),
     ])
-    expect(lastRunLabels(sameDay)[0]).toMatch(/^#1 · [^A-Za-z]*\d{1,2}:\d{2}/)
+    expect(lastRunLabels(sameDay)[0]).toMatch(/^\d{1,2}:\d{2}$/)
     const spansDays = lastRunCells([
       historyItem({ createdAt: day(1), testrun: run('run_A', '#1') }),
       historyItem({ createdAt: day(2), testrun: run('run_B', '#2') }),
     ])
-    expect(lastRunLabels(spansDays)[0]).toMatch(/^#1 · [A-Za-z]{3} \d{1,2}(,| \d{2}:\d{2}|$)/)
+    expect(lastRunLabels(spansDays)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
   })
   it('the count line says what exists: full vs so-far, singular vs plural', () => {
     expect(lastRunCountLine(Array.from({ length: 10 }, () => ({ entry: historyItem(), isCurrent: false, retries: 0 })), 10)).toBe(
@@ -253,8 +304,9 @@ describe('LastRunsStrip: fetch-mode races and partial data (review fix 11)', () 
     await flushPromises()
     const cells = w.findAll('[data-testid^="lrs-cell-"]')
     expect(cells).toHaveLength(1)
-    expect(cells[0]!.text()).toContain('#2')
-    expect(cells[0]!.text()).not.toContain('#1')
+    // the identity rides the tooltip (B1A-03), the label the date-time
+    expect(cells[0]!.attributes('title')).toContain('#2')
+    expect(cells[0]!.attributes('title')).not.toContain('#1')
   })
 
   it('aborts the in-flight fetch on unmount', async () => {
@@ -277,8 +329,9 @@ describe('LastRunsStrip: fetch-mode races and partial data (review fix 11)', () 
     // a row without a run cannot link anywhere: skipped, never a crash
     const cells = w.findAll('[data-testid^="lrs-cell-"]')
     expect(cells).toHaveLength(1)
-    expect(cells[0]!.text()).toContain('#1')
+    expect(cells[0]!.text()).toContain('unknown run')
     expect(w.find('[data-testid="lrs-cell-0"]').attributes('title')).toContain('time unknown')
+    expect(w.find('[data-testid="lrs-cell-0"]').attributes('title')).toContain('#1')
     expect(w.find('[data-testid="lrs-count"]').text()).toContain('1 run so far')
   })
 })

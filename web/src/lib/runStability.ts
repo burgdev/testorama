@@ -87,7 +87,11 @@ export function stabilityTags(
   if (nf > 0) {
     tags.push({
       kind: 'new-fails',
-      label: `new ${nf}`,
+      // B1A-09 (FABLE-DECIDED, folded into B1A-04): the honest word is
+      // UNTRIAGED — these failures have no open-defect link at finish.
+      // "new" stays reserved for the transition (new failed vs the
+      // previous run), which a reader otherwise assumes this means.
+      label: `untriaged ${nf}`,
       title: `${nf} failure${nf === 1 ? '' : 's'} with no open-defect link at finish (the triage signal)`,
     })
   }

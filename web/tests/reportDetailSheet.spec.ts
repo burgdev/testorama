@@ -144,7 +144,12 @@ function mockApi() {
       const flt = eff.searchParams.get('filter') ?? ''
       if (flt.startsWith('id==')) {
         const rid = decodeURIComponent(flt.slice(4))
-        return { data: rows.filter((r) => r.id === rid), page: { total: 1 } }
+        // 'rz' stands for a result BEYOND the loaded flat page: the
+        // one-row id== fetch still resolves it (the B1A-02 deep-link
+        // path); 'nope' resolves to nothing (the honest missing state)
+        const hit = rows.filter((r) => r.id === rid)
+        if (rid === 'rz') return { data: [mk({ id: 'rz', caseId: 'case-z', name: 'test_beyond_page', status: 'broken' })], page: { total: 1 } }
+        return { data: hit, page: { total: hit.length } }
       }
       return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
     }
@@ -359,6 +364,95 @@ describe('the sheet laws (§4 gate 4)', () => {
     await settle()
     expect(router.currentRoute.value.hash).toBe('')
     await vi.waitFor(() => expect(closed()).toBe(true))
+    w.unmount()
+  })
+})
+
+describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY tier', () => {
+  /** the cold deep link: the report URL carries the #rid at MOUNT
+   *  (a link shared from Slack/CI/a defect — the app boots straight
+   *  into the selection). The hash→selection resolution must fire on
+   * the cold mount, not only on in-session hash changes. */
+  const mountDeepLink = async (hash: string) => {
+    stubTiers(true, false)
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#${hash}`)
+    return { w, router }
+  }
+
+  it('a compact deep link (#res_ in the URL at mount) opens the DETAIL SHEET with that test', async () => {
+    const { w, router } = await mountDeepLink('ra')
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    const dialog = sheet()
+    expect(dialog).toBeTruthy()
+    await vi.waitFor(() => expect(closed()).toBe(false))
+    // the payload is THE selected test, not the overview
+    expect(dialog?.querySelector('.rp-detail-body')).toBeTruthy()
+    expect(dialog?.textContent).toContain('test_login')
+    w.unmount()
+  })
+
+  it('History and Retries are reachable from the sheet (the tabs mount in the drawer)', async () => {
+    const { w } = await mountDeepLink('ra')
+    await vi.waitFor(() => expect(closed()).toBe(false))
+    const dialog = sheet()
+    const tabs = dialog?.querySelectorAll('[data-testid^="detail-tab-"]') ?? []
+    const ids = Array.from(tabs).map((t) => t.getAttribute('data-testid'))
+    expect(ids).toContain('detail-tab-summary')
+    expect(ids).toContain('detail-tab-history')
+    expect(ids).toContain('detail-tab-retries')
+    w.unmount()
+  })
+
+  it('a deep link to a result BEYOND the loaded page (the id== fetch path) still opens the sheet', async () => {
+    // rz is not in the flat page mock (rows are ra/rb) — resolveRid
+    // must reach the one-row id== fetch and open the sheet with it
+    const { w } = await mountDeepLink('rz')
+    await vi.waitFor(() => expect(closed()).toBe(false))
+    const dialog = sheet()
+    expect(dialog?.querySelector('.rp-detail-body')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('a deep link to a DEAD #rid shows the honest missing state in the sheet, never the bare overview', async () => {
+    const { w } = await mountDeepLink('nope')
+    await vi.waitFor(() => {
+      expect(closed()).toBe(false)
+      expect(sheet()?.querySelector('[data-testid="report-select-missing"]')).toBeTruthy()
+    })
+    w.unmount()
+  })
+
+  it('clearing the hash while the id== fetch is in flight CLOSES the sheet (no stuck loading trap)', async () => {
+    // the review's stuck-sheet trap: the sheet opened on selectLoading;
+    // the resolve was invalidated (sseq++), so its finally never reset
+    // the flag — Escape/Back/backdrop all fell through and the sheet
+    // hung on an empty "Test details" forever. The clear path must
+    // drop the flag itself (and the close path must honor it).
+    let release!: (v: unknown) => void
+    const gated = new Promise((r) => { release = r })
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+      const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+      const flt = (opts?.params?.filter ?? '') as string
+      if (eff.toString().includes(`/testruns/${TESTRUN}/results`) && flt === 'id==rz') {
+        await gated
+        return { data: [mk({ id: 'rz', caseId: 'case-z', name: 'test_beyond_page', status: 'broken' })], page: { total: 1 } }
+      }
+      return inner(typeof url === 'string' ? url : url.toString(), opts)
+    })
+    const { w, router } = await mountDeepLink('rz')
+    // the sheet is open on the PENDING resolve (selectLoading posture)
+    await vi.waitFor(() => expect(closed()).toBe(false))
+    // clear the hash (hardware Back / a shared-link dismiss): the
+    // watcher fires the clear path while the fetch is still pending
+    await router.replace({ hash: '' })
+    await flushPromises()
+    // THE assertion: the sheet CLOSED — not stuck on selectLoading
+    expect(closed()).toBe(true)
+    // and the late resolve cannot resurrect anything
+    release({ data: [mk({ id: 'rz', caseId: 'case-z', name: 'test_beyond_page', status: 'broken' })], page: { total: 1 } } as never)
+    await flushPromises()
+    expect(closed()).toBe(true)
     w.unmount()
   })
 })

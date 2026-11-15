@@ -85,7 +85,7 @@ describe('stabilityTags (one run smart tags)', () => {
   it('new fails and flaky read the run OWN counters, ordered new → flaky → slow', () => {
     const tags = stabilityTags(run({ counters: { passed: 6, failed: 2, broken: 1, skipped: 0, unknown: 0, total: 9, flaky: 3, knownFails: 1, newFails: 2 } }))
     expect(tags.map((t) => t.kind)).toEqual(['new-fails', 'flaky'])
-    expect(tags[0].label).toBe('new 2')
+    expect(tags[0].label).toBe('untriaged 2')
     expect(tags[1].label).toBe('flaky 3')
     // every tag carries its full story (the title is the a11y path)
     for (const t of tags) expect(t.title.length).toBeGreaterThan(10)
@@ -146,9 +146,9 @@ describe('the mounted run grid (TestRunTable)', () => {
     ]
     const w = mountTable(items)
     const hot = w.find('[data-testrun="hot"]')
-    // all three tags on the outlier: new 2, flaky 2, ×3.0 — each with
+    // all three tags on the outlier: untriaged 2, flaky 2, ×3.0 — each with
     // its glyph (never hue-only) and its full title
-    expect(hot.find('[data-testid="stag-new-fails-hot"]').text()).toBe('new 2')
+    expect(hot.find('[data-testid="stag-new-fails-hot"]').text()).toBe('untriaged 2')
     expect(hot.find('[data-testid="stag-flaky-hot"]').text()).toBe('flaky 2')
     expect(hot.find('[data-testid="stag-slow-hot"]').text()).toContain('×3.0')
     expect(hot.find('[data-testid="stag-slow-hot"]').attributes('title')).toContain('median')

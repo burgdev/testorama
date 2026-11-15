@@ -6,6 +6,10 @@
  * One capture serves all review blocks; re-runs overwrite the same
  * names so re-shows are comparable.
  *
+ * B1A-05 (fix-b1a-musts): the STATES round — the empty/error/not-found
+ * captures fable's verdict gated HAPPY on (probe 1), eight states ×
+ * both themes × both viewports, fresh page per state.
+ *
  * Block 0 round 2 (B0-09 / R7, the evidence-pack fixes):
  *   - settings/storage use the REAL routes (`/settings?project=` and
  *     `/storage` — routes.ts; the space-scoped guesses 404'd)
@@ -52,6 +56,11 @@ const RES_FLAKY = 'res_01M7BC5JQWQZMHX9ZTXPWJGNAE' // the flaky pass (1 in-doc r
 const CASE_FXBOB = 'c10499baeed3df944335aae6e' // test_login_matrix[firefox-bob]
 const DEFECT = 'd7b63e79350b0bad3c920822d97fdda4' // the firefox x bob product defect
 const BOARD = 'dsh_24f2ce119207c5e2e619910e783f1681' // the "Trends" board
+// B1A-05: a REAL zero-result finished run (created once via the public
+// API: POST testruns + finish, no results) — the empty-report state
+// rides a real run so every feed answers its true shape (the tree root
+// 404s tree-node-not-found, the flat set is empty, counters are zero)
+const EMPTY_RUN = 'run_01M7F9QNX4EMRR6WQ2NA94E90P' // "Empty showcase run"
 
 /** route → view; `clicks` are data-testids clicked (in order) after
  *  load — the tab/overlay surfaces are VIEW STATE, not URL params. */
@@ -108,6 +117,76 @@ const VPS = [
   { w: 390, h: 844, tag: 'mobile' },
 ]
 
+// ── B1A-05: the empty/error/not-found STATE captures (fable probe 1:
+// "'never reads as empty' is exactly the kind of claim that needs a
+// picture"). Six ordered by the review (testruns empty, filtered-empty,
+// report 404, dead #res_ selection, defects outage, registry empty) +
+// the two the lane brief names separately (the empty report, the empty
+// dashboard). Fable's round-1 list is the oracle; the copy stands as
+// written (FABLE-DECIDED) — captures only, no copy changes.
+//
+// FIXTURE HONESTY: the states that the seeded demo cannot reach
+// without polluting shared evidence carry `fixture: 'route-intercept'`
+// — the sweep intercepts the named wire feeds and serves the documented
+// envelope shape (empty list, zero counters, HTTP 500); the captured
+// surface is the app's TRUE rendering for that wire shape. The
+// manifest records the method so a reviewer knows what is real and
+// what is a served shape. The 404 / dead-selection / filtered-empty
+// states ride REAL URLs against the live server (no interception).
+const emptyEnvelope = { data: [], page: { limit: 50, offset: 0, total: 0 } }
+const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+
+const STATES = [
+  // 1. fresh-project testruns empty: the list feed serves nothing
+  {
+    name: 'testruns-empty', state: 'empty', path: `${DEMO}/testruns`, fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/projects\/demo\/testruns\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+    },
+  },
+  // 2. filtered-empty testruns: a REAL filter that matches nothing
+  {
+    name: 'testruns-filter-empty', state: 'empty',
+    path: `${DEMO}/testruns?filter=${encodeURIComponent("build_name=='zzznothing'")}`,
+  },
+  // 3. report ResourceState 404: a REAL unknown testrun id
+  { name: 'report-notfound', state: 'notfound', path: `${DEMO}/testruns/run_01M70YN7Z9NOTFND99REPORT/report` },
+  // 4. report-select-missing: a REAL dead #res_ deep link (B1A-02's
+  //    honest missing state — at 390 it rides the detail sheet)
+  {
+    name: 'report-select-missing', state: 'notfound',
+    path: `${DEMO}/testruns/${RUN}/report/#res_01M70YN98ACSCXP2QNXD3YY7KS0`,
+  },
+  // 5. the empty report: a REAL zero-result run (EMPTY_RUN above —
+  //    every feed answers its true shape, no interception)
+  { name: 'report-empty', state: 'empty', path: `${DEMO}/testruns/${EMPTY_RUN}/report` },
+  // 6. defects outage: one feed (the triage queue) answers 500 — the
+  //    load error must surface, never an empty registry
+  {
+    name: 'defects-outage', state: 'error', path: `${DEMO}/defects`, fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/projects\/demo\/triage\/queue/, (r) =>
+        r.fulfill(json(500, { status: 500, error: 'internal', message: 'simulated outage (sweep fixture)' })))
+    },
+  },
+  // 7. registry empty: every registry feed serves nothing
+  {
+    name: 'registry-empty', state: 'empty', path: `${DEMO}/defects`, fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/projects\/demo\/triage\/queue/, (r) => r.fulfill(json(200, emptyEnvelope)))
+      await page.route(/\/api\/v1\/projects\/demo\/defects\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+      await page.route(/\/api\/v1\/projects\/demo\/mutes\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+    },
+  },
+  // 8. the empty dashboard: no boards — the template-picker empty state
+  {
+    name: 'dashboard-empty', state: 'empty', path: `${DEMO}/dashboards`, fixture: 'route-intercept',
+    async setup(page) {
+      await page.route(/\/api\/v1\/projects\/demo\/dashboards\?/, (r) => r.fulfill(json(200, { data: [] })))
+    },
+  },
+]
+
 const manifest = []
 const browser = await chromium.launch()
 for (const vp of VPS) {
@@ -155,6 +234,32 @@ for (const vp of VPS) {
         entry.error = String(err).slice(0, 160)
         manifest.push(entry)
         console.log(`sweep: ${file} FAILED: ${entry.error}`)
+      }
+    }
+    // ── B1A-05: the empty/error/not-found states (STATES above). A
+    // FRESH PAGE per state (the intercepts are per-page — a state's
+    // fixture must never bleed into the next route's feeds). ──
+    for (const s of STATES) {
+      const file = `${s.name}-${s.state}-${theme}-${vp.tag}.png`
+      const entry = { route: s.name, path: s.path, state: s.state, theme, viewport: vp.tag, file }
+      if (s.fixture) entry.fixture = s.fixture
+      const spage = await ctx.newPage()
+      try {
+        if (s.setup) await s.setup(spage)
+        await spage.goto(base + s.path, { waitUntil: 'load', timeout: 30000 })
+        await spage.waitForTimeout(1800)
+        const sw = await spage.evaluate(() => document.documentElement.scrollWidth)
+        entry.scrollWidth = sw
+        entry.scrollGate = sw <= vp.w ? 'pass' : 'fail'
+        await spage.screenshot({ path: join(outDir, file), fullPage: false })
+        manifest.push(entry)
+        console.log(`sweep: ${file} (scrollWidth ${sw} ${entry.scrollGate})`)
+      } catch (err) {
+        entry.error = String(err).slice(0, 160)
+        manifest.push(entry)
+        console.log(`sweep: ${file} FAILED: ${entry.error}`)
+      } finally {
+        await spage.close()
       }
     }
     await ctx.close()

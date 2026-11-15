@@ -553,9 +553,18 @@ async function resolveRid(rid: string) {
 function onHashChange() {
   const rid = hashRid()
   if (!rid) {
+    // invalidate any in-flight resolve BEFORE clearing: a close during
+    // the id== fetch (B1A-02) must not resurrect the selection — the
+    // hash is the truth, and the hash is gone. The loading flag drops
+    // HERE too: resolveRid's finally only resets it when mySeq === sseq,
+    // so without this a cleared-hash close leaves selectLoading true
+    // forever and the sheet can never dismiss (the review's stuck-sheet
+    // trap)
+    sseq++
     selected.value = null
     selectedExtra.value = null
     selectMissing.value = false
+    selectLoading.value = false
     return
   }
   if (selected.value?.id === rid) return
@@ -591,6 +600,7 @@ function clearSelection() {
   selected.value = null
   selectedExtra.value = null
   selectMissing.value = false
+  selectLoading.value = false
   writeSelectionHash('', 'replace')
 }
 
@@ -615,7 +625,9 @@ watch(
 // entry.
 const { compact, wide } = useViewport()
 const overviewSheet = ref(false)
-const sheetOpen = computed(() => !wide.value && (!!selected.value || overviewSheet.value))
+const sheetOpen = computed(
+  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || overviewSheet.value),
+)
 
 /** a selection arriving under an open overview sheet takes the sheet
  *  over (the hash is the truth; the overview flag folds away) */
@@ -624,14 +636,19 @@ watch(selected, (s) => {
 })
 
 const sheetTitle = computed(() =>
-  selected.value ? (selected.value.name || selected.value.stableKey || 'Test details') : 'Overview',
+  selected.value || selectLoading.value || selectMissing.value
+    ? (selected.value?.name || selected.value?.stableKey || 'Test details')
+    : 'Overview',
 )
 
 /** every close path (the sheet's Back, Escape, the backdrop tap)
  *  routes here: a selection clears via the URL law, the overview
  *  sheet just folds its flag */
 function onSheetClose() {
-  if (selected.value) {
+  // selectLoading closes like a resolved selection (the review fix):
+  // a sheet that opened for an in-flight deep link must dismiss even
+  // though nothing resolved yet
+  if (selected.value || selectMissing.value || selectLoading.value) {
     clearSelection()
     return
   }
@@ -2378,8 +2395,13 @@ const durationText = computed(() => {
               <CounterBar
                 class="rp-counterbar"
                 :counts="counters"
-                :bar-width="'120px'"
-              />
+                bar-width="120px"
+                :numeric="false"
+              /><!-- B1A-07 (FABLE-DECIDED, folded into B1A-03): the counts render
+                   ONCE here — the clickable status row below the tree is the
+                   awesome-parity summary+filter; the Summary tab keeps the %
+                   figure, the bar (its aria summary still names every count)
+                   and the new/known chips -->
               <div class="rp-chips">
                 <span
                   v-if="counters.flaky"
@@ -2396,7 +2418,7 @@ const durationText = computed(() => {
                 ><PreactIsland
                   :comp="SvgIcon"
                   :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
-                /> new <b class="tor-nums">{{ counters.newFails }}</b></span>
+                /> untriaged <b class="tor-nums">{{ counters.newFails }}</b></span>
                 <span
                   v-if="counters.knownFails"
                   class="rp-chip"
@@ -2568,7 +2590,7 @@ const durationText = computed(() => {
                   >{{ d.state }}</span>
                   <router-link
                     class="rp-defect-title"
-                    :to="{ name: 'defects', params: projectParams(project) }"
+                    :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: d.id } }"
                     :title="d.title"
                   >{{ d.title }}</router-link>
                   <span class="rp-dim tor-nums">{{ d.occurrences }}×</span>
@@ -2579,6 +2601,14 @@ const durationText = computed(() => {
                 class="rp-none"
               >
                 + {{ defectsRows.length - 12 }} more: open Defects for all.
+              </p>
+              <!-- B1A-06 (FABLE-DECIDED): a triager who saw ONE defect lands
+                   on it; the registry stays reachable as the footer -->
+              <p class="rp-none">
+                <router-link
+                  class="rp-defects-all"
+                  :to="{ name: 'defects', params: projectParams(project) }"
+                >All defects →</router-link>
               </p>
             </template>
             <p
@@ -3146,7 +3176,7 @@ const durationText = computed(() => {
       v-else
       :open="sheetOpen"
       :title="sheetTitle"
-      :label="selected ? 'Test details' : 'Run overview'"
+      :label="selected || selectLoading || selectMissing ? 'Test details' : 'Run overview'"
       @close="onSheetClose"
       @pane-keydown="onPanelKeydown"
     >
@@ -3917,6 +3947,14 @@ const durationText = computed(() => {
   text-decoration: none;
 }
 .rp-defect-title:hover {
+  text-decoration: underline;
+}
+.rp-defects-all {
+  color: var(--color-link-text);
+  text-decoration: none;
+  font-weight: 500;
+}
+.rp-defects-all:hover {
   text-decoration: underline;
 }
 .rp-attachments {

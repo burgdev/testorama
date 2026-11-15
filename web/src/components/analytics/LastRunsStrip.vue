@@ -30,7 +30,7 @@ import type { HistoryItem, ListEnvelope } from '@/api/types'
 import { absTime, humanDuration } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, type LastRunCell } from '@/lib/lastRuns'
+import { fittedCount, lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, LRS_CELL_MIN, LRS_GAP, type LastRunCell } from '@/lib/lastRuns'
 
 const props = withDefaults(
   defineProps<{
@@ -111,9 +111,43 @@ onBeforeUnmount(() => {
 
 const source = computed<HistoryItem[]>(() => props.history ?? fetched.value)
 
-const cells = computed<LastRunCell[]>(() =>
+// ── the B1A-03 fit law: the strip fits its pane, the current run
+// always visible. The pane width is MEASURED (ResizeObserver on the
+// cells track); the count that fits is floor((w+gap)/(cell+gap)) and
+// the visible window keeps the newest cells, clamped so the viewed
+// run's cell never falls off (lastRunWindow). Environments without
+// ResizeObserver (jsdom) keep the full limit — no layout, no fit. ──
+const cellsEl = ref<HTMLElement | null>(null)
+const paneWidth = ref(0)
+let ro: ResizeObserver | null = null
+// the ol is v-else (it renders only once data lands) — wire the
+// observer when the ELEMENT appears, not on mount (cellsEl is null
+// while the loading/empty states render)
+watch(cellsEl, (el) => {
+  ro?.disconnect()
+  ro = null
+  paneWidth.value = 0
+  if (!el || typeof ResizeObserver !== 'function') return
+  ro = new ResizeObserver((entries) => {
+    const w = entries.at(-1)?.contentRect.width ?? 0
+    if (w > 0) paneWidth.value = w
+  })
+  ro.observe(el)
+})
+onBeforeUnmount(() => {
+  ro?.disconnect()
+  ro = null
+})
+
+const allCells = computed<LastRunCell[]>(() =>
   lastRunCells(source.value, { currentRunId: props.currentRunId || undefined, max: props.limit }),
 )
+/** how many cells fit the measured pane (the full limit until the
+ *  first measurement lands — one paint at most) */
+const fit = computed(() =>
+  paneWidth.value > 0 ? fittedCount(paneWidth.value, props.limit, LRS_CELL_MIN, LRS_GAP) : props.limit,
+)
+const cells = computed<LastRunCell[]>(() => lastRunWindow(allCells.value, fit.value))
 const labels = computed(() => lastRunLabels(cells.value))
 const countLine = computed(() => (cells.value.length ? lastRunCountLine(cells.value, props.limit) : ''))
 const lastIndex = computed(() => cells.value.length - 1)
@@ -133,12 +167,12 @@ function titleOf(cell: LastRunCell): string {
 <template>
   <section
     class="strip"
-    :aria-label="`Last ${limit} runs`"
+    :aria-label="`Last ${cells.length} runs`"
     data-testid="lrs-strip"
   >
     <div class="head">
       <h3 class="title">
-        Last {{ limit }} runs
+        Last {{ cells.length }} runs
       </h3>
       <p
         v-if="countLine"
@@ -184,6 +218,7 @@ function titleOf(cell: LastRunCell): string {
 
     <ol
       v-else
+      ref="cellsEl"
       class="cells"
       data-testid="lrs-cells"
     >
@@ -287,6 +322,13 @@ export default { name: 'LastRunsStrip' }
   gap: var(--tor-space-2);
   overflow-x: auto;
   scrollbar-width: thin;
+  /* POSITIONED (B1A-03): the cells' sr-only spans are position:absolute
+   * with no offsets — without a positioned ancestor their containing
+   * block is the viewport, so the LAST cell's mark escaped every clip
+   * (ol, pane, shell) and stretched documentElement.scrollWidth by
+   * the overhang (the 29px desktop overflow). Relative here folds
+   * them into the ol's own scroll clip. */
+  position: relative;
 }
 .cell {
   flex: 0 0 auto;

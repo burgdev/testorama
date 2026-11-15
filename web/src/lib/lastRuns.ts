@@ -65,17 +65,16 @@ export function lastRunCells(history: HistoryItem[], opts: { currentRunId?: stri
   return cells.slice(Math.max(0, cells.length - max))
 }
 
-const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-const fmtDayTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const fmtDayTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** the honest date form for a run window: time-only when every run
- *  shares a day, day+time when two runs share a day but the window
- *  spans more, the bare day otherwise (the chart-label degradation) */
+ *  shares a day, day+time once the window spans more (B1A-03: the
+ *  label is the compact date-time — "Nov 9, 21:05" — never a bare day
+ *  that cannot tell two runs apart) */
 function dateFormatFor(days: string[]): Intl.DateTimeFormat {
   if (new Set(days).size === 1) return fmtTime
-  if (days.some((d, i) => days.indexOf(d) !== i)) return fmtDayTime
-  return fmtDay
+  return fmtDayTime
 }
 
 /** the cell identity: the run's "#N" tail when the title carries one,
@@ -85,21 +84,53 @@ export function runIdentityOf(entry: HistoryItem): string {
   return runNameTail(t?.title) ?? shortRunId(t?.id) ?? ''
 }
 
-/** the under-cell labels, one per cell: identity + " · " + date. The
- *  date degrades honestly (the chart-label model): time-only when every
- *  run shares a day, day+time when two runs share a day but the window
- *  spans more, the bare day otherwise. An identity with nothing to show
- *  yields the date alone. */
+/** the under-cell labels, one per cell: the compact DATE-TIME alone
+ *  (B1A-03: the identity tail — eight cells reading "#1 · Nov 9" —
+ *  carried no signal; the run's ref/title rides the cell's tooltip,
+ *  which lastRunTitle already carries first). The date degrades
+ *  honestly (the chart-label model): time-only when every run shares
+ *  a day, day+time when two runs share a day but the window spans
+ *  more, the bare day otherwise. No time at all yields 'unknown run'. */
 export function lastRunLabels(cells: LastRunCell[]): string[] {
   const times = cells.map((c) => entryTime(c.entry))
   const fmt = dateFormatFor(times.map((t) => (t === null ? '' : new Date(t).toDateString())))
-  return cells.map((c, i) => {
+  return cells.map((_c, i) => {
     const t = times[i]
-    const when = t === null ? '' : fmt.format(new Date(t))
-    const id = runIdentityOf(c.entry)
-    if (id && when) return `${id} · ${when}`
-    return id || when || 'unknown run'
+    return (t === null ? '' : fmt.format(new Date(t))) || 'unknown run'
   })
+}
+
+// ── the B1A-03 fit law: the strip fits its pane, the current run
+// always visible ─────────────────────────────────────────────────
+
+/** the cell + gap geometry the strip renders (LastRunsStrip's .cell
+ *  width and .cells gap — kept here so fittedCount and the CSS move
+ *  together) */
+export const LRS_CELL_MIN = 76
+export const LRS_GAP = 8
+
+/** how many cells FIT a pane of `px` pixels: n cells need n·cellMin +
+ *  (n-1)·gap ≤ px, so n ≤ (px+gap)/(cellMin+gap); clamped to at least
+ *  1 (a pane always shows one cell — the current run) and at most
+ *  `max` (the strip's own limit). */
+export function fittedCount(px: number, max = 10, cellMin = LRS_CELL_MIN, gap = LRS_GAP): number {
+  if (!Number.isFinite(px) || px <= 0) return max
+  const n = Math.floor((px + gap) / (cellMin + gap))
+  return Math.min(max, Math.max(1, n))
+}
+
+/** the visible window of `n` cells from the collapsed set: the NEWEST
+ *  n (the oldest drops first — the current run, usually the newest,
+ *  always survives); when the viewed run is OLDER than the newest n
+ *  (an old run opened from history), the window ENDS AT the current
+ *  run so the you-are-here cell never falls off the pane (B1A-03's
+ *  clipped-cell finding). */
+export function lastRunWindow(cells: LastRunCell[], n: number): LastRunCell[] {
+  if (cells.length <= n) return cells
+  const curIdx = cells.findIndex((c) => c.isCurrent)
+  if (curIdx < 0 || curIdx >= cells.length - n) return cells.slice(cells.length - n)
+  // the current run sits before the newest-n window: end at it
+  return cells.slice(Math.max(0, curIdx - n + 1), curIdx + 1)
 }
 
 /** the honest count line: "10 runs · oldest to newest" when the strip
