@@ -79,6 +79,20 @@ func freePort(t *testing.T) int {
 
 // startE2EServer boots the real server on a scratch DB and waits for health.
 // Returns the base URL.
+// stripForwardedTransport deletes the forwarding headers from every
+// proxied request at RoundTrip time (fix-b4-musts B4-04: auth mode none
+// refuses them outright, and httputil.ReverseProxy APPENDS
+// X-Forwarded-For after the director runs — a director-level delete is
+// too early). The e2e proxies below front a none-mode server purely to
+// stall or fail requests; the forwarded shape is not what they test.
+type stripForwardedTransport struct{ base http.RoundTripper }
+
+func (s stripForwardedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r.Header.Del("X-Forwarded-For")
+	r.Header.Del("Forwarded")
+	return s.base.RoundTrip(r)
+}
+
 func startE2EServer(t *testing.T) string {
 	t.Helper()
 	return startE2EServerAddr(t, "127.0.0.1:"+strconv.Itoa(freePort(t)))
@@ -469,11 +483,19 @@ func TestE2EWatchSIGTERMMidBatch(t *testing.T) {
 	dir := t.TempDir()
 	ref := fmt.Sprintf("agent-sig-%d#1", time.Now().UnixNano())
 
+	// The stall proxy forwards with X-Forwarded-For stripped: mode none
+	// refuses forwarded headers outright (fix-b4-musts B4-04 — a proxy
+	// in front of the anonymous-admin mode is the mode being misused).
+	// The strip must live in the TRANSPORT: ReverseProxy.ServeHTTP appends
+	// the client IP to X-Forwarded-For AFTER the director runs, so a
+	// director-level delete is too early. This test's purpose is the
+	// WATCH SIGTERM semantics, not the proxy posture.
 	target, err := url.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = stripForwardedTransport{http.DefaultTransport}
 	gate := make(chan struct{})
 	var releaseOnce sync.Once
 	release := func() { releaseOnce.Do(func() { close(gate) }) }
@@ -823,11 +845,15 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 	// The proxy forwards testrun create/heartbeat but 400s uploads+finish —
 	// a fast, deterministic stand-in for "the server broke after testrun
 	// creation" (400 is permanent, so no retry backoff delays the park).
+	// The failing proxy forwards with X-Forwarded-For stripped too (the
+	// fix-b4-musts B4-04 forwarded-header tripwire — see the stall proxy
+	// above; the strip must be transport-level).
 	target, err := url.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = stripForwardedTransport{http.DefaultTransport}
 	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/uploads") || strings.HasSuffix(r.URL.Path, "/finish") {
 			w.WriteHeader(http.StatusBadRequest)

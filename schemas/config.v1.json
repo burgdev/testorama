@@ -488,12 +488,15 @@
     },
     "trackers": {
       "additionalProperties": false,
-      "description": "Issue-tracker outbound hardening (catch-up review #4 F2): the http(s) base_url scheme gate is always on (enforced in the tracker package at both def layers); this section carries the opt-in netguard for private tracker destinations. Definitions live in trackers.yaml (config dir) or the API — never here.",
+      "description": "Issue-tracker outbound egress (fix-b4-musts B4-02): the SSRF guard is always on for tracker dials (scheme gate enforced at both def layers in the tracker package); this section carries the OPERATOR allowlist admitting on-prem private targets. Definitions live in trackers.yaml (config dir) or the API — never here.",
       "properties": {
-        "netguard": {
-          "default": false,
-          "description": "Route every outbound tracker fetch through the SSRF netguard: private destinations (loopback, RFC1918, link-local incl. cloud metadata, ULA, CGNAT …) refuse at dial time; redirects stay same-host. Default false — on-prem Jira Data Center targets private addresses legitimately. Opting in is the explicit cloud-trackers-only posture: on-prem base_urls fail with visible job errors. Boot-time only; restart to apply.",
-          "type": "boolean"
+        "allow_private_hosts": {
+          "default": null,
+          "description": "AllowPrivateHosts is the OPERATOR allowlist admitting on-prem tracker targets at private addresses through the SSRF netguard (hosts like \"jira.corp.local\", IP literals, or CIDRs). The guard is ALWAYS ON for tracker egress — a tenant-writable base_url must never reach the operator's internal network — so this list, not a toggle, is the on-prem posture. Config-plane only; never writable through the API. Boot-time only; restart to apply. (Retires the old netguard opt-in: the default flipped, fable B4-02.)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"

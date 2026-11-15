@@ -805,6 +805,11 @@ func TestE2ETestoRunFinishFailsExitOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	// fix-b4-musts B4-04: strip the forwarding headers at transport
+	// time — mode none refuses them, and ReverseProxy appends
+	// X-Forwarded-For after the director runs (see e2e_test.go's
+	// stripForwardedTransport).
+	proxy.Transport = stripForwardedTransport{http.DefaultTransport}
 	finFailing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/finish") {
 			w.WriteHeader(http.StatusBadRequest)

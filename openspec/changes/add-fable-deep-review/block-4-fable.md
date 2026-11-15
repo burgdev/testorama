@@ -1,6 +1,9 @@
 # Block 4 — Security (adversarial) — fable's judgment
 
-VERDICT: NOT HAPPY (round 1) — open musts: B4-01, B4-02, B4-03, B4-04
+VERDICT: NOT HAPPY (round 2) — open must: B4-20 (the account bound landed by B4-01 can be switched off by one unauthenticated address). B4-01..04 landed at 85f6eac; B4-02, B4-03, B4-04 are closed.
+
+Round 2 is appended at the end ("Round 2 — judgment"). Each must below
+carries a `STATE (round 2)` line; the round-1 text is unchanged.
 
 Advisor mode: I judged `block-4-evidence.md` and spot-checked nine narrow
 excerpts I distrusted. Confidence is tagged per finding:
@@ -19,6 +22,18 @@ It is the top finding.
 ### B4-01 — the login limiter bounds nothing [read]
 
 `B4-01 | must | internal/server/routes_users.go:90-262 | Every password guess is evaluated; the three limiters only pick between 401 and 429 AFTER the verdict. Unbounded online guessing + unauthenticated bcrypt CPU exhaustion. | Pre-credential non-consuming block check; failures consume; reset only the account bucket; known-good exemption; bcrypt semaphore. | n`
+
+**STATE (round 2): LANDED as specified @ 85f6eac — reopened in part by
+B4-20 (must) and B4-21.** Tests, all green on the landed tree
+(`internal/server/it_login_bound_internal_test.go`):
+`TestLoginBlockedGuessNeverReachesVerifier`,
+`TestLoginOwnAccountSuccessDoesNotRefillIPBudget`,
+`TestLoginBlockedGuessNeverRunsBcrypt`,
+`TestLoginKnownGoodPairSurvivesTargetedLockout`,
+`TestLoginAccountOverflowDoesNotLockFreshAccounts`,
+`TestLoginBcryptConcurrencyIsBounded`. Red at 85f6eac^ [ran]: the
+first two (200 where 429 is wanted; 401 where 429 is wanted). The other
+four need seams that do not exist at the parent and could not run there.
 
 Evidence: `s.sessions.Login(...)` runs unconditionally; `failAccountBudget`
 / `failOrgBudget` / `failIPBudget` are called only inside `if token == ""`.
@@ -68,6 +83,22 @@ Adversarial tests (`internal/server`, counting verifier injected):
 
 `B4-02 | must | internal/tracker/client.go:64-71, def.go:141-147, plane.go:97-174 | Default client is a bare http.Client: no dial guard, cross-host redirects followed, env proxy honored. A project maintainer (tracker:write, per digest) points base_url at the internal network; non-2xx bodies echo 300 chars into job status. | Flip the default to guarded; private reachability via an operator allowlist; tighten base_url. | n`
 
+**STATE (round 2): LANDED @ 85f6eac — closed.** The token-repoint
+[probe] was real (200 with the attacker host at the parent) and is
+closed for the live session; what survives a restart is B4-23 (should).
+Tests, all green (`internal/tracker/client_guard_test.go`,
+`internal/server/it_tracker_repoint_internal_test.go`):
+`TestTrackerDefaultRefusesPrivateDestinations`,
+`TestTrackerRedirectToPrivateRefused`,
+`TestTrackerAllowlistedPrivateHostStillWorks`,
+`TestTrackerCallErrorNeverEchoesGuardedBody`,
+`TestTrackerBaseURLRejectsQueryFragmentUserinfo`,
+`TestTrackerHostChangeRequiresTokenReentry`,
+`TestTrackerRecreateAfterDeleteRequiresTokenReentry`. Red at 85f6eac^
+[ran]: six of the seven (the client tests adapted to the old
+`NewClient(def, false)` default). `…AllowlistedPrivateHostStillWorks`
+is the control and is green on both sides.
+
 Digest probe 1 is real and worse than stated:
 - `validateBaseURL` accepts a query and fragment, and the request is
   `BaseURL + path`. `http://169.254.169.254/latest/meta-data/iam/security-credentials/role?`
@@ -104,6 +135,15 @@ Adversarial tests:
 
 `B4-03 | must | internal/auth/routes.go:748-754, internal/server/handlers.go:253-268 | The one content route with no org or project predicate: any files:read principal anywhere on the instance fetches any blob whose hash it holds. | Serve-time reference check; URLs unchanged. | n`
 
+**STATE (round 2): LANDED @ 85f6eac — closed.** Tests, all green
+(`internal/server/it_blob_tenancy_internal_test.go`):
+`TestBlobForeignOrgIs404`, `TestBlobAccessEndsWithProjectAccess`,
+`TestBlobSharedHashServesOnlyReferencingTenants`. Red at 85f6eac^
+[ran]: all three (200 with bytes where 404 is wanted). The isolation
+and ref-grammar matrices were re-baselined; the sensitivity guard
+(`it_security_tenancyguard_test.go`) still has no blob case — see
+B4-25 (nice).
+
 "Unguessable" answers guessing; it does not answer:
 - **Revocation bypass**: a user removed from project X (or from org B)
   who keeps any other files:read credential on the instance keeps every
@@ -132,6 +172,17 @@ Adversarial tests:
 ### B4-04 — auth mode `none` is open to DNS rebinding [absence]
 
 `B4-04 | must | internal/auth/middleware.go:17, :378 (+ /mcp mount) | "Loopback only" is a BIND guard. Nothing checks Host or Origin, so any web page the developer visits can rebind to 127.0.0.1:<port> and act as admin, including hosted /mcp. A same-host reverse proxy defeats the bind guard outright. | In mode none: loopback Host gate + loopback Origin gate + forwarded-header tripwire. | n`
+
+**STATE (round 2): LANDED @ 85f6eac — closed.** Tests, all green
+(`internal/server/it_mode_none_gate_test.go`):
+`TestModeNoneRejectsForeignHost`, `TestModeNoneRejectsForeignOrigin`,
+`TestModeNoneRejectsProxiedRequests`, `TestModeNoneLoopbackStillWorks`,
+`TestModeNoneInsecureBindAllowsPrivateLiterals`. Red at 85f6eac^ [ran]:
+four of the five (`GET /api/v1/me` with `Host: evil.example` answered
+200 as the anonymous admin). `…LoopbackStillWorks` is the control and
+is green on both sides. Correction to round 1: `/mcp` already refused a
+foreign Host at the parent (403 from the MCP SDK's own check); the
+exposure was the API and the write routes.
 
 Greps: `ModeNone` appears only in the principal shortcut and one report
 route; no host gate or rebinding handling exists in `internal/server` or
@@ -283,4 +334,185 @@ The four must tests red-then-green; results of every [probe] test
 (B4-02 token repoint, B4-05 slug reuse, B4-07 host claim, B4-09 issuer
 plane, B4-14, B4-15, B4-16); the ID diff.
 
-VERDICT: NOT HAPPY (round 1) — open musts: B4-01, B4-02, B4-03, B4-04
+(Round-1 verdict, superseded: NOT HAPPY — open musts B4-01, B4-02,
+B4-03, B4-04.)
+
+---
+
+## Round 2 — judgment
+
+Scope, per the iteration protocol: the four musts' tests red-then-green
+and the ID diff. I spot-checked the landed code at 85f6eac (the diff of
+the touched functions, not the files) and ran two probes of my own
+against the login limiter. No code was modified; a throwaway probe test
+and a scratch tree of the parent commit were created and removed.
+
+### What I ran
+
+| Must | Green on the landed tree | Red at 85f6eac^ |
+|---|---|---|
+| B4-01 | 6 of 6 | 2 of 2 runnable (4 need seams the parent lacks) |
+| B4-02 | 7 of 7 | 6 of 6 (+1 control green on both sides) |
+| B4-03 | 3 of 3 | 3 of 3 |
+| B4-04 | 5 of 5 | 4 of 4 (+1 control green on both sides) |
+
+- Green: `just testf` over the 21 named tests, `./internal/server` and
+  `./internal/tracker`, worktree at HEAD (50a164f, code identical to
+  85f6eac for these packages).
+- Red: `git archive 85f6eac^` into a scratch tree, the new test files
+  dropped in, same recipe. The tracker client tests were adapted to the
+  parent's `NewClient(def, false)` signature; nothing else changed.
+- The red messages match the round-1 claims: a correct password after
+  ten wrong ones answered 200; a foreign-org blob answered 200 with
+  bytes; `Host: evil.example` on `/api/v1/me` answered 200 as the
+  anonymous admin; a repointed def was stored with the attacker host; a
+  redirect to loopback was followed.
+
+B4-02, B4-03 and B4-04 hold. B4-01 landed exactly as I specified it,
+and the specification has a hole — mine, not the implementer's.
+
+### New must
+
+`B4-20 | must | internal/auth/ratelimit.go:196-240 (Blocked → bucketLocked), internal/server/routes_users.go:154-163 | [ran] One unauthenticated address switches the per-account bound off for every account that has no bucket yet. The account check runs BEFORE the IP check and `Blocked` allocates a bucket for each unseen login name; at 65,536 buckets the fail-open limiter stops tracking new accounts. | `Blocked` never allocates; evict full buckets before failing open. | n`
+
+Probe (throwaway internal test, counting verifier, removed after the run):
+
+| | victim guesses (5 addresses, wrong password) | verifier calls |
+|---|---|---|
+| control | 10 × 401, then 30 × 429 | 10 |
+| after one address sent 65,586 junk logins | 40 × 401 | 40 |
+
+The pin cost the attacker 31 evaluated attempts; the other 65,555 were
+429s from its own drained IP bucket, each of which had already
+allocated an account bucket on the way in. No bcrypt, no credentials.
+Keeping the pin alive means touching each bucket inside the 10-minute
+idle sweep — about 110 requests a second, all bcrypt-free, because
+`refill` on a `Blocked` check refreshes `last`.
+
+Why it is a must and not a should: the IP bound keys the /64, and a
+single routed /48 is 65,536 of them. The account bucket is the only
+bound a v6 attacker meets, and it is the bound B4-01 exists to supply.
+Round-1 design item 4 (fail open at the cap so junk cannot lock
+everyone) is what made this possible; it traded "junk locks everyone"
+for "junk unlocks everyone".
+
+FABLE-DECIDED: three changes in `ratelimit.go`, both limiters.
+1. `Blocked` never allocates. An unseen key is not blocked and leaves
+   no trace; a bucket exists only after a spend.
+2. Eviction is by fullness, not idleness. A bucket that is full after
+   refill is indistinguishable from a fresh one, so deleting it loses
+   nothing. The periodic sweep and an at-cap pass (at most one per
+   second) both delete full buckets.
+3. Only when the map is still at the cap after that pass does the
+   account limiter fail open (and the IP limiter pool into overflow).
+   Reaching that state now needs 65,536 accounts each failing an
+   evaluated attempt every six seconds — more than ten thousand bcrypt
+   verifications a second through a gate that is GOMAXPROCS wide.
+
+Adversarial tests:
+- `TestLoginAccountMapCannotBePinnedByBlockedSource`
+  (`internal/server`) — the probe above; guess 11 on the victim is 429
+  "for this account" and the verifier saw exactly 10. **Fails today
+  (40 × 401, 40 calls).**
+- `TestBlockedCheckAllocatesNothing` (`internal/auth`) — 100,000
+  `Blocked` calls on unseen keys leave the map empty.
+- `TestFullBucketsAreEvictedBeforeFailOpen` (`internal/auth`) — fill to
+  the cap with spent buckets, advance the clock past a full refill, a
+  new key is tracked and its 11th spend is refused.
+- `TestLoginAccountOverflowDoesNotLockFreshAccounts` stays green.
+
+### New shoulds and nices
+
+`B4-21 | should | internal/server/routes_users.go:154-230 | [ran] Check and spend are two lock acquisitions with bcrypt between them. 20 parallel guesses, one address, one account, verifier held 100 ms: 20 × 401 and 20 verifier calls on a budget of 10. Sustained, each refill tick admits up to a gate-width of guesses instead of one. | Spend before the credential check, atomically. | n`
+FABLE-DECIDED: rides the B4-20 lane (same functions). The IP bucket
+takes `Allow` before bcrypt — every attempt costs an IP token already,
+so check and spend become one call. The account bucket takes `Allow`
+before bcrypt unless the pair is known-good; success returns it through
+the existing `Reset`. A 503 from the bcrypt gate refunds both (the
+attempt was never evaluated). Test:
+`TestLoginParallelGuessesCannotOvershootBudget` (verifier calls ≤ 10;
+**fails today with 20**).
+
+`B4-22 | should | internal/server/routes_users.go:311-316 | [read] The known-good memory lives 30 minutes; sessions live 30 days. Someone who needs to log in has, almost by definition, no fresh pair, so the targeted-lockout defence protects the people who do not need it. One address at 10 requests a minute keeps a named account locked. At 8,192 pairs with nothing stale the whole map is wiped. | TTL = session lifetime; evict oldest, never wipe. | n`
+FABLE-DECIDED: 30 days now. It costs nothing: the exemption lifts only
+the account block, and the IP bound on that /64 has the same rate. A
+restart still empties the memory; a signed device cookie is the
+follow-up and also survives an address change. Test:
+`TestLoginKnownGoodPairOutlivesIdleSession` (success from A, clock
++8 h, account drained from B, login from A → 200).
+
+`B4-23 | should (high) | internal/tracker/store.go ResolveSecrets, internal/server/routes_tracker.go:132-190, server.go trkTokenHosts | [read] The token still binds by NAME; the guard is a memory of the last host, held in a sync.Map that is empty after a restart. Delete the def, wait for the next deploy, recreate the name at another host: the token goes there. First creation of a name whose env token is already provisioned binds the same way (the landed test's own seed step does exactly this, 200). The handler comment says so. Also: the refusal message names the remembered host, and trackers.name is a global key, so one org can learn another's host; an https→http change on the same host passes. | Bind the token to an operator-declared host. | n`
+FABLE-DECIDED: a token resolves only for the host the operator declared
+(`TESTORAMA_TRACKER_<NAME>_HOST`, or `host` beside the token in the
+file layer). Undeclared means the type's public default host and
+nothing else. Any other host resolves NO token, and the request needs
+https unless the host is on `allow_private_hosts`. The PUT guard and
+the tombstone stay as the early, friendly refusal, with a uniform
+message that names no host. Graded should, not must: the exfiltration
+is no longer one request by a tenant role — it needs a process restart
+between two audited writes and breaks the tracker visibly in between.
+It is first in line after B4-20. Test:
+`TestTrackerTokenNeverLeavesDeclaredHost` (first create at a foreign
+host; delete → fresh server on the same DB → recreate; the stub never
+sees `Authorization`).
+
+`B4-24 | should | internal/server/it_login_bound_internal_test.go:229 | [ran] `TestLoginBcryptConcurrencyIsBounded` asserts all 24 parallel guesses answer 401. With GOMAXPROCS=4 the gate correctly answers 503 to the overflow and the test fails. It passed on this 20-core machine, where 24 already exceeds the width, so it is timing-dependent even here and red on any small CI runner. | Accept 401 or 503; assert peak in-flight ≤ width; assert a 503 only when the verifier is held until all n have arrived. | n`
+
+`B4-25 | nice | internal/server/handlers.go:316-321, it_security_tenancyguard_test.go | [read] Round 1 asked that the sensitivity guard cover the blob route. The isolation and ref-grammar matrices were re-baselined for it (`it_files_isolation_test.go`, `it_refgrammar_property_test.go`), but the guard still proves itself on one route only (the members read), so nothing shows the blob check can fail. The operator lane is recognised by `p.OrgID == ""` — one more instance of the empty-means-all idiom B4-05 retires. | A bypass-armed blob case in the guard; the operator lane moves to B4-05's typed scope when that lands. | n`
+Checked and clean: comment attachments are a second table of blob
+references, but they are served by their own project-scoped route
+(`routes_comments.go:41`), so the attachments-only lookup takes nothing
+away from members.
+
+`B4-26 | nice | several | [read] Leftovers, none blocking. | As listed. | n`
+- `origin_gate.go:80` — the tripwire reads `X-Forwarded-For` and
+  `Forwarded` only. A default nginx `proxy_pass` sends neither and a
+  loopback Host, and passes. Inherent to a header tripwire; the
+  deployment-modes page should say so (Block 6).
+- `server.go:571` — the comment says `orgURL` stays outside the gate;
+  the code wraps it inside. The code is right.
+- `handlers.go` blob serve — the tenancy check runs after the
+  storage-existence check. Flip the order so a refused caller costs no
+  storage round-trip and the two 404s share a path.
+- `routes_users.go:233-240` — a failed attempt refused by the org
+  bucket returns before the `user.login.failed` audit row.
+- The bcrypt gate does not queue: a distributed flood keeps it full and
+  honest logins see 503. Accepted — the alternative is the CPU
+  exhaustion B4-01 closed. Width is GOMAXPROCS, which is 1 in a small
+  container; floor it at 2.
+
+### Process
+
+Four files touched by the B4 fix lanes are modified in the worktree and
+are in neither 85f6eac nor HEAD: `cmd/testorama/e2e_test.go` and
+`testo_e2e_test.go` (the proxy-fronted e2e tests strip forwarded
+headers to live with the B4-04 tripwire), `schemas/config.latest.json`
+and `schemas/config.v1.json` (regenerated for `allow_private_hosts`).
+The committed tree is therefore probably red on `just check
+committed-full`; I did not run it. They need to ship.
+
+### ID diff
+
+| ID | Round 1 | Round 2 |
+|---|---|---|
+| B4-01 | must, open | landed @ 85f6eac; residue → B4-20 (must), B4-21, B4-22, B4-24 |
+| B4-02 | must, open | closed @ 85f6eac; residue → B4-23 |
+| B4-03 | must, open | closed @ 85f6eac; residue → B4-25 |
+| B4-04 | must, open | closed @ 85f6eac; residue → B4-26 |
+| B4-05 … B4-19 | should / nice, open | unchanged — not in this round's scope, their [probe] tests were not re-shown |
+| B4-20 | — | NEW must, open |
+| B4-21 … B4-24 | — | NEW should, open (B4-23 high) |
+| B4-25, B4-26 | — | NEW nice, open |
+
+## Round 3 — re-show only this
+
+- B4-20: the three tests red-then-green (red is already on record
+  above: 40 verifier calls where 10 are wanted).
+- B4-21 and B4-24 if they ride the same lane: the parallel-overshoot
+  test, and the concurrency test green at GOMAXPROCS=4 and at the
+  machine default.
+- `just check committed-full` on the committed tree once the four
+  fallout files ship.
+- The ID diff.
+
+VERDICT: NOT HAPPY (round 2) — open must: B4-20
