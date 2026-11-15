@@ -151,6 +151,8 @@
    * prints dark ink on this green) */
   --color-status-passed-bg: var(--palette-green-day-darken-2);
   --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
+  --color-status-failed-bg: #dc2626;
+  --color-status-failed-on-bg: var(--tor-status-on-fill);
   --tor-status-on-fill: #f8fbfa;
 
   /* skipped text lightness nudge over AA: the package's slate measured
@@ -221,6 +223,8 @@
    * near-white */
   --color-status-passed-bg: var(--palette-green-night-darken-3);
   --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
+  --color-status-failed-bg: #cc2028;
+  --color-status-failed-on-bg: var(--tor-status-on-fill);
 }
 
 /* ── STATUS COUNT/LABEL CHIPS AT THE SEAM (fix-status-contrast M1,

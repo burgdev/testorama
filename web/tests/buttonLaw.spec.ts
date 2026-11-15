@@ -125,7 +125,7 @@ describe('the floor is opt-in (the review fix: no leak into scoped sheets)', () 
 
   it('scoped sheets with their own .primary/.ghost do NOT opt in (the leak surfaces)', () => {
     for (const f of [
-      'src/components/case/CaseCommentsPanel.vue',
+      'src/components/cases/CaseCommentsPanel.vue',
       'src/views/DashboardView.vue',
       'src/views/LoginView.vue',
     ] as const) {
@@ -133,7 +133,7 @@ describe('the floor is opt-in (the review fix: no leak into scoped sheets)', () 
       try {
         src = readFileSync(join(import.meta.dirname, '..', f), 'utf8')
       } catch {
-        continue // the panel may live elsewhere; the two views carry the law
+        throw new Error(`leak-surface check: named file ${f} not found — fix the path`)
       }
       const styleAt = src.indexOf('<style')
       const template = styleAt >= 0 ? src.slice(0, styleAt) : src

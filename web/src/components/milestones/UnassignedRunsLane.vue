@@ -142,7 +142,7 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
     <button
       v-if="runs.length < total"
       type="button"
-      class="ghost small more"
+      class="tor-btn ghost small more"
       :disabled="loading"
       @click="load(true)"
     >
