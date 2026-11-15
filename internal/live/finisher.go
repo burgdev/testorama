@@ -49,13 +49,21 @@ func (m *Manager) sweepOnce(ctx context.Context) error {
 // junk neither raises nor delays; staleness falls back to the other
 // legs. Every testrun_properties writer carries the projection
 // (model.PropNumProjection), pinned by the query CAST lint.
+//
+// B3R3-01 (the HEARTBEAT SOURCE law): the heartbeat term weighs
+// heartbeat-SOURCED rows only (p.source = 'heartbeat' — the marker the
+// real writer stamps at Heartbeat() below). The PK is (testrun_id,
+// key, source), so a results file can land a far-future NUMERIC
+// _heartbeat_at row (grammar-valid, projected) BESIDE the heartbeat
+// row — without the source filter that value wins the MAX and pins
+// the run live forever (a file property is not liveness).
 const stalePredSQLite = `MAX(
 	created_at,
 	COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
 	          FROM upload_batches b WHERE b.testrun_id = testruns.id), 0),
 	COALESCE((SELECT MAX(p.num_value)
 	          FROM testrun_properties p
-	          WHERE p.testrun_id = testruns.id AND p.key = ?), 0),
+	          WHERE p.testrun_id = testruns.id AND p.key = ? AND p.source = 'heartbeat'), 0),
 	COALESCE(lease_refreshed_at, 0)
 ) < ?`
 
@@ -65,7 +73,7 @@ const stalePredPostgres = `GREATEST(
 	          FROM upload_batches b WHERE b.testrun_id = testruns.id), 0),
 	COALESCE((SELECT MAX(p.num_value)
 	          FROM testrun_properties p
-	          WHERE p.testrun_id = testruns.id AND p.key = ?), 0),
+	          WHERE p.testrun_id = testruns.id AND p.key = ? AND p.source = 'heartbeat'), 0),
 	COALESCE(lease_refreshed_at, 0)
 ) < ?`
 

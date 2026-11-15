@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -128,6 +129,99 @@ func TestPropertyEqualityStaysString(t *testing.T) {
 	wantValues(t, got, "42")
 	got = filterPropValues(t, s, "build!=42", "build")
 	wantValues(t, got, "42.0")
+}
+
+// seedConfirmedKey registers (or confirms) one property key for
+// project "props" (the typed lanes read property_keys; the static
+// resolver carries no types) — same shape as the conformance matrix
+// seeder, as an UPSERT because the ingest type inference may already
+// have an 'inferred' row for the key.
+func seedConfirmedKey(t *testing.T, d *db.DB, key, typ string) {
+	t.Helper()
+	if _, err := d.Write.ExecContext(context.Background(), d.Rebind(`
+		INSERT INTO property_keys (org_id, project_id, key, parent_key, type, regex, status,
+			values_seen, values_matching, distinct_values, first_seen_at, updated_at, updated_by)
+		VALUES (?, 'props', ?, '', ?, '', 'confirmed', 1, 1, 1, 1, 1, 'props')
+		ON CONFLICT (project_id, key) DO UPDATE SET type = excluded.type, status = 'confirmed'`),
+		model.DefaultOrgID, key, typ); err != nil {
+		t.Fatalf("seed property_key %s: %v", key, err)
+	}
+}
+
+// want400 asserts the filter is refused with a 400 naming the field.
+func want400(t *testing.T, s *Service, filter, field string) {
+	t.Helper()
+	_, aerr := s.ListTestRuns(context.Background(), model.DefaultOrgID, "props", ListOpts{Filter: filter, Limit: 5})
+	if aerr == nil || aerr.Status != 400 {
+		t.Fatalf("filter %q must 400, got %+v", filter, aerr)
+	}
+	if !strings.Contains(aerr.Message, field) {
+		t.Fatalf("filter %q 400 must name the field %q: %s", filter, field, aerr.Message)
+	}
+}
+
+// TestRegistryNumericFieldEquality (fable B3R2-02, FABLE-DECIDED): the
+// field registry declares build_order numeric (prop build.order), and
+// "confirmed" in the B3-01 ruling covers registry-declared numerics —
+// build_order keeps NUMERIC comparison on EVERY operator: ==42
+// matches the runs storing "42.0" and "05"-shaped text through the
+// write-time projection, and junk literals are a 400 naming the field
+// (build_order=gt=abc must not fall back to a lexical comparison).
+// The untyped ruling stands for UNCONFIRMED keys: build==42 stays
+// exact string comparison.
+func TestRegistryNumericFieldEquality(t *testing.T) {
+	s, ing, _ := bootPropStack(t)
+	for i, v := range []string{"42.0", "42", "7", "05"} {
+		uploadPropRun(t, ing, fmt.Sprintf("ci#bo%d", i), "build.order", v)
+	}
+	uploadPropRun(t, ing, "ci#bo-untyped", "build", "42.0")
+
+	got := filterPropValues(t, s, "build_order==42", "build.order")
+	wantValues(t, got, "42.0", "42") // numeric equality: 42 == "42.0"
+	got = filterPropValues(t, s, "build_order=in=(7,42.0)", "build.order")
+	wantValues(t, got, "7", "42", "42.0") // numeric membership
+	got = filterPropValues(t, s, "build_order=lt=8", "build.order")
+	wantValues(t, got, "7", "05") // "05" projects to 5
+	got = filterPropValues(t, s, "build_order!=7", "build.order")
+	wantValues(t, got, "42.0", "42", "05")
+
+	want400(t, s, "build_order==junk", "build_order")
+	want400(t, s, "build_order=gt=abc", "build_order")
+	want400(t, s, "build_order=in=(42,junk)", "build_order")
+
+	// The untyped ruling is untouched (the contrast leg): an
+	// unconfirmed key compares its stored text exactly.
+	got = filterPropValues(t, s, "build==42", "build")
+	wantValues(t, got)
+	got = filterPropValues(t, s, "build==42.0", "build")
+	wantValues(t, got, "42.0")
+}
+
+// TestNumericLiteralGrammar (fable B3R2-03): ONE grammar for writes
+// and literals — the strict decimal/scientific model.PropNumValue
+// grammar, finite only. strconv.ParseFloat also accepts inf/nan and
+// hex-float spellings, and a NaN bound splits the dialects (SQLite
+// binds NaN as NULL → no rows; Postgres float8 orders NaN above
+// everything → every row). Every numeric lane — registry-declared
+// (build_order) and confirmed int/float keys — refuses them with a
+// 400; scientific decimal stays legal.
+func TestNumericLiteralGrammar(t *testing.T) {
+	s, ing, d := bootPropStack(t)
+	uploadPropRun(t, ing, "ci#lit1", "build.order", "10")
+	uploadPropRun(t, ing, "ci#lit2", "bo.float", "10")
+	seedConfirmedKey(t, d, "bo.float", "float") // after the uploads: the FK needs project "props" to exist
+	for _, lit := range []string{"inf", "+inf", "-inf", "nan", "NaN", "0x1p3", "0x10", "1e999"} {
+		for _, f := range []string{"build_order", "bo.float"} {
+			for _, op := range []string{"==", "=gt=", "=lt="} {
+				want400(t, s, f+op+lit, f)
+			}
+		}
+	}
+	// The strict grammar still accepts scientific decimal.
+	got := filterPropValues(t, s, "build_order=lt=1e3", "build.order")
+	wantValues(t, got, "10")
+	got = filterPropValues(t, s, "bo.float=lt=1e3", "bo.float")
+	wantValues(t, got, "10")
 }
 
 // TestPropertyBigIntPrecision: integers above 2^24 stay distinguishable.

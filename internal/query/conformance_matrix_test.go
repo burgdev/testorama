@@ -214,6 +214,21 @@ func runConformanceMatrix(t *testing.T, s *Service) {
 			}
 		}
 	}
+	// The literal-edge dimension (fable B3R2-03): one grammar for
+	// writes and literals — non-finite and non-decimal spellings are a
+	// 400 naming the field on every numeric lane (registry-declared
+	// build_order, confirmed int/float keys, the derived int group, and
+	// the built-in number columns), never a bound NaN: SQLite binds NaN
+	// as NULL (a filter returns no rows) while Postgres float8 orders
+	// NaN above everything (the same filter returns every row).
+	for _, lit := range []string{"inf", "-inf", "nan", "0x1p3", "0x10", "1e999", "abc"} {
+		for _, f := range []string{"build_order", "mx.int", "mx.float", "mx.version.major", "passed"} {
+			for _, op := range []string{"==", "=gt=", "=in="} {
+				runMatrixLiteral400(t, s, "testRun", fmt.Sprintf("%s%s%s", f, op, lit), f)
+			}
+		}
+		runMatrixLiteral400(t, s, "result", "duration=gt="+lit, "duration")
+	}
 	// testrun.<field> composition on the result surface.
 	for _, name := range []string{"testrun.build", "testrun.retries", "testrun.mx.int", "testrun.lifecycle"} {
 		var def fieldDef
@@ -230,6 +245,28 @@ func runConformanceMatrix(t *testing.T, s *Service) {
 		for _, op := range matrixOperators {
 			runMatrixSurface(t, s, "result", fmt.Sprintf("%s%s%s", name, op, matrixValueFor(name, def, false)))
 		}
+	}
+}
+
+// runMatrixLiteral400 asserts a literal-edge cell: a 400 naming the
+// field (elsewhere the matrix accepts any 400-or-executes; these cells
+// MUST be a 400 — accepting inf/nan would bind a NaN and split the
+// dialects).
+func runMatrixLiteral400(t *testing.T, s *Service, surface, filter, field string) {
+	t.Helper()
+	ctx := context.Background()
+	var aerr *ingest.APIError
+	switch surface {
+	case "testRun":
+		_, aerr = s.ListTestRuns(ctx, model.DefaultOrgID, "matrix", ListOpts{Filter: filter, Limit: 5})
+	case "result":
+		_, aerr = s.ListResults(ctx, model.DefaultOrgID, "matrix", "run-matrix", ListOpts{Filter: filter, Limit: 5})
+	}
+	if aerr == nil || aerr.Status != 400 {
+		t.Fatalf("[%s] %q: the literal must be refused with a 400, got %+v", surface, filter, aerr)
+	}
+	if !strings.Contains(aerr.Message, field) {
+		t.Fatalf("[%s] %q: the 400 must name the field %q: %s", surface, filter, field, aerr.Message)
 	}
 }
 

@@ -61,11 +61,12 @@ func bootFinisherPG(t *testing.T) *db.DB {
 }
 
 // TestFinisherTimesOutHeartbeatRunPostgres: one finisher pass on
-// Postgres with three live runs — a stale heartbeat (the overflow
+// Postgres with four live runs — a stale heartbeat (the overflow
 // trigger), a fresh heartbeat through the real writer (the pairing),
-// and a file-sourced junk heartbeat (the 22P02 leg). The pass must
-// error on neither, finish the stale two (reason: timeout), and keep
-// the freshly-heartbeated run live.
+// a file-sourced junk heartbeat (the 22P02 leg), and a file-sourced
+// FAR-FUTURE numeric heartbeat (the B3R3-01 source law). The pass
+// must error on none, finish the stale three (reason: timeout), and
+// keep the freshly-heartbeated run live.
 func TestFinisherTimesOutHeartbeatRunPostgres(t *testing.T) {
 	d := bootFinisherPG(t)
 	ctx := context.Background()
@@ -107,6 +108,12 @@ func TestFinisherTimesOutHeartbeatRunPostgres(t *testing.T) {
 	// raise and the junk must never delay the finish.
 	insRun("run-junk-hb", now-hour)
 	insProp("run-junk-hb", "not-a-timestamp", "file")
+	// Far-future numeric heartbeat from a results file (B3R3-01):
+	// grammar-valid and projected, but file-SOURCED — the heartbeat
+	// MAX must weigh heartbeat rows only (the PK sits file beside
+	// heartbeat), so this cannot pin the run live forever.
+	insRun("run-far-hb", now-hour)
+	insProp("run-far-hb", "9999999999999", "file")
 
 	m := New(d, Options{HeartbeatTimeout: 15 * time.Minute})
 	if _, err := m.Heartbeat(ctx, "acme", "run-fresh-hb"); err != nil {
@@ -119,13 +126,14 @@ func TestFinisherTimesOutHeartbeatRunPostgres(t *testing.T) {
 	for run, want := range map[string]string{
 		"run-stale-hb": "finished",
 		"run-junk-hb":  "finished",
+		"run-far-hb":   "finished",
 		"run-fresh-hb": "live",
 	} {
 		if got := queryFirst(t, d, `SELECT lifecycle FROM testruns WHERE id = ?`, run); got != want {
 			t.Errorf("%s lifecycle after finisher pass = %q, want %q", run, got, want)
 		}
 	}
-	for _, run := range []string{"run-stale-hb", "run-junk-hb"} {
+	for _, run := range []string{"run-stale-hb", "run-junk-hb", "run-far-hb"} {
 		if got := queryFirst(t, d, `SELECT finish_reason FROM testruns WHERE id = ?`, run); got != "timeout" {
 			t.Errorf("%s finish_reason = %q, want timeout", run, got)
 		}

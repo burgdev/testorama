@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // fieldKind drives literal coercion and SQL shape.
@@ -312,11 +314,16 @@ func parseDateLiteral(v string) (lo, hi int64, exact bool, err error) {
 }
 
 func parseNumberLiteral(field, v string) (float64, error) {
-	n, err := strconv.ParseFloat(v, 64)
-	if err != nil {
-		return 0, filterErr(0, v, "field %q needs a numeric value, got %q", field, v)
+	// ONE grammar for writes and literals (fable B3R2-03): the strict
+	// decimal/scientific model.PropNumValue grammar, finite only.
+	// strconv.ParseFloat also accepts inf/nan and hex-float spellings,
+	// and a NaN bound splits the dialects — SQLite binds NaN as NULL
+	// (the filter returns no rows) while Postgres float8 orders NaN
+	// above everything (every row).
+	if n, ok := model.PropNumValue(v); ok {
+		return n, nil
 	}
-	return n, nil
+	return 0, filterErr(0, v, "field %q needs a finite decimal number, got %q", field, v)
 }
 
 func parseBoolLiteral(field, v string) (int, error) {

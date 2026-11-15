@@ -25,9 +25,12 @@ import (
 // writer carries the num_value projection (bb1a78c) and the finisher's
 // stale predicate reads that projection: a run stale by CREATION
 // stays live while its heartbeat is fresh, lapses to a timeout finish
-// once the heartbeat goes old, and a file-sourced junk _heartbeat_at
-// (NULL projection — what the ingest seam stores for junk text)
-// neither errors nor delays on the same pass.
+// once the heartbeat goes old, a file-sourced junk _heartbeat_at
+// (NULL projection — what the ingest seam stores for junk text). Junk
+// neither errors nor delays on the same pass, and a file-sourced
+// FAR-FUTURE numeric _heartbeat_at (grammar-valid, projected — B3R3-01)
+// can no longer pin its run live forever: the heartbeat term reads
+// heartbeat-SOURCED rows only (the writer's own marker).
 func TestFinisherHeartbeatDelaysTimeout(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
@@ -61,6 +64,18 @@ func TestFinisherHeartbeatDelaysTimeout(t *testing.T) {
 		"run-junk", HeartbeatPropKey, model.PropNumProjection("not-a-timestamp")); err != nil {
 		t.Fatal(err)
 	}
+	// A results file can also carry a grammar-valid FAR-FUTURE numeric
+	// _heartbeat_at (B3R3-01): projected, finite, and 4000 days out. It
+	// must not win the heartbeat MAX — the file lane sits BESIDE the
+	// heartbeat row (PK: testrun_id, key, source), so the finisher
+	// weighs heartbeat-SOURCED rows only.
+	insRun("run-far-future", now-3600_000)
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(
+		`INSERT INTO testrun_properties (testrun_id, key, value, source, num_value)
+		 VALUES (?, ?, '9999999999999', 'file', ?)`),
+		"run-far-future", HeartbeatPropKey, model.PropNumProjection("9999999999999")); err != nil {
+		t.Fatal(err)
+	}
 
 	m := New(d, Options{HeartbeatTimeout: 15 * time.Minute})
 	// A FRESH heartbeat through the real writer: the delayed run stays
@@ -76,6 +91,9 @@ func TestFinisherHeartbeatDelaysTimeout(t *testing.T) {
 	}
 	if got := queryFirst(t, d, `SELECT lifecycle FROM testruns WHERE id = ?`, "run-junk"); got != "finished" {
 		t.Fatalf("run-junk lifecycle = %q, want finished (junk heartbeat text never delays)", got)
+	}
+	if got := queryFirst(t, d, `SELECT lifecycle FROM testruns WHERE id = ?`, "run-far-future"); got != "finished" {
+		t.Fatalf("run-far-future lifecycle = %q, want finished (a file-sourced far-future _heartbeat_at must not pin the run live — B3R3-01)", got)
 	}
 
 	// The heartbeat lapses (value + projection backdated together —

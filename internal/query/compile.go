@@ -113,8 +113,10 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 			Message: fmt.Sprintf("unknown filter field %q", cmp.field)}
 	}
 	switch def.kind {
-	case kProp, kPropNum:
+	case kProp:
 		return compilePropertyCmp(cmp, def)
+	case kPropNum:
+		return compileNumericPropCmp(cmp, def)
 	case kPropTyped:
 		return compileTypedPropCmp(cmp, def)
 	case kMilestone:
@@ -725,6 +727,61 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 	return fmt.Sprintf(
 		"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value %s ?)",
 		sqlOp(cmp.op)), append([]any{def.prop}, v), nil
+}
+
+// compileNumericPropCmp builds the EXISTS predicate for a
+// REGISTRY-DECLARED numeric field (kPropNum — the field registry's
+// numeric kind; build_order → prop build.order). FABLE-DECIDED
+// (B3R2-02): kPropNum keeps numeric comparison — "confirmed" in the
+// B3-01 ruling covers registry-declared numerics as well as
+// property_keys rows with status='confirmed', and a field the registry
+// itself declares numeric is the strongest confirmation there is. The
+// untyped ruling (exact string equality) stands for UNCONFIRMED keys
+// only. Every operator reads the write-time projection p.num_value
+// (build_order==42 matches "42.0" and "05"), and literals ride the
+// strict PropNumValue grammar (B3R2-03: 400 on junk and non-finite/
+// non-decimal spellings — never a bound NaN that splits the
+// dialects).
+func compileNumericPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if cmp.op == OpIsnull {
+		return propKeyAbsentCmp(cmp, def) // the key question is type-independent
+	}
+	if cmp.op == OpContains {
+		return "", nil, propContainsRefusal(cmp)
+	}
+	if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
+		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
+	}
+	switch cmp.op {
+	case OpEq, OpNe, OpIn, OpOut, OpGt, OpGe, OpLt, OpLe:
+	default:
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q", cmp.op, cmp.field)
+	}
+	nums := make([]float64, 0, len(cmp.values))
+	for _, v := range cmp.values {
+		n, err := parseNumberLiteral(cmp.field, v)
+		if err != nil {
+			return "", nil, err
+		}
+		nums = append(nums, n)
+	}
+	args := make([]any, 0, len(nums)+1)
+	args = append(args, def.prop)
+	for _, n := range nums {
+		args = append(args, n)
+	}
+	if cmp.op == OpIn || cmp.op == OpOut {
+		op := "IN"
+		if cmp.op == OpOut {
+			op = "NOT IN"
+		}
+		return fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.num_value IS NOT NULL AND p.num_value %s (%s))",
+			op, placeholders(len(nums))), args, nil
+	}
+	return fmt.Sprintf(
+		"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.num_value IS NOT NULL AND p.num_value %s ?)",
+		sqlOp(cmp.op)), args, nil
 }
 
 // propContainsRefusal is the B3-02 ruling for ~= on a property: a 400
