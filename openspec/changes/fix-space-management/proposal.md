@@ -28,3 +28,13 @@ that honestly: the picker says "moves the project out of <space>").
 
 - The spaces settings section shows each space's member projects inline
   and offers assign, move, and unassign in place.
+
+## Owner follow-up (2026-11-15, verbatim)
+
+- "when I add a new or remove it again the list is not directly
+  updated, I need to refresh the page" — the member list must update
+  reactively after assign/unassign/move, with no manual refresh.
+- "project adding might be difficult if we have a large number of
+  projects, maybe add a autocomplete select" — the assign picker
+  becomes a typed autocomplete select (search by name, keyboard
+  navigable), not a plain dropdown.

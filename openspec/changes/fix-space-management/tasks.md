@@ -12,3 +12,9 @@
       payload; prefer the smallest server change)
 - [ ] 5. Gates: the settings specs green; a capture pair showing the
       before/after management view; copy laws
+- [ ] 6. Owner follow-up: the member list updates reactively after
+      assign/unassign/move (no page refresh; red test: assign then
+      assert the row appears without reload)
+- [ ] 7. Owner follow-up: the assign picker is a typed autocomplete
+      select (filter by name as typed, keyboard navigation, works with
+      large project counts)
