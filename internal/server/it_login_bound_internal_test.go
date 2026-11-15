@@ -172,6 +172,98 @@ func TestLoginKnownGoodPairSurvivesTargetedLockout(t *testing.T) {
 	}
 }
 
+// TestLoginKnownGoodPairOutlivesIdleSession — B4-22 (fable round 2,
+// the named test): the known-good memory lived 30 minutes while
+// sessions live 30 days — someone who needs to log in has, almost by
+// definition, no fresh pair, so the targeted-lockout defence protected
+// the people who did not need it (one address at 10 guesses a minute
+// kept a named account locked). The pair proven from IP A, an 8-hour
+// idle gap (past the old 30-minute TTL, deep inside a session's
+// 30-day life), the account drained from IP B: the login from A
+// still succeeds — the pair keeps its exemption for the SESSION
+// lifetime (FABLE-DECIDED: TTL = 30 days; the exemption lifts only
+// the account block, the IP /64 bound keeps its rate; a restart
+// still empties the memory — the signed device cookie is the
+// recorded follow-up, out of scope).
+func TestLoginKnownGoodPairOutlivesIdleSession(t *testing.T) {
+	stepAuthClock(t)
+	e := bootSweepEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
+	e.createUser(t, "b4.idle", false)
+	// IP A proves the pair once (records known-good, resets the account).
+	if st, raw := loginAttemptFrom(e, "10.1.1.1", "b4.idle", "password-one"); st != http.StatusOK {
+		t.Fatalf("seed login from IP-A = %d (%s), want 200", st, raw)
+	}
+	// THE IDLE GAP: +8 h past the old 30-minute TTL. Applied at the
+	// pair-memory state seam because the PRE-FIX memory read the wall
+	// clock (a fake-clock jump alone cannot redden it); the fix routes
+	// the age through auth.Now, which the same 8 h gap crosses the same
+	// way — either clock measures the pair 8 h old, still deep inside a
+	// session's 30-day life.
+	e.srv.knownGoodMu.Lock()
+	k := "b4.idle\x0010.1.1.1"
+	at, ok := e.srv.knownGood[k]
+	if !ok {
+		e.srv.knownGoodMu.Unlock()
+		t.Fatalf("no known-good pair recorded for %q — the seed success must write it", k)
+	}
+	e.srv.knownGood[k] = at.Add(-8 * time.Hour)
+	e.srv.knownGoodMu.Unlock()
+	// IP B drains the account bucket (10 wrong guesses — B's own IP
+	// bucket exactly empties too).
+	for i := 0; i < 10; i++ {
+		if st, _ := loginAttemptFrom(e, "10.2.2.2", "b4.idle", "wrong-password"); st != http.StatusUnauthorized {
+			t.Fatalf("attacker guess %d from IP-B = %d, want 401", i, st)
+		}
+	}
+	// The return from A, 8 h later: 200 — the pair outlives the idle
+	// session. The exemption lifts ONLY the account block: A's own IP
+	// bucket kept its budget (9 tokens) and takes its one token here.
+	if st, raw := loginAttemptFrom(e, "10.1.1.1", "b4.idle", "password-one"); st != http.StatusOK {
+		t.Fatalf("idle-session return from IP-A = %d (%s), want 200 — a known-good pair keeps its exemption for the session lifetime (30 days), not 30 minutes", st, rlTrunc(raw, 200))
+	}
+}
+
+// TestLoginKnownGoodMapEvictsOldestFirstNeverWipes — B4-22's second
+// half: the pair memory's bound used to answer pressure by wiping the
+// WHOLE map — 8,192 stale-free pairs meant every live exemption gone
+// at once (a fleet-wide thundering herd of lockouts, and the junk
+// flood that pins the map takes every proven pair down with it).
+// FABLE-DECIDED: evict oldest, never wipe. State-seam unit shape (the
+// map mechanics are the object under test — 8,193 wire-level logins
+// would each cost bcrypt); the B4-20 eviction seam (evictFullLocked)
+// is the ratelimit side and stays lossless, untouched.
+func TestLoginKnownGoodMapEvictsOldestFirstNeverWipes(t *testing.T) {
+	s := &Server{}
+	// The old-timer: the FIRST pair recorded (the eviction's target).
+	s.recordLoginKnownGood("b4.old-timer", "10.0.0.1")
+	// Fill to the bound with fresh pairs — nothing is stale, so the
+	// stale-drop pass cannot make room: pure oldest-first pressure.
+	for i := 0; i < loginKnownGoodBound-1; i++ {
+		s.recordLoginKnownGood(fmt.Sprintf("b4.filler-%d", i), "10.1.0.1")
+	}
+	if len(s.knownGood) != loginKnownGoodBound {
+		t.Fatalf("map holds %d pairs before the capped insert, want %d", len(s.knownGood), loginKnownGoodBound)
+	}
+	// One more pair, past the bound, nothing stale to drop.
+	s.recordLoginKnownGood("b4.newest", "10.2.0.1")
+	// NEVER A WIPE: the map keeps its bound of live exemptions (the
+	// pre-fix wipe leaves exactly ONE pair — the just-inserted one).
+	if len(s.knownGood) != loginKnownGoodBound {
+		t.Fatalf("map holds %d pairs after a capped insert, want %d — the whole-map wipe is gone (B4-22)", len(s.knownGood), loginKnownGoodBound)
+	}
+	// OLDEST-FIRST: the old-timer is the eviction; the newest arrival
+	// and the mid-age filler keep their exemptions.
+	if s.loginKnownGood("b4.old-timer", "10.0.0.1") {
+		t.Fatal("the OLDEST pair kept its exemption — eviction must be oldest-first")
+	}
+	if !s.loginKnownGood("b4.newest", "10.2.0.1") {
+		t.Fatal("the newest pair lost its exemption")
+	}
+	if !s.loginKnownGood("b4.filler-0", "10.1.0.1") {
+		t.Fatal("a mid-age pair lost its exemption — eviction takes the OLDEST pair, never a wipe or a random sample")
+	}
+}
+
 // TestLoginAccountOverflowDoesNotLockFreshAccounts — fable's map-
 // overflow ruling: the account limiter's keyspace fails OPEN at its
 // cardinality cap. 64K junk logins pin the map; a NEVER-SEEN login

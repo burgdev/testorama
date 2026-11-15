@@ -328,24 +328,32 @@ func loginIPKey(ip string) string {
 }
 
 // loginKnownGoodTTL is how long a proven (account, ip-prefix) pair
-// exempts that pair from the ACCOUNT block: long enough to carry a
-// user across a working day's re-logins, short enough that a leaked
-// pair (a NAT address that turns hostile) re-arms within the hour.
-const loginKnownGoodTTL = 30 * time.Minute
+// exempts that pair from the ACCOUNT block: the SESSION lifetime
+// (auth.DefaultSessionTTL, 30 days — B4-22, fable round 2). The old
+// 30 minutes made the defence protect the wrong people: someone who
+// needs to log in has, almost by definition, no fresh pair, so the
+// targeted-lockout memory expired exactly when it was needed. The
+// longer memory costs nothing — the exemption lifts ONLY the account
+// block, never the IP one, so the /64 bound keeps its rate — and a
+// restart still empties the memory (the signed device cookie is the
+// recorded follow-up).
+const loginKnownGoodTTL = auth.DefaultSessionTTL
 
 // loginKnownGoodBound caps the pair memory (per-key state behind one
-// mutex — bounded like every limiter map; past the bound the whole
-// map resets, the lastUsedBound precedent).
+// mutex — bounded like every limiter map; past the bound eviction is
+// OLDEST-FIRST, never a whole-map wipe — B4-22).
 const loginKnownGoodBound = 8192
 
 // loginKnownGood answers whether the (account, ip-prefix) pair proved
 // itself recently (a successful login recorded it) — the targeted-
 // lockout defence: the pair skips the ACCOUNT block, never the IP one.
+// The age runs on the login plane's clock seam (auth.Now), the same
+// clock that refills the buckets, so a test's clock and the wire agree.
 func (s *Server) loginKnownGood(acct, ipKey string) bool {
 	s.knownGoodMu.Lock()
 	defer s.knownGoodMu.Unlock()
 	seen, ok := s.knownGood[acct+"\x00"+ipKey]
-	return ok && time.Since(seen) < loginKnownGoodTTL
+	return ok && auth.Now().Sub(seen) < loginKnownGoodTTL
 }
 
 // recordLoginKnownGood writes one proven pair (called on every
@@ -357,19 +365,40 @@ func (s *Server) recordLoginKnownGood(acct, ipKey string) {
 		s.knownGood = map[string]time.Time{}
 	}
 	if len(s.knownGood) >= loginKnownGoodBound {
-		// Bounded: drop the stale half rather than grow without bound —
-		// a reset pair re-proves itself on the next successful login.
-		now := time.Now()
-		for k, at := range s.knownGood {
-			if now.Sub(at) >= loginKnownGoodTTL {
-				delete(s.knownGood, k)
-			}
-		}
-		if len(s.knownGood) >= loginKnownGoodBound {
-			s.knownGood = map[string]time.Time{}
+		evictKnownGoodLocked(s.knownGood, auth.Now())
+	}
+	s.knownGood[acct+"\x00"+ipKey] = auth.Now()
+}
+
+// evictKnownGoodLocked makes room under the map bound (caller holds
+// knownGoodMu): oldest-first, NEVER a whole-map wipe (B4-22 — the old
+// wipe dropped all 8,192 live exemptions at once, a fleet-wide
+// thundering herd of lockouts; the junk flood that pinned the map took
+// every proven pair down with it). Stale pairs go first — lossless in
+// effect, a lookup would refuse them anyway; if the map is still at
+// the bound with nothing stale, the single OLDEST pair is evicted, the
+// minimum loss that keeps the bound. One O(n) scan per capped insert;
+// a successful login dwarfs it with bcrypt. (The B4-20 eviction seam
+// — evictFullLocked, ratelimit.go — is the LOSSLESS bucket-side
+// sibling and stays as it is.)
+func evictKnownGoodLocked(m map[string]time.Time, now time.Time) {
+	for k, at := range m {
+		if now.Sub(at) >= loginKnownGoodTTL {
+			delete(m, k)
 		}
 	}
-	s.knownGood[acct+"\x00"+ipKey] = time.Now()
+	if len(m) < loginKnownGoodBound {
+		return
+	}
+	oldestKey, oldestAt, first := "", time.Time{}, true
+	for k, at := range m {
+		if first || at.Before(oldestAt) {
+			oldestKey, oldestAt, first = k, at, false
+		}
+	}
+	if oldestKey != "" {
+		delete(m, oldestKey)
+	}
 }
 
 // clampLoginActor bounds the raw body input before it lands in an
