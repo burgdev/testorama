@@ -313,3 +313,130 @@ usage is derived; the MCP tool list; the function list of
 the ID diff.
 
 VERDICT: NOT HAPPY (round 1) — open musts: B3-01, B3-02, B3-03, B3-04
+
+---
+
+## Round 2
+
+Advisor mode again. I read the round-1 findings, the `fix-b3-musts`
+proposal, tasks and spec delta, and spot-checked commit `bb1a78c`
+where I distrusted it: `model/proptypes.go`, both 00045 twins,
+`db/backfill_props_num.go`, the compiler's property lanes, every
+`testrun_properties` writer, every remaining `CAST(` in non-test Go,
+the transform move and its single call site, the `blobledger`
+Referrers list and its reconcile SQL, and the names of the new tests.
+I executed nothing. Tags are the same as round 1: **[read]**,
+**[derived]**, **[probe]**.
+
+### Per original finding: closed or not
+
+**B3-01: closed in the query compiler. A cast of the same class
+survives outside it (B3R2-01).** [read] All five
+`testrun_properties` writers carry `model.PropNumProjection`: ingest
+batch :1382, executor props :2853, live heartbeat, snapshot import, and
+the backfill. Each `DO UPDATE` refreshes `num_value` together with
+`value`. The two `testrun_derived` writers (analytics.go:263,
+milestones.go:1925) already wrote `num_value`. The compiler has no
+CAST left on property text. Untyped ordering reads `p.num_value` only
+when the literal passes the same strict grammar the writer uses.
+Untyped `== != =in= =out=` compare strings. The confirmed int/float
+lanes and the derived lanes read `num_value`. The float4 leg is closed
+on PG (DOUBLE PRECISION on both columns; SQLite REAL is float8
+already). The junk tests and big-int tests exist on both dialects.
+Not delivered from the round-1 fix text: the migration/CAST lint, the
+three `success_ratio` REAL casts, and `TestDerivedDateMsBoundary`
+(B3R2-01, B3R2-05).
+
+**B3-02: closed.** [read] Both property lanes now handle `=isnull=`
+(key-absent `NOT EXISTS`/`EXISTS`, routed to `testrun_derived` for
+derived keys) and refuse `~=` with the guidance the ruling asked for.
+The untyped lane whitelists its eight operators and refuses value
+lists on non-list operators. The silent `values[0]` is gone from both
+lanes. `sqlOp` still returns `"?"` by default. Today that is
+unreachable, because every property lane enumerates the grammar's ten
+operators before calling it, but the closure is by enumeration, not by
+mechanism (B3R2-07). The boolPred 0/1-literal fix and the CASE
+normalization of `flaky`/`muted` are right for both dialects.
+
+**B3-03: closed.** [read] `applyChainOverParsed` has one call site
+(service.go:675). It runs outside `commitBatchRetryBusy`, and nothing
+inside `commitBatch` calls a plugin. `p.chain` is the resolved value,
+recorded inside the transaction and stable across busy restarts, so
+recorded = executed holds by construction. A fail-closed abort returns
+409 before staging. `TestTransformDoesNotHoldWriter` and
+`TestTransformFailClosedStoresNothing` exist. The injected-busy test I
+named is absent (B3R2-06). The structure makes it true, but no test
+pins it.
+
+**B3-04: closed.** [read] No `INSERT INTO|UPDATE|DELETE FROM blobs`
+remains outside `internal/blobledger` (grep is empty). The gate is a
+Go test (`TestBlobLedgerSingleOwner`) in the race suite, so it runs in
+`just check committed-full`. One `Referrers` list of three tables
+generates the drift scan, the refcount rewrite, the missing-row
+insert, the pin guards and the sweep marks. A fourth referrer is one
+entry. Usage is `SUM(size) FROM blobs WHERE refcount > 0`
+(quota.go:137), and `TestReconcileKeepsRunArtifactLedger` asserts that
+`GlobalUsage` keeps the run-artifact bytes. That answers my round-1
+question about how usage is derived: the quota bypass was real and is
+closed. The randomized no-op property test exists
+(`TestReconcileNoopAfterRandomRefs`). The collab upsert divergence is
+gone because the hand copies are gone. Two small seams remain in the
+gate's own implementation (B3R2-08).
+
+### Round-2 findings
+
+`B3R2-01 | must | internal/live/finisher.go:46, :56 | [read + derived; probe] The live timeout finisher's stale predicate is MAX(CAST(p.value AS INTEGER)) over the _heartbeat_at property, on both dialects. The heartbeat value is strconv.FormatInt(UnixMilli) — 13 digits, about 1.7e12. On Postgres INTEGER is int4 (max about 2.1e9), so the cast raises "out of range for type integer" as soon as any live testrun has a heartbeat. The finisher's UPDATE then fails on every tick, and no live testrun ever times out on Postgres. The key filter does not protect it: the round-1 conjunct-order argument applies, and a results file can also carry _heartbeat_at with junk text (source 'file'), which gives 22P02 on Postgres and 0 on SQLite. This is the B3-01 class ("no CAST left") in a seam the fix did not reach, and the projection it built is the fix. The live package has no Postgres finisher test (only the bridge tests boot Postgres), and the CAST lint promised in the round-1 fix text, which would have caught this, was not delivered. | Read MAX(p.num_value) with p.source = 'heartbeat' (the heartbeat writer already projects num_value). Deliver the lint: just check fails on CAST(… AS REAL|INTEGER) over p.value/property text, and on REAL in a Postgres-twin column definition, with an allowlist for the counter-ratio casts until B3R2-05 lands. Test: TestFinisherTimesOutHeartbeatRunPostgres (a live run with a heartbeat older than grace is finished on Postgres; a file-sourced junk _heartbeat_at does not break the pass). If the probe is green on Postgres, the overflow leg closes as my error and the lint plus junk leg remain should. | y`
+
+`B3R2-02 | should | internal/query/compile.go compilePropertyCmp; fields.go:162 | [read] The fix dropped every kPropNum branch from compilePropertyCmp, so the registry-declared numeric field build_order (prop build.order) is now untyped. build_order==5 is string equality and no longer matches "5.0" or "05". build_order=gt=abc used to 400 ("not a number") and now runs a lexical comparison. The ruling took numeric equality away from UNCONFIRMED keys only. A field the registry declares numeric is the strongest confirmation there is, so the fix reads the ruling more broadly than it was written. | Treat kPropNum like a confirmed float: route it through the int/float typed lane (num_value for every operator, literal validated, 400 on junk). Add build_order to the matrix with a junk literal. | n`
+
+FABLE-DECIDED (B3R2-02): kPropNum keeps numeric equality. "Confirmed"
+in the B3-01 ruling covers registry-declared numerics as well as
+`property_keys` rows with `status='confirmed'`.
+
+`B3R2-03 | should | internal/query/fields.go:314 parseNumberLiteral; compile.go typed int/float lane and compileTypedPropIn | [read + derived] The write side is strict (model.PropNumValue: floatRe plus finite). The read side of the confirmed numeric lanes still uses strconv.ParseFloat, which accepts inf, nan, hex floats and 1e999. The bound NaN splits the dialects: SQLite binds NaN as NULL (mx.int=lt=nan returns no rows), while Postgres float8 orders NaN above everything (mx.int=lt=nan returns every row). The untyped lane already parses literals with PropNumValue. The typed lanes should use the same grammar. | parseNumberLiteral delegates to model.PropNumValue (one grammar for writes and literals). Add inf, nan, 0x10 and 1e999 literal cells to the matrix; each must be a 400 on both dialects. | n`
+
+`B3R2-04 | should | internal/db/backfill_props_num.go; 00045 | [derived] The backfill is sound for one binary: keyset cursor on the PK, chunked commits, idempotent, and the marker stays unfinished on error. It has two holes outside that case. (a) Rolling or multi-instance deploys on Postgres (B3-16: instances are plural). An instance still on the old binary inserts testrun_properties without num_value. If those rows land after the new instance has marked 'done' (or below its cursor), their projection stays NULL forever. Every =gt=/=lt= filter then silently excludes them, which is the B3-01 wrong-rows class with a NULL in place of the 0. (b) The Postgres widen of testrun_derived.num_value from REAL to DOUBLE PRECISION keeps the float4-rounded values: ALTER TYPE widens and cannot restore lost precision. Existing derived date-ms rows keep the ±65 s error until they are re-derived. | (a) Document that 00045 needs all instances on the new binary before the pass runs, or have the pass re-scan rows WHERE num_value IS NULL once more at the next boot after 'done'. (b) Add a testrun_derived leg to the same pass that recomputes num_value from value through the derivation function. Both are cheap now and expensive once real Postgres deployments exist. | n`
+
+FABLE-DECIDED (B3R2-04): should, not must. Hard rule 5 ("dev DBs
+regenerate") says no production Postgres data exists yet. If that
+changes before the next stable tag, (b) becomes a must.
+
+`B3R2-05 | should | internal/query/fields.go:177, query/service.go:553, obs/collector.go:104 | [read] The three success_ratio CAST(... AS REAL) casts from round 1 are untouched. They are counter ratios, not property text, so they cannot 500. They are float4 on Postgres (about 7 significant digits) and differ from SQLite in the last digits: an equality or boundary filter on success_ratio can return different rows per dialect. TestDerivedDateMsBoundary, the third B3-01 test I named, is absent. | DOUBLE PRECISION in all three places (requirements.go already does this), then remove the B3R2-01 lint allowlist. Add the boundary test. | n`
+
+`B3R2-06 | should | internal/ingest/transform_tx_test.go | [read] TestBusyRestartDoesNotReinvokeTransforms (an injected SQLITE_BUSY with Apply called exactly once) is absent. TestTransformAppliedExactlyOncePerBatch runs two clean batches and never restarts. The property holds by construction today. A test is what keeps the next refactor from moving the chain back inside the retry. Separately, the comment's "a restart never re-invokes a plugin" overclaims: the Postgres first-sighting race (service.go:449) re-runs process(), which parses and transforms once more. The data is safe (a fresh parse, so a transform is never applied twice to the same results), but plugins are called twice. | Add the injected-busy test. Narrow the comment to "a busy restart". Optionally hoist parse and transform above the race retry. | n`
+
+`B3R2-07 | should | internal/query/conformance_matrix*.go | [read] The matrix is the right gate, and it already found two real Postgres 500s. It is not exhaustive. Gaps, ranked: (1) It executes against an EMPTY dataset (one testrun, no properties, no results). Postgres catches type errors at plan time but raises cast and overflow errors only on rows, so the class behind the original B3-01 Postgres leg and B3R2-01 cannot show up. (2) No untyped key gets a numeric or date-shaped literal. The comment says "the untyped key" but typedKeys has none, and kProp falls to matrixValueFor's default "main", so the num_value ordering branch and the date-only lexical branch never run in the matrix. They are covered only by props_num_test. (3) Two of the five resolvers are absent: resolveRequirement and resolveHistoryField. Other compile consumers (virtual.go, visibility.go, the dashboard builtin path) run outside the list surfaces and are not exercised. (4) The derived lanes have only a derived int: no derived date (the ms projection) and no derived text or semver. (5) testrun.* composition and the typed keys on the result surface get single values only, no lists. (6) The literal-edge dimension is missing (inf, nan, hex, 1e999, empty string; see B3R2-03). (7) matrixOperators is a hand copy of rsql.go's list. A new operator added to the grammar but not to the matrix reaches sqlOp's "?" default without a failing test. (8) The Postgres lane skips when docker is absent. If the committed-full battery runs without docker, the Postgres half silently is not a gate. | Seed a fixture: per key, rows holding 10, abc, 12abc, empty, 1e5, 1500000001 and a 13-digit ms value. Make value shape an axis (text, numeric, date, edge). Add the two resolvers. Add derived date and text keys. Derive the operator list from the grammar. Make sqlOp return (op, ok) and the lanes 500→400 on !ok. Fail instead of skip under an env flag (TESTORAMA_REQUIRE_PG=1) in the committed battery. | n`
+
+`B3R2-08 | nice | internal/blobledger/blobledger_test.go:41, blobledger.go:95-108 | [read] The owner gate matches line by line, so DML split across lines ("DELETE FROM\n\t\tblobs", a common SQL formatting) passes the gate. Match the regex over the whole file. livePredicate strips the alias by strings.ReplaceAll(r.Live, "t.", ""), which mangles any future predicate containing "t." inside an identifier ("at.", "cnt.", "pt.x"). Render with an explicit alias parameter instead. propKeyAbsentCmp's `cmp.op == OpNe` flip is dead code (it is called only for OpIsnull). | Whole-file regex; an alias parameter; delete the dead branch. | n`
+
+`B3R2-09 | nice | internal/ingest/transform.go applyChainOverParsed; service.go:1133 | [derived] Two side effects of the move, recorded rather than objected to: (a) blobBases (blob-plane classification) now reads POST-transform attachment sources. A transform that drops or renames an attachment ref changes how the matching file is staged. That is more consistent (recorded = executed), but it is a behavior change no test pins. (b) A content-rejecting fail-closed transform now sees the results of noop re-upload files and can 409 a retry of a batch that already landed, if the plugin or its configuration changed in between. Before the move it saw an empty slice and the retry nooped. The client's "retry as a unit" loop then never converges, although the data is stored. It is rare, and the ruling accepted noop files paying the transform. The advisory registry pre-check that prunes noop files (already named as a later lane) closes (b) too. | Pin (a) with a test. Give the pre-check lane (b) as its acceptance case. | n`
+
+### Did the fixes introduce new holes?
+
+- **The string-equality ruling and the num projection.** No
+  correctness collision on untyped keys. The resulting asymmetry is the
+  ruling's intended consequence and goes to the Block 6 docs:
+  `x=ge=5;x=le=5` matches a stored `5.0`, and `x==5` does not. The one
+  real collision is B3R2-02, where the ruling reached a field it did
+  not cover.
+- **The backfill cursor under concurrent writes.** Safe for a single
+  binary, because new-code writers carry the projection at insert, so
+  rows inserted below the cursor are already correct. Unsafe for
+  old-binary writers in a mixed fleet: B3R2-04(a).
+- **Fail-closed and legitimate resume.** A plain retry after a 409
+  still works, because nothing was stored and the retry runs fresh.
+  The edge is a noop re-upload under a changed plugin:
+  B3R2-09(b), nice.
+- **The ledger seam.** No new hole. The reconcile now pins
+  tombstoned referrers through the `Any` predicates, which matches the
+  sweep's grace, and the pending run artifacts (`hash = ''`) are
+  correctly excluded.
+
+### The ID diff
+
+New this round: B3R2-01 (must), B3R2-02 to B3R2-07 (should), B3R2-08
+and B3R2-09 (nice). B3-01, B3-02, B3-03 and B3-04 close as musts.
+B3-01 reopens in spirit only through B3R2-01. B3-05 to B3-20 are
+unchanged, outside this lane's scope.
+
+VERDICT: NOT HAPPY (round 2) — open must: B3R2-01 (the finisher's heartbeat CAST overflows int4 on Postgres plus the undelivered CAST lint; a one-statement fix on the projection this lane built). B3-01..B3-04 are closed.
