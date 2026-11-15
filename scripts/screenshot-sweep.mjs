@@ -102,6 +102,33 @@ const ROUTES = [
   { name: 'defect-detail', path: `${DEMO}/defects/${DEFECT}` },
   // the dashboard builder (edit mode IS a route)
   { name: 'board-edit', path: `${DEMO}/dashboards/${BOARD}/edit` },
+  // ── Block 1b (the secondary surfaces): the R7-analog gap list ──
+  // the space landing by its CANONICAL id form — the slug form
+  // (/spaces/testing) is already the `space` capture; B0-18 asks
+  // whether the two forms render the same members (they must: the
+  // server heals every project URL to the slug form on reload, so the
+  // slug IS the post-reload canonical the SPA must resolve)
+  { name: 'space-id', path: '/spaces/spc_01M75QMADNA1YBSNF79JGBZN7A' },
+  // the settings sections the digest grades: the admin plane's space
+  // management (the destructive-action surface) + the personal token
+  // surface (the API auth plane)
+  { name: 'settings-spaces', path: '/settings?scope=global&section=spaces' },
+  { name: 'settings-tokens', path: '/settings?section=tokens' },
+  // the dashboards manage list (the shell's manage child)
+  { name: 'dashboards-manage', path: `${DEMO}/dashboards/manage` },
+  // case metrics: the shareable deep link (?embed stays off — the
+  // full-chrome page is what a reviewer lands on)
+  { name: 'case-metrics', path: `${DEMO}/testcases/${CASE_FXBOB}/metrics` },
+  // the unified compare modes (fix-compare-unified M2–M4): history
+  // (the test's own attempts — RES_FXBOB has the 12-run chain),
+  // matrix (the parameter table of the same test), defect (the
+  // firefox×bob defect's occurrences)
+  { name: 'compare-history', path: `${DEMO}/compare/history?run=${RUN}&result=${RES_FXBOB}` },
+  { name: 'compare-matrix', path: `${DEMO}/compare/matrix?run=${RUN}&result=${RES_FXBOB}` },
+  { name: 'compare-defect', path: `${DEMO}/compare/defect?defect=${DEFECT}` },
+  // the single-widget embed surface (add-dashboard-refactoring §5.2:
+  // the same-origin iframe target, meta.bare — own viewport)
+  { name: 'board-widget', path: `${DEMO}/dashboards/${BOARD}/widgets/w1` },
   // the open overlay: the filter picker (TorFilter's two-pane picker,
   // B0-13's surface). Two CLICKS, in the real user's order: into the
   // bar's input first (the editing state), then the `+` — a cold
@@ -185,6 +212,12 @@ const STATES = [
       await page.route(/\/api\/v1\/projects\/demo\/dashboards\?/, (r) => r.fulfill(json(200, { data: [] })))
     },
   },
+  // 9. B1b: case detail 404 — a REAL unknown case id (ResourceState
+  //    kind="Test case" + the Back link, fix-one-shell C2)
+  { name: 'case-notfound', state: 'notfound', path: `${DEMO}/testcases/c10499baeed3df944335aae6XX` },
+  // 10. B1b: board 404 — a REAL unknown dashboard id (the board view's
+  //     honest not-found state, DashboardBoardView's HOT BUG GUARD)
+  { name: 'board-notfound', state: 'notfound', path: `${DEMO}/dashboards/dsh_01M70YN7Z9NOTFND99BOARD` },
 ]
 
 const manifest = []
