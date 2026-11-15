@@ -94,6 +94,7 @@ describe('the declared categorical ramp (B2-05)', () => {
       const opt = countsBarOption(
         {
           source: 'runs',
+          groupBy: 'status',
           buckets: [{ key: 'k1', testRuns: 3 }, { key: 'k2', testRuns: 5 }],
         },
         { scheme },
@@ -112,7 +113,7 @@ describe('the declared categorical ramp (B2-05)', () => {
     const composeStateLanes = mod.composeStateLanes as (
       o: Record<string, unknown>,
       n: string,
-      g: { group?: string; points?: { capturedAt: number; value?: number }[] }[],
+      g: { group?: string; points?: { capturedAt: number; value?: number; valueStr?: string }[] }[],
     ) => Record<string, unknown>
     const out = composeStateLanes(
       { xAxis: { type: 'time' } },
