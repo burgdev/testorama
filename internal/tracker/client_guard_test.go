@@ -162,6 +162,32 @@ func TestTrackerCallErrorNeverEchoesGuardedBody(t *testing.T) {
 	}
 }
 
+// TestTrackerTokenOverHTTPRefused — B4-23's downgrade ride-along: the
+// SAME-HOST https→http move passed (the host matched, the token still
+// bound) — a bearer over cleartext http is a wire-tap away from
+// exfiltration. FABLE-DECIDED: the request needs https unless the host
+// is on [trackers] allow_private_hosts. The refusal happens BEFORE the
+// dial — it is the token law, never a network accident (and never a
+// netguard refusal). The allowlisted http lane (an operator's on-prem
+// target) stays open — pinned by TestTrackerAllowlistedPrivateHostStillWorks.
+// RED pre-fix: no scheme gate existed; the refusal below came from the
+// netguard dial instead.
+func TestTrackerTokenOverHTTPRefused(t *testing.T) {
+	def := Def{Name: "downgrade", Type: TypeGitHub, BaseURL: "http://127.0.0.1:1/",
+		Repo: "org/repo", Token: "tok_downgrade_secret_01", TimeoutMS: 2000, RatePerMin: 6000}
+	def.ApplyDefaults()
+	_, _, err := NewClient(def, netguard.Options{}).CreateIssue(context.Background(), "t", "b", nil)
+	if err == nil {
+		t.Fatal("a token-bearing http request outside allow_private_hosts must refuse")
+	}
+	if netguard.Refused(err) {
+		t.Fatalf("the refusal must be the token law, not the netguard dial: %v", err)
+	}
+	if !strings.Contains(err.Error(), "https") || !strings.Contains(err.Error(), "allow_private_hosts") {
+		t.Fatalf("the refusal must name the law (https / allow_private_hosts): %v", err)
+	}
+}
+
 // TestTrackerBaseURLRejectsQueryFragmentUserinfo — the def-author URL
 // tricks: a query swallows every appended path (the request becomes
 // BaseURL+path with the "?" already in place); a fragment and userinfo

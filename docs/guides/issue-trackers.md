@@ -33,6 +33,18 @@ API.
   state_map: {closed: fixed, reopened: known}
 ```
 
+**Where a token may travel** (the declared-host rule): a tracker token
+resolves only for the host its owner declared. A token written in
+`trackers.yaml` is declared by its own entry — the host beside it
+(the `base_url` in that same operator-owned block). An environment
+token is declared by `TESTORAMA_TRACKER_<NAME>_HOST`; without it the
+token binds only the type's public default host (`github` →
+`api.github.com`; `jira` has none, so a Jira token needs the
+declaration). Point a definition anywhere else and it simply runs
+without its token — the credential never follows the name to a host
+the operator never declared, not across edits, deletes, restarts or
+recreations.
+
 Jira: `base_url` must be absolute http(s), `project: QA` is the key
 issues file under, close_map values are Jira transition names
 (`Done`, `Won't Do`), and auth is a Bearer token (Cloud API token or
@@ -102,7 +114,11 @@ Secret-shaped env names are never readable through templates.
 ## Security posture
 
 `base_url` must be absolute http(s) at save time (`javascript:` and
-friends refused). On-prem trackers at private addresses are
-legitimate by default; deployments whose trackers are all cloud-hosted
-can opt into `trackers.netguard = true` to pin outbound fetches to
-public destinations only.
+friends refused). Outbound calls run through the SSRF netguard by
+default: private destinations (loopback, RFC1918 ranges, link-local,
+cloud metadata) are refused unless the operator lists the host under
+`[trackers] allow_private_hosts` in `testorama.toml` — the on-prem
+Jira lane; redirects stay same-host with no scheme downgrade. Tokens
+follow the declared-host rule above, and a token-bearing request
+itself needs `https` unless its host is on that same allowlist — the
+bearer never rides cleartext http on the operator's say-so alone.

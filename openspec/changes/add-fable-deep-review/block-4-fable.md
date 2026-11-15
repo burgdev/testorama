@@ -576,3 +576,16 @@ None.
 VERDICT: HAPPY (round 3) — no open must. B4-20, B4-21 and B4-24 closed
 at ac7b9f1. The shoulds and nices (B4-05…19, B4-22, B4-23 high, B4-25,
 B4-26) stay recorded as open. model: opus 5.5 (the fable-limit fallback).
+
+## Post-round-3 resolution: B4-23 closed
+
+The should-high tracker-token finding (the restart escape) landed as
+openspec/changes/fix-b4-23: the token resolves only on the operator-
+declared host (env TESTORAMA_TRACKER_<NAME>_HOST wins; undeclared = the
+type's public default and nothing else); token-bearing http refuses
+pre-dial unless allow_private_hosts; the uniform refusal names no host.
+The sonnet review returned GREEN (the file-layer decision holds: tenants
+cannot write the file layer — 409 on file-def names in the replace
+handler; Origin cannot be spoofed via the API). The three reds (the
+restart escape, the host-leaking refusals, the missing https gate) are
+green, and the seven pre-existing tracker tests stay green.

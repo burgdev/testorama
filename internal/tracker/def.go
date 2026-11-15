@@ -52,6 +52,7 @@ const (
 	defaultStateMap   = `{"closed":"fixed","reopened":"known"}`
 	envTokenSuffix    = "_TOKEN"
 	envWebhookSuffix  = "_WEBHOOK_SECRET"
+	envHostSuffix     = "_HOST" // B4-23: TESTORAMA_TRACKER_<NAME>_HOST — the operator's token-host declaration
 	envTrackerPrefix  = "TESTORAMA_TRACKER_"
 	// secretGuidanceText is the refusal guidance for API bodies carrying
 	// secret-shaped fields (token / api_token / secret / password /
@@ -168,6 +169,31 @@ func BaseHost(raw string) string {
 		return ""
 	}
 	return strings.ToLower(u.Host)
+}
+
+// effectiveHost answers the def's EFFECTIVE base host — the URL's
+// host, or the type's public default when the def carries none (a
+// github def without base_url lives at api.github.com once
+// ApplyDefaults runs). This is the destination a resolved token would
+// travel to, computable BEFORE ApplyDefaults (ResolveSecrets runs
+// first in Effective).
+func (d *Def) effectiveHost() string {
+	if d.BaseURL == "" {
+		return publicDefaultHost(d.Type)
+	}
+	return BaseHost(d.BaseURL)
+}
+
+// publicDefaultHost is the type's public default host — what an
+// UNDECLARED token binds, and nothing else (fix-b4-23 B4-23): github's
+// api.github.com; jira has NO public default (an undeclared jira token
+// binds nothing until the operator declares its host — the breakage
+// is visible and the declaration is one env var away).
+func publicDefaultHost(typ string) string {
+	if typ == TypeGitHub {
+		return BaseHost(DefaultGitHubBase)
+	}
+	return ""
 }
 
 // ApplyDefaults fills empty optional fields with the surface defaults

@@ -80,8 +80,23 @@ func envKey(name, suffix string) string {
 	return envTrackerPrefix + b.String() + suffix
 }
 
-// ResolveSecrets fills Token/WebhookSecret for a definition: env wins over
-// the file layer (deployment can rotate without touching the git surface).
+// ResolveSecrets fills Token/WebhookSecret for a definition: env wins
+// over the file layer (deployment can rotate without touching the git
+// surface).
+//
+// THE DECLARED-HOST AUTHORITY (fix-b4-23 B4-23, FABLE-DECIDED): the
+// TOKEN resolves only for the host the OPERATOR declared —
+// TESTORAMA_TRACKER_<NAME>_HOST in the environment, or, for a file-
+// layer def, the host that sits BESIDE the token in the operator-
+// written entry itself (its own base URL — the locked layer no tenant
+// can move). Undeclared binds the type's public default host and
+// NOTHING else (github: api.github.com; jira: none). Any other host
+// resolves no token — across restarts, deletes and recreations: the
+// binding is the operator's declaration, never a memory of the last
+// host (trkTokenHosts was exactly that memory, and it was empty after
+// a restart — the round-2 finding's escape). The webhook secret stays
+// name-bound: it never travels outbound, it only verifies inbound
+// signatures, so there is nothing to exfiltrate by name.
 func (s *Store) ResolveSecrets(d *Def) {
 	if v := strings.TrimSpace(s.env(envKey(d.Name, envTokenSuffix))); v != "" {
 		d.Token = v
@@ -89,6 +104,49 @@ func (s *Store) ResolveSecrets(d *Def) {
 	if v := strings.TrimSpace(s.env(envKey(d.Name, envWebhookSuffix))); v != "" {
 		d.WebhookSecret = v
 	}
+	if d.Token != "" && d.effectiveHost() != s.declaredHost(d) {
+		// The credential does not follow the def to a host the operator
+		// never declared. The def keeps working — visibly token-less —
+		// and the declaration is one env var / file entry away.
+		d.Token = ""
+	}
+}
+
+// declaredHost answers the host the operator bound the name's token
+// to: the env declaration (TESTORAMA_TRACKER_<NAME>_HOST) wins; a
+// FILE-layer def declares through its own entry (the host beside the
+// token in the deployment-owned, locked file); anything else falls to
+// the type's public default host. Comparison is exact (port-keeping,
+// case-normalized) — fail-closed: a declaration for jira.example.com
+// does not cover jira.example.com:8443.
+func (s *Store) declaredHost(d *Def) string {
+	if h := strings.ToLower(strings.TrimSpace(s.env(envKey(d.Name, envHostSuffix)))); h != "" {
+		return h
+	}
+	if d.Origin == "file" {
+		return d.effectiveHost()
+	}
+	return publicDefaultHost(d.Type)
+}
+
+// TokenProvisioned reports whether the deployment still provisions a
+// token for the name (env layer, or the file layer's locked entry) —
+// the PUT guard's "the credential still exists" check. Provision is
+// host-blind on purpose (fix-b4-23): WHERE a token resolves is the
+// declared-host authority above; WHETHER one exists for the name is
+// this — and provision survives deletes and restarts with the
+// deployment, which is what makes the session tombstone's warning
+// honest.
+func (s *Store) TokenProvisioned(name string) bool {
+	if strings.TrimSpace(s.env(envKey(name, envTokenSuffix))) != "" {
+		return true
+	}
+	for _, d := range s.FileDefs() {
+		if d.Name == name {
+			return d.Token != ""
+		}
+	}
+	return false
 }
 
 // APIDefs loads the editable layer (secrets never stored — env only).

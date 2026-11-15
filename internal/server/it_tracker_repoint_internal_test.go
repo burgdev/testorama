@@ -10,15 +10,21 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
 func TestTrackerHostChangeRequiresTokenReentry(t *testing.T) {
 	e := bootSweepEnv(t, nil)
 	// The deployment-held token for the def named "repoint" (env layer —
-	// the API never carries secrets; the store resolves it by name).
+	// the API never carries secrets; the store resolves it by name) and
+	// the operator's HOST DECLARATION (fix-b4-23: the token resolves only
+	// on the declared host — this is what makes the def token-holding at
+	// the old host, the guard's premise).
 	t.Setenv("TESTORAMA_TRACKER_REPOINT_TOKEN", "tok_repoint_secret_0123456789")
+	t.Setenv("TESTORAMA_TRACKER_REPOINT_HOST", "jira-old.corp.example")
 	oldDef := map[string]any{"name": "repoint", "type": "github",
 		"base_url": "http://jira-old.corp.example", "repo": "org/repo"}
 	if status, body := e.admin("PUT", "/api/v1/config/trackers",
@@ -63,6 +69,7 @@ func TestTrackerHostChangeRequiresTokenReentry(t *testing.T) {
 func TestTrackerRecreateAfterDeleteRequiresTokenReentry(t *testing.T) {
 	e := bootSweepEnv(t, nil)
 	t.Setenv("TESTORAMA_TRACKER_REPOINT_TOKEN", "tok_repoint_secret_0123456789")
+	t.Setenv("TESTORAMA_TRACKER_REPOINT_HOST", "jira-old.corp.example") // the operator's declaration (fix-b4-23)
 	// The def exists at the trusted host (the tombstone records it).
 	if status, body := e.admin("PUT", "/api/v1/config/trackers",
 		map[string]any{"trackers": []map[string]any{{"name": "repoint", "type": "github",
@@ -100,9 +107,58 @@ func TestTrackerRecreateAfterDeleteRequiresTokenReentry(t *testing.T) {
 			"base_url": "http://attacker.example", "repo": "org/repo"}}}); status != http.StatusOK {
 		t.Fatalf("renamed recreate = %d %v, want 200", status, body)
 	}
+	// Same-host restore: a plain edit — the declaration still matches.
 	if status, body := e.admin("PUT", "/api/v1/config/trackers",
 		map[string]any{"trackers": []map[string]any{{"name": "repoint", "type": "github",
 			"base_url": "http://jira-old.corp.example", "repo": "org/repo"}}}); status != http.StatusOK {
 		t.Fatalf("same-host restore = %d %v, want 200", status, body)
 	}
+}
+
+// TestTrackerRefusalNamesNoHost — B4-23's side leak, red-first: both
+// PUT-guard refusals used to NAME the remembered host ("moving it from
+// %q to %q" / "held a retained token at %q this session"), and
+// trackers.name is a global key — one org's writer could learn a
+// deployment host through the refusal. FABLE-DECIDED: the guard stays
+// as the early, friendly refusal with a UNIFORM message that names no
+// host.
+func TestTrackerRefusalNamesNoHost(t *testing.T) {
+	e := bootSweepEnv(t, nil)
+	t.Setenv("TESTORAMA_TRACKER_MOLE_TOKEN", "tok_mole_secret_0123456789")
+	// The operator's declaration — what makes the def token-holding at
+	// the old host (the guard's premise under the declared-host
+	// authority).
+	t.Setenv("TESTORAMA_TRACKER_MOLE_HOST", "jira-old.corp.example")
+	seed := map[string]any{"trackers": []map[string]any{{"name": "mole", "type": "github",
+		"base_url": "http://jira-old.corp.example", "repo": "org/repo"}}}
+	if status, body := e.admin("PUT", "/api/v1/config/trackers", seed); status != http.StatusOK {
+		t.Fatalf("seed def: %d %v", status, body)
+	}
+	assertNoHost := func(site string, body map[string]any) {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		for _, leak := range []string{"jira-old.corp.example", "attacker.example", "http://"} {
+			if strings.Contains(string(raw), leak) {
+				t.Errorf("%s refusal names a host (%q leaked): %s", site, leak, raw)
+			}
+		}
+	}
+	// Site 1: the live-def host change.
+	repointed := map[string]any{"trackers": []map[string]any{{"name": "mole", "type": "github",
+		"base_url": "http://attacker.example", "repo": "org/repo"}}}
+	status, body := e.admin("PUT", "/api/v1/config/trackers", repointed)
+	if status != http.StatusBadRequest {
+		t.Fatalf("host-change refusal = %d %v, want 400", status, body)
+	}
+	assertNoHost("host-change", body)
+	// Site 2: the delete-then-recreate tombstone.
+	if status, body := e.admin("PUT", "/api/v1/config/trackers",
+		map[string]any{"trackers": []map[string]any{}}); status != http.StatusOK {
+		t.Fatalf("drop the def = %d %v", status, body)
+	}
+	status, body = e.admin("PUT", "/api/v1/config/trackers", repointed)
+	if status != http.StatusBadRequest {
+		t.Fatalf("recreate refusal = %d %v, want 400", status, body)
+	}
+	assertNoHost("recreate", body)
 }

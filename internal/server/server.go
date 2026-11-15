@@ -104,8 +104,10 @@ type Server struct {
 	trkStore *tracker.Store
 	// trkTokenHosts remembers every token-holding tracker def's last
 	// base host (name → host) for the session — the recreate-bypass
-	// tombstone (fix-b4-musts: delete-then-recreate must not carry a
-	// retained env token to a writer-chosen host).
+	// tombstone (fix-b4-musts; fix-b4-23 note: the FRIENDLY FRONT only,
+	// not the authority — the declared-host binding in tracker store's
+	// ResolveSecrets survives restarts; this memory does not, by
+	// design).
 	trkTokenHosts sync.Map
 	trk           *tracker.Plane
 

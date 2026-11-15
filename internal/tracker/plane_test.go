@@ -405,7 +405,12 @@ func TestPlaneClientCacheInvalidatedOnDefChange(t *testing.T) {
 		t.Fatal("same def must reuse the lane")
 	}
 	// Token rotation (env beats the file layer) rebuilds the lane.
+	// fix-b4-23: the env token needs the operator's host declaration to
+	// bind at the loopback stub (an API-layer def at an undeclared host
+	// resolves no token at all).
+	stubHost := BaseHost(h.ts.URL)
 	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_TOKEN", "ghp_rotated")
+	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_HOST", stubHost)
 	def2, _ := h.store.Def(ctx, "", "gh-main")
 	c2 := h.plane.clientFor(def2)
 	if c2 == c1 {
@@ -424,6 +429,7 @@ func TestPlaneClientCacheInvalidatedOnDefChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_TOKEN", "ghp_rotated")
+	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_HOST", stubHost)
 	def3, _ := h.store.Def(ctx, "", "gh-main")
 	if c3 := h.plane.clientFor(def3); c3 != c2 {
 		t.Fatal("template-only edit must keep the lane")

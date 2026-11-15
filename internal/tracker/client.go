@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,10 +48,11 @@ func (e *CallError) Error() string {
 
 // Client is one tracker's HTTP lane (timeout + rate limit per call).
 type Client struct {
-	def  Def
-	hc   *http.Client
-	mu   sync.Mutex
-	last time.Time
+	def        Def
+	hc         *http.Client
+	mu         sync.Mutex
+	last       time.Time
+	allowHosts []string // the operator's [trackers] allow_private_hosts (the token-over-http lane, B4-23)
 }
 
 // NewClient builds the lane, netguard-guarded BY DEFAULT (fix-b4-
@@ -69,7 +71,7 @@ func NewClient(def Def, opts netguard.Options) *Client {
 	return &Client{def: def, hc: &http.Client{
 		Transport:     g.Transport(),
 		CheckRedirect: g.CheckRedirect,
-	}}
+	}, allowHosts: opts.AllowHosts}
 }
 
 // SetTransport swaps the HTTP transport (tests point the lane at a stub).
@@ -107,6 +109,22 @@ func (c *Client) do(ctx context.Context, op, method, path string, body any, out 
 // doCapped is do with an explicit response-body bound (list calls read
 // bigger pages; every other shape keeps the small issue-body cap).
 func (c *Client) doCapped(ctx context.Context, cap int64, op, method, path string, body any, out any) error {
+	// TOKEN-BEARING REQUESTS NEED HTTPS (fix-b4-23 B4-23, FABLE-
+	// DECIDED): the finding's ride-along — an https→http change on the
+	// SAME host passed, because only the host (not the scheme) gated
+	// the credential. A bearer over cleartext http is a wire-tap away
+	// from exfiltration. The ONLY http lane for a token is the
+	// operator's explicit say-so: the host on [trackers]
+	// allow_private_hosts (the same list that admits private
+	// destinations). Checked BEFORE anything dials or paces — a plain
+	// error, never a netguard refusal (nothing was dialed).
+	if c.def.Token != "" {
+		if u, perr := url.Parse(c.def.BaseURL); perr == nil && u.Scheme == "http" &&
+			!allowlistedHost(c.allowHosts, u.Hostname()) {
+			return fmt.Errorf("tracker %s: %s: token-bearing requests need https unless the host is on [trackers] allow_private_hosts in testorama.toml (the operator allowlist)",
+				c.def.Name, op)
+		}
+	}
 	if err := c.pace(ctx); err != nil {
 		return err
 	}
@@ -161,6 +179,36 @@ func (c *Client) doCapped(ctx context.Context, cap int64, op, method, path strin
 		}
 	}
 	return nil
+}
+
+// allowlistedHost mirrors the netguard allowlist's host semantics for
+// the token-over-http lane: exact hostnames (case-insensitive), IP
+// literals and CIDRs — an entry admits its host the way it admits the
+// host's private destinations. Kept local (netguard's own matcher is
+// unexported); fail-closed: garbage and empty entries match nothing.
+func allowlistedHost(entries []string, host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "" {
+		return false
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		for _, e := range entries {
+			e = strings.TrimSpace(e)
+			if eIP := net.ParseIP(e); eIP != nil && ip.Equal(eIP) {
+				return true
+			}
+			if _, n, err := net.ParseCIDR(e); err == nil && n.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, e := range entries {
+		if strings.EqualFold(strings.TrimSpace(e), h) {
+			return true
+		}
+	}
+	return false
 }
 
 // requestURL joins the def's base URL with one call path. NEVER

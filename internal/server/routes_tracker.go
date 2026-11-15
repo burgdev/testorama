@@ -129,15 +129,19 @@ func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 		seen[d.Name] = true
 		defs = append(defs, d)
 	}
-	// HOST-CHANGE TOKEN RE-ENTRY (fix-b4-musts B4-02, fable's token-
-	// repoint probe): tracker tokens attach to a def by NAME from the
-	// env/file layer (store.ResolveSecrets). Repointing a def's base_url
-	// while keeping the name would carry the retained Authorization
-	// bearer to whatever host the writer chose — credential exfiltration
-	// through the config surface. A def whose host CHANGES while it holds
-	// a token must be re-supplied: rename it (a new env token binds) or
-	// rotate the deployment's token for the new host. Hostless defs
-	// (github without base_url) compare by their effective default.
+	// HOST-CHANGE TOKEN RE-ENTRY (fix-b4-musts B4-02 + fix-b4-23): the
+	// AUTHORITY is the declared-host binding in store.ResolveSecrets —
+	// a token resolves only for the host the operator declared
+	// (TESTORAMA_TRACKER_<NAME>_HOST, or the file layer's own entry),
+	// across restarts, deletes and recreations. This guard and the
+	// tombstone below are the EARLY, FRIENDLY REFUSAL on top of it: a
+	// write that moves a token-holding def to a different host is
+	// rejected up front (the def would come back visibly token-less
+	// otherwise) with a UNIFORM message that names NO host — the
+	// pre-fix refusal echoed the remembered host, and trackers.name is
+	// a global key: one org's writer could learn a deployment host
+	// through the error. Hostless defs (github without base_url)
+	// compare by their effective default.
 	oldDefs, oerr := s.trkStore.APIDefs(r.Context(), s.org(r))
 	if oerr != nil {
 		s.writeErr(w, oerr)
@@ -148,7 +152,7 @@ func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 		withSecrets := od
 		s.trkStore.ResolveSecrets(&withSecrets)
 		if withSecrets.Token == "" {
-			continue // no retained credential: a host move is a plain edit
+			continue // no resolved credential: a host move is a plain edit
 		}
 		oldByHost[od.Name] = tracker.BaseHost(od.BaseURL)
 		// tombstone every token-holding def we ever see (the recreate
@@ -158,31 +162,28 @@ func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 	for _, d := range defs {
 		oldHost, holds := oldByHost[d.Name]
 		if holds && oldHost != "" && oldHost != tracker.BaseHost(d.BaseURL) {
-			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "tracker-host-change-needs-token",
-				Message:  fmt.Sprintf("tracker %q keeps a retained token; moving it from %q to %q would carry that credential to the new host", d.Name, oldHost, tracker.BaseHost(d.BaseURL)),
-				Guidance: "re-supply the token for the new host: rename the tracker (a fresh TESTORAMA_TRACKER_<NAME>_TOKEN / trackers.yaml token binds to the new name) or update the deployment token — the API never carries secrets"})
+			s.writeJSON(w, 400, trackerHostChangeRefusal(d.Name))
 			return
 		}
 		// THE RECREATE BYPASS (the B4-musts review's MUST-FIX): the
 		// guard above only sees defs that EXIST. Deleting a token-
 		// holding name (or PUTting a list without it) and re-adding it
-		// in a later write skipped the check — while the env/file
-		// token still binds BY NAME, carrying the credential to the
-		// writer's host. The tombstone (trkTokenHosts, session-scoped
-		// per the reviewer's own suggestion) remembers every token-
-		// holding def's last host; a re-created name at a DIFFERENT
-		// host whose env token still resolves is refused. After a
-		// restart the tombstone is empty (first-time semantics return
-		// — an operator event separates the flows).
+		// in a later write skipped the check. The tombstone
+		// (trkTokenHosts, session-scoped) remembers every token-holding
+		// def's last host; a re-created name at a DIFFERENT host whose
+		// token is still provisioned is refused. Fix-b4-23 notes: the
+		// tombstone is the friendly front only — after a restart it is
+		// empty BY DESIGN, and the declared-host authority (above) is
+		// what actually keeps the credential home; "still provisioned"
+		// is host-blind (store.TokenProvisioned) because under the
+		// authority a foreign-host recreate resolves no token — the
+		// credential is not at risk, the warning still is right.
 		if !holds {
 			if v, remembered := s.trkTokenHosts.Load(d.Name); remembered {
 				lastHost, _ := v.(string)
-				candidate := d
-				s.trkStore.ResolveSecrets(&candidate)
-				if lastHost != "" && lastHost != tracker.BaseHost(d.BaseURL) && candidate.Token != "" {
-					s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "tracker-host-change-needs-token",
-						Message:  fmt.Sprintf("tracker %q held a retained token at %q this session; re-creating it at %q would carry that credential to the new host", d.Name, lastHost, tracker.BaseHost(d.BaseURL)),
-						Guidance: "rename the tracker (a fresh token binds to the new name) or rotate the deployment token before re-creating it at a new host"})
+				if lastHost != "" && lastHost != tracker.BaseHost(d.BaseURL) &&
+					s.trkStore.TokenProvisioned(d.Name) {
+					s.writeJSON(w, 400, trackerHostChangeRefusal(d.Name))
 					return
 				}
 			}
@@ -198,6 +199,17 @@ func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 		After: map[string]any{"count": len(defs)}, SourceIP: s.clientIP(r),
 	})
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"trackers": mustTrackerViews(s, r)}})
+}
+
+// trackerHostChangeRefusal is the UNIFORM (fix-b4-23) host-change
+// refusal: one message for the live-def guard and the recreate
+// tombstone, naming the tracker and never a host — trackers.name is a
+// global key, and the pre-fix refusal's remembered-host echo was a
+// cross-org host oracle.
+func trackerHostChangeRefusal(name string) *ingest.APIError {
+	return &ingest.APIError{Status: 400, Code: "tracker-host-change-needs-token",
+		Message:  fmt.Sprintf("tracker %q keeps a retained token; a host change would carry that credential to the new host", name),
+		Guidance: "re-supply the token for the new host: rename the tracker (a fresh TESTORAMA_TRACKER_<NAME>_TOKEN binds to the new name) or update the deployment's token and its TESTORAMA_TRACKER_<NAME>_HOST declaration for the new host — the API never carries secrets"}
 }
 
 func (s *Server) handleTrackerDelete(w http.ResponseWriter, r *http.Request) {
