@@ -1,11 +1,19 @@
 <script setup lang="ts">
 /**
- * SpacesSection (add-spaces): the space-plane settings surface — admin
- * CRUD for single-level project containers plus project membership.
- * Single level by design: a project belongs to at most one space;
- * assigning it elsewhere moves it (one hop, no nesting). Deletes are
- * safe by construction server-side: the space's projects become
- * ungrouped, nothing else changes.
+ * SpacesSection — the spaces MANAGEMENT table (fix-space-management,
+ * the owner report: "I don't see which projects are in which spaces
+ * and I cannot modify it"). Single level by design: a project belongs
+ * to at most one space; assigning it elsewhere MOVES it (one hop, no
+ * nesting). Every space row shows its member projects inline by NAME,
+ * each member carries ungroup + move controls in place, and the
+ * ungrouped bucket shows which projects have no space.
+ *
+ * THE PAYLOAD GAP, closed client-side: the LIST feed carries counts
+ * only (ListSpaces); members live on the DETAIL rows (GetSpace). The
+ * section fetches the details for its visible spaces and merges them
+ * in — the smallest possible server change is none. If a future list
+ * payload ever carries members, the detail fetch skips itself
+ * (members !== undefined wins).
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -13,7 +21,6 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
-import TorIcon from '@/components/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { SpaceRecord } from '@/api/types'
 
@@ -28,12 +35,41 @@ const creating = ref(false)
 const renamingId = ref<string | null>(null)
 const renameDraft = ref('')
 
-async function load() {
+async function load(forceDetails: string[] = []) {
   loading.value = true
   loadError.value = ''
   try {
+    const force = new Set(forceDetails)
     const res = await api<{ data: SpaceRecord[] }>('/api/v1/admin/spaces')
-    spaces.value = res.data ?? []
+    const rows = res.data ?? []
+    // THE GAP (fix-space-management): rows without members (and rows a
+    // mutation just touched — the owner follow-up: "when I add a new or
+    // remove it again the list is not directly updated") get their
+    // detail read, ALL in parallel, committed in ONE state write: no
+    // half-updated frame, no stale carry-over. Count-0 rows need no
+    // round trip; a row that already carries members (a future list
+    // payload) stays untouched unless a mutation touched it.
+    const targets = rows.filter(
+      (r) => force.has(r.id) || (r.members === undefined && (r.project_count ?? 0) > 0),
+    )
+    const fresh = new Map<string, { project_id: string; name: string }[]>()
+    await Promise.all(
+      targets.map(async (r) => {
+        try {
+          const d = await api<{ data: SpaceRecord }>(`/api/v1/admin/spaces/${encodeURIComponent(r.id)}`)
+          if (d.data?.members) fresh.set(r.id, d.data.members)
+        } catch {
+          // one unreadable detail never blanks the table: the row keeps
+          // its count; the members stay unknown until the next load
+        }
+      }),
+    )
+    spaces.value = rows.map((r) => {
+      if (r.members) return r
+      if (fresh.has(r.id)) return { ...r, members: fresh.get(r.id)! }
+      if ((r.project_count ?? 0) === 0) return { ...r, members: [] }
+      return r
+    })
   } catch (err) {
     // ux-overhaul F2: an outage never reads as "no spaces"
     spaces.value = []
@@ -42,13 +78,6 @@ async function load() {
     loading.value = false
   }
 }
-
-/** member ids of one space (detail rows carry them; list rows only counts) */
-const memberIds = computed(() => {
-  const m = new Map<string, string[]>()
-  for (const s of spaces.value) m.set(s.id, (s.members ?? []).map((x) => x.project_id))
-  return m
-})
 
 async function create() {
   const name = newName.value.trim()
@@ -109,7 +138,8 @@ const actingId = ref('')
 // fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger
 // is v-if'd away while the strip is open, so a cancel dropped focus on
 // <body> — capture the triggers by ref and hand focus back after the
-// strip unmounts
+// strip unmounts (shared by the space-delete, member-ungroup and
+// move-area triggers)
 const rowTriggers = new Map<string, HTMLButtonElement>()
 function setRowTrigger(key: string) {
   return (el: unknown) => {
@@ -119,6 +149,7 @@ function setRowTrigger(key: string) {
 }
 function cancelConfirm(key: string) {
   confirmingId.value = ''
+  confirmingUngroup.value = ''
   void nextTick(() => rowTriggers.get(key)?.focus())
 }
 
@@ -127,43 +158,76 @@ function removeCopy(s: SpaceRecord): string {
   return `"${s.name}" is deleted. Its ${s.project_count ?? 0} project${(s.project_count ?? 0) === 1 ? ' is' : 's are'} only ungrouped; nothing else changes.`
 }
 
-async function assign(spaceId: string, projectId: string) {
+/** assign, and (when the project already sits in another space) MOVE:
+ *  the one-space-per-project law — both sides of the move refresh */
+async function assign(spaceId: string, projectId: string, movedFrom?: { id: string; name: string }) {
+  const target = spaces.value.find((s) => s.id === spaceId)
   try {
     await api(`/api/v1/admin/spaces/${encodeURIComponent(spaceId)}/projects/${encodeURIComponent(projectId)}`, {
       method: 'POST',
     })
-    await Promise.all([load(), projects.load(true)])
-    toast.success('Project assigned')
+    await Promise.all([
+      load(movedFrom ? [spaceId, movedFrom.id] : [spaceId]),
+      projects.load(true),
+    ])
+    if (movedFrom) toast.success(`${projectName(projectId)} moved from ${movedFrom.name} to ${target?.name ?? spaceId}`)
+    else toast.success('Project assigned')
   } catch (err) {
     toast.error(failText('Project not assigned', err))
   }
 }
 
 async function unassign(spaceId: string, projectId: string) {
+  actingKey.value = `${spaceId}:${projectId}`
   try {
     await api(`/api/v1/admin/spaces/${encodeURIComponent(spaceId)}/projects/${encodeURIComponent(projectId)}`, {
       method: 'DELETE',
     })
-    await Promise.all([load(), projects.load(true)])
+    await Promise.all([load([spaceId]), projects.load(true)])
     toast.success('Project ungrouped')
   } catch (err) {
     toast.error(failText('Project not ungrouped', err))
+  } finally {
+    actingKey.value = ''
+    confirmingUngroup.value = ''
   }
 }
 
-/** projects without a space (candidates for assignment) */
 /** NAMES, not raw ids (ux-overhaul P2, the picker/chips mismatch): the
- *  member chips and the picker read the same vocabulary — project
- *  names with the id as the detail. */
-function projectName(id: string): string {
-  return projects.items.find((p) => p.id === id)?.name || id
+ *  member rows and the pickers read the same vocabulary — project
+ *  names, the payload's name first, the id only as the last resort. */
+function projectName(id: string, payloadName?: string): string {
+  return payloadName || projects.items.find((p) => p.id === id)?.name || id
 }
 
-const ungroupedOptions = computed(() =>
-  projects.items
-    .filter((p) => !p.spaceId && !p.id.startsWith('vp_'))
-    .map((p) => ({ label: p.name || p.id, value: p.id })),
+/** projects without a space: the General bucket's membership */
+const ungrouped = computed(() =>
+  projects.items.filter((p) => !p.spaceId && !p.id.startsWith('vp_')),
 )
+
+const ungroupedOptions = computed(() =>
+  ungrouped.value.map((p) => ({ label: p.name || p.id, value: p.id })),
+)
+
+const spaceOptions = computed(() => spaces.value.map((s) => ({ label: s.name, value: s.id })))
+
+// --- member ungroup: the house T2 inline confirm, per member row
+const confirmingUngroup = ref('')
+const actingKey = ref('')
+
+/** the member strip's consequence sentence */
+function ungroupCopy(s: SpaceRecord, projectId: string): string {
+  return `${projectName(projectId)} leaves ${s.name} and lands in the ungrouped bucket (General); nothing else changes.`
+}
+
+// --- member move: the assign picker naming the CURRENT space
+//     (the one-space-per-project law: picking another space MOVES the
+//     project out of its current one — the copy says so, honestly)
+const movingKey = ref('')
+
+function moveOptions(currentSpaceId: string) {
+  return spaces.value.filter((s) => s.id !== currentSpaceId).map((s) => ({ label: s.name, value: s.id }))
+}
 
 onMounted(() => {
   projects.load()
@@ -179,9 +243,7 @@ onMounted(() => {
     <header class="head">
       <h2>Spaces</h2>
       <p>
-        Single-level containers for projects: the picker groups by space,
-        a space role fills every member project without its own grant,
-        and space settings resolve between global and project.
+        Single-level containers for projects: every space lists its member projects below, ungrouping and moving happen in place, and a space role fills every member project without its own grant.
       </p>
     </header>
 
@@ -302,29 +364,88 @@ onMounted(() => {
         @cancel="cancelConfirm(s.id)"
       />
 
-      <div
-        v-if="memberIds.get(s.id)?.length"
+      <ul
+        v-if="(s.members ?? []).length"
         class="members"
       >
-        <span
-          v-for="pid in memberIds.get(s.id)"
-          :key="pid"
-          class="chip"
-          :title="pid"
+        <li
+          v-for="m in s.members"
+          :key="m.project_id"
+          class="member"
         >
-          {{ projectName(pid) }}
+          <span
+            class="member-name"
+            :title="m.project_id"
+          >{{ projectName(m.project_id, m.name) }}</span>
+          <span class="spacer" />
           <button
-            class="chip-x"
+            v-if="movingKey !== `${s.id}:${m.project_id}` && confirmingUngroup !== `${s.id}:${m.project_id}`"
+            :ref="setRowTrigger(`${s.id}:${m.project_id}`)"
+            class="tor-btn ghost small"
             type="button"
-            :aria-label="`Ungroup ${pid}`"
-            :data-testid="`space-ungroup-${pid}`"
-            @click="unassign(s.id, pid)"
-          ><TorIcon
-            name="x"
-            :size="12"
-          /></button>
-        </span>
-      </div>
+            :data-testid="`space-move-${m.project_id}`"
+            :disabled="spaces.length < 2"
+            :title="spaces.length < 2 ? 'Create another space to move projects' : `Move ${projectName(m.project_id, m.name)} to another space`"
+            @click="movingKey = `${s.id}:${m.project_id}`"
+          >
+            Move
+          </button>
+          <button
+            v-if="confirmingUngroup !== `${s.id}:${m.project_id}`"
+            class="tor-btn ghost small danger"
+            type="button"
+            :aria-label="`Ungroup ${projectName(m.project_id, m.name)}`"
+            :data-testid="`space-ungroup-${m.project_id}`"
+            :disabled="actingKey === `${s.id}:${m.project_id}`"
+            @click="confirmingUngroup = `${s.id}:${m.project_id}`"
+          >
+            Ungroup
+          </button>
+          <div
+            v-if="movingKey === `${s.id}:${m.project_id}`"
+            class="move-area"
+            role="group"
+            :aria-label="`Move ${projectName(m.project_id, m.name)} out of ${s.name}`"
+            :data-testid="`move-area-${m.project_id}`"
+          >
+            <span
+              :id="`move-lbl-${s.id}-${m.project_id}`"
+              class="muted"
+            >Moves {{ projectName(m.project_id, m.name) }} out of {{ s.name }} into:</span>
+            <NSelect
+              :value="null"
+              :options="moveOptions(s.id)"
+              :disabled="!moveOptions(s.id).length"
+              :placeholder="moveOptions(s.id).length ? 'Pick the new space…' : 'No other space yet'"
+              size="small"
+              style="width: 240px"
+              :aria-labelledby="`move-lbl-${s.id}-${m.project_id}`"
+              :data-testid="`space-move-select-${m.project_id}`"
+              filterable
+              @update:value="(v: string | null) => { if (v) { movingKey = ''; void assign(v, m.project_id, { id: s.id, name: s.name }) } }"
+            />
+            <button
+              class="tor-btn ghost small"
+              type="button"
+              @click="movingKey = ''"
+            >
+              Keep
+            </button>
+          </div>
+          <ConsequenceStrip
+            v-if="confirmingUngroup === `${s.id}:${m.project_id}`"
+            class="member-confirm"
+            :label="`Ungroup ${projectName(m.project_id, m.name)}`"
+            :copy="ungroupCopy(s, m.project_id)"
+            verb="Ungroup"
+            :busy="actingKey === `${s.id}:${m.project_id}`"
+            :testid="`space-ungroup-confirm-${m.project_id}`"
+            :verb-testid="`space-ungroup-confirm-verb-${m.project_id}`"
+            @confirm="unassign(s.id, m.project_id)"
+            @cancel="cancelConfirm(`${s.id}:${m.project_id}`)"
+          />
+        </li>
+      </ul>
       <p
         v-else
         class="muted"
@@ -346,9 +467,62 @@ onMounted(() => {
           style="width: 240px"
           :aria-labelledby="`assign-lbl-${s.id}`"
           :data-testid="`space-assign-select-${s.id}`"
+          filterable
           @update:value="(v: string | null) => v && assign(s.id, v)"
         />
       </div>
+    </article>
+
+    <article
+      class="card bucket"
+      data-testid="ungrouped-bucket"
+    >
+      <div class="card-head">
+        <h3 class="space-name">
+          Ungrouped
+        </h3>
+        <span class="count">{{ ungrouped.length }} project{{ ungrouped.length === 1 ? '' : 's' }}</span>
+        <span class="spacer" />
+        <span class="muted bucket-hint">Projects without a space stay reachable under General.</span>
+      </div>
+      <ul
+        v-if="ungrouped.length"
+        class="members"
+      >
+        <li
+          v-for="p in ungrouped"
+          :key="p.id"
+          class="member"
+        >
+          <span
+            class="member-name"
+            :title="p.id"
+          >{{ p.name || p.id }}</span>
+          <span class="spacer" />
+          <span
+            :id="`bucket-lbl-${p.id}`"
+            class="muted"
+          >Assign to:</span>
+          <NSelect
+            :value="null"
+            :options="spaceOptions"
+            :disabled="!spaceOptions.length"
+            :placeholder="spaceOptions.length ? 'Pick a space…' : 'No space yet'"
+            size="small"
+            style="width: 200px"
+            :aria-labelledby="`bucket-lbl-${p.id}`"
+            :data-testid="`ungrouped-assign-select-${p.id}`"
+            filterable
+            @update:value="(v: string | null) => v && assign(v, p.id)"
+          />
+        </li>
+      </ul>
+      <p
+        v-else
+        class="muted"
+      >
+        Every project is grouped.
+      </p>
     </article>
   </section>
 </template>
@@ -421,6 +595,11 @@ export default { name: 'SpacesSection' }
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-canvas);
 }
+/* the General bucket is not a space: the dashed border keeps it out of
+ * the space family while it sits in the same table */
+.card.bucket {
+  border-style: dashed;
+}
 .card-head {
   display: flex;
   align-items: center;
@@ -438,34 +617,40 @@ export default { name: 'SpacesSection' }
 .spacer {
   flex: 1;
 }
+/* the management rows: one member per line, name left, controls right */
 .members {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.chip {
-  display: inline-flex;
+.member {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
+  gap: var(--tor-space-2);
+}
+.member-name {
   font-size: var(--tor-text-sm);
   font-family: var(--tor-font-mono);
+  overflow-wrap: anywhere;
 }
-.chip-x {
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: var(--tor-text-base);
-  line-height: 1;
-  padding: 2px 6px;
+/* the member Ungroup trigger rides the house danger ink (a destructive
+ * act, quiet until confirmed) */
+.tor-btn.danger {
+  color: var(--color-intent-danger-text);
+}
+.move-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
-}
-.chip-x:hover {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-text-primary);
+  background: var(--color-bg-subtle);
 }
 .muted {
   margin: 0;
@@ -477,18 +662,29 @@ export default { name: 'SpacesSection' }
   font-size: var(--tor-text-sm);
   color: var(--color-intent-danger-text);
 }
-/* the inline confirm strip (ux-overhaul F4): in place under the card
- * head it confirms */
-.space-confirm {
+/* the inline confirm strips (ux-overhaul F4): in place under the row
+ * they confirm */
+.space-confirm,
+.member-confirm {
   margin-bottom: var(--tor-space-2);
 }
-.pick {
-  padding: 6px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-canvas);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
+.bucket-hint {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .bucket-hint {
+    display: inline;
+  }
+}
+@media (max-width: 640px) {
+  .card-head {
+    flex-wrap: wrap;
+  }
+  .member .spacer {
+    display: none;
+  }
+  .move-area {
+    width: 100%;
+  }
 }
 </style>

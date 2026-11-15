@@ -51,25 +51,38 @@ function stubApi(routes: Record<string, unknown>) {
   })
 }
 
-const spaceRows = {
+// THE WIRE (fix-space-management): list rows carry COUNTS only;
+// members live on the detail rows. The old mock smuggled members into
+// the list rows and hid the exact payload gap the owner reported.
+const spaceList = {
   data: [
-    {
-      id: 'sp1', name: 'Payments', description: '', position: 0, createdAt: 1,
-      project_count: 2,
-      members: [{ project_id: 'pay-api', name: 'pay-api' }, { project_id: 'pay-web', name: 'pay-web' }],
-      roles: [],
-    },
+    { id: 'sp1', name: 'Payments', description: '', position: 0, createdAt: 1, project_count: 2 },
     { id: 'sp2', name: 'Shop', description: '', position: 1, createdAt: 1, project_count: 0 },
   ],
 }
+const spaceDetail = (id: string, name: string, members: { project_id: string; name: string }[], count: number) => ({
+  data: { id, name, description: '', position: 0, createdAt: 1, project_count: count, members, roles: [] },
+})
+const spacesWire = {
+  '/api/v1/admin/spaces': spaceList,
+  '/api/v1/admin/spaces/sp1': spaceDetail('sp1', 'Payments', [
+    { project_id: 'pay-api', name: 'pay-api' },
+    { project_id: 'pay-web', name: 'pay-web' },
+  ], 2),
+  '/api/v1/admin/spaces/sp2': spaceDetail('sp2', 'Shop', [], 0),
+}
+// detail routes FIRST: stubApi matches by substring in order, and
+// '/admin/spaces' would swallow every detail read
+const spaceRoutes = { '/admin/spaces/sp1': spacesWire['/api/v1/admin/spaces/sp1'], '/admin/spaces/sp2': spacesWire['/api/v1/admin/spaces/sp2'], '/admin/spaces': spaceList }
 
 describe('SpacesSection — the space-plane admin surface', () => {
-  it('renders the spaces with member chips and counts', async () => {
-    stubApi({ '/admin/spaces': spaceRows })
+  it('renders the spaces with member names inline and counts', async () => {
+    stubApi(spaceRoutes)
     const w = mount(SpacesSection, { attachTo: document.body })
     await flushPromises()
     expect(w.text()).toContain('Payments')
     expect(w.text()).toContain('2 projects')
+    expect(w.text()).toContain('pay-api') // the member NAME, inline
     expect(w.find('[data-testid="space-ungroup-pay-api"]').exists()).toBe(true)
     expect(w.text()).toContain('No member projects') // sp2's honest empty hint
     w.unmount()
@@ -97,7 +110,7 @@ describe('SpacesSection — the space-plane admin surface', () => {
   })
 
   it('renames through PUT and deletes through DELETE', async () => {
-    stubApi({ '/admin/spaces': spaceRows })
+    stubApi(spaceRoutes)
     const w = mount(SpacesSection, { attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="space-rename"]').trigger('click')
@@ -113,11 +126,17 @@ describe('SpacesSection — the space-plane admin surface', () => {
     w.unmount()
   })
 
-  it('ungroups a member through the membership DELETE', async () => {
-    stubApi({ '/admin/spaces': spaceRows })
+  it('ungroups a member through the membership DELETE (confirm first: the house strip)', async () => {
+    stubApi(spaceRoutes)
     const w = mount(SpacesSection, { attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="space-ungroup-pay-api"]').trigger('click')
+    await flushPromises()
+    // the strip gates the destructive call
+    expect(apiMock.mock.calls.some(
+      (c) => c[1]?.method === 'DELETE' && String(c[0]).includes('/admin/spaces/sp1/projects/pay-api'),
+    )).toBe(false)
+    await w.find('[data-testid="space-ungroup-confirm-verb-pay-api"]').trigger('click')
     await flushPromises()
     expect(apiMock.mock.calls.some(
       (c) => c[1]?.method === 'DELETE' && String(c[0]).includes('/admin/spaces/sp1/projects/pay-api'),

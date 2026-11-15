@@ -13,3 +13,20 @@ unassign controls in place.
 - **WHEN** the owner opens settings > Spaces
 - **THEN** every space row lists its member project names, and each
   member carries unassign and move controls
+
+#### Scenario: The owner assigns or removes a project
+
+- **WHEN** the owner assigns, ungroups, or moves a project on the
+  management surface
+- **THEN** the member list updates in place, with no manual page
+  refresh (the owner, 2026-11-15: "when I add a new or remove it again
+  the list is not directly updated, I need to refresh the page")
+
+#### Scenario: The owner types into the assign picker
+
+- **WHEN** a large number of projects exists and the owner types into
+  the assign picker
+- **THEN** the options filter by name as typed and the selection is
+  keyboard navigable (the owner, 2026-11-15: "project adding might be
+  difficult if we have a large number of projects, maybe add a
+  autocomplete select")
