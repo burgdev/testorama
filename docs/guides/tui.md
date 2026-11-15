@@ -46,8 +46,13 @@ hints in the bottom.
   history, `enter` again drills into that result.
 - **settings** (`:settings`): the resolved connection and the full
   keyboard map.
-- **dashboards** (`:dashboards`): placeholder pane with the direct
-  web link (metric charts are web-only today).
+- **storage** (`:storage`): the project's storage card — usage, quota
+  and retention figures, read-only. It needs an admin key or a
+  `usage:read` grant (a plain key says so), and `r` refetches.
+- **dashboards** (`:dashboards`): the read-only boards screen — the
+  project's boards, KPI tiles and sparklines. `enter` opens a board's
+  widgets, `r` refreshes, `O` jumps to the board's web route (building
+  and editing boards is web-only).
 
 ## Keyboard
 
@@ -70,8 +75,8 @@ g/G home/end, pgup/pgdn, b/f and ctrl+u/d half-page).
 
 Command mode previews every command with its description while you
 type; `tab` completes. The essentials: `:projects` (switch project;
-re-roots every view), `:runs`, `:suites`, `:cases`, `:settings`,
-`:theme`, `:q`.
+re-roots every view), `:runs`, `:suites`, `:cases`, `:dashboards`,
+`:storage`, `:settings`, `:theme`, `:q`.
 
 ## Mouse and terminal friendliness
 

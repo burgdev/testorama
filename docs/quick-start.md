@@ -49,27 +49,55 @@ boot; there is no extra setup step to forget.
 
 ## 2. Push a real test suite
 
-Testorama ships an example pytest suite: 13 test items covering every
+Testorama ships an example pytest suite: 16 test items covering every
 result status (stable passes, a deliberate failure, a broken test, a skip,
 a flaky test with retries), a parameterized matrix, and attachments of
 every flavor. The failures are shipped on purpose, so your very first run
 has something to triage.
 
-Grab the repo (it only carries the example; you are not building
-anything), then wrap the suite with `testo run`, the same command a CI
-job uses (`testo` is the short alias of the `testorama` binary):
+These docs type `testo`, the short alias for the `testorama` binary.
+Aliases belong to your shell — no installer creates one — so provision
+it once, in the terminal you will send results from, pointing wherever
+the binary lives (serving via Docker? The container is only the
+server; download the release archive — its `testorama` binary is the
+client):
+
+=== "bash / zsh"
+
+    ```console
+    $ cd /where/you/unpacked/the/release
+    $ export PATH="$PWD:$PATH"
+    $ alias testo=testorama       # add to ~/.bashrc or ~/.zshrc to keep it
+    ```
+
+=== "PowerShell"
+
+    ```powershell
+    PS> cd C:\where\you\unpacked\the\release
+    PS> $env:Path += ";$pwd"
+    PS> Set-Alias testo testorama # add to $PROFILE to keep it
+    ```
+
+Now grab the repo (it only carries the example; you are not building
+anything) and wrap the suite with `testo run`, the same command a CI
+job uses:
 
 ```console
 $ git clone --depth 1 https://github.com/burgdev/testorama && cd testorama
 $ testo run -a http://127.0.0.1:8080 -p demo -R "local#1" \
     -d examples/demo/tests/python/.allure-results \
     -- uv run --directory examples/demo/tests/python pytest
-testorama run: watching …/examples/demo/tests/python/.allure-results → http://127.0.0.1:8080 (project demo, ref local#1)
-testorama run: testrun testrunId=ld29… lifecycle=live
-=============== 3 failed, 9 passed, 1 skipped, 1 rerun in 0.05s ===============
-testorama run: finish testrunId=ld29… lifecycle=finished verdict=failed counters=passed=9 failed=2 broken=1 skipped=1 total=13 flaky=1
-testorama run: exit exitCode=1 signaled=false durationMs=2140
-exit code 1 after 2.14s
+testorama run — uv run --directory examples/demo/tests/python pytest
+watching …/examples/demo/tests/python/.allure-results → http://127.0.0.1:8080 (project demo, ref local#1)
+testorama run: project project=demo source=flag or env
+testorama run: testrun testrunId=run_01M7… lifecycle=live
+… pytest runs the 16-item suite; the three deliberate failures print their tracebacks …
+=================== 3 failed, 12 passed, 1 skipped in 0.07s ====================
+testorama run: globals message=captured exit code + output tail as run-level globals artifacts=3 testrunId=run_01M7…
+testorama run: uploaded 51 files in 2 batches
+testorama run: finish testrunId=run_01M7… lifecycle=finished verdict=failed counters=passed=12 failed=2 broken=1 skipped=1 unknown=0 total=16 flaky=0
+testorama run: exit exitCode=1 signaled=false signal=0 durationMs=763
+exit code 1 after 763ms
 ```
 
 What just happened:
@@ -78,10 +106,11 @@ What just happened:
   auto-provisions the project), results streamed in live while pytest
   ran, and the run finished with the suite's exit code. The `exit code 1`
   is the suite's own failure, passed through.
-- pytest's 3 failed = Testorama's 2 failed + 1 broken (allure-pytest
-  separates assertion failures from unexpected exceptions), and the flaky
-  test's failed attempt + passing retry collapse into one case flagged
-  `flaky`.
+- pytest's `3 failed` = Testorama's `2 failed + 1 broken` (allure-pytest
+  separates assertion failures from unexpected exceptions). The flaky
+  test drew a pass in this run (`flaky=0`); when its dice strike, the
+  failed attempt and its passing retry collapse into one case flagged
+  `flaky` — rerun `testo run` a few times to catch it.
 
 The suite needs no Testorama-specific code. Its whole wiring is one
 pytest flag in `examples/demo/tests/python/pyproject.toml`:

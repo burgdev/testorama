@@ -1,6 +1,8 @@
 # CLI
 
-The `testorama` binary (its `testo` alias runs the same thing) wraps
+The `testorama` binary (its `testo` alias runs the same thing —
+`alias testo=testorama` in your shell, or rename/symlink the binary in
+CI; the [Quick start](../quick-start.md) shows the one-liner) wraps
 test commands, reads the API for humans, and carries the ops surface.
 The CI family is flat on purpose: `testo run` is the primary entry.
 
@@ -97,9 +99,10 @@ surface in the web run page, the TUI and the API.
 
 ## The thin client and the bash fallback
 
-- **`testo-client`** (~8 MB vs ~46 MB) carries exactly `run`, `watch`
-  and `upload`, same flags and exit codes, built plain for CI logs.
-  Both binaries ship in the release archive.
+- **`testo-client`** (~8 MB vs ~56 MB — the fat binary embeds the
+  report viewer and web UI and grows with them) carries exactly `run`,
+  `watch` and `upload`, same flags and exit codes, built plain for CI
+  logs. Both binaries ship in the release archive.
 - **`scripts/testo.sh`** is the no-binary escape hatch: bash plus
   curl-or-wget and zip, `upload` or `watch` mode, all config via
   environment variables. Safe to re-run (the server's idempotency is

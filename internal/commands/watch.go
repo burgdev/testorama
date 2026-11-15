@@ -125,7 +125,7 @@ func Watch(args []string) error {
 	// [cli] env file: {KEY} refs in ref/title expand; the entries ride
 	// the testrun as environment.properties (volume-watcher parity).
 	envProps, _ := loadClientEnvProps(cs, func(format string, a ...any) {
-		fmt.Fprintf(os.Stderr, "testorama watch: "+format+"\n", a...)
+		fmt.Fprintf(os.Stderr, progName+" watch: "+format+"\n", a...)
 	})
 	expand := func(s string) string {
 		if s == "" || envProps == nil {
@@ -133,7 +133,7 @@ func Watch(args []string) error {
 		}
 		out, missing := expandEnvTemplate(s, envProps)
 		for _, k := range missing {
-			fmt.Fprintf(os.Stderr, "testorama watch: env file %s has no value for {%s} — keeping the literal placeholder in %q\n", cs.EnvFile, k, s)
+			fmt.Fprintf(os.Stderr, progName+" watch: env file %s has no value for {%s} — keeping the literal placeholder in %q\n", cs.EnvFile, k, s)
 		}
 		return out
 	}
@@ -146,13 +146,13 @@ func Watch(args []string) error {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return fmt.Errorf("watch: results dir %s is not a directory", root)
 	}
-	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: "testorama watch"}
+	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: progName + " watch"}
 	pg.event("project", "project", proj, "source", projSource)
 	// API key precedence (add-cli-login): flag > env > [cli] > the
 	// stored login — and a stored token only rides to its own server.
 	key, keyNote := StoredAPIKey(resolvedURL, *apiKey)
 	if keyNote != "" {
-		fmt.Fprintf(os.Stderr, "testorama watch: %s\n", keyNote)
+		fmt.Fprintf(os.Stderr, progName+" watch: %s\n", keyNote)
 	}
 	cl := newClient(resolvedURL, key, *timeout)
 

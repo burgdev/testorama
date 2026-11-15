@@ -315,7 +315,7 @@ section server & misc
 
 configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAMA_* env
   always wins (TESTORAMA_DB, TESTORAMA_STORAGE, TESTORAMA_AUTH, TESTORAMA_CONFIG_DIR … —
-  see docs/self-hosting/configuration/; 'testo init' writes a starter file). Connection
+  see docs/self-hosting/configuration/; 'testorama init' writes a starter file). Connection
   flags for the API commands: --api-url/--project/--api-key with TESTORAMA_API_URL/
   PROJECT/KEY fallbacks; run/watch/upload also read [cli] settings and discover the
   project from the git repo name (see docs/send-results/cli/). testo login stores a

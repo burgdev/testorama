@@ -10,6 +10,11 @@ same idempotent [uploads pipeline](index.md):
 | `testo-client` | the thin binary (~8 MB) | CI steps that only wrap a test command |
 | `testo upload` | the repo binary | One batch after the suite, or a URL import |
 
+CI jobs usually provision the short spelling once per runner — `mv
+testorama /usr/local/bin/testo`, or a symlink — or call the binary by
+its full name; the examples on this page assume `testo` is on `PATH`
+(same one-liner as the [Quick start](../quick-start.md)).
+
 ## GitHub Actions
 
 The repo ships a composite action wrapping `scripts/testo.sh`;

@@ -123,9 +123,9 @@ func Run(args []string) error {
 	// team-shared baseline; flags (whose defaults already carry the env
 	// fallbacks) always win. The child never waits on any of this.
 	level := ResolveVerbosity()
-	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: level, prefix: "testorama run"}
+	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: level, prefix: progName + " run"}
 	warnf := func(format string, a ...any) {
-		fmt.Fprintf(os.Stderr, "testorama run: "+format+"\n", a...)
+		fmt.Fprintf(os.Stderr, progName+" run: "+format+"\n", a...)
 	}
 	cs, err := cfgfile.LoadClientSettings()
 	if err != nil {
@@ -186,7 +186,7 @@ func Run(args []string) error {
 
 	ui := cli.NewNarrated(os.Stdout, os.Stderr, level)
 	if *format == "text" {
-		ui.Header("testorama run", strings.Join(cmdArgs, " "))
+		ui.Header(progName+" run", strings.Join(cmdArgs, " "))
 		if autodiscover {
 			ui.Meta("discovering results dir under %s → %s (project %s, ref %s)", discRoot, resolvedURL, proj, ref)
 		} else {
@@ -223,7 +223,7 @@ func Run(args []string) error {
 	// the finish event already resolved the line and end() no-ops
 	// (os.Exit at the tail skips defers).
 	if *format == "text" && level == cli.LevelInfo {
-		pg.status = newUploadStatus(os.Stderr, "testorama run", func() (seen, uploaded int) {
+		pg.status = newUploadStatus(os.Stderr, progName+" run", func() (seen, uploaded int) {
 			return len(a.last), len(a.uploaded)
 		})
 		defer pg.status.end()

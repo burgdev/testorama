@@ -6,7 +6,7 @@ when, and why the failures you can have are the failures you chose.
 ## One binary, many entrypoints
 
 The same static, CGO-free Go binary is the server, the CLI, and the
-job runner, cross-compiled, no runtime, ~15 MB image, <50 MB RAM
+job runner, cross-compiled, no runtime, distroless image, <50 MB RAM
 idle. The web UI and the Allure-style report viewer are embedded in
 it; the serverless flavor (`testorama-srv`) drops the UI, SQLite, and
 the client surface to boot fast on scale-to-zero platforms.

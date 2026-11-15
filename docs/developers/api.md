@@ -64,7 +64,7 @@ Internal errors are opaque with a correlation id.
 `nextCursor`); filters and sorts are RSQL; the field names,
 operators, and examples live in the
 [query language reference](../reference/query-language.md):
-`?filter=verdict==failed and startedAt>2026-11-01&order=verdict`
+`?filter=verdict==failed;start=ge=2026-11-01&order=verdict`
 (`order=verdict` sorts by severity, not alphabetically).
 
 **The testrun view** (returned by create/finish and embedded in batch

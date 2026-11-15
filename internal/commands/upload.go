@@ -231,12 +231,12 @@ func Upload(args []string) error {
 	if cerr != nil {
 		return fmt.Errorf("upload: %w", cerr)
 	}
-	fmt.Fprintf(os.Stderr, "testorama upload: project %s (from %s)\n", proj, projSource)
+	fmt.Fprintf(os.Stderr, progName+" upload: project %s (from %s)\n", proj, projSource)
 
 	// [cli] env file: {KEY} refs in ref/title expand; the entries ride
 	// the upload as (merged) environment.properties (volume-watcher parity).
 	envProps, _ := loadClientEnvProps(cs, func(format string, a ...any) {
-		fmt.Fprintf(os.Stderr, "testorama upload: "+format+"\n", a...)
+		fmt.Fprintf(os.Stderr, progName+" upload: "+format+"\n", a...)
 	})
 	// Git context capture (add-analytics-foundations §3.1+3.2, the
 	// no-git-runtime user law): CI env vars first, direct .git file
@@ -277,7 +277,7 @@ func Upload(args []string) error {
 		}
 		out, missing := expandEnvTemplate(s, envProps)
 		for _, k := range missing {
-			fmt.Fprintf(os.Stderr, "testorama upload: env file %s has no value for {%s} — keeping the literal placeholder in %q\n", cs.EnvFile, k, s)
+			fmt.Fprintf(os.Stderr, progName+" upload: env file %s has no value for {%s} — keeping the literal placeholder in %q\n", cs.EnvFile, k, s)
 		}
 		return out
 	}
@@ -298,7 +298,7 @@ func Upload(args []string) error {
 	// stored login — and a stored token only rides to its own server.
 	key, keyNote := StoredAPIKey(resolvedURL, *apiKey)
 	if keyNote != "" {
-		fmt.Fprintf(os.Stderr, "testorama upload: %s\n", keyNote)
+		fmt.Fprintf(os.Stderr, progName+" upload: %s\n", keyNote)
 	}
 	cl := newClient(resolvedURL, key, *timeout)
 
@@ -343,12 +343,12 @@ func Upload(args []string) error {
 				return UsageErr("upload: --allow-private-hosts opts in the LOCAL fetch only and cannot ride the ref-less server lane (the server fetches, and its SSRF guard answers to server config, never a CLI flag) — pass --testrun-ref to fetch on this machine, or set allow_private_hosts in the server's config (testorama.toml [imports] or imports.yaml in its config dir)")
 			}
 			if uploadTitle != "" {
-				fmt.Fprintf(os.Stderr, "testorama upload: --title applies to --testrun-ref runs; ignored on the ref-less server lane (the derived run titles itself with its ref)\n")
+				fmt.Fprintf(os.Stderr, "%s upload: --title applies to --testrun-ref runs; ignored on the ref-less server lane (the derived run titles itself with its ref)\n", progName)
 			}
 			if *milestone != "" || *version != "" {
 				// Properties ride the upload BATCHES, and this lane has none
 				// client-side — say so instead of silently dropping the stamp.
-				fmt.Fprintf(os.Stderr, "testorama upload: --milestone/--version apply to --testrun-ref runs; ignored on the ref-less server lane (properties ride the upload batches, which the server-side job fetches itself)\n")
+				fmt.Fprintf(os.Stderr, "%s upload: --milestone/--version apply to --testrun-ref runs; ignored on the ref-less server lane (properties ride the upload batches, which the server-side job fetches itself)\n", progName)
 			}
 			return publishServerImport(ctx, cl, serverImportArgs{
 				srcURL: srcURL, project: proj, formatID: *importFormat, gate: gate,
@@ -389,7 +389,7 @@ func Upload(args []string) error {
 		if err := postRunGlobals(ctx, cl, proj, lv.ID, globals); err != nil {
 			return fmt.Errorf("upload: global artifacts: %w", err)
 		}
-		fmt.Fprintf(os.Stderr, "testorama upload: %d run-level globals registered on %s\n", len(globals), lv.ID)
+		fmt.Fprintf(os.Stderr, progName+" upload: %d run-level globals registered on %s\n", len(globals), lv.ID)
 		if !dirPresent {
 			// Standalone crash-capture: no results to upload — the globals
 			// ARE the run. Finish it so CI surfaces a complete run.
@@ -673,7 +673,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			leasedView = lv
 			leasedCreated = st == http.StatusCreated
 			lease, _ = beginUploadLease(ctx, cl, a.project, lv.ID,
-				func(f string, args ...any) { fmt.Fprintf(os.Stderr, "testorama upload: "+f+"\n", args...) })
+				func(f string, args ...any) { fmt.Fprintf(os.Stderr, progName+" upload: "+f+"\n", args...) })
 		}
 	}
 	defer lease.Close()
@@ -707,7 +707,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			if est.Bytes >= 0 {
 				bytes = tildeMark(est.BytesExact) + units.Format(est.Bytes)
 			}
-			fmt.Fprintf(os.Stderr, "testorama upload: source %s (%s): %s, %s\n", a.srcURL, est.Transport, count, bytes)
+			fmt.Fprintf(os.Stderr, progName+" upload: source %s (%s): %s, %s\n", a.srcURL, est.Transport, count, bytes)
 			if pl != nil {
 				// The RESULT dimension seeds from the projection (~R) and goes
 				// exact as batches land (pl.results) — the meaning behind the
@@ -776,7 +776,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 		defer res.Snapshot.Close()
 	}
 	for _, w := range res.Warnings {
-		fmt.Fprintf(os.Stderr, "testorama upload: warning: %s\n", w)
+		fmt.Fprintf(os.Stderr, progName+" upload: warning: %s\n", w)
 	}
 
 	// The zero-batch path (finding 5): every file was journal-skipped —
@@ -787,7 +787,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 	// marks landed under another one — the contract: a successful URL
 	// upload always leaves the ref's run existing and finished.
 	if batches == 0 {
-		fmt.Fprintf(os.Stderr, "testorama upload: nothing to upload — %d files of this source already landed in a previous run (%s)\n",
+		fmt.Fprintf(os.Stderr, progName+" upload: nothing to upload — %d files of this source already landed in a previous run (%s)\n",
 			res.Resumed, spoolRoot)
 		var out batchResult
 		if leasedView.ID != "" {
@@ -829,7 +829,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 	if res.SkippedBytes > 0 {
 		skippedNote = fmt.Sprintf("%d skipped (%s — the total-byte cap's remaining budget)", res.Skipped, units.Format(res.SkippedBytes))
 	}
-	fmt.Fprintf(os.Stderr, "testorama upload: imported %d results, %d attachments (%s, %d ignored) in %d batches\n",
+	fmt.Fprintf(os.Stderr, progName+" upload: imported %d results, %d attachments (%s, %d ignored) in %d batches\n",
 		res.Results, res.Attachments, skippedNote, res.Ignored, batches)
 	if lease == nil {
 		// Leaseless (older server / refused begin): the last batch's
@@ -1004,10 +1004,10 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 		return fmt.Errorf("upload: remote import accepted without a job id")
 	}
 	if acc.Data.Ref != "" {
-		fmt.Fprintf(os.Stderr, "testorama upload: remote import enqueued as job %s (ref %s) — the server fetches %s\n",
+		fmt.Fprintf(os.Stderr, progName+" upload: remote import enqueued as job %s (ref %s) — the server fetches %s\n",
 			jobID, acc.Data.Ref, a.srcURL)
 	} else {
-		fmt.Fprintf(os.Stderr, "testorama upload: remote import enqueued as job %s — the server fetches %s (ref resolves during the import)\n",
+		fmt.Fprintf(os.Stderr, progName+" upload: remote import enqueued as job %s — the server fetches %s (ref resolves during the import)\n",
 			jobID, a.srcURL)
 	}
 

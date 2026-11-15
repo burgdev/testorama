@@ -1,6 +1,7 @@
 # Install
 
-Testorama is one static binary (~15 MB, distroless container image, no
+Testorama is one static binary (~56 MB with the web UI and report
+viewer embedded; distroless container image, no
 shell, runs as uid 65532). Pick a shape: the release binary for a quick
 look, Docker for a durable single box, or the compose stack with
 Postgres and single sign-on for a team.

@@ -34,6 +34,9 @@ func main() {
 	// knob); under nostyle the auto format is always json — CI logs get
 	// structured lines, humans read the fat binary on a TTY.
 	commands.SetupLogging(os.Stderr)
+	// Shared narration names THIS binary, not testorama (fix-b6-docs
+	// PF-7): run/watch/upload lines print "testo-client …" here.
+	commands.SetProgName("testo-client")
 	// commands.StreamURLSource stays nil: the URL-source lane is
 	// fat-binary wiring (see Upload's refusal path).
 	args, cfgPath, err := commands.SplitConfigFlag(os.Args[1:])

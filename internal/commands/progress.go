@@ -255,7 +255,7 @@ func (p *jobProgressLine) update(s jobProgress) {
 			return
 		}
 		p.lastLog = s.Phase
-		fmt.Fprintf(p.w, "testorama upload: remote import — %s\n", p.detail(s))
+		fmt.Fprintf(p.w, progName+" upload: remote import — %s\n", p.detail(s))
 		return
 	}
 	fmt.Fprint(p.w, "\r\x1b[2K⠋ "+elapsed(p.start)+"  "+p.detail(s))
