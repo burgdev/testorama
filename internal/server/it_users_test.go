@@ -9,8 +9,8 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -687,7 +687,11 @@ func TestPATPlane(t *testing.T) {
 // +10/min), so the test bursts past the bucket's capacity rather than
 // counting exact attempts.
 func TestLoginRateLimit(t *testing.T) {
-	t.Parallel()
+	// NOT t.Parallel: this test swaps the process-global auth.Now clock
+	// (stepAuthClock), and the swap/restore is only safe with no other
+	// test's server goroutines alive — parallel tests in this package
+	// run concurrently once the sequential phase ends (race seen live:
+	// the restore vs a parallel test's audit Record reading auth.Now).
 	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, nil)
 	_ = apiCreateUser(t, e, "limited.user", "password-one", false)
@@ -1041,7 +1045,8 @@ func TestFailedLoginAuditActorClamped(t *testing.T) {
 // bucket fresh) still reach the 429; a different account from the same
 // IPs is unaffected.
 func TestLoginAccountRateLimitRotationProof(t *testing.T) {
-	t.Parallel()
+	// NOT t.Parallel: swaps the process-global auth.Now clock (see
+	// TestLoginRateLimit's note — the same race, seen swap-vs-swap).
 	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
 	e := newAuthEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
 	_ = apiCreateUser(t, e, "rot.target", "password-one", false)
@@ -1052,11 +1057,14 @@ func TestLoginAccountRateLimitRotationProof(t *testing.T) {
 			map[string]string{"X-Forwarded-For": ip})
 		return status, body
 	}
-	// Every attempt rotates the client IP: no per-IP bucket is ever
+	// Every attempt rotates to a fresh /64 (fix-b4-20 ordering note:
+	// the per-IP spend runs FIRST and one /64 is ONE IP bucket —
+	// host-bit rotation inside it drains the shared bucket; the old
+	// account-check-first order masked that): no per-IP bucket is ever
 	// drained twice, so ONLY the account-side bucket can bound the run.
 	saw429 := false
 	for i := 0; i < 20; i++ {
-		ip := "2001:db8::" + strconv.Itoa(i)
+		ip := fmt.Sprintf("2001:db8:%x::1", i)
 		status, body := loginFrom(ip, "rot.target", "wrong-pass-x")
 		switch status {
 		case http.StatusUnauthorized: // attempt counted, password refused

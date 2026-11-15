@@ -96,14 +96,17 @@ func TestLoginRateLimitPerAccountBucket(t *testing.T) {
 	stepAuthClock(t)
 	e := bootSweepEnv(t, func(c *config.Config) { c.TrustedProxies = []string{"127.0.0.1"} })
 	for i := 0; i < loginPerMin; i++ {
-		xff := map[string]string{"X-Forwarded-For": fmt.Sprintf("2001:db8::%d", i)}
+		// A distinct /64 per fire (fix-b4-20 ordering note: the per-IP
+		// spend now runs FIRST, and host-bit rotation inside one /64 is
+		// ONE IP bucket — the old account-check-first order masked that).
+		xff := map[string]string{"X-Forwarded-For": fmt.Sprintf("2001:db8:%x::1", i+1)}
 		if status, body := loginFire(e, "victim-account", "wrong-password", "", xff); status != http.StatusUnauthorized {
 			t.Fatalf("failure %d from a fresh IP = %d, want 401 (body %s)", i+1, status, rlTrunc(body, 160))
 		}
 	}
 	// The 11th failure — from yet another fresh IP — hits the account
 	// bucket, not the IP bucket (each IP spent exactly one token).
-	xff := map[string]string{"X-Forwarded-For": "2001:db8::ffff"}
+	xff := map[string]string{"X-Forwarded-For": "2001:db8:ffff::1"}
 	status, body := loginFire(e, "victim-account", "wrong-password", "", xff)
 	assert429LoginShape(t, status, body, "for this account")
 }

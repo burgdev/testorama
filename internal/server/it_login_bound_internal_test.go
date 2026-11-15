@@ -19,6 +19,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -196,17 +197,148 @@ func TestLoginAccountOverflowDoesNotLockFreshAccounts(t *testing.T) {
 	}
 }
 
+// TestLoginAccountMapCannotBePinnedByBlockedSource — B4-20 (fable
+// round 2, THE must): the account check's Blocked() call ALLOCATED a
+// bucket for every unseen login name, and it ran BEFORE the IP check —
+// so one unauthenticated address flooding 65,586 junk logins (each
+// 429'd by its own drained IP bucket only AFTER the account check had
+// already allocated) pinned the account map to its cap. The fail-open
+// limiter then stopped tracking new accounts entirely: fable's probe
+// measured 40 evaluated guesses (40 verifier calls) against a fresh
+// victim where the bound allows 10. The bound must survive the pin:
+// 10 evaluated, then the pre-credential account 429 — and a /48-shaped
+// brute force (5 rotating /64s) meets exactly that.
+func TestLoginAccountMapCannotBePinnedByBlockedSource(t *testing.T) {
+	// REVIEW NOTE (fix-b4-20 review, should-fix): with the IP-first
+	// order this single-address flood is 429'd at the IP bucket, so it
+	// allocates only a handful of account buckets — this test pins the
+	// "no account-map allocation before the IP gate" ordering (real
+	// regression coverage). The at-cap behaviour itself (allocation-
+	// free Blocked + eviction) is covered at the auth level by
+	// TestBlockedCheckAllocatesNothing and TestFullBucketsAreEvicted*.
+	stepAuthClock(t)
+	e := bootSweepEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
+	e.createUser(t, "b4.pin.victim", false)
+	var calls atomic.Int64
+	e.srv.sessions.SetPasswordVerifier(func(hash, password string) bool {
+		calls.Add(1)
+		return false
+	})
+	// THE PIN: one address floods 65,586 junk logins (unseen names). Its
+	// own IP bucket 429s all but the first ~10+refills, but every
+	// request ran the ACCOUNT check on the way in — the allocation
+	// vector. Junk names are unknown logins, so the evaluated tail costs
+	// the timing dummy (bcrypt) — the honest price the fix restores.
+	const flood = 65586
+	for i := 0; i < flood; i++ {
+		e.raw(http.MethodPost, "/api/v1/auth/login", "",
+			fmt.Sprintf(`{"login":"pin-junk-%d","password":"wrong-password"}`, i),
+			map[string]string{"X-Forwarded-For": "10.66.6.6"})
+	}
+	// The victim, brute-forced across 5 addresses (a /48-shaped run —
+	// the IP bound keys the /64 and rotates with the attacker, so the
+	// ACCOUNT bucket is the only bound left): 10 evaluated guesses, then
+	// 30 pre-credential 429s "for this account" — 8 attempts per
+	// address, every IP bucket stays under its own cap.
+	for g := 0; g < 40; g++ {
+		status, rawBody := e.raw(http.MethodPost, "/api/v1/auth/login", "",
+			`{"login":"b4.pin.victim","password":"wrong-password"}`,
+			map[string]string{"X-Forwarded-For": fmt.Sprintf("2001:db8:%x::1", g%5)})
+		if g < 10 {
+			if status != http.StatusUnauthorized {
+				t.Fatalf("victim guess %d = %d, want the honest 401 (body %s)", g+1, status, rlTrunc(rawBody, 160))
+			}
+			continue
+		}
+		if status != http.StatusTooManyRequests || !strings.Contains(rawBody, "for this account") {
+			t.Fatalf("victim guess %d = %d (%s), want 429 \"for this account\" — the junk pin must not switch the account bound off", g+1, status, rlTrunc(rawBody, 200))
+		}
+	}
+	if n := calls.Load(); n != 10 {
+		t.Fatalf("verifier calls after the junk pin = %d, want exactly 10 — guesses past the account cap must never reach the verifier", n)
+	}
+}
+
+// TestLoginParallelGuessesCannotOvershootBudget — B4-21 (rides the
+// B4-20 lane): check and spend were two lock acquisitions with bcrypt
+// between them, so 20 parallel guesses on a 10-guess budget were ALL
+// evaluated (fable measured 20 × 401, 20 verifier calls — sustained,
+// each refill tick admits up to a gate-width of guesses instead of
+// one). The spend now precedes the credential check and is atomic:
+// past a bucket, at most its capacity of guesses can be in flight.
+// 503 is accepted too (the bcrypt gate may refuse and REFUND — a
+// refunded attempt is never evaluated); 200 is not (wrong password).
+func TestLoginParallelGuessesCannotOvershootBudget(t *testing.T) {
+	stepAuthClock(t)
+	e := bootSweepEnv(t, nil)
+	e.createUser(t, "b4.race", false)
+	var calls atomic.Int64
+	e.srv.sessions.SetPasswordVerifier(func(hash, password string) bool {
+		calls.Add(1)
+		time.Sleep(25 * time.Millisecond) // hold the old check→spend window open
+		return false
+	})
+	const n = 20
+	start := make(chan struct{})
+	results := make(chan int, n) // one buffered slot per goroutine — collected after wg.Wait
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			st, _ := loginAttempt(e, "b4.race", "wrong-password")
+			results <- st
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	guess := 0
+	for st := range results {
+		guess++
+		switch st {
+		case http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable:
+			// 401: evaluated and refused; 429: refused at a bucket
+			// BEFORE any credential work; 503: the bcrypt gate was full
+			// and the spend was refunded (never evaluated).
+		default:
+			t.Fatalf("parallel guess %d = %d, want 401/429/503", guess, st)
+		}
+	}
+	if n := calls.Load(); n > loginPerMin {
+		t.Fatalf("%d parallel guesses evaluated the verifier %d times on a %d-guess budget — spend must be one atomic call BEFORE the credential check", 20, n, loginPerMin)
+	}
+	if calls.Load() == 0 {
+		t.Fatal("zero guesses were evaluated — the bound must not refuse everything (the 401 lane has to work)")
+	}
+}
+
 // TestLoginBcryptConcurrencyIsBounded — the process-wide bcrypt gate:
 // N parallel bad logins (distinct accounts, distinct IPs — no bucket
 // refuses them) never exceed the gate's width inside the verifier.
+//
+// B4-24 rework (fable round 2): the old test asserted all 24 guesses
+// answered 401 — true only with GOMAXPROCS ≥ 24; at GOMAXPROCS=4 the
+// gate correctly answers 503 to the overflow and the test was red on
+// any small runner (and timing-dependent even on a 20-core box, where
+// 24 already exceeds the width). The bound is the gate's OWN width
+// (auth.BcryptGateWidth() = GOMAXPROCS at init), not a constant:
+// accept 401 or 503, assert peak in-flight ≤ width, and a 503 may
+// appear only when the gate was genuinely saturated — the verifier
+// HOLDS until every request has fired, so the width requests inside
+// the gate sit in the verifier together before anyone releases, and a
+// 503 can only mean a full gate (peak == width), never a spurious one.
+// Green at GOMAXPROCS=1..N by construction.
 func TestLoginBcryptConcurrencyIsBounded(t *testing.T) {
 	stepAuthClock(t)
 	e := bootSweepEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
+	width := auth.BcryptGateWidth()
 	const n = 24
 	for i := 0; i < n; i++ {
 		e.createUser(t, fmt.Sprintf("b4.concurrent.%d", i), false)
 	}
-	var inflight, maxInflight atomic.Int64
+	var sent, inflight, maxInflight atomic.Int64
 	e.srv.sessions.SetPasswordVerifier(func(hash, password string) bool {
 		cur := inflight.Add(1)
 		for {
@@ -215,23 +347,47 @@ func TestLoginBcryptConcurrencyIsBounded(t *testing.T) {
 				break
 			}
 		}
-		time.Sleep(15 * time.Millisecond) // widen the overlap window
+		// Hold until every request has FIRED: all width gate slots are
+		// taken by verifications sitting inside this function while the
+		// rest hit the full gate — a 503 can then only be the honest
+		// backpressure of a saturated gate.
+		for sent.Load() < n {
+			time.Sleep(200 * time.Microsecond)
+		}
+		time.Sleep(5 * time.Millisecond)
 		inflight.Add(-1)
 		return false
 	})
+	results := make(chan int, n) // one buffered slot per goroutine — collected after wg.Wait
 	var wg sync.WaitGroup
 	for i := 0; i < n; i++ {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
+			sent.Add(1)
 			login := fmt.Sprintf("b4.concurrent.%d", i)
-			if st, _ := loginAttemptFrom(e, fmt.Sprintf("10.9.%d.9", i), login, "wrong-password"); st != http.StatusUnauthorized {
-				t.Errorf("parallel guess %d = %d, want 401 (distinct accounts, distinct IPs — nothing blocks)", i, st)
-			}
-		}(i)
+			st, _ := loginAttemptFrom(e, fmt.Sprintf("10.9.%d.9", i), login, "wrong-password")
+			results <- st
+		}()
 	}
 	wg.Wait()
-	if max := maxInflight.Load(); max > int64(auth.BcryptGateWidth()) {
-		t.Fatalf("max in-flight verifications = %d, gate width = %d — the bcrypt gate must bound concurrent verifications", max, auth.BcryptGateWidth())
+	close(results)
+	saw503 := false
+	guess := 0
+	for st := range results {
+		guess++
+		switch st {
+		case http.StatusUnauthorized: // evaluated
+		case http.StatusServiceUnavailable: // full gate, spend refunded
+			saw503 = true
+		default:
+			t.Errorf("parallel guess %d = %d, want 401 (evaluated) or 503 (full gate) — distinct accounts, distinct IPs, nothing else blocks", guess, st)
+		}
+	}
+	if max := maxInflight.Load(); max > int64(width) {
+		t.Fatalf("max in-flight verifications = %d, gate width = %d — the bcrypt gate must bound concurrent verifications", max, width)
+	}
+	if saw503 && maxInflight.Load() < int64(width) {
+		t.Fatalf("a 503 fired with peak in-flight = %d < width %d — 503 is honest only from a genuinely full gate (the barrier hold puts width verifications inside the verifier first)", maxInflight.Load(), width)
 	}
 }
