@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -91,93 +92,74 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.userPlaneActive(w) {
 		return
 	}
-	// Per-IP cap (the tracker-webhook / metrics precedent: a mount-public
-	// route guards itself). FAILURE-ONLY CONSUMPTION + RESET-ON-SUCCESS
-	// (add-audit-fixes-4 finding 8, adjudicated): the bucket mirrors
-	// failAccountBudget/failOrgBudget — it spent a token PRE-CREDENTIAL on
-	// every attempt, so one correct login plus nine failures left the
-	// honest user's NEXT CORRECT PASSWORD answered 429 (verified). The
-	// brute-force bound is preserved: failures still consume, only
-	// failures consume, and a successful login RESETS the bucket (the
-	// identity proved itself — the attacker's spent budget must not
-	// outlive the login that disproved it). The bucket still keys on the
-	// client IP (trusted-proxy-aware), the map cardinality cap and the
-	// idle sweep unchanged.
+	// THE BOUND (fix-b4-musts B4-01, FABLE-DECIDED: "a real bound beats
+	// 'the correct password is never refused'"). The previous shape ran
+	// the bcrypt check FIRST and consulted the limiters only to choose
+	// between 401 and 429 — a correct guess always 200'd, guessing was
+	// unbounded and every request bought unthrottled bcrypt. The bound:
+	//
+	//   1. PRE-CREDENTIAL, NON-CONSUMING block check on the ACCOUNT and
+	//      IP buckets → 429 BEFORE any bcrypt (blocked guesses never
+	//      reach the verifier — no CPU, no oracle).
+	//   2. The per-IP bucket counts EVERY attempt (correct or not): a
+	//      correct guess after ten guesses is refused; success never
+	//      resets it (the interleaver with one valid account used to
+	//      refill it forever). IPv6 keys collapse to the /64 — rotation
+	//      inside one subnet is one bucket.
+	//   3. The ACCOUNT and ORG buckets count FAILURES only; success
+	//      resets the ACCOUNT bucket alone (the proven identity clears
+	//      its own failure budget) and never the org's.
+	//   4. A KNOWN-GOOD (account, ip-prefix) pair — written on success —
+	//      lifts the ACCOUNT block for that pair only (never the IP
+	//      block): an attacker draining the victim's account bucket from
+	//      IP B cannot lock the victim out from IP A.
+	//   5. The account limiter FAILS OPEN at its map cap (see
+	//      auth.NewIPRateLimiterFailOpen): 64K junk logins must never
+	//      pool every untracked account into one shared overflow budget.
+	//   6. bcrypt concurrency is gated process-wide (auth's gate); a full
+	//      gate answers 503 + Retry-After below.
 	ip := s.clientIP(r)
-	failIPBudget := func() bool {
-		ok, wait := s.loginLimiter.Allow(ip, auth.Now())
-		if ok {
-			return true
-		}
+	ipKey := loginIPKey(ip)
+	writeLimited := func(bucket string, wait time.Duration) {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
-			Code: "rate-limited", Message: "too many failed login attempts",
-			Guidance: "retry after the Retry-After interval (per-IP failure cap, " +
-				strconv.Itoa(loginPerMin) + "/min)"})
-		return false
+			Code: "rate-limited", Message: "too many failed login attempts" + bucket,
+			Guidance: "retry after the Retry-After interval (" +
+				map[bool]string{true: "per-account", false: "per-IP"}[bucket == " for this account"] +
+				" login cap, " + strconv.Itoa(loginPerMin) + "/min — every attempt counts, correct or not)"})
 	}
 	var body loginBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	// Per-ACCOUNT cap (run-3 fix + fix-round rework): IPv6 rotation hands
-	// each new address a fresh per-IP budget, so the brute-force bound
-	// must ALSO attach to the login being guessed. The budget counts
-	// FAILURES only (a pre-credential Allow keyed on the attacker-
-	// supplied string let anyone lock any known account out of its own
-	// success path at 10/min): a failed check consumes, a successful
-	// login RESETS, and the correct password is never refused. Keyed by
-	// the lowercased login, length-capped (the bucket map must not hold
-	// unbounded attacker strings; existing or not - no account-existence
-	// oracle: failures spend the budget either way).
+	// Per-ACCOUNT key: lowercased login, length-capped (the bucket map
+	// must not hold unbounded attacker strings; existing or not — no
+	// account-existence oracle: failures spend the budget either way).
 	acctKey := strings.ToLower(strings.TrimSpace(body.Login))
 	if len(acctKey) > 128 {
 		acctKey = acctKey[:128]
 	}
-	failAccountBudget := func() bool {
-		ok, wait := s.accountLimiter.Allow(acctKey, auth.Now())
-		if ok {
-			return true
-		}
-		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
-			Code: "rate-limited", Message: "too many failed login attempts for this account",
-			Guidance: "retry after the Retry-After interval (per-account failure cap, " +
-				strconv.Itoa(loginPerMin) + "/min)"})
-		return false
-	}
-	// Per-ORG cap (slice 2): the org hint carries its own failure budget
-	// (the per-IP and per-account caps stay) — brute-forcing THROUGH the
-	// org field is bounded like the login itself. Hint value as keyed:
+	// Per-ORG hint key (slice 2): the hint's own failure budget —
 	// existing or not, failures spend it either way (no oracle).
-	// FAILURE-ONLY CONSUMPTION (add-audit-fixes-3 finding 5, mirroring
-	// failAccountBudget): the budget is spent AFTER a failed credential
-	// check, never before it — a pre-credential Allow let ten attacker
-	// failures lock the org's CORRECT-credential hinted logins out
-	// org-wide (the success path must never be refused by a bucket the
-	// attacker drained), and success RESETS the org budget beside the
-	// account reset.
 	orgHint := strings.ToLower(strings.TrimSpace(body.Org))
 	if orgHint != "" {
 		if len(orgHint) > 128 {
 			orgHint = orgHint[:128]
 		}
 	}
-	failOrgBudget := func() bool {
-		if orgHint == "" {
-			return true
+	// (1)+(4): the account block first (the message an IPv6-rotating
+	// brute-forcer sees — the IP bucket keys the /64 and rotates with
+	// them), lifted for a known-good (account, ip-prefix) pair.
+	if !s.loginKnownGood(acctKey, ipKey) {
+		if blocked, wait := s.accountLimiter.Blocked(acctKey, auth.Now()); blocked {
+			writeLimited(" for this account", wait)
+			return
 		}
-		ok, wait := s.orgLimiter.Allow(orgHint, auth.Now())
-		if ok {
-			return true
-		}
-		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
-			Code: "rate-limited", Message: "too many failed login attempts for this org",
-			Guidance: "retry after the Retry-After interval (per-org failure cap, " +
-				strconv.Itoa(loginPerMin) + "/min)"})
-		return false
+	}
+	if blocked, wait := s.loginLimiter.Blocked(ipKey, auth.Now()); blocked {
+		writeLimited("", wait)
+		return
 	}
 	// DELIVERY BY ORIGIN (add-security-gates 8.8, design D11), decided
 	// BEFORE any credential work: browsers always send Origin on POST —
@@ -222,22 +204,40 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	token, user, session, err := s.sessions.Login(r.Context(), orgHint, body.Login, body.Password, body.Name, delivery)
 	if err != nil {
+		// (6) A full bcrypt gate: the credential was never checked (no
+		// oracle), the load is honest backpressure — retry, don't queue.
+		if errors.Is(err, auth.ErrBcryptBusy) {
+			w.Header().Set("Retry-After", "1")
+			s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
+				Code: "login-busy", Message: "login verification capacity is busy",
+				Guidance: "retry after the Retry-After interval (concurrent login checks are capped)"})
+			return
+		}
 		s.writeErr(w, err)
 		return
 	}
 	if token == "" {
 		// The credential check FAILED (unknown login, wrong password,
-		// disabled user, unset password): consume the account budget, the
-		// org-hint budget and the per-IP budget; a spent budget answers 429
-		// instead of the 401 (the password was wrong either way - no oracle).
-		if !failAccountBudget() {
-			return
-		}
-		if !failOrgBudget() {
-			return
-		}
-		if !failIPBudget() {
-			return
+		// disabled user, unset password): FAILURES consume — the account
+		// budget, the org-hint budget, the per-IP budget (the IP bucket
+		// was already block-checked above; this is the spend). The account
+		// and IP spends answer the honest 401 (a spent budget's NEXT
+		// attempt meets the pre-credential 429 — the password was wrong
+		// either way, no oracle); the ORG spend is the org bound's only
+		// surface (fable's pre-check covers IP and account alone), so a
+		// refused org spend answers 429 — an already-failed attempt only,
+		// never the success path.
+		_, _ = s.accountLimiter.Allow(acctKey, auth.Now())
+		_, _ = s.loginLimiter.Allow(ipKey, auth.Now())
+		if orgHint != "" {
+			if ok, wait := s.orgLimiter.Allow(orgHint, auth.Now()); !ok {
+				w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+				s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
+					Code: "rate-limited", Message: "too many failed login attempts for this org",
+					Guidance: "retry after the Retry-After interval (per-org failure cap, " +
+						strconv.Itoa(loginPerMin) + "/min)"})
+				return
+			}
 		}
 		s.audit.Record(r.Context(), auth.AuditEntry{
 			Actor: "login:" + clampLoginActor(body.Login), Action: "user.login.failed",
@@ -249,17 +249,18 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			Guidance: "check the login and password (the account may also be disabled or have no password set)"})
 		return
 	}
-	// Success: the identity proved itself - clear the failure budget so
-	// the account is exactly as fresh as before the attack, the org
-	// hint's budget with it (finding 5: the attacker's failures must not
-	// outlive the legitimate login that disproved them), and the per-IP
-	// bucket beside them (finding 8: the success path is never refused
-	// by a bucket the attacker drained).
+	// Success (3)+(4): the identity proved itself — reset the ACCOUNT
+	// bucket alone and record the known-good (account, ip-prefix) pair
+	// that survives a future targeted drain of the account bucket from
+	// another IP. The per-IP bucket is SPENT, never reset (2): a correct
+	// guess is an attempt like any other, and the interleaver must not
+	// refill the bound. The org hint's budget also stays spent (failures
+	// own it) — the fix-b4-musts adjudication supersedes the old
+	// audit-fixes-3/4 resets, which moved the limiter ever further from
+	// the credential check until it stopped limiting.
 	s.accountLimiter.Reset(acctKey)
-	if orgHint != "" {
-		s.orgLimiter.Reset(orgHint)
-	}
-	s.loginLimiter.Reset(ip)
+	s.recordLoginKnownGood(acctKey, ipKey)
+	_, _ = s.loginLimiter.Allow(ipKey, auth.Now())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: "user:" + user.ID, Action: "user.login", Target: "session:" + session.ID,
 		After: map[string]any{"login": user.Login, "session_name": session.Name,
@@ -280,6 +281,72 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		"token": token, "expires_at": session.ExpiresAt, "user": user, "mode": "bearer",
 	})
+}
+
+// --- the login bound's helpers (fix-b4-musts B4-01) -------------------------------
+
+// loginIPKey normalizes a client IP into the login buckets' key:
+// IPv4 and IPv4-mapped stay whole; IPv6 collapses to its /64 — address
+// rotation INSIDE one subnet is one bucket (the run-3 rotation proof's
+// lesson, one level coarser). Malformed inputs key on themselves
+// (fail-closed: they share one bucket).
+func loginIPKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap() // ::ffff:1.2.3.4 keys as 1.2.3.4
+	if a.Is6() {
+		if p, perr := a.Prefix(64); perr == nil {
+			return p.String()
+		}
+	}
+	return a.String()
+}
+
+// loginKnownGoodTTL is how long a proven (account, ip-prefix) pair
+// exempts that pair from the ACCOUNT block: long enough to carry a
+// user across a working day's re-logins, short enough that a leaked
+// pair (a NAT address that turns hostile) re-arms within the hour.
+const loginKnownGoodTTL = 30 * time.Minute
+
+// loginKnownGoodBound caps the pair memory (per-key state behind one
+// mutex — bounded like every limiter map; past the bound the whole
+// map resets, the lastUsedBound precedent).
+const loginKnownGoodBound = 8192
+
+// loginKnownGood answers whether the (account, ip-prefix) pair proved
+// itself recently (a successful login recorded it) — the targeted-
+// lockout defence: the pair skips the ACCOUNT block, never the IP one.
+func (s *Server) loginKnownGood(acct, ipKey string) bool {
+	s.knownGoodMu.Lock()
+	defer s.knownGoodMu.Unlock()
+	seen, ok := s.knownGood[acct+"\x00"+ipKey]
+	return ok && time.Since(seen) < loginKnownGoodTTL
+}
+
+// recordLoginKnownGood writes one proven pair (called on every
+// successful login).
+func (s *Server) recordLoginKnownGood(acct, ipKey string) {
+	s.knownGoodMu.Lock()
+	defer s.knownGoodMu.Unlock()
+	if s.knownGood == nil {
+		s.knownGood = map[string]time.Time{}
+	}
+	if len(s.knownGood) >= loginKnownGoodBound {
+		// Bounded: drop the stale half rather than grow without bound —
+		// a reset pair re-proves itself on the next successful login.
+		now := time.Now()
+		for k, at := range s.knownGood {
+			if now.Sub(at) >= loginKnownGoodTTL {
+				delete(s.knownGood, k)
+			}
+		}
+		if len(s.knownGood) >= loginKnownGoodBound {
+			s.knownGood = map[string]time.Time{}
+		}
+	}
+	s.knownGood[acct+"\x00"+ipKey] = time.Now()
 }
 
 // clampLoginActor bounds the raw body input before it lands in an

@@ -53,21 +53,23 @@ type Client struct {
 	last time.Time
 }
 
-// NewClient builds the lane. guarded = trackers.netguard (the
-// cloud-trackers-only hardening opt-in): every dial routes through the
-// SSRF netguard — private destinations (loopback, RFC1918, link-local,
-// cloud metadata, ULA …) refuse, redirects stay same-host. Default
-// (unguarded) keeps on-prem Jira Data Center working: private base_urls
-// are a legitimate deployment target, so the guard is an operator
-// choice, not a default. Tests may inject a transport through def
-// (unguarded lanes only — a transport swap replaces the guard).
-func NewClient(def Def, guarded bool) *Client {
-	c := &Client{def: def, hc: &http.Client{}}
-	if guarded {
-		g := netguard.New(netguard.Options{}) // AllowPrivate stays false
-		c.hc = &http.Client{Transport: g.Transport(), CheckRedirect: g.CheckRedirect}
-	}
-	return c
+// NewClient builds the lane, netguard-guarded BY DEFAULT (fix-b4-
+// musts B4-02, FABLE-DECIDED: "the default flips to guarded"): every
+// dial routes through the SSRF netguard — private destinations
+// (loopback, RFC1918, link-local incl. cloud metadata, ULA, CGNAT …)
+// refuse, redirects stay same-host, no env proxies. On-prem targets
+// (Jira Data Center at a private address) are the OPERATOR's explicit
+// choice: pass the config plane's [trackers] allow_private_hosts
+// entries as opts.AllowHosts — never a tenant-writable surface. The
+// refusal error names that key so on-prem operators land on the fix.
+// Tests may inject a transport through SetTransport (a transport swap
+// replaces the guard — stub lanes only) or allowlist the stub host.
+func NewClient(def Def, opts netguard.Options) *Client {
+	g := netguard.New(opts)
+	return &Client{def: def, hc: &http.Client{
+		Transport:     g.Transport(),
+		CheckRedirect: g.CheckRedirect,
+	}}
 }
 
 // SetTransport swaps the HTTP transport (tests point the lane at a stub).
@@ -118,7 +120,7 @@ func (c *Client) doCapped(ctx context.Context, cap int64, op, method, path strin
 		}
 		rdr = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(cctx, method, c.def.BaseURL+path, rdr)
+	req, err := http.NewRequestWithContext(cctx, method, c.requestURL(path), rdr)
 	if err != nil {
 		return err
 	}
@@ -135,6 +137,14 @@ func (c *Client) doCapped(ctx context.Context, cap int64, op, method, path strin
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
+		if netguard.Refused(err) {
+			// Name the operator's lane (fable B4-02: "the refusal error
+			// names that key"): an on-prem target is one config entry away,
+			// and the message says which one — status-only, never body
+			// bytes (nothing was dialed, nothing was read).
+			return fmt.Errorf("tracker %s: %s: %w (private destinations need [trackers] allow_private_hosts in testorama.toml — the operator allowlist, never the API)",
+				c.def.Name, op, err)
+		}
 		return fmt.Errorf("tracker %s: %s: %w", c.def.Name, op, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -151,6 +161,26 @@ func (c *Client) doCapped(ctx context.Context, cap int64, op, method, path strin
 		}
 	}
 	return nil
+}
+
+// requestURL joins the def's base URL with one call path. NEVER
+// string concatenation (fix-b4-musts B4-02): a base carrying a query
+// used to swallow the appended path wholesale (the def author owned
+// the full GET URL). url.JoinPath cleans ./ and ../ segments and
+// keeps the path's own query separate; validateBaseURL refuses
+// query/fragment/userinfo bases outright, so this is defense in depth
+// against a hand-built Def that skipped validation.
+func (c *Client) requestURL(path string) string {
+	base, err := url.Parse(c.def.BaseURL)
+	if err != nil {
+		return c.def.BaseURL + path // unparseable: the request fails loudly
+	}
+	p, query, _ := strings.Cut(path, "?")
+	u := base.JoinPath(p)
+	if query != "" {
+		u.RawQuery = query
+	}
+	return u.String()
 }
 
 // --- create / comment / state -----------------------------------------------------

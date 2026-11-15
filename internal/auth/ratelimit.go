@@ -117,6 +117,15 @@ type IPRateLimiter struct {
 	buckets   map[string]*bucket
 	perMin    int
 	lastSweep time.Time
+	// failOpenAtCap switches the keyspace's OVERFLOW semantics (fix-
+	// b4-musts B4-01, fable design item 4): a normal limiter pools
+	// unseen keys into the shared overflow bucket once the map hits its
+	// cap (an address-diversity flood blocks ITSELF); a fail-open
+	// limiter never lets the shared overflow block an unseen key - the
+	// LOGIN-ACCOUNT keyspace, where 64K junk logins must not lock every
+	// untracked account out of its own success path. The bound stays
+	// per-key: each attacker-spent key keeps its own drained bucket.
+	failOpenAtCap bool
 }
 
 // ipMaxKeys caps retained buckets per limiter instance (64K - a
@@ -132,6 +141,18 @@ const ipOverflowKey = "<overflow>"
 // always passes).
 func NewIPRateLimiter(perMin int) *IPRateLimiter {
 	return &IPRateLimiter{buckets: map[string]*bucket{}, perMin: perMin}
+}
+
+// NewIPRateLimiterFailOpen builds a limiter whose unseen keys FAIL OPEN
+// at the map cap (never blocked, never consuming) instead of pooling into
+// the shared overflow bucket: the login-ACCOUNT keyspace construction
+// (fix-b4-musts B4-01). Callers that key on attacker-supplied strings
+// with per-key semantics (an account login) MUST use this shape - the
+// overflow pooling that bounds address floods would lock every untracked
+// account behind one shared budget the moment a junk-login flood pinned
+// the map.
+func NewIPRateLimiterFailOpen(perMin int) *IPRateLimiter {
+	return &IPRateLimiter{buckets: map[string]*bucket{}, perMin: perMin, failOpenAtCap: true}
 }
 
 // Reset drops one key's bucket. The login account limiter uses it on a
@@ -153,6 +174,48 @@ func (l *IPRateLimiter) Allow(ip string, now time.Time) (ok bool, retryAfter tim
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	b := l.bucketLocked(ip, now)
+	if b == nil { // fail-open keyspace at cap: unseen key, no bucket
+		return true, 0
+	}
+	b.refill(float64(l.perMin), now)
+	if b.tokens >= 1 {
+		b.tokens--
+		return true, 0
+	}
+	return false, l.waitLocked(b)
+}
+
+// Blocked reports whether key's bucket is currently exhausted WITHOUT
+// consuming a token (fix-b4-musts B4-01: the login plane's
+// PRE-CREDENTIAL block check - a refused attempt must cost no bcrypt).
+// The exhaustion math mirrors Allow exactly: same bucket resolution
+// (including the overflow pooling of a normal limiter at cap), same
+// refill - only the spend is skipped, so an Allowed attempt and a
+// Blocked check never disagree about the bucket's state.
+func (l *IPRateLimiter) Blocked(key string, now time.Time) (blocked bool, retryAfter time.Duration) {
+	if l.perMin <= 0 {
+		return false, 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.bucketLocked(key, now)
+	if b == nil {
+		return false, 0
+	}
+	b.refill(float64(l.perMin), now)
+	if b.tokens >= 1 {
+		return false, 0
+	}
+	return true, l.waitLocked(b)
+}
+
+// bucketLocked resolves the key's bucket (caller holds mu): the
+// existing bucket, a fresh one under the cap, the shared overflow
+// bucket for normal limiters at cap, or nil for fail-open limiters at
+// cap (the caller treats nil as pass). Also runs the amortized idle
+// sweep Allow always ran.
+func (l *IPRateLimiter) bucketLocked(key string, now time.Time) *bucket {
 	// Amortized sweep (run-3 fix): at most ONE idle pass per minute - a
 	// pinned map never forces a full O(n) scan on every request.
 	if now.Sub(l.lastSweep) > time.Minute {
@@ -163,31 +226,35 @@ func (l *IPRateLimiter) Allow(ip string, now time.Time) (ok bool, retryAfter tim
 			}
 		}
 	}
-	b, okEntry := l.buckets[ip]
-	if !okEntry {
-		if len(l.buckets) >= ipMaxKeys {
-			// Cap reached: unseen keys share the overflow bucket - the
-			// flood collectively draws one bucket's budget instead of
-			// growing the map without bound.
-			b = l.buckets[ipOverflowKey]
-			if b == nil {
-				b = &bucket{}
-				l.buckets[ipOverflowKey] = b
-			}
-		} else {
-			b = &bucket{}
-			l.buckets[ip] = b
+	if b, ok := l.buckets[key]; ok {
+		return b
+	}
+	if len(l.buckets) >= ipMaxKeys {
+		if l.failOpenAtCap {
+			return nil // unseen key at cap: never blocked, never consuming
 		}
+		// Cap reached: unseen keys share the overflow bucket - the
+		// flood collectively draws one bucket's budget instead of
+		// growing the map without bound.
+		b := l.buckets[ipOverflowKey]
+		if b == nil {
+			b = &bucket{}
+			l.buckets[ipOverflowKey] = b
+		}
+		return b
 	}
-	b.refill(float64(l.perMin), now)
-	if b.tokens >= 1 {
-		b.tokens--
-		return true, 0
-	}
+	b := &bucket{}
+	l.buckets[key] = b
+	return b
+}
+
+// waitLocked computes the refill wait for a drained bucket (caller holds
+// mu); floored at one second like Allow.
+func (l *IPRateLimiter) waitLocked(b *bucket) time.Duration {
 	need := 1 - b.tokens
 	wait := time.Duration(need / float64(l.perMin) * float64(time.Minute))
 	if wait < time.Second {
 		wait = time.Second
 	}
-	return false, wait
+	return wait
 }

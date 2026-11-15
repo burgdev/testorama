@@ -125,10 +125,20 @@ func TestFilesNamespaceIsolationIntegration(t *testing.T) {
 		t.Fatalf("tus-staging ref leaked staged bytes: %s", body)
 	}
 
-	// Case 4 - blobs/{64 lowercase hex}: the capability-URL namespace the
-	// unguessability premise holds for; still servable.
+	// Case 4 - blobs/{64 lowercase hex} (re-baselined by fix-b4-musts
+	// B4-03): the serve-time reference check — the blob serves only while
+	// a LIVE attachment row references the hash in the caller's org,
+	// in a project the caller can read. Unreferenced bytes: the
+	// storage-miss 404 (the pre-fix capability-URL free-for-all is
+	// closed); referenced: still servable.
+	if code, body := get(projAKey, "/files/blobs/"+blobHex); code != http.StatusNotFound {
+		t.Fatalf("unreferenced blob ref = %d %q, want 404 — no live attachment row, no serve", code, body)
+	}
+	// Seed the live reference (the project's own run/case/result/
+	// attachment — fix-b4-musts B4-03): proj-a is the key's project.
+	rgSeedBlobReference(t, e, "proj-a", blobHex)
 	if code, body := get(projAKey, "/files/blobs/"+blobHex); code != http.StatusOK || body != "BLOBBY-BYTES" {
-		t.Fatalf("blob ref = %d %q, want 200 BLOBBY-BYTES", code, body)
+		t.Fatalf("referenced blob ref = %d %q, want 200 BLOBBY-BYTES", code, body)
 	}
 
 	// Case 5 - unknown/future namespace: refused (forward guard).
@@ -180,6 +190,12 @@ func TestFilesCacheControlPrivateNoStore(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 	_, key := e.createKey(keyBody("files-cc", []string{"cc"}, []string{"read:*"}, ""))
+	// fix-b4-musts B4-03: seed the LIVE reference the serve-time check
+	// needs (the cc project's own attachment row for the hash).
+	if status, _, body := e.admin("POST", "/api/v1/projects", strings.NewReader(`{"name":"cc"}`)); status != http.StatusCreated {
+		t.Fatalf("create cc: %d %v", status, body)
+	}
+	rgSeedBlobReference(t, e, "cc", blobHex)
 	req, err := http.NewRequest("GET", ts.URL+"/files/blobs/"+blobHex, nil)
 	if err != nil {
 		t.Fatal(err)

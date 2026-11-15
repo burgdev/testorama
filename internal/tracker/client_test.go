@@ -95,7 +95,7 @@ func TestGitHubClientCreateCommentClose(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		Token: "tok", Labels: []string{"testorama"}, TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	c := NewClient(def, false)
+	c := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 
 	key, url, err := c.CreateIssue(context.Background(), "[product] boom", "body text", def.Labels)
 	if err != nil {
@@ -179,7 +179,7 @@ func TestJiraClientCreateCommentTransition(t *testing.T) {
 	def := Def{Name: "jira", Type: TypeJira, BaseURL: ts.URL, Project: "QA",
 		Token: "jtok", TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	c := NewClient(def, false)
+	c := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 
 	key, url, err := c.CreateIssue(context.Background(), "sum", "desc", nil)
 	if err != nil || key != "QA-7" || url != ts.URL+"/browse/QA-7" {
@@ -212,7 +212,7 @@ func TestClientCallErrorSurfacesStatus(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		Token: "t", TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	_, _, err := NewClient(def, false).CreateIssue(context.Background(), "t", "b", nil)
+	_, _, err := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}}).CreateIssue(context.Background(), "t", "b", nil)
 	callErr, ok := err.(*CallError)
 	if !ok {
 		t.Fatalf("want CallError, got %v", err)
@@ -232,7 +232,7 @@ func TestClientTimeoutPerCall(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		TimeoutMS: 40, RatePerMin: 6000}
 	def.ApplyDefaults()
-	_, _, err := NewClient(def, false).CreateIssue(context.Background(), "t", "b", nil)
+	_, _, err := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}}).CreateIssue(context.Background(), "t", "b", nil)
 	if err == nil {
 		t.Fatal("slow tracker must time out")
 	}
@@ -247,7 +247,7 @@ func TestClientRateLimitPacesCalls(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	c := NewClient(def, false)
+	c := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 	start := time.Now()
 	if _, _, err := c.CreateIssue(context.Background(), "t1", "b", nil); err != nil {
 		t.Fatal(err)
@@ -260,13 +260,14 @@ func TestClientRateLimitPacesCalls(t *testing.T) {
 	}
 }
 
-// TestClientNetguardRefusesPrivateBaseURL (catch-up review #4 F2): with
-// trackers.netguard on, the lane's dials route through the SSRF netguard
-// — an httptest server is a LOOPBACK destination, so the guarded client
-// refuses before any connection and the stub sees zero requests. The
-// default (unguarded) lane dials it fine: on-prem private targets are
-// the posture the opt-in deliberately gives up.
-func TestClientNetguardRefusesPrivateBaseURL(t *testing.T) {
+// TestClientDefaultRefusesPrivateBaseURL (fix-b4-musts B4-02, the
+// flipped law): the DEFAULT lane routes through the SSRF netguard — an
+// httptest server is a LOOPBACK destination, so the default client
+// refuses before any connection and the stub sees zero requests; the
+// refusal names the operator allowlist key. The ALLOWLISTED lane (the
+// on-prem Jira Data Center shape) dials the same stub fine: the
+// operator's explicit config choice, never a tenant's.
+func TestClientDefaultRefusesPrivateBaseURL(t *testing.T) {
 	t.Parallel()
 	stub := newGHStub()
 	ts := httptest.NewServer(stub.handler())
@@ -276,23 +277,28 @@ func TestClientNetguardRefusesPrivateBaseURL(t *testing.T) {
 		TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
 
-	// Guarded: refused, zero connections.
-	_, _, err := NewClient(def, true).CreateIssue(context.Background(), "t", "b", nil)
+	// Default: refused, zero connections, the error names the knob.
+	_, _, err := NewClient(def, netguard.Options{}).CreateIssue(context.Background(), "t", "b", nil)
 	if err == nil {
-		t.Fatal("guarded lane must refuse a loopback base_url")
+		t.Fatal("default lane must refuse a loopback base_url")
 	}
 	if !netguard.Refused(err) || !strings.Contains(err.Error(), "private") {
 		t.Fatalf("want a netguard private refusal, got: %v", err)
 	}
+	if !strings.Contains(err.Error(), "allow_private_hosts") {
+		t.Fatalf("the refusal must name the operator allowlist key: %v", err)
+	}
 	if n := stub.hitCount(); n != 0 {
-		t.Fatalf("guarded lane reached the stub %d times — the guard must refuse pre-dial", n)
+		t.Fatalf("default lane reached the stub %d times — the guard must refuse pre-dial", n)
 	}
 
-	// Default: the same loopback base_url is a legitimate target.
-	if _, _, err := NewClient(def, false).CreateIssue(context.Background(), "t", "b", nil); err != nil {
-		t.Fatalf("default lane must allow private base_urls: %v", err)
+	// Operator allowlist: the same loopback base_url is admitted (the
+	// Jira DC arm — TestTrackerAllowlistedPrivateHostStillWorks carries
+	// the full Jira-shape pin).
+	if _, _, err := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}}).CreateIssue(context.Background(), "t", "b", nil); err != nil {
+		t.Fatalf("allowlisted lane must dial the private target: %v", err)
 	}
 	if n := stub.hitCount(); n != 1 {
-		t.Fatalf("default lane: want exactly 1 stub hit, got %d", n)
+		t.Fatalf("allowlisted lane: want exactly 1 stub hit, got %d", n)
 	}
 }

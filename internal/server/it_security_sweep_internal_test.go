@@ -57,6 +57,7 @@ type sweepEnv struct {
 	store  storage.Storage // the fs store behind the server (GC legs walk it)
 	t      *testing.T
 	client *http.Client
+	srv    *Server // the live server (fix-b4-musts: login-plane seams the tests reach)
 }
 
 // bootSweepEnv boots the full server on a scratch sqlite+fs with the
@@ -107,7 +108,7 @@ func bootSweepEnv(t *testing.T, cfgMutate func(*config.Config)) *sweepEnv {
 		srv.Close()
 		_ = d.Close()
 	})
-	e := &sweepEnv{ts: ts, dbh: d, store: st, t: t, client: ts.Client()}
+	e := &sweepEnv{ts: ts, dbh: d, store: st, t: t, client: ts.Client(), srv: srv}
 	// FIRST-USER BOOTSTRAP ABSORBER (add-rbac-model): every empty install
 	// forces its first API-created user to instance_admin + org owner —
 	// create that user HERE so each test's fixtures behave as requested

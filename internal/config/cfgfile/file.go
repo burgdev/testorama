@@ -165,10 +165,10 @@ type Root struct {
 	// [imports] section has no credential fields and imports.yaml in the
 	// config dir owns the secret store.
 	Imports *Imports `toml:"imports"`
-	// Issue-tracker outbound hardening (catch-up review #4 F2): the
-	// http(s) base_url scheme gate is always on (enforced in the
-	// tracker package at both def layers); this section carries the
-	// opt-in netguard for private tracker destinations. Definitions
+	// Issue-tracker outbound egress (fix-b4-musts B4-02): the SSRF
+	// guard is always on for tracker dials (scheme gate enforced at both
+	// def layers in the tracker package); this section carries the
+	// OPERATOR allowlist admitting on-prem private targets. Definitions
 	// live in trackers.yaml (config dir) or the API — never here.
 	Trackers *Trackers `toml:"trackers"`
 	// Quality-gate deployment bound (openspec add-quality-gates): the
@@ -460,18 +460,19 @@ type Imports struct {
 }
 
 // Trackers is the [trackers] section: the issue-tracker outbound
-// lane's hardening knobs (catch-up review #4 F2). No secret fields and
+// lane's egress knobs (fix-b4-musts B4-02). No secret fields and
 // no definitions live here — trackers.yaml in the config dir owns the
 // locked def layer (with secrets), the API owns the editable one.
 type Trackers struct {
-	// Route every outbound tracker fetch through the SSRF netguard:
-	// private destinations (loopback, RFC1918, link-local incl. cloud
-	// metadata, ULA, CGNAT …) refuse at dial time; redirects stay
-	// same-host. Default false — on-prem Jira Data Center targets
-	// private addresses legitimately. Opting in is the explicit
-	// cloud-trackers-only posture: on-prem base_urls fail with visible
-	// job errors. Boot-time only; restart to apply.
-	Netguard *bool `toml:"netguard"`
+	// AllowPrivateHosts is the OPERATOR allowlist admitting on-prem
+	// tracker targets at private addresses through the SSRF netguard
+	// (hosts like "jira.corp.local", IP literals, or CIDRs). The guard
+	// is ALWAYS ON for tracker egress — a tenant-writable base_url must
+	// never reach the operator's internal network — so this list, not a
+	// toggle, is the on-prem posture. Config-plane only; never writable
+	// through the API. Boot-time only; restart to apply. (Retires the
+	// old netguard opt-in: the default flipped, fable B4-02.)
+	AllowPrivateHosts []string `toml:"allow_private_hosts"`
 }
 
 // Gates is the [gates] section: the quality-gate deployment bound
@@ -527,7 +528,7 @@ var KeySet = map[string][]string{
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
 	"imports":       {"allow_private_hosts", "ref_salt_url", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
-	"trackers":      {"netguard"},
+	"trackers":      {"allow_private_hosts"},
 	"gates":         {"max_rules"},
 	"analytics":     {"provider", "script_url", "site_id"},
 	"errors":        {"dsn"},

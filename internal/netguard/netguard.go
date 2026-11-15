@@ -107,12 +107,62 @@ type Options struct {
 	// AllowPrivate opts in to private destinations (config
 	// imports.allow_private_hosts; default false).
 	AllowPrivate bool
+	// AllowHosts names HOSTS and CIDRs whose private destinations are
+	// permitted DESPITE the default deny (fix-b4-musts B4-02: the tracker
+	// allowlist, `[trackers] allow_private_hosts`). Entries are exact
+	// hostnames ("jira.corp.local", case-insensitive, port-insensitive),
+	// IP literals, or CIDRs ("10.0.0.0/8"). A listed HOSTNAME keeps the
+	// full resolve→check→dial-by-literal path (the rebinding closer) —
+	// only the private-IP refusal is lifted for it; redirects stay
+	// same-host for everything.
+	AllowHosts []string
 	// Resolver is the DNS resolver; nil = the Go resolver.
 	Resolver Resolver
 	// DialTimeout bounds each connection attempt (default 10s).
 	DialTimeout time.Duration
 	// MaxRedirects bounds redirect chains (default 5).
 	MaxRedirects int
+}
+
+// allowEntry is one parsed AllowHosts entry: a hostname, or a network
+// (an IP literal widens to its /32 or /128).
+type allowEntry struct {
+	host string // lowercase hostname, "" for CIDR entries
+	net  *net.IPNet
+}
+
+// parseAllowHosts normalizes the operator's entries. Invalid entries
+// are DROPPED (fail-closed: a typo refuses rather than opens) — the
+// config layer validates loudly at boot, so a dropped entry here means
+// a hand-built Options.
+func parseAllowHosts(entries []string) []allowEntry {
+	out := make([]allowEntry, 0, len(entries))
+	for _, e := range entries {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		if h := unbracket(e); strings.Contains(h, ":") && net.ParseIP(h) == nil {
+			continue // host:port garbage — drop
+		}
+		if _, ipnet, err := net.ParseCIDR(e); err == nil {
+			out = append(out, allowEntry{net: ipnet})
+			continue
+		}
+		if ip := net.ParseIP(unbracket(e)); ip != nil {
+			mask := 32
+			if ip.To4() == nil {
+				mask = 128
+			}
+			_, ipnet, err := net.ParseCIDR(fmt.Sprintf("%s/%d", ip.String(), mask))
+			if err == nil {
+				out = append(out, allowEntry{net: ipnet})
+			}
+			continue
+		}
+		out = append(out, allowEntry{host: strings.ToLower(unbracket(e))})
+	}
+	return out
 }
 
 func (o Options) withDefaults() Options {
@@ -130,11 +180,51 @@ func (o Options) withDefaults() Options {
 
 // Guard checks destinations and hands out guarded transports/clients.
 type Guard struct {
-	opts Options
+	opts    Options
+	allowed []allowEntry // parsed AllowHosts (B4-02)
 }
 
 // New builds a Guard.
-func New(opts Options) *Guard { return &Guard{opts: opts.withDefaults()} }
+func New(opts Options) *Guard {
+	return &Guard{opts: opts.withDefaults(), allowed: parseAllowHosts(opts.AllowHosts)}
+}
+
+// hostAllowed reports whether host (a bare hostname) is an explicit
+// allowlist entry.
+func (g *Guard) hostAllowed(host string) bool {
+	h := strings.ToLower(unbracket(host))
+	for _, a := range g.allowed {
+		if a.host != "" && a.host == h {
+			return true
+		}
+	}
+	return false
+}
+
+// ipAllowed reports whether ip falls inside an allowlist CIDR entry.
+func (g *Guard) ipAllowed(ip net.IP) bool {
+	for _, a := range g.allowed {
+		if a.net != nil && a.net.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkIPAllowed is CheckIP with the allowlist overlay: a private IP
+// passes when the dialed HOST is an explicit entry or the IP itself is
+// inside an allowed CIDR. Everything else (the deny sets, the
+// IPv6-embedding decodes) behaves identically.
+func (g *Guard) checkIPAllowed(host string, ip net.IP) error {
+	err := g.CheckIP(ip)
+	if err == nil {
+		return nil
+	}
+	if g.hostAllowed(host) || g.ipAllowed(ip) {
+		return nil
+	}
+	return err
+}
 
 // deny4 / deny6 are the CIDR deny sets checked in order. IPv4-in-IPv6
 // embeddings (mapped/6to4/Teredo/NAT64) are decoded first, so an embedded
@@ -243,13 +333,19 @@ func (g *Guard) CheckHost(ctx context.Context, hostport string) error {
 	}
 	host = unbracket(host) // strip [ ] around IPv6 literals
 	if ip := net.ParseIP(host); ip != nil {
-		if err := g.CheckIP(ip); err != nil {
+		if err := g.checkIPAllowed(host, ip); err != nil {
 			return err
 		}
 		return nil
 	}
 	if g.opts.AllowPrivate {
 		return nil // still resolve through DialContext when connecting
+	}
+	if g.hostAllowed(host) {
+		// Explicit allowlist entry: DialContext still resolves and dials
+		// the checked literal (the rebinding closer); the private-IP
+		// refusal is lifted for this HOST only.
+		return nil
 	}
 	ips, err := g.opts.Resolver.LookupNetIP(ctx, host)
 	if err != nil {
@@ -259,7 +355,7 @@ func (g *Guard) CheckHost(ctx context.Context, hostport string) error {
 		return &RefusedError{Kind: KindUnresolvable, Host: host}
 	}
 	for _, ip := range ips {
-		if err := g.CheckIP(ip); err != nil {
+		if err := g.checkIPAllowed(host, ip); err != nil {
 			return err
 		}
 	}
@@ -290,7 +386,7 @@ func (g *Guard) DialContext(ctx context.Context, network, address string) (net.C
 		return g.dialer().DialContext(ctx, network, address)
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		if cerr := g.CheckIP(ip); cerr != nil {
+		if cerr := g.checkIPAllowed(host, ip); cerr != nil {
 			return nil, cerr
 		}
 		return g.dialer().DialContext(ctx, network, address)
@@ -300,7 +396,7 @@ func (g *Guard) DialContext(ctx context.Context, network, address string) (net.C
 		return nil, &RefusedError{Kind: KindUnresolvable, Host: host}
 	}
 	for _, ip := range ips {
-		if cerr := g.CheckIP(ip); cerr != nil {
+		if cerr := g.checkIPAllowed(host, ip); cerr != nil {
 			return nil, cerr
 		}
 	}

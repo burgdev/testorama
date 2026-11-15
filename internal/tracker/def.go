@@ -131,22 +131,44 @@ type BadBaseURLError struct {
 }
 
 func (e *BadBaseURLError) Error() string {
-	return fmt.Sprintf("tracker %q: base_url must be an absolute http(s) URL like \"https://jira.example.com\", got %q",
+	return fmt.Sprintf("tracker %q: base_url must be an absolute http(s) URL like \"https://jira.example.com\" with no query, fragment or userinfo, got %q",
 		e.Tracker, e.BaseURL)
 }
 
-// validateBaseURL is the scheme gate: absolute http(s) with a host.
-// javascript:/data:/file:/ftp: and protocol-relative //host forms all
-// refuse (fail closed on parse errors too).
+// validateBaseURL is the scheme + shape gate: absolute http(s) with a
+// host. javascript:/data:/file:/ftp: and protocol-relative //host forms
+// refuse (fail closed on parse errors too), and — fix-b4-musts B4-02
+// — so do query strings, fragments and userinfo: a query SWALLOWS
+// every appended request path (the def author owned the full GET
+// URL), a fragment is the same trick, and userinfo rides credentials
+// to a host the def author chose. Both layers parse through here.
 func validateBaseURL(name, raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return &BadBaseURLError{Tracker: name, BaseURL: raw}
+	}
+	if u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || u.User != nil {
 		return &BadBaseURLError{Tracker: name, BaseURL: raw}
 	}
 	return nil
 }
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// BaseHost answers the base URL's host (scheme-normalized port kept),
+// "" when unset or unparseable — the identity a host-change guard
+// compares (fix-b4-musts B4-02: a def's HOST is where its retained
+// bearer token would travel).
+func BaseHost(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
 
 // ApplyDefaults fills empty optional fields with the surface defaults
 // (defaults live in code so file and API layers agree).

@@ -680,11 +680,12 @@ func TestPATPlane(t *testing.T) {
 }
 
 // TestLoginRateLimit pins the dedicated per-IP login cap: a burst of
-// FAILURES from one IP hits 429 (fail-only consumption — the bucket
-// spends on failed credential checks, never pre-credential;
-// add-audit-fixes-4 finding 8). The limiter is a refilling token
-// bucket (capacity 10, +10/min), so the test bursts past the bucket's
-// capacity rather than counting exact attempts.
+// FAILURES from one IP hits 429, and — the fix-b4-musts B4-01 ruling —
+// the CORRECT password meets the same 429 while the bucket is drained
+// (every attempt counts; the pre-credential block check refuses before
+// any bcrypt). The limiter is a refilling token bucket (capacity 10,
+// +10/min), so the test bursts past the bucket's capacity rather than
+// counting exact attempts.
 func TestLoginRateLimit(t *testing.T) {
 	t.Parallel()
 	stepAuthClock(t) // deterministic bucket refill (see it_security_ratelimit_test.go)
@@ -708,15 +709,20 @@ func TestLoginRateLimit(t *testing.T) {
 	if !limited {
 		t.Fatal("25 rapid failures never hit the login cap")
 	}
-	// With the RIGHT password the cap NEVER refuses (add-audit-fixes-4
-	// finding 8, the run-8 reproduction inverted): the bucket counts
-	// FAILURES only, so the honest user's correct password logs in on a
-	// bucket the attacker drained — the old blind pre-credential cap
-	// locked exactly that login out. The brute-force bound stays (the
-	// failures above still tripped the 429).
-	if status, _, _ := e.call("POST", "/api/v1/auth/login", "",
-		jsonBody(t, map[string]string{"login": "limited.user", "password": "password-one"}), nil); status != http.StatusOK {
-		t.Fatalf("right password after cap = %d, want 200 — the success path is never refused by a drained per-IP bucket", status)
+	// With the RIGHT password the cap now REFUSES TOO (fix-b4-musts
+	// B4-01, FABLE-DECIDED: "a real bound beats 'the correct password is
+	// never refused'" — the old fail-only pin, audit-fixes-4 finding 8,
+	// inverted by the ruling): the pre-credential block check runs
+	// BEFORE any bcrypt, so the drained per-IP bucket answers 429 for
+	// the correct password exactly as for a wrong one. The bound is a
+	// RATE: honest recovery is the Retry-After refill, not a bypass.
+	status, hdr, body := e.call("POST", "/api/v1/auth/login", "",
+		jsonBody(t, map[string]string{"login": "limited.user", "password": "password-one"}), nil)
+	if status != http.StatusTooManyRequests {
+		t.Fatalf("right password after cap = %d %v, want 429 — every attempt counts, correct or not", status, body)
+	}
+	if body["error"] != "rate-limited" || hdr.Get("Retry-After") == "" {
+		t.Fatalf("the bounded correct attempt must be an honest rate-limited 429 with Retry-After: %v %q", body, hdr.Get("Retry-After"))
 	}
 }
 
@@ -1067,12 +1073,13 @@ func TestLoginAccountRateLimitRotationProof(t *testing.T) {
 		t.Fatal("20 rotated-IP attempts for one account never hit the per-account cap")
 	}
 	// The cap is account-keyed, not IP-keyed: a DIFFERENT account from
-	// yet another fresh IP still logs in fine (no cross-account
-	// contamination). The blind-bucket property (right password also
-	// refused while drained) is pinned by TestLoginRateLimit's same-IP
-	// variant - here the refill window would race the bcrypt-slow
-	// attempts.
-	if status, _ := loginFrom("2001:db8::99", "other.user", "password-one"); status != http.StatusOK {
+	// a DIFFERENT /64 (fix-b4-musts keys IPv6 on the prefix — the attack
+	// range shares one bucket, so the survivor needs its own) still logs
+	// in fine (no cross-account contamination). The blind-bucket
+	// property (right password also refused while drained) is pinned by
+	// TestLoginRateLimit's same-IP variant - here the refill window
+	// would race the bcrypt-slow attempts.
+	if status, _ := loginFrom("2001:db8:1::99", "other.user", "password-one"); status != http.StatusOK {
 		t.Fatalf("other account login = %d, want 200 (no cross-account contamination)", status)
 	}
 }

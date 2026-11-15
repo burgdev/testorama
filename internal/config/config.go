@@ -212,6 +212,15 @@ type Config struct {
 	// deployment choice the loopback guard otherwise blocks. /metrics
 	// keeps its scrape token regardless of this knob.
 	InsecureBind bool
+	// AuthAllowedHosts extends mode none's Host/Origin gate past the
+	// loopback defaults with explicit operator-chosen hostnames
+	// (TESTORAMA_AUTH_ALLOWED_HOSTS, comma-separated; fix-b4-musts
+	// B4-04). Host-part compare, port-insensitive: "build.box.example"
+	// admits build.box.example:8670. Names here are the operator's
+	// rebinding decision — a listed name CAN rebind to the instance;
+	// private IP literals are covered by InsecureBind instead. Boot-time
+	// only; restart applies.
+	AuthAllowedHosts []string
 	// TrustedProxies lists reverse-proxy CIDRs whose X-Forwarded-For is
 	// honored when resolving client IPs (server.trusted_proxies in the
 	// config file / TESTORAMA_TRUSTED_PROXIES comma-separated env; default
@@ -698,18 +707,20 @@ func (i Imports) WithDefaults() Imports {
 	return d
 }
 
-// Trackers is the issue-tracker plane's knob set (catch-up review #4
-// F2). Unlike Imports, the safe-by-default posture here is UNGUARDED:
-// trackers legitimately target on-prem Jira Data Center at private
-// addresses, so the netguard is a hardening OPT-IN, not a default.
+// Trackers is the issue-tracker plane's knob set (fix-b4-musts
+// B4-02). The safe-by-default posture is GUARDED: every outbound
+// tracker fetch dials through the SSRF netguard, private destinations
+// refuse, redirects stay same-host. On-prem Jira Data Center and other
+// private targets are admitted through the operator allowlist below —
+// the config plane's explicit choice, never a tenant-writable one.
 type Trackers struct {
-	// Netguard routes every outbound tracker fetch through the SSRF
-	// netguard with private destinations denied (loopback, RFC1918,
-	// link-local incl. cloud metadata, ULA, CGNAT …; same-host-only
-	// redirects). Opting in is the cloud-trackers-only posture — an
-	// on-prem base_url refuses with a visible job error, which is the
-	// operator's explicit choice. Default false.
-	Netguard bool
+	// AllowPrivateHosts names hosts ("jira.corp.local"), IP literals
+	// and CIDRs whose private destinations the tracker egress may dial
+	// ([trackers] allow_private_hosts in testorama.toml; config-plane
+	// only, boot-time, restart applies). Everything outside the list
+	// keeps the default-deny private posture; the refusal error names
+	// this key so on-prem operators land on the fix directly.
+	AllowPrivateHosts []string
 }
 
 // Analytics is the [analytics] section (openspec add-pluggable-
@@ -851,6 +862,18 @@ func applyEnv(c *Config) error {
 	c.PublicAttachments = envBool("TESTORAMA_PUBLIC_ATTACHMENTS", c.PublicAttachments)
 	c.MigrateOnBoot = envBool("TESTORAMA_MIGRATE_ON_BOOT", c.MigrateOnBoot)
 	c.InsecureBind = envBool("TESTORAMA_AUTH_INSECURE_BIND", c.InsecureBind)
+	// Mode-none Host/Origin gate allowlist (fix-b4-musts B4-04):
+	// explicit hostnames past the loopback defaults. Validated here so a
+	// typo fails at boot, not at the first foreign-Host 421.
+	if v := strings.TrimSpace(os.Getenv("TESTORAMA_AUTH_ALLOWED_HOSTS")); v != "" {
+		c.AuthAllowedHosts = splitCommaList(v)
+	}
+	for _, h := range c.AuthAllowedHosts {
+		h = strings.TrimSpace(h)
+		if h == "" || strings.ContainsAny(h, "/?#") {
+			return fmt.Errorf("config: TESTORAMA_AUTH_ALLOWED_HOSTS entries must be bare hostnames (got %q)", h)
+		}
+	}
 	// Proxy trust (add-tls): validated here so a typo fails at boot, not
 	// at the first spoofed header. Unset keeps the file layer's list.
 	if v := strings.TrimSpace(os.Getenv("TESTORAMA_TRUSTED_PROXIES")); v != "" {

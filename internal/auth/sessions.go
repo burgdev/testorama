@@ -67,6 +67,11 @@ type SessionStore struct {
 	// (0 = DefaultBearerIdleTimeout).
 	bearerIdle time.Duration
 	log        *slog.Logger
+	// passwordVerify is the login plane's VERIFIER SEAM (fix-b4-musts
+	// B4-01): nil = real bcrypt (production); the adversarial tests
+	// install a counting/in-flight probe via SetPasswordVerifier. It
+	// rides INSIDE the bcrypt gate either way.
+	passwordVerify func(storedHash, password string) bool
 	// lastUsed throttles last_used_at writes (session id -> last
 	// persisted time). luMu guards it: Authenticate runs on request
 	// goroutines. The map is trimmed when sessions die (revoke/reap) and
@@ -153,8 +158,13 @@ var timingEqualize = CheckPasswordTimingDummy
 // answer the same (nil, nil): the caller renders one honest 401, no
 // oracle which part failed, and every non-bcrypt path runs the timing
 // dummy so the wrong-org shape costs exactly what a wrong password
-// costs. Brute force is bounded by the login route's per-IP and per-org
-// limiters. orgHint "" accepts any org (the single-surface default);
+// costs. Brute force is bounded by the login route's pre-credential
+// block check + every-attempt per-IP consumption (fix-b4-musts B4-01;
+// the handler owns the buckets — this store owns the COST: every
+// bcrypt-shaped operation below rides the process-wide bcrypt gate,
+// and a full gate answers ErrBcryptBusy (503 + Retry-After at the
+// handler) rather than queueing attacker work).
+// orgHint "" accepts any org (the single-surface default);
 // a non-empty hint pins the login surface to that org WITHOUT ever
 // revealing whether the account exists elsewhere.
 func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sessionName, delivery string) (string, *UserRecord, *SessionRecord, error) {
@@ -164,7 +174,9 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 			// Equalize timing with the password check so an unknown
 			// login does not answer faster than a wrong password (dummy
 			// hash derived at runtime, never a credential).
-			timingEqualize(password)
+			if err := s.burnCost(password); err != nil {
+				return "", nil, nil, err
+			}
 			return "", nil, nil, nil
 		}
 		return "", nil, nil, err
@@ -173,13 +185,17 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 		// Wrong-org login: byte-identical failure to a no-such-user —
 		// one bcrypt-shaped cost, no oracle that the account exists
 		// in another org (design: login without enumeration).
-		timingEqualize(password)
+		if err := s.burnCost(password); err != nil {
+			return "", nil, nil, err
+		}
 		return "", nil, nil, nil
 	}
 	if u.Disabled {
 		// Same honest cost as a wrong password — a disabled account must
 		// not answer faster than a bad credential.
-		timingEqualize(password)
+		if err := s.burnCost(password); err != nil {
+			return "", nil, nil, err
+		}
 		return "", nil, nil, nil
 	}
 	// MEMBERSHIP DOOR (add-rbac-model task 3.2): a user whose home-org
@@ -189,7 +205,9 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 	// org purposes; the instance flag never logs in around it).
 	if s.users != nil {
 		if _, active := s.users.Membership(ctx, u.ID, u.OrgID); !active {
-			timingEqualize(password)
+			if err := s.burnCost(password); err != nil {
+				return "", nil, nil, err
+			}
 			return "", nil, nil, nil
 		}
 	}
@@ -200,10 +218,16 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 	if hash == "" {
 		// No password ever set (service account, proxy-auth principal):
 		// refuse, but at password-check cost.
-		timingEqualize(password)
+		if err := s.burnCost(password); err != nil {
+			return "", nil, nil, err
+		}
 		return "", nil, nil, nil
 	}
-	if !CheckPassword(hash, password) {
+	ok, verr := s.verifyGated(hash, password)
+	if verr != nil {
+		return "", nil, nil, verr
+	}
+	if !ok {
 		return "", nil, nil, nil
 	}
 	token, rec, err := s.mint(ctx, u.ID, sessionName, delivery)
@@ -211,6 +235,43 @@ func (s *SessionStore) Login(ctx context.Context, orgHint, login, password, sess
 		return "", nil, nil, err
 	}
 	return token, u, rec, nil
+}
+
+// verifyGated runs one REAL password verification under the bcrypt
+// gate. The injected verifier (tests: counting/width probes) rides
+// INSIDE the gate so the concurrency bound the tests observe is the
+// bound production bcrypt lives under.
+func (s *SessionStore) verifyGated(hash, password string) (bool, error) {
+	if err := acquireBcryptSlot(); err != nil {
+		return false, err
+	}
+	defer releaseBcryptSlot()
+	if s.passwordVerify != nil {
+		return s.passwordVerify(hash, password), nil
+	}
+	return CheckPassword(hash, password), nil
+}
+
+// burnCost runs one timing-equalizing dummy bcrypt under the gate (the
+// refused-login shapes that never reach a real comparison).
+func (s *SessionStore) burnCost(password string) error {
+	if err := acquireBcryptSlot(); err != nil {
+		return err
+	}
+	defer releaseBcryptSlot()
+	timingEqualize(password)
+	return nil
+}
+
+// SetPasswordVerifier installs a test verifier for the login plane
+// (fix-b4-musts B4-01's adversarial tests: a counting verifier proves
+// blocked guesses never reach bcrypt; an in-flight counter proves the
+// gate's width). The seam is package-internal state — production code
+// never touches it, and the default (nil) is real bcrypt. Set BEFORE
+// requests fly (the store is shared per server; racing setters are a
+// test bug).
+func (s *SessionStore) SetPasswordVerifier(fn func(storedHash, password string) bool) {
+	s.passwordVerify = fn
 }
 
 // Authenticate resolves a bearer token to a request principal (session

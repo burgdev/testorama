@@ -40,6 +40,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -137,6 +138,28 @@ var rgRefAttacks = []rgAttack{
 		why: "a blob ref buried in an object path is an object-miss, not a capability"},
 }
 
+// rgSeedBlobReference seeds a LIVE attachment row for the flat blob
+// layout (fix-b4-musts B4-03: blob refs serve only while referenced) —
+// the run/case/result/attachment minimum under (default org, project).
+func rgSeedBlobReference(t *testing.T, e *authEnv, project, hex string) {
+	t.Helper()
+	const org = model.DefaultOrgID
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.Exec(q, args...); err != nil {
+			t.Fatalf("seed blob reference: %v", err)
+		}
+	}
+	exec(`INSERT INTO testruns (id, org_id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_total)
+		VALUES ('rg-b4-run', ?, ?, 'rg-b4', 'finished', 'passed', 1, 1, 1)`, org, project)
+	exec(`INSERT INTO test_cases (id, org_id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+		VALUES ('rg-b4-case', ?, ?, 'rg-b4-sk', 'full-name-hash', 'rg-b4', 'rg-b4', 'rg-b4-run', 1)`, org, project)
+	exec(`INSERT INTO test_results (rid, id, org_id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at, is_latest)
+		VALUES ('rg-b4-rid', 'rg-b4-res', ?, 'rg-b4-run', ?, 'rg-b4-case', 'b4.json', 1, 'passed', 'rg-b4', 'rg-b4', 1, 1)`, org, project)
+	exec(`INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		VALUES ('rg-b4-rid', 'rg-b4-att', ?, ?, 'rg-b4-run', 'rg-b4-res', 'b4.txt', 'text/plain', 1, ?, 'blobs/`+hex+`', 1)`, org, project, hex)
+}
+
 // rgFilesServer boots a second server on the env's key DB (same pepper)
 // wired to a SEEDED storage root — the it_files_isolation_test.go shape.
 func rgFilesServer(t *testing.T, e *authEnv, st storage.Storage) *httptest.Server {
@@ -200,6 +223,10 @@ func TestRefGrammarFilesProperty(t *testing.T) {
 		}
 	}
 	_, aKey := e.createKey(keyBody("rg-viewer", []string{"proj-a"}, []string{"read:*"}, ""))
+	// fix-b4-musts B4-03: blob refs serve only while a LIVE attachment
+	// row references them for the caller's project — seed that row so the
+	// grammar property's blobServed expectations hold.
+	rgSeedBlobReference(t, e, "proj-a", rgBlobHex)
 
 	// Seed foreign bytes everywhere a hostile ref might land.
 	st, err := storage.NewFS(t.TempDir())

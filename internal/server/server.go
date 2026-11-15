@@ -70,11 +70,17 @@ type Server struct {
 	browser        browserAuth         // UI-origin allowlist + bearer-mode opt-in (add-security-gates 8.10/8.11)
 	loginLimiter   *auth.IPRateLimiter // per-IP login cap (mount-public route)
 	orgLimiter     *auth.IPRateLimiter // per-org-hint login cap (slice 2 no-enumeration)
-	accountLimiter *auth.IPRateLimiter // per-ACCOUNT login cap: IP rotation cannot reset the brute-force budget
-	settings       *config.Settings    // runtime settings (secret write-only)
-	audit          *auth.AuditWriter   // append-only audit log
-	cfgMgr         *config.Manager     // config precedence + hot reload (optional)
-	trust          *auth.ProxyTrust    // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
+	accountLimiter *auth.IPRateLimiter // per-ACCOUNT login cap: IP rotation cannot reset the brute-force budget (fail-open at map cap — fix-b4-musts B4-01)
+	// knownGood is the login plane's proven-(account, ip-prefix) memory
+	// (fix-b4-musts B4-01): a successful login records the pair, and the
+	// pair is exempt from the ACCOUNT-side block — the targeted-lockout
+	// defence. Bounded + TTL'd (routes_users.go).
+	knownGoodMu sync.Mutex
+	knownGood   map[string]time.Time
+	settings    *config.Settings  // runtime settings (secret write-only)
+	audit       *auth.AuditWriter // append-only audit log
+	cfgMgr      *config.Manager   // config precedence + hot reload (optional)
+	trust       *auth.ProxyTrust  // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
 	// contentPlane (add-security-gates 8.14): the user-content domain
 	// state — the registrable host, the derived signing key, the app-origin
@@ -96,12 +102,24 @@ type Server struct {
 	// routes_tracker.go: layered defs (trackers.yaml locked + API rows),
 	// the async job plane, webhooks. Secrets never cross the API.
 	trkStore *tracker.Store
-	trk      *tracker.Plane
+	// trkTokenHosts remembers every token-holding tracker def's last
+	// base host (name → host) for the session — the recreate-bypass
+	// tombstone (fix-b4-musts: delete-then-recreate must not carry a
+	// retained env token to a writer-chosen host).
+	trkTokenHosts sync.Map
+	trk           *tracker.Plane
 
 	// Observability (spec 11, add-observability) - wired in routes_obs.go.
 	metrics       *obs.Metrics        // nil only in bare-constructor tests
 	scrapeDigest  []byte              // sha256 of TESTORAMA_METRICS_TOKEN (nil = unset)
 	scrapeLimiter *auth.IPRateLimiter // pre-auth per-IP cap for /metrics (outside the auth middleware)
+
+	// originGate is the mode-none Host/Origin gate (fix-b4-musts
+	// B4-04): nil outside auth mode none. Mounted in Handler() OUTSIDE
+	// auth so every surface (API, /files, /mcp, static, /metrics) sits
+	// behind it — the DNS-rebinding answer for the mode's anonymous
+	// admin principal.
+	originGate *auth.OriginGate
 
 	// Report viewer (spec 06, add-reports) - wired in routes_reports.go.
 	reports *reports.Synthesizer
@@ -484,10 +502,10 @@ func (s *Server) initTracker(opts Options) {
 	s.trkStore = tracker.NewStore(s.db, s.buildTrackersFileFn(opts), os.Getenv)
 	audit := s.audit
 	s.trk = tracker.NewPlane(s.db, s.tri, s.trkStore, tracker.PlaneOptions{
-		Vars:     func(ctx context.Context) map[string]string { return s.vars.Effective(ctx) },
-		BaseURL:  s.cfg.BaseURL,
-		Poll:     opts.TrackerPoll,
-		Netguard: s.cfg.Trackers.Netguard, // hardening opt-in: guarded lanes, cloud-only trackers
+		Vars:              func(ctx context.Context) map[string]string { return s.vars.Effective(ctx) },
+		BaseURL:           s.cfg.BaseURL,
+		Poll:              opts.TrackerPoll,
+		AllowPrivateHosts: s.cfg.Trackers.AllowPrivateHosts, // operator egress allowlist (B4-02); the guard itself is always on
 		Audit: func(ctx context.Context, actor, action, target string, before, after any) {
 			audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target,
 				Before: before, After: after})
@@ -547,7 +565,16 @@ func (s *Server) Handler() http.Handler {
 	// [FLAGGED shared-wiring mount: 1 wrap each — the security-gates lane]
 	// CORS (8.10) sits inside the header baseline but OUTSIDE auth: a
 	// preflight carries no credentials and must never meet the 404.
-	return s.securityHeaders(s.contentDomain(s.cors(s.errorsMiddleware(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux))))))))
+	// The mode-none ORIGIN GATE (fix-b4-musts B4-04) wraps the rest —
+	// outside auth/versioning so /mcp, static and /metrics sit behind it
+	// too, inside errorsMiddleware so its 421/403s carry the header
+	// baseline. orgURL stays OUTSIDE the gate: it consumes the Host
+	// (org-subdomain routing) and must not run against a foreign Host.
+	core := s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux))))
+	if s.originGate != nil {
+		core = s.originGate.Wrap(core)
+	}
+	return s.securityHeaders(s.contentDomain(s.cors(s.errorsMiddleware(core))))
 }
 
 // Close stops the server's background planes - the loops NewWithOptions

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/netguard"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -259,7 +260,7 @@ func stubClient(t *testing.T, def Def, stub *msStub) *Client {
 	ts := httptest.NewServer(http.HandlerFunc(stub.handle))
 	t.Cleanup(ts.Close)
 	def.BaseURL = ts.URL // tests point the lane at the stub
-	return NewClient(def, false)
+	return NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 }
 
 func TestListMilestonesGitHubMapping(t *testing.T) {
@@ -317,7 +318,7 @@ func TestListMilestonesGitHubPagination(t *testing.T) {
 		stub.serve(w, r)
 	}))
 	t.Cleanup(ts.Close)
-	c := NewClient(ghDef(ts.URL), false)
+	c := NewClient(ghDef(ts.URL), netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 	ms, err := c.ListMilestones(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +397,7 @@ func TestListMilestonesJiraMultiPage(t *testing.T) {
 			strings.Join(items, ",") + `]}`))
 	}))
 	t.Cleanup(ts.Close)
-	c := NewClient(jiraDef(ts.URL), false)
+	c := NewClient(jiraDef(ts.URL), netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 	ms, err := c.ListMilestones(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -410,13 +411,13 @@ func TestListMilestonesConfigRefusals(t *testing.T) {
 	t.Parallel()
 	gh := ghDef("https://stub.example")
 	gh.Repo = ""
-	if _, err := NewClient(gh, false).ListMilestones(context.Background()); err == nil ||
+	if _, err := NewClient(gh, netguard.Options{AllowHosts: []string{"127.0.0.1"}}).ListMilestones(context.Background()); err == nil ||
 		!strings.Contains(err.Error(), "no repo") {
 		t.Errorf("github without repo: got %v", err)
 	}
 	jr := jiraDef("https://stub.example")
 	jr.Project = ""
-	if _, err := NewClient(jr, false).ListMilestones(context.Background()); err == nil ||
+	if _, err := NewClient(jr, netguard.Options{AllowHosts: []string{"127.0.0.1"}}).ListMilestones(context.Background()); err == nil ||
 		!strings.Contains(err.Error(), "no project key") {
 		t.Errorf("jira without project: got %v", err)
 	}
@@ -499,7 +500,10 @@ func newPullHarnessWithURL(t *testing.T, mkDef func(string) Def, pages map[strin
 	ts := httptest.NewServer(http.HandlerFunc(stub.handle))
 	t.Cleanup(ts.Close)
 	store := NewStore(d, nil, nil)
-	plane := NewPlane(d, triage.NewService(d, triage.DefaultSettings()), store, PlaneOptions{})
+	// The operator-allowlist arm (fix-b4-musts B4-02): the guard is
+	// always on, the loopback stub is admitted like an on-prem target.
+	plane := NewPlane(d, triage.NewService(d, triage.DefaultSettings()), store,
+		PlaneOptions{AllowPrivateHosts: []string{"127.0.0.1"}})
 	if err := store.ReplaceAPI(ctx, "", []Def{mkDef(ts.URL)}, "test"); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -266,11 +267,87 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "not-found", Message: "no such object"})
 		return
 	}
+	// SERVE-TIME TENANCY on blob refs (fix-b4-musts B4-03): unguessable
+	// answers guessing, it does not answer REVOCATION (a user removed from
+	// the project keeps every blob URL they ever saw, forever) or the
+	// cross-tenant existence oracle (200-vs-404 on a known hash). A blob
+	// serves only while a LIVE attachment row references its hash in the
+	// caller's org, in a project the caller can read; every miss is the
+	// byte-identical storage-miss 404. Operator principals keep the bare
+	// lane. URLs are unchanged.
+	if org, hash, isBlob := blobRefParts(ref); isBlob {
+		if !s.blobServedFor(r, org, hash) {
+			s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "not-found", Message: "no such object"})
+			return
+		}
+	}
 	if s.contentActive() && documentCapableFile(ref, r.URL.Query().Get("type")) {
 		s.contentRedirect(w, r, "/files/"+ref)
 		return
 	}
 	s.serveFileBytes(w, r, ref)
+}
+
+// blobRefRe is the blob-ref grammar: the org-scoped
+// {org}/blobs/{64 hex} tenancy layout and the legacy flat blobs/{hash}.
+var blobRefRe = regexp.MustCompile(`^(?:(org_[0-9A-HJKMNP-TVWXYZ]{26})/)?blobs/([0-9a-f]{64})$`)
+
+// blobRefParts splits a blob ref into (ref-org, hash, isBlob). The
+// ref-org is "" for the legacy flat layout.
+func blobRefParts(ref string) (org, hash string, isBlob bool) {
+	m := blobRefRe.FindStringSubmatch(ref)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+// blobServedFor is B4-03's serve-time decision. The bare lane: the
+// OPERATOR principals — the admin token and none-mode anonymous (no
+// org stamp, the instance plane). An UNRESTRICTED KEY is NOT the bare
+// lane: api_keys' empty project list means every project OF ITS ORG
+// (the middleware stamps that org), so it runs the org lane with no
+// project predicate. Every other principal needs a LIVE reference: an
+// attachments row (deleted_at IS NULL) carrying the hash in the
+// caller's org, inside a project the principal can read (org-wide for
+// members and org-unrestricted keys; the scoped list for project-
+// scoped keys/PATs). An org-scoped ref whose org segment is not the
+// caller's own refuses too — a tenant fetches its OWN storage keys.
+func (s *Server) blobServedFor(r *http.Request, refOrg, hash string) bool {
+	p := auth.PrincipalFromContext(r.Context())
+	if p == nil {
+		return false
+	}
+	if p.OrgID == "" && p.Kind != auth.KindUser && p.AllProjects() {
+		return true // the operator lane (admin token / none-mode)
+	}
+	org := auth.OrgFromContext(r.Context())
+	if org == "" {
+		return false // no tenant stamp, no tenant lane
+	}
+	if refOrg != "" && refOrg != org {
+		return false // foreign org's storage key
+	}
+	// The readable-project predicate: an org member reads every in-org
+	// project (AllowedProject's law — the org gate owns the boundary);
+	// an org-unrestricted key likewise; otherwise the principal's
+	// scoped list decides (project key, project-scoped PAT).
+	where, args := "hash = ? AND deleted_at IS NULL AND org_id = ?", []any{hash, org}
+	if p.OrgRole == "" && !(p.Kind == auth.KindKey && len(p.Projects) == 0) {
+		if len(p.Projects) == 0 {
+			return false // role-less user with no overrides: nothing to read
+		}
+		ph := make([]string, 0, len(p.Projects))
+		for _, pr := range p.Projects {
+			ph = append(ph, "?")
+			args = append(args, pr)
+		}
+		where += " AND project_id IN (" + strings.Join(ph, ",") + ")"
+	}
+	var one int
+	err := s.db.Read.QueryRowContext(r.Context(), s.db.Rebind(
+		`SELECT 1 FROM attachments WHERE `+where+` LIMIT 1`), args...).Scan(&one)
+	return err == nil
 }
 
 // serveFileBytes streams one servable-namespace ref with the serving

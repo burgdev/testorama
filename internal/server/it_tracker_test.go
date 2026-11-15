@@ -125,6 +125,10 @@ func newTrackerEnv(t *testing.T, cfgOpts func(*config.Config), configDir string)
 		DiskCapRatio:       0.90,
 		AutoCreateProjects: true,
 		ConfigDir:          configDir,
+		// fix-b4-musts B4-02: the egress guard is always on — these
+		// tests dial httptest stubs at loopback, the operator-allowlist
+		// arm exactly like an on-prem Jira target.
+		Trackers: config.Trackers{AllowPrivateHosts: []string{"127.0.0.1"}},
 		Limits: config.Limits{
 			MaxBodyBytes:      100 << 20,
 			MaxFileBytes:      50 << 20,

@@ -279,11 +279,13 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			fs["imports.request_timeout"] = true
 		}
 	}
-	if tr := f.Trackers; tr != nil && tr.Netguard != nil {
-		c.Trackers.Netguard = *tr.Netguard
-		// Path-keyed (no env var for this knob): markDefaults attributes
-		// Sources["trackers.netguard"] = "file" from it.
-		fs["trackers.netguard"] = true
+	if tr := f.Trackers; tr != nil {
+		if tr.AllowPrivateHosts != nil {
+			c.Trackers.AllowPrivateHosts = tr.AllowPrivateHosts
+			// Path-keyed (no env var for this knob): markDefaults attributes
+			// Sources["trackers.allow_private_hosts"] = "file" from it.
+			fs["trackers.allow_private_hosts"] = true
+		}
 	}
 	// Analytics + errors (add-pluggable-analytics): the file overlays
 	// with env-keyed FileSet marks; the merged pair/shape validation runs

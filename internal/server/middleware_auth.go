@@ -75,6 +75,17 @@ func (s *Server) initAuth() {
 			// resolve their org through the project chain.
 			ResolveProjectOrg: s.db.ProjectOrg,
 		})
+		// HOST/ORIGIN GATE (fix-b4-musts B4-04): mode none's anonymous
+		// admin answers everything, so the gate — not auth — carries the
+		// network boundary: loopback hosts always; private IP literals
+		// only under the insecure-bind opt-in (the demo's LAN shape,
+		// TESTORAMA_ADDR=0.0.0.0 + TESTORAMA_AUTH_INSECURE_BIND); foreign
+		// names never (DNS rebinding); forwarded headers refuse outright.
+		s.originGate = auth.NewOriginGate(auth.OriginGateConfig{
+			AllowPrivateHosts: s.cfg.InsecureBind,
+			AllowedHosts:      s.cfg.AuthAllowedHosts,
+			Log:               s.log,
+		})
 		return
 	}
 
@@ -187,10 +198,17 @@ func (s *Server) initUserManagement() {
 	// the account-side bucket keeps the brute-force bound attached to the
 	// LOGIN being guessed (the same object semantics - keyed by the
 	// lowercased login string, bounded by the limiter's cardinality cap).
-	s.accountLimiter = auth.NewIPRateLimiter(loginPerMin)
+	// FAIL-OPEN at the map cap (fix-b4-musts B4-01, fable design item 4):
+	// the shared overflow bucket that bounds address floods must never
+	// pool every untracked account into one budget 64K junk logins can
+	// drain — unseen keys at the cap neither block nor consume.
+	s.accountLimiter = auth.NewIPRateLimiterFailOpen(loginPerMin)
 	// Per-ORG login cap (slice 2 no-enumeration): the org hint's failure
 	// budget — keyed by the hinted slug, existing or not.
 	s.orgLimiter = auth.NewIPRateLimiter(loginPerMin)
+	// The proven-(account, ip-prefix) pair memory (B4-01 item 4): written
+	// on every successful login, read by the pre-credential block check.
+	s.knownGood = map[string]time.Time{}
 }
 
 // clientIP resolves the request's client IP: the peer address, or the

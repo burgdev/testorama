@@ -349,7 +349,7 @@ var schemaDefaults = map[string]any{
 	"imports.max_total_mb":                   fileDefaults.Imports.MaxTotalBytes >> 20,
 	"imports.max_files":                      fileDefaults.Imports.MaxFiles,
 	"imports.request_timeout":                durDefault(fileDefaults.Imports.RequestTimeout),
-	"trackers.netguard":                      fileDefaults.Trackers.Netguard,
+	"trackers.allow_private_hosts":           fileDefaults.Trackers.AllowPrivateHosts,
 }
 
 // durDefault renders a time.Duration as the file-facing default

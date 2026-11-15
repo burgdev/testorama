@@ -106,6 +106,15 @@ func ucBoot(t *testing.T, cfgMutate func(*config.Config)) *ucServer {
 	if cfgMutate != nil {
 		cfgMutate(cfg)
 	}
+	// These tests drive the app/content planes through NAMED hosts
+	// (app.example.test / usercontent.example.test) — the mode-none
+	// Host/Origin gate (fix-b4-musts B4-04) refuses every non-loopback
+	// name unless the operator allowlists it, so the none-mode boots do
+	// exactly that (the knob under test beside the gate).
+	if cfg.AuthMode == "" || cfg.AuthMode == config.AuthNone {
+		cfg.AuthAllowedHosts = append(cfg.AuthAllowedHosts,
+			"app.example.test", "usercontent.example.test")
+	}
 	svc := ingest.NewService(d, st, ingest.Options{
 		AutoCreateProjects: true, DiskCapRatio: cfg.DiskCapRatio,
 		Disk: ops.NewChecker(filepath.Join(dir, "objects")),

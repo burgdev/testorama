@@ -14,6 +14,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/netguard"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -49,9 +50,15 @@ func newPlaneHarness(t *testing.T, stub *ghStub) *planeHarness {
 	ts := httptest.NewServer(stub.handler())
 	t.Cleanup(ts.Close)
 	store := NewStore(d, nil, nil) // API-managed layer only in these tests
+	// The harness plane runs the OPERATOR-ALLOWLIST arm (fix-b4-musts
+	// B4-02: the guard is always on; the loopback stubs these tests
+	// dial are admitted exactly like an operator's on-prem Jira —
+	// AllowPrivateHosts in the config plane). The default arm (refuses
+	// the stubs) is pinned by TestPlaneDefaultRefusesPrivateDestinations.
 	plane := NewPlane(d, tri, store, PlaneOptions{
-		Vars:    func(context.Context) map[string]string { return map[string]string{"team": "core"} },
-		BaseURL: "https://testorama.example",
+		Vars:              func(context.Context) map[string]string { return map[string]string{"team": "core"} },
+		BaseURL:           "https://testorama.example",
+		AllowPrivateHosts: []string{"127.0.0.1"},
 	})
 	// API-managed github def pointing at the stub; webhook secret via env.
 	t.Setenv("TESTORAMA_TRACKER_GH_MAIN_WEBHOOK_SECRET", "whsec_test")
@@ -338,7 +345,7 @@ func TestPlaneRateLimitedDef(t *testing.T) {
 	if !ok {
 		t.Fatal("def")
 	}
-	c := NewClient(*def, false)
+	c := NewClient(*def, netguard.Options{AllowHosts: []string{"127.0.0.1"}})
 	start := time.Now()
 	ctx := context.Background()
 	if _, _, err := c.CreateIssue(ctx, "a", "b", nil); err != nil {
@@ -683,14 +690,14 @@ func TestPlaneMarkerNotHijackable(t *testing.T) {
 	}
 }
 
-// TestPlaneNetguardRoutesFetchesThroughGuard (catch-up review #4 F2):
-// PlaneOptions.Netguard is the [trackers] netguard wiring — every lane
-// the plane hands out is guarded, so a def whose base_url points at a
-// loopback stub fails the job with the netguard refusal visible in
-// last_error and the stub sees ZERO requests. The default plane (same
-// harness, flag off) files the issue against the same loopback stub —
-// every other test in this file is that arm.
-func TestPlaneNetguardRoutesFetchesThroughGuard(t *testing.T) {
+// TestPlaneDefaultRefusesPrivateDestinations (fix-b4-musts B4-02, the
+// flipped law): the DEFAULT plane (no allowlist) guards every lane it
+// hands out — a def whose base_url points at a loopback stub fails the
+// job with the netguard refusal visible in last_error (naming the
+// operator allowlist key) and the stub sees ZERO requests. The
+// allowlisted arm (the same harness runs it everywhere else in this
+// file) is the on-prem Jira shape.
+func TestPlaneDefaultRefusesPrivateDestinations(t *testing.T) {
 	stub := newGHStub()
 	ts := httptest.NewServer(stub.handler())
 	t.Cleanup(ts.Close)
@@ -711,7 +718,7 @@ func TestPlaneNetguardRoutesFetchesThroughGuard(t *testing.T) {
 	}
 	tri := triage.NewService(d, triage.DefaultSettings())
 	store := NewStore(d, nil, nil)
-	plane := NewPlane(d, tri, store, PlaneOptions{Netguard: true})
+	plane := NewPlane(d, tri, store, PlaneOptions{}) // default arm: no allowlist
 	def, err := ParseBodyDef(map[string]any{
 		"name": "gh-main", "type": "github", "base_url": ts.URL, "repo": "org/repo",
 		"timeout_ms": 2000, "rate_per_min": 6000,
@@ -746,7 +753,8 @@ func TestPlaneNetguardRoutesFetchesThroughGuard(t *testing.T) {
 		t.Fatalf("guarded plane reached the stub %d times — no connection may escape the guard", n)
 	}
 	// The failure is not a terminal 4xx: the job stays retryable so an
-	// operator flipping netguard off (or fixing base_url) recovers it.
+	// operator adding the host to [trackers] allow_private_hosts (or
+	// fixing base_url) recovers it.
 	if jobs[0].Attempts > maxAttempts {
 		t.Fatalf("refusal must not park the job: attempts=%d", jobs[0].Attempts)
 	}

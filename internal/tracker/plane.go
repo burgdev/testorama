@@ -32,6 +32,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/netguard"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -94,9 +95,12 @@ type Plane struct {
 	log     *slog.Logger
 	audit   func(ctx context.Context, actor, action, target string, before, after any)
 	poll    time.Duration
-	// netguard is the trackers.netguard opt-in: guarded outbound
-	// lanes for every tracker (see PlaneOptions.Netguard).
-	netguard bool
+	// allowHosts is the operator's egress allowlist (fix-b4-musts
+	// B4-02: [trackers] allow_private_hosts): hosts/CIDRs the guarded
+	// outbound lane may dial despite the default private-deny. The
+	// guard itself is ALWAYS on — the trackers.netguard opt-in is
+	// retired (the default flipped).
+	allowHosts []string
 
 	// whLimit guards the public webhook mount per source IP (flood
 	// control that runs before the body read — see ratelimit.go).
@@ -124,18 +128,20 @@ type PlaneOptions struct {
 	// WebhookRatePerMin overrides the per-IP webhook admission budget
 	// (0 = default 60/min; see ratelimit.go).
 	WebhookRatePerMin int
-	// Netguard routes ALL outbound tracker fetches through the SSRF
-	// netguard (config [trackers] netguard = true): private base_urls
-	// refuse at dial time — the cloud-trackers-only hardening posture.
-	// Default false: on-prem Jira Data Center targets private addresses
-	// legitimately, so the guard is an operator opt-in, not the default.
-	Netguard bool
+	// AllowPrivateHosts is the operator egress allowlist for on-prem
+	// tracker targets (config [trackers] allow_private_hosts, fix-
+	// b4-musts B4-02): hosts like "jira.corp.local", IP literals or
+	// CIDRs the guarded lane may dial at private addresses. The SSRF
+	// netguard itself is ALWAYS on for tracker egress (the old
+	// Netguard opt-in is retired); this list — the operator's, never a
+	// tenant's — is the on-prem Jira Data Center lane.
+	AllowPrivateHosts []string
 }
 
 // NewPlane builds the engine.
 func NewPlane(d *db.DB, tri *triage.Service, store *Store, opts PlaneOptions) *Plane {
 	p := &Plane{db: d, tri: tri, store: store, vars: opts.Vars, baseURL: opts.BaseURL,
-		log: slog.Default(), audit: opts.Audit, poll: opts.Poll, netguard: opts.Netguard}
+		log: slog.Default(), audit: opts.Audit, poll: opts.Poll, allowHosts: opts.AllowPrivateHosts}
 	if p.vars == nil {
 		p.vars = func(context.Context) map[string]string { return nil }
 	}
@@ -171,7 +177,7 @@ func (p *Plane) clientFor(def *Def) *Client {
 	if cc := p.clients[def.Name]; cc != nil && cc.fp == fp {
 		return cc.c
 	}
-	cc := &cachedClient{fp: fp, c: NewClient(*def, p.netguard)}
+	cc := &cachedClient{fp: fp, c: NewClient(*def, netguard.Options{AllowHosts: p.allowHosts})}
 	p.clients[def.Name] = cc
 	return cc.c
 }

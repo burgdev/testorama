@@ -1,41 +1,47 @@
-// Trackers config tests (catch-up review #4 F2): the [trackers] TOML
-// section — the netguard hardening opt-in for the outbound tracker
-// fetch lane (default OFF: on-prem Jira Data Center at private
-// addresses is a legitimate target), the strict key set, and the
-// default posture a file-less boot keeps.
+// Trackers config tests (fix-b4-musts B4-02): the [trackers] TOML
+// section — the operator egress allowlist for the outbound tracker
+// fetch lane (the SSRF guard itself is ALWAYS on; on-prem Jira Data
+// Center at private addresses is admitted host by host), the strict
+// key set, and the default posture a file-less boot keeps. The old
+// `netguard` opt-in is RETIRED: the default flipped to guarded, so the
+// knob no longer exists and old configs fail loudly at the strict
+// decode (with the nearest-key suggestion).
 package config
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
 
-// TestTrackersSectionApplies: [trackers] netguard = true resolves
+// TestTrackersSectionApplies: [trackers] allow_private_hosts resolves
 // through the full file layer onto Config.
 func TestTrackersSectionApplies(t *testing.T) {
 	useConfigFile(t, writeConfigFile(t, "testorama.toml", `
 [trackers]
-netguard = true
+allow_private_hosts = ["jira.corp.local", "10.0.0.0/8"]
 `))
 	c, err := FromEnv()
 	if err != nil {
 		t.Fatalf("FromEnv: %v", err)
 	}
-	if !c.Trackers.Netguard {
-		t.Fatalf("trackers.netguard must apply, got %+v", c.Trackers)
+	want := []string{"jira.corp.local", "10.0.0.0/8"}
+	if !reflect.DeepEqual(c.Trackers.AllowPrivateHosts, want) {
+		t.Fatalf("trackers.allow_private_hosts must apply, got %+v", c.Trackers)
 	}
-	if !c.FileSet["trackers.netguard"] {
-		t.Fatal("trackers.netguard must be FileSet-marked (source attribution)")
+	if !c.FileSet["trackers.allow_private_hosts"] {
+		t.Fatal("trackers.allow_private_hosts must be FileSet-marked (source attribution)")
 	}
 }
 
-// TestTrackersNetguardDefaultOff: the knob's zero value is the shipped
-// posture — no [trackers] section (or an explicit false) boots
-// unguarded, because private tracker targets are legitimate by default.
-func TestTrackersNetguardDefaultOff(t *testing.T) {
+// TestTrackersAllowlistDefaultEmpty: the knob's zero value is the
+// shipped posture — no [trackers] section (or an empty list) boots with
+// NO private hosts admitted: every outbound tracker dial stays behind
+// the default-deny guard.
+func TestTrackersAllowlistDefaultEmpty(t *testing.T) {
 	for name, file := range map[string]string{
-		"no section":   "",
-		"explicit off": "[trackers]\nnetguard = false\n",
+		"no section":     "",
+		"explicit empty": "[trackers]\nallow_private_hosts = []\n",
 	} {
 		if file == "" {
 			continue // bare FromEnv below covers the absent-section arm
@@ -45,8 +51,8 @@ func TestTrackersNetguardDefaultOff(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: FromEnv: %v", name, err)
 		}
-		if c.Trackers.Netguard {
-			t.Fatalf("%s: netguard must stay off", name)
+		if len(c.Trackers.AllowPrivateHosts) != 0 {
+			t.Fatalf("%s: allowlist must stay empty", name)
 		}
 	}
 	// Absent section: bare resolution (no pinned file) keeps zero value.
@@ -54,19 +60,20 @@ func TestTrackersNetguardDefaultOff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bare FromEnv: %v", err)
 	}
-	if c.Trackers.Netguard {
-		t.Fatal("absent [trackers] section must boot unguarded")
+	if len(c.Trackers.AllowPrivateHosts) != 0 {
+		t.Fatal("absent [trackers] section must boot with an empty allowlist")
 	}
 }
 
-// TestTrackersSectionStrict: the closed key set and the bool contract —
-// unknown keys refuse with a suggestion, non-bool values fail the TOML
-// decode with file context (strict validation at the source).
+// TestTrackersSectionStrict: the closed key set — unknown keys refuse
+// with a suggestion, and the RETIRED netguard key fails the strict
+// decode too (the flip is not silent: an old config names its dead
+// knob and the nearest live key).
 func TestTrackersSectionStrict(t *testing.T) {
 	for _, tc := range []struct{ name, file, want string }{
-		{"typo key", "[trackers]\nnetgaurd = true\n", "netguard"},
-		{"unknown key", "[trackers]\nallow_private_hosts = true\n", "unknown key"},
-		{"string not bool", "[trackers]\nnetguard = \"yes\"\n", "testorama.toml"},
+		{"typo key", "[trackers]\nallow_private_hsts = [\"x\"]\n", "allow_private_hosts"},
+		{"retired netguard key", "[trackers]\nnetguard = true\n", "netguard"},
+		{"wrong type", "[trackers]\nallow_private_hosts = \"yes\"\n", "testorama.toml"},
 	} {
 		path := writeConfigFile(t, "testorama.toml", tc.file)
 		_, err := loadConfigFile(path)

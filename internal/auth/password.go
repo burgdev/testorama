@@ -2,7 +2,9 @@ package auth
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -57,6 +59,50 @@ func CheckPassword(storedHash, password string) bool {
 	}
 	return bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(password)) == nil
 }
+
+// --- the login plane's bcrypt concurrency gate (fix-b4-musts B4-01) ----------
+//
+// Every login attempt costs one bcrypt (real or timing-equalizing dummy)
+// on a mount-public route: unbounded concurrency turns the login plane
+// into a CPU-exhaustion lane (N parallel junk logins pin N cores for as
+// long as the attacker cares). The gate bounds concurrent bcrypt
+// verifications process-wide at GOMAXPROCS: the CPUs the operator sized
+// the box with, doing nothing else while a verification runs. When the
+// gate is full the login answers 503 + Retry-After — honest backpressure,
+// never a silent queue (a queue would hand the attacker the DoS anyway).
+
+// bcryptGate is the process-wide semaphore (never resized at runtime).
+var bcryptGate = make(chan struct{}, bcryptGateWidth())
+
+// bcryptGateWidth is the gate width: GOMAXPROCS, at least 1.
+func bcryptGateWidth() int {
+	if n := runtime.GOMAXPROCS(0); n > 0 {
+		return n
+	}
+	return 1
+}
+
+// BcryptGateWidth reports the bcrypt concurrency bound (the adversarial
+// test's expected width; production code never needs it).
+func BcryptGateWidth() int { return cap(bcryptGate) }
+
+// ErrBcryptBusy reports a full bcrypt gate; the login handler maps it to
+// 503 + Retry-After (the credential was never checked — no oracle).
+var ErrBcryptBusy = errors.New("auth: bcrypt verification capacity is full, retry shortly")
+
+// acquireBcryptSlot takes one gate slot without waiting (a WAITING queue
+// is the CPU-DoS with extra steps; refuse instead).
+func acquireBcryptSlot() error {
+	select {
+	case bcryptGate <- struct{}{}:
+		return nil
+	default:
+		return ErrBcryptBusy
+	}
+}
+
+// releaseBcryptSlot returns one gate slot.
+func releaseBcryptSlot() { <-bcryptGate }
 
 // ValidatePassword checks the shape before hashing (length only — the
 // policy floor; composition rules age badly and bcrypt carries the rest).
