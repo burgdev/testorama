@@ -1,6 +1,6 @@
 # Block 4 — Security (adversarial) — fable's judgment
 
-VERDICT: NOT HAPPY (round 2) — open must: B4-20 (the account bound landed by B4-01 can be switched off by one unauthenticated address). B4-01..04 landed at 85f6eac; B4-02, B4-03, B4-04 are closed.
+VERDICT: HAPPY (round 3; model: opus 5.5, the fable-limit fallback) — no open must. B4-20 (the account-map pin) and its rides B4-21 and B4-24 landed at ac7b9f1, and their tests are green. B4-01..04 landed at 85f6eac. Shoulds and nices stay open (see the Round 3 ID diff). Round 2 was NOT HAPPY, open must B4-20.
 
 Round 2 is appended at the end ("Round 2 — judgment"). Each must below
 carries a `STATE (round 2)` line; the round-1 text is unchanged.
@@ -421,6 +421,13 @@ Adversarial tests:
   new key is tracked and its 11th spend is refused.
 - `TestLoginAccountOverflowDoesNotLockFreshAccounts` stays green.
 
+**State (round 3): LANDED at ac7b9f1 — closed.** `Blocked` is a pure
+read (`peekLocked`); `evictFullLocked` (lossless) runs in the idle sweep
+and in a once-per-second at-cap pass; the IP spend comes first in
+`routes_users.go`. Tests green: `TestLoginAccountMapCannotBePinnedByBlockedSource`,
+`TestBlockedCheckAllocatesNothing`, `TestFullBucketsAreEvictedBeforeFailOpen`,
+`TestFullBucketsAreEvictedByTheIdleSweep`.
+
 ### New shoulds and nices
 
 `B4-21 | should | internal/server/routes_users.go:154-230 | [ran] Check and spend are two lock acquisitions with bcrypt between them. 20 parallel guesses, one address, one account, verifier held 100 ms: 20 × 401 and 20 verifier calls on a budget of 10. Sustained, each refill tick admits up to a gate-width of guesses instead of one. | Spend before the credential check, atomically. | n`
@@ -432,6 +439,9 @@ the existing `Reset`. A 503 from the bcrypt gate refunds both (the
 attempt was never evaluated). Test:
 `TestLoginParallelGuessesCannotOvershootBudget` (verifier calls ≤ 10;
 **fails today with 20**).
+**State (round 3): LANDED at ac7b9f1 — closed.** Atomic `Allow` before
+bcrypt; the origin gate runs ahead of the spends; a 503 refunds. Test
+green: `TestLoginParallelGuessesCannotOvershootBudget`.
 
 `B4-22 | should | internal/server/routes_users.go:311-316 | [read] The known-good memory lives 30 minutes; sessions live 30 days. Someone who needs to log in has, almost by definition, no fresh pair, so the targeted-lockout defence protects the people who do not need it. One address at 10 requests a minute keeps a named account locked. At 8,192 pairs with nothing stale the whole map is wiped. | TTL = session lifetime; evict oldest, never wipe. | n`
 FABLE-DECIDED: 30 days now. It costs nothing: the exemption lifts only
@@ -457,6 +467,10 @@ host; delete → fresh server on the same DB → recreate; the stub never
 sees `Authorization`).
 
 `B4-24 | should | internal/server/it_login_bound_internal_test.go:229 | [ran] `TestLoginBcryptConcurrencyIsBounded` asserts all 24 parallel guesses answer 401. With GOMAXPROCS=4 the gate correctly answers 503 to the overflow and the test fails. It passed on this 20-core machine, where 24 already exceeds the width, so it is timing-dependent even here and red on any small CI runner. | Accept 401 or 503; assert peak in-flight ≤ width; assert a 503 only when the verifier is held until all n have arrived. | n`
+**State (round 3): LANDED at ac7b9f1 — closed.** The test is bounded by
+`BcryptGateWidth()`, so it no longer depends on GOMAXPROCS.
+`TestLoginBcryptConcurrencyIsBounded` is green at the machine default
+and at GOMAXPROCS=4.
 
 `B4-25 | nice | internal/server/handlers.go:316-321, it_security_tenancyguard_test.go | [read] Round 1 asked that the sensitivity guard cover the blob route. The isolation and ref-grammar matrices were re-baselined for it (`it_files_isolation_test.go`, `it_refgrammar_property_test.go`), but the guard still proves itself on one route only (the members read), so nothing shows the blob check can fail. The operator lane is recognised by `p.OrgID == ""` — one more instance of the empty-means-all idiom B4-05 retires. | A bypass-armed blob case in the guard; the operator lane moves to B4-05's typed scope when that lands. | n`
 Checked and clean: comment attachments are a second table of blob
@@ -515,4 +529,50 @@ committed-full`; I did not run it. They need to ship.
   fallout files ship.
 - The ID diff.
 
-VERDICT: NOT HAPPY (round 2) — open must: B4-20
+## Round 3 — judgment
+
+model: opus 5.5 (the fable-limit fallback). Fable reached its
+model-specific limit. Under the owner's standing fallback ("If fable
+run out of usage use opus 5.5 instead"), opus 5.5 gave this judgment.
+The code was reviewed GREEN at ac7b9f1 by a fresh sonnet context, which
+checked allocation-freedom, lossless eviction, atomicity, refund safety
+and barrier honesty at code level. This round only re-ran the tests; I
+did not re-read the code.
+
+### What I ran (on ac7b9f1, `TMPDIR=$HOME/.tmp-ci`, `-count=1`)
+
+| test | package | default | GOMAXPROCS=4 |
+|---|---|---|---|
+| `TestBlockedCheckAllocatesNothing` (both subtests: fail-open account keyspace, pooled per-IP keyspace) | internal/auth | PASS | — |
+| `TestFullBucketsAreEvictedBeforeFailOpen` | internal/auth | PASS | — |
+| `TestFullBucketsAreEvictedByTheIdleSweep` | internal/auth | PASS | — |
+| `TestLoginAccountMapCannotBePinnedByBlockedSource` | internal/server | PASS | — |
+| `TestLoginParallelGuessesCannotOvershootBudget` | internal/server | PASS | PASS |
+| `TestLoginBcryptConcurrencyIsBounded` | internal/server | PASS | PASS |
+
+The red half of B4-20 and B4-21 is already on record above (40 and 20
+verifier calls). The green half is now on record too.
+
+`just check committed-full`: the four fallout files from round 2's
+Process note shipped at a6c313d. I did not run the committed-full
+battery in this round; the orchestrator runs it after the commit
+(AGENTS.md rule 2).
+
+### New must
+
+None.
+
+### ID diff
+
+| ID | Round 2 | Round 3 |
+|---|---|---|
+| B4-20 | NEW must, open | closed @ ac7b9f1 |
+| B4-21 | NEW should, open | closed @ ac7b9f1 (rode B4-20) |
+| B4-24 | NEW should, open | closed @ ac7b9f1 (rode B4-20) |
+| B4-22, B4-23 (high) | should, open | unchanged, still open |
+| B4-25, B4-26 | nice, open | unchanged, still open |
+| B4-05 … B4-19 | should / nice, open | unchanged, still open |
+
+VERDICT: HAPPY (round 3) — no open must. B4-20, B4-21 and B4-24 closed
+at ac7b9f1. The shoulds and nices (B4-05…19, B4-22, B4-23 high, B4-25,
+B4-26) stay recorded as open. model: opus 5.5 (the fable-limit fallback).
