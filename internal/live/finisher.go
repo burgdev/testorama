@@ -39,11 +39,21 @@ func (m *Manager) sweepOnce(ctx context.Context) error {
 // the race makes RowsAffected 0 — the run stays live). Written WITHOUT
 // a table alias (SQLite UPDATE targets cannot be aliased; bare columns
 // stay unambiguous — the statement touches exactly one table).
+//
+// The heartbeat leg reads the WRITE-TIME num_value projection (00045,
+// B3R2-01), NEVER CAST(p.value AS INTEGER): a heartbeat is a 13-digit
+// unix-ms value (~1.7e12) and Postgres INTEGER is int4 (max ~2.1e9),
+// so the old text cast overflowed on the first finisher pass after any
+// heartbeat and live testRuns NEVER timed out on Postgres. Junk text
+// (a file-sourced _heartbeat_at) projects NULL and MAX ignores NULLs —
+// junk neither raises nor delays; staleness falls back to the other
+// legs. Every testrun_properties writer carries the projection
+// (model.PropNumProjection), pinned by the query CAST lint.
 const stalePredSQLite = `MAX(
 	created_at,
 	COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
 	          FROM upload_batches b WHERE b.testrun_id = testruns.id), 0),
-	COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
+	COALESCE((SELECT MAX(p.num_value)
 	          FROM testrun_properties p
 	          WHERE p.testrun_id = testruns.id AND p.key = ?), 0),
 	COALESCE(lease_refreshed_at, 0)
@@ -53,7 +63,7 @@ const stalePredPostgres = `GREATEST(
 	created_at,
 	COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
 	          FROM upload_batches b WHERE b.testrun_id = testruns.id), 0),
-	COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
+	COALESCE((SELECT MAX(p.num_value)
 	          FROM testrun_properties p
 	          WHERE p.testrun_id = testruns.id AND p.key = ?), 0),
 	COALESCE(lease_refreshed_at, 0)
