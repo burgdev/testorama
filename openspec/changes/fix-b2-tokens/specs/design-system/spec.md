@@ -16,3 +16,9 @@ of at least 4.5:1 in both themes.
 
 The system SHALL paint non-status chart series from the declared
 categorical ramp, never a library default palette.
+
+#### Scenario: A multi-series metric line chart
+
+- **WHEN** a metric line chart renders three non-status series
+- **THEN** each series takes its color from the declared categorical
+  ramp in declaration order
