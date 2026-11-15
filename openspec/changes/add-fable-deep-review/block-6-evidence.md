@@ -430,3 +430,119 @@ construction; NO_COLOR/dedup/exit-propagation claims are
 byte-accurate. The drift is concentrated in the hand-written
 onboarding path (quick-start) and the two stubbed/underwritten
 pages (query-language, tui).
+
+---
+
+## Round 2 (advisor — opus as the owner's standing fallback; fable limit-bound)
+
+Note: this doc has no round-1 Judgment section. The round-1 grades
+are §6's (PF-1 and PF-4 must), and round 2 judges the landed e05e0da
+against them. Read: §1/§6 and `git show --stat e05e0da` + the diffs
+for `docs/quick-start.md`, `docs/send-results/{ci,cli}.md`,
+`internal/commands/progname.go`, `upload.go`, `cmd/testo-client/main.go`,
+`cmd/testorama/main.go`. Spot-checks: argv[0] dispatch in
+`cmd/testorama/main.go`; the quick-start step zero **executed** line by
+line in an interactive bash against `bin/testorama`; the RSQL operator
+constants (`internal/query/rsql.go:14-27`) and the boolean/number
+literal code (`fields.go:319-333`); **five live filter probes** against
+the demo at 127.0.0.1:8670; and a grep for leftover hard-coded
+narration.
+
+### Closure of the round-1 items
+
+| ID | State | Evidence |
+|---|---|---|
+| PF-1 (must) | CLOSED | step zero added (bash/zsh + PowerShell tabs). The docs now say plainly that "aliases belong to your shell — no installer creates one". Executed: `cd bin; export PATH="$PWD:$PATH"; alias testo=testorama; testo run --help`, which prints `usage: testorama run …`. `testo init --print` prints the starter file. The root help now says `'testorama init'`. |
+| PF-2 | CLOSED | the transcript was rewritten to the 16-item suite (`3 failed, 12 passed, 1 skipped` → `passed=12 failed=2 broken=1 skipped=1 total=16`), with an honest `flaky=0` note ("rerun a few times to catch it"). |
+| PF-3 | CLOSED (tui.md +13; not re-read line by line) | |
+| PF-4 (must) | CLOSED | query-language.md is a real 200-line reference (below). |
+| PF-5 | CLOSED | DEVELOPMENT.md:9 → `internal/commands/full/groups.go`. |
+| PF-6 | CLOSED | "~56 MB — grows with the embedded viewer and UI" (the hedge was taken). |
+| PF-7 | MOSTLY CLOSED (B6R2-02) | |
+
+### Round-2 questions
+
+**Alias mechanism: honest? Yes.**
+The binary has no argv[0] dispatch (`main.go:132`'s `case "testo"`
+is the old group path, not a name switch). So the three documented
+provisioning forms (shell alias, `mv … /usr/local/bin/testo`, symlink)
+all behave identically to `testorama`, and the docs claim nothing
+the binary doesn't do. Running it line by line surfaced one real
+footgun. Bash expands aliases when it parses a line, so
+`alias testo=testorama && testo run …` written as **one** line fails
+with "command not found" (I hit this myself in the first attempt). The
+docs show separate lines, so they are correct as written.
+
+**B6R2-01 | nice | `docs/send-results/ci.md` (the new provisioning sentence) | CI scripts are non-interactive shells, where bash does not expand aliases at all (`expand_aliases` is off).**
+ci.md correctly steers CI to `mv`/symlink, and cli.md says "rename/symlink
+the binary in CI". But neither says *why* an alias won't work there,
+and someone copying the quick-start's `alias` line into a CI
+`script:` block will get `testo: command not found`. Fix: one clause
+in ci.md, "an `alias` does not work in CI scripts (non-interactive
+shells don't expand aliases); use the symlink."
+
+**RSQL reference vs the grammar: holds.**
+- The operator table (`==`, `!=`, `=gt=`/`=ge=`/`=lt=`/`=le=`,
+  `=in=`/`=out=`, `=isnull=`, `~=`) matches `rsql.go`'s constant set
+  exactly. The table claims no extra operators (no `=like=`/`=re=`).
+- Literal laws, verified in code and **live**:
+  - Booleans "`true`/`false` (also `1`/`0`)" match `fields.go:331-333`.
+  - Numbers: "strict finite decimal; `inf`/`nan`/hex-float → 400".
+    `fields.go:319` notes that ParseFloat would accept them and the
+    code refuses. Live: `total=ge=inf` gives **400** "needs a finite
+    decimal number, got "inf"".
+  - "Dates refuse `=in=`/`=out=`". Live: `created=in=(2026-11-01)`
+    gives **400** "date fields do not support =in=/=out=; use ranges".
+  - "Closed vocabularies … 400 naming the valid choices". Live:
+    `verdict==bogus` gives **400** "want one of passed|failed|uns…";
+    `verdict==failed` gives 200.
+  - The property `=isnull=` law: live `ci.exit_code=isnull=false`
+    returns 200, with an empty set on the demo (no run carries the key).
+    That is consistent with the documented inner-join law; it is not a
+    positive test.
+- The B3→B6 handoff content (string-equality ruling, `=isnull=` on
+  properties, the `x=ge=5;x=le=5` vs `x==5` asymmetry, the
+  confirmed-type override) is all present in "Properties (any other
+  key)". The §1.2 B3→B6 ledger row goes from NOT STARTED to DONE.
+
+**Progname mechanism: completeness.**
+
+**B6R2-02 | nice | `internal/commands/{run.go:135,watch.go:115,upload.go:224,credstore.go:155,logging.go:51}` + `run.go:132` | the setter covers the lane narration (27 sites), but six shared lines still bake the binary name.**
+The config-warning echo `"testorama: %s"` appears in all three lanes,
+plus the credstore note and the bad-`TESTORAMA_LOG_FORMAT` warning.
+Under `testo-client`, these still name the other binary, which is the
+exact PF-7 class. Also `run.go:132` wraps errors as `"testo run: %w"`
+(a third spelling). `full/urlsource.go:274`'s literal is correct by
+construction, because only the fat binary reaches it. Fix: route the
+five warnings through `progName`, align the error wrap, and add one
+`thin_test.go` assertion that a thin-binary run's stderr contains no
+`testorama` substring. No test pins `SetProgName` today (grep: zero
+hits in `cmd/testo-client/thin_test.go` and `internal/commands/*_test.go`).
+FABLE-DECIDED: nice. These are warning paths (a malformed config or
+env), not the happy-path narration PF-7 caught.
+
+**B6R2-03 | nice | `cmd/testorama/main.go` root footer vs `init --print` header | vocabulary split.**
+The root help now says `'testorama init'`, while the starter file's
+own header still says "Generated by `testo init`" (and the
+`_docs-cli` reference renders `testo init`). Both work once the alias
+exists, so neither is broken. Pick one spelling for the
+generated-by line; the binary's own name is the safe one, since the
+file can exist before any alias does.
+
+### New holes opened by the fixes
+- `progName + " upload: " + format` puts the name into the format
+  string. It is safe, because the name is a compile-time constant from
+  two call sites, but `fmt.Fprintf(os.Stderr, "%s upload: "+format, …)`
+  is the idiom that can't regress if the setter ever takes user input.
+  Not graded.
+- The quick-start's Docker note ("the container is only the server;
+  download the release archive") is correct, and it's the right place
+  for it.
+- No new hole in the RSQL page. Its live claims held on all five
+  probes.
+
+VERDICT: HAPPY (round 2). PF-1 and PF-4 are closed and verified:
+step zero runs as written, the operator table matches the grammar,
+and three literal laws were confirmed live. Carried nices: B6R2-01
+(why the alias fails in CI), B6R2-02 (the six remaining hard-coded
+names + a thin-binary pin), and B6R2-03 (one init spelling).

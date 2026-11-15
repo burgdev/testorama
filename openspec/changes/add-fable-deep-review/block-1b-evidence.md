@@ -762,3 +762,132 @@ Everything else in §5's clean list I accept as stated.
 verbs + three sibling components render browser-default unstyled buttons).
 Shoulds B1B-02, -03 (→ Block 0), -04 to land or be explicitly deferred
 in round 2. Nices -05…-08 may ride the same lanes.**
+
+---
+
+## Round 2 (advisor — opus as the owner's standing fallback; fable limit-bound)
+
+Read: the Judgment above, `git show --stat` for 52dd202 + b47ab40,
+then the diffs for `lib/spaceNav.ts`, `SpaceView.vue`, `App.vue`
+(currentSpace), `styles/base.css` (the button law),
+`tests/buttonLaw.spec.ts`, `CompareSection.vue` (the compact stack).
+Spot-checks: `internal/orgs/slug.go` + `internal/auth/spaces.go` (the
+slug grammar and its uniqueness), a JS/Go lowercase comparison in node,
+a scan of every `.vue` that uses `class="… primary|ghost …"` without
+`tor-btn` and without a scoped rule, the callers of `CompareSection`,
+the live `/api/v1/projects/demo/milestones`, and
+`.review/screens/milestones-populated-state-populated-light-mobile.png`.
+
+### Closure of the round-1 items
+
+| ID | State | Evidence |
+|---|---|---|
+| P1 (slug) | CLOSED | `resolveSpaceScope` resolves id → slug → else returns the segment (the honest-unknown path is kept); `SpaceView.spaceScope` and `App.currentSpace` both go through it; there are three spec files. |
+| B1B-01 (must) | CLOSED for the four named sites; one sibling missed (B1BR2-02) | `.tor-btn.primary/.ghost/.small` in base.css with hover/active/disabled/focus-visible on tokens; the four call sites now carry `tor-btn`; the Milestones capture at 390 shows house-styled "Re-derive" / "New milestone". The review fix (opt-in, no bare floor) is pinned by the "no bare `.primary {`" regex test. |
+| B1B-02 | CLOSED | the ≤640 grid stacks with `::before content: attr(data-side-label)` and `overflow-wrap: anywhere` on the chip; every new rule sits inside `@media (max-width: 640px)`. |
+| B1B-03 | OPEN, routed to Block 0 (as ruled) | the capture still shows "Dashboar…" in the bottom bar. Correctly not fixed here; it stays on Block 0's ledger. |
+| B1B-04 | CLOSED | the demo seed carries "Release 1.3" (released) + "Sprint 43" (open); `milestones-populated-state-*` captures exist at both tiers and in both themes. |
+| B1B-05…08 | landed in b47ab40 per tasks.md (nices; not re-judged) | |
+
+### Round-2 questions
+
+**Slug edge: İ.** Confirmed real, and non-blocking. JS
+`"İ".toLowerCase()` gives `"i̇"` (i + U+0307), so the client slug is
+`i-…`. Go's `unicode.ToLower(U+0130)` gives a plain `i`, so the server
+slug is `i…`. A space named "İzmir QA" therefore heals to `izmir-qa`
+on the server, the client derives `i-zmir-qa`, the segment matches
+nothing and is returned as-is, and the landing shows the zero-member
+empty state for a space that has members. The same class covers any
+character where the two `ToLower` tables differ (rare: U+0130 is the
+practical one).
+
+**Collision semantics.** Sound. Space slugs are unique per org (the
+partial unique index in 00001, and `auth/spaces.go` derives the slug
+at create and at rename through the same `Slugify`), so "first slug
+match wins" cannot pick the wrong space inside one org. A renamed
+space's old slug 301s server-side (`slug_history`) before the SPA ever
+sees it. The order (id first, slug second) is right because ids are
+`spc_`-prefixed, and `Slugify` folds `_` to `-`, so an id and a slug
+can never be equal strings. One honest limit: a space with **zero visible projects**
+cannot resolve its slug from the projects listing. That is harmless
+today, because zero members is the correct render either way.
+
+**B1BR2-01 | nice | `web/src/lib/spaceNav.ts` (`spaceSlugOf`) | the İ / ToLower divergence above.**
+Fix (pick one, cheapest first): (a) the projects listing already
+joins the space, so have it carry `spaceSlug` (the server's own value)
+and let `resolveSpaceScope` compare against that, then delete the
+mirrored grammar. This kills the divergence class instead of patching
+one rune. (b) If the listing must not grow, fold `U+0307` out after
+`toLowerCase()` and pin İ in `spaceRouting.spec.ts`.
+FABLE-DECIDED: (a). A mirrored grammar is a drift seam by
+construction, and the server already knows the answer.
+
+**Button law: can a new surface silently regress? Yes. Proven by an
+existing instance.**
+
+**B1BR2-02 | should | `web/src/components/milestones/UnassignedRunsLane.vue:142-150` | the "Load more (N left)" button is `class="ghost small more"`: no `tor-btn` and no scoped `.ghost`/`.small` rule (the sheet defines only `.more { align-self }`), so it renders as a browser default. It is the same fault as B1B-01, in the same Milestones family, and the round-1 sweep and the fix both missed it.**
+It is invisible in the demo only because the lane fetches `limit: 50`
+and the demo has 24 unassigned runs. Any real team crosses 50 within
+days. Fix: add `tor-btn` (one token). Not graded must: it is a
+secondary pagination verb, not the surface's first-seen primary
+action, which was the basis of the B1B-01 must grade.
+
+**B1BR2-03 | should | `web/tests/buttonLaw.spec.ts` | the law is pinned per file, not per pattern.**
+The `CALL_SITES` test only re-checks the four named files. Nothing
+fails when a fifth file writes `class="primary"` with no rule
+anywhere, and B1BR2-02 shows that this already happened. The round-1
+gate idea ("lint `<button class>` whose classes resolve to no rule")
+was handed to Block 2 and did not land in f15f658. Fix (cheap
+version, no CSS resolver needed): a vitest that walks `web/src/**/*.vue`.
+For each template use of `\b(primary|ghost|small)\b` on a `<button>`,
+it requires either `tor-btn` in the same class list or a `.primary` /
+`.ghost` / `.small` selector in that file's own `<style>`. Today this
+catches exactly UnassignedRunsLane.
+FABLE-DECIDED: the gate lives in buttonLaw.spec.ts (1b owns the law),
+not in token-lint.
+
+**B1BR2-04 | nice | `web/tests/buttonLaw.spec.ts` ("scoped sheets … do NOT opt in") | the leak test is partly vacuous.**
+It lists `src/components/case/CaseCommentsPanel.vue`, but the file
+lives at `src/components/cases/CaseCommentsPanel.vue`. The
+`try { … } catch { continue }` swallows the miss, so the very surface
+the review fix was written for (the comments panel's link-style
+`.ghost`) is not actually pinned. Fix: correct the path and make a
+missing file a failure, not a `continue`.
+
+**B1BR2-05 | nice | `web/src/styles/base.css` (the floor) vs DESIGN.md:157/:169 + Block 2's B2-15 | the floor hard-codes `height: 28px` / `24px`. DESIGN.md's control law is `--tor-control-h` 32, and B2-15 asked this spec to carry 32.**
+FABLE-DECIDED: keep 28. It is the measured consensus of the ~30
+existing verbs, and DESIGN.md already blesses a 28 target inside a 32
+row (`--tor-filter-quick-h`). Changing it to 32 would re-lay-out
+every settings row for no user gain. Make it law instead of a
+literal: add a `--tor-button-h: 28px` / `--tor-button-h-sm: 24px`
+token pair, give DESIGN.md one sentence ("action buttons 28, compact
+24; inputs and filters 32"), and have the floor read the tokens. That
+also closes B2-15's open ask honestly instead of silently.
+
+**Compare stack: wide-layout byte-stability.** Holds. Every new CSS
+rule is inside `@media (max-width: 640px)`. The only change outside
+the media query is the `data-side-label` attribute on `.prop-val`. It
+does not render at wide (the `::before` that reads it is
+media-scoped), but it does change DOM snapshots. `compareCompact.spec.ts:129`
+pins "the wide law is unchanged", and `:207` pins the full chip strip
+at wide.
+
+**B1BR2-06 | nice | `web/src/views/CompareResultsView.vue:500-516` | the three `CompareSection` mounts pass no `side-labels`, so at compact the stacked rows read `LEFT` / `RIGHT` (the component default). Only `PairDiffPane` passes `['Base', 'Current']`.**
+Not wrong, because that view's wide headers also say Left/Right. But
+the round-1 ruling worded the stack as "BASE / CURRENT", and the
+view's own comment (:528) speaks base/current. Fix: pass
+`:side-labels="['Base', 'Current']"` on the three mounts so both
+compare surfaces speak one pair.
+
+### New holes opened by the fixes
+- B1BR2-04 (the vacuous leak test) and B1BR2-01 (the mirrored slug
+  grammar is itself a new drift seam) are the fixes' own seams.
+- No regression found at wide in compare. No stray bare floor
+  selector in base.css (the regex test holds).
+
+VERDICT: HAPPY (round 2). The round-1 must B1B-01 is closed at every
+site the judgment named, and P1 is closed. Carried shoulds:
+B1BR2-02 (one more unstyled Milestones verb: add `tor-btn`) and
+B1BR2-03 (the per-pattern gate, so the next one fails CI). Ride them
+on one small lane with B1BR2-04. B1B-03 stays open on Block 0's
+ledger.

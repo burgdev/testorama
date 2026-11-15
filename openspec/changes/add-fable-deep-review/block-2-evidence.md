@@ -536,3 +536,135 @@ grouped metric widget a team builds.
 5. B2-11: spacing lint no; add the 6px half-step token instead.
 
 VERDICT: NOT-HAPPY (round 1) — musts: B2-01 (passed capsule numeral 2.08/2.01 → dark ink on Allure's green + docs sync + contrast gate), B2-02 (ResolutionPolicyForm Save 1.36/1.42 → -on-bg)
+
+---
+
+## Round 2 (advisor — opus as the owner's standing fallback; fable limit-bound)
+
+Read: the Judgment above and `git show --stat f15f658` (71 files).
+Diffs I read: `web/tests/statusContrast.spec.ts` (whole),
+`web/eslint.config.js`, `web/tests/buttonLaw.spec.ts` (+39),
+`ResolutionPolicyForm.vue`, `echartsCore.ts` / `metricCharts.ts` /
+`dashboardCharts.ts`, `App.vue`, and `internal/reports/assets/brand.css`.
+Spot-checks: brand.css status bindings (web and embedded), the
+package's default failed/skipped bindings, a node recompute of the
+embedded failed pair, the gate's math on a non-hex input, every
+`:theme=` VChart mount, longhand-radius and `borderRadius` greps, and
+the fix-b2-tokens tasks.md ticks.
+
+### Closure of the round-1 items
+
+| ID | State | Evidence |
+|---|---|---|
+| B2-01 (must) | CLOSED on the web surface | `--color-status-passed-on-bg: var(--tor-status-on-fill-dark)` (#15201f) in both theme blocks; the fill stays green-day-darken-2 / green-night-darken-3. The gate resolves the real cascade (brand theme → brand root → package theme → package palette) and asserts ≥4.5 for all five statuses × both themes, plus "passed ink IS the dark token in both themes". It fails on hex drift by construction: it measures the resolved pair, so rebinding passed-on-bg to `--tor-status-on-fill` gives the round-1 2.08 / 2.01 and a named failure line. I read the code for this; no mutation run. The four-doc sync landed (brand.css comments, DESIGN.md, statusPalette.ts, embedded copy). The awesome shell's own gray-950 on the raw green supports the ruling: the oracle carries the same grammar. |
+| B2-02 (must) | CLOSED | `ResolutionPolicyForm` Save reads `--color-intent-primary-on-bg`; buttonLaw.spec's family scan walks every `.vue`/`.css` in web/src for a primary fill paired with a non-on-bg `color`. |
+| B2-03/04/07/11/12 | CLOSED | placeholderColor via the hex seam (muted `#5f6b6a` / `#94a09f`); nav badge in the gate (composited over the canvas); torFilter.spec +24 for focus; `--tor-space-1-5` in tokens.css and DESIGN.md:168; TorIcon at 1.5. |
+| B2-05 | CLOSED at the theme level (see below) | |
+| B2-06 / B2-10 | CLOSED (pills migrated; radius lint + vitest twin) | |
+
+### Round-2 questions
+
+**Does the contrast gate fail on drift? Yes, for hex drift. No, for a
+value-shape change.**
+
+**B2R2-01 | should | `web/tests/statusContrast.spec.ts` (`hexToRgb`/`contrast`) | the gate fails OPEN on any non-hex resolved value.**
+`hexToRgb('rgb(…)')` / `'color-mix(…)'` / `'oklch(…)'` produce `NaN`
+channels, so `ratio` is `NaN` and `NaN < 4.5` is `false`. The pair is
+silently counted as passing (verified in node: `isNaN(L('rgb(1,2,3)'))`
+is true and `NaN < 4.5` is false). An 8-digit alpha hex on a FILL is
+also mis-measured, because `luminance` ignores the alpha. All bound
+values are 6-digit hex today, so nothing is wrong now, but the next
+token refactor (DESIGN.md already speaks OKLCH) would disarm the gate
+without a sound. Fix: assert `/^#[0-9a-f]{6}$/i` on every resolved
+fill and ink before measuring, and fail with "unmeasurable value"
+otherwise. Composite an alpha fill over the canvas, as the B2-04 badge
+check already does.
+
+**The package blind spots the round-1 review noted: still open.**
+- *No-color case:* in "the package components read the -on-bg slots",
+  a rule that paints `--color-status-*-bg` and sets **no** `color`
+  skips both branches and passes. The numeral then inherits whatever
+  the parent sets.
+- *Split-selector case:* the scan is per declaration block. A fill on
+  `.counter--passed` with the ink on `.counter--passed .num` is never
+  seen together. The fill rule has no color (pass, see above) and the
+  ink rule has no fill (not scanned).
+- Side note: the regex `/#\f{3,6}|#fff\b|white/` contains `\f`
+  (form-feed), clearly a typo for `f`. It fails closed, because a
+  `#ffffff` ink still trips the second branch ("ink not the -on-bg
+  slot"), so it is cosmetic. Fix it while there.
+
+**B2R2-02 | nice | same spec | close the two package blind spots without a CSS engine.**
+Run one DOM-level check in the existing component-test harness: mount
+`Counter` + `StatusLabel` (filled) + `TreeItemIcon` for each status
+under each theme, read `getComputedStyle(el).color` /
+`backgroundColor`, and measure. That is the only check that sees
+inheritance and split selectors as they really render. Keep the text
+scan as the fast first line.
+FABLE-DECIDED: nice, not should. The B2-01 lane's stated duty ("verify
+every package component reads -on-bg") was done by hand, and the
+oracle prints dark ink on this green, so the residual risk is a future
+package bump. Attach the check to the next `@allurereport/web-components`
+upgrade if not sooner.
+
+**B2R2-03 | should | `internal/reports/assets/brand.css` (the embedded/external report) | the embedded copy is synced but NOT gated, and its failed capsule fails AA.**
+The gate reads only `web/src/styles/brand.css`. Its own comment says
+the regex "reads both", but no test loads the embedded copy (grep of
+`web/tests` and `internal/reports/*_test.go`: zero hits). Measured from
+the bindings: the embedded copy does not override `failed-bg` /
+`failed-on-bg`, so the package defaults apply. Light is `#f43f3b` with
+white at **3.74:1**; dark is `#ff574f` with white at **3.12:1**
+(recomputed). The web app took failed to its AA step; the external
+report did not. Fix: (1) point the gate at both files (the resolver
+already tolerates the quoted `[data-theme="dark"]`); (2) the external
+report's failed takes the same `red-day-darken-4` /
+`red-night-darken-6` the web uses.
+FABLE-DECIDED: should, not must. This is the exported/shared report,
+not the app's main surface, and it predates this lane. But the B2-01
+ruling ("the numeral takes whichever ink clears 4.5") is one law, and
+it has to hold in both places that ship it. If the owner wants the
+external report kept fully Allure-raw, that is the same explicit
+AA-waiver sentence in DESIGN.md that the round-1 log already named.
+
+**Chart ramp at theme level: yes, every chart.**
+`registerTorChartThemes()` sets `color: CATEGORICAL_PALETTE[active]` on
+both registered theme names, and all six VChart mounts bind
+`:theme="chartTheme"` through `useChartTheme()` (MetricPlot,
+AttachmentChip ×2, RunOverviewView ×2, WidgetRenderer). The default
+ECharts palette can no longer leak into any mounted chart. LANE_COLORS
+and the counts-bar read the feed directly (categorical-1, no longer the
+unknown violet). Seam checked: the ramp reads `data-theme` from the
+DOM, the same dependency the chrome vars already had, re-registered on
+the `resolved` watcher, so it adds no ordering risk.
+
+**Radius lint: allowlist rot-check present; two blind spots.**
+The vitest twin parses `RAW_RADIUS_ALLOWLIST` from eslint.config.js
+source (one list), pins it to `['src/styles/tokens.css']`, and asserts
+that each entry exists. That is a real rot check.
+
+**B2R2-04 | nice | `web/eslint.config.js` (`RAW_RADIUS_RE`) + `web/src/App.vue:507-508` | the lint sees only the `border-radius:` shorthand in CSS text.**
+(a) Longhands (`border-top-left-radius: 4px`, logical
+`border-start-start-radius`) are unmatched. There are zero today
+(grep), so this is preventive: widen the regex to
+`border(?:-[a-z]+)*-radius:`. (b) JS-side radii are invisible: Naive's
+`themeOverrides.common.borderRadius: '4px'` / `borderRadiusSmall: '3px'`
+means every NInput/NSelect/NDatePicker renders 4px next to house
+controls at 6. Fix: bind them through the documented hex seam to the
+control token's value (6 / 4) and add the two keys to the token gate.
+Off-scale, but quiet. Nice.
+
+**B2R2-05 | nice | `web/tests/buttonLaw.spec.ts` (the B2-02 family scan) | it has the same per-block blind spots: it matches only `--color-intent-primary-bg` exactly (a `:hover` rule on `-bg-hover` with a `-text` color is not checked) and passes rules with no `color`.**
+Extend the fill regex to `-primary-bg(?:-hover|-active)?`.
+
+### New holes opened by the fixes
+- B2R2-01: the contrast gate's fail-open is the new gate's own seam.
+- B2R2-03: the embedded sync landed without its gate, so "four-doc
+  sync" is true while the second shipping surface stays unmeasured.
+- None found in the pill migration or the 6px token.
+
+VERDICT: HAPPY (round 2). B2-01 and B2-02 are closed on the app
+surface with working gates. Carried shoulds: B2R2-01 (make the
+contrast gate fail closed on non-hex values) and B2R2-03 (gate the
+embedded brand.css; its failed capsule is 3.74 / 3.12, so take the
+web's AA step or write the waiver). Both are small and go on one
+follow-up token lane. Nices B2R2-02/-04/-05 ride along.
