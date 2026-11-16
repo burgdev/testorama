@@ -638,6 +638,7 @@ func (s *Server) routes() {
 	m := s.mux
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns", s.handleTestRunCreate)
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/uploads", s.handleTestRunUpload)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/uploads/landed", s.handleLandedHashes) // add-chunked-uploads [FLAGGED shared-wiring mount: resume probe]
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/results", s.handleResultPost)
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/finish", s.handleFinish)
 	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/close", s.handleClose)
@@ -727,9 +728,14 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 	// The busy-class 503 carries its retry hint as the machine header
 	// (fix-b5-quick B5-04): non-CLI clients converge on Retry-After
 	// instead of guessing. Stamped at the ONE error writer so no route
-	// can forget it.
+	// can forget it. The batch cap rides the same lane (add-chunked-
+	// uploads B5-01b): X-Max-Batch-Files lets a chunking client re-plan
+	// without parsing prose.
 	if apiErr.RetryAfterSeconds > 0 {
 		w.Header().Set("Retry-After", itoa(apiErr.RetryAfterSeconds))
+	}
+	if apiErr.BatchCap > 0 {
+		w.Header().Set("X-Max-Batch-Files", itoa(apiErr.BatchCap))
 	}
 	s.writeJSON(w, apiErr.Status, apiErr)
 }

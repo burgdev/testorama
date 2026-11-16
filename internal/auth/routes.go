@@ -89,6 +89,10 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("testruns")),
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun()),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("uploads")),
+		// Landed-hash probe (add-chunked-uploads B5-02): the resume seam
+		// rides the uploader plane — results:write like the batches it
+		// resumes (a read-shaped route scoped to the pushing identity).
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("uploads", "landed")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("results")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "tree")),                    // grouped results tree (add-ui-refactor)

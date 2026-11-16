@@ -73,6 +73,16 @@ type Options struct {
 	// HeartbeatTimeout — one inactivity law, one knob (the server wires
 	// both from config.HeartbeatTimeout; TESTORAMA_HEARTBEAT_TIMEOUT).
 	LeaseGrace time.Duration
+	// MaxBatchFiles caps the number of files one ingest batch may carry
+	// (add-chunked-uploads B5-01b): one batch is ONE write transaction,
+	// and an uncapped batch holds the instance-global SQLite writer for
+	// minutes at the 50k shape (288s-1197s measured). Over-cap batches
+	// are refused with 400 batch-too-large naming the cap and the
+	// chunking guidance. 0 = uncapped (the classic lane; embedders and
+	// bare constructors keep it). The server ALSO enforces the config
+	// knob at the HTTP routes (hot-reloadable); this seam covers every
+	// OTHER transport (volume mappings, import jobs, tus).
+	MaxBatchFiles int
 }
 
 // DefaultLeaseGrace mirrors the live manager's default heartbeat
@@ -283,11 +293,112 @@ type APIError struct {
 	// honest hint on the busy-class 503 (storage-busy) so non-CLI clients
 	// converge instead of hammering.
 	RetryAfterSeconds int `json:"-"`
+	// BatchCap (add-chunked-uploads B5-01b, wire-hidden): the advertised
+	// files-per-batch cap on a batch-too-large refusal — the server's
+	// error writer stamps it as the X-Max-Batch-Files response header so
+	// a chunking client can re-plan under the cap without parsing prose.
+	BatchCap int `json:"-"`
 
 	retryTestRun bool // Postgres first-sighting race: reload testRun and redo once
 }
 
 func (e *APIError) Error() string { return e.Code + ": " + e.Message }
+
+// BatchTooLargeError builds the B5-01b refusal: one shared shape for the
+// ingest seam (Options.MaxBatchFiles) and the server routes
+// (limits.max_batch_files) — the message names the cap, the guidance
+// names the chunking remedy, and BatchCap rides for the server's
+// X-Max-Batch-Files response header so a chunking client re-plans
+// without parsing prose.
+func BatchTooLargeError(cap int) *APIError {
+	return &APIError{
+		Status: 400, Code: "batch-too-large", BatchCap: cap,
+		Message:  fmt.Sprintf("batch of files exceeds the cap of %d files per batch (limits.max_batch_files / TESTORAMA_MAX_BATCH_FILES)", cap),
+		Guidance: "split the upload into batches of at most the cap — the testo CLI chunks automatically (--chunk-files, default 2000) and re-plans under this cap",
+	}
+}
+
+// LandedHashes answers the resume seam's probe (add-chunked-uploads
+// B5-02): which of the given content hashes already LANDED in the
+// testrun — the per-run content-dedup identity (fix-upload-dedup:
+// upload_files rows with a stored status; a noop shadow row witnessed a
+// landing, it never landed bytes itself). A resuming uploader skips
+// those files client-side: already-committed chunks are never re-POSTed
+// and a re-run writes no new shadow rows for landed work. Read-only,
+// bounded IN-lists; unknown run → the run-not-found envelope.
+func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID string, hashes []string) ([]string, *APIError) {
+	if testRunID == "" {
+		return nil, apiErr(400, "testrun-required", "testrun is required", "")
+	}
+	// Tenancy BEFORE body validation: a foreign/unknown run answers 404
+	// whatever the payload shape — the ownership matrix's shape-only
+	// probes must never learn anything from a 400-vs-404 difference.
+	run, err := s.loadTestRun(ctx, org, testRunID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apiErr(404, "testrun-not-found", fmt.Sprintf("testrun %s not found", testRunID),
+				"resolve the run by external ref first")
+		}
+		return nil, s.internalErr(err)
+	}
+	if run.ProjectID != projectID {
+		return nil, apiErr(404, "testrun-not-found", fmt.Sprintf("testrun %s not found", testRunID),
+			"resolve the run by external ref first")
+	}
+	for _, h := range hashes {
+		if len(h) != 64 {
+			return nil, apiErr(400, "bad-hash", fmt.Sprintf("hash %q is not a sha256 hex digest", h), "")
+		}
+		for _, c := range h {
+			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+				return nil, apiErr(400, "bad-hash", fmt.Sprintf("hash %q is not a sha256 hex digest", h), "")
+			}
+		}
+	}
+	want := make(map[string]bool, len(hashes))
+	for _, h := range hashes {
+		want[h] = true
+	}
+	landed := []string{}
+	const step = 500 // bounded IN-lists (the retire pass's law)
+	for start := 0; start < len(hashes); start += step {
+		end := start + step
+		if end > len(hashes) {
+			end = len(hashes)
+		}
+		batch := hashes[start:end]
+		ph := make([]string, 0, len(batch))
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, testRunID)
+		for _, h := range batch {
+			ph = append(ph, "?")
+			args = append(args, h)
+		}
+		rows, qerr := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT DISTINCT content_hash FROM upload_files
+			 WHERE testrun_id = ? AND status != 'noop' AND content_hash IN (`+
+				strings.Join(ph, ",")+`)`), args...)
+		if qerr != nil {
+			return nil, s.internalErr(qerr)
+		}
+		for rows.Next() {
+			var h string
+			if err := rows.Scan(&h); err != nil {
+				_ = rows.Close()
+				return nil, s.internalErr(err)
+			}
+			if want[h] {
+				landed = append(landed, h)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, s.internalErr(err)
+		}
+		_ = rows.Close()
+	}
+	return landed, nil
+}
 
 func apiErr(status int, code, msg, guidance string) *APIError {
 	return &APIError{Status: status, Code: code, Message: msg, Guidance: guidance}
@@ -452,6 +563,14 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 	}
 	if len(req.Files) == 0 {
 		return nil, apiErr(400, "empty-batch", "upload contains no files", "")
+	}
+	// Batch cap (add-chunked-uploads B5-01b): one batch is one write
+	// transaction; an over-cap batch would hold the instance-global
+	// writer for minutes. Refused BEFORE any staging, with the cap and
+	// the chunking remedy named (the shared builder keeps the route-side
+	// check byte-identical). 0 = uncapped (embedders, bare constructors).
+	if s.opt.MaxBatchFiles > 0 && len(req.Files) > s.opt.MaxBatchFiles {
+		return nil, BatchTooLargeError(s.opt.MaxBatchFiles)
 	}
 	// Wrapper executor context validates up front (mirrors the finish
 	// body's bad-executor 400): it attaches on arrival in ANY batch.
@@ -1759,6 +1878,19 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		counts, err = RefreshCounters(ctx, tx, q, p.testRun.ID)
 	}
 	if err != nil {
+		return out, err
+	}
+
+	// Per-batch summary frame (add-chunked-uploads, B5-06's cheap half):
+	// one batch.ingested event per committed batch carrying the counts —
+	// with chunked uploads the commit cadence IS the progress signal.
+	// Additive: per-result result.ingested events keep flowing (full
+	// coalescing is B5-06's own pass), and consumers that predate the
+	// type ignore it (the web store's default branch).
+	if err := emit(events.New(events.BatchIngested, p.projectID, p.testRun.ID, map[string]any{
+		"batch": p.batchID, "files": len(p.files), "results": len(out.results),
+		"counters": counts, "live": lifecycle == string(model.LifecycleLive),
+	})); err != nil {
 		return out, err
 	}
 

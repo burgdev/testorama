@@ -244,6 +244,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			c.Limits.ZipBombFactor = int64(*l.ZipBombFactor)
 			fs["TESTORAMA_ZIP_FACTOR"] = true
 		}
+		if l.MaxBatchFiles != nil {
+			c.Limits.MaxBatchFiles = *l.MaxBatchFiles
+			fs["TESTORAMA_MAX_BATCH_FILES"] = true
+		}
 	}
 	if im := f.Imports; im != nil {
 		if im.AllowPrivateHosts != nil {

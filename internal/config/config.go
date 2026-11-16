@@ -31,6 +31,14 @@ type Limits struct {
 	MaxMultipartParts int64
 	// ZipBombFactor caps total uncompressed zip content as a multiple of MaxBodyBytes (default 10).
 	ZipBombFactor int64
+	// MaxBatchFiles caps the number of files one ingest batch may carry
+	// (add-chunked-uploads B5-01b; default 20000). One batch is one write
+	// transaction — an uncapped batch holds the instance-global SQLite
+	// writer for minutes at the 50k shape. Over-cap batches are refused
+	// with a 400 naming the cap and the chunking guidance; the CLI chunks
+	// below it by default (2000 files). 0 = uncapped (hand-built configs
+	// and embedders keep the classic lane).
+	MaxBatchFiles int
 }
 
 // Config is the resolved runtime configuration.
@@ -349,6 +357,11 @@ const (
 	defaultMaxFileMB = 50
 	defaultMaxParts  = 20000
 	defaultZipFactor = 10
+	// defaultMaxBatchFiles (add-chunked-uploads): above today's real-world
+	// single-batch shapes (the biggest organic upload is ~2.7k results; the
+	// multipart parts cap sits at the same 20k line) while low enough that
+	// the 50k pathology (288s-1197s writer holds) can never be POSTed.
+	defaultMaxBatchFiles = 20000
 )
 
 // Role values (spec 09 growth path: same binary, roles split api/worker).
@@ -580,6 +593,7 @@ func defaultConfig() *Config {
 			MaxFileBytes:      int64(defaultMaxFileMB) << 20,
 			MaxMultipartParts: defaultMaxParts,
 			ZipBombFactor:     defaultZipFactor,
+			MaxBatchFiles:     defaultMaxBatchFiles,
 		},
 	}
 }
@@ -769,6 +783,13 @@ func applyEnv(c *Config) error {
 	zipFactor, err := envInt("TESTORAMA_ZIP_FACTOR", int(c.Limits.ZipBombFactor))
 	if err != nil {
 		return err
+	}
+	maxBatchFiles, err := envInt("TESTORAMA_MAX_BATCH_FILES", c.Limits.MaxBatchFiles)
+	if err != nil {
+		return err
+	}
+	if maxBatchFiles < 0 {
+		return fmt.Errorf("config: TESTORAMA_MAX_BATCH_FILES must be ≥ 0 (0 = uncapped), got %d", maxBatchFiles)
 	}
 	// Quality-gate rule cap (add-quality-gates): validated here so a typo
 	// fails at boot, not at the first policy PUT.
@@ -1016,6 +1037,7 @@ func applyEnv(c *Config) error {
 		MaxFileBytes:      int64(maxFileMB) * 1024 * 1024,
 		MaxMultipartParts: int64(maxParts),
 		ZipBombFactor:     int64(zipFactor),
+		MaxBatchFiles:     maxBatchFiles,
 	}
 	c.Gates = Gates{MaxRules: gateMaxRules}
 	if v := os.Getenv("TESTORAMA_DISK_CAP"); v != "" {

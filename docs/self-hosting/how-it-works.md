@@ -140,6 +140,32 @@ In serverless or replicated setups, live-run state is database state
 bridges through Postgres notifications, see
 [Serverless](serverless.md).
 
+### Chunked uploads (bounded batches, resumable)
+
+One batch is one write transaction — so `testo upload` never sends an
+unbounded one. A large results directory uploads as **chunks** against
+the same testrun: `--chunk-files` (default 2,000 files) and
+`--chunk-bytes` (default 20&nbsp;MB of uncompressed file bytes),
+whichever trips first; `--chunk-files 0` restores the classic
+single-batch lane. Each chunk is its own batch and its own commit
+(intermediate chunks post with `?live=1` — only the final chunk can
+finish the run), a result file always rides the same chunk as the
+attachments it references, and a set that fits one chunk posts exactly
+as before.
+
+The server caps the other side: `limits.max_batch_files`
+(`TESTORAMA_MAX_BATCH_FILES`, default 20,000) refuses an over-cap
+batch with a 400 that names the cap — the CLI re-chunks under it
+automatically and retries.
+
+**Re-running resumes.** A killed or failed upload is not lost work:
+the re-run first asks the server which content hashes already landed
+in the run (`POST …/testruns/{id}/uploads/landed`) and skips those
+files — already-committed chunks are never re-sent (no duplicate
+batches, no shadow rows), only the remaining chunks upload, and the
+run finishes when the last one lands. A run where everything already
+landed finishes immediately with a full no-op.
+
 ## The job registry
 
 The background work (GC and the retention ladder, quota checks,

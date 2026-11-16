@@ -191,6 +191,9 @@ func serve(args []string) error {
 		AutoCreateProjects: cfg.AutoCreateProjects,
 		Disk:               checker,
 		DiskCapRatio:       cfg.DiskCapRatio,
+		// Batch cap (add-chunked-uploads B5-01b): the ingest seam's share —
+		// covers non-HTTP transports; the HTTP routes enforce the live view.
+		MaxBatchFiles: cfg.Limits.MaxBatchFiles,
 	})
 
 	ipRate, err := ipRatePerMinFromEnv()

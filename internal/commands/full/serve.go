@@ -141,6 +141,10 @@ func Serve(args []string) error {
 		Transforms:         nil, // M0: empty chain — the hook interface ships, no transforms yet
 		Disk:               checker,
 		DiskCapRatio:       eff.DiskCapRatio,
+		// Batch cap (add-chunked-uploads B5-01b): the ingest seam's share
+		// of the limit — covers the non-HTTP transports (volume mappings,
+		// import jobs); the HTTP routes enforce the hot-reloadable view.
+		MaxBatchFiles: eff.Limits.MaxBatchFiles,
 	})
 
 	// Pre-auth per-IP cap override for busy LOCAL clients (the journey

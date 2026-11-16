@@ -14,6 +14,23 @@ import (
 	"github.com/burgdev/testorama/internal/storage"
 )
 
+// checkBatchCap is the upload routes' B5-01b guard (add-chunked-uploads):
+// a decoded batch above limits.max_batch_files is refused before ingest —
+// one batch is one write transaction, and an over-cap batch holds the
+// instance-global SQLite writer for minutes at the 50k shape. The refusal
+// reuses the ingest seam's shared envelope (cap named + chunking guidance)
+// and rides the hot-reloadable limits manager. ok=false means answered.
+func (s *Server) checkBatchCap(w http.ResponseWriter, files []ingest.FileInput) bool {
+	maxBatch := s.limits().MaxBatchFiles
+	if maxBatch <= 0 || len(files) <= maxBatch {
+		return true
+	}
+	// writeErr (not writeJSON): the error writer stamps X-Max-Batch-Files
+	// from the envelope's BatchCap — the machine-readable cap.
+	s.writeErr(w, ingest.BatchTooLargeError(maxBatch))
+	return false
+}
+
 // handleProjectUpload is the canonical default path (spec 02): batch upload
 // that auto-resolves the testRun by external_ref and auto-finishes it unless
 // ?live=1.
@@ -22,6 +39,9 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 		project := r.PathValue("project")
 		files, form, ok := s.decodeUpload(w, r)
 		if !ok {
+			return
+		}
+		if !s.checkBatchCap(w, files) {
 			return
 		}
 		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
@@ -52,6 +72,9 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		if !s.checkBatchCap(w, files) {
+			return
+		}
 		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
 			Project:      project,
 			TestRunID:    testRun,
@@ -80,6 +103,9 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		if !s.checkBatchCap(w, files) {
+			return
+		}
 		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
 			Project:      project,
 			TestRunID:    testRun,
@@ -95,6 +121,39 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 		}
 		s.writeJSON(w, http.StatusOK, res)
 	})(w, r)
+}
+
+// handleLandedHashes is the resume seam's probe route (add-chunked-uploads
+// B5-02): POST a set of sha256 content hashes, get back the subset that
+// already landed in the named testrun — the per-run content-dedup
+// identity (fix-upload-dedup). A resuming uploader skips those files
+// client-side: already-committed chunks are never re-POSTed, so a re-run
+// writes no new upload_files shadow rows for landed work.
+func (s *Server) handleLandedHashes(w http.ResponseWriter, r *http.Request) {
+	// An empty body is a legal SHAPE-ONLY probe (the tenancy matrix's
+	// foreign-id walks POST with no payload): decode it as an empty hash
+	// set and let the run resolution answer 404 for a foreign/unknown id —
+	// ownership must never hinge on body shape.
+	var body struct {
+		Hashes []string `json:"hashes"`
+	}
+	if raw, rerr := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20)); rerr == nil && len(raw) > 0 {
+		if jerr := json.Unmarshal(raw, &body); jerr != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: jerr.Error()})
+			return
+		}
+	}
+	if len(body.Hashes) > 250000 {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "too-many-hashes",
+			Message: fmt.Sprintf("probe carries %d hashes; the cap is 250000 — split the probe", len(body.Hashes))})
+		return
+	}
+	landed, aerr := s.svc.LandedHashes(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"), body.Hashes)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"landed": landed})
 }
 
 // handleTestRunCreate is the explicit testRun create (external_ref required).

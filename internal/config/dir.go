@@ -76,6 +76,9 @@ type LimitsFile struct {
 	MaxFileMB     *int `yaml:"max_file_mb"`
 	MaxParts      *int `yaml:"max_multipart_parts"`
 	ZipBombFactor *int `yaml:"zip_bomb_factor"`
+	// MaxBatchFiles caps files per ingest batch (add-chunked-uploads
+	// B5-01b); 0 = uncapped. HOT on the server routes.
+	MaxBatchFiles *int `yaml:"max_batch_files"`
 }
 
 // TelemetryFile is the telemetry toggle (off in M0).

@@ -253,6 +253,11 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 			eff.Limits.ZipBombFactor = int64(*b.Limits.ZipBombFactor)
 		})
 	}
+	if b.Limits.MaxBatchFiles != nil {
+		set("limits.max_batch_files", env.EnvSet["TESTORAMA_MAX_BATCH_FILES"], func() {
+			eff.Limits.MaxBatchFiles = *b.Limits.MaxBatchFiles
+		})
+	}
 	return &eff, markDefaults(env, sources)
 }
 
@@ -362,8 +367,9 @@ func pendingBoot(boot *Config, dir *DirConfig, dirPath string) []string {
 // dbOverrideRegistry is the closed set of DB-overridable key paths (spec 09
 // phasing: DB-override marking is M1 — M0 ships the mechanism for limits).
 var dbOverrideRegistry = map[string]func(c *Config, v int64){
-	"limits.max_body_mb": func(c *Config, v int64) { c.Limits.MaxBodyBytes = v << 20 },
-	"limits.max_file_mb": func(c *Config, v int64) { c.Limits.MaxFileBytes = v << 20 },
+	"limits.max_body_mb":     func(c *Config, v int64) { c.Limits.MaxBodyBytes = v << 20 },
+	"limits.max_file_mb":     func(c *Config, v int64) { c.Limits.MaxFileBytes = v << 20 },
+	"limits.max_batch_files": func(c *Config, v int64) { c.Limits.MaxBatchFiles = int(v) },
 }
 
 func applyDBOverrides(eff *Config, overrides map[string]string, sources map[string]string) {

@@ -29,3 +29,21 @@ recorded provenance).
 - **THEN** tests, steps, and attachments import with the same fidelity
   guarantees as allure2 reports
 
+#### Scenario: cloned retry entries do not multiply results
+
+- **WHEN** a generated report's record carries `retries[]` entries that
+  are clones of the parent attempt — same `historyId` AND same
+  `start`/`stop` as the record holding the block, under fresh ids
+  (generator output the owner's reports carried: 758 tests imported as
+  ~4,700 results before this law)
+- **THEN** the import emits exactly ONE result for the parent attempt:
+  cloned entries are skipped at the retries expansion, never fetched by
+  id and never converted from the block
+- **AND** a REAL retry — an earlier attempt whose `start` differs —
+  still lands (its own file, or the retries-block conversion on hosts
+  where the file is unreachable), with its own identity and the retry
+  chain intact (shared `historyId`)
+- **AND** the clone read requires a non-zero shared start: two records
+  with absent timing (0/0) never read as clones, because dropping a
+  possible real retry is worse than counting a duplicate
+

@@ -26,6 +26,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -125,6 +126,16 @@ func Upload(args []string) error {
 	// projects are never moved.
 	space := fs.String("space", os.Getenv("TESTORAMA_SPACE"),
 		"space (slug, id, or \"general\") a NEW project mints into on first push (env TESTORAMA_SPACE; existing projects keep their space)")
+	// Chunked uploads (add-chunked-uploads, Block 5 B5-01a): the
+	// --results-dir lane splits large sets into bounded batches against
+	// the SAME testrun — each chunk its own batch+commit (no single write
+	// tx holds the server's writer for minutes), the finish riding the
+	// final chunk, and a re-run resuming through the landed-hash probe.
+	// Defaults sit 4x under the server's default batch cap (20k files).
+	chunkFilesFlag := fs.Int("chunk-files", envIntOr(os.Getenv("TESTORAMA_CHUNK_FILES"), defaultChunkFiles),
+		"files per upload chunk on the --results-dir lane (0 = the classic single batch; env TESTORAMA_CHUNK_FILES). Default 2000 — bounded writer holds per batch; the server's cap refusal re-plans under it automatically")
+	chunkBytesFlag := fs.String("chunk-bytes", FirstNonEmpty(os.Getenv("TESTORAMA_CHUNK_BYTES"), "20mb"),
+		"uncompressed bytes per upload chunk in human units (b/kb/mb/gb; bare number = MB; 0 = no byte bound; env TESTORAMA_CHUNK_BYTES). Default 20mb")
 	// Ref-less server lane (add-remote-import-identity): overall bound on
 	// waiting for one server-side job — a stuck "running" lease must not
 	// hang the CLI forever; past the bound it exits with the job id and
@@ -213,6 +224,13 @@ func Upload(args []string) error {
 	}
 	if *batchFilesFlag <= 0 {
 		return UsageError{errors.New("upload: --batch-files must be ≥ 1")}
+	}
+	if *chunkFilesFlag < 0 {
+		return UsageError{errors.New("upload: --chunk-files must be ≥ 0 (0 = the classic single-batch lane)")}
+	}
+	chunkBytesN, cherr := units.ParseBytes(*chunkBytesFlag)
+	if cherr != nil || chunkBytesN < 0 {
+		return UsageError{fmt.Errorf("upload: --chunk-bytes: %v (want e.g. 20mb, or 0 for no bound)", cherr)}
 	}
 	reqHeaders, herr := importRequestHeaders(*headers)
 	if herr != nil {
@@ -417,10 +435,12 @@ func Upload(args []string) error {
 
 	if len(big) > 0 {
 		return publishTUS(ctx, cl, root, proj, ref, uploadTitle,
-			*reportURL, *format, *retries, big, small, envProps, *space)
+			*reportURL, *format, *retries, big, small, envProps, *space,
+			*chunkFilesFlag, chunkBytesN)
 	}
 	_, err = publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
-		*reportURL, *format, *retries, envProps, *space)
+		*reportURL, *format, *retries, envProps, *space,
+		*chunkFilesFlag, chunkBytesN)
 	return err
 }
 
@@ -431,8 +451,18 @@ func Upload(args []string) error {
 // begin the lease, refresh rides the batch header, close with the
 // explicit finish — a degraded (nil) lease keeps exactly today's
 // one-shot flow (implicit finish server-side).
+//
+// add-chunked-uploads (B5-01a): a set that exceeds a chunk bound
+// (--chunk-files/--chunk-bytes) uploads as bounded chunks — each its
+// own batch+commit against the SAME testrun, ?live=1 on every chunk
+// but the last (the finish rides the final chunk exactly like the URL
+// stream lane), and a resume probe (B5-02) skips files whose content
+// hash already landed, so a re-run never re-POSTs committed chunks.
+// A set that fits one chunk runs the classic single-shot path below,
+// byte-identical with the pre-chunking lane.
 func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, reportURL,
-	format string, retries int, envProps map[string]string, space string) (batchResult, error) {
+	format string, retries int, envProps map[string]string, space string,
+	chunkFiles int, chunkBytes int64) (batchResult, error) {
 	q := url.Values{}
 	if title != "" {
 		q.Set("title", title)
@@ -481,6 +511,23 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 	for k, v := range lease.batchHeaders() {
 		hdrs[k] = v
 	}
+
+	// Chunk planning (add-chunked-uploads): a set within the bounds
+	// plans exactly ONE chunk and keeps the classic single-shot path —
+	// zero wire change for ordinary uploads.
+	var files []string
+	var chunks [][]string
+	if list, ferr := collectResultFiles(root); ferr == nil && len(list) > 0 {
+		files = list
+		chunks = planChunks(root, files, chunkFiles, chunkBytes)
+	} else if ferr != nil {
+		note("chunk planning skipped (%v) — the single-shot lane will surface the walk's error", ferr)
+	}
+	if len(chunks) > 1 {
+		return publishChunkedLane(ctx, cl, ui, spin, note, root, proj, ref, title,
+			reportURL, format, retries, envProps, hdrs, lease, lv, chunks)
+	}
+
 	// fix-b5-quick B5-03: size the response cap to THIS batch. The ack
 	// carries one per-file outcome per uploaded file; a committed 56k-file
 	// batch's ack (~10MiB) tripped the fixed 4MiB default, the CLI reported
@@ -497,20 +544,30 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		}
 		return cl.Call(ctx, "POST", path, "application/zip", body, &res, hdrs)
 	})
-	if format != "json" {
-		if err != nil {
-			spin.StopFail("upload failed: " + err.Error())
-		} else {
-			spin.Stop("uploaded batch " + res.BatchID)
-		}
-	}
 	if err != nil {
+		// Adaptive re-chunk (B5-01b's CLI half): the classic single-shot
+		// lane can meet a cap refusal too — an operator's cap below this
+		// set's size. Re-plan under the advertised cap and run the chunked
+		// lane (once — the chunked lane's own refusal then fails honestly).
 		var ae *apiError
+		if errors.As(err, &ae) && ae.Code == "batch-too-large" && ae.BatchCap > 0 &&
+			len(files) > ae.BatchCap {
+			ui.Meta("server caps batches at %d files — re-chunking the upload under it", ae.BatchCap)
+			return publishChunkedLane(ctx, cl, ui, spin, note, root, proj, ref, title,
+				reportURL, format, retries, envProps, hdrs, lease, lv,
+				planChunks(root, files, ae.BatchCap, chunkBytes))
+		}
+		if format != "json" {
+			spin.StopFail("upload failed: " + err.Error())
+		}
 		if errors.As(err, &ae) {
 			return res, fmt.Errorf("upload: request failed: %w", err)
 		}
 		fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
 		os.Exit(2)
+	}
+	if format != "json" {
+		spin.Stop("uploaded batch " + res.BatchID)
 	}
 
 	out := res
@@ -533,6 +590,196 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		printUploadOutcome(out)
 	}
 	return out, nil
+}
+
+// publishChunkedLane is the multi-chunk dir lane (add-chunked-uploads
+// B5-01a/B5-02): every chunk its own batch+commit, ?live=1 on all but
+// the final POSTING chunk, the landed-hash resume probe skipping
+// already-committed files, and the adaptive re-chunk under a server
+// batch cap. The finish semantics mirror the URL stream lane: leased —
+// explicit close; leaseless — the last chunk's implicit finish.
+func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.Spinner,
+	note func(f string, a ...any), root, proj, ref, title, reportURL, format string,
+	retries int, envProps map[string]string, hdrs map[string]string,
+	lease *uploadLease, lv testRunView, chunks [][]string) (batchResult, error) {
+
+	// Resume probe (B5-02): ask which content hashes already landed in
+	// the resolved run; landed files are never re-POSTed (no new shadow
+	// rows — B5-03's should half). Probe only with a resolved run (the
+	// lease handshake's resolve); leaseless keeps the minimal wire shape
+	// and rides the server's idempotent dedupe instead.
+	if lv.ID != "" {
+		var rels []string
+		var hashList []string
+		relHash := map[string]string{}
+		for _, c := range chunks {
+			rels = append(rels, c...)
+		}
+		for _, rel := range rels {
+			if h, herr := fileHash(filepath.Join(root, filepath.FromSlash(rel))); herr == nil {
+				relHash[rel] = h
+				hashList = append(hashList, h)
+			}
+		}
+		if landed := probeLandedHashes(ctx, cl, proj, lv.ID, hashList); len(landed) > 0 {
+			skipped := 0
+			for i, c := range chunks {
+				keep := c[:0]
+				for _, rel := range c {
+					if h := relHash[rel]; h != "" && landed[h] {
+						skipped++
+						continue // already committed in this run
+					}
+					keep = append(keep, rel)
+				}
+				chunks[i] = keep
+			}
+			ui.Meta("resuming %s: %d of %d files already landed in %s — only the remaining chunks upload",
+				ref, skipped, len(rels), lv.ID)
+		}
+	}
+
+	nonEmptyAfter := func(from int) bool {
+		for j := from; j < len(chunks); j++ {
+			if len(chunks[j]) > 0 {
+				return true
+			}
+		}
+		return false
+	}
+
+	var res batchResult
+	posted := 0
+	total := 0
+	for _, c := range chunks {
+		if len(c) > 0 {
+			total++
+		}
+	}
+	i := 0
+	rechunked := false
+	for i < len(chunks) {
+		chunk := chunks[i]
+		if len(chunk) == 0 {
+			i++
+			continue
+		}
+		live := nonEmptyAfter(i + 1) // intermediate chunks never finish
+		var attempt batchResult
+		err := Retry(ctx, retries, time.Second, func() error {
+			r, perr := chunkedUploadPost(ctx, cl, root, proj, ref, title, live,
+				reportURL, envProps, hdrs, chunk)
+			if perr == nil {
+				attempt = r
+			}
+			return perr
+		})
+		if err != nil {
+			// Adaptive re-chunk (B5-01b's CLI half): a lower operator cap is
+			// advertised on the refusal — re-plan everything not yet posted
+			// under it, once. A unit still over the cap fails honestly.
+			var ae *apiError
+			if errors.As(err, &ae) && ae.Code == "batch-too-large" && ae.BatchCap > 0 &&
+				!rechunked && ae.BatchCap < len(chunk) {
+				rechunked = true
+				var left []string
+				for j := i; j < len(chunks); j++ {
+					left = append(left, chunks[j]...)
+				}
+				chunks = planChunks(root, left, ae.BatchCap, 0)
+				ui.Meta("server caps batches at %d files — re-chunked the remaining upload under it", ae.BatchCap)
+				total = 0
+				for _, c := range chunks {
+					if len(c) > 0 {
+						total++
+					}
+				}
+				i = 0
+				continue
+			}
+			if format != "json" {
+				spin.StopFail("upload failed: " + err.Error())
+			}
+			if errors.As(err, &ae) {
+				return res, fmt.Errorf("upload: request failed: %w", err)
+			}
+			fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+			os.Exit(2)
+		}
+		res = attempt
+		posted++
+		note("chunk %d/%d landed: batch %s", posted, total, attempt.BatchID)
+		i++
+	}
+
+	// The zero-batch full resume (finding 5's contract, the URL lane's
+	// twin): everything already landed — nothing POSTed, the ref's run
+	// resolves + finishes explicitly. A successful upload always leaves
+	// the run existing and finished.
+	if posted == 0 {
+		if format != "json" {
+			spin.Stop("nothing to upload — every file already landed in " + lv.ID)
+		}
+		if lv.ID == "" {
+			if v, _, rerr := resolveTestRun(ctx, cl, proj, ref, FirstNonEmpty(title, ref), executorFromEnv(), ""); rerr == nil {
+				lv = v
+			} else {
+				return res, fmt.Errorf("upload: resolve testrun: %w", rerr)
+			}
+		}
+		fin, ferr := finishRunView(ctx, cl, proj, lv.ID, executorFromEnv(), lv)
+		if ferr != nil {
+			return res, fmt.Errorf("upload: %w", ferr)
+		}
+		out := batchResult{
+			ProjectID: proj, TestRunID: fin.ID, TestRunTitle: fin.Title,
+			ExternalRef: fin.ExternalRef, Lifecycle: fin.Lifecycle,
+			Verdict: fin.Verdict, Counts: fin.Counts,
+		}
+		if format == "json" {
+			_ = json.NewEncoder(os.Stdout).Encode(out)
+		} else {
+			printUploadOutcome(out)
+		}
+		return out, nil
+	}
+
+	if format != "json" {
+		spin.Stop(fmt.Sprintf("uploaded %d chunk%s (batch %s)", posted, plural(posted), res.BatchID))
+	}
+	out := res
+	if lease != nil {
+		// The warm lease suppressed the final chunk's implicit finish —
+		// close the session explicitly (parity with the single-shot lane).
+		fin, ferr := finishRunView(ctx, cl, proj, lv.ID, executorFromEnv(), lv)
+		if ferr != nil {
+			return out, fmt.Errorf("upload: %w", ferr)
+		}
+		out.Lifecycle, out.Verdict, out.Counts = fin.Lifecycle, fin.Verdict, fin.Counts
+		out.TestRunTitle = fin.Title
+		lease.Close() // stops the keeper before the outcome line
+	}
+	if format == "json" {
+		_ = json.NewEncoder(os.Stdout).Encode(out)
+	} else {
+		printUploadOutcome(out)
+	}
+	return out, nil
+}
+
+// envIntOr parses an env var as an int, falling back to def when unset
+// or unparsable (a malformed value keeps the default — the flag help
+// names the env spelling; unlike the server, the CLI never refuses to
+// boot over a fat-fingered chunk knob).
+func envIntOr(v string, def int) int {
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 0 {
+		return def
+	}
+	return n
 }
 
 // printUploadOutcome renders the final counters line(s) (TTY-colored
@@ -1527,7 +1774,8 @@ func partitionByThreshold(root string, threshold int64) (big, small []string, er
 // tus progress events precede it. Exit codes match the batch lane (1
 // upload/finish failure, 2 server-unreachable).
 func publishTUS(ctx context.Context, cl *client, root, project, ref, title, reportURL,
-	format string, retries int, big, small []string, envProps map[string]string, space string) error {
+	format string, retries int, big, small []string, envProps map[string]string, space string,
+	chunkFiles int, chunkBytes int64) error {
 	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	pg := &progress{format: format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: "testorama upload"}
 	var spin *cli.Spinner
@@ -1583,14 +1831,15 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	// review fix: the in-memory zip buffered the whole batch, which can
 	// still be hundreds of MB near the threshold); each retry attempt
 	// re-zips from disk (a pipe is single-consumption).
+	// add-chunked-uploads: the small set chunks under the same bounds as
+	// the batch lane — the testrun-scoped path never auto-finishes, so
+	// every chunk posts plain and the lane's explicit finish (step 4)
+	// owns the lifecycle.
 	var res batchResult
 	haveBatch := false
 	if present := existingFiles(root, small); len(present) > 0 {
 		upPath := "/api/v1/projects/" + url.PathEscape(project) +
 			"/testruns/" + url.PathEscape(lv.ID) + "/uploads"
-		// fix-b5-quick B5-03 (same law as the batch lane): the ack scales
-		// with the posted file count.
-		cl.SetMaxResponseBytes(apiclient.BatchAckCap(len(present)))
 		batchHdrs := lease.batchHeaders()
 		if space != "" {
 			// Belt and suspenders (add-push-space-default): the resolve
@@ -1598,19 +1847,29 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 			// that somehow mints via the batch still lands in the choice.
 			batchHdrs["X-Space"] = space
 		}
-		var zipped []string
-		perr := Retry(ctx, retries, time.Second, func() error {
-			zs := zipSelectedStream(ctx, root, present, reportURL, envProps)
-			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, batchHdrs)
-			zipped = zs.finish(err)
-			return err
-		})
-		if len(zipped) > 0 {
-			haveBatch = true
-		}
-		if perr != nil {
-			jr.add(zipped) // offline queue: a re-run replays it
-			return fail("batch upload", perr)
+		for ci, chunk := range planChunks(root, present, chunkFiles, chunkBytes) {
+			if len(chunk) == 0 {
+				continue
+			}
+			// fix-b5-quick B5-03 (same law as the batch lane): the ack scales
+			// with the posted file count.
+			cl.SetMaxResponseBytes(apiclient.BatchAckCap(len(chunk)))
+			var zipped []string
+			var cres batchResult
+			perr := Retry(ctx, retries, time.Second, func() error {
+				zs := zipSelectedStream(ctx, root, chunk, reportURL, envProps)
+				err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &cres, batchHdrs)
+				zipped = zs.finish(err)
+				return err
+			})
+			if len(zipped) > 0 {
+				haveBatch = true
+				res = cres // the last landed chunk carries the lane's ack
+			}
+			if perr != nil {
+				jr.add(zipped) // offline queue: a re-run replays it
+				return fail(fmt.Sprintf("batch upload (chunk %d)", ci+1), perr)
+			}
 		}
 	}
 	if format != "json" {

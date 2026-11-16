@@ -290,7 +290,13 @@ var schemaHints = map[string]func(map[string]any){
 	"limits.max_file_mb":         positiveHint,
 	"limits.max_multipart_parts": positiveHint,
 	"limits.zip_bomb_factor":     positiveHint,
-	"imports.request_timeout":    durationHint,
+	"limits.max_batch_files": func(m map[string]any) {
+		// 0 is a legal, meaningful value here (uncapped — hand-built
+		// configs and embedders keep the classic lane) — unlike the
+		// strictly-positive limits.* caps.
+		m["minimum"] = 0
+	},
+	"imports.request_timeout": durationHint,
 	"imports.max_attachment_mb": func(m map[string]any) {
 		// 0 is a legal, meaningful value here (no gate) — unlike the
 		// limits.* caps which are strictly positive.
@@ -342,6 +348,7 @@ var schemaDefaults = map[string]any{
 	"limits.max_file_mb":                     fileDefaults.Limits.MaxFileBytes >> 20,
 	"limits.max_multipart_parts":             fileDefaults.Limits.MaxMultipartParts,
 	"limits.zip_bomb_factor":                 fileDefaults.Limits.ZipBombFactor,
+	"limits.max_batch_files":                 fileDefaults.Limits.MaxBatchFiles,
 	"imports.allow_private_hosts":            fileDefaults.Imports.AllowPrivateHosts,
 	"imports.ref_salt_url":                   fileDefaults.Imports.RefSaltURL,
 	"imports.max_attachment_mb":              fileDefaults.Imports.MaxAttachmentBytes >> 20,

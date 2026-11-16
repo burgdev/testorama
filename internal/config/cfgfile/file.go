@@ -424,6 +424,10 @@ type Limits struct {
 	// max_body_mb. Default 10. Env: TESTORAMA_ZIP_FACTOR. Must be a
 	// positive integer.
 	ZipBombFactor *int `toml:"zip_bomb_factor"`
+	// Cap on the number of files one ingest batch may carry
+	// (add-chunked-uploads). Default 20000. Env:
+	// TESTORAMA_MAX_BATCH_FILES. 0 = uncapped.
+	MaxBatchFiles *int `toml:"max_batch_files"`
 }
 
 // Imports is the [imports] section: remote-import server-side
@@ -526,7 +530,7 @@ var KeySet = map[string][]string{
 	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
-	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
+	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor", "max_batch_files"},
 	"imports":       {"allow_private_hosts", "ref_salt_url", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
 	"trackers":      {"allow_private_hosts"},
 	"gates":         {"max_rules"},
@@ -805,6 +809,7 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 			"max_file_mb":         l.MaxFileMB,
 			"max_multipart_parts": l.MaxParts,
 			"zip_bomb_factor":     l.ZipBombFactor,
+			"max_batch_files":     l.MaxBatchFiles,
 		} {
 			if v != nil {
 				if err := pos("limits", key, *v); err != nil {

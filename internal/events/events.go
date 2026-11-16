@@ -21,8 +21,15 @@ const (
 	// set; refreshes never re-emit — every batch would flood the outbox).
 	// Payload: {uploading: true}. Lets live UIs flip a run to uploading
 	// the moment its uploader session begins (openspec add-upload-lease).
-	TestRunUploadStarted  = "testrun.upload_started"
-	ResultIngested        = "result.ingested"
+	TestRunUploadStarted = "testrun.upload_started"
+	ResultIngested       = "result.ingested"
+	// BatchIngested (add-chunked-uploads, B5-06's additive half): one
+	// summary frame per COMMITTED batch — {batch, files, results,
+	// counters} — so live consumers track chunk-level progress without
+	// parsing one result.ingested per result. Additive by design: the
+	// per-result events stay until frame coalescing lands as its own
+	// pass; consumers that predate it ignore the type.
+	BatchIngested         = "batch.ingested"
 	TestCaseFirstSeen     = "testcase.first_seen"
 	TestCaseStatusChanged = "testcase.status_changed" // kind: regression|new_failure|recovered|flaky (canonical order, spec 01)
 	AttachmentStored      = "attachment.stored"

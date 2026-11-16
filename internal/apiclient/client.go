@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -100,6 +101,11 @@ type APIError struct {
 	Code     string `json:"error"`
 	Message  string `json:"message"`
 	Guidance string `json:"guidance,omitempty"`
+	// BatchCap carries the server's advertised files-per-batch cap off a
+	// batch-too-large refusal's X-Max-Batch-Files header (add-chunked-
+	// uploads): a chunking client re-plans under it without parsing
+	// prose. 0 = absent.
+	BatchCap int `json:"-"`
 }
 
 func (e *APIError) Error() string {
@@ -237,6 +243,14 @@ func (c *Client) CallRawStatus(ctx context.Context, method, path, contentType st
 		if jsonErr := json.Unmarshal(data, ae); jsonErr != nil || ae.Code == "" {
 			ae.Code = http.StatusText(resp.StatusCode)
 			ae.Message = strings.TrimSpace(string(data))
+		}
+		// The advertised batch cap (add-chunked-uploads): the error writer
+		// stamps X-Max-Batch-Files on batch-too-large refusals — capture it
+		// so the upload lanes can re-chunk under the cap adaptively.
+		if v := resp.Header.Get("X-Max-Batch-Files"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				ae.BatchCap = n
+			}
 		}
 		return resp.StatusCode, nil, ae
 	}

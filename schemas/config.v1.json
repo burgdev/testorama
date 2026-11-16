@@ -301,6 +301,12 @@
       "additionalProperties": false,
       "description": "Upload body/file/part/zip hardening caps.",
       "properties": {
+        "max_batch_files": {
+          "default": 20000,
+          "description": "Cap on the number of files one ingest batch may carry (add-chunked-uploads). Default 20000. Env: TESTORAMA_MAX_BATCH_FILES. 0 = uncapped.",
+          "minimum": 0,
+          "type": "integer"
+        },
         "max_body_mb": {
           "default": 100,
           "description": "Cap on a single upload request body, in MB. Default 100. Env: TESTORAMA_MAX_BODY. Must be a positive integer.",

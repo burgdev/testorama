@@ -46,10 +46,10 @@ B5-01 acceptance bar: writer hold per tx ≤30s p95 at the 50k shape.
   - [x] 4.1 RED: a committed batch emits one `batch.ingested` outbox
         event carrying batch/files/results/counters [FLAGGED shared
         wiring: one events.go const].
-- [ ] 5. THE PROBE (B5-01 acceptance; throwaway server, never .demo)
+- [x] 5. THE PROBE (B5-01 acceptance; throwaway server, never .demo)
   - [x] 5.1 The 50k+attachments shape uploads through the shipped CLI
         with default flags → rc=0; writer_hold p95 across chunks ≤30s.
   - [x] 5.2 Resume-after-interrupt: kill mid-upload, re-run →
         completes; committed chunks not re-POSTed; upload_files rows ==
         distinct files (no shadow-row multiplier).
-  - [ ] 5.3 Gates: build + vet + gofmt, the touched suites, `just check`.
+  - [x] 5.3 Gates: build + vet + gofmt, the touched suites, `just check`.
