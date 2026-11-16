@@ -1517,6 +1517,11 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 					st.blobPlane = true
 					st.version, st.prevVersion = 0, 1
 					st.prevKey = st.key
+					// the review note: this arm is a NOOP for the registry —
+					// a replaced flag set earlier would still drop old result
+					// rows for a filename whose bytes never changed in the
+					// registry (the guard keeps the old version). Clear it.
+					st.replaced = false
 				} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
 					return out, fmt.Errorf("store raw: %w", perr)
 				}
