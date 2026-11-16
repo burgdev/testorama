@@ -47,3 +47,29 @@ user; the dashboards SHALL support the same grouping dimension.
 
 - **WHEN** the owner picks the card view on the test runs list
 - **THEN** the runs render as summary tiles and the choice persists
+
+### Requirement: Scrolling tables show the edge that holds more
+
+The scrolling list tables SHALL render a visible right-edge fade
+while more columns wait past it, and no fade at rest; the fade SHALL
+be visible over plain rows, not only over colored content (the
+Block-0 round-2 must B0R2-02: the mask keyed the right edge but
+revealed the pane's own background color under the rows).
+
+#### Scenario: A narrow table at scroll-0
+
+- **WHEN** a scrolling table overflows at scroll-left 0
+- **THEN** a right-edge fade renders over the scrolled content and
+  no fade renders when nothing waits past an edge
+
+### Requirement: The filter bar holds one height at rest
+
+An empty filter bar SHALL render exactly one control-height row,
+reserving no chip band (the Block-0 round-2 must B0R2-03: the ~40px
+empty band above the input on every filterable route).
+
+#### Scenario: The compact filter bar with no conditions
+
+- **WHEN** the block-layout filter bar renders with no filter tokens
+- **THEN** the bar occupies a single 32px row and grows only with
+  chips
