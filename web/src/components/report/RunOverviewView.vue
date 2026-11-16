@@ -16,6 +16,7 @@ import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration, passRatePct } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
+import CounterBar from '@/components/CounterBar.vue'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
@@ -86,9 +87,6 @@ onMounted(load)
 
 // --- summary numbers ---
 const counters = computed(() => run.value?.counters)
-const total = computed(() => counters.value?.total ?? 0)
-const failed = computed(() => counters.value?.failed ?? 0)
-const broken = computed(() => counters.value?.broken ?? 0)
 /** THE pass rate (shared passRatePct): passed/total, both themes of
  *  every surface agree on it; skipped never counts as passed. */
 const passRate = computed(() => {
@@ -194,9 +192,13 @@ const durationText = computed(() => {
 
       <!-- the card grid -->
       <div class="ov-grid">
-        <!-- LEFT: summary donut -->
+        <!-- LEFT: the run totals (fix-run-totals-design: the honest
+             name for the old Summary counters card) — donut + %
+             (proportion, the awesome overview anatomy) + ONE line of
+             status chips carrying every outcome; the chips double as
+             the donut's legend -->
         <div class="ov-card ov-summary">
-          <h2>Summary</h2>
+          <h2>Run totals</h2>
           <div class="donut-wrap">
             <VChart
               v-if="donutOption"
@@ -210,38 +212,11 @@ const durationText = computed(() => {
               <span class="donut-label">passed</span>
             </div>
           </div>
-          <dl class="counts">
-            <div class="count">
-              <dt>Total</dt>
-              <dd class="tor-nums">
-                {{ total }}
-              </dd>
-            </div>
-            <!-- failed and broken stay SEPARATE (ux-overhaul P1-3): one
-                 merged red number erased the lightness distinction the
-                 salmon override exists for -->
-            <div class="count failed">
-              <dt>Failed</dt>
-              <dd class="tor-nums">
-                {{ failed }}
-              </dd>
-            </div>
-            <div class="count broken">
-              <dt>Broken</dt>
-              <dd class="tor-nums">
-                {{ broken }}
-              </dd>
-            </div>
-            <div
-              v-if="counters?.flaky"
-              class="count flaky"
-            >
-              <dt>Flaky</dt>
-              <dd class="tor-nums">
-                {{ counters.flaky }}
-              </dd>
-            </div>
-          </dl>
+          <CounterBar
+            v-if="counters"
+            class="ov-totals"
+            :counts="counters"
+          />
         </div>
 
         <!-- RIGHT: trend chart -->
@@ -404,8 +379,21 @@ const durationText = computed(() => {
   color: var(--color-text-secondary);
 }
 
-/* summary donut */
-.ov-summary { display: flex; flex-direction: column; align-items: center; }
+/* run totals card: the heading leads left like every ov-card (the
+ * centered heading broke the grid's rhythm beside Trend); the chip
+ * row rides under the donut with the card's air */
+.ov-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.ov-summary h2 {
+  align-self: flex-start;
+}
+.ov-totals {
+  margin-top: var(--tor-space-3);
+  max-width: 100%;
+}
 .donut-wrap { position: relative; width: 180px; height: 180px; }
 .donut { width: 100%; height: 100%; }
 .donut-center {
@@ -418,18 +406,6 @@ const durationText = computed(() => {
 }
 .donut-pct { font-size: var(--tor-text-kpi); font-weight: 650; color: var(--color-text-primary); }
 .donut-label { display: block; font-size: var(--tor-text-min); color: var(--color-text-muted); }
-
-.counts {
-  display: flex;
-  gap: var(--tor-space-5);
-  margin: var(--tor-space-3) 0 0;
-}
-.count dt { font-size: var(--tor-text-min); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
-.count dd { margin: 2px 0 0; font-size: var(--tor-text-lg); font-weight: 600; color: var(--color-text-primary); }
-.count.failed dd { color: var(--color-status-failed-text); }
-.count.broken dd { color: var(--color-status-broken-text); }
-/* flaky is the amber unstable family — never a status red (P1-4) */
-.count.flaky dd { color: var(--tor-status-unstable-text); }
 
 /* trend */
 .ov-trend { display: flex; flex-direction: column; }

@@ -51,7 +51,7 @@ type SortKey = 'created' | 'start' | 'total' | 'verdict' | 'external_ref' | 'suc
 const SORT_LABEL: Record<SortKey, string> = {
   created: 'Created',
   start: 'Started',
-  total: 'Total',
+  total: 'Run totals',
   verdict: 'Verdict',
   external_ref: 'TestRun',
   success_ratio: 'Pass rate',
@@ -255,7 +255,7 @@ useStickyColumns(scrollEl)
                 :aria-label="sortAria('total')"
                 @click="toggleSort('total')"
               >
-                Counters <TorIcon
+                Run totals <TorIcon
                   name="chevron-down"
                   :size="11"
                 />
@@ -291,7 +291,7 @@ useStickyColumns(scrollEl)
               Test runs
             </th>
             <th scope="col">
-              Counters
+              Run totals
             </th>
             <th
               scope="col"
@@ -411,8 +411,6 @@ useStickyColumns(scrollEl)
             <td class="countercell">
               <CounterBar
                 :counts="l.counters"
-                compact
-                bar-width="90px"
                 :flash="flashOf(l.id)"
               />
             </td>

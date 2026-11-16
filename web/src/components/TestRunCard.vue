@@ -41,7 +41,6 @@ const emit = defineEmits<{ open: [id: string] }>()
     <CounterBar
       class="card-counters"
       :counts="testrun.counters"
-      bar-width="100%"
     />
     <footer class="card-foot tor-nums">
       <span

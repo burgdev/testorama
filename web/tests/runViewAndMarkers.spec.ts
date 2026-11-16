@@ -156,8 +156,10 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
     const { w } = await mountReport()
     const pane = w.find('[data-testid="report-overview-pane"]')
     expect(pane.exists()).toBe(true)
-    // the composed dashboard's own anatomy: the summary/trend cards
-    expect(pane.text()).toContain('Summary')
+    // the composed dashboard's own anatomy: the run totals + trend
+    // cards (fix-run-totals-design: the old Summary counters card
+    // carries the honest name now)
+    expect(pane.text()).toContain('Run totals')
     expect(pane.text()).toContain('Trend')
     expect(pane.find('.ov-summary').exists()).toBe(true)
     // EMBEDDED: the Show report button is gone — this IS the report

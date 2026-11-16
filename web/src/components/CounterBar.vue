@@ -1,23 +1,33 @@
 <script setup lang="ts">
 /**
- * Counter bar: ONE 3px segmented bar on a border-subtle track + the
- * count runs — every count a FILLED CAPSULE in its status color with
- * the white numeral (fix-status-styles, owner round 2026-11-11: the
- * awesome report's grammar, "use the pass color as bg"; the AA fill/
- * on-fill pair is bound in brand.css). Clusters read WORST FIRST
- * (failed, broken, passed, skipped, unknown — the package's own
- * TreeStatusBar order); total is never a pill. Status hues only;
- * tabular figures; zero counters render no segment and no run; the
- * screen-reader order equals the visual order.
+ * Counter bar → the RUN TOTALS row (fix-run-totals-design, owner round
+ * 2026-11-15): ONE line of status chips per run/group — the segmented
+ * bar is GONE (the old design answered every host with two lines
+ * saying the same thing; proportion now lives where it already lived:
+ * the hosts' pass-rate figure, the overview donut — the awesome
+ * summary widget carries no bar either, the parity call).
+ *
+ * The chip anatomy (the design pass, oracle = the awesome summary
+ * widget's counts row): the FILLED status capsule (fix-status-styles,
+ * owner round 2026-11-11; the ink law fix-b2-tokens B2-01, gated by
+ * web/tests/statusContrast.spec.ts) holding Allure's own TreeItemIcon
+ * status glyph — the tree's icon set, never a hand-rolled mark —
+ * inside a FIXED SQUARE icon box so every glyph centers identically
+ * (the raw unicode-looking pills shared no optical baseline), plus
+ * the count numeral. Total leads in the NEUTRAL capsule (the report
+ * status row's law: total never takes a status fill). Clusters read
+ * WORST FIRST (failed, broken, passed, skipped, unknown — the
+ * package's own TreeStatusBar order); tabular figures; zero counters
+ * render no chip; the screen-reader order equals the visual order.
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon } from '@allurereport/web-components/core'
+import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
 import type { Counts } from '@/api/types'
 
 const props = withDefaults(
-  defineProps<{ counts: Counts; numeric?: boolean; barWidth?: string; compact?: boolean; flash?: number }>(),
-  { numeric: true, barWidth: '120px', compact: false, flash: 0 },
+  defineProps<{ counts: Counts; flash?: number }>(),
+  { flash: 0 },
 )
 
 const SEGMENTS = [
@@ -28,76 +38,63 @@ const SEGMENTS = [
   { key: 'unknown', label: 'unknown' },
 ] as const
 
-const total = computed(() => Math.max(1, props.counts.total))
-const parts = computed(() =>
-  SEGMENTS.map((s) => ({ ...s, n: props.counts[s.key], pct: (props.counts[s.key] / total.value) * 100 })).filter(
-    (p) => p.n > 0,
-  ),
+/** inline chips: only non-zero statuses, worst first */
+const runs = computed(() =>
+  SEGMENTS.map((s) => ({ ...s, n: props.counts[s.key] })).filter((p) => p.n > 0),
 )
-/** inline label·count runs: only non-zero statuses, in fixed order */
-const runs = computed(() => parts.value.map((p) => ({ ...p })))
-/** the screen-reader summary mirrors the visual order — the flaky count
- * (retries that disagreed) rides AFTER the status runs, never unlabeled */
-const summary = computed(() =>
-  SEGMENTS.map((s) => `${props.counts[s.key]} ${s.label}`).join(', ') +
-  (props.counts.flaky ? `, ${props.counts.flaky} flaky` : '') +
-  `, ${props.counts.total} total`,
-)
+/** the screen-reader summary mirrors the visual order — Total leads,
+ *  the flaky count (retries that disagreed) rides AFTER the status
+ *  chips, never unlabeled */
+const summary = computed(() => {
+  const parts = [`${props.counts.total} total`]
+  for (const r of runs.value) parts.push(`${r.n} ${r.label}`)
+  if (props.counts.flaky) parts.push(`${props.counts.flaky} flaky`)
+  return `Run totals: ${parts.join(', ')}`
+})
 </script>
 
 <template>
   <div
     class="counters"
     role="img"
-    :aria-label="`counters: ${summary}`"
+    :aria-label="summary"
   >
-    <div
-      class="bar"
-      :style="{ width: barWidth }"
-      aria-hidden="true"
-    >
-      <span
-        v-for="p in parts"
-        :key="p.key"
-        class="seg"
-        :class="p.key"
-        :style="{ width: p.pct + '%' }"
-      />
-    </div>
     <span
-      v-if="numeric"
       :key="props.flash"
       class="nums tor-nums"
-      :class="{ compact, flash: props.flash > 0 }"
-    >
+      :class="{ flash: props.flash > 0 }"
+    ><!-- ONE LINE (fix-run-totals-design): the row never wraps and
+         never collides with its neighbors — min-width:0 up the chain,
+         nowrap, overflow hidden; the aria summary above always names
+         every count, so a clipped tail never hides information. -->
       <template v-if="runs.length">
+        <!-- Total leads, NEUTRAL (owner law: total never takes a status
+             fill — the report status row's grammar, the rp-badge.total
+             recipe) -->
+        <span
+          class="pill total"
+          title="total results"
+        ><span class="tor-nums">{{ counts.total }}</span></span>
         <span
           v-for="r in runs"
           :key="r.key"
-          class="run"
-        ><!-- fix-status-styles: each count is a FILLED CAPSULE in the
-             status color with the WHITE numeral (the awesome grammar,
-             both themes; the label rides OUTSIDE the capsule — context,
-             never hue-alone). COMPACT mode (runs-list density) drops
-             the outside label and puts Allure's own TreeItemIcon INSIDE
-             the capsule, its stroke on the on-fill white — shape beside
-             the color where no label is visible. aria-hidden: the
-             container's role=img summary already names every count. --><span
-          v-if="!compact"
-          class="lbl"
-          :class="r.key"
-        >{{ r.label }}</span><span
           class="pill"
           :class="r.key"
-          :title="r.label"
-        ><span
-            v-if="compact"
-            class="pglyph"
+          :title="`${r.n} ${r.label}`"
+        ><!-- the status chip: the FILLED capsule + the tree's own
+             status glyph in the fixed icon box + the count. The glyph
+             reads currentColor so its stroke follows the capsule's
+             per-status ink (dark on the passed green, near-white on
+             the AA fills) — shape beside the color, never hue-alone.
+             aria-hidden: the container's role=img summary already
+             names every count. --><span
+            class="glyph"
+            :class="r.key"
             aria-hidden="true"
           ><PreactIsland
             :comp="TreeItemIcon"
             :island-props="{ status: r.key }"
-          /></span><span class="tor-nums">{{ r.n }}</span></span></span>
+          /></span><span class="tor-nums">{{ r.n }}</span></span>
       </template>
       <span
         v-else
@@ -107,7 +104,15 @@ const summary = computed(() =>
         v-if="counts.flaky"
         class="flaky"
         title="flaky (retries disagreed)"
-      ><span class="sr-only">flaky </span>{{ counts.flaky }}</span>
+      ><!-- the amber data mark wears its glyph (the report chips' bomb
+           — the app's flaky vocabulary) so the bare number never reads
+           as a capsule that lost its fill --><span
+          class="fglyph"
+          aria-hidden="true"
+        ><PreactIsland
+          :comp="SvgIcon"
+          :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+        /></span><span class="sr-only">flaky </span>{{ counts.flaky }}</span>
     </span>
   </div>
 </template>
@@ -116,98 +121,57 @@ const summary = computed(() =>
 .counters {
   display: inline-flex;
   align-items: center;
-  gap: var(--tor-space-3);
   min-width: 0;
-  /* narrow cards: the readout wraps onto its own line instead of
-   * squeezing the bar to nothing. */
-  flex-wrap: wrap;
-  row-gap: var(--tor-space-1);
 }
-/* 3px segmented bar on a quiet track (never a full-bleed slab) */
-.bar {
-  height: 3px;
-  border-radius: var(--tor-radius-pill);
-  overflow: hidden;
-  display: flex;
-  background: var(--color-border-subtle);
-  flex: 0 1 120px;
-  min-width: 24px;
-}
-.seg {
-  height: 100%;
-}
-.seg.passed {
-  background: var(--tor-seg-passed);
-}
-.seg.failed {
-  background: var(--tor-seg-failed);
-}
-.seg.broken {
-  background: var(--tor-seg-broken);
-}
-.seg.skipped {
-  background: var(--color-status-skipped-chart-fill);
-}
-.seg.unknown {
-  background: var(--color-status-unknown-chart-fill);
-}
-/* the count runs: label in the status hue (context), count as a
- * filled capsule with the white numeral (the awesome grammar —
- * fix-status-styles) */
+/* the ONE line: never wraps (the owner's both-lines complaint), clips
+ * its tail honestly when a cell is too narrow */
+/* the ONE line: never wraps (the owner's both-lines complaint), clips
+ * its tail honestly when a cell is too narrow. position: relative
+ * anchors the flaky mark's absolutely-positioned sr-only INSIDE this
+ * clip box — an unanchored sr-only lands at its static position in
+ * the clipped tail and grows the document's scrollable area (found by
+ * the 390 sweep) */
 .nums {
+  position: relative;
   display: inline-flex;
   gap: 6px;
   align-items: center;
   font-size: var(--tor-text-sm);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
 }
-.run {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-}
-.lbl {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
-}
-.lbl.failed {
-  color: var(--color-status-failed-text);
-}
-.lbl.broken {
-  color: var(--color-status-broken-text);
-}
-.lbl.passed {
-  color: var(--color-status-passed-text);
-}
-.lbl.skipped {
-  color: var(--color-status-skipped-text);
-}
-.lbl.unknown {
-  color: var(--color-status-unknown-text);
-}
-/* THE COUNT CAPSULE (fix-status-styles; the ink law fix-b2-tokens
- * B2-01): opaque status fill + the per-status ON-BG ink, pill radius
- * (the awesome count pill). Every status rule reads its OWN -bg/-on-bg
- * pair from brand.css (>= 4.5:1 measured, gated by
+/* THE CHIP (fix-status-styles; the ink law fix-b2-tokens B2-01):
+ * opaque status fill + the per-status ON-BG ink, pill radius (the
+ * filled grammar). Every status rule reads its OWN -bg/-on-bg pair
+ * from brand.css (>= 4.5:1 measured, gated by
  * web/tests/statusContrast.spec.ts): the numeral takes whichever ink
  * (near-white or dark) clears 4.5 on that fill — passed's Allure-true
  * green carries the DARK ink, the AA-darkened fills the near-white
  * (the base .pill color is the fallback for a status not listed
- * here). The outside label (or the compact glyph + the container's
- * role=img summary) is the never-hue-alone redundancy. */
+ * here). The glyph + the container's role=img summary are the
+ * never-hue-alone redundancy. */
 .pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 18px;
+  gap: 4px;
+  min-height: 20px;
   padding: 0 7px;
   border-radius: var(--tor-radius-pill);
   font-size: var(--tor-text-min);
   font-weight: 600;
+  line-height: 1;
   color: var(--tor-status-on-fill);
+  flex: none;
+}
+.pill.total {
+  /* the neutral capsule (rp-badge.total's recipe): Total never takes a
+   * status fill — text-primary 10% over the pane, dark text in light /
+   * light text in dark */
+  background: color-mix(in oklab, var(--color-text-primary) 10%, var(--color-bg-primary));
+  color: var(--color-text-primary);
 }
 .pill.failed {
   background: var(--color-status-failed-bg);
@@ -229,33 +193,72 @@ const summary = computed(() =>
   background: var(--color-status-unknown-bg);
   color: var(--color-status-unknown-on-bg);
 }
-/* the compact capsule's status glyph: Allure's TreeItemIcon with its
- * disc quieted to a bare stroke inside the capsule — shape beside the
- * color where no label is visible (runs-list density). The stroke
- * reads currentColor so it follows the capsule's per-status ink
- * (dark on the passed green, near-white on the AA fills) */
-.pglyph {
+/* THE ICON BOX (fix-run-totals-design): a FIXED SQUARE — the same
+ * geometry for every glyph, flex-centered, so the drawn shapes (a
+ * massless dash, a thin check, a bottom-weighted bang) all center
+ * identically. The glyph is Allure's own TreeItemIcon (the tree's
+ * status icon set) with its disc quieted to a bare stroke — the
+ * .pglyph currentColor pattern; the package's own per-status stroke
+ * calibration (failed thins to 1.75) rides along untouched. */
+.glyph {
   --tree-item-icon-padding: 0;
   --tree-item-icon-bg: transparent;
   --tree-item-icon-fg: currentColor;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  align-self: center;
+  width: 14px;
+  height: 14px;
 }
-.pglyph :deep(svg) {
+.glyph :deep(.preact-island),
+.glyph :deep(svg) {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+/* the optical nudge, MEASURED (4x zoom probe): the bang glyphs' mass
+ * sits HIGH — the heavy stem dominates while the dot is tiny, so a
+ * bounding-box centering still reads high; the marks ride DOWN a
+ * fraction onto the digits' optical midline. The check, the cross and
+ * the dash measured centered and stay put */
+.glyph.broken :deep(svg) {
+  transform: translateY(0.8px);
+}
+.glyph.unknown :deep(svg) {
+  transform: translateY(0.5px);
+}
+/* the flaky mark: the report chips' bomb glyph at the row's scale,
+ * stroke on the amber text color */
+.fglyph {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.fglyph :deep(svg) {
   width: 12px;
   height: 12px;
 }
-.nums.compact {
-  gap: 4px;
-}
-.nums.compact .run {
-  gap: 0;
-}
 .flaky {
-  margin-left: 4px;
-  /* the amber unstable family (P1-4/P2) — an exact count, no tilde */
+  /* the amber unstable family (P1-4/P2) — an exact count, no tilde.
+   * The QUIET chip grammar (DESIGN.md: subtle bg + text + border,
+   * the report rp-chip.flaky's own tokens): an annotation riding the
+   * capsule row without ever reading as a sixth STATUS fill — and
+   * never a bare number that looks like a capsule that lost its
+   * background (critic rounds 1+2) */
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--tor-status-unstable-border);
+  border-radius: var(--tor-radius-pill);
+  background: var(--tor-status-unstable-bg-subtle);
   color: var(--tor-status-unstable-text);
+  font-size: var(--tor-text-min);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex: none;
 }
 /* the lone amber number names itself for screen readers (after-walk N4);
  * sighted users get the same name from the title tooltip */
@@ -273,9 +276,6 @@ const summary = computed(() =>
 }
 .none {
   color: var(--color-text-muted);
-}
-.nums.compact .flaky {
-  margin-left: 2px;
 }
 /* LIVE-PATCH FLASH (ux-overhaul P2): the host keys this span on its
  * flash sequence — every live progress patch replays a soft accent

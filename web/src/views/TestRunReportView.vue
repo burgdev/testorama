@@ -95,7 +95,6 @@ import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
-import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
@@ -2391,17 +2390,12 @@ const durationText = computed(() => {
               <div class="rp-rate">
                 <span class="rp-rate-n tor-nums">{{ passRate ?? '—' }}<small>%</small></span>
                 <span class="rp-rate-l">passed</span>
-              </div>
-              <CounterBar
-                class="rp-counterbar"
-                :counts="counters"
-                bar-width="120px"
-                :numeric="false"
-              /><!-- B1A-07 (FABLE-DECIDED, folded into B1A-03): the counts render
-                   ONCE here — the clickable status row below the tree is the
-                   awesome-parity summary+filter; the Summary tab keeps the %
-                   figure, the bar (its aria summary still names every count)
-                   and the new/known chips -->
+              </div><!-- fix-run-totals-design: the counts render ONCE in
+                   the report — the clickable status row below the tree
+                   (the awesome-parity summary+filter) owns them; the
+                   Summary tab keeps the % figure and the new/known
+                   chips. The old bar-only CounterBar here was the
+                   second line saying the same thing. -->
               <div class="rp-chips">
                 <span
                   v-if="counters.flaky"
@@ -2460,7 +2454,7 @@ const durationText = computed(() => {
               v-else
               class="rp-none"
             >
-              No counters yet.
+              No run totals yet.
             </p>
           </div>
 

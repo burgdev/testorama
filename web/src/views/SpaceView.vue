@@ -195,10 +195,7 @@ onMounted(async () => {
         data-testid="space-aggregate"
       >
         <div class="agg-counters">
-          <CounterBar
-            :counts="aggregate"
-            bar-width="240px"
-          />
+          <CounterBar :counts="aggregate" />
         </div>
         <ul class="agg-rollup tor-nums">
           <li

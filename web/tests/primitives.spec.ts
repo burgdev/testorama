@@ -50,38 +50,36 @@ afterEach(() => {
 })
 
 describe('CounterBar order', () => {
-  it('renders non-zero segments in the severity order (failed→unknown, worst first)', () => {
+  it('renders the chips in the severity order (total first, then failed→unknown, worst first)', () => {
     const wrapper = mount(CounterBar, {
       props: {
         counts: { passed: 2, failed: 1, broken: 1, skipped: 0, unknown: 3, total: 7, flaky: 0 },
       },
     })
-    const segs = wrapper.findAll('.seg')
-    expect(segs.map((s) => classes(s))).toEqual(['failed', 'broken', 'passed', 'unknown'])
-    // the capsule runs mirror the visual order, zero counters absent
+    const pills = wrapper.findAll('.pill')
+    // total leads in the neutral capsule, zero counters drop
+    expect(pills.map((p) => classes(p))).toEqual(['total', 'failed', 'broken', 'passed', 'unknown'])
     expect(wrapper.text()).not.toContain('skipped')
+    // the section's honest name rides the role=img summary
+    expect(wrapper.attributes('aria-label')).toContain('Run totals:')
     expect(wrapper.attributes('aria-label')).toContain('2 passed')
     expect(wrapper.attributes('aria-label')).toContain('7 total')
-    // fix-status-styles: every count rides a FILLED capsule (the
-    // awesome grammar — white numeral on the status fill)
-    const pills = wrapper.findAll('.pill')
-    expect(pills.map((p) => classes(p))).toEqual(['failed', 'broken', 'passed', 'unknown'])
     wrapper.unmount()
   })
 
-  it('an all-zero counter renders the empty state, not an empty bar run', () => {
+  it('an all-zero counter renders the empty state, not an empty chip row', () => {
     const wrapper = mount(CounterBar, {
       props: { counts: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0 } },
     })
     expect(wrapper.find('.none').exists()).toBe(true)
-    expect(wrapper.findAll('.seg')).toHaveLength(0)
+    expect(wrapper.findAll('.pill')).toHaveLength(0)
     wrapper.unmount()
   })
 })
 
 function classes(el: { classes: () => string[] }): string {
-  // 'seg passed' / 'pill failed' → the status class
-  return el.classes().find((c) => c !== 'seg' && c !== 'pill') ?? ''
+  // 'pill failed glyph' / 'pill total' → the status class
+  return el.classes().find((c) => c !== 'pill' && c !== 'glyph') ?? ''
 }
 
 describe('StatusLabel fallback', () => {

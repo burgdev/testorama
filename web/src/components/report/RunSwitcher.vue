@@ -524,8 +524,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
             <CounterBar
               class="rs-counters"
               :counts="r.counters"
-              compact
-              bar-width="56px"
             />
             <span
               v-for="l in rowLabels(r)"

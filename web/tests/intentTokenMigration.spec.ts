@@ -103,15 +103,12 @@ function scan(): Reader[] {
  * dead-entry test below enforces it. */
 const STATUS_TRUE: Record<string, Record<string, string>> = {
   'src/components/CounterBar.vue': {
-    '.lbl.failed': 'pass/fail/broken count labels — the hue names the count',
-    '.lbl.broken': 'pass/fail/broken count labels — the hue names the count',
-    '.lbl.passed': 'pass/fail/broken count labels — the hue names the count',
-    // fix-status-styles (owner round 2026-11-11): the count CAPSULES —
-    // the fill hue IS the count's status (white numeral on top, label
-    // or glyph beside: never hue-alone)
-    '.pill.failed': 'count capsule fill — the hue names the count',
-    '.pill.broken': 'count capsule fill — the hue names the count',
-    '.pill.passed': 'count capsule fill — the hue names the count',
+    // fix-status-styles (owner round 2026-11-11) + fix-run-totals-design:
+    // the count CHIPS — the fill hue IS the count's status (the tree's
+    // own glyph + the numeral on top: never hue-alone)
+    '.pill.failed': 'count chip fill — the hue names the count',
+    '.pill.broken': 'count chip fill — the hue names the count',
+    '.pill.passed': 'count chip fill — the hue names the count',
   },
   // the projects-overview verdict ring (owner round 2026-11-09): the
   // arc hue IS the latest run's verdict — status-TRUE by construction
@@ -216,8 +213,6 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.ov-verdict.passed': 'review-verified .ov-verdict: run verdict pill',
     '.ov-verdict.failed': 'review-verified .ov-verdict: run verdict pill',
     '.ov-verdict.broken': 'review-verified .ov-verdict: run verdict pill',
-    '.count.failed dd': 'per-status verdict count values',
-    '.count.broken dd': 'per-status verdict count values',
   },
   'src/components/report/compare/AttachmentPairView.vue': {
     '.pair-teaser-line.add .pair-teaser-glyph':

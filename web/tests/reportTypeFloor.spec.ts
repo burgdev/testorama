@@ -48,7 +48,10 @@ const LEDGER: Record<string, [number, number]> = {
   'src/components/report/ResultsTreeSidebar.vue': [2, 1],
   'src/components/report/compare/TextCompare.vue': [1, 2],
   'src/components/report/StepRows.vue': [0, 2],
-  'src/components/report/RunOverviewView.vue': [0, 2],
+  // fix-run-totals-design: [0,1] — the counts dl left with one of its
+  // two --tor-text-min uses (the totals ride CounterBar's chips now);
+  // the donut's "passed" label stays
+  'src/components/report/RunOverviewView.vue': [0, 1],
   'src/components/report/compare/AttachmentsSection.vue': [0, 2],
   'src/components/report/TagLabelPopup.vue': [1, 0],
   'src/components/report/compare/PairHeader.vue': [1, 0],
@@ -106,11 +109,11 @@ describe('report type floor — RECORDED USER RULING 2', () => {
     expect(drift.join('\n')).toBe('')
   })
 
-  it('every use classified content actually reads the floor token (33 of 68: 25 original + 9 content-miss floors)', () => {
+  it('every use classified content actually reads the floor token (32 of 67: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design)', () => {
     const total = Object.values(LEDGER).reduce(
       (acc, [, content]) => acc + content,
       0,
     )
-    expect(total).toBe(33)
+    expect(total).toBe(32)
   })
 })

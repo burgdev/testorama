@@ -649,8 +649,6 @@ function retry() {
                 <CounterBar
                   v-if="latest[p.id]"
                   :counts="latest[p.id]!.counters"
-                  :numeric="false"
-                  bar-width="96px"
                 />
                 <span
                   v-else
