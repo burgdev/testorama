@@ -75,3 +75,4 @@ web/tests/security/.artifacts/
 .demo-auth/
 .dast/
 .review/
+/testo-client
