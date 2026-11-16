@@ -28,8 +28,9 @@ matches those sums; row badges SHALL not shift the data columns.
 
 ### Requirement: Latest-per-group drives the statistics
 
-When latest-per-group is selected, the group and global statistics
-SHALL reflect the selected runs, including when the last run was.
+When latest-per-group is selected, the system SHALL make the group and
+global statistics reflect the selected runs, including when the last
+run was.
 
 #### Scenario: The global header under latest-per-group
 
@@ -41,3 +42,8 @@ SHALL reflect the selected runs, including when the last run was.
 
 The test runs list SHALL offer card and table views, persisted per
 user; the dashboards SHALL support the same grouping dimension.
+
+#### Scenario: Switching to cards
+
+- **WHEN** the owner picks the card view on the test runs list
+- **THEN** the runs render as summary tiles and the choice persists
