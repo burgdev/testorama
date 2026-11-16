@@ -450,3 +450,44 @@ the same lane. All three musts are small and fit one lane in the
 shell/table/filter zone.
 
 VERDICT: NOT HAPPY (round 2) — must: B0R2-01 (five-item bottom bar, B1B-03), B0R2-02 (right-edge scroll fade), B0R2-03 (one-height filter, B1AR2-06); should: B0R2-04…08; nice: B0R2-09…12 (09/10 are FABLE-DECIDED spec amendments).
+
+## Round 3 (advisor: opus 5.5, 2026-11-16)
+
+**Evidence.** I ran a playwright probe against the live demo at
+127.0.0.1:8670 on 2026-11-16, with viewports 390×800 and 360×800 in
+both themes. It recorded DOM state (bar items, label overflow,
+`aria-current`, `.tscroll` `data-scroll`/overflow, the wrap's
+`data-fade` and `::after` gradient, `.torf` height) and took captures
+that I looked at myself: `dark-390-testruns`, `light-360-testruns`,
+`dark-390-testcases` and `light-390-milestones`. All captures are in
+`/tmp/b0r3/`. Fixes under review: 6e37079 (B0R2-01) and 849a898
+(B0R2-02, B0R2-03).
+
+### Round-2 musts: closure
+
+| ID | State | Evidence |
+|---|---|---|
+| B0R2-01 | CLOSED | At 390 and 360, in light and dark, the bar has exactly five items: `Dashboards · Test runs · Test cases · Defects · More`. No label overflows (`scrollWidth ≤ clientWidth` on every label). The 360 captures show full text. On `/milestones`, More carries `aria-current=page` and the active tint. |
+| B0R2-02 | CLOSED | At scroll 0 on all three tables in both themes: `data-scroll=start`, `data-fade=right`, and `::after` is a `linear-gradient(to right, transparent → surface)` (`232,237,238` light, `14,20,20` dark). Overflow is 664/680 px (testruns at 390/360), 192 px (testcases) and 339 px (milestones). In the captures, the TRIAGE chips (`untriag…`), the testcases column after RUNS and the milestone readiness bars all fade out at the right edge. The affordance now reads. |
+| B0R2-03 | CLOSED | On testruns and testcases at 390 and 360, `.torf` has a single child (`torf-bar`) and is 32 px tall. No empty chip row renders, and no band shows in the captures. |
+
+### Round-2 shoulds and nices seen in passing (not graded in depth)
+
+- **B0R2-05: still open.** The testruns toolbar still spans two rows at
+  390 and 360 (`Auto · refresh │ Failed runs` / `Group by nothing │ ⋮`),
+  with `│` dividers left in both rows.
+- **B0R2-11: still open.** On milestones at 390, the sticky Milestone
+  column is still about 66 px wide and wraps `Release / 1.3` and
+  `Sprint / 43`.
+- B0R2-04, 06, 07 and 08 were not probed; their surfaces are outside
+  this re-show.
+
+### Findings
+
+| ID | Sev | Surface | Problem | Fix | Owner? |
+|---|---|---|---|---|---|
+| B0R3-01 | should | Test runs toolbar (390/360) | B0R2-05 carries unchanged: the toolbar takes two rows with orphaned dividers. | As B0R2-05. FABLE-DECIDED: this goes to the Block 1 ledger. It does not hold Block 0, because it is untidy but nothing breaks or gets clipped. | n (FABLE-DECIDED) |
+| B0R3-02 | nice | Milestones sticky column (390) | B0R2-11 carries: names wrap in a narrow identity column. | As B0R2-11 (`min-width` of about 110 px at compact). | n |
+| B0R3-03 | nice | Ledger | B0R2-04, 06, 07, 08 and 12 are not re-shown. | FABLE-DECIDED: they carry into the Block 1 ledger as open shoulds and nices, and do not hold Block 0. | n (FABLE-DECIDED) |
+
+VERDICT: HAPPY (round 3) — Block 0 closes: B0R2-01/02/03 verified on the live demo (five-item bar at 390+360 with no truncation, right fade at scroll-0 on all three tables in both themes, one-row 32px filter bar); shoulds/nices B0R2-04…08, 11, 12 carry to the Block 1 ledger (B0R3-01…03).
