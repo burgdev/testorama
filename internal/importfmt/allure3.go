@@ -321,10 +321,25 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 
 	// Retry-chained attempts without their own reachable file (static
 	// hosts): fetch by id, else convert the retries entry verbatim.
+	// CLONED RETRIES are skipped: some report generators copy the parent
+	// attempt into retries[] verbatim under fresh ids — same historyId AND
+	// same start/stop as the record carrying the block (a REAL retry
+	// re-ran the test: its start differs). The start must be non-zero for
+	// the clone read: two records with absent timing (0/0) share nothing
+	// — dropping a possible real retry is worse than counting a dup.
+	// Emitting the clones multiplied one test into ~6 results at the
+	// owner's shape (758 tests → ~4,700 results, ~6.2×) — the attempt
+	// those entries describe IS the parent record itself, already
+	// emitted above.
 	for i := 0; i < len(records); i++ {
+		parent := records[i].rec
 		for _, rt := range records[i].rec.Retries {
 			if rt.ID == "" || seen[rt.ID] || !validUID(rt.ID) {
 				continue
+			}
+			if rt.Start == parent.Start && rt.Stop == parent.Stop && rt.Start != 0 &&
+				rt.HistoryID == parent.HistoryID {
+				continue // cloned parent attempt — not a distinct result
 			}
 			seen[rt.ID] = true
 			p := childPath(a3ResultsDir, rt.ID+".json")

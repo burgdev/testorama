@@ -3,6 +3,7 @@ package importfmt
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -524,6 +525,117 @@ func TestParseA3ShellOptions(t *testing.T) {
 	if _, ok := parseA3ShellOptions([]byte("<html><script>nope</script>")); ok {
 		t.Fatal("missing options must not parse")
 	}
+}
+
+// injectClonedRetries rewrites the latest record (b86532e0…) so its
+// retries[] carries n CLONED entries — full copies of the parent record
+// under fresh ids, same historyId/start/stop/status — exactly the
+// owner-shape generator output (avantgarde reports) that multiplied
+// 758 tests into ~4,700 results. The REAL retry (1a3e8370…, an earlier
+// attempt whose start differs) stays in the block.
+func injectClonedRetries(t *testing.T, dir string, n int) {
+	t.Helper()
+	p := filepath.Join(dir, "data/test-results/b86532e0c81533ebf0244888c217d9a2.json")
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	clones, _ := rec["retries"].([]any)
+	for i := 0; i < n; i++ {
+		clone := make(map[string]any, len(rec))
+		for k, v := range rec {
+			clone[k] = v
+		}
+		clone["id"] = fmt.Sprintf("%032x", 0xc10e0000+i) // fresh id, validUID charset
+		clones = append(clones, clone)
+	}
+	rec["retries"] = clones
+	out, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAllure3ReportClonedRetriesNotMultiplied pins the owner's
+// generated-report shape: a record whose retries[] block carries CLONED
+// entries — the parent attempt copied verbatim under fresh ids (same
+// historyId, same start/stop) — imports as exactly one result per real
+// test. A REAL retry (a re-run: its start differs) still lands from the
+// block, retry chain intact. Before the fix each clone was emitted as
+// its own result: 758 tests became ~4,700 results (~6.2×) at the owner
+// shape, one testRun per generator round-trip.
+func TestAllure3ReportClonedRetriesNotMultiplied(t *testing.T) {
+	const cloneIDPrefix = "0000000000000000000000000c10e" // %032x ids above share it
+
+	// Listing host: every real attempt has its own file; the clones have
+	// none (their only existence is the retries block).
+	t.Run("listing", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := copyTree("testdata/allure3-report", dir); err != nil {
+			t.Fatal(err)
+		}
+		injectClonedRetries(t, dir, 5)
+		srv := fileServer(t, dir)
+		r := NewRegistry()
+		out, err := r.ImportURL(context.Background(), srv.URL+"/", "", Options{})
+		if err != nil {
+			t.Fatalf("import: %v", err)
+		}
+		if out.Report.Results != 3 {
+			t.Fatalf("results = %d, want 3 (one per real attempt — clones skipped)", out.Report.Results)
+		}
+		for _, f := range out.Files {
+			if strings.HasPrefix(f.Name, cloneIDPrefix) || strings.Contains(f.Name, "c10e") {
+				t.Fatalf("cloned retry emitted as its own result: %s", f.Name)
+			}
+		}
+	})
+
+	// Static host with the real retry's file unreachable: the retries
+	// block is the ONLY source for both the real retry and the clones —
+	// the real retry (different start) lands, the clones do not.
+	t.Run("static-block-fallback", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := copyTree("testdata/allure3-report", dir); err != nil {
+			t.Fatal(err)
+		}
+		injectClonedRetries(t, dir, 5)
+		if err := os.Remove(filepath.Join(dir,
+			"data/test-results/1a3e83708075f1111e9015434c49bbf4.json")); err != nil {
+			t.Fatal(err)
+		}
+		srv := staticServer(t, dir)
+		r := NewRegistry()
+		out, err := r.ImportURL(context.Background(), srv.URL+"/", "", Options{})
+		if err != nil {
+			t.Fatalf("import: %v", err)
+		}
+		if out.Report.Results != 3 {
+			t.Fatalf("results = %d, want 3 (2 files + the REAL retry from the block; clones skipped)", out.Report.Results)
+		}
+		// The real retry landed with its own identity, chain intact (same
+		// historyId as the latest attempt).
+		failed := decodeResult(t, fileByName(t, out, "1a3e83708075f1111e9015434c49bbf4-result.json").Content)
+		if failed.Status != "failed" {
+			t.Fatalf("real retry lost: %+v", failed)
+		}
+		latest := decodeResult(t, fileByName(t, out, "b86532e0c81533ebf0244888c217d9a2-result.json").Content)
+		if failed.HistoryID == "" || failed.HistoryID != latest.HistoryID {
+			t.Fatalf("retry chain broken: failed=%q latest=%q", failed.HistoryID, latest.HistoryID)
+		}
+		for _, f := range out.Files {
+			if strings.Contains(f.Name, "c10e") {
+				t.Fatalf("cloned retry emitted as its own result: %s", f.Name)
+			}
+		}
+	})
 }
 
 // copyTree copies one fixture tree (test helper for trimmed variants).
