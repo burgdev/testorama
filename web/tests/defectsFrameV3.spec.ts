@@ -160,6 +160,15 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+
+/** the Category menu teleports to body (fix-defects-surfaces task 4):
+ *  its items live in the document, outside the wrapper tree */
+function catItem(id: string): HTMLElement {
+  const el = document.querySelector(`[data-testid="registry-cat-${id}"]`)
+  if (!(el instanceof HTMLElement)) throw new Error(`category item ${id} not open`)
+  return el
+}
+
 async function mountDefects() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -394,7 +403,7 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
     const w = await mountDefects()
     await w.find('[data-testid="registry-category"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="registry-cat-product"]').trigger('click')
+    catItem('product').click()
     await flushPromises()
     // only the two product-category suggestions match
     const shown = w.findAll('[data-testid="registry-list"] > li')
@@ -408,7 +417,7 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
     // All categories clears it
     await w.find('[data-testid="registry-category"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="registry-cat-all"]').trigger('click')
+    catItem('all').click()
     await flushPromises()
     expect(w.findAll('[data-testid="registry-list"] > li').length).toBe(11)
     w.unmount()
@@ -432,7 +441,7 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
     expect(w.find('[data-testid="status-open"] .chipbadge').text()).toBe('2') // envelope
     await w.find('[data-testid="registry-category"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="registry-cat-product"]').trigger('click')
+    catItem('product').click()
     await flushPromises()
     // the category filter narrows the LIST only: every badge keeps its
     // whole-set number (counts do not change when another chip, the
@@ -873,7 +882,7 @@ describe('the review leftovers: a stale quick filter keeps a visible way out', (
     const w = await mountDefects()
     await w.find('[data-testid="registry-category"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="registry-cat-product"]').trigger('click')
+    catItem('product').click()
     await flushPromises()
     const btn = w.find('[data-testid="registry-category"]')
     expect(btn.classes()).toContain('on')
@@ -881,7 +890,7 @@ describe('the review leftovers: a stale quick filter keeps a visible way out', (
     // the way out stays visible: the menu's All categories item
     await btn.trigger('click')
     await nextTick()
-    expect(w.find('[data-testid="registry-cat-all"]').exists()).toBe(true)
+    expect(catItem('all')).toBeTruthy()
     w.unmount()
   })
 

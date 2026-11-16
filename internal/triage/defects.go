@@ -124,9 +124,19 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 // state. "closed" is server-side so the Closed lane paginates honestly:
 // a client-side all-minus-open derivation breaks past the first page
 // (capped fetch) - badge and table must read the same server truth.
-func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID, resultID string, limit, offset int) ([]Defect, int64, error) {
+// ListDefects lists a project's defects by state, category, title
+// substring, case or result. filterFrag/filterArgs carry the compiled
+// RSQL ?filter= fragment (internal/query's defect registry; the server
+// handler compiles — triage cannot import query without a cycle) —
+// empty fragment = no clause. The fragment addresses this table by its
+// own alias (defects.).
+func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID, resultID string, limit, offset int, filterFrag string, filterArgs []any) ([]Defect, int64, error) {
 	where := []string{"project_id = ?"}
 	args := []any{project}
+	if filterFrag != "" {
+		where = append(where, "("+filterFrag+")")
+		args = append(args, filterArgs...)
+	}
 	switch state {
 	case "open":
 		where = append(where, "state IN ('new','known')")

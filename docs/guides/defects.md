@@ -101,6 +101,27 @@ failures out of new-failure counts, optionally with an expiry
 (`-u 7d`). Defect-driven mutes lift automatically when the defect
 resolves.
 
+## Filtering the registry
+
+The defect registry carries both a **search** and a structured
+**filter** (the same filter bar every list surface speaks):
+
+- **status**: `new | known | fixed | verified | invalid`
+- **category**: `product | test | env | known`
+- **test case**: the case id or stable key (linked or occurring)
+- **test run**: only defects with occurrences in that run
+
+The filter rides the URL (`?filter=testrun==trn_…`), composes with
+the search and the status chips, and narrows the defect feeds
+server-side. While a filter is active the list shows defects only:
+a suggestion or a mute is not a defect and cannot match the grammar
+(the chip badges keep their whole-set counts).
+
+The same `?filter=` grammar answers over HTTP
+(`GET /api/v1/projects/{p}/defects?filter=…`), and the run report's
+**Defects tab** uses it to list exactly that run's defects (its
+footer opens the registry with the run filter prefilled).
+
 ## Where defects surface
 
 Run verdicts (a run whose failures all link to open defects is

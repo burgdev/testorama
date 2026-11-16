@@ -65,6 +65,12 @@ var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
 var lifecycleVocab = []string{"live", "finished", "closed"}
 var keyKindVocab = []string{"testcase-id", "history-id", "full-name-hash"}
 
+// defectStateVocab + defectCategoryVocab (fix-defects-surfaces): the
+// defects table's own CHECK vocabularies — the defects list filter's
+// closed sets (mirrors the schema law in 00002_ops_auth_plugins.sql).
+var defectStateVocab = []string{"new", "known", "fixed", "verified", "invalid"}
+var defectCategoryVocab = []string{"product", "test", "env", "known"}
+
 // milestoneStatusVocab (add-analytics-foundations).
 var milestoneStatusVocab = []string{"open", "released", "archived"}
 
@@ -287,6 +293,42 @@ func resolveResult(name string) (fieldDef, bool) {
 
 func resolveCase(name string) (fieldDef, bool) {
 	d, ok := caseFields[name]
+	return d, ok
+}
+
+// Defect fields (fix-defects-surfaces task 1): the defects LIST's RSQL
+// registry — GET /projects/{p}/defects?filter= resolves against THIS
+// table (closed: unknown keys 400, never a silent empty list). The
+// owner's dimension is testrun: only defects with occurrences in one
+// run. Columns address the defects table by its own alias (defects.),
+// because the triage list composes the fragment into its own WHERE —
+// the query package owns the GRAMMAR, triage owns the query shape.
+var defectFields = map[string]fieldDef{
+	"status": {expr: "defects.state", kind: kVocab, vocab: defectStateVocab,
+		label: "new | known | fixed | verified | invalid"},
+	"category": {expr: "defects.category", kind: kVocab, vocab: defectCategoryVocab,
+		label: "product | test | env | known"},
+	// testcase: the defect's case universe — linked (defect_links) or
+	// occurring (defect_occurrences) — matched by case ID or STABLE KEY
+	// (the two spellings the case surfaces answer to). Four %s slots,
+	// all take the same value predicate (compileSetCmp's multi-slot
+	// law: N placeholders per slot, N args per slot).
+	"testcase": {kind: kSet, label: "case (id or stable key) the defect is linked to or occurred in",
+		sub: `(EXISTS (SELECT 1 FROM defect_links dl JOIN test_cases tc ON tc.id = dl.case_id
+				WHERE dl.defect_id = defects.id AND (tc.id %s OR tc.stable_key %s))
+			OR EXISTS (SELECT 1 FROM defect_occurrences o JOIN test_cases tc2 ON tc2.id = o.case_id
+				WHERE o.defect_id = defects.id AND (tc2.id %s OR tc2.stable_key %s)))`},
+	// testrun: the owner's shape — defects with occurrences in THIS run
+	// (the occurrences → testrun join). A run with no occurrences
+	// answers the honest empty list: a filter, never an oracle.
+	"testrun": {kind: kSet, label: "run (id) the defect occurred in",
+		sub: `EXISTS (SELECT 1 FROM defect_occurrences o WHERE o.defect_id = defects.id AND o.testrun_id %s)`},
+}
+
+// resolveDefect answers the defects list registry (closed — no
+// property fallback: the defects table has no free-form keys).
+func resolveDefect(name string) (fieldDef, bool) {
+	d, ok := defectFields[name]
 	return d, ok
 }
 

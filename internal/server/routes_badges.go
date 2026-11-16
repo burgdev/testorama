@@ -164,7 +164,7 @@ func (s *Server) handleNavBadges(w http.ResponseWriter, r *http.Request) {
 	// (limit=1 — only the count is wanted), behind the defects list's
 	// own read scope.
 	if canDefects {
-		if _, total, err := s.tri.ListDefects(ctx, project, "open", "", "", "", "", 1, 0); err != nil {
+		if _, total, err := s.tri.ListDefects(ctx, project, "open", "", "", "", "", 1, 0, "", nil); err != nil {
 			s.writeErr(w, asAPIErr(err))
 			return
 		} else {

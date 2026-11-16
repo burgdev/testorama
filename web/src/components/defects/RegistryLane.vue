@@ -35,6 +35,7 @@ import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue
 import { projectLabel } from '@/lib/nav'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
+import { useFilterEditStore } from '@/stores/filterEdit'
 import RegistryRow from '@/components/defects/RegistryRow.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import MuteDefectCases, { type MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
@@ -81,6 +82,11 @@ const props = defineProps<{
     shownMuted: number
   }
   search: string
+  /** the structured filter (fix-defects-surfaces task 2): ?filter=,
+   * the defects context — the shell owns the URL write */
+  filter: string
+  /** the filter's server-parse 400 (inline in the bar, '' = none) */
+  filterError: string
   /** R6: the Category quick filter ('' = all) */
   cat: string
   /** R6: the Override quick filter (on = only override-matched rows) */
@@ -114,6 +120,8 @@ const emit = defineEmits<{
   /** Total clicked: clear the set back to the empty selection */
   'chip-clear': []
   'update:search': [v: string]
+  /** the structured filter changed (the shell writes ?filter=) */
+  'update:filter': [v: string]
   /** R6: the Category quick filter ('' clears) */
   'update:cat': [v: string]
   /** R6: the Override quick filter toggled */
@@ -228,6 +236,90 @@ const catMenuOpen = ref(false)
 const catBtnEl = ref<HTMLButtonElement | null>(null)
 const catItemEls = useTemplateRef<HTMLButtonElement[]>('catItemEls')
 
+// THE CLIPPING FIX (fix-defects-surfaces task 4): the Category popup
+// TELEPORTS TO BODY — fixed under its trigger, left-aligned so it
+// opens over the pane's open side, clamped to the viewport. The old
+// in-pane popup right-aligned under the button and extended LEFT past
+// the pane's edge, where the lane's overflow clipped it against the
+// rail. Body-level, it paints above BOTH — the MilestonesTable
+// row-menu law: focus moves in on open (preventScroll), Escape
+// returns it to the trigger, ANY scroll repositions (or closes when
+// the anchor leaves the viewport), an outside pointerdown closes.
+const catMenuStyle = ref<Record<string, string>>({})
+const catMenuEl = useTemplateRef<HTMLElement>('catMenuEl')
+
+function positionCatMenu() {
+  const btn = catBtnEl.value
+  if (!btn) return
+  const r = btn.getBoundingClientRect()
+  const width = catMenuEl.value?.offsetWidth || 170
+  // left-aligned under the trigger; clamped so the menu never leaves
+  // the viewport's right edge (the one honest bound a fixed popup has)
+  const left = Math.min(Math.max(8, Math.round(r.left)), Math.max(8, window.innerWidth - width - 8))
+  catMenuStyle.value = {
+    top: `${Math.round(r.bottom) + 4}px`,
+    left: `${left}px`,
+  }
+}
+
+function toggleCatMenu() {
+  if (catMenuOpen.value) {
+    catMenuOpen.value = false
+    return
+  }
+  catMenuOpen.value = true
+  void nextTick(() => {
+    positionCatMenu()
+    // the popover law: opening a menu moves focus INTO it (the menu
+    // lives at body level — far from the trigger in tab order). The
+    // query goes through the DOCUMENT: the menu is a body citizen now
+    // (its class is this surface's own), and a teleported node's
+    // template ref is only a promise the stubbed test mounts break.
+    // preventScroll: the browser's focus-scroll would trip the
+    // scroll-tracker below and slam the menu shut the instant it opens
+    document
+      .querySelector<HTMLElement>('.rl-cat-fixed button.rl-pop-item:not(:disabled)')
+      ?.focus({ preventScroll: true })
+  })
+}
+
+/** ANY scroll (the lane's rows, the page, anything) repositions the
+ *  menu under its trigger — or closes it when the anchor left the
+ *  viewport (the sticky-popover law; a detached menu is a lie) */
+function onCatScroll() {
+  if (!catMenuOpen.value) return
+  const btn = catBtnEl.value
+  if (!btn) return
+  const r = btn.getBoundingClientRect()
+  if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
+    catMenuOpen.value = false
+  } else {
+    positionCatMenu()
+  }
+}
+
+/** a pointerdown outside the trigger AND the teleported menu closes */
+function onCatDocPointerdown(e: PointerEvent) {
+  if (!catMenuOpen.value) return
+  const t = e.target as Node
+  if (catBtnEl.value?.contains(t) || catMenuEl.value?.contains(t)) return
+  catMenuOpen.value = false
+}
+
+watch(catMenuOpen, (on) => {
+  if (on) {
+    window.addEventListener('scroll', onCatScroll, true)
+    document.addEventListener('pointerdown', onCatDocPointerdown)
+  } else {
+    window.removeEventListener('scroll', onCatScroll, true)
+    document.removeEventListener('pointerdown', onCatDocPointerdown)
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onCatScroll, true)
+  document.removeEventListener('pointerdown', onCatDocPointerdown)
+})
+
 const onCatKey = popoverKey(
   () => catItemEls.value ?? [],
   () => (catMenuOpen.value = false),
@@ -236,7 +328,12 @@ const onCatKey = popoverKey(
 function onCatFocusOut(e: FocusEvent) {
   if (!catMenuOpen.value) return
   const to = e.relatedTarget as HTMLElement | null
-  if (!to || !to.closest?.('.rl-catwrap')) catMenuOpen.value = false
+  // relatedTarget null = focus left the DOCUMENT (window blur) — the
+  // menu waits (Esc/outside-pointerdown/scroll own the close); a real
+  // in-page focus move always carries the target, and THAT is the
+  // question: did focus stay on the trigger, the wrap or the menu body
+  if (!to) return
+  if (!(to.closest?.('.rl-catwrap') || catMenuEl.value?.contains(to))) catMenuOpen.value = false
 }
 
 /** the menu's categories: the known vocabulary plus whatever the
@@ -282,7 +379,9 @@ function onDocClick(e: MouseEvent) {
   const t = e.target as HTMLElement
   if (!t?.closest?.('.sortwrap')) sortMenuOpen.value = false
   if (!t?.closest?.('.rl-menuwrap')) moreMenuOpen.value = false
-  if (!t?.closest?.('.rl-catwrap')) catMenuOpen.value = false
+  // the Category menu is TELEPORTED (task 4): its body sits outside
+  // .rl-catwrap — both must keep it open
+  if (!t?.closest?.('.rl-catwrap') && !catMenuEl.value?.contains(t)) catMenuOpen.value = false
   if (!t?.closest?.('.rl-groupwrap')) groupMenuOpen.value = false
 }
 
@@ -454,11 +553,22 @@ const searchModel = computed({
  *  defect fields (the recorded follow-up). */
 const searchFilter = ref<InstanceType<typeof TorFilter> | null>(null)
 
+/** THE structured filter beside the search (fix-defects-surfaces
+ *  task 2): the server now exposes the defect fields — the same
+ *  TorFilter in RSQL mode, context=defects (status, category, test
+ *  case, test run). Its own 32px bar, one row under the search (the
+ *  pane's width law: two half-width bars cannot carry filter chips;
+ *  the cluster keeps the report's vertical order — search, filter,
+ *  quick row, chips). While its popovers/editing overlay are open the
+ *  shared filterEdit store carries the signal (overlayOpen below). */
+const filterEdit = useFilterEditStore()
+
 /** the overlay guard's lane half: the menus, an armed T2 strip, the
  *  category row or the bulk mute surface — while one is open the
  *  shell's keymap yields (only '?' and Esc stay live) */
 function overlayOpen(): boolean {
   return (
+    filterEdit.editing ||
     sortMenuOpen.value ||
     moreMenuOpen.value ||
     catMenuOpen.value ||
@@ -666,7 +776,8 @@ const emptyText = computed(() => {
     return 'Nothing here yet: defects appear when a suggestion is confirmed, mutes when cases are muted.'
   if (props.chips.has('muted') && props.chips.has('closed') && !props.chips.has('queue') && !props.chips.has('open'))
     return 'No rows: a defect-driven mute lifts the moment its defect closes, so a mute can never be closed.'
-  return `No ${set} rows match${props.search ? ' the search' : ''}.`
+  const via = `${props.search ? ' the search' : ''}${props.filter ? ' the filter' : ''}` || ' the filters'
+  return `No ${set} rows match${via}.`
 })
 
 /** R1: with no filters active, the empty state also carries the
@@ -802,6 +913,27 @@ const showExplainer = computed(
         @update:filter="searchModel = $event"
       />
 
+      <!-- 1b. THE STRUCTURED FILTER BESIDE THE SEARCH
+           (fix-defects-surfaces task 2): the same TorFilter in RSQL
+           mode, context=defects — status, category, test case and the
+           TESTRUN dimension (only defects from one test run), the
+           picker + named tokens + expert lane every filter surface
+           shares. The status pills below stay the status quick shape
+           (the design decision); this bar carries the full grammar.
+           One row under the search: the pane's width law (240-560px)
+           leaves no room for two half-width bars to carry chips. -->
+      <TorFilter
+        class="rl-filter"
+        :filter="filter"
+        :error="filterError"
+        context="defects"
+        :project="project"
+        placeholder="Filter defects: status, category, test case, test run"
+        label="Filter defects by status, category, test case or test run"
+        testid="defect-filter"
+        @update:filter="emit('update:filter', $event)"
+      />
+
       <!-- 2. the quick row: select-all · Category ▾ · Override · Sort -->
       <div class="rl-quick">
         <input
@@ -827,36 +959,47 @@ const showExplainer = computed(
             aria-haspopup="menu"
             :title="cat ? `Category: ${cat}` : 'Filter by category'"
             data-testid="registry-category"
-            @click="catMenuOpen = !catMenuOpen"
+            @click="toggleCatMenu()"
           >
             {{ catLabel }}
             <span class="rl-caret">▾</span>
           </button>
-          <div
-            v-if="catMenuOpen"
-            class="rl-pop rl-pop-right"
-            role="menu"
-            aria-label="Filter by category"
-          >
-            <button
-              v-for="c in [''].concat(categories)"
-              :key="c || 'all'"
-              ref="catItemEls"
-              type="button"
-              class="rl-pop-item"
-              role="menuitemradio"
-              :aria-checked="cat === c"
-              :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
-              @click="pickCategory(c)"
+          <!-- THE CLIPPING FIX (task 4): the menu TELEPORTS TO BODY —
+               fixed under the trigger (left-aligned, viewport-clamped),
+               above the lane's overflow and the navigation rail. The
+               wrap keeps only the trigger; the menu's key/focus laws
+               ride the teleported root. -->
+          <Teleport to="body">
+            <div
+              v-if="catMenuOpen"
+              ref="catMenuEl"
+              class="rl-pop rl-cat-fixed"
+              :style="catMenuStyle"
+              role="menu"
+              aria-label="Filter by category"
+              @keydown="onCatKey"
+              @focusout="onCatFocusOut"
             >
-              <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
-              <span
-                v-if="cat === c"
-                class="rl-pop-check"
-                aria-hidden="true"
-              >✓</span>
-            </button>
-          </div>
+              <button
+                v-for="c in [''].concat(categories)"
+                :key="c || 'all'"
+                ref="catItemEls"
+                type="button"
+                class="rl-pop-item"
+                role="menuitemradio"
+                :aria-checked="cat === c"
+                :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
+                @click="pickCategory(c)"
+              >
+                <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
+                <span
+                  v-if="cat === c"
+                  class="rl-pop-check"
+                  aria-hidden="true"
+                >✓</span>
+              </button>
+            </div>
+          </Teleport>
         </span>
         <button
           type="button"
@@ -1640,7 +1783,8 @@ const showExplainer = computed(
 /* the unified filter shell (fix 6a): TorFilter text mode brings its
  * own 32px shell — the column cluster only neutralizes the bar-row
  * flex law and takes the full cluster width */
-.rl-search {
+.rl-search,
+.rl-filter {
   flex: none;
   width: 100%;
   max-width: none;
@@ -1722,6 +1866,23 @@ const showExplainer = computed(
   right: 0;
   width: max-content;
   min-width: 170px;
+}
+/* THE CLIPPING FIX (task 4): the teleported Category menu — fixed at
+ * the viewport, body-level (the MilestonesTable row-menu law), above
+ * every contained scroller and the navigation rail (z-index 2 in the
+ * shell's grid); left-aligned under its trigger, viewport-clamped by
+ * the script. Declared AFTER .rl-pop so the fixed/z law wins the
+ * cascade; the pop skin (border, radius, overlay bg, shadow) rides
+ * .rl-pop as ever. */
+.rl-cat-fixed {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: auto;
+  margin: 0;
+  z-index: 1000;
+  min-width: 170px;
+  width: max-content;
 }
 .rl-pop-item {
   display: flex;

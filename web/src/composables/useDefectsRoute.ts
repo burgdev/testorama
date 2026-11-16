@@ -141,6 +141,11 @@ export function useDefectsRoute() {
     else if (route.query.tab === 'mutes') chips.value = new Set(['muted'])
   }
   const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
+  /** the structured filter (fix-defects-surfaces task 2): ?filter=
+   * speaks the defect grammar (lib/filterContexts' defects context,
+   * the /defects list's RSQL registry) — replace-written like q, a
+   * filter change is not a new place */
+  const filter = ref(typeof route.query.filter === 'string' ? route.query.filter : '')
   const initialSort = parseSort(route.query.sort)
   const sortKey = ref<RegistrySortKey>(initialSort?.key ?? 'updated')
   const sortDir = ref<RegistrySortDir>(initialSort?.dir ?? 'desc')
@@ -292,6 +297,13 @@ export function useDefectsRoute() {
     if (q.value === v) return
     q.value = v
     writeQuery({ q: v || undefined })
+  }
+
+  /** the structured filter: '' drops the key (the unfiltered registry) */
+  function setFilter(v: string) {
+    if (filter.value === v) return
+    filter.value = v
+    writeQuery({ filter: v.trim() || undefined })
   }
 
   /** R6: the quick row's Category ▾ — '' (All categories) drops the key */
@@ -502,6 +514,7 @@ export function useDefectsRoute() {
     project,
     chips,
     q,
+    filter,
     sortKey,
     sortDir,
     cat,
@@ -519,6 +532,7 @@ export function useDefectsRoute() {
     setDetailTab,
     setFull,
     setQ,
+    setFilter,
     setCat,
     setMatchOverride,
     toggleSort,

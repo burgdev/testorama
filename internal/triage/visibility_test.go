@@ -70,7 +70,7 @@ func TestDefectVisibilityWhere(t *testing.T) {
 		VALUES ('d-occ', ?, 'p1', 'case-run-im910', 'run-im910', 1)`, resIm910)
 	must(`INSERT INTO defect_links (defect_id, case_id, created_at) VALUES ('d-link', 'case-run-elara', 1)`)
 
-	defects, total, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0)
+	defects, total, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0, "", nil)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestDefectVisibilityWhere(t *testing.T) {
 		t.Fatalf("visible defect detail: %v", err)
 	}
 	// The case-filter read (case_id) intersects with the boundary.
-	byCase, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "case-run-elara", "", 50, 0)
+	byCase, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "case-run-elara", "", 50, 0, "", nil)
 	if err != nil || len(byCase) != 0 {
 		t.Fatalf("case-filtered defects under boundary: %v %+v", err, byCase)
 	}
@@ -133,19 +133,19 @@ func TestTriageVisibilityFailClosed(t *testing.T) {
 	e.svc.Standing = func(ctx context.Context, project string) (*query.Visibility, error) {
 		return nil, errors.New("store down")
 	}
-	if _, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0); err == nil {
+	if _, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0, "", nil); err == nil {
 		t.Fatal("resolver error must refuse the read (fail-closed)")
 	}
 	// A boundary that parses but does not compile also refuses.
 	e.svc.Standing = func(ctx context.Context, project string) (*query.Visibility, error) {
 		return query.NewVisibility([]query.StandingPredicate{{Source: "user", Predicate: "lifecycle == bogus"}})
 	}
-	if _, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0); err == nil {
+	if _, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0, "", nil); err == nil {
 		t.Fatal("invalid predicate must refuse the read (fail-closed)")
 	}
 	// No boundary resolver: unrestricted (hand-built default).
 	e.svc.Standing = nil
-	if _, total, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0); err != nil || total != 1 {
+	if _, total, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0, "", nil); err != nil || total != 1 {
 		t.Fatalf("unrestricted: %v %d", err, total)
 	}
 }

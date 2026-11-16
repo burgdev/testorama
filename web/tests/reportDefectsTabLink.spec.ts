@@ -2,7 +2,15 @@
  * B1A-06 (FABLE-DECIDED, folded into the fix-b1a-musts lane): the
  * report's Defects pane tab links each row to THAT defect's page —
  * a triager who saw one specific defect lands on it — with the
- * registry reachable as the tab's footer ("All defects →").
+ * registry reachable as the tab's footer.
+ *
+ * fix-defects-surfaces task 3: the tab lists ONLY THIS RUN's defects
+ * (the testrun==<id> filter — the same ?filter= machinery the
+ * registry's structured filter speaks, answered server-side; the
+ * old per-case fan-out over-reported: defects of the run's failing
+ * CASES, including defects that never occurred in this run). The
+ * footer follows the scope: "This run in Defects →" carries the
+ * prefilled filter into the registry.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -104,8 +112,13 @@ function mockApi() {
     if (u.includes('search-index.json')) return []
     if (u.includes('/results/') && u.includes('/attachments')) return { data: [] }
     if (u.includes('/defects')) {
-      // the per-case defects feed (the pane tab's source)
-      if (eff.searchParams.get('case')) return { data: [defectRow], page: { total: 1 } }
+      // fix-defects-surfaces task 3: the tab's ONE feed is the run's
+      // defects — ?filter=testrun==<id>&state=all (the per-case fan-out
+      // is retired). A foreign /defects call still answers honestly.
+      if (eff.searchParams.get('filter')) {
+        expect(eff.searchParams.get('filter')).toBe(`testrun==${TESTRUN}`)
+        return { data: [defectRow], page: { total: 1 } }
+      }
       return { data: [], page: { total: 0 } }
     }
     if (u.includes('/testcases/') && u.includes('/results')) return { data: [{ id: 'ra', status: 'failed', testrun: { id: TESTRUN } }], page: { total: 1 } }
@@ -156,7 +169,7 @@ describe("the report's Defects pane tab (B1A-06: rows open the defect, the regis
     expect(link.attributes('href')).toContain(`/defects/${DEFECT_ID}`)
   })
 
-  it('the footer link keeps the registry reachable ("All defects →")', async () => {
+  it('the footer link keeps the registry reachable, scoped to this run ("This run in Defects →")', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -167,7 +180,11 @@ describe("the report's Defects pane tab (B1A-06: rows open the defect, the regis
     await settle()
     const all = wrapper.find('.rp-defects-all')
     expect(all.exists()).toBe(true)
-    expect(all.text()).toBe('All defects →')
+    expect(all.text()).toBe('This run in Defects →')
+    // the registry route, carrying the prefilled run filter (vue-router
+    // leaves = unencoded in query values — the semantic, not the
+    // encoding, is the contract)
     expect(all.attributes('href')).not.toContain(DEFECT_ID)
+    expect(all.attributes('href')).toContain(`/defects?filter=testrun==${TESTRUN}`)
   })
 })

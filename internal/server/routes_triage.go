@@ -18,6 +18,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -294,8 +295,18 @@ func (s *Server) handleQueueBulk(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDefectsList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
+	// ?filter= speaks the defect field registry (fix-defects-surfaces
+	// task 1): compiled HERE (triage cannot import query — the
+	// query → ingest → triage cycle) and handed over as a finished
+	// fragment. Bad filters 400 with the parser's guidance verbatim.
+	filterFrag, filterArgs, aerr := query.CompileDefectFilter(q.Get("filter"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
 	items, total, err := s.tri.ListDefects(r.Context(), r.PathValue("project"),
-		q.Get("state"), q.Get("category"), q.Get("q"), q.Get("case"), q.Get("result"), limit, offset)
+		q.Get("state"), q.Get("category"), q.Get("q"), q.Get("case"), q.Get("result"), limit, offset,
+		filterFrag, filterArgs)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return

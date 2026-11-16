@@ -3467,6 +3467,35 @@
         ],
         "type": "object"
       },
+      "LandedHashProbe": {
+        "description": "The resume seam's probe body (add-chunked-uploads): which content hashes already landed in this testRun",
+        "properties": {
+          "hashes": {
+            "items": {
+              "description": "sha256 hex digests of the files a resuming uploader is about to send",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hashes"
+        ],
+        "type": "object"
+      },
+      "LandedHashResult": {
+        "description": "The landed subset — skip those files client-side; already-committed chunks are never re-POSTed",
+        "properties": {
+          "landed": {
+            "items": {
+              "description": "the content hashes whose bytes already landed in this testRun (stored registry rows; noop shadows never landed)",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "LinkBody": {
         "description": "Case-link body",
         "properties": {
@@ -16591,7 +16620,7 @@
     },
     "/api/v1/projects/{project}/defects": {
       "get": {
-        "description": "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip)",
+        "description": "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip); ?filter= speaks the defect field registry (status, category, testcase, testrun — RSQL, the occurrences → testrun join answers 'only defects from one test run')",
         "parameters": [
           {
             "in": "path",
@@ -16637,6 +16666,14 @@
             "description": "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)",
             "in": "query",
             "name": "result",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL over the defect registry: status (new|known|fixed|verified|invalid), category (product|test|env|known), testcase (case id or stable key), testrun (run id)",
+            "in": "query",
+            "name": "filter",
             "schema": {
               "type": "string"
             }
@@ -27044,6 +27081,81 @@
           }
         },
         "summary": "Upload to a live testRun",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/uploads/landed": {
+      "post": {
+        "description": "The chunked-upload resume seam (add-chunked-uploads): POST a set of sha256 content hashes, get back the subset that already landed in this testRun (the per-run content-dedup identity). A resuming uploader skips those files client-side — already-committed chunks are never re-POSTed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "hashes": [
+                  "\u003csha256\u003e",
+                  "\u003csha256\u003e"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/LandedHashProbe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandedHashResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Probe landed content hashes",
         "tags": [
           "ingest"
         ]

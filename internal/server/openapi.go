@@ -63,6 +63,10 @@ func apiRoutes() []apiRoute {
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
 			Headers: []apiParam{{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival"},
 				{"X-Testrun-Lease", "1 = open-or-refresh the run's upload lease in this batch's transaction (the lease handshake's per-batch refresh)"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/uploads/landed", Summary: "Probe landed content hashes",
+			Desc: "The chunked-upload resume seam (add-chunked-uploads): POST a set of sha256 content hashes, get back the subset that already landed in this testRun (the per-run content-dedup identity). A resuming uploader skips those files client-side — already-committed chunks are never re-POSTed",
+			Tags: ingest, BodyRef: "LandedHashProbe", RespRef: "LandedHashResult",
+			Example: `{"hashes": ["<sha256>", "<sha256>"]}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "Post results to a testRun",
 			Desc: "Post one or many result JSONs to a live testRun (per-result lane)",
 			Tags: ingest, BodyRef: "ResultPost", RespRef: "BatchResult",
@@ -353,9 +357,9 @@ func apiRoutes() []apiRoute {
 			Tags: triage, RespRef: "ActivityList",
 			Query: []apiParam{{"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "List defects",
-			Desc: "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip)",
+			Desc: "Defect list/queue views by state, category, title substring, case, or result (the report's known-defect chip); ?filter= speaks the defect field registry (status, category, testcase, testrun — RSQL, the occurrences → testrun join answers 'only defects from one test run')",
 			Tags: triage, RespRef: "DefectList",
-			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"result", "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)"}, {"limit", "page size"}, {"offset", "page offset"}}},
+			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"result", "defects with this result as an occurrence (the known-defect chip; unknown ids answer the honest empty list)"}, {"filter", "RSQL over the defect registry: status (new|known|fixed|verified|invalid), category (product|test|env|known), testcase (case id or stable key), testrun (run id)"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects", Summary: "Create a defect",
 			Desc: "Create a defect manually (state new; optional case links and scopes)",
 			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201,
@@ -1566,6 +1570,12 @@ func buildSchemas() map[string]any {
 		"BatchView": obj("Batch status with per-file outcomes", map[string]any{
 			"id": str("batch id"), "projectId": str(""), "testrunId": str(""), "createdAt": num(""),
 			"files": arr(obj("", map[string]any{"filename": str(""), "status": str(""), "version": num(""), "hash": str(""), "detail": str("")})),
+		}),
+		"LandedHashProbe": obj("The resume seam's probe body (add-chunked-uploads): which content hashes already landed in this testRun", map[string]any{
+			"hashes": arr(str("sha256 hex digests of the files a resuming uploader is about to send")),
+		}, "hashes"),
+		"LandedHashResult": obj("The landed subset — skip those files client-side; already-committed chunks are never re-POSTed", map[string]any{
+			"landed": arr(str("the content hashes whose bytes already landed in this testRun (stored registry rows; noop shadows never landed)")),
 		}),
 		"RemoteImportBody": obj("Remote-import enqueue body (credentials are referenced by NAME — raw secret values are refused)", map[string]any{
 			"url":                  str("required: the published location — a zip/tar.gz archive, an HTTP directory listing, or an Allure 2 report root"),

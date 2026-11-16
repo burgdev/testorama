@@ -35,7 +35,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
 import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -88,6 +88,7 @@ const {
   project,
   chips,
   q: search,
+  filter,
   cat,
   match,
   sortKey,
@@ -101,6 +102,7 @@ const {
   setChips,
   toggleChip,
   setQ,
+  setFilter,
   setCat,
   setMatchOverride,
   toggleSort,
@@ -140,6 +142,11 @@ const loadedOnce = ref(false)
  *  to .catch to empty envelopes, so a dead server showed "Nothing
  *  here yet") */
 const error = ref<ReturnType<typeof errorText> | null>(null)
+/** a FILTER-parse 400 (the server is the parser of record): shown
+ *  INLINE in the filter bar (the TorFilter error line every filter
+ *  surface carries), never as the whole-view ErrorState — the triager
+ *  sees the rejection next to the filter they typed and edits it */
+const filterError = ref('')
 const acting = ref('') // id of the in-flight action (disables its controls)
 
 // --- the registry's anatomy (R2/D1): overview default, table behind a
@@ -217,13 +224,25 @@ const qRows = computed(() => {
   return allRows.value.filter((r) => rowSearchText(r).toLowerCase().includes(needle))
 })
 
+/** the structured filter's pass (fix-defects-surfaces task 2): the
+ *  filter speaks the DEFECT grammar — the server narrows the defect
+ *  feeds (?filter= rides them). A suggestion or a mute is not a
+ *  defect and cannot match the grammar, so under an active filter
+ *  those kinds leave the list (the empty state names the filter; the
+ *  badges keep their whole-set counts — the filter narrows rows, not
+ *  the status truths). */
+const filterRows = computed(() => {
+  if (!filter.value) return qRows.value
+  return qRows.value.filter((r) => r.kind === 'defect')
+})
+
 /** the quick-filtered pass (R6): Category ▾ and Override narrow the
  *  loaded rows exactly like the search — the badges and the list must
  *  agree on what is shown */
 const quickRows = computed(() => {
   const quick = { cat: cat.value, override: match.value === 'override' }
-  if (!quick.cat && !quick.override) return qRows.value
-  return qRows.value.filter((r) => matchesQuick(r, quick))
+  if (!quick.cat && !quick.override) return filterRows.value
+  return filterRows.value.filter((r) => matchesQuick(r, quick))
 })
 
 /** the merged list, chip-filtered, quick-filtered (R6: Category ▾ ·
@@ -354,6 +373,7 @@ watch(timelineIdKey, () => void loadTimelines())
 async function load() {
   if (!loadedOnce.value) loading.value = true
   error.value = null
+  filterError.value = ''
   try {
     // NO per-feed swallow: any of the sources failing surfaces as the
     // load error (ErrorState + Retry), never as an empty list. The
@@ -366,10 +386,10 @@ async function load() {
         params: { limit: 25 },
       }),
       api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
-        params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}) },
+        params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
       }),
       api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
-        params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}) },
+        params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
       }),
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
@@ -401,7 +421,14 @@ async function load() {
       if (!known) selectedDefectId.value = ''
     }
   } catch (err) {
-    error.value = errorText(err)
+    // a 400 under an active filter is the FILTER's own verdict (bad
+    // field, bad vocabulary): inline in the bar, the view stays up —
+    // everything else stays the whole-view ErrorState law
+    if (filter.value && err instanceof ApiError && err.status === 400) {
+      filterError.value = err.guidance ? `${err.message} ${err.guidance}` : err.message
+    } else {
+      error.value = errorText(err)
+    }
   } finally {
     loadedOnce.value = true
     loading.value = false
@@ -409,6 +436,14 @@ async function load() {
 }
 
 watch(search, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => void load(), 300)
+})
+
+// the structured filter reloads through the same debounced lane as
+// the search (a raw-RSQL edit commits per apply, but one debounce
+// law governs both row-narrowing inputs)
+watch(filter, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => void load(), 300)
 })
@@ -1211,6 +1246,8 @@ onBeforeUnmount(() => {
         :total-count="totalCount"
         :page-totals="pageTotals"
         :search="search"
+        :filter="filter"
+        :filter-error="filterError"
         :cat="cat"
         :override="match === 'override'"
         :sort-key="sortKey"
@@ -1228,6 +1265,7 @@ onBeforeUnmount(() => {
         @chip="onChipToggle"
         @chip-clear="onChipClear"
         @update:search="setQ"
+        @update:filter="setFilter"
         @update:cat="setCat"
         @toggle-override="setMatchOverride(match !== 'override')"
         @sort="toggleSort"

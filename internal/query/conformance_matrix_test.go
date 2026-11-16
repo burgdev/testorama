@@ -141,6 +141,7 @@ func TestCompilePlaceholderParity(t *testing.T) {
 		{"case", resolveCase, caseFields},
 		{"requirement", resolveRequirement, requirementFields},
 		{"history", resolveHistoryField, historyFields},
+		{"defect", resolveDefect, defectFields},
 	}
 	for _, reg := range registries {
 		for name, def := range reg.fields {

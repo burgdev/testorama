@@ -45,6 +45,7 @@ export interface PickerField {
 export type GroupKey =
   | 'saved' | 'status' | 'run' | 'milestone' | 'build' | 'executor'
   | 'env' | 'label' | 'result' | 'text' | 'case' | 'people'
+  | 'defect-status' | 'defect-category' | 'testcase' | 'testrun'
 
 export interface PickerGroup {
   key: GroupKey
@@ -54,9 +55,13 @@ export interface PickerGroup {
 
 export type FilterContext =
   | 'testruns' | 'dashboard' | 'dashboard-results' | 'cases'
-  | 'case-history' | 'run-results' | 'run-history' | 'compare'
+  | 'case-history' | 'run-results' | 'run-history' | 'compare' | 'defects'
 
-/** the context table (design §5.2) — the 12 groups x the surfaces */
+/** the context table (design §5.2) — the 12 groups x the surfaces.
+ * The defects context (fix-defects-surfaces) speaks the DEFECT
+ * grammar (the /defects list's RSQL registry): status, category,
+ * test case, test run — the registry's status pills stay the quick
+ * shape, the builder carries the full dimensions. */
 const CONTEXT_GROUPS: Record<FilterContext, GroupKey[]> = {
   testruns: ['saved', 'status', 'run', 'milestone', 'build', 'executor', 'env'],
   dashboard: ['saved', 'status', 'run', 'milestone', 'build', 'executor', 'env'],
@@ -66,6 +71,7 @@ const CONTEXT_GROUPS: Record<FilterContext, GroupKey[]> = {
   'run-results': ['saved', 'label', 'result', 'text'],
   'run-history': ['milestone', 'build', 'executor', 'env', 'result'],
   compare: ['label', 'result'],
+  defects: ['saved', 'defect-status', 'defect-category', 'testcase', 'testrun'],
 }
 
 /** the context noun for copy ("Filter test runs") — fragments, no em dashes */
@@ -78,6 +84,7 @@ const CONTEXT_NOUN: Record<FilterContext, string> = {
   'run-results': 'results',
   'run-history': 'history',
   compare: 'the pair',
+  defects: 'defects',
 }
 
 export function contextNoun(context: FilterContext): string {
@@ -158,6 +165,23 @@ const BUILTINS: Partial<Record<GroupKey, BuiltinDef[]>> = {
   text: [
     { key: 'message', name: 'failure message (full text)', kind: 'text' },
     { key: 'trace', name: 'stack trace (full text)', kind: 'text' },
+  ],
+  // The DEFECT grammar (fix-defects-surfaces): the /defects list's own
+  // RSQL registry — the five defect states and the four categories are
+  // the schema's closed vocabularies (the server 400s on anything
+  // else); testcase/testrun are free refs (ids a triager pastes or a
+  // link prefills, never a suggestion list).
+  'defect-status': [
+    { key: 'status', name: 'defect status', kind: 'enum', values: [{ value: 'new' }, { value: 'known' }, { value: 'fixed' }, { value: 'verified' }, { value: 'invalid' }] },
+  ],
+  'defect-category': [
+    { key: 'category', name: 'category', kind: 'enum', values: [{ value: 'product' }, { value: 'test' }, { value: 'env' }, { value: 'known' }] },
+  ],
+  testcase: [
+    { key: 'testcase', name: 'test case (id or stable key)', kind: 'text' },
+  ],
+  testrun: [
+    { key: 'testrun', name: 'test run (id)', kind: 'text' },
   ],
 }
 
@@ -265,11 +289,16 @@ const GROUP_LABELS: Record<GroupKey, string> = {
   text: 'Text',
   case: 'Case',
   people: 'People',
+  'defect-status': 'Status',
+  'defect-category': 'Category',
+  testcase: 'Test case',
+  testrun: 'Test run',
 }
 
 export const GROUP_ORDER: GroupKey[] = [
   'saved', 'status', 'run', 'milestone', 'build', 'executor',
   'env', 'label', 'result', 'text', 'case', 'people',
+  'defect-status', 'defect-category', 'testcase', 'testrun',
 ]
 
 /** In result contexts (case-history, run-history, dashboard-results)
@@ -324,7 +353,12 @@ export function pickerGroups(
         key: f.key,
         name: f.name,
         kind: f.kind,
+        // builtin enums self-describe ON THE FIELD (caseFieldsOf's
+        // law): the value step answers from the context's own field
+        // first — one context's `status` is never another context's
+        // (the defect states are not the result statuses)
         ...(f.key.includes('.') && !f.key.startsWith('milestone') ? { prefix: f.key.slice(0, f.key.indexOf('.') + 1) } : {}),
+        ...(f.values ? { values: f.values.map((v) => v.value) } : {}),
       }))
     }
     if (fields.length) out.push({ key: gk, label: GROUP_LABELS[gk], fields })

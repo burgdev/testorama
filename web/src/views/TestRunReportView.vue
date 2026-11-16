@@ -1265,25 +1265,31 @@ const buildUrl = computed(() => {
   return v && v.trim() !== '' ? v.trim() : null
 })
 
-// defects tied to this run's failing cases (bounded fan-out; one row per
-// defect, its failing cases noted).
-// OWNERSHIP + GUARDS (review round): the [run, results] watcher below
-// is the ONE caller — fetchResults/refreshLive never call it (each
-// settle used to fire defects TWICE: once directly, once through the
-// watcher their writes re-triggered). The dseq guard makes a late
-// stale response harmless, and the early-return paths CLEAR the rows:
-// a live run losing its last failure must drop its stale defect rows
+// THIS RUN's defects (fix-defects-surfaces task 3): ONE server-side
+// fetch over the testrun==<id> filter — the same ?filter= machinery
+// the registry's structured filter speaks. The retired per-case
+// fan-out over-reported (defects of the run's failing CASES,
+// including defects that never occurred in this run); the filter is
+// the honest shape: defects with occurrences in THIS run, every
+// state, newest first.
+// OWNERSHIP + GUARDS (review round, kept from the fan-out): the
+// [run, results] watcher below is the ONE caller — fetchResults/
+// refreshLive never call it. The dseq guard makes a late stale
+// response harmless, and the early-return paths CLEAR the rows: a
+// live run losing its last failure must drop its stale defect rows
 // and the tab's count badge with them.
 const defectsRows = ref<Defect[]>([])
 const defectsLoading = ref(false)
 let dseq = 0
-const DEFECT_CASE_CAP = 30
+const DEFECT_FETCH_CAP = 60
+const DEFECT_ROWS_SHOWN = 12
 const ATTACHMENT_RESULT_CAP = 30
 
 async function fetchDefects() {
   const mySeq = ++dseq
   // no failures to triage, or the flat set still belongs to the
-  // PREVIOUS run (the same stale-set law as fetchAttachments). The
+  // PREVIOUS run (the same stale-set law as fetchAttachments — an
+  // occurrence cannot exist in a run without a failure). The
   // early-return paths CLEAR rows + loading: they are the CURRENT
   // owner — a superseded in-flight call's finally is seq-guarded out
   // (a stuck "Loading defects…" was the review round's catch)
@@ -1292,27 +1298,15 @@ async function fetchDefects() {
     defectsLoading.value = false
     return
   }
-  const cases = [...new Set(results.value.filter((r) => r.status === 'failed' || r.status === 'broken').map((r) => r.caseId))].slice(0, DEFECT_CASE_CAP)
-  if (!cases.length) {
-    if (mySeq === dseq) {
-      defectsRows.value = [] // no failing cases: no defects, honestly
-      defectsLoading.value = false
-    }
-    return
-  }
   defectsLoading.value = true
   try {
-    const lists = await Promise.all(
-      cases.map((c) =>
-        api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects`, {
-          params: { case: c, state: 'all', limit: 10 },
-        }).catch((): ListEnvelope<Defect> => ({ data: [] })),
-      ),
-    )
+    const res = await api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects`, {
+      params: { filter: `testrun==${testrunId.value}`, state: 'all', limit: DEFECT_FETCH_CAP },
+    })
     if (mySeq !== dseq) return // a newer call owns the rows
-    const byId = new Map<string, Defect>()
-    for (const l of lists) for (const d of l.data) if (!byId.has(d.id)) byId.set(d.id, d)
-    defectsRows.value = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+    defectsRows.value = [...res.data].sort((a, b) => b.updatedAt - a.updatedAt)
+  } catch {
+    if (mySeq === dseq) defectsRows.value = [] // the tab degrades to the honest empty state
   } finally {
     if (mySeq === dseq) defectsLoading.value = false
   }
@@ -2563,7 +2557,8 @@ const durationText = computed(() => {
             </p>
           </template>
 
-          <!-- DEFECTS: tied to this run's failing cases (bounded fan-out) -->
+          <!-- DEFECTS: THIS RUN's defects (the testrun==<id> filter,
+               server-side; the retired fan-out named failing cases) -->
           <template v-else-if="paneTab === 'defects'">
             <p
               v-if="defectsLoading && !defectsRows.length"
@@ -2575,7 +2570,7 @@ const durationText = computed(() => {
             <template v-else-if="defectsRows.length">
               <ul class="rp-defects">
                 <li
-                  v-for="d in defectsRows.slice(0, 12)"
+                  v-for="d in defectsRows.slice(0, DEFECT_ROWS_SHOWN)"
                   :key="d.id"
                 >
                   <span
@@ -2591,25 +2586,27 @@ const durationText = computed(() => {
                 </li>
               </ul>
               <p
-                v-if="defectsRows.length > 12"
+                v-if="defectsRows.length > DEFECT_ROWS_SHOWN"
                 class="rp-none"
               >
-                + {{ defectsRows.length - 12 }} more: open Defects for all.
+                + {{ defectsRows.length - DEFECT_ROWS_SHOWN }} more: open this run in Defects.
               </p>
               <!-- B1A-06 (FABLE-DECIDED): a triager who saw ONE defect lands
-                   on it; the registry stays reachable as the footer -->
+                   on it; the registry stays reachable as the footer — scoped
+                   to this run (the prefilled testrun filter, the same
+                   machinery the tab itself rides) -->
               <p class="rp-none">
                 <router-link
                   class="rp-defects-all"
-                  :to="{ name: 'defects', params: projectParams(project) }"
-                >All defects →</router-link>
+                  :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
+                >This run in Defects →</router-link>
               </p>
             </template>
             <p
               v-else
               class="rp-none"
             >
-              {{ hasFailures ? 'No defects linked to this run’s failing cases.' : 'No failures in this run: nothing to triage.' }}
+              {{ hasFailures ? 'No defects in this run: its failures triaged clean or still unconfirmed.' : 'No failures in this run: nothing to triage.' }}
             </p>
           </template>
 

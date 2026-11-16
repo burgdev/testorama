@@ -34,6 +34,7 @@ import { canMaintainProject } from '@/lib/collab'
 import { builtinEnumValues, 
   contextNoun,
   filterContains,
+  fieldOf,
   joinConnector,
   loadFieldRegistries,
   normalizeRsql,
@@ -367,10 +368,15 @@ onMounted(async () => {
   }
 })
 
-/** closed vocabularies (case fields answer locally) */
+/** closed vocabularies: the CONTEXT's own fields answer FIRST (a
+ *  context's enum self-describes on its field — the case-fields law
+ *  extended to every builtin enum; one context's `status` is never
+ *  another's: the defect states are not the result statuses), then
+ *  the shared case-field vocabularies. */
 function closedVocab(key: string): string[] | null {
-  const def = CASE_FIELDS.find((f) => f.value === key)
-  return def?.values ?? null
+  const own = fieldOf(groups.value, key)
+  if (own?.values) return own.values
+  return CASE_FIELDS.find((f) => f.value === key)?.values ?? null
 }
 const scalarCtx = computed<'testruns' | 'cases'>(() =>
   props.context === 'cases' ? 'cases' : 'testruns',
