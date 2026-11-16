@@ -23,7 +23,10 @@ import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
+import { useAuthStore } from '@/stores/auth'
 import { useViewport } from '@/lib/viewport'
+import { apiBase } from '@/lib/runtimeEnv'
+import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import { filterContains } from '@/lib/filterContexts'
 import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
@@ -596,6 +599,39 @@ watch(project, fetchLabelKinds, { immediate: true })
 const hasAny = computed(() => total.value > 0)
 const filteredEmpty = computed(() => !loading.value && !error.value && !groupBy.value && items.value.length === 0)
 
+// --- the first-upload on-ramp (B1A-14 / B1AR2-03, fix-b1a-14) --------
+// The truly-empty project's hardest journey step, answered with the
+// exact command: the round-1 FABLE finding's "simplicity bar's biggest
+// win for a new user". The shape mirrors the docs' own example
+// (docs/send-results/cli.md): the testorama binary (the naming law —
+// the UI never assumes the testo alias), the server the web client
+// itself talks to (env.js apiBase, else this origin — the MyTokens
+// MCP-row precedent), and the route's project segment (the same
+// segment this page's own API calls carry; the server resolves id or
+// slug interchangeably). local#1 is the quick start's first-run ref.
+const auth = useAuthStore()
+const uploadServerUrl = computed(() => apiBase() || window.location.origin)
+const uploadCommand = computed(
+  () =>
+    `testorama upload --api-url ${uploadServerUrl.value} --project ${project.value}` +
+    ' --testrun-ref local#1 --results-dir allure-results',
+)
+const uploadCopied = ref(false)
+async function copyUploadCommand() {
+  try {
+    await navigator.clipboard.writeText(uploadCommand.value)
+    uploadCopied.value = true
+    setTimeout(() => (uploadCopied.value = false), 2000)
+  } catch {
+    /* clipboard unavailable (insecure context) — the slab stays selectable */
+  }
+}
+/** the honest login note (the command adapts to the server it names):
+ *  a server that is not auth=none rejects the bare command, so one
+ *  line names the step. 'anonymous' is auth=none; 'loading' is the
+ *  brief pre-probe window the app shell resolves before views bind. */
+const needsLogin = computed(() => auth.status !== 'anonymous' && auth.status !== 'loading')
+
 // the compact ⋯ menu (R5 §2.4): the toolbar's secondary actions —
 // Show hidden, Latest per group (grouping only), CSV. Toggles carry
 // their live state as the check glyph; CSV keeps its disabled law.
@@ -818,6 +854,41 @@ onBeforeUnmount(() => loadSeq++)
       >
         Clear the filter
       </button>
+      <!-- B1A-14: the first-upload on-ramp rides ONLY the truly-empty
+           project — a filter that matches nothing keeps the filter
+           shape above (the project may hold runs under a looser one) -->
+      <div
+        v-else
+        class="upload-cmd"
+        data-testid="testruns-empty-upload"
+      >
+        <div class="cmd-row">
+          <code
+            class="tor-mono cmd"
+            data-testid="testruns-empty-upload-command"
+          >{{ uploadCommand }}</code>
+          <button
+            class="tor-btn ghost small"
+            type="button"
+            aria-label="Copy the upload command"
+            data-testid="testruns-empty-copy"
+            @click="copyUploadCommand"
+          >
+            {{ uploadCopied ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+        <p
+          v-if="needsLogin"
+          class="cmd-note"
+        >
+          This server has a login. Run <code class="tor-mono">testorama login</code>
+          once first, or use <code class="tor-mono">TESTORAMA_API_KEY</code> in CI.
+        </p>
+        <a
+          class="tor-verb"
+          :href="DOCS_LINKS.sendResultsCli"
+        >See the upload guide</a>
+      </div>
     </EmptyState>
     <!-- result grouping v2: single-key group_by renders collapsible
          group headers (value, count, aggregate counters) with the
@@ -1258,5 +1329,45 @@ onBeforeUnmount(() => loadSeq++)
 .csv:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+/* ── B1A-14: the first-upload on-ramp (fix-b1a-14) — the empty
+   project's copyable command slab. The empty state's law holds: muted
+   copy over the watermark, ONE teal verb (the docs link); the copy
+   control is the quiet ghost of the button law, and the slab wraps
+   (overflow-wrap) so long server URLs never clip at compact ── */
+.upload-cmd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--tor-space-2);
+  max-width: 100%;
+}
+.cmd-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--tor-space-1);
+  max-width: 100%;
+}
+.upload-cmd .cmd {
+  padding: 5px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-xs);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.cmd-note {
+  margin: 0;
+  max-width: 52ch;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.cmd-note code {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
 }
 </style>
