@@ -32,6 +32,13 @@ type Metrics struct {
 	IngestUploads  *CappedCounterVec   // testorama_ingest_uploads_total{project, outcome=ok|rejected|quarantined}
 	IngestResults  *CappedCounterVec   // testorama_ingest_results_total{project, format}
 	IngestBatchDur *CappedHistogramVec // testorama_ingest_batch_duration_seconds{project}
+	// fix-b5-quick B5-07: the attempt-plane vs commit-plane split.
+	// uploads/results/duration stay; batches_total disambiguates every
+	// attempt by outcome (committed | rolled_back | rejected) and
+	// writer_hold observes the write-transaction window — the B5-01
+	// acceptance number (writer hold p95) as a scraped series.
+	IngestBatches    *CappedCounterVec   // testorama_ingest_batches_total{project, outcome}
+	IngestWriterHold *CappedHistogramVec // testorama_ingest_writer_hold_seconds{project}
 
 	// testRuns (testrun_tests lands with the 01 window work — M0 excludes it)
 	TestRunDur *CappedHistogramVec // testorama_testrun_duration_seconds{project}
@@ -124,6 +131,11 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 		[]string{"project", "format"})
 	m.IngestBatchDur = hist("testorama_ingest_batch_duration_seconds",
 		"Ingest batch wall time", []string{"project"})
+	m.IngestBatches = cap("testorama_ingest_batches_total",
+		"Ingest batch attempts by outcome (committed | rolled_back | rejected)",
+		[]string{"project", "outcome"})
+	m.IngestWriterHold = hist("testorama_ingest_writer_hold_seconds",
+		"Ingest write-transaction hold window (the single-writer occupancy)", []string{"project"})
 
 	m.TestRunDur = hist("testorama_testrun_duration_seconds",
 		"TestRun duration (create → finish), observed at every finish path", []string{"project"})
@@ -232,12 +244,32 @@ func (m *Metrics) IngestResultsAdd(project, format string, n int) {
 }
 
 // IngestBatchDuration observes one batch's wall time (nil-safe; see
-// IngestUpload).
+// IngestUpload). fix-b5-quick B5-07: committed batches only — a
+// rolled-back attempt is an attempt (ingest_batches_total{rolled_back}),
+// not a duration sample.
 func (m *Metrics) IngestBatchDuration(project string, seconds float64) {
 	if m == nil {
 		return
 	}
 	m.IngestBatchDur.Observe(seconds, project)
+}
+
+// IngestBatchOutcome counts one batch attempt's outcome on the commit-
+// plane counter (committed | rolled_back | rejected; nil-safe).
+func (m *Metrics) IngestBatchOutcome(project, outcome string) {
+	if m == nil {
+		return
+	}
+	m.IngestBatches.Inc(project, outcome)
+}
+
+// IngestWriterHoldSeconds observes the batch commit seam's wall window —
+// the writer occupancy the performance bar judges (nil-safe).
+func (m *Metrics) IngestWriterHoldSeconds(project string, seconds float64) {
+	if m == nil {
+		return
+	}
+	m.IngestWriterHold.Observe(seconds, project)
 }
 
 // StorageOp records one backend operation outcome. Nil-safe.

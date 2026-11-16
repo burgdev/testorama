@@ -278,6 +278,11 @@ type APIError struct {
 	// BatchID surfaces the quarantine batch on 409 testrun-closed responses
 	// so agents can ack what was parked (spec 02).
 	BatchID string `json:"batchId,omitempty"`
+	// RetryAfterSeconds (fix-b5-quick B5-04, wire-hidden): when > 0 the
+	// server's error writer stamps the Retry-After response header — the
+	// honest hint on the busy-class 503 (storage-busy) so non-CLI clients
+	// converge instead of hammering.
+	RetryAfterSeconds int `json:"-"`
 
 	retryTestRun bool // Postgres first-sighting race: reload testRun and redo once
 }
@@ -291,12 +296,31 @@ func apiErr(status int, code, msg, guidance string) *APIError {
 // internalErr hides the underlying cause behind an opaque 500 with a
 // correlation id: the real error (driver/SQL/path text included) is logged
 // internally, never leaked to the response (spec 02 error hygiene).
+// EXCEPT the busy class (fix-b5-quick B5-04): SQLite lock contention is
+// a normal retryable state under write concurrency, not a server fault —
+// it maps to 503 + Retry-After (storage-busy) so ordinary sharded-CI
+// upload shapes never see a 500.
 func (s *Service) internalErr(err error) *APIError {
+	if db.IsSQLiteBusy(err) {
+		s.log.Warn("ingest storage busy — surfacing 503", "err", err.Error())
+		return &APIError{
+			Status: 503, Code: "storage-busy",
+			Message:           "storage is under heavy write load; retry shortly",
+			Guidance:          "safe to retry the same batch (ingest is idempotent)",
+			RetryAfterSeconds: busyRetryAfterSeconds,
+		}
+	}
 	corr := ids.New()[:12]
 	s.log.Error("ingest internal error", "correlationId", corr, "err", err.Error())
 	return apiErr(500, "internal",
 		"internal error; quote correlation id "+corr+" when reporting this", "")
 }
+
+// busyRetryAfterSeconds is the Retry-After hint on storage-busy 503s:
+// busy_timeout is 30s and the burst contention windows in the Block 5
+// probes were seconds — 2s asks the client to rejoin the queue without
+// storming it. Package var so tests can pin it.
+var busyRetryAfterSeconds = 2
 
 // errConcurrentCreate marks a lost first-sighting race (project, testRun,
 // case, or raw-version allocation): the unique index won on another writer
@@ -400,7 +424,27 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 		}
 		// Nil-safe helpers (obs.Metrics methods no-op on a nil receiver):
 		// a bare-constructor service (no AttachMetrics) is unmetered.
-		s.opt.Metrics.IngestBatchDuration(req.Project, time.Since(start).Seconds())
+		//
+		// fix-b5-quick B5-07 — the attempt plane vs the commit plane:
+		// uploads_total keeps its attempt-plane {ok|rejected} shape
+		// (dashboards already read it), but batch_duration now samples
+		// COMMITTED batches only (a rolled-back attempt used to inflate
+		// it — 100k "results" and two duration samples for two dead 50k
+		// batches), and every attempt lands on batches_total with its
+		// honest outcome: committed (200 ack), rolled_back (5xx-class —
+		// the work never landed), rejected (4xx-class client error).
+		batchOutcome := "committed"
+		if aerr != nil {
+			if aerr.Status >= 500 {
+				batchOutcome = "rolled_back"
+			} else {
+				batchOutcome = "rejected"
+			}
+		}
+		s.opt.Metrics.IngestBatchOutcome(req.Project, batchOutcome)
+		if batchOutcome == "committed" {
+			s.opt.Metrics.IngestBatchDuration(req.Project, time.Since(start).Seconds())
+		}
 		s.opt.Metrics.IngestUpload(req.Project, outcome)
 	}()
 	if req.Project == "" {
@@ -680,16 +724,15 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 
 	// --- 1. Parse + normalize per file (pure; per-file errors quarantine at
 	// staging). Files that turn out to be noop re-uploads are dropped there.
-	// The parse stage span (spec 11) wraps the loop; the results counter
-	// counts parsed results by format (spec 11 ingest series).
+	// The parse stage span (spec 11) wraps the loop. The per-format results
+	// counter moved POST-COMMIT (fix-b5-quick B5-07): parse-time counting
+	// made rolled-back attempts count as ingested work (100k "results"
+	// for two dead 50k batches — block-5-evidence §2.4); only committed
+	// work counts now.
 	pctx, parseSpan := obs.StartIngestStage(ctx, "parse")
 	parsed := make([]parsedFile, len(p.req.Files))
 	for i := range p.req.Files {
 		parsed[i].results, parsed[i].props, parsed[i].globals, parsed[i].err = parseFile(p.req.Files[i])
-		if parsed[i].err == nil {
-			s.opt.Metrics.IngestResultsAdd(p.projectID,
-				formatOf(p.req.Files[i].Name), len(parsed[i].results))
-		}
 	}
 	obs.EndOK(parseSpan)
 
@@ -723,8 +766,13 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// re-runs process() — parse and transform once more: plugins are
 	// called twice there, over a fresh parse, never applied twice to
 	// the same results.)
+	// fix-b5-quick B5-07: the seam's wall window is the WRITER HOLD —
+	// observed per attempt outcome (committed or rolled back, the
+	// occupancy is real either way); the B5-01 acceptance number (writer
+	// hold p95) reads off testorama_ingest_writer_hold_seconds.
 	sctx, storeSpan := obs.StartIngestStage(pctx, "store")
 	batchID := ids.New()
+	writerHoldStart := time.Now()
 	commit, cerr := s.commitBatchRetryBusy(sctx, commitParams{
 		org:       p.org,
 		projectID: p.projectID, projectNew: p.projectNew, mintSpace: p.mintSpace,
@@ -733,6 +781,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		source: p.req.Source, executorProps: p.executorProps, lease: p.req.Lease,
 		chain: chain, transformSkipped: transformSkipped,
 	})
+	s.opt.Metrics.IngestWriterHoldSeconds(p.projectID, time.Since(writerHoldStart).Seconds())
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
 	// regardless of the commit outcome (storage is append-only). The emit
@@ -756,13 +805,36 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	obs.EndOK(storeSpan)
 	s.countQuarantined(p.projectID, commit.outcomes)
 
+	// --- 4a. Commit-plane results counter (fix-b5-quick B5-07): the
+	// batch's write transaction LANDED — its parsed results count now,
+	// exactly once, by format. A rolled-back attempt never reaches here.
+	for i := range parsed {
+		if parsed[i].err == nil {
+			s.opt.Metrics.IngestResultsAdd(p.projectID,
+				formatOf(p.req.Files[i].Name), len(parsed[i].results))
+		}
+	}
+
 	// --- 5. Attachments: content-addressed blobs, put-if-absent (spec 03).
 	// Refs are immutable and the registry dedupes, so best-effort post-commit
 	// is safe; attachment.stored fires for dedup hits and new blobs alike.
 	// The pass carries its own stage name — "emit" belongs to the outbox
 	// writes above, not to the blob pass.
+	//
+	// B5-04 (fix-b5-quick): the pass runs under the SAME bounded busy-retry
+	// the batch seam uses — this lane is where the 8-parallel-burst 500
+	// leaked from (block-5-evidence §2.3): the batch commits, then the
+	// per-attachment transactions lose the write lock to a sibling batch
+	// and SQLITE_BUSY surfaced as a client-visible 500. The lane is
+	// idempotent (PutIfAbsent + ON CONFLICT DO NOTHING), so a restart
+	// converges; residual busy maps to 503 + Retry-After in internalErr.
 	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
-	metricAtts, attErr := s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results)
+	var metricAtts []mh.Attachment
+	var attErr error
+	_, attErr = retryOnBusy(actx, busyRetryAttempts, busyRetryPause, func() (struct{}, error) {
+		metricAtts, attErr = s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results)
+		return struct{}{}, attErr
+	})
 	if attErr != nil {
 		// The blob plane is the ONLY copy for deduped attachment files; a
 		// failed store must fail the batch so the client retries (the
@@ -996,29 +1068,24 @@ var (
 // captureBusy517 harness). Never set outside tests.
 var commitBatchFault func() error
 
+// storeAttachmentsFault is a TEST SEAM (fix-b5-quick B5-04, mirrors
+// commitBatchFault above): when non-nil, storeAttachments consults it
+// before running, and a busy-class error forces the retryOnBusy wrap at
+// the call site end-to-end. Real contention cannot reach the lane on
+// demand (busy_timeout absorbs the transient window). Never set outside
+// tests.
+var storeAttachmentsFault func() error
+
 // retryOnBusy runs fn, restarting it WHOLE while its error classifies
 // as SQLite lock contention (db.IsSQLiteBusy), up to `attempts` calls
 // with exponentially growing pauses between them. Non-contention
 // errors pass through after the first call; a context cancellation
-// during a backoff returns the pending error at once. Generic so the
-// batch commit and any later seam share one bounded-retry shape.
+// during a backoff returns the pending error at once. Delegates to the
+// shared db.RetryOnBusy (fix-b5-quick B5-04 opened the helper to the
+// ops job registry too); the local spelling keeps the package-var
+// (busyRetryAttempts/Pause) test seam.
 func retryOnBusy[T any](ctx context.Context, attempts int, pause time.Duration, fn func() (T, error)) (T, error) {
-	var out T
-	var err error
-	for attempt := 0; attempt < attempts; attempt++ {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return out, err
-			case <-time.After(pause * (1 << (attempt - 1))): // p, 2p, 4p …
-			}
-		}
-		out, err = fn()
-		if err == nil || !db.IsSQLiteBusy(err) {
-			return out, err
-		}
-	}
-	return out, err
+	return db.RetryOnBusy(ctx, attempts, pause, fn)
 }
 
 // commitBatchRetryBusy runs commitBatch with bounded restarts on SQLite
@@ -2105,6 +2172,16 @@ type attLink struct {
 // the +metrics marker preserved verbatim (its job is ingest-side).
 func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunID string,
 	staged []stagedFile, parsed []parsedFile, results []model.Result) ([]mh.Attachment, error) {
+	// TEST SEAM (fix-b5-quick B5-04, mirrors commitBatchFault): injects an
+	// error before the pass runs so the busy-retry wrap at the call site
+	// can be exercised end-to-end with an authentic *sqlite.Error — real
+	// contention cannot reach this lane on demand (busy_timeout absorbs
+	// the transient window). Never set outside tests.
+	if fault := storeAttachmentsFault; fault != nil {
+		if ferr := fault(); ferr != nil {
+			return nil, fmt.Errorf("attachment lane: %w", ferr)
+		}
+	}
 	now := nowMillis()
 	byBase := map[string]int{} // base name → staged index
 	for i := range staged {

@@ -26,6 +26,16 @@ import (
 	"github.com/burgdev/testorama/internal/obs"
 )
 
+// jobBusyAttempts / jobBusyPause bound the in-place busy retry around a
+// job pass (fix-b5-quick B5-04): attempt 1 plus 2 restarts, each after an
+// exponentially growing pause — busy_timeout absorbs the transient
+// window, the retry only fires when a sibling writer (typically ingest)
+// held the write lock past it. Package vars so tests can shrink them.
+var (
+	jobBusyAttempts = 3
+	jobBusyPause    = 100 * time.Millisecond
+)
+
 // Job names (spec 09 registry table).
 const (
 	JobGC         = "gc"          // GC + retention ladder purge (maintenance window, default daily)
@@ -404,7 +414,15 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 	}()
 
 	start := r.now()
-	summary, runErr := j.Run(runCtx)
+	// B5-04 (fix-b5-quick): lock contention against ingest is NORMAL for
+	// jobs on the write pool (the 8-parallel burst showed state-snapshot
+	// and analytics failing BUSY — block-5-evidence §2.3). Retry the
+	// whole pass in place, still under this lease + heartbeat; jobs are
+	// tick-shaped and idempotent, so a restart converges. Package vars so
+	// tests can shrink the pauses.
+	summary, runErr := db.RetryOnBusy(runCtx, jobBusyAttempts, jobBusyPause, func() (map[string]any, error) {
+		return j.Run(runCtx)
+	})
 	cancel()
 	wg.Wait()
 	duration := r.now().Sub(start)
@@ -412,6 +430,15 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 	outcome := "ok"
 	if runErr != nil {
 		outcome = "error"
+		if db.IsSQLiteBusy(runErr) {
+			// Residual contention after the retry budget: a warn-class
+			// state the next tick retries naturally — recorded with its own
+			// outcome label so operators size contention without paging on
+			// it as an error.
+			outcome = "busy"
+			r.log.Warn("job deferred: storage busy (next tick retries)",
+				"job", name, "err", runErr.Error())
+		}
 	}
 	if summary == nil {
 		summary = map[string]any{}

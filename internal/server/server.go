@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -589,7 +590,12 @@ func (s *Server) Handler() http.Handler {
 	// too, inside errorsMiddleware so its 421/403s carry the header
 	// baseline. orgURL stays OUTSIDE the gate: it consumes the Host
 	// (org-subdomain routing) and must not run against a foreign Host.
-	core := s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux))))
+	// Wire compression (fix-b5-quick B5-05) wraps OUTERMOST of the core
+	// plane: one gzip negotiator over API JSON, UI statics and the report
+	// viewer, with the judgment's named exclusions (SSE, /files bytes,
+	// artifact bodies, the token plane) enforced in middleware_compress.go.
+	// [FLAGGED shared-wiring mount: 1 wrap — the fix-b5-quick lane]
+	core := s.compressResponses(s.orgURL(s.versioned(s.authed(s.orgCheck(s.mux)))))
 	if s.originGate != nil {
 		core = s.originGate.Wrap(core)
 	}
@@ -718,8 +724,19 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 		apiErr = &ingest.APIError{Status: 500, Code: "internal",
 			Message: "internal error; quote correlation id " + corr + " when reporting this"}
 	}
+	// The busy-class 503 carries its retry hint as the machine header
+	// (fix-b5-quick B5-04): non-CLI clients converge on Retry-After
+	// instead of guessing. Stamped at the ONE error writer so no route
+	// can forget it.
+	if apiErr.RetryAfterSeconds > 0 {
+		w.Header().Set("Retry-After", itoa(apiErr.RetryAfterSeconds))
+	}
 	s.writeJSON(w, apiErr.Status, apiErr)
 }
+
+// itoa keeps the hot error path free of a fmt import cycle-of-thought;
+// strconv is the honest spelling.
+func itoa(n int) string { return strconv.Itoa(n) }
 
 // limited wraps an upload handler with the request-body cap (hot-reloaded
 // TESTORAMA_MAX_BODY / limits.max_body_mb when a manager is wired).

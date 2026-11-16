@@ -121,6 +121,12 @@ type Client struct {
 	base   string // origin, e.g. http://127.0.0.1:8080
 	apiKey string
 	hc     *http.Client
+	// maxResp is the per-client response cap (fix-b5-quick B5-03): 0 =
+	// the MaxResponseBytes default. The upload lanes size it to the
+	// batch they posted (BatchAckCap) so a committed batch's ack — one
+	// per-file outcome per uploaded file — can never trip the fixed
+	// default and report failure for landed data.
+	maxResp int
 }
 
 // New builds a client for one server origin. apiKey may be empty (auth
@@ -138,6 +144,32 @@ func New(base, apiKey string, timeout time.Duration) *Client {
 // downstream json.Unmarshal with a confusing syntax error instead of
 // telling the caller to narrow the query).
 const MaxResponseBytes = 1 << 22 // 4 MiB
+
+// BatchAckCap sizes the response cap for one batch upload call: the
+// default plus a per-file ack budget (one FileOutcome JSON ≈ 220B —
+// filename + sha256 + status; 512B leaves a 2x margin for long paths).
+// The Block 5 incident: a committed 56,250-file batch's ack (~10MiB)
+// tripped the 4MiB default, the CLI reported rc=2 for LANDED data, and
+// the retry loop re-POSTed everything (the upload_files shadow-row
+// multiplier). A non-positive file count falls back to the default.
+func BatchAckCap(files int) int {
+	if files <= 0 {
+		return MaxResponseBytes
+	}
+	return MaxResponseBytes + files*512
+}
+
+// SetMaxResponseBytes overrides the per-client response cap (n <= 0
+// restores the MaxResponseBytes default). The bounded-read guarantee
+// holds at any setting: a bigger-than-cap body is still an explicit
+// error, never silently truncated bytes.
+func (c *Client) SetMaxResponseBytes(n int) {
+	if n <= 0 {
+		c.maxResp = 0
+		return
+	}
+	c.maxResp = n
+}
 
 // Base returns the server origin (scheme://host:port, no trailing slash).
 func (c *Client) Base() string { return c.base }
@@ -187,14 +219,18 @@ func (c *Client) CallRawStatus(ctx context.Context, method, path, contentType st
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
+	cap := c.maxResp
+	if cap <= 0 {
+		cap = MaxResponseBytes
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(cap)+1))
 	if err != nil {
 		return resp.StatusCode, nil, err
 	}
-	if len(data) > MaxResponseBytes {
+	if len(data) > cap {
 		return resp.StatusCode, nil, fmt.Errorf(
 			"response exceeds the %d MiB client cap (GET %s); narrow it with --limit or a filter",
-			MaxResponseBytes>>20, path)
+			cap>>20, path)
 	}
 	if resp.StatusCode >= 400 {
 		ae := &APIError{Status: resp.StatusCode}

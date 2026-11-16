@@ -58,20 +58,34 @@ func (s *Service) afterPropertyWritesTx(ctx context.Context, ex db.MilestoneExec
 // re-create): same trio on the write pool, outside any transaction.
 // Failures log and never fail the API call — the engine is idempotent
 // and the scan + project pass reconcile any drift.
+// B5-04 (fix-b5-quick): the pass runs under the bounded busy-retry — the
+// "analytics: run lookup … database is locked" failure in the Block 5
+// burst was this lane losing the write pool to ingest; a restart
+// converges (the engine is idempotent), the residual logs once.
 func (s *Service) afterPropertyWritesStandalone(ctx context.Context, runID string, written []model.Property) {
 	if len(written) == 0 {
 		return
 	}
+	_, err := retryOnBusy(ctx, busyRetryAttempts, busyRetryPause, func() (struct{}, error) {
+		return struct{}{}, s.afterPropertyWritesStandaloneOnce(ctx, runID, written)
+	})
+	if err != nil {
+		s.log.Error("analytics after property write", "testrun", runID, "err", err.Error())
+	}
+}
+
+// afterPropertyWritesStandaloneOnce is the retried body: the run lookup
+// plus the milestone/property trio, returning errors for the busy-retry
+// seam instead of logging them per attempt.
+func (s *Service) afterPropertyWritesStandaloneOnce(ctx context.Context, runID string, written []model.Property) error {
 	var org, projectID string
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT org_id, project_id FROM testruns WHERE id = ?`), runID).Scan(&org, &projectID); err != nil {
-		s.log.Error("analytics: run lookup", "testrun", runID, "err", err.Error())
-		return
+		return fmt.Errorf("analytics run lookup: %w", err)
 	}
 	der, err := s.afterPropertyWritesTx(ctx, s.db.Write, org, projectID, runID, written, nowMillis())
 	if err != nil {
-		s.log.Error("analytics after property write", "testrun", runID, "err", err.Error())
-		return
+		return err
 	}
 	// The capped outcome has no batch response to ride here (the finish
 	// body's standalone write) — the guard-rail text logs; the run detail
@@ -80,6 +94,7 @@ func (s *Service) afterPropertyWritesStandalone(ctx context.Context, runID strin
 		s.log.Warn("milestone auto-create cap held the run unassigned",
 			"testrun", runID, "milestone", der.Name, "warning", der.Warning)
 	}
+	return nil
 }
 
 // --- property precedence (the shared winner law) --------------------------------

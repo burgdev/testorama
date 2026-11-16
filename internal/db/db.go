@@ -442,3 +442,31 @@ func splitURL(raw string) (scheme, rest string, err error) {
 // IsSQLiteBusy lives in the tag-split pair sqlite_driver.go /
 // sqlite_none.go (the srv build links no sqlite driver at all — its
 // answer is a constant false).
+
+// RetryOnBusy runs fn, restarting it WHOLE while its error classifies as
+// SQLite lock contention (IsSQLiteBusy), up to `attempts` calls with
+// exponentially growing pauses between them (p, 2p, 4p …). Non-contention
+// errors pass through after the first call; a context cancellation during
+// a backoff returns the pending error at once. Generic so every
+// busy-class seam shares one bounded-retry shape (fix-b5-quick B5-04):
+// the ingest batch commit, the post-commit attachment lane, and the ops
+// job registry. Bounded on purpose — a permanently-held lock must
+// surface, not spin.
+func RetryOnBusy[T any](ctx context.Context, attempts int, pause time.Duration, fn func() (T, error)) (T, error) {
+	var out T
+	var err error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return out, err
+			case <-time.After(pause * (1 << (attempt - 1))):
+			}
+		}
+		out, err = fn()
+		if err == nil || !IsSQLiteBusy(err) {
+			return out, err
+		}
+	}
+	return out, err
+}

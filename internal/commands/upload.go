@@ -481,6 +481,15 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 	for k, v := range lease.batchHeaders() {
 		hdrs[k] = v
 	}
+	// fix-b5-quick B5-03: size the response cap to THIS batch. The ack
+	// carries one per-file outcome per uploaded file; a committed 56k-file
+	// batch's ack (~10MiB) tripped the fixed 4MiB default, the CLI reported
+	// rc=2 for LANDED data, and the retry loop re-POSTed everything (the
+	// upload_files shadow-row multiplier). A failed walk keeps the default
+	// cap — the POST itself will surface the walk's error anyway.
+	if files, ferr := collectResultFiles(root); ferr == nil {
+		cl.SetMaxResponseBytes(apiclient.BatchAckCap(len(files)))
+	}
 	err := Retry(ctx, retries, time.Second, func() error {
 		body, errBody := zipDirStream(ctx, root, reportURL, envProps)
 		if errBody != nil {
@@ -1315,7 +1324,11 @@ func importRequestHeaders(flagHeaders []string) (map[string]string, error) {
 // entries, environment.properties is merged (env-file keys win per-key,
 // matching the runner's mergeEnvProperties) or synthesized — the entries
 // ride the testrun as properties.
-func zipDirStream(ctx context.Context, root, reportURL string, envProps map[string]string) (io.Reader, error) {
+// collectResultFiles lists one results dir's regular files as
+// slash-separated rel paths, sorted (zipDirStream's walk, factored so
+// the batch lane can size its response cap to the batch before
+// zipping — fix-b5-quick B5-03).
+func collectResultFiles(root string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
@@ -1331,10 +1344,18 @@ func zipDirStream(ctx context.Context, root, reportURL string, envProps map[stri
 	if err != nil {
 		return nil, err
 	}
+	sort.Strings(files)
+	return files, nil
+}
+
+func zipDirStream(ctx context.Context, root, reportURL string, envProps map[string]string) (io.Reader, error) {
+	files, err := collectResultFiles(root)
+	if err != nil {
+		return nil, err
+	}
 	if len(files) == 0 {
 		return nil, fmt.Errorf("results dir %s is empty", root)
 	}
-	sort.Strings(files)
 
 	sawExecutor := false
 	sawEnvProps := false
@@ -1567,6 +1588,9 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	if present := existingFiles(root, small); len(present) > 0 {
 		upPath := "/api/v1/projects/" + url.PathEscape(project) +
 			"/testruns/" + url.PathEscape(lv.ID) + "/uploads"
+		// fix-b5-quick B5-03 (same law as the batch lane): the ack scales
+		// with the posted file count.
+		cl.SetMaxResponseBytes(apiclient.BatchAckCap(len(present)))
 		batchHdrs := lease.batchHeaders()
 		if space != "" {
 			// Belt and suspenders (add-push-space-default): the resolve
