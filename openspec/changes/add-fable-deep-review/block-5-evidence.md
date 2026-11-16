@@ -446,3 +446,92 @@ The PROBE-FINDING register (real problems, each traced to its probe):
 — Gatherer, 2026-11-16. Probe artifacts under `.review/` (gitignored):
 `block5-probeA.txt`, `block5-probeD-{idle,writer-held}.txt`,
 `block5-probeC.txt`, `block5-probeE.txt`, `block5-tw/*`.
+
+---
+
+## Judgment (the advisor, opus 5.5, 2026-11-16)
+
+Read: review-plan.md + this digest. Spot-checked four claims in code,
+all CONFIRMED: no compression middleware anywhere in `internal/server`
+(the only `compress` hits are the zip-bomb guard + attachment
+decompress-on-get); `apiclient/client.go:140` `MaxResponseBytes = 1<<22`;
+`commitBatch` opens ONE `s.db.Write.BeginTx` for the whole batch
+(`ingest/service.go:1060`); the subscriber channel is `make(chan Frame,
+1024)` with drop-on-overflow (`live/manager.go:326,345-363`).
+
+### Two corrections to the digest's reading (the numbers stand)
+
+- **FABLE-DECIDED: the 288s → 1,197s jump is NOT cleanly "instance
+  growth".** Run A had 50k results over **9,000** distinct cases; Run B
+  had **50,000** distinct cases. Every per-case cost in M1 (`ensureCase`
+  INSERT, `latestResultForCase`, case-layer `Maintain`,
+  `reconcileRequirements`, `:1717-1769`) fans ~5.5× wider in Run B. The
+  workload changed AND the DB grew — the two are confounded. Record
+  both numbers as delivered; attribute the 4.2× to "distinct-case fan
+  + grown DB", and treat the per-case work as a first-class suspect in
+  the tx diet (below), not just WAL/freelist pressure.
+- The 218k shadow-row count does not reconcile exactly (4 × 56,250 +
+  the 18k burst = 243k ≠ 218k). The direction (each re-POST writes a
+  fresh shadow set) is trusted; the exact multiplier is not. Re-show
+  must report rows-per-re-POST directly.
+
+### Findings
+
+| ID | Grade | Surface | Problem | Proposed fix | Owner-decision? |
+|---|---|---|---|---|---|
+| B5-01 | **must** | `ingest/service.go:1053` commitBatch + `commands/upload.go:432-446` | One batch = one write tx; a 50k batch holds the instance-global SQLite writer 288s-1,197s; every other write (other CI lanes, triage, jobs) stalls; RSS 503→762MB and a 65-71MB un-checkpointable WAL ride along. Evidence §2.4. | (a) CLI chunks `--results-dir` uploads into bounded batches against the SAME testrun (default ≤2,000 results/chunk, flag-tunable); (b) server caps results-per-batch and rejects over-cap with a 413 that names the chunk flag; (c) tx diet: raw `Put` out of the tx (B3-07), multi-row INSERTs for results/labels/outbox, per-case Maintain/reconcile deferred to a post-commit job, incremental recount. Acceptance: shipped CLI, default flags, 50k-result upload → rc=0; p95 writer hold per tx ≤30s; a concurrent 2k upload completes. | n |
+| B5-02 | **must** | same tx; client ctx cancels the server tx (`registry read: context canceled`) | A client timeout rolls back ALL work; both 50k attempts lost 5 and 20 minutes; no partial progress, no resume. Evidence §2.4 Run B. | Falls out of B5-01(a): chunks commit independently, the server's idempotent dedupe makes a re-run a resume (already-landed chunks noop). Add a CLI test: kill mid-upload → re-run → the remaining chunks land, committed ones are not re-ingested. FABLE-DECIDED: do NOT detach the server tx from the client ctx as the fix — bounded chunks are the cure; a detached 20-minute tx would only hide B5-01. | n |
+| B5-03 | **must** (false failure) / should (shadow rows) | `apiclient/client.go:140` 4MiB cap vs the post-upload verify LIST; upload retry loop | The CLI reports FAILURE (rc=2) for a batch that committed and was announced — CI goes red on landed data — then re-POSTs the full batch 3×, each writing a fresh upload_files shadow set (218k rows for 66k results). Evidence §2.4 Run A. | Verify reads a summary (counts + failed-file list only, paged) not 56k per-file outcomes; a verify-read failure is a WARNING, never a re-POST (retries belong to the POST failing, not the read-back); dedupe-noop re-POSTs write no new shadow rows (or reuse the existing set). Adversarial test: a batch whose outcome list exceeds the cap → rc=0 + exactly one shadow set. | n |
+| B5-04 | **must** | `service.go:2106` storeAttachments (B3-05) + jobs on the write pool | BUSY leaks as a 500 under 8 parallel 2k uploads — a NORMAL sharded-CI shape — and background jobs (state-snapshot, analytics lookup) fail BUSY silently. The CLI's retry hid it; any non-CLI client (curl, CI plugin, reporter) sees a 500. Evidence §2.3. | Cheap: wrap the attachment lane in the same busy-retry the batch tx uses; map any residual SQLITE_BUSY to 503 + Retry-After (never 500); jobs retry on BUSY next tick with a logged counter. Structural (with B5-01c): batch the per-attachment 3 txs into one post-commit tx per batch. Acceptance: 8×2k burst → 0 5xx, 0 job BUSY failures. | n |
+| B5-05 | **must** (cheap, universal) | `internal/server` static + API plane | No wire compression: 1.15MB raw entry (331KB gz), 2.9MB report open, 150-161KiB defect-tree JSON per refresh — every user at every scale pays it, worst on the Block-0 mobile law's 390 viewport. Evidence §2.6. | Precompress embedded assets at build (gzip + brotli siblings, served by Accept-Encoding with `Vary`), gzip middleware on JSON above ~1KiB. EXCLUDE `text/event-stream` (or flush-aware), attachments (already-compressed/opaque — serve stored encoding), and any response that reflects user input next to a secret (token-mint endpoints: BREACH). Acceptance: landing first paint ≤400KiB transferred. | n |
+| B5-06 | should | `ingest/service.go:1647` per-result outbox; `live/manager.go:326,382` | Silent for the whole tx, then one frame per result: 50k frames vs a 1024-frame buffer and a 4096-row replay window ⇒ overflow → reconnect → `resume:reset`. Also bites at normal scale: an 8×2k burst = 16k events > the 4096 window. Evidence §2.5. | Silence: fixed by B5-01(a) (progress per chunk). Flood: coalesce to one `results.ingested{testrun, batch, count, cnt_*}` frame per batch (the web client already debounces + true-ups, `TestRunReportView.vue:1654-1690`, so it needs only the summary); keep per-result rows only if a consumer truly needs them (MCP/webhooks — check before removing). | n |
+| B5-07 | should | ingest metrics | `ingest_results_total` + `batch_duration` count attempts incl. rollbacks (100k results counted for two rolled-back batches). Operators sizing a 500-runs/day instance read lies. Evidence §2.4. | Count on commit; add `ingest_batches_total{outcome=committed|rolled_back|rejected}` and a `writer_hold_seconds` histogram (the B5-01 acceptance number becomes a scraped metric). | n |
+| B5-08 | should | `query/tree.go:729-733`, `compare.go:449` | The tree is O(run latest rows) per request per viewer, uncached: 19ms @2.7k, ~100ms @9k, projected ~0.5s @50k-latest × N viewers × 30s boards. Livable, not yet a wall. Evidence §2.2, P3. | Cache the grouped tree per (run, group_by, filter, MAX(outbox id)) — the run ETag already exists (`service.go:638-643`); serve 304s to repeat viewers. Measure the real 50k-latest point once B5-01 makes it uploadable. | n |
+| B5-09 | should | deployment truth (docs) | At the bar, ~4.4KB/result ⇒ ~100GB/day on SQLite, and single-writer serialization is the SQLite class. Postgres removes the instance-global lock but was NOT probed. | FABLE-DECIDED: the docs name the bar shape (500 runs/day × 50k) as a Postgres deployment, SQLite as the small/medium default, with the measured numbers; the B5-01 re-show runs the P1/P2 probes on the Postgres twin too. | n |
+| B5-10 | nice | `tree.go:28-29` | Defect-tree child cap 1000 vs 200 elsewhere ⇒ ~10× payload. | Align to 200 with the existing "show more" path (check Allure parity for the defect tree first). | n |
+
+### The scale question — what a NORMAL team feels (demo scale: 49 runs / 8,667 results, biggest run 2.7k)
+
+- **Reads: happy.** Every read surface is single-digit to ~30ms at
+  demo scale and unaffected by a held writer (WAL). Nothing to fix
+  for them on the read plane.
+- **Ingest solo: fine.** ~5.8ms/result (288s/50k) ⇒ a 2.7k run lands
+  in ~16s.
+- **What does bite them:** B5-05 (every page load, every user), B5-04
+  (8 sharded CI lanes is ordinary — each lane waits ~143s and the
+  non-CLI clients eat 500s), B5-06's replay-window reset (16k events
+  from one 8-lane burst), B5-07 (their capacity dashboard is wrong).
+- **50k-pathology** (only the bar team): B5-01, B5-02, B5-03's false
+  failure (the 4MiB cap trips near ~50k files), the RSS/WAL spikes,
+  B5-08, B5-09.
+
+### Sequencing
+
+1. **Cheap wave (parallel lanes, disjoint zones):** B5-05 compression
+   (server static/middleware zone); B5-04 busy-retry + 503 mapping +
+   job retry (ingest attachment lane + ops jobs); B5-07 commit-side
+   metrics (ingest metrics); B5-03 verify summary + no re-POST on
+   read-back failure + shadow-row reuse (CLI/apiclient zone).
+2. **Structural-cheap:** B5-01(a)+(b) CLI chunking + server batch cap
+   → closes B5-02 and the silence half of B5-06; bounds RSS + WAL.
+   This single lane turns 50k from "un-uploadable" into "slow but
+   safe" — the highest value per line in the block.
+3. **Structural:** B5-01(c) tx diet (B3-07 Put out, B3-05 attachments
+   batched, multi-row INSERTs, deferred case layer — the distinct-case
+   fan is the prime suspect per the correction above), B5-06 frame
+   coalescing.
+4. **Then:** B5-08 tree cache + the real 50k-latest measurement; B5-09
+   Postgres twin probe + docs; B5-10.
+
+### Cross-block ledger (recorded)
+
+- **B3-07 — number DELIVERED:** writer hold per 50k batch 288s (fresh,
+  9k cases) / 1,197.5s (grown DB, 50k cases — confounded, see above);
+  25k ≈ 145s fresh; 8 parallel 2k uploads: p95 ~143s client wall,
+  60-120s server per batch, ~18s effective serialized service time.
+  The measurement ask is CLOSED; the fix (raw Put out of the tx) stays
+  OPEN under B5-01(c).
+- **B3-05 — number DELIVERED** (3 txs × 6,250 attachments ≈ 18.7k txs
+  per 50k batch; the BUSY-500 surface). Fix OPEN under B5-04.
+
+VERDICT: NOT-HAPPY (round 1) — musts: B5-01 (bounded batches + writer hold ≤30s p95), B5-02 (no full-work rollback; chunk resume), B5-03 (no false failure on committed uploads), B5-04 (no BUSY 500s / job failures under 8-way), B5-05 (wire compression); open should/nice: B5-06, B5-07, B5-08, B5-09, B5-10.
