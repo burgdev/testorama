@@ -68,15 +68,6 @@ export function lastRunCells(history: HistoryItem[], opts: { currentRunId?: stri
 const fmtDayTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
 
-/** the honest date form for a run window: time-only when every run
- *  shares a day, day+time once the window spans more (B1A-03: the
- *  label is the compact date-time — "Nov 9, 21:05" — never a bare day
- *  that cannot tell two runs apart) */
-function dateFormatFor(days: string[]): Intl.DateTimeFormat {
-  if (new Set(days).size === 1) return fmtTime
-  return fmtDayTime
-}
-
 /** the cell identity: the run's "#N" tail when the title carries one,
  *  else the short run id (the "short name" law). */
 export function runIdentityOf(entry: HistoryItem): string {
@@ -88,16 +79,37 @@ export function runIdentityOf(entry: HistoryItem): string {
  *  (B1A-03: the identity tail — eight cells reading "#1 · Nov 9" —
  *  carried no signal; the run's ref/title rides the cell's tooltip,
  *  which lastRunTitle already carries first). The date degrades
- *  honestly (the chart-label model): time-only when every run shares
- *  a day, day+time when two runs share a day but the window spans
- *  more, the bare day otherwise. No time at all yields 'unknown run'. */
+ *  honestly (the chart-label model): time-only when a NEIGHBOUR shares
+ *  the day (B1AR2-02: at 390 the day+time form truncated three
+ *  same-day cells to an identical "Nov 9, 21:…" — the day rides only
+ *  the day-change cell, so same-day labels keep the short form and the
+ *  minutes never fall off the 76px cell), day+time on a day change or
+ *  at a window's unshared edge. No time at all yields 'unknown run',
+ *  and no two visible labels read identical (two runs inside one
+ *  minute disambiguate by the run-identity tail). */
 export function lastRunLabels(cells: LastRunCell[]): string[] {
   const times = cells.map((c) => entryTime(c.entry))
-  const fmt = dateFormatFor(times.map((t) => (t === null ? '' : new Date(t).toDateString())))
-  return cells.map((_c, i) => {
-    const t = times[i]
-    return (t === null ? '' : fmt.format(new Date(t))) || 'unknown run'
-  })
+  const days = times.map((t) => (t === null ? '' : new Date(t).toDateString()))
+  const used = new Set<string>()
+  const out: string[] = []
+  for (let i = 0; i < cells.length; i++) {
+    const cell = cells[i]
+    if (!cell) continue
+    const t = times[i] ?? null
+    if (t === null) {
+      out.push('unknown run')
+      continue
+    }
+    const day = days[i] ?? ''
+    const sharesPrev = i > 0 && day === (days[i - 1] ?? '')
+    const sharesNext = i + 1 < days.length && day === (days[i + 1] ?? '')
+    const fmt = sharesPrev || sharesNext ? fmtTime : fmtDayTime
+    let label = fmt.format(new Date(t))
+    if (used.has(label)) label = `${runIdentityOf(cell.entry)} · ${label}`
+    used.add(label)
+    out.push(label)
+  }
+  return out
 }
 
 // ── the B1A-03 fit law: the strip fits its pane, the current run
@@ -133,13 +145,18 @@ export function lastRunWindow(cells: LastRunCell[], n: number): LastRunCell[] {
   return cells.slice(Math.max(0, curIdx - n + 1), curIdx + 1)
 }
 
-/** the honest count line: "10 runs · oldest to newest" when the strip
- *  is full, "3 runs so far · oldest to newest" when the history is
- *  thinner than the window (never a padded, fake-full strip). */
-export function lastRunCountLine(cells: LastRunCell[], max: number): string {
-  const n = cells.length
-  const head = n >= max ? `${n} runs` : `${n} run${n === 1 ? '' : 's'} so far`
-  return `${head} · oldest to newest`
+/** the honest count line (B1AR2-01: the count names the TRUE history
+ *  depth, never the fitted window): "9 of 12 runs · oldest to newest"
+ *  when the pane clips a deeper history ("so far" would claim 9 is all
+ *  there is — the round-2 capture read "9 runs so far" two lines above
+ *  "History 12"), "N runs so far" ONLY when the whole history is
+ *  thinner than the limit (a young case, never a clipped pane), and
+ *  the bare "N runs" when the strip shows everything the limit allows. */
+export function lastRunCountLine(shown: LastRunCell[], total: number, limit: number): string {
+  const tail = ' · oldest to newest'
+  if (shown.length < total) return `${shown.length} of ${total} runs${tail}`
+  if (total < limit) return `${total} run${total === 1 ? '' : 's'} so far${tail}`
+  return `${total} runs${tail}`
 }
 
 /** the hover/accessible title for one cell: the run's ref, the status,

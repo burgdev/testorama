@@ -17,12 +17,28 @@
  * awesome report prints dark ink (gray-950) on the same green —
  * the oracle itself carries this grammar.
  *
+ * FAIL-CLOSED COLOR MATH (fix-review-shoulds B2R2-01): the round-2
+ * review proved the old gate failed OPEN on non-hex values —
+ * rgb()/color-mix()/oklch() parsed to NaN channels, and `NaN < 4.5`
+ * is false, so a drifted token silently counted as passing (live
+ * red: binding failed's ink to oklch() left the old gate 10/10
+ * green). Now every measured value goes through parseCssColor():
+ * hex (3/4/6/8-digit) and rgb()/rgba() resolve; EVERY other shape is
+ * UNMEASURABLE and must be pinned in UNMEASURABLE_ALLOWLIST — the
+ * count assertions below fail the moment a new shape arrives, so a
+ * skip is always a conscious decision, never a silent pass. Alpha
+ * fills composite over the canvas (an 8-digit hex's alpha is never
+ * silently dropped, as the B2-04 badge pair already demands).
+ *
  * Also gated here (B2-04): the nav badge chip's intent pair
  * (info-text on info-bg-subtle, composited over the canvas) and the
- * CAPSULE GRAMMAR check — every rule in the package css or our own
- * seams that paints a `--color-status-<s>-bg` fill must read its text
- * color from the SAME status's `-on-bg` slot (never a hard-coded
- * white, never the shared near-white on a fill that rebound its ink).
+ * CAPSULE GRAMMAR check — SAME-RULE PAIRING everywhere (fix-review-
+ * shoulds, the round-2 package blind spots): every rule that paints a
+ * `--color-status-<s>-bg` fill must carry the SAME status's `-on-bg`
+ * ink in the SAME declaration block (directly or through the rule's
+ * own -fg custom property). A fill rule with no color declaration,
+ * or a fill and its ink split across two selectors, is an OFFENDER —
+ * the old per-block scan passed both silently.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -97,61 +113,155 @@ function resolve(name: string, theme: Theme, seen = new Set<string>()): string {
   return ref ? resolve(ref[1], theme, seen) : raw
 }
 
-// ── WCAG 2.x contrast (sRGB), 8-digit hex composited over a base ──────────
+// ── fail-closed CSS color math (B2R2-01) ─────────────────────────────────
+//
+// The old hexToRgb parseInt'ed ANY string into NaN channels and the
+// gate counted NaN as a pass. parseCssColor resolves exactly the
+// shapes the token cascade can produce today (hex 3/4/6/8-digit,
+// rgb()/rgba() in comma or space form, alpha as number or percent);
+// everything else returns null — UNMEASURABLE, never silently passing.
 
-function hexToRgb(hex: string): [number, number, number, number] {
-  const h = hex.replace('#', '')
-  const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1
-  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), a]
+type Rgba = readonly [number, number, number, number] // r,g,b 0-255; a 0-1
+
+function parseHexColor(v: string): Rgba | null {
+  const m = v.match(/^#([0-9a-f]{3,8})$/i)
+  if (!m) return null
+  const h = m[1]!
+  if (h.length === 3 || h.length === 4) {
+    const r = parseInt(h[0]! + h[0], 16)
+    const g = parseInt(h[1]! + h[1], 16)
+    const b = parseInt(h[2]! + h[2], 16)
+    const a = h.length === 4 ? parseInt(h[3]! + h[3], 16) / 255 : 1
+    return [r, g, b, a]
+  }
+  if (h.length === 6 || h.length === 8) {
+    const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), a]
+  }
+  return null
 }
 
-function luminance(hex: string): number {
-  const [r, g, b] = hexToRgb(hex)
-  const lin = [r, g, b].map((c) => {
-    const s = c / 255
+/** hex + rgb()/rgba() resolve; color-mix()/oklch()/named colors are
+ *  null — the gate pins them in UNMEASURABLE_ALLOWLIST instead of
+ *  measuring garbage. */
+export function parseCssColor(v: string): Rgba | null {
+  const s = v.trim()
+  const hex = parseHexColor(s)
+  if (hex) return hex
+  const m = s.match(
+    /^rgba?\(\s*([\d.]+%?)\s*[, ]\s*([\d.]+%?)\s*[, ]\s*([\d.]+%?)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i,
+  )
+  if (!m) return null
+  const chan = (c: string): number =>
+    c.endsWith('%') ? (parseFloat(c) / 100) * 255 : parseFloat(c)
+  const alphaRaw = m[4]
+  const a =
+    alphaRaw === undefined
+      ? 1
+      : alphaRaw.endsWith('%')
+        ? parseFloat(alphaRaw) / 100
+        : parseFloat(alphaRaw)
+  if ([chan(m[1]!), chan(m[2]!), chan(m[3]!), a].some((n) => !Number.isFinite(n))) return null
+  return [chan(m[1]!), chan(m[2]!), chan(m[3]!), Math.min(1, Math.max(0, a))]
+}
+
+function luminance(c: Rgba): number {
+  const lin = [c[0], c[1], c[2]].map((v) => {
+    const s = v / 255
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
   })
-  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+  return 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]!
 }
 
-function contrast(fg: string, bg: string): number {
+function contrast(fg: Rgba, bg: Rgba): number {
   const l1 = luminance(fg)
   const l2 = luminance(bg)
   const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1]
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** alpha compositing (source-over) for 8-digit hex backgrounds */
-function composite(fgHex: string, baseHex: string): string {
-  const [r, g, b, a] = hexToRgb(fgHex)
-  const [br, bg, bb] = hexToRgb(baseHex)
-  const mix = (f: number, base: number) => Math.round(f * a + base * (1 - a))
-  return (
-    '#' +
-    [mix(r, br), mix(g, bg), mix(b, bb)]
-      .map((c) => c.toString(16).padStart(2, '0'))
-      .join('')
-  )
+/** source-over compositing; the base must be opaque (an alpha canvas
+ *  under an alpha fill is unmeasurable here — the allowlist catches it) */
+function composite(fg: Rgba, baseOpaque: Rgba): Rgba | null {
+  if (baseOpaque[3] !== 1) return null
+  const a = fg[3]
+  const mix = (f: number, b: number) => f * a + b * (1 - a)
+  return [mix(fg[0], baseOpaque[0]), mix(fg[1], baseOpaque[1]), mix(fg[2], baseOpaque[2]), 1]
+}
+
+/** measure an ink-on-fill pair over a canvas: an alpha fill composites
+ *  over the canvas, an alpha ink over the (possibly composited) fill.
+ *  null when any value is unmeasurable — never NaN, never a silent pass. */
+export function measurePair(inkRaw: string, fillRaw: string, canvasRaw: string): number | null {
+  const ink = parseCssColor(inkRaw)
+  const fill = parseCssColor(fillRaw)
+  const canvas = parseCssColor(canvasRaw)
+  if (!ink || !fill || !canvas) return null
+  let fillEff = fill
+  if (fill[3] < 1) {
+    const c = composite(fill, canvas)
+    if (!c) return null
+    fillEff = c
+  }
+  let inkEff = ink
+  if (ink[3] < 1) {
+    const c = composite(ink, fillEff)
+    if (!c) return null
+    inkEff = c
+  }
+  return contrast(inkEff, fillEff)
 }
 
 // ── the gate ───────────────────────────────────────────────────────────────
 
-describe('status contrast gate (B2-01): every fill/on-bg pair >= 4.5:1, both themes', () => {
+interface PairReport {
+  /** measured pairs below 4.5:1, one line each */
+  lines: string[]
+  /** pairs the math could not measure, pinned by the count assertions */
+  skipped: string[]
+  /** how many pairs were measured — asserted, so skips cannot hide */
+  measured: number
+}
+
+/** walk every status pair x both themes through the fail-closed math */
+function statusPairReport(resolveFn: (name: string, theme: Theme) => string = resolve): PairReport {
+  const lines: string[] = []
+  const skipped: string[] = []
+  let measured = 0
   for (const theme of ['light', 'dark'] as const) {
-    it(`${theme}: all ${STATUSES.length} status pairs clear AA`, () => {
-      const lines: string[] = []
-      for (const s of STATUSES) {
-        const bg = resolve(`--color-status-${s}-bg`, theme)
-        const ink = resolve(`--color-status-${s}-on-bg`, theme)
-        const ratio = contrast(ink, bg)
-        if (ratio < 4.5) {
-          lines.push(`${theme}/${s}: ${ratio.toFixed(2)}:1 (ink ${ink} on fill ${bg})`)
-        }
+    for (const s of STATUSES) {
+      const ink = resolveFn(`--color-status-${s}-on-bg`, theme)
+      const fill = resolveFn(`--color-status-${s}-bg`, theme)
+      const canvas = resolveFn('--color-bg-canvas', theme)
+      const ratio = measurePair(ink, fill, canvas)
+      if (ratio === null) {
+        skipped.push(`${theme}/${s}: ink ${ink} on fill ${fill} (over canvas ${canvas})`)
+        continue
       }
-      // the report names every failing pair with its measured ratio
-      expect(lines, lines.join('\n')).toEqual([])
-    })
+      measured++
+      if (ratio < 4.5) lines.push(`${theme}/${s}: ${ratio.toFixed(2)}:1 (ink ${ink} on fill ${fill})`)
+    }
   }
+  return { lines, skipped, measured }
+}
+
+/** pairs the gate may not measure, pinned EXPLICITLY — empty today:
+ *  every status pair resolves to a measurable hex/rgb shape. A new
+ *  entry is a conscious decision (a color-mix/oklch resolver, or a
+ *  browser-measured successor), never a drift that slid through as a
+ *  silent NaN pass. */
+const UNMEASURABLE_ALLOWLIST: string[] = []
+
+describe('status contrast gate (B2-01): every fill/on-bg pair >= 4.5:1, both themes', () => {
+  it('all 5 status pairs x both themes clear AA — and every pair is MEASURED', () => {
+    const r = statusPairReport()
+    // the report names every failing pair with its measured ratio
+    expect(r.lines, r.lines.join('\n')).toEqual([])
+    // THE COUNT ASSERTIONS (B2R2-01): nothing skipped, nothing NaN —
+    // a drifted value shape fails here instead of silently passing
+    expect(r.measured).toBe(STATUSES.length * 2)
+    expect(r.skipped).toEqual(UNMEASURABLE_ALLOWLIST)
+  })
 
   it('the passed ink is the DARK token in BOTH themes (the dark theme never inherits the light near-white)', () => {
     expect(resolve('--color-status-passed-on-bg', 'light')).toBe(
@@ -169,67 +279,176 @@ describe('status contrast gate (B2-01): every fill/on-bg pair >= 4.5:1, both the
   })
 })
 
+describe('B2R2-01 — the gate fails CLOSED on non-hex values (the NaN hole)', () => {
+  it('parseCssColor resolves the shapes the cascade can produce', () => {
+    expect(parseCssColor('#3bc95d')).toEqual([59, 201, 93, 1])
+    expect(parseCssColor('#FFF')).toEqual([255, 255, 255, 1])
+    expect(parseCssColor('#54a8ed14')).toEqual([0x54, 0xa8, 0xed, 0x14 / 255])
+    expect(parseCssColor('rgb(59, 201, 93)')).toEqual([59, 201, 93, 1])
+    expect(parseCssColor('rgb(59 201 93)')).toEqual([59, 201, 93, 1])
+    expect(parseCssColor('rgba(59, 201, 93, 0.5)')).toEqual([59, 201, 93, 0.5])
+    expect(parseCssColor('rgb(59 201 93 / 40%)')).toEqual([59, 201, 93, 0.4])
+  })
+
+  it('every other shape is UNMEASURABLE — null, never NaN', () => {
+    expect(parseCssColor('color-mix(in oklab, var(--tor-teal-600) 10%, transparent)')).toBeNull()
+    expect(parseCssColor('oklch(0.45 0.18 25)')).toBeNull()
+    expect(parseCssColor('white')).toBeNull()
+    expect(parseCssColor('var(--unresolved)')).toBeNull()
+    // the OLD math measured these as NaN and NaN < 4.5 was false — a
+    // silent pass. The new math refuses them (null) or measures them
+    // FOR REAL: rgb() resolves and reports its honest ratio, the
+    // color-mix()/oklch() shapes are unmeasurable
+    for (const v of ['color-mix(in oklab, #fff 10%, transparent)', 'oklch(0.7 0.1 150)', 'white', 'var(--unresolved)']) {
+      const ratio = measurePair(v, '#15201f', '#ffffff')
+      expect(ratio, `${v} must be unmeasurable, not a number`).toBeNull()
+    }
+    // rgb() MEASURES — the round-2 hole's headline shape: near-black on
+    // near-black reports its true ~1.2:1, so the AA check fails loudly
+    // instead of silently passing on NaN
+    expect(measurePair('rgb(1, 2, 3)', '#15201f', '#ffffff')).toBeLessThan(4.5)
+  })
+
+  it('a token drifted to oklch() is REFUSED, not silently passed (the round-2 red, replayed)', () => {
+    // the exact drift that disarmed the old gate (verified live: the
+    // injected oklch ink left the old spec 10/10 green)
+    const drifted = (name: string, theme: Theme): string =>
+      name === '--color-status-failed-on-bg' ? 'oklch(0.45 0.18 25)' : resolve(name, theme)
+    const r = statusPairReport(drifted)
+    expect(r.skipped.map((s) => s.split(':')[0])).toEqual(['light/failed', 'dark/failed'])
+    // 8 of 10 measured, 2 refused — the count assertions in the gate
+    // above then FAIL (measured !== 10, skipped !== allowlist), which
+    // is the loud failure the old NaN math never produced
+    expect(r.measured).toBe(8)
+    expect(r.lines).toEqual([])
+  })
+
+  it('an alpha fill composites over the canvas — the alpha is never silently dropped', () => {
+    // white on #3bc95d80 (the passed green at ~50% alpha) over the dark
+    // canvas: compositing changes the measured pair (the old math
+    // ignored the alpha entirely and measured 7.71 against a solid fill)
+    const measured = measurePair('#ffffff', '#3bc95d80', '#2c343f')
+    expect(measured).not.toBeNull()
+    // independent recomputation: composite explicitly, then measure
+    const a = 0x80 / 255
+    const mix = (f: number, b: number) => f * a + b * (1 - a)
+    const over: Rgba = [mix(0x3b, 0x2c), mix(0xc9, 0x34), mix(0x5d, 0x3f), 1]
+    expect(measured).toBeCloseTo(contrast([255, 255, 255, 1], over), 8)
+    // and it is NOT the alpha-ignoring number
+    expect(measured).not.toBeCloseTo(contrast([255, 255, 255, 1], [0x3b, 0xc9, 0x5d, 1]), 2)
+  })
+})
+
 describe('nav badge chip gate (B2-04): intent text on its subtle bg clears AA', () => {
   for (const theme of ['light', 'dark'] as const) {
     it(`${theme}: info-text on info-bg-subtle over the canvas >= 4.5:1`, () => {
       const text = resolve('--color-intent-info-text', theme)
       const subtle = resolve('--color-intent-info-bg-subtle', theme)
       const canvas = resolve('--color-bg-canvas', theme)
-      const bg = subtle.startsWith('#') && subtle.length === 9 ? composite(subtle, canvas) : subtle
-      const ratio = contrast(text, bg)
-      expect(ratio, `info ${text} on composited ${bg}`).toBeGreaterThanOrEqual(4.5)
+      const ratio = measurePair(text, subtle, canvas)
+      // unmeasurable is a FAILURE here too (B2R2-01's law)
+      expect(ratio, `info ${text} on ${subtle} over ${canvas} — unmeasurable shape`).not.toBeNull()
+      expect(ratio!, `info ${text} on composited ${subtle}`).toBeGreaterThanOrEqual(4.5)
     })
   }
 })
 
-describe('capsule grammar gate: every status-fill rule reads the per-status on-bg ink', () => {
-  /** every declaration block that paints an opaque status -bg fill */
-  const statusBgRules = (css: string): string[] =>
-    [...css.matchAll(/[^{}]*\{[^}]*\}/g)]
-      .map((m) => m[0])
-      .filter((rule) => /var\(--color-status-(failed|broken|passed|skipped|unknown)-bg\)/.test(rule))
+// ── the capsule grammar gate: SAME-RULE pairing everywhere ────────────────
+//
+// The round-2 package blind spots: a fill rule with NO color
+// declaration passed (the numeral inherits whatever the parent sets),
+// and a fill/ink pair split across two selectors was never seen
+// together. Same-rule pairing — what the package actually ships and
+// the seam files already follow — closes both: EVERY status fill
+// carries its own status's -on-bg ink in the SAME declaration block.
 
-  const pkgRules = statusBgRules(pkgCss)
+/** every rule that paints a status fill without the same status's
+ *  -on-bg ink in the same block */
+function capsuleOffenders(css: string): string[] {
+  const bad: string[] = []
+  for (const m of css.matchAll(/[^{}]*\{[^}]*\}/g)) {
+    const rule = m[0]
+    const statuses = new Set(
+      [...rule.matchAll(/var\(--color-status-(failed|broken|passed|skipped|unknown)-bg\)/g)].map(
+        (x) => x[1] as string,
+      ),
+    )
+    if (!statuses.size) continue
+    for (const s of statuses) {
+      if (!rule.includes(`var(--color-status-${s}-on-bg)`)) {
+        bad.push(`paints ${s}-bg without the ${s} -on-bg ink in the same rule: ${rule.trim().slice(0, 100)}`)
+      }
+    }
+  }
+  return bad
+}
+
+/** how many rules paint a status fill (the corpus liveness check) */
+function statusFillRuleCount(css: string): number {
+  return [...css.matchAll(/[^{}]*\{[^}]*var\(--color-status-(?:failed|broken|passed|skipped|unknown)-bg\)[^}]*\}/g)]
+    .length
+}
+
+describe('capsule grammar gate: every status-fill rule pairs its fill with its ink IN ONE RULE', () => {
+  it('the package components pair fill and ink in the same rule (the round-2 blind spots closed)', () => {
+    const offenders = capsuleOffenders(pkgCss)
+    expect(offenders, offenders.join('\n')).toEqual([])
+    // the corpus is alive: the package carries 5 statuses x 2+
+    // component families — an empty corpus would make this gate vacuous
+    expect(statusFillRuleCount(pkgCss)).toBeGreaterThanOrEqual(10)
+  })
+
   const seamSources: [string, string][] = [
     ['src/styles/base.css', baseCss],
     ['src/styles/detail-chrome.css', detailChrome],
     ['src/components/CounterBar.vue', counterBar],
     ['src/components/report/RunOverviewView.vue', runOverview],
   ]
-
-  it('the package components read the -on-bg slots (never hard-coded white)', () => {
-    expect(pkgRules.length).toBeGreaterThanOrEqual(10) // 5 statuses x 2+ component families
-    const bad: string[] = []
-    for (const rule of pkgRules) {
-      const status = rule.match(/var\(--color-status-(\w+)-bg\)/)?.[1]
-      const color = rule.match(/(?:^|[;{\s])color\s*:\s*([^;}]+)/)?.[1]?.trim()
-      if (!status) continue
-      if (/#\f{3,6}|#fff\b|white/i.test(color ?? '')) bad.push(`hard-coded white: ${rule}`)
-      else if (color && color !== `var(--color-status-${status}-on-bg)`) {
-        // the label seam indirection is legal: the rule's OWN custom
-        // property must bind the matching -on-bg (--status-label-fg)
-        const fg = rule.match(/--status-label-fg\s*:\s*([^;}]+)/)?.[1]?.trim()
-        if (fg !== `var(--color-status-${status}-on-bg)`) {
-          bad.push(`ink not the ${status} -on-bg slot: ${color} — ${rule}`)
-        }
-      }
-    }
-    expect(bad, bad.join('\n')).toEqual([])
-  })
-
   for (const [name, css] of seamSources) {
     it(`${name}: every status-fill rule carries its per-status on-bg color`, () => {
-      const rules = statusBgRules(css)
-      expect(rules.length, `no status capsule rules found in ${name}`).toBeGreaterThan(0)
-      const bad: string[] = []
-      for (const rule of rules) {
-        const status = rule.match(/var\(--color-status-(\w+)-bg\)/)?.[1]
-        if (!status) continue
-        if (!rule.includes(`var(--color-status-${status}-on-bg)`)) {
-          bad.push(`rule paints ${status}-bg without the ${status} -on-bg ink: ${rule}`)
-        }
-      }
-      expect(bad, bad.join('\n')).toEqual([])
+      const rules = statusFillRuleCount(css)
+      expect(rules, `no status capsule rules found in ${name}`).toBeGreaterThan(0)
+      const offenders = capsuleOffenders(css)
+      expect(offenders, offenders.join('\n')).toEqual([])
     })
   }
+})
+
+describe('the same-rule pairing closes the round-2 package blind spots (the synthetic red)', () => {
+  it('a fill rule with NO color declaration is flagged (the numeral would inherit)', () => {
+    expect(capsuleOffenders('.pill{background:var(--color-status-failed-bg)}')).toHaveLength(1)
+  })
+
+  it('a fill and its ink split across two selectors is flagged', () => {
+    expect(
+      capsuleOffenders(
+        '.pill{background:var(--color-status-failed-bg)}.pill .num{color:var(--color-status-failed-on-bg)}',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('a hard-coded white ink inside the rule is flagged (the \\f regex typo made the old white branch cosmetic)', () => {
+    expect(
+      capsuleOffenders('.pill{background:var(--color-status-failed-bg);color:#ffffff}'),
+    ).toHaveLength(1)
+  })
+
+  it('the real pairings pass: the direct color and the -fg custom-property seam', () => {
+    expect(
+      capsuleOffenders('.a{background:var(--color-status-failed-bg);color:var(--color-status-failed-on-bg)}'),
+    ).toEqual([])
+    expect(
+      capsuleOffenders(
+        '.a{--status-label-bg:var(--color-status-unknown-bg);--status-label-fg:var(--color-status-unknown-on-bg);color:var(--status-label-fg)}',
+      ),
+    ).toEqual([])
+  })
+
+  it('a rule painting TWO statuses needs both inks in the same block', () => {
+    expect(
+      capsuleOffenders(
+        '.a{background:var(--color-status-failed-bg),var(--color-status-passed-bg);color:var(--color-status-failed-on-bg)}',
+      ),
+    ).toHaveLength(1)
+  })
 })

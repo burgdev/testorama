@@ -321,6 +321,65 @@ describe('the reactive list (owner follow-up: "when I add a new or remove it aga
   })
 })
 
+describe('the spaces review shoulds: the load sequence + the honest detail degradation', () => {
+  it('a STALE load never overwrites a newer one (the monotonic sequence guard)', async () => {
+    // load#1 (onMounted) hangs on its list fetch; a mutation-triggered
+    // load#2 commits the fresh feed first; THEN load#1 resolves with a
+    // feed the fresh one does not carry — its commit must be dropped
+    let resolveStale!: (v: unknown) => void
+    let first = true
+    const STALE = {
+      data: [{ id: 'spX', name: 'Stale Space', description: '', position: 9, createdAt: 1, project_count: 0 }],
+    }
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/projects') return Promise.resolve(PROJECTS)
+      if (path === '/api/v1/admin/spaces') {
+        if (first) {
+          first = false
+          return new Promise((r) => { resolveStale = r })
+        }
+        return Promise.resolve(LIST)
+      }
+      if (path === '/api/v1/admin/spaces/sp1') return Promise.resolve(DETAIL_SP1)
+      if (path === '/api/v1/admin/spaces/sp2') return Promise.resolve(DETAIL_SP2)
+      return Promise.resolve({ data: {} }) // the assign POST lands here
+    })
+    const w = await mountSection()
+    // the mutation flow (assign from the bucket) drives load#2, which
+    // resolves against the FRESH list while load#1 still hangs
+    pick(selectUnder(w, 'ungrouped-assign-select-root-a'), 'sp2')
+    await flushPromises()
+    expect(w.find('[data-testid="space-card-sp2"]').text()).toContain('shop-svc')
+    // the stale feed resolves LAST: its space must never appear
+    resolveStale(STALE)
+    await flushPromises()
+    expect(w.find('[data-testid="space-card-spX"]').exists()).toBe(false)
+    expect(w.find('[data-testid="space-card-sp2"]').text()).toContain('shop-svc')
+    expect(w.find('[data-testid="spaces-error"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a failed detail fetch surfaces honestly — never the silent count-without-list', async () => {
+    stubApi(WIRE)
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/admin/spaces/sp1') return Promise.reject(new Error('detail route gone'))
+      if (path in WIRE) return Promise.resolve((WIRE as Record<string, unknown>)[path])
+      return Promise.resolve({ data: [] })
+    })
+    const w = await mountSection()
+    // the row keeps its count AND says the members did not load
+    const sp1 = w.find('[data-testid="space-card-sp1"]')
+    expect(sp1.text()).toContain('2 projects')
+    expect(w.find('[data-testid="space-members-error-sp1"]').text()).toContain('Members did not load')
+    // the lying copy (a count with "no member projects" under it) is gone
+    expect(sp1.text()).not.toContain('No member projects')
+    // one unreadable detail never blanks the table: the other row loaded
+    expect(w.find('[data-testid="space-card-sp2"]').text()).toContain('shop-svc')
+    expect(w.find('[data-testid="space-members-error-sp2"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
 describe('the autocomplete picker (owner follow-up: "maybe add a autocomplete select")', () => {
   it('every project/space picker is a typed autocomplete select (the house filterable NSelect)', async () => {
     stubApi(WIRE)

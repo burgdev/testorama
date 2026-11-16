@@ -14,13 +14,16 @@
  *     set; zero extra fetches there).
  *
  * Honest degradation when data is thin (the chart-label model from
- * add-run-identity-labels): the count line says what exists ("3 runs so
- * far"), labels fall back identity → date, a one-day window keeps only
- * the time, and a first-run history says so plainly. Never color alone:
- * every cell's status rides the package's status ICON (the report's own
- * TreeItemIcon glyph set: X, exclamation, check, dash, question), the
- * accessible name and the hover title. A purged history says so
- * (the endpoint's explicit state), never "No history yet".
+ * add-run-identity-labels): the count line names the TRUE history
+ * ("9 of 12 runs" when the pane clips a deeper one, "3 runs so far"
+ * only when the whole history is that thin — B1AR2-01), labels fall
+ * back identity → date, same-day neighbours keep only the time (the
+ * day rides the day-change cell — B1AR2-02), and a first-run history
+ * says so plainly. Never color alone: every cell's status rides the
+ * package's status ICON (the report's own TreeItemIcon glyph set: X,
+ * exclamation, check, dash, question), the accessible name and the
+ * hover title. A purged history says so (the endpoint's explicit
+ * state), never "No history yet".
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -139,17 +142,27 @@ onBeforeUnmount(() => {
   ro = null
 })
 
-const allCells = computed<LastRunCell[]>(() =>
-  lastRunCells(source.value, { currentRunId: props.currentRunId || undefined, max: props.limit }),
+/** B1AR2-01: the count line names the TRUE history depth, so the
+ *  collapse keeps every run it can see (max: Infinity) — the display
+ *  seed takes the newest `limit`, the count names the whole set. The
+ *  fetch mode's FETCH_WINDOW (100 attempts) remains the honest bound
+ *  on how deep "the whole set" can be. */
+const collapsed = computed<LastRunCell[]>(() =>
+  lastRunCells(source.value, { currentRunId: props.currentRunId || undefined, max: Infinity }),
+)
+const displaySeed = computed<LastRunCell[]>(() =>
+  collapsed.value.slice(Math.max(0, collapsed.value.length - props.limit)),
 )
 /** how many cells fit the measured pane (the full limit until the
  *  first measurement lands — one paint at most) */
 const fit = computed(() =>
   paneWidth.value > 0 ? fittedCount(paneWidth.value, props.limit, LRS_CELL_MIN, LRS_GAP) : props.limit,
 )
-const cells = computed<LastRunCell[]>(() => lastRunWindow(allCells.value, fit.value))
+const cells = computed<LastRunCell[]>(() => lastRunWindow(displaySeed.value, fit.value))
 const labels = computed(() => lastRunLabels(cells.value))
-const countLine = computed(() => (cells.value.length ? lastRunCountLine(cells.value, props.limit) : ''))
+const countLine = computed(() =>
+  cells.value.length ? lastRunCountLine(cells.value, collapsed.value.length, props.limit) : '',
+)
 const lastIndex = computed(() => cells.value.length - 1)
 
 /** the latest cell (the strip's right edge) is "now"; a single-cell

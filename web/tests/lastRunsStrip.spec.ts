@@ -168,11 +168,60 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
     ])
     expect(lastRunLabels(spansDays)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
   })
+  it('B1AR2-02: same-day neighbours drop the day — no label truncates into its twin', () => {
+    // the capture's shape: three runs on Nov 9 at 21:0x + one on Nov 10.
+    // At 390 the day+time form truncated all three to an identical
+    // "Nov 9, 21:…". The day rides only the day-CHANGE cell; the
+    // same-day cells keep the short time-only form (it fits the 76px
+    // cell, so the minutes never fall off the edge).
+    const t = (n: number, h: number, min: number) => new Date(2026, 10, n, h, min).getTime()
+    const cells = lastRunCells([
+      historyItem({ createdAt: t(9, 21, 4), testrun: run('run_A', '#5') }),
+      historyItem({ createdAt: t(9, 21, 37), testrun: run('run_B', '#6') }),
+      historyItem({ createdAt: t(9, 21, 52), testrun: run('run_C', '#7') }),
+      historyItem({ createdAt: t(10, 9, 15), testrun: run('run_D', '#8') }),
+    ])
+    const labels = lastRunLabels(cells)
+    expect(labels[0]).toMatch(/^\d{1,2}:\d{2}$/)
+    expect(labels[1]).toMatch(/^\d{1,2}:\d{2}$/)
+    expect(labels[2]).toMatch(/^\d{1,2}:\d{2}$/)
+    expect(labels[3]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    // and no two visible cells read identical
+    expect(new Set(labels).size).toBe(labels.length)
+  })
+  it('B1AR2-02: two runs inside ONE MINUTE disambiguate by the identity tail', () => {
+    const t = (min: number) => new Date(2026, 10, 9, 21, min).getTime()
+    const labels = lastRunLabels(
+      lastRunCells([
+        historyItem({ createdAt: t(4), testrun: run('run_01AAA', 'suite #7') }),
+        historyItem({ createdAt: t(4), testrun: run('run_01BBB', 'suite #8') }),
+      ]),
+    )
+    expect(new Set(labels).size).toBe(2)
+    expect(labels[1]).toContain('#8')
+  })
   it('the count line says what exists: full vs so-far, singular vs plural', () => {
-    expect(lastRunCountLine(Array.from({ length: 10 }, () => ({ entry: historyItem(), isCurrent: false, retries: 0 })), 10)).toBe(
+    const cell = () => ({ entry: historyItem(), isCurrent: false, retries: 0 })
+    expect(lastRunCountLine(Array.from({ length: 10 }, cell), 10, 10)).toBe(
       '10 runs · oldest to newest',
     )
-    expect(lastRunCountLine([{ entry: historyItem(), isCurrent: false, retries: 0 }], 10)).toBe('1 run so far · oldest to newest')
+    expect(lastRunCountLine([cell()], 1, 10)).toBe('1 run so far · oldest to newest')
+  })
+  it('B1AR2-01: a CLIPPED pane never says "so far" — the count names the true history', () => {
+    // the capture's exact shapes: History 12 under a 9-cell desktop pane
+    // and a 4-cell compact pane. "So far" would claim 9 (or 4) is all
+    // there is; the true count line names the history depth instead.
+    const cell = () => ({ entry: historyItem(), isCurrent: false, retries: 0 })
+    const nine = Array.from({ length: 9 }, cell)
+    const four = Array.from({ length: 4 }, cell)
+    expect(lastRunCountLine(nine, 12, 10)).toBe('9 of 12 runs · oldest to newest')
+    expect(lastRunCountLine(four, 12, 10)).toBe('4 of 12 runs · oldest to newest')
+    // the full-history forms stay: "so far" ONLY when the whole history
+    // is thinner than the limit, the bare count when the strip is full
+    const seven = Array.from({ length: 7 }, cell)
+    const ten = Array.from({ length: 10 }, cell)
+    expect(lastRunCountLine(seven, 7, 10)).toBe('7 runs so far · oldest to newest')
+    expect(lastRunCountLine(ten, 10, 10)).toBe('10 runs · oldest to newest')
   })
   it('the title carries ref, status, duration, retries and the this-run mark (never color alone)', () => {
     const cell = { entry: historyItem({ status: 'failed', duration: 2500, testrun: run('run_A', 'suite #7') }), isCurrent: true, retries: 1 }
@@ -224,6 +273,22 @@ describe('LastRunsStrip: data-in mode (zero fetches)', () => {
   it('says first run plainly for a single-cell history', async () => {
     const w = await mountStrip({ history: [historyItem({ testrun: run('run_A', '#1') })], currentRunId: 'run_A' })
     expect(w.find('[data-testid="lrs-count"]').text()).toContain('first run: this one')
+  })
+
+  it('B1AR2-01: a history deeper than the limit counts the TRUE depth ("10 of 12", never "so far")', async () => {
+    // jsdom has no ResizeObserver, so the pane fits the limit: 12 runs
+    // render 10 cells, and the count line names the history, not the fit
+    const runs = Array.from({ length: 12 }, (_, i) =>
+      historyItem({ id: `r${i}`, createdAt: i + 1, startMs: i + 1, testrun: run(`run_${i}`, `#${i}`) }),
+    )
+    const w = await mountStrip({ history: runs })
+    const count = w.find('[data-testid="lrs-count"]').text()
+    expect(count).toContain('10 of 12 runs')
+    expect(count).not.toContain('so far')
+    // the heading keeps its fitted-N meaning
+    expect(w.find('.title').text()).toBe('Last 10 runs')
+    expect(w.findAll('[data-testid^="lrs-cell-"]')).toHaveLength(10)
+    w.unmount()
   })
 })
 

@@ -475,7 +475,7 @@ watch(
       {{ kindsError }}. Label kinds are served by this server today, so
       this is a real failure, not a missing route.
       <button
-        class="ghost small inline-retry"
+        class="tor-btn ghost small inline-retry"
         type="button"
         data-testid="pt-labels-retry"
         @click="loadKinds"

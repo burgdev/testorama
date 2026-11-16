@@ -30,12 +30,24 @@ const projects = useProjectsStore()
 const spaces = ref<SpaceRecord[]>([])
 const loading = ref(false)
 const loadError = ref('')
+/** spaces whose DETAIL read failed on the last load (the spaces
+ * review should: a failed detail fetch surfaces honestly as its own
+ * per-row line — never the silent count-without-list, whose "No
+ * member projects" copy would lie under a nonzero count) */
+const membersFailed = ref<ReadonlySet<string>>(new Set())
 const newName = ref('')
 const creating = ref(false)
 const renamingId = ref<string | null>(null)
 const renameDraft = ref('')
 
+/** THE MONOTONIC SEQUENCE GUARD (the spaces review should): load() is
+ *  re-entrant (mount + every mutation), and a stale in-flight load
+ *  resolving AFTER a newer one must never overwrite the newer commit —
+ *  only the latest load's state write lands. */
+let loadSeq = 0
+
 async function load(forceDetails: string[] = []) {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ''
   try {
@@ -53,6 +65,7 @@ async function load(forceDetails: string[] = []) {
       (r) => force.has(r.id) || (r.members === undefined && (r.project_count ?? 0) > 0),
     )
     const fresh = new Map<string, { project_id: string; name: string }[]>()
+    const failed = new Set<string>()
     await Promise.all(
       targets.map(async (r) => {
         try {
@@ -60,22 +73,27 @@ async function load(forceDetails: string[] = []) {
           if (d.data?.members) fresh.set(r.id, d.data.members)
         } catch {
           // one unreadable detail never blanks the table: the row keeps
-          // its count; the members stay unknown until the next load
+          // its count and SAYS the members did not load (the honest
+          // degradation, not the silent count-without-list)
+          failed.add(r.id)
         }
       }),
     )
+    if (seq !== loadSeq) return // a newer load owns the state now
     spaces.value = rows.map((r) => {
       if (r.members) return r
       if (fresh.has(r.id)) return { ...r, members: fresh.get(r.id)! }
       if ((r.project_count ?? 0) === 0) return { ...r, members: [] }
       return r
     })
+    membersFailed.value = failed
   } catch (err) {
+    if (seq !== loadSeq) return
     // ux-overhaul F2: an outage never reads as "no spaces"
     spaces.value = []
     loadError.value = failText('Spaces did not load', err)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -364,8 +382,15 @@ onMounted(() => {
         @cancel="cancelConfirm(s.id)"
       />
 
+      <p
+        v-if="membersFailed.has(s.id)"
+        class="bad"
+        :data-testid="`space-members-error-${s.id}`"
+      >
+        Members did not load.
+      </p>
       <ul
-        v-if="(s.members ?? []).length"
+        v-else-if="(s.members ?? []).length"
         class="members"
       >
         <li

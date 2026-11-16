@@ -69,6 +69,16 @@ describe('B1B-01 — the button law is DEFINED (one shared floor in base.css)', 
 })
 
 /** every .vue/.css under web/src (the family scan's corpus) */
+function walkVue(dir = join(import.meta.dirname, '..', 'src')): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) out.push(...walkVue(p))
+    else if (/\.vue$/.test(name)) out.push(p)
+  }
+  return out
+}
+
 function walkSrc(dir = join(import.meta.dirname, '..', 'src')): string[] {
   const out: string[] = []
   for (const name of readdirSync(dir)) {
@@ -107,6 +117,38 @@ describe('B2-02 — the primary family pairs -bg with -on-bg (every implementati
         if (color && !color.includes('--color-intent-primary-on-bg')) {
           offenders.push(`${rel}: ${color} on the primary fill — ${rule.split('{')[0].trim().slice(-70)}`)
         }
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+})
+
+describe('B1BR2-03 — the vocabulary law walks EVERY file (not just the named four)', () => {
+  // the round-2 proof: UnassignedRunsLane shipped class="ghost small more"
+  // with no tor-btn and no scoped rule, and no gate caught it because the
+  // law was pinned per file. The generalized check: EVERY <button> in
+  // web/src whose static class list uses the vocabulary (primary/ghost/
+  // small) must carry the tor-btn carrier, or the file's OWN <style> must
+  // define that vocabulary class (the opt-out surfaces: CaseCommentsPanel,
+  // DashboardView, LoginView style their own .ghost/.primary).
+  const VOCAB = ['primary', 'ghost', 'small'] as const
+  it('no <button> uses the vocabulary without the carrier or its own sheet', () => {
+    const offenders: string[] = []
+    for (const file of walkVue()) {
+      const rel = relative(join(import.meta.dirname, '..'), file).split(sep).join('/')
+      const src = readFileSync(file, 'utf8')
+      const styleAt = src.indexOf('<style')
+      // comments cannot opt anyone in: strip them before the tag scan
+      const tpl = (styleAt >= 0 ? src.slice(0, styleAt) : src).replace(/<!--[\s\S]*?-->/g, '')
+      const sheet = styleAt >= 0 ? src.slice(styleAt) : ''
+      for (const m of tpl.matchAll(/<button\b[^>]*>/gs)) {
+        const cls = m[0].match(/(?:^|\s)class="([^"]*)"/)?.[1]
+        if (!cls) continue
+        const classes = cls.split(/\s+/).filter(Boolean)
+        const used = VOCAB.filter((v) => classes.includes(v))
+        if (!used.length || classes.includes('tor-btn')) continue
+        const own = used.some((v) => new RegExp(`\\.${v}\\s*[,{:.\\[]`).test(sheet))
+        if (!own) offenders.push(`${rel}: <button class="${cls}"> — no tor-btn, no .${used.join('/.')} rule in this file`)
       }
     }
     expect(offenders, offenders.join('\n')).toEqual([])
