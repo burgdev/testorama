@@ -141,10 +141,11 @@ func Serve(args []string) error {
 		Transforms:         nil, // M0: empty chain — the hook interface ships, no transforms yet
 		Disk:               checker,
 		DiskCapRatio:       eff.DiskCapRatio,
-		// Batch cap (add-chunked-uploads B5-01b): the ingest seam's share
-		// of the limit — covers the non-HTTP transports (volume mappings,
-		// import jobs); the HTTP routes enforce the hot-reloadable view.
-		MaxBatchFiles: eff.Limits.MaxBatchFiles,
+		// Batch cap (add-chunked-uploads B5-01b): the LIVE view — the
+		// manager's Effective() is the same source the HTTP routes read
+		// (the hot-reloadable promise holds at the seam: a runtime raise
+		// or a 0-uncap reaches every transport, not just the routes)
+		MaxBatchFilesFn: func() int { return mgr.Effective().Limits.MaxBatchFiles },
 	})
 
 	// Pre-auth per-IP cap override for busy LOCAL clients (the journey

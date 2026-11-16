@@ -83,6 +83,13 @@ type Options struct {
 	// knob at the HTTP routes (hot-reloadable); this seam covers every
 	// OTHER transport (volume mappings, import jobs, tus).
 	MaxBatchFiles int
+	// MaxBatchFilesFn is the LIVE view of the cap (the review fix: the
+	// hot-reloadable promise must hold at the seam too). When set it
+	// wins over MaxBatchFiles on every check — the manager-driven
+	// deployments wire it from the same Effective() view the routes
+	// read; the env-only cold path keeps the static int (no reload to
+	// honor there).
+	MaxBatchFilesFn func() int
 }
 
 // DefaultLeaseGrace mirrors the live manager's default heartbeat
@@ -569,8 +576,15 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 	// writer for minutes. Refused BEFORE any staging, with the cap and
 	// the chunking remedy named (the shared builder keeps the route-side
 	// check byte-identical). 0 = uncapped (embedders, bare constructors).
-	if s.opt.MaxBatchFiles > 0 && len(req.Files) > s.opt.MaxBatchFiles {
-		return nil, BatchTooLargeError(s.opt.MaxBatchFiles)
+	// the LIVE cap (the review fix): the Fn view wins when wired — a
+	// runtime RAISE or a 0-uncap must reach this seam, not just the
+	// routes (the hot-reloadable promise)
+	maxBatch := s.opt.MaxBatchFiles
+	if s.opt.MaxBatchFilesFn != nil {
+		maxBatch = s.opt.MaxBatchFilesFn()
+	}
+	if maxBatch > 0 && len(req.Files) > maxBatch {
+		return nil, BatchTooLargeError(maxBatch)
 	}
 	// Wrapper executor context validates up front (mirrors the finish
 	// body's bad-executor 400): it attaches on arrival in ANY batch.

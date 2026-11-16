@@ -220,3 +220,41 @@ func TestBatchIngestedEvent(t *testing.T) {
 
 // guard: model import stays used if fixtures change shape.
 var _ = model.DefaultOrgID
+
+// TestBatchCapLiveFnWinsAndTracksRaise (the chunking review's must-fix):
+// the hot-reloadable promise holds at the SEAM — a runtime RAISE (or a
+// 0-uncap) through MaxBatchFilesFn reaches every check, not just the
+// routes. The static int stays the embedder fallback; the Fn wins.
+func TestBatchCapLiveFnWinsAndTracksRaise(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+	files := []FileInput{
+		mkResult("live-one", "live-1", "passed"),
+		mkResult("live-two", "live-2", "passed"),
+		mkResult("live-three", "live-3", "passed"),
+	}
+	// The static int says 2 (a stale boot snapshot); the live Fn says 10
+	// (a reload RAISE) — the Fn must win.
+	s.opt.MaxBatchFiles = 2
+	s.opt.MaxBatchFilesFn = func() int { return 10 }
+	if _, aerr := s.IngestBatch(ctx, "", BatchRequest{
+		Project: "livecap", ExternalRef: "live#raise", Files: files,
+	}); aerr != nil {
+		t.Fatalf("3 files under the RAISED live cap (10) must pass, got %d %s", aerr.Status, aerr.Code)
+	}
+	// Reload back DOWN to 2: the same seam now refuses.
+	s.opt.MaxBatchFilesFn = func() int { return 2 }
+	_, aerr := s.IngestBatch(ctx, "", BatchRequest{
+		Project: "livecap", ExternalRef: "live#lower", Files: files,
+	})
+	if aerr == nil || aerr.Code != "batch-too-large" || aerr.BatchCap != 2 {
+		t.Fatalf("the lowered live cap (2) must refuse at the seam: %+v", aerr)
+	}
+	// Reload to 0 (uncapped): the seam accepts again.
+	s.opt.MaxBatchFilesFn = func() int { return 0 }
+	if _, aerr := s.IngestBatch(ctx, "", BatchRequest{
+		Project: "livecap", ExternalRef: "live#uncap", Files: files,
+	}); aerr != nil {
+		t.Fatalf("the 0-uncap live view must accept: %d %s", aerr.Status, aerr.Code)
+	}
+}
