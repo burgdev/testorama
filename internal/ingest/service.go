@@ -327,12 +327,21 @@ func BatchTooLargeError(cap int) *APIError {
 
 // LandedHashes answers the resume seam's probe (add-chunked-uploads
 // B5-02): which of the given content hashes already LANDED in the
-// testrun — the per-run content-dedup identity (fix-upload-dedup:
+// testrun. Landed is the UNION of two planes (fix-chunk-resume-
+// attachments): the per-run content-dedup identity (fix-upload-dedup:
 // upload_files rows with a stored status; a noop shadow row witnessed a
-// landing, it never landed bytes itself). A resuming uploader skips
-// those files client-side: already-committed chunks are never re-POSTed
-// and a re-run writes no new shadow rows for landed work. Read-only,
-// bounded IN-lists; unknown run → the run-not-found envelope.
+// landing, it never landed bytes itself) AND the blob plane's live
+// attachments rows by hash — a same-batch attachment keeps no registry
+// row (add-storage-v3's registry skip), the attachments plane is its
+// record, and without this half a resuming uploader re-POSTed every
+// landed attachment alone (no same-batch result → the raw-Put path →
+// the upload_files mirror rows the blob plane was built to avoid).
+// Tombstoned refs do not count (their bytes may be GC'd; a re-send is a
+// legitimate re-store — the attachmentsLinkedTx law). A resuming
+// uploader skips those files client-side: already-committed chunks are
+// never re-POSTed — results and attachment bytes alike — and a re-run
+// writes no new shadow rows for landed work. Read-only, bounded
+// IN-lists; unknown run → the run-not-found envelope.
 func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID string, hashes []string) ([]string, *APIError) {
 	if testRunID == "" {
 		return nil, apiErr(400, "testrun-required", "testrun is required", "")
@@ -367,6 +376,26 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 		want[h] = true
 	}
 	landed := []string{}
+	// collect folds one scan's rows into the answer (bounded to the
+	// requested set — the answer is always a subset of the ask).
+	collect := func(rows *sql.Rows) *APIError {
+		for rows.Next() {
+			var h string
+			if err := rows.Scan(&h); err != nil {
+				_ = rows.Close()
+				return s.internalErr(err)
+			}
+			if want[h] {
+				landed = append(landed, h)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return s.internalErr(err)
+		}
+		_ = rows.Close()
+		return nil
+	}
 	const step = 500 // bounded IN-lists (the retire pass's law)
 	for start := 0; start < len(hashes); start += step {
 		end := start + step
@@ -381,28 +410,28 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 			ph = append(ph, "?")
 			args = append(args, h)
 		}
+		inList := strings.Join(ph, ",")
+		// Registry half: the stored-row hashes.
 		rows, qerr := s.db.Read.QueryContext(ctx, s.db.Rebind(
 			`SELECT DISTINCT content_hash FROM upload_files
-			 WHERE testrun_id = ? AND status != 'noop' AND content_hash IN (`+
-				strings.Join(ph, ",")+`)`), args...)
+			 WHERE testrun_id = ? AND status != 'noop' AND content_hash IN (`+inList+`)`), args...)
 		if qerr != nil {
 			return nil, s.internalErr(qerr)
 		}
-		for rows.Next() {
-			var h string
-			if err := rows.Scan(&h); err != nil {
-				_ = rows.Close()
-				return nil, s.internalErr(err)
-			}
-			if want[h] {
-				landed = append(landed, h)
-			}
+		if aerr := collect(rows); aerr != nil {
+			return nil, aerr
 		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return nil, s.internalErr(err)
+		// Blob-plane half: live attachments rows by hash (the record for
+		// registry-skipped files; tombstoned refs never count).
+		rows, qerr = s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT DISTINCT hash FROM attachments
+			 WHERE testrun_id = ? AND deleted_at IS NULL AND hash IN (`+inList+`)`), args...)
+		if qerr != nil {
+			return nil, s.internalErr(qerr)
 		}
-		_ = rows.Close()
+		if aerr := collect(rows); aerr != nil {
+			return nil, aerr
+		}
 	}
 	return landed, nil
 }
@@ -1466,6 +1495,30 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				} else if linkedBefore {
 					st.version, st.prevVersion = 0, 1
 					st.prevKey = st.key
+				}
+			} else if attachmentClassFile(p.parsed[i]) {
+				// MIRROR-ROW GUARD (fix-chunk-resume-attachments): the file
+				// arrives WITHOUT a same-batch declared ref — the resume
+				// shape (a stale CLI re-POSTs a landed chunk's attachment
+				// alone) — but its bytes are already linked in this run.
+				// The attachments plane is the record here too: land as a
+				// blob-plane noop (no raw copy, no upload_files mirror row —
+				// exactly what the blob plane exists to avoid), keeping the
+				// late-arrival heal reachable (version-0 + blobPlane flows
+				// through the linker) for still-pending declared refs.
+				// Fresh bytes, orphans and late arrivals ahead of their
+				// results keep the raw path below. Parse classification
+				// stays the discriminator: a file that parsed as results,
+				// props or globals never takes this arm.
+				if linkedBefore, lerr := s.attachmentsLinkedTx(ctx, tx, p.testRun.ID, st.hash); lerr != nil {
+					return out, lerr
+				} else if linkedBefore {
+					st.key = blobKey(p.org, st.hash)
+					st.blobPlane = true
+					st.version, st.prevVersion = 0, 1
+					st.prevKey = st.key
+				} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
+					return out, fmt.Errorf("store raw: %w", perr)
 				}
 			} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
 				return out, fmt.Errorf("store raw: %w", perr)
