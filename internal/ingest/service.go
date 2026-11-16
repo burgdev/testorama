@@ -102,6 +102,13 @@ type Service struct {
 	// (openspec add-deletion-hiding); nil = unaudited (bare-constructor
 	// tests). Wired post-construction like triage's Audit field.
 	Audit func(ctx context.Context, actor, action, target string, before, after any)
+	// SpaceMemberships resolves the spaces a pushing user belongs to
+	// (openspec add-push-space-default, resolution 3): the SERVER injects
+	// it from the auth store — direct grants + group space grants,
+	// org-scoped. nil (bare constructors, embedders) = the user tier
+	// never fires; every non-explicit push lands ungrouped as before.
+	// Read-only after wiring (set once at boot, before traffic).
+	SpaceMemberships func(ctx context.Context, org, userID string) ([]SpaceRef, error)
 	// auditMu + auditQueue carry audits queued INSIDE a transaction
 	// (resurrections fire from the batch tx): the single-connection write
 	// pool forbids recording in-tx, so the commit path flushes them after
@@ -203,6 +210,17 @@ type BatchRequest struct {
 	// service-wide AutoCreateProjects flag: the volume mapping's own
 	// decision (spec 02 failure table — "dir mapping config decides").
 	AutoCreateProject bool
+	// Space is the EXPLICIT space segment for a first-sight project mint
+	// (openspec add-push-space-default, resolution 1): a space slug or id
+	// (the opaque-segment law), or the reserved "general" for an explicit
+	// ungrouped choice. "" = no explicit choice. Resolved ONLY at mint;
+	// existing projects keep their space.
+	Space string
+	// PusherUserID names the pushing USER for the space resolution
+	// (resolution 3): the session user, or a personal token's owner (the
+	// server resolves which). "" = no user identity (CI keys, auth=none,
+	// server-side transports) — ungrouped stays the default.
+	PusherUserID string
 	// Lease says this batch carries the upload-lease handshake
 	// (X-Testrun-Lease: 1): the resolved run's lease refresh timestamp
 	// is stamped in the batch's transaction (opening the lease when none
@@ -418,6 +436,7 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 	}
 
 	projectNew := false
+	mintSpace := "" // the resolved space a first-sight mint lands in (add-push-space-default)
 	exists, err := s.projectExists(ctx, req.Project)
 	if errors.Is(err, errVirtualProject) {
 		return nil, virtualProjectRefusal(req.Project)
@@ -432,6 +451,16 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 				"create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS")
 		}
 		projectNew = true
+		// The mint-time space resolution (openspec add-push-space-default):
+		// explicit > the pushing identity's single space > ungrouped — with
+		// the honest multi-space refusal. Runs HERE, before any bytes are
+		// staged; a re-push of an existing project never enters this branch
+		// (existing projects keep their space).
+		var serr *APIError
+		mintSpace, serr = s.resolveMintSpace(ctx, org, req.Space, req.PusherUserID)
+		if serr != nil {
+			return nil, serr
+		}
 	}
 
 	testRun, testRunNew, aerr := s.resolveTestRun(ctx, org, req.Project, req)
@@ -442,7 +471,7 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 	autoFinish := !req.Live && req.TestRunID == ""
 
 	res, aerr = s.process(ctx, processParams{
-		org: org, projectID: req.Project, projectNew: projectNew,
+		org: org, projectID: req.Project, projectNew: projectNew, mintSpace: mintSpace,
 		testRun: testRun, testRunNew: testRunNew, autoFinish: autoFinish, req: req,
 		executorProps: executorProps,
 	})
@@ -462,7 +491,7 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 			return nil, aerr
 		}
 		res, aerr = s.process(ctx, processParams{
-			org: org, projectID: req.Project, projectNew: projectNew,
+			org: org, projectID: req.Project, projectNew: projectNew, mintSpace: mintSpace,
 			testRun: testRun, testRunNew: testRunNew, autoFinish: autoFinish, req: req,
 			executorProps: executorProps,
 		})
@@ -474,6 +503,10 @@ type processParams struct {
 	org        string
 	projectID  string
 	projectNew bool
+	// mintSpace is the RESOLVED space a first-sight project mint lands
+	// in ("" = ungrouped) — resolved once in IngestBatch before staging
+	// (add-push-space-default); fires only when projectNew.
+	mintSpace  string
 	testRun    testRunRow
 	testRunNew bool
 	autoFinish bool
@@ -694,7 +727,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	batchID := ids.New()
 	commit, cerr := s.commitBatchRetryBusy(sctx, commitParams{
 		org:       p.org,
-		projectID: p.projectID, projectNew: p.projectNew,
+		projectID: p.projectID, projectNew: p.projectNew, mintSpace: p.mintSpace,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
 		source: p.req.Source, executorProps: p.executorProps, lease: p.req.Lease,
@@ -893,6 +926,9 @@ type commitParams struct {
 	org        string
 	projectID  string
 	projectNew bool
+	// mintSpace is the resolved space stamped on the project INSERT when
+	// projectNew ("" = ungrouped; add-push-space-default).
+	mintSpace  string
 	testRun    testRunRow
 	testRunNew bool
 	autoFinish bool
@@ -1050,15 +1086,15 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// bytes are staged (no orphan storage writes for the loser).
 	if p.projectNew {
 		if _, err := tx.ExecContext(ctx, q(
-			`INSERT INTO projects (id, org_id, slug, name, created_at) VALUES (?, ?, ?, ?, ?)`),
-			p.projectID, p.org, p.projectID, p.projectID, p.now); err != nil {
+			`INSERT INTO projects (id, org_id, slug, name, space_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`),
+			p.projectID, p.org, p.projectID, p.projectID, nullString(p.mintSpace), p.now); err != nil {
 			if isUniqueViolation(err) {
 				return out, fmt.Errorf("insert project: %w", errConcurrentCreate)
 			}
 			return out, fmt.Errorf("insert project: %w", err)
 		}
 		if err := emit(events.New(events.ProjectCreated, p.projectID, "",
-			map[string]any{"project": p.projectID})); err != nil {
+			map[string]any{"project": p.projectID, "space": p.mintSpace})); err != nil {
 			return out, err
 		}
 	}
@@ -2561,7 +2597,11 @@ func (s *Service) BatchView(ctx context.Context, org, id string) (*BatchView, er
 // AT CREATION — before any test results import — so the run is never
 // blank mid-flight and every finish path inherits it; on an idempotent
 // re-create it stores the same way (known keys keep their first value).
-func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef, title string, executor json.RawMessage) (*TestRunView, bool, *APIError) {
+// space/pusherUserID carry the push-time space resolution inputs
+// (openspec add-push-space-default) — this lane is often a push's FIRST
+// call (the CLI's resolve handshake) and can mint the project, so the
+// same resolution law as the batch path applies, at mint only.
+func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef, title string, executor json.RawMessage, space, pusherUserID string) (*TestRunView, bool, *APIError) {
 	if org == "" {
 		org = model.DefaultOrgID // the write-org law (see IngestBatch)
 	}
@@ -2582,6 +2622,17 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	} else if !exists && !s.opt.AutoCreateProjects {
 		return nil, false, apiErr(404, "project-not-found",
 			fmt.Sprintf("project %q does not exist", projectID), "")
+	} else if !exists {
+		// First-sight mint rides the create lane too (the CLI's resolve
+		// handshake is often a push's FIRST call): the same space
+		// resolution as the batch path (add-push-space-default).
+		mintSpace, serr := s.resolveMintSpace(ctx, org, space, pusherUserID)
+		if serr != nil {
+			return nil, false, serr
+		}
+		space = mintSpace
+	} else {
+		space = "" // existing project: the mint resolution never fires
 	}
 	if l, err := s.loadTestRunByRef(ctx, org, projectID, externalRef); err == nil {
 		// Idempotent create: the wrapper re-prepared (CI retry) — land the
@@ -2620,8 +2671,8 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	}
 	if exists, _ := s.projectExists(ctx, projectID); !exists {
 		if _, err := tx.ExecContext(ctx, q(
-			`INSERT INTO projects (id, org_id, slug, name, created_at) VALUES (?, ?, ?, ?, ?)`),
-			projectID, org, projectID, projectID, now); err != nil {
+			`INSERT INTO projects (id, org_id, slug, name, space_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`),
+			projectID, org, projectID, projectID, nullString(space), now); err != nil {
 			if isUniqueViolation(err) {
 				// Concurrent create won the project row; ours is the same.
 				_ = tx.Rollback()
@@ -2629,7 +2680,7 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 				return nil, false, s.internalErr(fmt.Errorf("insert project: %w", err))
 			}
 		} else if err := emit(events.New(events.ProjectCreated, projectID, "",
-			map[string]any{"project": projectID})); err != nil {
+			map[string]any{"project": projectID, "space": space})); err != nil {
 			return nil, false, s.internalErr(err)
 		}
 	}

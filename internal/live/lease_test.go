@@ -27,7 +27,7 @@ func seedLiveRun(t *testing.T, core *volumeCore, ref string) string {
 			t.Fatal(err)
 		}
 	}
-	v, created, aerr := core.svc.CreateTestRun(ctx, model.DefaultOrgID, "acme", ref, "", nil)
+	v, created, aerr := core.svc.CreateTestRun(ctx, model.DefaultOrgID, "acme", ref, "", nil, "", "")
 	if aerr != nil || !created {
 		t.Fatalf("create %s: %v %v", ref, aerr, created)
 	}

@@ -5889,6 +5889,10 @@
             "description": "explicit testRun identity override (resolve-or-create, like --testrun-ref); omitted on the project-scoped route the job derives it from the report's executor or assigns UP-\u003c8hex\u003e from the URL",
             "type": "string"
           },
+          "space": {
+            "description": "optional explicit space (slug, id, or the reserved \"general\") a first-sight project mint lands in — the late-binding lane's first batch can mint the project",
+            "type": "string"
+          },
           "url": {
             "description": "required: the published location — a zip/tar.gz archive, an HTTP directory listing, or an Allure 2 report root",
             "type": "string"
@@ -9073,6 +9077,10 @@
           },
           "external_ref": {
             "description": "required testRun identity (project, external_ref)",
+            "type": "string"
+          },
+          "space": {
+            "description": "optional explicit space (slug, id, or the reserved \"general\") for a first-sight project mint — else the pushing identity's single space, else ungrouped",
             "type": "string"
           },
           "title": {
@@ -24194,7 +24202,7 @@
         ]
       },
       "post": {
-        "description": "Create a testRun (external_ref required; idempotent re-create answers 200)",
+        "description": "Create a testRun (external_ref required; idempotent re-create answers 200). Often a push's FIRST call — on a first-sight project the space field (or the pushing identity's single space) decides where the minted project lands",
         "parameters": [
           {
             "in": "path",
@@ -24210,7 +24218,8 @@
             "application/json": {
               "example": {
                 "external_ref": "ci-42",
-                "title": "main #42"
+                "title": "main #42",
+                "space": "payments"
               },
               "schema": {
                 "$ref": "#/components/schemas/TestRunCreate"
@@ -27632,7 +27641,7 @@
     },
     "/api/v1/projects/{project}/uploads": {
       "post": {
-        "description": "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1 (a warm upload lease suppresses the auto-finish — the uploader finishes explicitly)",
+        "description": "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1 (a warm upload lease suppresses the auto-finish — the uploader finishes explicitly). On a first-sight project the space resolves: explicit (X-Space / ?space= / form field) \u003e the pushing identity's single space \u003e ungrouped; an identity with multiple spaces and no choice gets a 400 naming them",
         "parameters": [
           {
             "in": "path",
@@ -27659,6 +27668,14 @@
             }
           },
           {
+            "description": "explicit space (slug, id, or the reserved \"general\") a NEW project mints into",
+            "in": "query",
+            "name": "space",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)",
             "in": "header",
             "name": "X-Testrun-Ref",
@@ -27678,6 +27695,14 @@
             "description": "1 = open-or-refresh the resolved run's upload lease in this batch's transaction (the lease handshake's per-batch refresh)",
             "in": "header",
             "name": "X-Testrun-Lease",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "explicit space (slug, id, or the reserved \"general\") a NEW project mints into (also ?space= or the space multipart form field)",
+            "in": "header",
+            "name": "X-Space",
             "schema": {
               "type": "string"
             }

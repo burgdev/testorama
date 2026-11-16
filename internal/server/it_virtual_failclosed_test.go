@@ -215,7 +215,7 @@ func TestVirtualIngestLaneRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := ingest.NewService(d, vst, ingest.Options{AutoCreateProjects: true})
-	_, _, aerr := svc.CreateTestRun(ctx, model.DefaultOrgID, vp, "vfc-ref", "", nil)
+	_, _, aerr := svc.CreateTestRun(ctx, model.DefaultOrgID, vp, "vfc-ref", "", nil, "", "")
 	if aerr == nil || aerr.Status != http.StatusBadRequest || aerr.Code != "virtual-project-readonly" {
 		t.Fatalf("ingest lane CreateTestRun on the virtual id = %v, want the uniform virtual-project-readonly 400", aerr)
 	}

@@ -61,7 +61,7 @@ func rowCountOf(t *testing.T, s *Service, testRunID, key string) int {
 func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 	s := newBareService(t)
 	v, created, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#1", "",
-		json.RawMessage(wrapperExec))
+		json.RawMessage(wrapperExec), "", "")
 	if aerr != nil {
 		t.Fatalf("CreateTestRun: %d %s", aerr.Status, aerr.Message)
 	}
@@ -83,7 +83,7 @@ func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 	// The idempotent re-create (wrapper re-prepared, CI retry) also lands
 	// the context: known keys keep their FIRST value, nothing duplicates.
 	if _, _, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#1", "",
-		json.RawMessage(`{"name":"other","buildOrder":99}`)); aerr != nil {
+		json.RawMessage(`{"name":"other","buildOrder":99}`), "", ""); aerr != nil {
 		t.Fatalf("re-create: %d %s", aerr.Status, aerr.Message)
 	}
 	props = propsOf(t, s, v.ID)
@@ -101,7 +101,7 @@ func TestCreatePinsExecutorPropsAtCreation(t *testing.T) {
 func TestExplicitFinishDoesNotDuplicate(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
-	v, _, aerr := s.CreateTestRun(ctx, model.DefaultOrgID, "proj", "ci#3", "", json.RawMessage(wrapperExec))
+	v, _, aerr := s.CreateTestRun(ctx, model.DefaultOrgID, "proj", "ci#3", "", json.RawMessage(wrapperExec), "", "")
 	if aerr != nil {
 		t.Fatalf("create: %d %s", aerr.Status, aerr.Message)
 	}
@@ -229,7 +229,7 @@ func TestBatchExecutorInvalidJSONRejected(t *testing.T) {
 	if aerr == nil || aerr.Status != 400 || aerr.Code != "bad-executor" {
 		t.Fatalf("invalid executor: %v, want 400 bad-executor", aerr)
 	}
-	if _, _, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#7", "", json.RawMessage(`nope`)); aerr == nil || aerr.Code != "bad-executor" {
+	if _, _, aerr := s.CreateTestRun(context.Background(), model.DefaultOrgID, "proj", "ci#7", "", json.RawMessage(`nope`), "", ""); aerr == nil || aerr.Code != "bad-executor" {
 		t.Fatalf("invalid create executor: %v, want 400 bad-executor", aerr)
 	}
 }

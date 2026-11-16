@@ -642,9 +642,12 @@ func scanResultRefs(root, rel string) []string {
 // the tus-routed upload lane use: 201 fresh / 200 existing (the status is
 // the reuse signal). executor is the wrapper's context: it pins AT RUN
 // CREATION — before any results import — so every finish path inherits it.
-func resolveTestRun(ctx context.Context, cl *client, project, ref, title string, executor map[string]any) (testRunView, int, error) {
+// space is the push-time space segment (openspec add-push-space-default):
+// this create is often a push's FIRST call and can MINT the project, so
+// the explicit choice must ride it exactly like the batch lanes.
+func resolveTestRun(ctx context.Context, cl *client, project, ref, title string, executor map[string]any, space string) (testRunView, int, error) {
 	var lv testRunView
-	body, _ := json.Marshal(map[string]any{"external_ref": ref, "title": title, "executor": executor})
+	body, _ := json.Marshal(pushSpaceBody(map[string]any{"external_ref": ref, "title": title, "executor": executor}, space))
 	status := 0
 	err := Retry(ctx, 5, time.Second, func() error {
 		var data []byte
@@ -658,4 +661,14 @@ func resolveTestRun(ctx context.Context, cl *client, project, ref, title string,
 		return err
 	})
 	return lv, status, err
+}
+
+// pushSpaceBody adds the space segment to a create-testrun body when one
+// was chosen ("" = no explicit choice — the field stays absent, and the
+// server's identity tier decides).
+func pushSpaceBody(body map[string]any, space string) map[string]any {
+	if space != "" {
+		body["space"] = space
+	}
+	return body
 }

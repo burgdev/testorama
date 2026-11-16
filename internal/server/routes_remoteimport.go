@@ -160,6 +160,12 @@ type importState struct {
 	Estimate     *importfmt.Estimate `json:"estimate,omitempty"`
 	FilesFetched int64               `json:"filesFetched,omitempty"`
 	BytesFetched int64               `json:"bytesFetched,omitempty"`
+	// Push-time space resolution inputs (add-push-space-default), carried
+	// from the ENQUEUE request (the pushing identity is the job creator):
+	// the explicit segment + the pushing user for the identity tier. Not
+	// part of the status surface.
+	Space        string `json:"-"`
+	PusherUserID string `json:"-"`
 	// ResultsSoFar is the live RESULT dimension (the progress-line
 	// meaning behind the file count): result records classified so far,
 	// updated as batches land, read against the preflight Estimate's
@@ -335,6 +341,10 @@ type remoteImportBody struct {
 	MaxFiles   int    `json:"max_files,omitempty"`
 	Credential string `json:"credential,omitempty"`
 	Finish     *bool  `json:"finish,omitempty"`
+	// Space is the explicit space segment (slug/id/reserved "general")
+	// for a first-sight project mint (add-push-space-default) — the job's
+	// first ingest batch can mint the project on the late-binding lane.
+	Space string `json:"space,omitempty"`
 }
 
 // importMaxRefLen bounds an explicit body ref (tier-1 override): refs
@@ -537,7 +547,8 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 	id := ids.New()
 	now := time.Now().UnixMilli()
 	st := &importState{ID: id, URL: body.URL, Project: project, Status: "queued", Phase: "fetch",
-		TestRunID: testRunID, Ref: r.PathValue("testRun"), CreatedAt: now}
+		TestRunID: testRunID, Ref: r.PathValue("testRun"), CreatedAt: now,
+		Space: strings.TrimSpace(body.Space), PusherUserID: s.pusherUserID(r)}
 	jobAfter := map[string]any{"url": body.URL, "testrun": testRunID, "project": project,
 		"ref": r.PathValue("testRun"), "include_report": body.IncludeReport, "format": body.Format}
 	if !s.enqueueImportJob(w, r, st, body, view, gate, maxFiles, creds[body.Credential], jobAfter) {
@@ -575,7 +586,8 @@ func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
 	id := ids.New()
 	now := time.Now().UnixMilli()
 	st := &importState{ID: id, URL: body.URL, Project: project, Status: "queued", Phase: "fetch",
-		Ref: ref, CreatedAt: now}
+		Ref: ref, CreatedAt: now,
+		Space: strings.TrimSpace(body.Space), PusherUserID: s.pusherUserID(r)}
 	jobAfter := map[string]any{"url": body.URL, "project": project,
 		"ref": ref, "include_report": body.IncludeReport, "format": body.Format}
 	if !s.enqueueImportJob(w, r, st, body, view, gate, maxFiles, creds[body.Credential], jobAfter) {
@@ -938,6 +950,11 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 				Live:        true,
 				Source:      importJobName(st.ID),
 				Files:       b.Files,
+				// Push-time space resolution (add-push-space-default): the
+				// enqueue's explicit segment + pushing user ride every batch;
+				// the resolution only fires on the FIRST batch that mints.
+				Space:        st.Space,
+				PusherUserID: st.PusherUserID,
 			})
 			if aerr != nil {
 				ingestErr = aerr

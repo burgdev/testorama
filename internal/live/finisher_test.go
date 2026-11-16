@@ -133,7 +133,7 @@ func TestTimeoutFinisherPreservesExecutorAndProps(t *testing.T) {
 	}
 
 	v, created, aerr := core.svc.CreateTestRun(ctx, model.DefaultOrgID, "acme", "nightly#9", "",
-		json.RawMessage(`{"type":"testorama-agent","name":"testorama-agent","buildName":"ci-tests","buildOrder":9,"buildUrl":"https://ci.test/runs/9"}`))
+		json.RawMessage(`{"type":"testorama-agent","name":"testorama-agent","buildName":"ci-tests","buildOrder":9,"buildUrl":"https://ci.test/runs/9"}`), "", "")
 	if aerr != nil {
 		t.Fatalf("create: %d %s", aerr.Status, aerr.Message)
 	}

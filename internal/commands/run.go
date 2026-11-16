@@ -70,6 +70,8 @@ func Run(args []string) error {
 		"window after a forwarded signal before the command is SIGKILLed (the tail flush + finish have their own 2min budget)")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
+	space := fs.String("space", os.Getenv("TESTORAMA_SPACE"),
+		"space (slug, id, or \"general\") a NEW project mints into on first push (env TESTORAMA_SPACE; existing projects keep their space)")
 	// The global grammar owns verbosity (add-cli-verbosity): -q/-v[vv]/
 	// --log-level, inherited from the root and also accepted here; the
 	// run command's legacy --verbose IS the global -v (one grammar, no
@@ -212,8 +214,8 @@ func Run(args []string) error {
 		title: FirstNonEmpty(resolvedTitle, ref), pg: pg, embedded: true,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
-		tusThreshold: tusLimit,
-		uploaded:     map[string]string{}, last: map[string]fileSig{},
+		tusThreshold: tusLimit, space: strings.TrimSpace(*space),
+		uploaded: map[string]string{}, last: map[string]fileSig{},
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
 	// Text mode's default narration is the one-line status renderer

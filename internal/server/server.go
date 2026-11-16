@@ -342,6 +342,23 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		})
 	}
 	s.initAuth()
+	// Push-time space resolution (openspec add-push-space-default): the
+	// server injects the identity→spaces lookup from the auth store into
+	// the ingest service — ingest stays auth-free, the law lives there.
+	// [FLAGGED shared-wiring: 1 closure on the shared svc]
+	if s.users != nil {
+		svc.SpaceMemberships = func(ctx context.Context, org, userID string) ([]ingest.SpaceRef, error) {
+			rows, err := s.users.UserSpaces(ctx, org, userID)
+			if err != nil {
+				return nil, err
+			}
+			refs := make([]ingest.SpaceRef, 0, len(rows))
+			for _, sp := range rows {
+				refs = append(refs, ingest.SpaceRef{ID: sp.ID, Slug: sp.Slug, Name: sp.Name})
+			}
+			return refs, nil
+		}
+	}
 	// Org plane (add-orgs-tenancy slice 3): one store for the root CRUD,
 	// the slug laws and the org settings tier (shares the DB).
 	s.orgs = orgs.NewStore(d)
@@ -740,13 +757,25 @@ func (s *Server) decodeUpload(w http.ResponseWriter, r *http.Request) (files []i
 type formParams struct {
 	testRunRef string
 	title      string
+	space      string
 }
 
 func readFormParams(r *http.Request) formParams {
 	return formParams{
 		testRunRef: firstNonEmptyStr(r.Header.Get("X-Testrun-Ref"), r.URL.Query().Get("testrun_ref")),
 		title:      r.URL.Query().Get("title"),
+		space:      spaceParam(r),
 	}
+}
+
+// spaceParam reads the explicit space segment off an upload request
+// (openspec add-push-space-default, resolution 1): the X-Space header
+// (transport-independent — zip POSTs carry no form fields) or ?space=,
+// with the multipart form field filling the same slot as testrun_ref's.
+// Slug, id and the reserved "general" are all accepted (the
+// opaque-segment law); resolution happens server-side at mint only.
+func spaceParam(r *http.Request) string {
+	return strings.TrimSpace(firstNonEmptyStr(r.Header.Get("X-Space"), r.URL.Query().Get("space")))
 }
 
 func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *formParams) ([]ingest.FileInput, bool) {
@@ -795,6 +824,10 @@ func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *f
 				case "title":
 					if form.title == "" {
 						form.title = strings.TrimSpace(string(val))
+					}
+				case "space":
+					if form.space == "" {
+						form.space = strings.TrimSpace(string(val))
 					}
 				}
 			}

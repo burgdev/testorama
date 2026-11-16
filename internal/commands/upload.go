@@ -118,6 +118,13 @@ func Upload(args []string) error {
 		"stamp property milestone=VALUE on the run (env TESTORAMA_MILESTONE; {KEY} refs expand from [cli] env_file; wins over an env-file entry with the same key)")
 	version := fs.String("version", os.Getenv("TESTORAMA_VERSION"),
 		"stamp property version=VALUE on the run, e.g. a semver (env TESTORAMA_VERSION; {KEY} refs expand from [cli] env_file; wins over an env-file entry with the same key)")
+	// --space (openspec add-push-space-default): the explicit space a
+	// first-sight project mint lands in — slug, id, or the reserved
+	// "general" for ungrouped. Rides every push carrier (the create
+	// handshake, the batch header, the remote-import body); existing
+	// projects are never moved.
+	space := fs.String("space", os.Getenv("TESTORAMA_SPACE"),
+		"space (slug, id, or \"general\") a NEW project mints into on first push (env TESTORAMA_SPACE; existing projects keep their space)")
 	// Ref-less server lane (add-remote-import-identity): overall bound on
 	// waiting for one server-side job — a stuck "running" lease must not
 	// hang the CLI forever; past the bound it exits with the job id and
@@ -354,11 +361,11 @@ func Upload(args []string) error {
 				srcURL: srcURL, project: proj, formatID: *importFormat, gate: gate,
 				maxFiles:      *maxFiles,
 				includeReport: *includeReport, retries: *retries, format: *format,
-				timeout: *jobTimeout,
+				timeout: *jobTimeout, space: *space,
 			})
 		}
 		return publishURLStream(ctx, cl, pl, urlStreamArgs{
-			srcURL: srcURL, project: proj, ref: ref, title: uploadTitle,
+			srcURL: srcURL, project: proj, ref: ref, title: uploadTitle, space: *space,
 			formatID: *importFormat, gate: gate, maxFiles: *maxFiles, maxTotal: maxTotalB,
 			headers: reqHeaders, keepOpen: *includeReport, retries: *retries,
 			batchFiles: *batchFilesFlag, batchBytes: batchBytesN, resume: *resumeFlag,
@@ -382,7 +389,7 @@ func Upload(args []string) error {
 	// the create is the run's whole life; the tail batch of a dir upload
 	// reuses the same run by ref).
 	if len(globals) > 0 {
-		lv, _, rerr := resolveTestRun(ctx, cl, proj, ref, uploadTitle, executorFromEnv())
+		lv, _, rerr := resolveTestRun(ctx, cl, proj, ref, uploadTitle, executorFromEnv(), *space)
 		if rerr != nil {
 			return fmt.Errorf("upload: global artifacts: %w", rerr)
 		}
@@ -410,10 +417,10 @@ func Upload(args []string) error {
 
 	if len(big) > 0 {
 		return publishTUS(ctx, cl, root, proj, ref, uploadTitle,
-			*reportURL, *format, *retries, big, small, envProps)
+			*reportURL, *format, *retries, big, small, envProps, *space)
 	}
 	_, err = publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
-		*reportURL, *format, *retries, envProps)
+		*reportURL, *format, *retries, envProps, *space)
 	return err
 }
 
@@ -425,7 +432,7 @@ func Upload(args []string) error {
 // explicit finish — a degraded (nil) lease keeps exactly today's
 // one-shot flow (implicit finish server-side).
 func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, reportURL,
-	format string, retries int, envProps map[string]string) (batchResult, error) {
+	format string, retries int, envProps map[string]string, space string) (batchResult, error) {
 	q := url.Values{}
 	if title != "" {
 		q.Set("title", title)
@@ -453,7 +460,7 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 	var lease *uploadLease
 	var lv testRunView
 	if !uploadLeaseDisabled() {
-		if v, _, rerr := resolveTestRun(ctx, cl, proj, ref, FirstNonEmpty(title, ref), executorFromEnv()); rerr == nil {
+		if v, _, rerr := resolveTestRun(ctx, cl, proj, ref, FirstNonEmpty(title, ref), executorFromEnv(), space); rerr == nil {
 			lv = v
 			lease, _ = beginUploadLease(ctx, cl, proj, lv.ID, note)
 			defer lease.Close()
@@ -466,6 +473,11 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 	// blank — even a zip with no environment.properties carries the CI
 	// context here (X-Testrun-Ref auto-resolution + X-Testrun-Executor).
 	hdrs := map[string]string{"X-Testrun-Ref": ref, "X-Testrun-Executor": executorHeaderJSON()}
+	if space != "" {
+		// The explicit space rides every batch (add-push-space-default):
+		// with the lease handshake skipped the FIRST batch is the mint.
+		hdrs["X-Space"] = space
+	}
 	for k, v := range lease.batchHeaders() {
 		hdrs[k] = v
 	}
@@ -549,6 +561,7 @@ type urlStreamArgs struct {
 	project           string
 	ref               string
 	title             string
+	space             string // explicit space segment (add-push-space-default); "" = none
 	formatID          string
 	gate              int64
 	maxFiles          int
@@ -669,7 +682,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 	var leasedView testRunView
 	var leasedCreated bool
 	if !uploadLeaseDisabled() {
-		if lv, st, rerr := resolveTestRun(ctx, cl, a.project, a.ref, FirstNonEmpty(a.title, a.ref), executorFromEnv()); rerr == nil {
+		if lv, st, rerr := resolveTestRun(ctx, cl, a.project, a.ref, FirstNonEmpty(a.title, a.ref), executorFromEnv(), a.space); rerr == nil {
 			leasedView = lv
 			leasedCreated = st == http.StatusCreated
 			lease, _ = beginUploadLease(ctx, cl, a.project, lv.ID,
@@ -738,9 +751,15 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			}
 			nb := dirBytes(b.Dir)
 			var res batchResult
+			batchHdrs := lease.batchHeaders()
+			if a.space != "" {
+				// The explicit space rides every batch (add-push-space-default):
+				// with the lease handshake skipped the FIRST batch is the mint.
+				batchHdrs["X-Space"] = a.space
+			}
 			perr := Retry(ctx, a.retries, time.Second, func() error {
 				body := apiclient.ZipFiles(ctx, b.Dir, files)
-				r, perr := cl.PostUploadBatchWithHeaders(ctx, a.project, a.ref, a.title, !b.Last, executorHeaderJSON(), body, lease.batchHeaders())
+				r, perr := cl.PostUploadBatchWithHeaders(ctx, a.project, a.ref, a.title, !b.Last, executorHeaderJSON(), body, batchHdrs)
 				body.Finish(perr)
 				if perr == nil {
 					res = r
@@ -877,7 +896,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 // finished run; closed runs keep their stored finish snapshot). Returns
 // the batchResult-shaped view the lane prints.
 func finishStreamedRun(ctx context.Context, cl *client, a urlStreamArgs) (batchResult, error) {
-	lv, status, rerr := resolveTestRun(ctx, cl, a.project, a.ref, a.title, executorFromEnv())
+	lv, status, rerr := resolveTestRun(ctx, cl, a.project, a.ref, a.title, executorFromEnv(), a.space)
 	if rerr != nil {
 		return batchResult{}, uploadLaneFail("resolve testrun", rerr)
 	}
@@ -928,6 +947,7 @@ type serverImportArgs struct {
 	srcURL        string
 	project       string
 	formatID      string
+	space         string // explicit space segment (add-push-space-default); "" = none
 	gate          int64
 	maxFiles      int // 0 = the deployment default (--max-files 0, or unset)
 	includeReport bool
@@ -968,6 +988,9 @@ const serverImportJobTimeoutDefault = 30 * time.Minute
 // line with the resolved-or-assigned ref.
 func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) error {
 	body := map[string]any{"url": a.srcURL}
+	if a.space != "" {
+		body["space"] = a.space
+	}
 	if a.formatID != "" {
 		body["format"] = a.formatID
 	}
@@ -1483,7 +1506,7 @@ func partitionByThreshold(root string, threshold int64) (big, small []string, er
 // tus progress events precede it. Exit codes match the batch lane (1
 // upload/finish failure, 2 server-unreachable).
 func publishTUS(ctx context.Context, cl *client, root, project, ref, title, reportURL,
-	format string, retries int, big, small []string, envProps map[string]string) error {
+	format string, retries int, big, small []string, envProps map[string]string, space string) error {
 	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	pg := &progress{format: format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: "testorama upload"}
 	var spin *cli.Spinner
@@ -1506,7 +1529,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	// 1. Idempotent testrun create (201 fresh / 200 reuse — the wire call
 	// the watch lane's prepare uses) with the wrapper executor context
 	// pinned at creation.
-	lv, status, rerr := resolveTestRun(ctx, cl, project, ref, title, executorFromEnv())
+	lv, status, rerr := resolveTestRun(ctx, cl, project, ref, title, executorFromEnv(), space)
 	if rerr != nil {
 		return fail("resolve testrun", rerr)
 	}
@@ -1544,10 +1567,17 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	if present := existingFiles(root, small); len(present) > 0 {
 		upPath := "/api/v1/projects/" + url.PathEscape(project) +
 			"/testruns/" + url.PathEscape(lv.ID) + "/uploads"
+		batchHdrs := lease.batchHeaders()
+		if space != "" {
+			// Belt and suspenders (add-push-space-default): the resolve
+			// above already carried the space — a failed-resolve retry path
+			// that somehow mints via the batch still lands in the choice.
+			batchHdrs["X-Space"] = space
+		}
 		var zipped []string
 		perr := Retry(ctx, retries, time.Second, func() error {
 			zs := zipSelectedStream(ctx, root, present, reportURL, envProps)
-			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, lease.batchHeaders())
+			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, batchHdrs)
 			zipped = zs.finish(err)
 			return err
 		})

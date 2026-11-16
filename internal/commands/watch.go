@@ -80,6 +80,8 @@ func Watch(args []string) error {
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
+	space := fs.String("space", os.Getenv("TESTORAMA_SPACE"),
+		"space (slug, id, or \"general\") a NEW project mints into on first push (env TESTORAMA_SPACE; existing projects keep their space)")
 	RegisterVerbosityFlags(fs)
 	fs.Usage = SubUsage(fs, "testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
 		"testorama watch --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
@@ -164,8 +166,8 @@ func Watch(args []string) error {
 		title: FirstNonEmpty(resolvedTitle, resolvedRef), once: *once, pg: pg,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
-		tusThreshold: tusLimit,
-		uploaded:     map[string]string{}, last: map[string]fileSig{},
+		tusThreshold: tusLimit, space: strings.TrimSpace(*space),
+		uploaded: map[string]string{}, last: map[string]fileSig{},
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
 	if err := a.prepare(ctx); err != nil {
@@ -262,6 +264,11 @@ type agent struct {
 	tusThreshold int64
 	tus          *tusLane
 
+	// space is the push-time space segment (openspec
+	// add-push-space-default): the create in prepare is a watch lane's
+	// FIRST call and can MINT the project — the explicit choice rides it.
+	space string
+
 	// watcher state (single goroutine: the run loop)
 	last       map[string]fileSig   // last observed signature per path
 	changed    map[string]time.Time // when the signature last changed
@@ -296,9 +303,9 @@ func (a *agent) prepare(ctx context.Context) error {
 	// blank mid-flight and EVERY finish path (explicit, implicit batch,
 	// heartbeat timeout) inherits them.
 	var lv testRunView
-	body, _ := json.Marshal(map[string]any{
+	body, _ := json.Marshal(pushSpaceBody(map[string]any{
 		"external_ref": a.ref, "title": a.title, "executor": a.creationExecutor(),
-	})
+	}, a.space))
 	status := 0
 	if err := Retry(ctx, 5, time.Second, func() error {
 		var data []byte

@@ -67,6 +67,27 @@ heartbeats, an offline journal that survives outages; re-running it
 drains the journal). `testo upload` ships a finished directory as one
 streaming batch (`--report-url` adds an external report link).
 
+## Landing a new project in a space
+
+A first push can mint its project — and a project belongs to a space.
+The push decides it once, at mint (an existing project never moves):
+
+- an explicit choice wins: `--space <slug-or-id>` on `run`, `watch`
+  and `upload` (env `TESTORAMA_SPACE`), or the raw-API carriers — the
+  `X-Space` header, `?space=` or the `space` form field on the batch
+  lane, the `space` field on the create-testrun body. The reserved
+  segment `general` is the explicit ungrouped choice.
+- else, if the pushing identity (the logged-in user, or a personal
+  token's owner) belongs to exactly one space, that space is the
+  default.
+- an identity with several spaces and no explicit choice gets an
+  honest 400 naming them — a space needs to be defined when pushing
+  test results; name one with `--space`.
+- pushes with no identity to resolve (CI keys, auth-mode none) keep
+  landing ungrouped; assign the project in the settings afterwards.
+
+A wrong or foreign space segment is a 400 naming what was sent.
+
 ## Resumable large artifacts (tus)
 
 Files above `--tus-threshold` (default 10 MB, `0` disables) leave the

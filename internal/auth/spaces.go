@@ -258,6 +258,55 @@ func (s *UserStore) DeleteSpace(ctx context.Context, id string) (bool, error) {
 	return true, nil
 }
 
+// --- push-time space resolution (openspec add-push-space-default) ----------
+
+// SpaceInfo is a space shaped for membership listing: the id, the slug
+// (the passable push segment) and the human name — the refusal message
+// names all three tiers of value.
+type SpaceInfo struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// UserSpaces returns the DISTINCT spaces the user belongs to in one
+// org: direct user_space_roles grants UNION group space grants (via
+// group membership) — the push-time resolution's identity tier. Ordered
+// by slug, so the multi-space refusal message is stable. This is the
+// same membership notion EffectiveAccess resolves roles through
+// (resolveSpaceAssignments), read here as a flat space list.
+func (s *UserStore) UserSpaces(ctx context.Context, org, userID string) ([]SpaceInfo, error) {
+	if org == "" {
+		org = model.DefaultOrgID
+	}
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT DISTINCT sp.id, sp.slug, sp.name
+			 FROM spaces sp
+			 WHERE sp.org_id = ?
+			   AND sp.id IN (
+			       SELECT space_id FROM user_space_roles WHERE user_id = ?
+			       UNION
+			       SELECT gsr.space_id
+			       FROM group_members gm
+			       JOIN group_space_roles gsr ON gsr.group_id = gm.group_id
+			       WHERE gm.user_id = ?
+			   )
+			 ORDER BY sp.slug`), org, userID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: user spaces: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []SpaceInfo{}
+	for rows.Next() {
+		var r SpaceInfo
+		if err := rows.Scan(&r.ID, &r.Slug, &r.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // --- project membership ---------------------------------------------------------
 
 // spaceExists checks the FK target for a readable error.

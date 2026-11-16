@@ -25,13 +25,15 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
-			Project:     project,
-			ExternalRef: form.testRunRef,
-			Title:       form.title,
-			Live:        r.URL.Query().Get("live") == "1",
-			Files:       files,
-			Executor:    executorHeader(r),
-			Lease:       leaseHeader(r),
+			Project:      project,
+			ExternalRef:  form.testRunRef,
+			Title:        form.title,
+			Live:         r.URL.Query().Get("live") == "1",
+			Files:        files,
+			Executor:     executorHeader(r),
+			Lease:        leaseHeader(r),
+			Space:        form.space,
+			PusherUserID: s.pusherUserID(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -51,11 +53,13 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
-			Project:   project,
-			TestRunID: testRun,
-			Files:     files,
-			Executor:  executorHeader(r),
-			Lease:     leaseHeader(r),
+			Project:      project,
+			TestRunID:    testRun,
+			Files:        files,
+			Executor:     executorHeader(r),
+			Lease:        leaseHeader(r),
+			Space:        spaceParam(r),
+			PusherUserID: s.pusherUserID(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -77,11 +81,13 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
-			Project:   project,
-			TestRunID: testRun,
-			Files:     files,
-			Executor:  executorHeader(r),
-			Lease:     leaseHeader(r),
+			Project:      project,
+			TestRunID:    testRun,
+			Files:        files,
+			Executor:     executorHeader(r),
+			Lease:        leaseHeader(r),
+			Space:        spaceParam(r),
+			PusherUserID: s.pusherUserID(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -101,12 +107,17 @@ func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 		ExternalRef string          `json:"external_ref"`
 		Title       string          `json:"title"`
 		Executor    json.RawMessage `json:"executor"`
+		// Space is the explicit space segment (slug, id, or the reserved
+		// "general") for a first-sight project mint — the CLI's resolve
+		// handshake is often a push's FIRST call (add-push-space-default).
+		Space string `json:"space"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	view, created, err := s.svc.CreateTestRun(r.Context(), s.org(r), r.PathValue("project"), body.ExternalRef, body.Title, body.Executor)
+	view, created, err := s.svc.CreateTestRun(r.Context(), s.org(r), r.PathValue("project"),
+		body.ExternalRef, body.Title, body.Executor, body.Space, s.pusherUserID(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -123,6 +134,39 @@ func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 // batch opens-or-refreshes the resolved run's lease in its own
 // transaction — the uploader session's per-batch refresh.
 func leaseHeader(r *http.Request) bool { return r.Header.Get("X-Testrun-Lease") == "1" }
+
+// pusherUserID resolves the pushing USER for the mint-time space
+// resolution (openspec add-push-space-default, resolution 3): the
+// session user directly, or a PERSONAL token's owner (api_keys.created_by
+// = "user:<id>" — the owner's law: "if user (or token) belongs to only
+// one space"). "" for every identity-free lane: admin-issued keys
+// (created_by "admin"), the admin token, auth=none anonymous — those
+// keep today's ungrouped default.
+func (s *Server) pusherUserID(r *http.Request) string {
+	p := auth.PrincipalFromContext(r.Context())
+	if p == nil {
+		return ""
+	}
+	switch p.Kind {
+	case auth.KindUser:
+		return p.ID
+	case auth.KindKey:
+		if s.keys == nil || p.KeyID == "" {
+			return ""
+		}
+		rec, err := s.keys.Get(r.Context(), s.org(r), p.KeyID)
+		if err != nil || rec == nil {
+			return "" // unresolvable owner: no identity tier, never a failed push
+		}
+		owner, ok := strings.CutPrefix(rec.CreatedBy, "user:")
+		if !ok {
+			return "" // admin-issued key ("admin" / operator actor): no user identity
+		}
+		return owner
+	default:
+		return "" // admin token, anonymous/none-mode
+	}
+}
 
 // executorHeader reads the wrapper's executor context off an upload
 // request: zip POSTs carry no form fields, so X-Testrun-Executor (the JSON

@@ -122,7 +122,11 @@ pytest flag in `examples/demo/tests/python/pyproject.toml`:
 That `--alluredir` flag makes pytest write one JSON file per test into
 `.allure-results/` (the Allure results format every Testorama lane
 ingests), and `testo run` watches that directory and uploads as files
-appear.
+appear. If your install uses spaces, a first push can also name where
+the new project lands: `--space <slug-or-id>` on `run`, `watch` and
+`upload` (without it, an identity belonging to exactly one space
+defaults there; several spaces without a choice is an honest error
+naming them — see [the CLI page](send-results/cli.md#landing-a-new-project-in-a-space)).
 
 The suite's deliberate failure looks like this in
 `examples/demo/tests/python/test_demo.py` (embedded, not retyped):
