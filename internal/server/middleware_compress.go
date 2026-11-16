@@ -130,6 +130,13 @@ func compressibleContentType(ct string) bool {
 	if ct == "" {
 		return false
 	}
+	// the event-stream never compresses (review note): the text/* pass
+	// below would otherwise admit a future SSE route before its first
+	// flush — the path exclusion protects the one route today, this
+	// makes the gate itself honest
+	if ct == "text/event-stream" {
+		return false
+	}
 	switch {
 	case strings.HasPrefix(ct, "text/"):
 		return true
