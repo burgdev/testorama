@@ -170,7 +170,18 @@ useStickyColumns(scrollEl)
 </script>
 
 <template>
-  <div class="tablewrap">
+  <div
+    class="tablewrap"
+    :data-fade="fade === 'start' || fade === 'middle' ? 'right' : undefined"
+  >
+    <!-- B0R2-02: the RIGHT-EDGE FADE OVERLAY — the old mask keyed the
+         right edge correctly but revealed the pane's OWN background
+         under the rows (same color), so at scroll-0 the sampled pixels
+         stayed flat to the border: no affordance ever rendered. The
+         overlay (::after on the wrap) paints the pane color OVER the
+         scrolled content, so the fade reads on plain rows and colored
+         chips alike; it rides the WRAP (never scrolls with content)
+         and stays out of pointer events. -->
     <div
       ref="scrollEl"
       class="tscroll"
@@ -672,6 +683,27 @@ td.num.ok {
 @media (max-width: 1023px) {
   .tablewrap {
     overflow: hidden;
+    /* B0R2-02: the wrap anchors the right-edge fade overlay (::after);
+     * relative keeps the overlay pinned to the pane, never the
+     * scrolled content */
+    position: relative;
+  }
+  /* the RIGHT edge fade (B0R2-02): painted OVER the scrolled content,
+   * fading it into the pane's own color — visible on plain rows (the
+   * old mask's same-color trap measured flat pixels at scroll-0),
+   * keyed to data-fade on the wrap. The left affordance stays the
+   * pinned column's own border (§2.6; a left mask would fade the
+   * pinned identity itself). */
+  .tablewrap[data-fade='right']::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 3;
+    width: 24px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--color-bg-canvas));
   }
   .tscroll {
     overflow-x: auto;
@@ -680,13 +712,6 @@ td.num.ok {
   }
   .tscroll::-webkit-scrollbar {
     display: none;
-  }
-  /* the RIGHT edge fades while more columns wait past it. The left
-   * affordance is the pinned column's border (a left mask would fade
-   * the pinned identity itself). */
-  .tscroll[data-scroll='start'],
-  .tscroll[data-scroll='middle'] {
-    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
   }
   .tscroll .pin {
     position: sticky;

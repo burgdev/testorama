@@ -1,13 +1,18 @@
 /**
- * Result grouping v2 (openspec add-query-builder-v2):
+ * Result grouping v2 → THE GROUPED GRID (overhaul-grouping):
  * - single-key group_by renders COLLAPSIBLE group headers with
  *   per-group counts + aggregate counters, rows fetched on expand via
  *   the composed filter (active filter parenthesized so its top-level
  *   OR chains keep their grouping);
  * - latest_per_group=1 collapses every group to its newest row
  *   (limit=1, created:desc per group), CSV export carries the flag;
- * - the group-by options include the project's label kinds
- *   (label.serial & co — "one row per device serial").
+ * - THE REDESIGN CONTRACT (spec ui-shell "grouped views align and
+ *   reconcile"): the group header is a ROW OF THE SAME TABLE as its
+ *   runs (columns shared by construction), its rate is passed/total
+ *   of the SUMMED counters — never the wire's successRatio average
+ *   (the fixture where the old gray pill was wrong);
+ * - the grouping picker offers the project's label kinds through the
+ *   registries (label.serial & co — "one row per device serial").
  *
  * TestRunsView mounts the live store's SSE consumer; global fetch is
  * stubbed to reject so the transport fails fast and quietly.
@@ -17,6 +22,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
+import { clearFieldRegistries } from '@/lib/filterContexts'
 
 const apiMock = vi.fn()
 const downloadMock = vi.fn()
@@ -37,8 +43,12 @@ const MAIN_NEW = run({ id: 'm-new', externalRef: 'main#2', createdAt: now - 1000
 const MAIN_OLD = run({ id: 'm-old', externalRef: 'main#1', createdAt: now - 9000, startedAt: now - 9000 })
 const DEV_NEW = run({ id: 'd-new', externalRef: 'dev#9', createdAt: now - 2000, startedAt: now - 2000 })
 
+/** THE RED FIXTURE (the 2nd image's wrong sums): the group's SUMMED
+ *  counters reconcile (1 passed + 1 failed of 2) while the wire's
+ *  successRatio average claims 0.92 — the old header printed 92%
+ *  beside counts that say 50%. */
 const GROUPS: TestRunGroup[] = [
-  { group: { branch: 'main' }, testruns: 2, counters: { passed: 1, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 2, flaky: 0 }, successRatio: 0.5 },
+  { group: { branch: 'main' }, testruns: 2, counters: { passed: 1, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 2, flaky: 0 }, successRatio: 0.92 },
   { group: { branch: 'dev' }, testruns: 1, counters: { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 1, flaky: 0 }, successRatio: 1 },
 ]
 
@@ -70,6 +80,7 @@ async function mountReal(query: Record<string, string>) {
 
 beforeEach(() => {
   Element.prototype.scrollTo = () => {}
+  clearFieldRegistries()
   vi.stubGlobal('fetch', () => Promise.reject(new Error('no transport in tests')))
   window.history.replaceState({}, '', '/')
   apiMock.mockReset()
@@ -80,6 +91,7 @@ beforeEach(() => {
     const params = opts?.params ?? {}
     if (p.includes('/settings/label-kinds'))
       return { data: [{ kind: 'serial', displayName: 'Serial', hidden: false, status: 'confirmed' }] }
+    if (p.includes('/property-keys')) return { data: [] }
     if (p.includes('/settings/filter-groups')) return { data: [] }
     if (p.endsWith('/filters')) return { data: [] }
     if (p.endsWith('/properties')) return { data: [] }
@@ -111,13 +123,13 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
     expect(heads).toHaveLength(2)
     expect(heads[0]!.text()).toContain('main')
     expect(heads[0]!.text()).toContain('2 test runs')
-    expect(heads[0]!.find('.gbar').exists()).toBe(true) // aggregate counters
+    expect(heads[0]!.findComponent({ name: 'CounterBar' }).exists()).toBe(true) // aggregate counters
 
     // collapsed by default: no rows, no fetch yet
     expect(wrapper.findAll('.grow')).toHaveLength(0)
 
     // expand main → one fetch with the group predicate composed
-    await heads[0]!.trigger('click')
+    await wrapper.find('[data-testid="group-toggle-main"]').trigger('click')
     await flushPromises()
     const rowCalls = apiMock.mock.calls.filter(
       (c) => String(c[0]).endsWith('/testruns') && (c[1] as { params?: { group_by?: string } })?.params?.group_by === undefined,
@@ -130,9 +142,41 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
     wrapper.unmount()
   })
 
+  it('THE ALIGNMENT CONTRACT: the group header is a row of the same table as its runs (shared columns)', async () => {
+    const wrapper = await mountReal({ group_by: 'branch' })
+    const table = wrapper.find('[data-testid="grouped-runs"] table')
+    expect(table.exists()).toBe(true)
+    // labeled columns (the numbers are named)
+    const headers = table.findAll('thead th').map((th) => th.text())
+    for (const label of ['TestRun', 'Triage', 'Started', 'Duration', 'Run totals', 'Pass']) {
+      expect(headers.join(' | ')).toContain(label)
+    }
+    // the group header row and (after expand) the run rows are rows of
+    // the ONE table — column positions shared by construction
+    await wrapper.find('[data-testid="group-toggle-main"]').trigger('click')
+    await flushPromises()
+    expect(table.find('tr.ghead').exists()).toBe(true)
+    expect(table.find('tr.grow').exists()).toBe(true)
+    // and the header carries its data in the SAME cells (7 columns:
+    // chevron, identity, triage, started, duration, totals, rate)
+    expect(table.find('tr.ghead').findAll('td')).toHaveLength(7)
+    expect(table.find('tr.grow').findAll('td')).toHaveLength(7)
+    wrapper.unmount()
+  })
+
+  it('THE SUMS RECONCILE: the group rate is passed/total of the summed counters, never the wire average', async () => {
+    const wrapper = await mountReal({ group_by: 'branch' })
+    const rate = wrapper.find('[data-testid="group-rate"]')
+    expect(rate.exists()).toBe(true)
+    // GROUPS[0]: counters say 1 passed of 2 (50%); successRatio LIES (0.92)
+    expect(rate.text()).toBe('50%')
+    expect(rate.text()).not.toBe('92%')
+    wrapper.unmount()
+  })
+
   it('the composed filter wraps an OR-chain filter in parens (grouping preserved)', async () => {
     const wrapper = await mountReal({ group_by: 'branch', filter: 'verdict==failed,verdict==broken' })
-    await wrapper.findAll('.ghead')[1]!.trigger('click') // dev group
+    await wrapper.find('[data-testid="group-toggle-dev"]').trigger('click') // dev group
     await flushPromises()
     const dev = apiMock.mock.calls
       .filter((c) => String(c[0]).endsWith('/testruns') && !(c[1] as { params?: { group_by?: string } })?.params?.group_by)
@@ -146,6 +190,7 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
       const p = String(path)
       const params = opts?.params ?? {}
       if (p.includes('/settings/label-kinds')) return { data: [] }
+      if (p.includes('/property-keys')) return { data: [] }
       if (p.includes('/settings/filter-groups')) return { data: [] }
       if (p.endsWith('/filters')) return { data: [] }
       if (p.endsWith('/properties')) return { data: [] }
@@ -158,7 +203,7 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
     const wrapper = await mountReal({ group_by: 'branch' })
     const head = wrapper.find('.ghead')
     expect(head.text()).toContain('no value')
-    await head.trigger('click')
+    await head.find('[data-testid="group-toggle-"]').trigger('click')
     await flushPromises()
     const expand = apiMock.mock.calls
       .filter((c) => String(c[0]).endsWith('/testruns') && !(c[1] as { params?: { group_by?: string } })?.params?.group_by)
@@ -186,6 +231,34 @@ describe('latest-per-group (the "just the last for each group" ask)', () => {
     wrapper.unmount()
   })
 
+  it('LATEST-PER-GROUP STATISTICS: the group summary describes the newest run (scope + counters + recency), and the subtitle counts runs never groups', async () => {
+    const wrapper = await mountReal({ group_by: 'branch', latest_per_group: '1' })
+    await flushPromises()
+    const section = wrapper.findAll('.gsection')[0]!
+    // the scope label names WHAT the numbers describe
+    expect(section.find('.gscope').text()).toBe('latest')
+    // the rate is the NEWEST run's (100%), not the group's average (92%)
+    expect(section.find('[data-testid="group-rate"]').text()).toBe('100%')
+    // the recency surface: the header names when the last run was
+    expect(section.text()).toContain('last run')
+    // the subtitle counts RUNS (one per group = 2 selected), with the
+    // latest-per-group scope + the global last-run recency
+    const subtitle = wrapper.find('[data-testid="testruns-subtitle"]').text()
+    expect(subtitle).toContain('2 test runs')
+    expect(subtitle).toContain('latest per group')
+    expect(subtitle).toContain('last run')
+    wrapper.unmount()
+  })
+
+  it('the subtitle counts RUNS in groups (never groups as runs)', async () => {
+    const wrapper = await mountReal({ group_by: 'branch' })
+    const subtitle = wrapper.find('[data-testid="testruns-subtitle"]').text()
+    // 3 runs in 2 groups — the old bug printed "2 test runs" (the group count)
+    expect(subtitle).toContain('3 test runs')
+    expect(subtitle).toContain('2 groups')
+    wrapper.unmount()
+  })
+
   it('the toolbar toggle writes latest_per_group and CSV export carries it', async () => {
     const wrapper = await mountReal({ group_by: 'branch' })
     const toggle = wrapper.find('[data-testid="latest-per-group"]')
@@ -206,15 +279,38 @@ describe('latest-per-group (the "just the last for each group" ask)', () => {
   })
 })
 
-describe('group-by options include label kinds', () => {
-  it('label.serial is offered (one row per device serial)', async () => {
+describe('the grouping picker (the TorFilter way)', () => {
+  it('offers the project label kinds through the registries (one row per device serial)', async () => {
     const wrapper = await mountReal({})
-    await wrapper.find('[data-testid="group-by"] .n-base-selection').trigger('click')
+    await wrapper.find('[data-testid="group-by"]').trigger('click')
     await flushPromises()
-    const menu = document.querySelector('.n-base-select-menu')
-    expect(menu).toBeTruthy()
-    const options = Array.from(menu!.querySelectorAll<HTMLElement>('.n-base-select-option')).map((o) => o.textContent ?? '')
-    expect(options.join(' ')).toContain('label.serial')
+    const pop = wrapper.find('[data-testid="group-by-popover"]')
+    expect(pop.exists()).toBe(true)
+    // the Label group is reachable in the nav...
+    await wrapper.find('[data-testid="group-by-nav-label"]').trigger('click')
+    // ...and label.serial is offered
+    const field = wrapper.find('[data-testid="group-by-field-label.serial"]')
+    expect(field.exists()).toBe(true)
+    expect(field.text()).toContain('serial')
+    // picking it writes the URL
+    await field.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.group_by).toBe('label.serial')
+    wrapper.unmount()
+  })
+
+  it('typed autocomplete search flattens the groups into one ranked list', async () => {
+    const wrapper = await mountReal({})
+    await wrapper.find('[data-testid="group-by"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="group-by-search"]').setValue('seri')
+    await flushPromises()
+    const list = wrapper.find('[data-testid="group-by-list"]')
+    expect(list.text()).toContain('label.serial')
+    // a miss answers honestly
+    await wrapper.find('[data-testid="group-by-search"]').setValue('zzznothing')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="group-by-list"]').text()).toContain('No matching field')
     wrapper.unmount()
   })
 })
@@ -223,7 +319,7 @@ describe('latest-per-group view states (review fixes)', () => {
   it('collapsing after Show-all truncates the VIEW to the newest row (cache keeps the full list)', async () => {
     const wrapper = await mountReal({ group_by: 'branch', latest_per_group: '1' })
     await flushPromises()
-    const head = wrapper.findAll('.ghead')[0]! // main: 2 runs
+    const head = wrapper.find('[data-testid="group-toggle-main"]') // main: 2 runs
     expect(wrapper.findAll('.grow')).toHaveLength(2) // one per group, newest each
 
     // Show all 2 → the full list for main (2 rows), dev keeps its 1
@@ -247,6 +343,7 @@ describe('latest-per-group view states (review fixes)', () => {
       const p = String(path)
       const params = opts?.params ?? {}
       if (p.includes('/settings/label-kinds')) return { data: [] }
+      if (p.includes('/property-keys')) return { data: [] }
       if (p.includes('/settings/filter-groups')) return { data: [] }
       if (p.endsWith('/filters')) return { data: [] }
       if (p.endsWith('/properties')) return { data: [] }
@@ -281,7 +378,7 @@ describe('latest-per-group view states (review fixes)', () => {
     expect(last.text()).not.toContain('no testruns match')
 
     // activation loads it: clicking the header fetches and shows the row
-    await last.find('.ghead').trigger('click')
+    await last.find('[data-testid="group-toggle-g31"]').trigger('click')
     await flushPromises()
     const rows = wrapper.findAll('.gsection')[30]!.findAll('.grow')
     expect(rows).toHaveLength(1)

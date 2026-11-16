@@ -490,7 +490,7 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
     const { w } = await mountRuns({ group_by: 'branch' })
     const heads = w.findAll('.ghead')
     expect(heads).toHaveLength(2)
-    await heads[0]!.trigger('click') // expand main
+    await w.find('[data-testid="group-toggle-main"]').trigger('click') // expand main
     await flushPromises()
     expect(w.findAll('.grow').length).toBe(2) // the group's rows loaded
 
@@ -514,12 +514,12 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
     const { w } = await mountRuns({ group_by: 'branch' })
     const mainFetches = () =>
       apiMock.mock.calls.filter(([, o]) => String((o as { params?: { filter?: string } })?.params?.filter ?? '').includes('branch==main')).length
-    await w.findAll('.ghead')[0]!.trigger('click') // expand main
+    await w.find('[data-testid="group-toggle-main"]').trigger('click') // expand main
     await flushPromises()
-    await w.findAll('.ghead')[0]!.trigger('click') // collapse
+    await w.find('[data-testid="group-toggle-main"]').trigger('click') // collapse
     await flushPromises()
     const before = mainFetches()
-    await w.findAll('.ghead')[0]!.trigger('click') // expand again
+    await w.find('[data-testid="group-toggle-main"]').trigger('click') // expand again
     await flushPromises()
     expect(mainFetches()).toBe(before + 1)
     w.unmount()
@@ -541,7 +541,7 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
   it('a failed group-row fetch keeps cached rows; a never-loaded group gets the honest retry note', async () => {
     mockListApi()
     const { w } = await mountRuns({ group_by: 'branch' })
-    await w.findAll('.ghead')[0]!.trigger('click') // expand main: rows load
+    await w.find('[data-testid="group-toggle-main"]').trigger('click') // expand main: rows load
     await flushPromises()
     expect(w.findAll('.grow').length).toBe(2)
 
@@ -555,7 +555,7 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
 
     // a group whose FIRST load fails (nothing cached) shows the honest
     // retry note — and the retry loads its rows
-    await w.findAll('.ghead')[1]!.trigger('click') // expand dev: fetch fails
+    await w.find('[data-testid="group-toggle-dev"]').trigger('click') // expand dev: fetch fails
     await flushPromises()
     const failed = w.find('[data-testid="group-load-failed"]')
     expect(failed.exists()).toBe(true)

@@ -22,7 +22,8 @@
 import { quoteValue } from '@/lib/rsql'
 import type { DashboardDoc, DashboardFilterVar, DashboardTimePreset, Widget, WidgetQuery } from '@/api/types'
 
-/** the viewer's filter selections (URL ?v.* / ?filter / ?from / ?to) */
+/** the viewer's filter selections (URL ?v.* / ?filter / ?from / ?to,
+ *  and the overhaul-grouping board dimension ?group_by) */
 export interface FilterSelection {
   /** selected values per quick-var key (multi vars hold several) */
   vars: Record<string, string[]>
@@ -31,6 +32,10 @@ export interface FilterSelection {
   /** dashboard-wide time range (epoch ms; undefined = no override) */
   from?: number
   to?: number
+  /** the board grouping dimension (overhaul-grouping task 5): '' =
+   *  none; re-points every runs-source counts-bar widget's groupBy
+   *  so the widgets' data follows the viewer's dimension */
+  groupBy?: string
 }
 
 // ── the milestone quick-filter var (add-analytics-foundations §4) ────────────
@@ -176,6 +181,15 @@ export function composeWidgetQuery(widget: Widget, doc: DashboardDoc, sel: Filte
     layers.push(widget.query.filters ?? '')
   }
   const q: WidgetQuery = { ...widget.query, filters: andCompose(layers) || undefined }
+  // THE BOARD GROUPING (overhaul-grouping task 5): the viewer's
+  // dimension re-points RUNS-source counts-bar widgets (the grouping
+  // widgets) — their buckets follow the board. Results-source
+  // counts-bars group RESULT counts by label kind (a run dimension
+  // does not apply) and metric widgets speak their own dims: both keep
+  // their authored grouping, never silently broken.
+  if (sel.groupBy && widget.type === 'counts-bar' && widget.query.source === 'runs') {
+    q.groupBy = sel.groupBy
+  }
   if (isMetric) delete q.filters
   // the time layer INTERSECTS the widget's own window (review
   // should-fix 7 — the narrow-only law): from = max of the froms, to =
@@ -225,6 +239,7 @@ export function selectionFromQuery(
     sel.vars[v.key] = raw === '' ? [] : raw.split(',').filter(Boolean)
   }
   if (typeof query.filter === 'string' && query.filter.trim()) sel.adhoc = query.filter.trim()
+  if (typeof query.group_by === 'string' && query.group_by.trim()) sel.groupBy = query.group_by.trim()
   const from = Number(query.from)
   const to = Number(query.to)
   if (Number.isFinite(from) && from > 0) sel.from = from
@@ -241,6 +256,7 @@ export function selectionFromQuery(
  */
 export function deviatesFromDefault(sel: FilterSelection, doc: DashboardDoc): boolean {
   if (sel.adhoc) return true
+  if (sel.groupBy) return true
   const def = defaultSelection(doc)
   for (const v of doc.filters?.vars ?? []) {
     const a = (sel.vars[v.key] ?? []).join(',')

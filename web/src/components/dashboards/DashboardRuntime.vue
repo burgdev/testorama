@@ -26,6 +26,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
 import { composeWidgetQuery, defaultSelection, type FilterSelection } from '@/lib/dashboardFilters'
+import { dimLabel, groupDims } from '@/lib/groupDims'
+import { loadFieldRegistries } from '@/lib/filterContexts'
 import { GAP, GRID_COLS, ROW_H, migrateDoc, narrowFlow, readingOrder, stackHeight } from '@/lib/dashboardLayout'
 import { useViewport } from '@/lib/viewport'
 import { markBoardRefreshed, useBoardRefreshState } from './boardRefresh'
@@ -117,13 +119,37 @@ watch([() => props.doc, sel, generation], load, { deep: true })
 // changed); plain focus toggles do NOT (the data is already there)
 watch(() => props.solo, load)
 
-/** the opt-out mark for one widget's header (§4.2): "ignores time range" */
+/** the opt-out mark for one widget's header (§4.2): "ignores time range".
+ *  THE BOARD GROUPING MARK (overhaul-grouping task 5): a re-pointed
+ *  counts-bar carries "grouped by <dim>" so the board dimension is
+ *  never silent (the authored groupBy visibly steps aside). */
+const boardGroupLabel = ref('')
+watch(
+  () => [props.project, sel.value.groupBy] as const,
+  async ([project, key]) => {
+    if (!key) {
+      boardGroupLabel.value = ''
+      return
+    }
+    try {
+      const registries = await loadFieldRegistries(project)
+      boardGroupLabel.value = dimLabel(groupDims('dashboard', registries), key)
+    } catch {
+      boardGroupLabel.value = key
+    }
+  },
+  { immediate: true },
+)
+
 function markFor(w: Widget): string {
   const ig = w.query.ignoreDashboardFilters ?? []
   const parts: string[] = []
   if (ig.includes('vars')) parts.push('quick filters')
   if (ig.includes('adhoc')) parts.push('ad-hoc filter')
   if (ig.includes('time')) parts.push('time range')
+  if (!parts.length && sel.value.groupBy && w.type === 'counts-bar' && w.query.source === 'runs') {
+    return `grouped by ${boardGroupLabel.value || sel.value.groupBy}`
+  }
   if (!parts.length) return ''
   return `Ignores ${parts.join(' and ')}`
 }

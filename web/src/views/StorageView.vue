@@ -257,7 +257,10 @@ onMounted(load)
       </section>
 
       <!-- per-project table -->
-      <section class="pane table-pane">
+      <section
+        class="pane table-pane"
+        :data-fade="tableFade === 'start' || tableFade === 'middle' ? 'right' : undefined"
+      >
         <div class="table-head">
           <h2 class="table-title">
             Projects
@@ -658,6 +661,23 @@ tbody tr:last-child th {
  * cells are unreliable under collapse; spacing 0 + the existing
  * bottom borders render identically). Wide (≥1024) never enters. */
 @media (max-width: 1023px) {
+  /* B0R2-02: the pane anchors the right-edge fade overlay (::after) —
+   * the retired mask revealed the same-colored pane bg and measured
+   * flat at scroll-0; the overlay paints OVER the scrolled content */
+  .table-pane {
+    position: relative;
+  }
+  .table-pane[data-fade='right']::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 3;
+    width: 24px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--color-bg-canvas));
+  }
   .tscroll {
     overflow-x: auto;
     scrollbar-width: none;
@@ -665,10 +685,6 @@ tbody tr:last-child th {
   }
   .tscroll::-webkit-scrollbar {
     display: none;
-  }
-  .tscroll[data-scroll='start'],
-  .tscroll[data-scroll='middle'] {
-    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
   }
   .tscroll table {
     border-collapse: separate;

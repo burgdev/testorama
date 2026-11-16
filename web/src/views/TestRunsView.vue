@@ -13,33 +13,31 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { RouterLink } from 'vue-router'
-import { NSelect } from 'naive-ui'
 import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { quoteValue } from '@/lib/rsql'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { humanDuration, passRatePct, relTime } from '@/lib/format'
+import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import { useAuthStore } from '@/stores/auth'
 import { useViewport } from '@/lib/viewport'
+import { useUserPref } from '@/composables/useUserPref'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
+import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'
+import TestRunGroupedList from '@/components/runs/TestRunGroupedList.vue'
+import TestRunCard from '@/components/TestRunCard.vue'
 import { filterContains } from '@/lib/filterContexts'
-import TestRunTable, { stabilityTags, windowMedianMs, type StabilityTag } from '@/components/TestRunTable.vue'
+import TestRunTable, { windowMedianMs } from '@/components/TestRunTable.vue'
 import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
-import CounterBar from '@/components/CounterBar.vue'
 import TorIcon from '@/components/TorIcon.vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 
 const route = useRoute()
 const router = useRouter()
@@ -268,34 +266,7 @@ async function exportCsv() {
   }
 }
 
-const groupOptions = computed(() => {
-  const builtin = ['branch', 'lifecycle', 'verdict', 'build_name']
-  const propNames = propKeys.value.map((p) => p.key)
-  const labelKinds = labelKindRows.value.map((k) => `label.${k.kind}`)
-  const all = [...new Set([...builtin, ...labelKinds, ...propNames])]
-  return [
-    { label: 'No grouping', value: '' },
-    ...all.map((k) => ({ label: k, value: k })),
-  ]
-})
-
-/** non-hidden label kinds (the project registry): group_by over
- *  label.<kind> — “one row per device serial, per platform” */
-const labelKindRows = ref<{ kind: string; displayName?: string; hidden?: boolean }[]>([])
-
-async function fetchLabelKinds() {
-  try {
-    const env = await api<{ data: typeof labelKindRows.value }>(
-      `/api/v1/projects/${project.value}/settings/label-kinds`,
-    )
-    labelKindRows.value = Array.isArray(env.data) ? env.data.filter((k) => !k.hidden) : []
-  } catch {
-    labelKindRows.value = []
-  }
-}
-
 // --- result grouping v2 (add-query-builder-v2) --------------------------------
-//
 // Single-key group_by renders COLLAPSIBLE group headers (value +
 // per-group count + the aggregate counters) with the group's runs a
 // fetch away: expanding composes the active filter with kind==value
@@ -381,17 +352,8 @@ function toggleGroup(g: TestRunGroup) {
   expandedGroups.value = next
 }
 
-/** rows to render for one group: null = NOT LOADED (groups past the
- *  eager fetch cap — no empty state, activation loads); latest mode
- *  keeps exactly the newest row (slice(0, 1)) until the group is
- *  expanded, whatever the cache holds */
-function visibleGroupRows(g: TestRunGroup): TestRunItem[] | null {
-  const key = groupKey(g)
-  if (!(key in groupRows.value)) return null
-  const rows = groupRows.value[key] ?? []
-  if (latestPerGroup.value && !expandedGroups.value.has(key)) return rows.slice(0, 1)
-  return rows
-}
+/** rows to render for one group moved INTO TestRunGroupedList (the
+ *  presentational contract); the view keeps only the fetch + cache */
 
 /** any group state reset when the grouping inputs change */
 function resetGroupState() {
@@ -407,16 +369,6 @@ function resetGroupState() {
 // the median of every finished run LOADED in view (all cached groups'
 // rows — a single 1-row group never judges alone, the title says so)
 const groupedMedian = computed(() => windowMedianMs(Object.values(groupRows.value).flat()))
-
-const TAG_ICON: Record<StabilityTag['kind'], string> = {
-  'new-fails': allureIcons.lineAlertsNew,
-  flaky: allureIcons.lineIconBomb2,
-  slow: allureIcons.lineTimeClockStopwatch,
-}
-
-function tagsOf(l: TestRunItem): StabilityTag[] {
-  return stabilityTags(l, groupedMedian.value ?? undefined)
-}
 
 // --- live testruns table (add-ui-complete) -----------------------------------
 const live = useLiveStore()
@@ -594,10 +546,53 @@ watch(
   { immediate: true },
 )
 watch(project, fetchProps, { immediate: true })
-watch(project, fetchLabelKinds, { immediate: true })
 
 const hasAny = computed(() => total.value > 0)
 const filteredEmpty = computed(() => !loading.value && !error.value && !groupBy.value && items.value.length === 0)
+
+// --- THE VIEW OPTIONS (overhaul-grouping task 3): card + table, persisted
+// per user on the existing user-pref seam (the same plane the nav
+// collapse and label badges ride). The card view is the run summary
+// tile; the table stays today's grid.
+type RunsView = 'table' | 'cards'
+const { value: view, set: setView } = useUserPref<RunsView>('testruns_view', 'table')
+
+// --- THE HONEST SUBTITLE (overhaul-grouping task 2 + 4): counts RUNS,
+// never groups-as-runs; under latest-per-group the global count and
+// the last-run recency describe the SELECTED runs only (spec
+// ui-shell: latest-per-group drives the statistics).
+const subtitle = computed(() => {
+  const match = filter.value ? ' matching' : ''
+  if (!singleKeyGroup.value || !groups.value) {
+    return `${total.value.toLocaleString()} test run${total.value === 1 ? '' : 's'}${match}`
+  }
+  const rendered = groups.value.length
+  const allShown = rendered >= total.value
+  const runsSum = groups.value.reduce((n, g) => n + g.testruns, 0)
+  if (latestPerGroup.value) {
+    const scope = allShown
+      ? `${rendered.toLocaleString()} test run${rendered === 1 ? '' : 's'}, latest per group`
+      : `latest run of the top ${rendered} of ${total.value} groups`
+    const last = globalLastStart.value
+    return `${scope}${match} · last run ${last ? relTime(last) : '—'}`
+  }
+  const scope = allShown
+    ? `${runsSum.toLocaleString()} test run${runsSum === 1 ? '' : 's'} in ${total.value.toLocaleString()} group${total.value === 1 ? '' : 's'}`
+    : `${runsSum.toLocaleString()} test run${runsSum === 1 ? '' : 's'} in the top ${rendered} of ${total.value} groups`
+  return `${scope}${match}`
+})
+
+/** the newest START among the groups' loaded newest rows — the
+ *  latest-per-group global recency (task 4's "including when the last
+ *  run was"); undefined until the first group row lands */
+const globalLastStart = computed(() => {
+  let best = 0
+  for (const rows of Object.values(groupRows.value)) {
+    const t = rows[0]?.startedAt ?? 0
+    if (t > best) best = t
+  }
+  return best || undefined
+})
 
 // --- the first-upload on-ramp (B1A-14 / B1AR2-03, fix-b1a-14) --------
 // The truly-empty project's hardest journey step, answered with the
@@ -633,9 +628,18 @@ async function copyUploadCommand() {
 const needsLogin = computed(() => auth.status !== 'anonymous' && auth.status !== 'loading')
 
 // the compact ⋯ menu (R5 §2.4): the toolbar's secondary actions —
-// Show hidden, Latest per group (grouping only), CSV. Toggles carry
-// their live state as the check glyph; CSV keeps its disabled law.
+// Show hidden, the view (cards/table), Latest per group (grouping
+// only), CSV. Toggles carry their live state as the check glyph; CSV
+// keeps its disabled law.
 const toolbarMore = computed<ToolbarMoreItem[]>(() => [
+  {
+    key: 'view',
+    label: view.value === 'cards' ? 'Table view' : 'Card view',
+    icon: view.value === 'cards' ? 'rows' : 'grid',
+    title: 'Switch between the table grid and the run summary cards',
+    testid: 'more-view',
+    action: () => setView(view.value === 'cards' ? 'table' : 'cards'),
+  },
   {
     key: 'show-hidden',
     label: showHidden.value ? 'Showing hidden' : 'Show hidden',
@@ -682,10 +686,9 @@ onBeforeUnmount(() => loadSeq++)
         <p
           v-if="hasAny"
           class="subtitle tor-nums"
+          data-testid="testruns-subtitle"
         >
-          {{ total.toLocaleString() }} test run{{ total === 1 ? '' : 's' }}<template v-if="filter">
-            matching
-          </template>
+          {{ subtitle }}
         </p>
       </div>
       <!-- Toolbar clusters (DESIGN.md control tokens): one height/radius/
@@ -757,22 +760,23 @@ onBeforeUnmount(() => loadSeq++)
             @update:filter="(v) => onQuickPatch({ filter: v })"
             @update:saved="(v) => onQuickPatch({ saved: v })"
           />
-          <div class="groupby">
-            <span
-              id="group-by-label"
-              class="tor-sr"
-            >Group by</span>
-            <NSelect
-              :value="groupBy"
-              :options="groupOptions"
-              size="small"
-              :consistent-menu-width="false"
-              style="width: 168px"
-              aria-labelledby="group-by-label"
-              data-testid="group-by"
-              @update:value="setGroupBy"
-            />
-          </div>
+        </div>
+        <span
+          class="cluster-sep"
+          aria-hidden="true"
+        />
+        <!-- THE GROUPING CLUSTER (overhaul-grouping task 1): the dimension
+             picker the TorFilter way (two-pane browse + typed autocomplete
+             over the property/label/env registries) + the latest-per-group
+             toggle — grouping reads as one coherent control family, apart
+             from the saved-filter chips -->
+        <div class="cluster">
+          <TorGroupByPicker
+            :model-value="groupBy"
+            context="testruns"
+            :project="project"
+            @update:model-value="setGroupBy"
+          />
           <button
             v-if="singleKeyGroup && !compact"
             class="live-pill"
@@ -795,6 +799,47 @@ onBeforeUnmount(() => loadSeq++)
           aria-hidden="true"
         />
         <div class="cluster">
+          <!-- THE VIEW TOGGLE (task 3): table (today's grid, the default)
+               or cards (the run summary tiles), persisted per user — the
+               projects landing's segmented-control vocabulary -->
+          <div
+            v-if="!groupBy && !compact"
+            class="viewtoggle"
+            role="group"
+            aria-label="Test runs view"
+            data-testid="runs-view-toggle"
+          >
+            <button
+              type="button"
+              class="vt-btn"
+              :class="{ on: view === 'table' }"
+              :aria-pressed="view === 'table'"
+              title="Table view"
+              data-testid="runs-view-table"
+              @click="setView('table')"
+            >
+              <TorIcon
+                name="rows"
+                :size="15"
+              />
+              <span class="tor-sr">Table view</span>
+            </button>
+            <button
+              type="button"
+              class="vt-btn"
+              :class="{ on: view === 'cards' }"
+              :aria-pressed="view === 'cards'"
+              title="Card view"
+              data-testid="runs-view-cards"
+              @click="setView('cards')"
+            >
+              <TorIcon
+                name="grid"
+                :size="15"
+              />
+              <span class="tor-sr">Card view</span>
+            </button>
+          </div>
           <button
             v-if="!compact"
             class="csv"
@@ -890,126 +935,57 @@ onBeforeUnmount(() => loadSeq++)
         >See the upload guide</a>
       </div>
     </EmptyState>
-    <!-- result grouping v2: single-key group_by renders collapsible
-         group headers (value, count, aggregate counters) with the
-         group's runs one fetch away; latest-per-group keeps just the
-         newest row of each group open -->
-    <div
+    <!-- THE GROUPED GRID (overhaul-grouping task 2): the group summary
+         ON the row columns, labeled columns, fixed badge slots, sums
+         that reconcile (groupRatePct) — TestRunGroupedList owns the
+         table; this view owns the fetching -->
+    <TestRunGroupedList
       v-else-if="singleKeyGroup && groups"
-      class="grouplist"
-      data-testid="grouped-runs"
-    >
-      <section
-        v-for="g in groups"
-        :key="groupKey(g) || '(no value)'"
-        class="gsection"
+      :project="project"
+      :groups="groups"
+      :group-by="groupBy"
+      :latest="latestPerGroup"
+      :expanded="expandedGroups"
+      :rows="groupRows"
+      :loading="groupLoading"
+      :failed="groupFailed"
+      :median-window="groupedMedian ?? undefined"
+      :total="total"
+      @toggle="toggleGroup"
+      @retry="(g) => fetchGroupRows(g, latestPerGroup && !expandedGroups.has(groupKey(g)))"
+    />
+    <!-- THE CARD VIEW (task 3): the run summary tiles — the persisted
+         per-user presentation choice; the table stays the default -->
+    <template v-else-if="view === 'cards'">
+      <ul
+        class="runcards"
+        data-testid="runs-cards"
+      >
+        <li
+          v-for="l in items"
+          :key="l.id"
+        >
+          <TestRunCard
+            :testrun="l"
+            @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
+          />
+        </li>
+      </ul>
+      <div
+        v-if="items.length < total"
+        class="cards-more"
       >
         <button
-          class="ghead"
+          class="more-btn"
           type="button"
-          :aria-expanded="expandedGroups.has(groupKey(g))"
-          :data-group="groupKey(g)"
-          @click="toggleGroup(g)"
+          :disabled="loadingMore"
+          data-testid="cards-load-more"
+          @click="loadMore"
         >
-          <TorIcon
-            :name="expandedGroups.has(groupKey(g)) ? 'chevron-down' : 'chevron-right'"
-            :size="13"
-            class="gchev"
-          />
-          <span class="gval tor-mono">{{ groupValue(g) || 'no value' }}</span>
-          <span class="gcount tor-nums">{{ g.testruns }} test run{{ g.testruns === 1 ? '' : 's' }}</span>
-          <CounterBar
-            :counts="g.counters"
-            class="gbar"
-          />
-          <span class="grate tor-nums">{{
-            g.successRatio === null || g.successRatio === undefined ? '—' : `${Math.round(g.successRatio * 100)}%`
-          }}</span>
+          {{ loadingMore ? 'Loading…' : `Load more (${items.length} of ${total})` }}
         </button>
-        <div
-          v-if="latestPerGroup || expandedGroups.has(groupKey(g))"
-          class="grows"
-        >
-          <p
-            v-if="groupLoading[groupKey(g)] && visibleGroupRows(g) === null"
-            class="gnote"
-          >
-            loading runs…
-          </p>
-          <!-- not loaded (groups past the eager cap): NOTHING — an empty
-               state here would lie (the header count is the truth);
-               activating the group loads its rows. A FAILED first load
-               (nothing cached) gets the honest retry note instead. -->
-          <template v-else-if="visibleGroupRows(g) !== null">
-            <p
-              v-if="!visibleGroupRows(g)!.length"
-              class="gnote"
-            >
-              no testruns match in this group
-            </p>
-            <RouterLink
-              v-for="l in visibleGroupRows(g)!"
-              :key="l.id"
-              class="grow"
-              :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
-            >
-              <StatusLabel :status="l.verdict || 'unknown'" />
-              <span class="grow-ref tor-mono">{{ l.externalRef || l.title || l.id }}</span>
-              <span class="grow-life">{{ l.lifecycle }}</span>
-              <span
-                v-for="t in tagsOf(l)"
-                :key="t.kind"
-                class="stag"
-                :class="t.kind"
-                :title="t.title"
-                :data-testid="`gstag-${t.kind}-${l.id}`"
-              ><PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
-              /><span class="stag-label tor-nums">{{ t.label }}</span></span>
-              <span class="grow-start tor-nums">{{ l.startedAt ? relTime(l.startedAt) : '—' }}</span>
-              <span class="grow-dur tor-nums">{{ l.startedAt ? humanDuration((l.endedAt ?? Date.now()) - l.startedAt) : '—' }}</span>
-              <CounterBar :counts="l.counters" />
-              <span class="grow-rate tor-nums">{{
-                passRatePct(l.counters) === null ? '—' : `${passRatePct(l.counters)}%`
-              }}</span>
-            </RouterLink>
-          </template>
-          <p
-            v-else-if="groupFailed.has(groupKey(g))"
-            class="gnote"
-            data-testid="group-load-failed"
-          >
-            could not load this group's runs
-            <button
-              type="button"
-              class="tor-verb"
-              @click="fetchGroupRows(g, latestPerGroup && !expandedGroups.has(groupKey(g)))"
-            >
-              Retry
-            </button>
-          </p>
-          <p
-            v-if="latestPerGroup && !expandedGroups.has(groupKey(g)) && g.testruns > 1"
-            class="gnote more"
-          >
-            <button
-              type="button"
-              class="tor-verb"
-              @click="toggleGroup(g)"
-            >
-              Show all {{ g.testruns }} in this group
-            </button>
-          </p>
-        </div>
-      </section>
-      <p
-        v-if="groups.length < total"
-        class="gnote"
-      >
-        Showing the top {{ groups.length }} of {{ total }} groups (raise the ?top= parameter for more).
-      </p>
-    </div>
+      </div>
+    </template>
     <TestRunTable
       v-else
       :project="project"
@@ -1028,182 +1004,6 @@ onBeforeUnmount(() => loadSeq++)
 </template>
 
 <style scoped>
-/* result grouping v2: one collapsible section per group; the header
- * carries value, count, the aggregate bar + pass rate (the old
- * aggregate table row, promoted to a header) */
-.grouplist {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.gsection {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-raised);
-  overflow: hidden;
-}
-.ghead {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  width: 100%;
-  padding: 7px 12px;
-  border: 0;
-  background: none;
-  color: var(--color-text-primary);
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-.ghead:hover {
-  background: var(--color-row-bg-hover);
-}
-.ghead:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.gchev {
-  color: var(--color-text-muted);
-}
-.gval {
-  min-width: 90px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.gcount {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  flex: none;
-}
-.gbar {
-  flex: 1;
-  min-width: 80px;
-  max-width: 260px;
-}
-.grate {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-sm);
-  flex: none;
-  width: 42px;
-  text-align: right;
-}
-.grows {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--color-border-subtle);
-  animation: grow-in 120ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-@keyframes grow-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .grows {
-    animation: none;
-  }
-}
-.grow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  padding: 5px 12px 5px 30px;
-  color: var(--color-text-primary);
-  font-size: var(--tor-text-sm);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-/* ── narrow + compact (Block 0 R5): the grouped section rows wrap
- * instead of pushing the document wide (measured docSW 716 at 390 —
- * a flex row of nowrap chips/bars overflows its box). The 2-line
- * fold is the compact row vocabulary (§2.4); no data hides. */
-@media (max-width: 1023px) {
-  .grow {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .grow-ref {
-    flex: 1 1 120px;
-  }
-}
-.grow:last-of-type {
-  border-bottom: 0;
-}
-.grow:hover {
-  background: var(--color-row-bg-hover);
-}
-.grow:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.grow-ref {
-  flex: 1;
-  min-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-link-text);
-}
-.grow-life,
-.grow-start,
-.grow-dur {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  flex: none;
-}
-.grow-dur,
-.grow-rate {
-  width: 64px;
-  text-align: right;
-}
-/* stability tags (§4): the main grid's chip family, shared verbatim */
-.stag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  padding: 0 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-.stag :deep(svg) {
-  display: inline-flex;
-  flex: none;
-}
-.stag-label {
-  line-height: 1;
-}
-.stag.flaky {
-  border-color: var(--tor-status-unstable-border);
-  background: var(--tor-status-unstable-bg-subtle);
-  color: var(--tor-status-unstable-text);
-}
-.stag.new-fails {
-  border-color: var(--color-status-failed-border);
-  background: var(--color-status-failed-bg-subtle);
-  color: var(--color-status-failed-text);
-}
-.grow :deep(.counterbar) {
-  max-width: 220px;
-}
-.gnote {
-  margin: 0;
-  padding: 6px 12px 6px 30px;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-.gnote.more {
-  padding-bottom: 10px;
-}
-
 .testruns {
   display: flex;
   flex-direction: column;
@@ -1235,6 +1035,74 @@ onBeforeUnmount(() => loadSeq++)
    * wraps to a second line instead of clipping off the viewport edge. */
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+/* THE CARD VIEW (overhaul-grouping task 3): the run summary tiles —
+ * auto-fill on a 280px floor (the projects landing's grid rhythm),
+ * the load-more row pinned under the grid (the table's own grammar) */
+.runcards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--tor-space-3);
+}
+.cards-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--tor-space-3);
+}
+.more-btn {
+  padding: 5px 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.more-btn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.more-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* the view toggle: the projects landing's segmented-control vocabulary
+ * (rows/grid glyphs, one aria-pressed ON state, quiet accent tint) */
+.viewtoggle {
+  display: inline-flex;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  overflow: hidden;
+  background: var(--color-bg-primary);
+}
+.vt-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.vt-btn + .vt-btn {
+  border-left: 1px solid var(--color-border-subtle);
+}
+.vt-btn:hover {
+  background: var(--color-row-bg-hover);
+  color: var(--color-text-primary);
+}
+.vt-btn.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-nav-item-text-active);
+}
+.vt-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
 /* Control clusters: thin dividers separate [live/refresh | saved/grouping |
  * export]; every control shares --tor-control-h/--tor-radius-control and
@@ -1297,16 +1165,6 @@ onBeforeUnmount(() => loadSeq++)
 .refresh:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.groupby {
-  display: inline-flex;
-  align-items: center;
-}
-/* the grouping select matches the cluster's 32px height (naive small is
- * 28px — one geometry for every toolbar control) */
-.groupby :deep(.n-base-selection) {
-  --n-height: var(--tor-control-h) !important;
-  border-radius: var(--tor-radius-control);
 }
 .csv {
   display: inline-flex;

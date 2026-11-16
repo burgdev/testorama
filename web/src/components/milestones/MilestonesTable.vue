@@ -388,6 +388,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
   <div
     class="tbl-wrap"
     data-testid="milestones-table"
+    :data-fade="tableFade === 'start' || tableFade === 'middle' ? 'right' : undefined"
   >
     <div
       ref="scrollEl"
@@ -1201,6 +1202,22 @@ button.chip.on {
 @media (max-width: 1023px) {
   .tbl-wrap {
     overflow: hidden;
+    /* B0R2-02: anchors the right-edge fade overlay (::after) */
+    position: relative;
+  }
+  /* the RIGHT edge fade (B0R2-02): the overlay paints the pane color
+   * OVER the scrolled content — the retired mask revealed the
+   * same-colored pane bg and measured flat at scroll-0 */
+  .tbl-wrap[data-fade='right']::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 3;
+    width: 24px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--color-bg-canvas));
   }
   .tscroll {
     overflow-x: auto;
@@ -1209,10 +1226,6 @@ button.chip.on {
   }
   .tscroll::-webkit-scrollbar {
     display: none;
-  }
-  .tscroll[data-scroll='start'],
-  .tscroll[data-scroll='middle'] {
-    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
   }
   .tbl {
     border-collapse: separate;

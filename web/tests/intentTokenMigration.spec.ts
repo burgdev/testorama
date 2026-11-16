@@ -235,8 +235,14 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   'src/views/CompareResultsView.vue': {
     '.cmp-marker.flaky': 'the ⟳ flaky-status marker beside each side status',
   },
-  'src/views/TestRunsView.vue': {
+  // THE GROUPED GRID (overhaul-grouping): the grouped rows carry the
+  // flat table's own status-family selectors (the styles moved here
+  // from TestRunsView's inline grouped markup — same reasons)
+  'src/components/runs/TestRunGroupedList.vue': {
+    '.flag':
+      'abnormal-end flags (ended?, finishReason, hidden) on a grouped run row — run-state condition',
     '.stag.new-fails': 'review-verified: new-failure staging counts',
+    'td.num.ok': 'review-verified: pass-rate cell — green carries the run PASS verdict',
   },
 }
 

@@ -171,17 +171,22 @@ describe('the geometry law, pinned at source (jsdom computes no CSS)', () => {
       // contain: paint — the wide-table leak fix (docSW 850/421 measured)
       expect(ruleHas(source, '.tscroll', 'contain: paint'), 'contain: paint').toBe(true)
       expect(ruleHas(source, '.tscroll', 'scrollbar-width: none'), 'bar hidden').toBe(true)
-      // the RIGHT edge fades while columns wait past it; 'none' (rest)
-      // matches no rule — and the gradient points `to left` so the
-      // right edge is the one that dissolves
+      // B0R2-02: the RIGHT-edge fade is the OVERLAY on the wrap
+      // (painted OVER the scrolled content into the pane color) keyed
+      // to data-fade — the retired mask keyed the same edge but
+      // revealed the pane's own background under the rows (same
+      // color), so at scroll-0 NO affordance ever rendered (the
+      // fade-direction-inversion finding's measured pixels)
+      expect(source.includes("[data-fade='right']::after"), 'the data-fade overlay rule').toBe(true)
       expect(
-        source.includes(`[data-scroll='start'],\n  .tscroll[data-scroll='middle']`) ||
-          source.includes(`.tscroll[data-scroll='start'],`),
-        'the start/middle masks',
+        source.includes('linear-gradient(to right, transparent, var(--color-bg-canvas))'),
+        'right-edge overlay gradient into the recessed canvas tone (visible over plain rows: the pane bg is the rows\' own color)',
       ).toBe(true)
-      expect(source.includes('linear-gradient(to left, transparent 0, #fff 24px)'), 'right-edge gradient').toBe(true)
-      // no mask at 'end': the pinned column's border is the affordance
-      expect(source.includes(`[data-scroll='end']`), 'no end mask over the pinned identity').toBe(false)
+      expect(source.includes(':data-fade='), 'the wrap binds the fade state').toBe(true)
+      // the retired mask never returns (its same-color trap was the defect)
+      expect(source.includes('mask-image'), 'no mask on the scroll tables').toBe(false)
+      // no fade at 'end': the pinned column's border is the affordance
+      expect(source.includes(`[data-scroll='end']`), 'no end fade over the pinned identity').toBe(false)
     }
   })
 

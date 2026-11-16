@@ -33,6 +33,7 @@ import type { DashboardDoc, FacetValue } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
+import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'
 
 const props = defineProps<{
   project: string
@@ -74,10 +75,22 @@ function setQuery(mutate: (q: Record<string, unknown>) => void) {
   void router.replace({ query: q as Record<string, string | number | undefined> })
 }
 
+/** THE BOARD GROUPING (overhaul-grouping task 5): the same dimension
+ *  picker the test runs list carries, writing ?group_by= — the runs
+ *  counts-bar widgets re-bucket to follow it (composeWidgetQuery). */
+const groupBy = computed(() => selection.value.groupBy ?? '')
+function setGroupBy(v: string) {
+  setQuery((q) => {
+    if (v) q.group_by = v
+    else delete q.group_by
+  })
+}
+
 function reset() {
   setQuery((q) => {
     for (const v of vars.value) delete q[`v.${v.key}`]
     delete q.filter
+    delete q.group_by
     delete q.from
     delete q.to
   })
@@ -446,6 +459,18 @@ const timeSummary = computed(() => {
     </NPopover>
 
     <span class="spacer" />
+
+    <!-- THE BOARD GROUPING (overhaul-grouping task 5): the same
+         dimension picker the test runs list carries — the runs
+         counts-bar widgets follow it; the choice rides ?group_by= so a
+         grouped board is shareable like every other board state -->
+    <TorGroupByPicker
+      :model-value="groupBy"
+      context="dashboard"
+      :project="project"
+      testid="board-group-by"
+      @update:model-value="setGroupBy"
+    />
 
     <!-- the time-range picker (dashboard-wide, ?from/&to) — hidden in
          the collapsed state (§4.1: nothing declared = only + Filter) -->
