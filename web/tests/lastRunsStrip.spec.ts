@@ -139,7 +139,10 @@ describe('pure: the B1A-03 fit law — the strip fits its pane, the current run 
       historyItem({ createdAt: day(1, 9), testrun: run('run_A', 'suite #1') }),
       historyItem({ createdAt: day(1, 11), testrun: run('run_B', 'suite #1') }),
     ])
-    expect(lastRunLabels(sameDay)[0]).toMatch(/^\d{1,2}:\d{2}$/) // "09:00" — the day is shared, said once
+    // the uniform law (the review fix): the FIRST cell of each day
+    // carries the date; same-day neighbours keep the short form
+    expect(lastRunLabels(sameDay)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(lastRunLabels(sameDay)[1]).toMatch(/^\d{1,2}:\d{2}$/)
   })
 })
 
@@ -156,12 +159,13 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
     expect(a).not.toContain('#25')
     expect(b).not.toContain('RUN-')
   })
-  it('a one-day window keeps only the time; a spans-days window keeps the day', () => {
+  it('the first cell of each day carries the date; same-day neighbours keep the time (the review fix)', () => {
     const sameDay = lastRunCells([
       historyItem({ createdAt: day(1, 9), testrun: run('run_A', '#1') }),
       historyItem({ createdAt: day(1, 11), testrun: run('run_B', '#2') }),
     ])
-    expect(lastRunLabels(sameDay)[0]).toMatch(/^\d{1,2}:\d{2}$/)
+    expect(lastRunLabels(sameDay)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(lastRunLabels(sameDay)[1]).toMatch(/^\d{1,2}:\d{2}$/)
     const spansDays = lastRunCells([
       historyItem({ createdAt: day(1), testrun: run('run_A', '#1') }),
       historyItem({ createdAt: day(2), testrun: run('run_B', '#2') }),
@@ -182,23 +186,33 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
       historyItem({ createdAt: t(10, 9, 15), testrun: run('run_D', '#8') }),
     ])
     const labels = lastRunLabels(cells)
-    expect(labels[0]).toMatch(/^\d{1,2}:\d{2}$/)
+    // the day rides the FIRST cell of its day (the review fix): the
+    // first Nov-9 cell carries "Nov 9, 21:04"; its same-day neighbours
+    // keep the short time-only form (it fits the 76px cell, so the
+    // minutes never fall off the edge)
+    expect(labels[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
     expect(labels[1]).toMatch(/^\d{1,2}:\d{2}$/)
     expect(labels[2]).toMatch(/^\d{1,2}:\d{2}$/)
     expect(labels[3]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
     // and no two visible cells read identical
     expect(new Set(labels).size).toBe(labels.length)
   })
-  it('B1AR2-02: two runs inside ONE MINUTE disambiguate by the identity tail', () => {
+  it('B1AR2-02: colliding time-only labels disambiguate by the identity tail', () => {
     const t = (min: number) => new Date(2026, 10, 9, 21, min).getTime()
+    // the first-of-day cell carries the date; two SAME-MINUTE
+    // neighbours collide in the time-only form — the later gets the tail
     const labels = lastRunLabels(
       lastRunCells([
         historyItem({ createdAt: t(4), testrun: run('run_01AAA', 'suite #7') }),
         historyItem({ createdAt: t(4), testrun: run('run_01BBB', 'suite #8') }),
+        historyItem({ createdAt: t(4), testrun: run('run_01CCC', 'suite #9') }),
       ]),
     )
-    expect(new Set(labels).size).toBe(2)
-    expect(labels[1]).toContain('#8')
+    expect(new Set(labels).size).toBe(3)
+    // the first same-minute neighbour is plain; the SECOND collides with
+    // it and takes the identity tail
+    expect(labels[1]).toBe('21:04')
+    expect(labels[2]).toContain('#9')
   })
   it('the count line says what exists: full vs so-far, singular vs plural', () => {
     const cell = () => ({ entry: historyItem(), isCurrent: false, retries: 0 })

@@ -101,9 +101,12 @@ export function lastRunLabels(cells: LastRunCell[]): string[] {
       continue
     }
     const day = days[i] ?? ''
+    // the FIRST cell of each day carries the date (review fix): a
+    // day-change cell whose NEXT neighbour shares its day still needs
+    // the date — the old sharesPrev||sharesNext gave four time-only
+    // labels for two-runs-Nov-8 + two-runs-Nov-9 with no date anywhere
     const sharesPrev = i > 0 && day === (days[i - 1] ?? '')
-    const sharesNext = i + 1 < days.length && day === (days[i + 1] ?? '')
-    const fmt = sharesPrev || sharesNext ? fmtTime : fmtDayTime
+    const fmt = sharesPrev ? fmtTime : fmtDayTime
     let label = fmt.format(new Date(t))
     if (used.has(label)) label = `${runIdentityOf(cell.entry)} · ${label}`
     used.add(label)
