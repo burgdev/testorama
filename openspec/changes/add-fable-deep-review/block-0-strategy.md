@@ -358,3 +358,95 @@ Decoded into the law (round 2 reviews against these):
 
 R2 (shell) now builds the BOTTOM BAR, not the drawer. R5 implements
 the scrolling tables.
+
+---
+
+## Round 2 (advisor: opus 5.5, 2026-11-16)
+
+**Evidence.** I read this doc, `review-plan.md`, and the sweep manifest
+(197 entries, 98 at mobile). I spot-checked 11 captures from the
+2026-11-15 14:38–14:42 sweep, which runs after R1–R6 and has the
+corrected theme keys: report-summary (dark), report-detail (dark),
+landing (dark), testruns (dark), filter-overlay (dark), board-edit
+(dark), defect-detail (dark), compare (dark), compare-matrix (dark),
+testcases (light) and milestones (light). For the fade question I
+sampled edge pixels. I also checked `git log` for shell/nav/filter
+changes after the sweep. The only one is f15f658, a token lane that
+does not touch the bottom bar's item count. Ledger context came from
+`block-1b-evidence.md` (B1B-03) and `block-1a-fable.md` (B1AR2-06).
+
+**The question.** Would the owner use this every day on a phone? Very
+nearly. The report is now a real phone surface: tree first, summary
+folded, RunSwitcher in the crumb, and the sheet with Back, 12/16 and
+prev/next. Dashboards stack with readable, unclipped tiles. Defects
+and compare work. Three small defects show on almost every screen, and
+one of them hides the information that D3's scrolling-table choice
+depends on.
+
+### Round-1 musts: closure
+
+| ID | State | Evidence |
+|---|---|---|
+| B0-01 | CLOSED | `report-summary-…-dark-mobile`: the tree runs from y≈460 to the bar. The summary is folded. |
+| B0-02 | CLOSED (bar defect carried as B0R2-01) | Crumbs read `demo / … / Python de… ⌄` with the RunSwitcher visible. Identity and theme sit on a deliberate row 2. No mini rail at 390. |
+| B0-03 | CLOSED | `landing-…-dark-mobile`: tiles are 2-up with full titles and `92.6%` unclipped. |
+| B0-04 | CLOSED | Board tabs read in full (`Last test runs`, `Trends`). See B0R2-09. |
+| B0-05 / B0-06 | PARTIAL → B0R2-02 | D3's scrolling table and sticky identity columns shipped. The edge-fade affordance does not render. |
+| B0-07 | CLOSED | The report pane tabs end in an overflow `⌄` control, which is an explicit affordance. |
+| B0-08 | CLOSED | R1 tiers and lint (from the lane review; not re-read). |
+| B0-09 | CLOSED | The sweep now covers settings, storage, compare (×4), case detail, defect detail, board-edit, filter-overlay and the report detail. All 98 mobile entries pass `scrollGate` (scrollWidth ≤ 390). The `nav-drawer` entry is `skipped`, which is correct under D1. |
+
+### Owner rulings D1–D6
+
+- **D1 bottom bar:** built and present on every compact surface,
+  active state correct. **It still has six items**, which is
+  B0R2-01.
+- **D2 rail at 1023:** not testable from the evidence, because the
+  sweep has no 641–1023 leg (B0R2-12). I accept it on the R1/R2 lane
+  reviews.
+- **D3 scrolling tables:** delivered, with sticky VERDICT+TESTRUN,
+  CASE and Milestone columns. The fade is missing (B0R2-02).
+- **D4 Edit hidden at compact:** the hidden half holds, since
+  `board-edit-…-mobile` shows no Edit. The "edit on a wider screen"
+  note has no evidence (B0R2-06).
+- **D5 filter builder on mobile:** reachable (`filter-overlay-…-mobile`),
+  but it renders as a popover, not the sheet (B0R2-04).
+- **D6 softened law:** honored. Nothing primary is missing, and
+  secondary columns are reachable by scrolling.
+
+### Strategy laws
+
+Tiers: held. Sheet URL law: the sheet opens with Back, a position
+counter and stepping, and 1a's mobile deep-link fix (ebf2bac) covers
+the hash. That is accepted on the lane gates; stills cannot show
+history. One-height filter: **broken** (B0R2-03). Scroll-fade:
+**broken at the right edge** (B0R2-02). Reduced motion: stills cannot
+show it; accepted on R3's gate.
+
+### Findings
+
+Schema: `B0R2-<id> | sev | surface/file | problem | fix | owner?`
+
+| ID | Sev | Surface | Problem | Fix | Owner? |
+|---|---|---|---|---|---|
+| B0R2-01 | must | BottomBar (every compact capture) | B1B-03 was not delivered. The bar still has six items (Dashboards · Test runs · Test cases · Defects · Milestones · More), and `Dashboar…` is truncated on every 390 capture. Nothing in nav changed after the sweep. At 360, Milestones and Test cases would truncate too. | Apply B1B-03's rule: five items at compact (Dashboards · Test runs · Test cases · Defects · More), with Milestones in the More sheet. More shows the active indicator when the route is milestones. Labels stay full; there is no "Boards". Gate: a 360 capture with no ellipsis in any bar label. FABLE-DECIDED: this amends D1's decode in §8 to a five-item bar. | n (FABLE-DECIDED, B1B-03) |
+| B0R2-02 | must | Scroll-fade tables (`testruns-…-dark-mobile`, `testcases-…-light-mobile`, `milestones-…-light-mobile`) | At scroll-left 0 there is **no right-edge fade**. Sampled pixels stay flat (row surface `20,27,27` dark / `246,248,248` light) right up to the 1px border. The TRIAGE chip is cut off at `untriag`, OWNER and Readiness are cut at the edge, and nothing signals that more columns exist. This matches the ledger's fade-direction inversion: the fade is keyed to the wrong edge or measured before layout (the B0-07 lineage). Under D3 the fade is the *only* scroll affordance, so this re-opens the B0-05 problem. | Fix the direction: right fade while `scrollLeft < scrollWidth − clientWidth`, left fade while `scrollLeft > 0`. Re-measure on ResizeObserver and after data arrives. Add a sweep assertion: at mount on each scroll table, the right fade is visible (a `data-scroll` value or an edge-pixel delta). | n |
+| B0R2-03 | must | Compact filter bar (`testruns`, `testcases`, `filter-overlay` at 390) | B1AR2-06 is confirmed and is Block 0's to fix. An empty band about 40px tall sits above the input on every filterable route: a chip row reserved even when there are no chips. This breaks the one-height filter law and costs about 5% of the fold on every list. FABLE-DECIDED: raised from nice to must. It is on every list surface, it looks broken, and "never a broken layout" is the D6 bar. | Do not render the chip row (`v-if`) when the bar has no chips. The bar is one row tall when empty and grows only with chips. | n (FABLE-DECIDED) |
+| B0R2-04 | should | Filter builder at compact (`filter-overlay-…-dark-mobile`) | D5 confirmed a builder **sheet**. What shipped is an approximately full-width popover with two columns, and the saved-filter column truncates to `Faile…` / `verdic…`. It is usable, but saved names are unreadable. | At compact, render the picker full-width as one column: the field list, then the values/saved names on their own lines. Or reuse DetailSheet. | n |
+| B0R2-05 | should | Test runs toolbar (`testruns-…-dark-mobile`) | An orphaned `│` divider sits after refresh, and another before `⋮`. The toolbar spans two rows, with Auto and refresh stranded on the right of row 1. | Hide the toolbar dividers at compact. Put Auto, refresh, the saved chip, grouping and `⋯` on one wrapping row. | n |
+| B0R2-06 | should | Board edit at compact (`board-edit-…-mobile`) | D4's note ("edit on a wider screen") has no evidence. The capture shows the board without Edit, and `More 2` is closed. | Add a sweep state with More open at 390 showing the note, or show the note inline on the board's `⋮`. | n |
+| B0R2-07 | should | Report detail sheet (`report-detail-…-dark-mobile`) | The status row `━━Normal 1ms` collides with the history-dot strip. Long label values clip at the pane edge (`demo-login-matrix-firefox-b`) instead of wrapping. | Wrap the status row at compact. Let label value chips use `overflow-wrap: anywhere`. | n |
+| B0R2-08 | should | Defect detail sheet (`defect-detail-…-dark-mobile`) | The lifecycle chain clips at `Closed: fixe` on the right edge. | Let the lifecycle chain wrap (it already wraps once) or stack it at compact. | n |
+| B0R2-09 | nice | Board tab strip at compact (landing, board-edit) | §2.4 removed the strip at compact. It still shows, but now as readable chips. FABLE-DECIDED: accepted. A readable strip meets B0-04's intent and gives one-tap switching. Amend §2.4's dashboards row to "tab strip scroll-fade at every tier". | Spec amendment only. | n (FABLE-DECIDED) |
+| B0R2-10 | nice | Compare at compact (`compare-…-dark-mobile`) | §2.4 asked for a sheet: the change list is the page and a pair pushes the diff. What shipped is a stacked split (list above, diff below), which Block 1b already ruled. FABLE-DECIDED: accepted. The list and the selected pair are both visible, stepping works (`1/4 ›`), and the matrix variant reads well. Amend §2.4's compare row to "stack". | Spec amendment only. | n (FABLE-DECIDED) |
+| B0R2-11 | nice | Milestones at compact | The sticky Milestone column is about 66px wide and wraps names over two lines (`Release / 1.3`). | Give the sticky identity column a `min-width` of about 110px at compact. | n |
+| B0R2-12 | nice | The sweep | There is no 641–1023 (narrow) leg, so D2 (the rail at 1023) and the narrow patterns are not covered by screenshot evidence. | Add a 768×1024 leg for the shell, report, testruns and defects. | n |
+
+**Re-show for round 3 (only the changed evidence):** the bottom bar at
+390 and 360. Testruns, testcases and milestones at 390, light and dark,
+at scroll 0 with the right fade visible. The empty filter bar at 390
+(one row tall). One capture each for B0R2-04 to B0R2-08 if those ride
+the same lane. All three musts are small and fit one lane in the
+shell/table/filter zone.
+
+VERDICT: NOT HAPPY (round 2) — must: B0R2-01 (five-item bottom bar, B1B-03), B0R2-02 (right-edge scroll fade), B0R2-03 (one-height filter, B1AR2-06); should: B0R2-04…08; nice: B0R2-09…12 (09/10 are FABLE-DECIDED spec amendments).
