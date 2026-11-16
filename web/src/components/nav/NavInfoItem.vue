@@ -40,7 +40,10 @@ const props = defineProps<{
 const buildSha: string = BUILD_SHA
 const buildTs: string = BUILD_TS
 
-const short = computed(() => (buildTs ? `${buildSha} · ${buildTs.slice(11, 16)} UTC` : buildSha))
+// the SHORT form drops " UTC" (fix-nav-selectors' impeccable round:
+// the rail's 220px row clipped the stamp mid-token — the timezone
+// rides the title's full form; HH:MM alone stays whole)
+const short = computed(() => (buildTs ? `${buildSha} · ${buildTs.slice(11, 16)}` : buildSha))
 const full = computed(() =>
   buildTs ? `${buildSha} built ${buildTs.replace('T', ' ').replace('Z', ' UTC')}` : 'dev build (no build stamp)',
 )
@@ -132,21 +135,24 @@ onBeforeUnmount(() => {
     class="nav-info"
     :class="{ mini: props.mini }"
   >
-    <!-- expanded (G3): inline text, never a button. RIGHT-ANCHORED like
-         every expanded rail row (owner round 2026-11-09 "move everything
-         to the right"): the glyph sits in the row's right icon column,
-         the stamp flows leftward into it -->
+    <!-- expanded (G3): inline text, never a button. ON THE GRID
+         (fix-nav-selectors): the (i) glyph sits in the slot column
+         [16..40] like every rail glyph (the old right-anchored row put
+         it at x≈192 — the one-grid violation), the stamp reads left
+         from the label column, muted, ellipsized to one line -->
     <span
       v-if="!props.mini"
       class="nav-info-text tor-mono"
       data-testid="nav-info-text"
       :title="full"
     >
+      <span class="nav-info-slot">
+        <TorIcon
+          name="info"
+          :size="18"
+        />
+      </span>
       <span class="nav-info-stamp">{{ short }}</span>
-      <TorIcon
-        name="info"
-        :size="18"
-      />
     </span>
     <!-- mini (G4): icon button + right-anchored popover -->
     <button
@@ -166,10 +172,12 @@ onBeforeUnmount(() => {
       @focus="onFocus"
       @blur="onBlur"
     >
-      <!-- (i) info, not the question mark (owner round 2026-11-09) -->
+      <!-- (i) info, not the question mark (owner round 2026-11-09) — the
+           18px glyph grid, centered on the rail's true centerline via the
+           32px hit target -->
       <TorIcon
         name="info"
-        :size="16"
+        :size="18"
       />
     </button>
     <!-- MINI ONLY (fix round): the expanded rail has no button, so an
@@ -193,20 +201,29 @@ onBeforeUnmount(() => {
 .nav-info {
   position: relative; /* the popover anchor */
 }
-/* the inline stamp (G3): mono, muted, ellipsized to the one line.
- * RIGHT-ANCHORED (owner round 2026-11-09): the row hugs the rail's
- * right side with the glyph in the same right column the nav rows'
- * icons form; the stamp ellipsizes on its LEFT-flowing tail */
+/* the inline stamp (G3): mono, muted, ellipsized to the one line. ON
+ * THE GRID (fix-nav-selectors): the glyph rides a 24px slot inset 8px
+ * (the slot column [16..40]), the stamp reads left from the label
+ * column — the same anatomy as every nav row, so the rail's last row
+ * anchors the grid at the bottom too */
 .nav-info-text {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--tor-space-2);
+  justify-content: flex-start;
+  gap: 12px;
   width: 100%;
-  padding: 8px 10px; /* no token: the row-rhythm 8px step is deliberate (the scale is 4/8/12) */
+  padding: 8px 10px 8px 8px;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
+}
+.nav-info-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tor-nav-slot);
+  height: var(--tor-nav-slot);
 }
 .nav-info-stamp {
   min-width: 0;
@@ -218,8 +235,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: var(--tor-radius-control);

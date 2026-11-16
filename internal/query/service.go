@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
@@ -1835,6 +1836,10 @@ type ProjectItem struct {
 	// projects sort last (the root bucket).
 	SpaceID   string `json:"spaceId,omitempty"`
 	SpaceName string `json:"spaceName,omitempty"`
+	// SpaceIcon (fix-nav-selectors): the space's icon URL ("" = none —
+	// the client renders the letter fallback). Rides spaceId so the
+	// selector groups render the glyph beside the group's projects.
+	SpaceIcon string `json:"spaceIcon,omitempty"`
 }
 
 // Projects lists (and substring-searches) projects. Ordering groups by
@@ -1842,7 +1847,7 @@ type ProjectItem struct {
 // the end (NULL = the root bucket). Within a bucket, project id.
 func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *ingest.APIError) {
 	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0),
-			COALESCE(p.space_id, ''), COALESCE(sp.name, '')
+			COALESCE(p.space_id, ''), COALESCE(sp.name, ''), COALESCE(sp.icon_hash, ''), COALESCE(sp.id, '')
 		FROM projects p
 		LEFT JOIN testruns l ON l.project_id = p.id
 		LEFT JOIN spaces sp ON sp.id = p.space_id`
@@ -1876,11 +1881,13 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 	for rows.Next() {
 		var it ProjectItem
 		var last int64
+		var iconHash, iconSpaceID string
 		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last,
-			&it.SpaceID, &it.SpaceName); err != nil {
+			&it.SpaceID, &it.SpaceName, &iconHash, &iconSpaceID); err != nil {
 			return nil, s.internalQ(err)
 		}
 		it.LastTestRun = last
+		it.SpaceIcon = auth.SpaceIconURL(iconSpaceID, iconHash)
 		out = append(out, it)
 	}
 	return out, nil

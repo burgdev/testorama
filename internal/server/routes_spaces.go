@@ -23,6 +23,12 @@ func (s *Server) routesSpaces(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/admin/spaces/{id}", s.handleSpaceGet)
 	m.HandleFunc("PUT /api/v1/admin/spaces/{id}", s.handleSpaceUpdate)
 	m.HandleFunc("DELETE /api/v1/admin/spaces/{id}", s.handleSpaceDelete)
+	// the icon lanes (fix-nav-selectors): admin writes (raw svg/png
+	// body, client-cropped + downscaled) + the content-plane serve every
+	// member of the space reads (the rail's selector)
+	m.HandleFunc("PUT /api/v1/admin/spaces/{id}/icon", s.handleSpaceIconSet)
+	m.HandleFunc("DELETE /api/v1/admin/spaces/{id}/icon", s.handleSpaceIconClear)
+	m.HandleFunc("GET /api/v1/spaces/{id}/icon", s.handleSpaceIconGet)
 	m.HandleFunc("POST /api/v1/admin/spaces/{id}/projects/{project}", s.handleSpaceProjectAssign)
 	m.HandleFunc("DELETE /api/v1/admin/spaces/{id}/projects/{project}", s.handleSpaceProjectUnassign)
 	m.HandleFunc("GET /api/v1/admin/spaces/{id}/settings", s.handleSpaceSettingsGet)

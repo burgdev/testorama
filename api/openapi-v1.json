@@ -8318,6 +8318,16 @@
         },
         "type": "object"
       },
+      "SpaceIconSet": {
+        "description": "Icon set confirmation",
+        "properties": {
+          "iconUrl": {
+            "description": "the new icon's serve URL (rotates ?v= on every change)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SpaceList": {
         "description": "Space list with member counts",
         "properties": {
@@ -8340,6 +8350,10 @@
           },
           "description": {
             "description": "",
+            "type": "string"
+          },
+          "iconUrl": {
+            "description": "the icon's serve URL (absent = no icon; the letter fallback answers)",
             "type": "string"
           },
           "id": {
@@ -10434,6 +10448,10 @@
             "description": "optional testRun-RSQL predicate narrowing the view",
             "type": "string"
           },
+          "spaceIcon": {
+            "description": "the bound space's icon URL, when one is set (rides spaceId; the letter fallback answers otherwise)",
+            "type": "string"
+          },
           "spaceId": {
             "description": "the one space every member shares (absent = all members ungrouped, or a grandfathered mixed row — not writable)",
             "type": "string"
@@ -12134,6 +12152,99 @@
           }
         },
         "summary": "Update a space",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/spaces/{id}/icon": {
+      "delete": {
+        "description": "Remove the space icon (the letter fallback answers in its place)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Clear the space icon",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "description": "Upload the space icon (raw svg or png body — the client crops and downscales to a 128px square first; the server re-caps at 512px/128 KiB and sanitizes svg). Stored on the blob plane; served at GET /api/v1/spaces/{id}/icon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceIconSet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Set the space icon",
         "tags": [
           "users"
         ]
@@ -28105,6 +28216,50 @@
         "summary": "Delete a runtime setting",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/spaces/{id}/icon": {
+      "get": {
+        "description": "Serve the space icon (png or sanitized svg — CSP-pinned; ETag is the content hash; members of the space only)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The space icon bytes",
+        "tags": [
+          "projects"
         ]
       }
     },

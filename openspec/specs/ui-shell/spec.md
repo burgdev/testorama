@@ -330,3 +330,191 @@ teach.
 - **AND WHEN** the server runs auth=none
 - **THEN** no login note is shown
 
+### Requirement: Spaces loads commit monotonically
+
+The spaces management section's load flow SHALL guard its state commit
+with a monotonic sequence: only the latest in-flight load may write
+list state, loading flags, or error state.
+
+#### Scenario: A stale load resolves after a newer one
+
+- **WHEN** an older load's feed resolves after a mutation-triggered
+  load has already committed fresher state
+- **THEN** the stale response is dropped — its spaces never appear and
+  it cannot clear or set loading/error state owned by the newer load
+
+### Requirement: A failed members fetch surfaces honestly
+
+WHEN a space's detail fetch fails, the section SHALL show a per-row
+"Members did not load." line and SHALL NOT render the no-members copy
+under a nonzero project count; the rest of the table SHALL still load.
+
+#### Scenario: One space's detail read fails
+
+- **WHEN** the list feed succeeds but one space's detail request fails
+- **THEN** that row keeps its project count and says the members did
+  not load, while every other row renders its members normally
+
+### Requirement: The last-runs strip counts the true history
+
+The strip's count line SHALL name the true collapsed run total: the
+"N of M runs" form whenever the pane or limit clips a deeper history,
+and the "N runs so far" form ONLY when the entire history is thinner
+than the strip's limit. The "Last N runs" heading keeps its fitted-N
+meaning.
+
+#### Scenario: A deep history under a small pane
+
+- **WHEN** the history holds 12 runs and the pane fits 4 cells
+- **THEN** the count line reads "4 of 12 runs" — never "4 runs so far"
+
+#### Scenario: A young history
+
+- **WHEN** the whole history holds fewer runs than the limit
+- **THEN** the count line keeps the "N runs so far" form
+
+### Requirement: The last-runs labels disambiguate at compact
+
+The strip's cell labels SHALL drop the day on same-day neighbours (the
+day rides only the day-change cell or a window's unshared edge), and no
+two visible labels SHALL read identical — two runs inside one minute
+disambiguate by the run-identity tail.
+
+#### Scenario: Several runs share a day inside a multi-day window
+
+- **WHEN** consecutive cells run on the same day
+- **THEN** only the day-change cell carries the day; the same-day
+  cells keep the short time-only form, so a 76px cell never truncates
+  the minutes away into identical labels
+
+#### Scenario: Two runs inside one minute
+
+- **WHEN** two visible cells share the same formatted label
+- **THEN** the later cell prefixes its run identity (e.g. "#N ·"),
+  keeping every visible label distinct
+
+### Requirement: The button law reaches every vocabulary user
+
+The system SHALL render every button-vocabulary class user through the
+tor-btn carrier floor, and the embedded report SHALL meet the status
+ink law in both themes.
+
+#### Scenario: The unassigned lane's Load more
+
+- **WHEN** the unassigned runs lane renders its Load more action
+- **THEN** the button carries the app's button styling, not browser
+  defaults
+
+### Requirement: The run totals render one line
+
+The run overview SHALL render the run's totals as a single row of
+status chips (SVG status glyphs, optically centered, with counts),
+labeled "Run totals", without a second per-group visual line.
+
+#### Scenario: The overview's totals at a glance
+
+- **WHEN** the run overview renders its totals section
+- **THEN** one chip row shows every outcome with its count and a
+  centered icon, under the "Run totals" label
+
+### Requirement: The spaces management table shows membership
+
+The settings Spaces section SHALL show every space with its member
+projects listed inline by name, and SHALL offer assign, move, and
+unassign controls in place.
+
+#### Scenario: The owner asks which projects are in which spaces
+
+- **WHEN** the owner opens settings > Spaces
+- **THEN** every space row lists its member project names, and each
+  member carries unassign and move controls
+
+#### Scenario: The owner assigns or removes a project
+
+- **WHEN** the owner assigns, ungroups, or moves a project on the
+  management surface
+- **THEN** the member list updates in place, with no manual page
+  refresh (the owner, 2026-11-15: "when I add a new or remove it again
+  the list is not directly updated, I need to refresh the page")
+
+#### Scenario: The owner types into the assign picker
+
+- **WHEN** a large number of projects exists and the owner types into
+  the assign picker
+- **THEN** the options filter by name as typed and the selection is
+  keyboard navigable (the owner, 2026-11-15: "project adding might be
+  difficult if we have a large number of projects, maybe add a
+  autocomplete select")
+
+### Requirement: Grouping picks any dimension with autocomplete
+
+The test runs (and dashboards) grouping picker SHALL offer the
+property, label, and environment dimensions with typed autocomplete
+search, following the unified filter picker's patterns.
+
+#### Scenario: Grouping by an environment property
+
+- **WHEN** the owner types an environment property name in the grouping
+  picker
+- **THEN** the runs group by that property's values
+
+### Requirement: Grouped views align and reconcile
+
+The grouped list SHALL render the group summary on the same columns as
+its rows, with sums that reconcile with the rows shown and a rate that
+matches those sums; row badges SHALL not shift the data columns.
+
+#### Scenario: The group summary
+
+- **WHEN** a group of four runs renders
+- **THEN** its counts equal the rows' sums and its columns align with
+  the rows' columns
+
+### Requirement: Latest-per-group drives the statistics
+
+When latest-per-group is selected, the system SHALL make the group and
+global statistics reflect the selected runs, including when the last
+run was.
+
+#### Scenario: The global header under latest-per-group
+
+- **WHEN** latest-per-group is active
+- **THEN** the global count and the last-run recency describe the
+  selected latest runs only
+
+### Requirement: Cards and tables
+
+The test runs list SHALL offer card and table views, persisted per
+user; the dashboards SHALL support the same grouping dimension.
+
+#### Scenario: Switching to cards
+
+- **WHEN** the owner picks the card view on the test runs list
+- **THEN** the runs render as summary tiles and the choice persists
+
+### Requirement: Scrolling tables show the edge that holds more
+
+The scrolling list tables SHALL render a visible right-edge fade
+while more columns wait past it, and no fade at rest; the fade SHALL
+be visible over plain rows, not only over colored content (the
+Block-0 round-2 must B0R2-02: the mask keyed the right edge but
+revealed the pane's own background color under the rows).
+
+#### Scenario: A narrow table at scroll-0
+
+- **WHEN** a scrolling table overflows at scroll-left 0
+- **THEN** a right-edge fade renders over the scrolled content and
+  no fade renders when nothing waits past an edge
+
+### Requirement: The filter bar holds one height at rest
+
+An empty filter bar SHALL render exactly one control-height row,
+reserving no chip band (the Block-0 round-2 must B0R2-03: the ~40px
+empty band above the input on every filterable route).
+
+#### Scenario: The compact filter bar with no conditions
+
+- **WHEN** the block-layout filter bar renders with no filter tokens
+- **THEN** the bar occupies a single 32px row and grows only with
+  chips
+

@@ -6,6 +6,28 @@ The results tree sits on the left, the selected test on the right.
 Selecting a test writes its id into the URL hash, so every view of a
 run is shareable and survives reloads.
 
+## Group, view, and drill into the list
+
+The **Test runs** list carries the query surfaces:
+
+- **Group by** opens the dimension picker — the same two-pane browse
+  as the filter menu, with typed autocomplete. Pick any categorical
+  field: the built-in `verdict`, `lifecycle`, and run ref, or any
+  env/build/executor property and label kind your project's
+  registries declare (type `env.`, `build.`, `label.` to scope the
+  search). The choice lands in the URL (`?group_by=`), so a grouped
+  view is a shareable link.
+- The grouped view is one aligned grid: the group summary rides the
+  same columns as its runs, the run totals and pass rate reconcile
+  with the rows you can see, and badges sit in their own column so
+  they never shift the numbers. Expand a group to fetch its runs;
+  **Latest per group** collapses every group to its newest run — the
+  group's summary and the page header then describe those selected
+  runs, including when each last ran.
+- **Table or cards**: the toolbar toggle switches between the grid
+  and the run summary tiles. The choice is saved per user and follows
+  you across sessions.
+
 ## The two panels
 
 **Left: run summary and tree**

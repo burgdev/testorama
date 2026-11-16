@@ -24,9 +24,11 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { NDrawer, NSelect } from 'naive-ui'
+import { h } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
+import SpaceGlyph from '@/components/nav/SpaceGlyph.vue'
 import type { NavBadge as NavBadgeModel } from '@/stores/navBadges'
 
 /** one bar tab / one More-sheet row: everything the rail's nav-item
@@ -47,13 +49,17 @@ export interface BottomTab {
 }
 
 const props = defineProps<{
-  /** the main sections — the tab bar itself */
+  /** the main sections — the tab bar itself (the five-item rule rides
+   *  the caller's tabs: four sections + More) */
   tabs: BottomTab[]
-  /** the rail's tail (Storage + Settings) — the More sheet's rows */
+  /** the More sheet's rows — the compact overflow sections (Milestones)
+   * + the rail's tail (Storage + Settings) */
   more: BottomTab[]
   /** the space selector's options; empty (or omitted) hides it — the
-   *  same more-than-one-space law as the rail (add-spaces-first-class) */
-  spaceOptions?: { value: string; label: string }[]
+   *  same more-than-one-space law as the rail (add-spaces-first-class).
+   *  iconUrl rides every option (fix-nav-selectors): the sheet's rows
+   *  render the space's mark (icon or letter) */
+  spaceOptions?: { value: string; label: string; iconUrl?: string }[]
   currentSpace?: string
 }>()
 
@@ -87,6 +93,15 @@ function selectSpace(id: string | number | null) {
   if (id === null) return
   emit('select-space', String(id))
   moreOpen.value = false
+}
+
+/** the sheet's space rows render the space's MARK (the owner's [A]
+ * ruling) — the same SpaceGlyph grammar as the rail's selector */
+function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
+  return h('span', { class: 'space-option' }, [
+    h(SpaceGlyph, { label: option.label ?? '', iconUrl: option.iconUrl ?? '' }),
+    h('span', { class: 'space-option-label' }, option.label ?? ''),
+  ])
 }
 </script>
 
@@ -181,6 +196,7 @@ function selectSpace(id: string | number | null) {
           <NSelect
             :value="currentSpace || null"
             :options="spaceOptions"
+            :render-label="renderSpaceLabel"
             size="small"
             aria-labelledby="bottombar-space-label"
             data-testid="bottombar-space-switcher"
@@ -338,6 +354,19 @@ function selectSpace(id: string | number | null) {
 }
 .more-space {
   padding: 0 2px;
+}
+/* the sheet's space rows: the mark + label, the rail selector's grammar */
+.more-space :deep(.space-option) {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.more-space :deep(.space-option-label) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .more-list {
   list-style: none;

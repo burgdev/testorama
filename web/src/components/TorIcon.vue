@@ -177,6 +177,24 @@ const LUCIDE: Record<string, Component> = {
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }
 
+/** viewBox REPAIR (fix-nav-selectors, the measured icon-grid defect): a
+ * few icons in the vendored set ship NO viewBox on their svg wrapper
+ * (line-files-folder, line-files-file-2, line-alerts-alert-circle,
+ * line-general-eye — verified against the package bundle): without one,
+ * a `width: 13px` svg draws in RAW coordinate units, so only the
+ * top-left 13×13 of a 24-grid path survives — the folder was literally
+ * clipped at every size we render it (the owner's "the Project Icon
+ * does not look good"). SvgIcon spreads our props onto the svg AFTER
+ * its defaults, so a patch here wins; the drawings all live on the
+ * standard 24 grid. Remove an entry only after re-checking the bundle
+ * (grep the icon id in dist/*.js for `viewBox:`). */
+const ALLURE_VIEWBOX_PATCH: Record<string, string> = {
+  [allureIcons.lineFilesFolder]: '0 0 24 24',
+  [allureIcons.lineFilesFile2]: '0 0 24 24',
+  [allureIcons.lineAlertsAlertCircle]: '0 0 24 24',
+  [allureIcons.lineGeneralEye]: '0 0 24 24',
+}
+
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })
 
 const entry = computed(() => REGISTRY[props.name])
@@ -187,6 +205,7 @@ const isAllure = computed(() => typeof entry.value === 'string')
  * 12/16/20/24/32 only) and flexes like the Lucide path always did. */
 const islandProps = computed(() => ({
   id: entry.value as string,
+  viewBox: ALLURE_VIEWBOX_PATCH[entry.value as string],
   style: { width: `${props.size}px`, height: `${props.size}px`, flex: 'none' },
   'aria-hidden': 'true',
 }))

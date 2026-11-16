@@ -22,6 +22,7 @@ import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import SpaceIconEditor from '@/components/settings/SpaceIconEditor.vue'
 import type { SpaceRecord } from '@/api/types'
 
 const toast = useToastStore()
@@ -380,6 +381,14 @@ onMounted(() => {
         :verb-testid="`space-confirm-verb-${s.id}`"
         @confirm="remove(s)"
         @cancel="cancelConfirm(s.id)"
+      />
+
+      <!-- the icon editor (fix-nav-selectors): the operator's mark
+           pipeline — crop + downscale in the browser, svg pass-through,
+           stored on the server's blob plane -->
+      <SpaceIconEditor
+        :space="s"
+        @changed="load([s.id]); projects.load(true)"
       />
 
       <p

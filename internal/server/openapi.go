@@ -987,6 +987,15 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/admin/spaces/{id}", Summary: "Delete a space",
 			Desc: "Delete a space (member projects become ungrouped — FK SET NULL; grants cascade; nothing else changes)",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "PUT", Path: "/api/v1/admin/spaces/{id}/icon", Summary: "Set the space icon",
+			Desc: "Upload the space icon (raw svg or png body — the client crops and downscales to a 128px square first; the server re-caps at 512px/128 KiB and sanitizes svg). Stored on the blob plane; served at GET /api/v1/spaces/{id}/icon",
+			Tags: []string{"users"}, RespRef: "SpaceIconSet", Status: 200},
+		{Method: "DELETE", Path: "/api/v1/admin/spaces/{id}/icon", Summary: "Clear the space icon",
+			Desc: "Remove the space icon (the letter fallback answers in its place)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/spaces/{id}/icon", Summary: "The space icon bytes",
+			Desc: "Serve the space icon (png or sanitized svg — CSP-pinned; ETag is the content hash; members of the space only)",
+			Tags: []string{"projects"}, NoBody: true, Status: 200},
 		{Method: "POST", Path: "/api/v1/admin/spaces/{id}/projects/{project}", Summary: "Assign a project to a space",
 			Desc: "Assign a project to a space (one hop: replaces any previous membership; audited)",
 			Tags: []string{"users"}, Status: 200},
@@ -2939,6 +2948,7 @@ func buildSchemas() map[string]any {
 		"SpaceRecord": obj("A space (detail rows add members + grants)", map[string]any{
 			"id": str("space id"), "name": str(""), "description": str(""),
 			"position": num("display order"), "created_at": num("epoch ms"),
+			"iconUrl":       str("the icon's serve URL (absent = no icon; the letter fallback answers)"),
 			"project_count": num("member projects (list rows)"),
 			"members":       arr(obj("one member project", map[string]any{"project_id": str(""), "name": str("")})),
 			"roles": arr(obj("one space-grant assignment", map[string]any{
@@ -2950,6 +2960,9 @@ func buildSchemas() map[string]any {
 		}),
 		"SpaceList":   obj("Space list with member counts", map[string]any{"data": arr(ref("SpaceRecord"))}),
 		"SpaceDetail": obj("One space with members and grants", map[string]any{"data": ref("SpaceRecord")}),
+		"SpaceIconSet": obj("Icon set confirmation", map[string]any{
+			"iconUrl": str("the new icon's serve URL (rotates ?v= on every change)"),
+		}),
 		"RoleAssign": obj("Per-project role assignment", map[string]any{
 			"role":            str("viewer | editor | maintainer | admin | service"),
 			"standing_filter": str("optional RSQL predicate — what the assignee SEES in this project (group predicates OR, user predicate ANDs on top)"),
@@ -2973,6 +2986,7 @@ func buildSchemas() map[string]any {
 			"members":   arr(str("real project ids, stored order — must all share ONE space (space bound; ungrouped+spaced mixes refuse)")),
 			"spaceId":   str("the one space every member shares (absent = all members ungrouped, or a grandfathered mixed row — not writable)"),
 			"spaceName": str("the bound space's display name (rides spaceId)"),
+			"spaceIcon": str("the bound space's icon URL, when one is set (rides spaceId; the letter fallback answers otherwise)"),
 			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"), "createdBy": str("audit actor"),
 		}),
 		"VirtualProjectList": obj("Virtual project list", map[string]any{"data": arr(ref("VirtualProjectView"))}),

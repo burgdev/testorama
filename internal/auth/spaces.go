@@ -37,6 +37,12 @@ type SpaceRecord struct {
 	CreatedAt   int64  `json:"created_at"`
 	// ProjectCount is filled by the list query (flat rows only).
 	ProjectCount int64 `json:"project_count,omitempty"`
+	// IconURL (fix-nav-selectors) is the icon's serve URL when the space
+	// carries one ("" = none — the client renders the letter fallback).
+	// The bytes live on the blob plane content-addressed; the URL's ?v=
+	// rides the icon hash prefix, so a replace changes the URL and
+	// freshness heals without revalidation games.
+	IconURL string `json:"iconUrl,omitempty"`
 	// Members/roles are filled by GetSpace only.
 	Members []SpaceMember `json:"members,omitempty"`
 	Roles   []SpaceRole   `json:"roles,omitempty"`
@@ -113,15 +119,30 @@ func (s *UserStore) CreateSpace(ctx context.Context, org, name, description stri
 }
 
 // spaceCols selects space rows with the member-project count. Correlated
-// subquery on the alias sp — queries must alias `FROM spaces sp`.
+// subquery on the alias sp — queries must alias `FROM spaces sp`. The icon
+// hash rides every row (fix-nav-selectors): the URL builds in scanSpace.
 const spaceCols = `sp.id, sp.org_id, sp.slug, sp.name, sp.description, sp.position, sp.created_at,
+	sp.icon_hash,
 	(SELECT COUNT(*) FROM projects p WHERE p.space_id = sp.id)`
+
+// SpaceIconURL builds the icon's serve URL from the stored hash prefix
+// ("" when iconless) — one implementation for the admin records and the
+// projects listing's per-space field.
+func SpaceIconURL(id, iconHash string) string {
+	if iconHash == "" {
+		return ""
+	}
+	return "/api/v1/spaces/" + id + "/icon?v=" + iconHash[:8]
+}
 
 func scanSpace(sc interface{ Scan(...any) error }) (*SpaceRecord, error) {
 	var r SpaceRecord
-	if err := sc.Scan(&r.ID, &r.OrgID, &r.Slug, &r.Name, &r.Description, &r.Position, &r.CreatedAt, &r.ProjectCount); err != nil {
+	var iconHash string
+	if err := sc.Scan(&r.ID, &r.OrgID, &r.Slug, &r.Name, &r.Description, &r.Position, &r.CreatedAt,
+		&iconHash, &r.ProjectCount); err != nil {
 		return nil, err
 	}
+	r.IconURL = SpaceIconURL(r.ID, iconHash)
 	return &r, nil
 }
 

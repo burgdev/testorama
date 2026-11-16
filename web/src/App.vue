@@ -25,6 +25,7 @@ import ToastStack from '@/components/ToastStack.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
+import SpaceGlyph from '@/components/nav/SpaceGlyph.vue'
 import BottomBar, { type BottomTab } from '@/components/nav/BottomBar.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import { useTheme } from '@/composables/useTheme'
@@ -40,6 +41,12 @@ import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
+
+/** ONE GLYPH GRID (fix-nav-selectors): every rail glyph renders at this
+ * px size in BOTH states — the JS twin of --tor-nav-glyph (18). The
+ * toggle between expanded and mini must change neither a glyph's size
+ * nor its position: the icons never “grow” into the wider rail. */
+const NAV_GLYPH = 18
 
 const { resolved } = useTheme()
 const route = useRoute()
@@ -282,7 +289,7 @@ const { projectParams } = useSpaceNav()
 // space still rides every URL. Switching navigates to the new space's
 // landing (SpaceView — member projects + aggregate health).
 const spaceOptions = computed(() => {
-  const byKey = new Map<string, { key: string; value: string; label: string }>()
+  const byKey = new Map<string, { key: string; value: string; label: string; iconUrl?: string }>()
   for (const p of projects.items) {
     const key = p.spaceId || GENERAL_SPACE
     if (!byKey.has(key))
@@ -290,10 +297,22 @@ const spaceOptions = computed(() => {
         key,
         value: key,
         label: p.spaceId ? p.spaceName || p.spaceId : GENERAL_SPACE_LABEL,
+        // the space's icon URL rides the listing (fix-nav-selectors);
+        // the first member carries it — one space, one mark
+        iconUrl: p.spaceIcon || undefined,
       })
   }
   return [...byKey.values()]
 })
+/** the NSelect option rows (and the trigger's selected label) render
+ *  the space's MARK — the uploaded icon or the first letter — through
+ *  the same SpaceGlyph grammar (the owner's [A] ruling) */
+function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
+  return h('span', { class: 'space-option' }, [
+    h(SpaceGlyph, { label: option.label ?? '', iconUrl: option.iconUrl ?? '' }),
+    h('span', { class: 'space-option-label' }, option.label ?? ''),
+  ])
+}
 /** the ACTIVE space: the current route's segment when it names an
  *  option, else the current project's OWN space — global pages with no
  *  space in scope select nothing. The segment is resolved through the
@@ -372,9 +391,12 @@ function isNavActive(item: { name: string }): boolean {
 
 /** the COMPACT nav (Block 0 R2, owner decision D1 — the bottom bar):
  *  the same items, hrefs, active law, and badge grammar as the rail,
- *  pre-resolved into tab rows for nav/BottomBar.vue. The rail's tail
- *  (Storage + Settings) rides the More sheet — a tab bar holds the
- *  five sections, the tail opens from the sixth tab. */
+ *  pre-resolved into tab rows for nav/BottomBar.vue. THE FIVE-ITEM
+ *  RULE (B0R2-01, fix-nav-selectors): the bar holds FOUR section tabs
+ *  + More — Dashboards, Test runs, Test cases, Defects, More — with
+ *  Milestones in the More sheet and every label FULL (never truncated;
+ *  the measured “Dashboar…” at 390 was the defect). The rail's tail
+ *  (Storage + Settings) rides the More sheet with it. */
 function toBottomTab(item: (typeof NAV_ITEMS)[number]): BottomTab {
   return {
     name: item.name,
@@ -386,8 +408,14 @@ function toBottomTab(item: (typeof NAV_ITEMS)[number]): BottomTab {
     badge: badges.badgeFor(item.name),
   }
 }
-const bottomTabs = computed<BottomTab[]>(() => mainNavItems.value.map(toBottomTab))
-const bottomMoreTabs = computed<BottomTab[]>(() => tailNavItems.value.map(toBottomTab))
+const BOTTOM_MORE_SECTIONS = new Set(['milestones'])
+const bottomTabs = computed<BottomTab[]>(() =>
+  mainNavItems.value.filter((i) => !BOTTOM_MORE_SECTIONS.has(i.name)).map(toBottomTab),
+)
+const bottomMoreTabs = computed<BottomTab[]>(() => [
+  ...mainNavItems.value.filter((i) => BOTTOM_MORE_SECTIONS.has(i.name)),
+  ...tailNavItems.value,
+].map(toBottomTab))
 
 /** the accessible name of one nav item: label + the badge's meaning —
  *  the DOT (mini) and the count chip (expanded) are aria-hidden, so the
@@ -688,7 +716,10 @@ function initials(name: string): string {
             data-testid="nav-collapse-toggle"
             @click="setNavCollapsed(!navCollapsed)"
           >
-            <TorIcon :name="navCollapsed ? 'chevrons-right' : 'chevrons-left'" />
+            <TorIcon
+              :name="navCollapsed ? 'chevrons-right' : 'chevrons-left'"
+              :size="16"
+            />
           </button>
         </div>
         <!-- THE SPACE SELECTOR (add-spaces-first-class, the owner ruling:
@@ -711,6 +742,7 @@ function initials(name: string): string {
             <NSelect
               :value="currentSpace || null"
               :options="spaceOptions"
+              :render-label="renderSpaceLabel"
               size="small"
               class="space-select-control"
               aria-labelledby="space-label"
@@ -732,9 +764,18 @@ function initials(name: string): string {
               :title="currentSpaceLabel ? `Space: ${currentSpaceLabel} — switch space` : 'Switch space'"
               data-testid="space-switcher-mini"
             >
+              <!-- the CURRENT space's mark (the uploaded icon or the first
+                   letter — the owner's [A] ruling) on the same slot grid as
+                   every rail glyph; the corner chevron carries the switcher
+                   affordance -->
+              <SpaceGlyph
+                :label="currentSpaceLabel || '?'"
+                :icon-url="spaceOptions.find((o) => o.value === currentSpace)?.iconUrl"
+              />
               <TorIcon
-                name="boxes"
-                :size="16"
+                class="space-mini-chev"
+                name="chevron-down"
+                :size="10"
               />
             </button>
           </NDropdown>
@@ -772,7 +813,7 @@ function initials(name: string): string {
               <span class="nav-icon">
                 <TorIcon
                   :name="item.icon"
-                  :size="railMini ? 16 : 18"
+                  :size="NAV_GLYPH"
                 />
                 <!-- the DOT lives in the icon slot (mini only — the
                      user's dot-only ruling); the CHIP mounts after the
@@ -816,7 +857,7 @@ function initials(name: string): string {
               <span class="nav-icon">
                 <TorIcon
                   :name="item.icon"
-                  :size="railMini ? 16 : 18"
+                  :size="NAV_GLYPH"
                 />
                 <NavBadge
                   v-if="railMini && badges.badgeFor(item.name)"
@@ -853,7 +894,7 @@ function initials(name: string): string {
           >
             <TorIcon
               name="projects"
-              :size="13"
+              :size="14"
             />
             <!-- COMPACT (R2): the root folds to its icon — the label is
                  the first thing the width gives up, the title keeps it -->
@@ -1180,8 +1221,11 @@ function initials(name: string): string {
 .shell.mini-nav {
   /* the collapsed rail (G1, user ruling "the mini menu width is too
    * wide" — ~50% was dead): 56px of centered icon, tight padding —
-   * an activity-bar rail, not a clipped-down expanded one */
-  grid-template-columns: 56px 1fr;
+   * an activity-bar rail, not a clipped-down expanded one. The width
+   * IS the glyph grid's anchor (fix-nav-selectors): the slot inset
+   * (16) + slot (24) + inset (16) — the mini rail's true center is
+   * the expanded rail's icon column, so toggling moves nothing. */
+  grid-template-columns: var(--tor-nav-rail-w) 1fr;
 }
 @media (prefers-reduced-motion: reduce) {
   .shell {
@@ -1198,8 +1242,12 @@ function initials(name: string): string {
   background: var(--color-bg-canvas);
   display: flex;
   flex-direction: column;
+  /* THE RAIL RHYTHM (fix-nav-selectors): ONE gap token governs every
+   * vertical gap — rows inside a group, the head/selector/list/tail
+   * groups, the tail's separator margins. The old stack mixed three
+   * ad-hoc gaps (measured 20/31/40 between groups). */
+  gap: var(--tor-nav-gap);
   padding: var(--tor-space-3) var(--tor-space-2);
-  gap: var(--tor-space-2);
   /* the straddle anchor (G1): the toggle rides the rail's right border;
    * the rail must paint ABOVE its grid siblings so the half of the
    * button that crosses the divider stays visible over the topbar */
@@ -1208,13 +1256,20 @@ function initials(name: string): string {
   /* G5 (the audit's nav-rail scrollbar): the rail NEVER scrolls as a
    * whole — the middle list scrolls itself (below), so no child can
    * push the rail's scroll box wider than its column */
+  min-width: 0;
 }
 .brand {
   display: flex;
   align-items: center;
-  justify-content: center; /* the mark + name sit centered as one group */
-  gap: 10px;
-  padding: 6px 10px;
+  /* the mark HANGS ON THE GRID (fix-nav-selectors, owner ruling
+   * 2026-11-16: "Testorama should be left aligned in normal mode"):
+   * the 24px mark sits in the slot column [16..40] exactly like every
+   * nav glyph, the wordmark reads at the label column (52) — superseding
+   * the 2026-11-09 centered-group grammar; MINI keeps the mark centered
+   * (the slot IS the rail's center there) */
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 6px 8px;
   text-decoration: none;
   color: var(--color-text-primary);
   font-weight: 600;
@@ -1229,17 +1284,17 @@ function initials(name: string): string {
 .nav-head {
   display: flex;
   align-items: center;
-  justify-content: center; /* the logo CENTERED in the rail (owner round 2026-11-09) */
-  gap: var(--tor-space-2);
+  justify-content: flex-start;
+  gap: var(--tor-nav-gap);
   flex-shrink: 0;
 }
 .sidenav ul {
   list-style: none;
-  margin: var(--tor-space-2) 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--tor-nav-gap);
 }
 /* G2+G5: the MAIN list is the rail's own scroll pane (short viewports
  * scroll the sections, never the rail); the head and the tail stay
@@ -1253,7 +1308,14 @@ function initials(name: string): string {
   overflow-y: auto;
   overflow-x: hidden;
   padding-inline: 2px;
+  /* the 2px is FOCUS-RING room (hidden overflow clips it otherwise) —
+   * the rows inside give it back so the slot column stays at the
+   * centerline law's exact [16..40]: 8 (sidenav) + 2 (this pane) + 6
+   * (the row) = 16, matching the tail rows' 8 + 8 */
   overscroll-behavior: contain;
+}
+.sidenav .nav-main .nav-item {
+  padding-inline-start: 6px;
 }
 /* the tail group (G2, user ruling "settings and info needs to be on
  * the bottom"): Storage + Settings + the build-info row — the bottom
@@ -1269,21 +1331,30 @@ function initials(name: string): string {
    * is normal left navbar text right oriented? Should be left." — this
    * supersedes the 2026-11-09 right-anchor grammar) */
   justify-content: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 12px;
+  /* THE CENTERLINE LAW (fix-nav-selectors): the inline-start padding
+   * (8) + the sidenav's own padding (8) put the icon slot's left edge
+   * at exactly --tor-nav-slot-inset (16) — the 56px mini rail's true
+   * centerline — so a state toggle moves no glyph horizontally */
+  padding: 8px 10px 8px 8px;
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
   text-decoration: none;
   font-size: var(--tor-text-md); /* 15 → 16 (owner: "increase … text size in normal mode") */
   transition: background var(--tor-motion-fast) var(--tor-ease-out), color var(--tor-motion-fast) var(--tor-ease-out);
 }
-/* the icon slot: the badge dot's anchor (mini) and a stable flex unit */
+/* the icon slot: ONE fixed square (the glyph grid — every rail glyph
+ * centers in the same 24px box), the badge dot's anchor (mini) and a
+ * stable flex unit. Glyphs read --tor-nav-glyph in BOTH states — the
+ * icons neither resize nor move when the rail opens/closes */
 .nav-icon {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+  width: var(--tor-nav-slot);
+  height: var(--tor-nav-slot);
 }
 /* the label: left-oriented text after the icon (owner round
  * 2026-11-10); ellipsizes on its right tail — never wraps, never
@@ -1320,7 +1391,8 @@ function initials(name: string): string {
 }
 .nav-sep {
   height: 1px;
-  margin: var(--tor-space-2) var(--tor-space-1);
+  /* the gap token on both sides — the ONE rhythm (fix-nav-selectors) */
+  margin: var(--tor-nav-gap) var(--tor-space-1);
   background: var(--color-border-subtle);
 }
 
@@ -1329,32 +1401,64 @@ function initials(name: string): string {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  /* the rail's own inset (the scroll pane's 2px focus-room): the
+   * control reads inset like the rows, not edge-to-edge foreign chrome
+   * (the impeccable round: the selector is the list's first item) */
   padding: 0 2px;
+}
+/* MINI: the mark centers on the rail's true centerline (the measured
+ * defect: the old bordered box hugged the left at center-x 22 while
+ * every glyph sat at 28) — the selector is a MARK first, a control
+ * second */
+.sidenav.mini .space-select {
+  justify-content: center;
 }
 .space-select-control {
   width: 100%;
 }
 .space-select-control :deep(.n-base-selection) {
-  --n-height: 30px !important;
+  --n-height: 32px !important;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-sm);
   background: var(--color-control-bg);
 }
 .space-select-control :deep(.n-base-selection .n-base-selection-label) {
   font-weight: 500;
+  /* the trigger's glyph lands in the slot column [16..40]: the control
+   * spans the sidenav's content box (starts 8), so 8px of inner padding
+   * starts the 24px glyph box at exactly 16 (the centerline law) */
+  padding-inline-start: 8px;
 }
-/* the mini rail's icon-button form: the centered square grammar of
-   the collapse toggle, inside the rail */
+/* the option rows + trigger: [mark][label] — the same SpaceGlyph grid */
+.space-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.space-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the mini rail's mark-button: a 32px hit target holding the 24px mark
+   on the slot grid (the glyph centers at 28 with every other glyph);
+   the corner chevron carries the switcher affordance. No border — the
+   mark IS the shape (the old bordered box read as a stray control and
+   broke the grid) */
 .space-mini-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid var(--color-border-default);
+  border: 0;
   border-radius: var(--tor-radius-control);
-  background: var(--color-bg-raised);
+  background: none;
   color: var(--color-text-secondary);
   cursor: pointer;
 }
@@ -1365,6 +1469,17 @@ function initials(name: string): string {
 .space-mini-btn:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+/* the switcher chevron: a quiet corner hint inside the hit target —
+   10px, muted, inset clear of the mark (the chevron-inset law) */
+.space-mini-chev {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  color: var(--color-text-muted);
+}
+.space-mini-btn:hover .space-mini-chev {
+  color: var(--color-text-secondary);
 }
 
 /* --- topbar: breadcrumb + global filter + user -------------------------------- */
@@ -1580,6 +1695,9 @@ function initials(name: string): string {
  * rail, the labels clip out of flow, and the rail's WIDTH is the only
  * thing the expanded state shares with the mini. */
 .sidenav.mini {
+  /* the mini rail's padding narrows to 4px so the row's centered slot
+   * lands at the SAME [16..40] band the expanded rows build with
+   * padding — one centerline, two paddings (the size-stability law) */
   padding: var(--tor-space-3) var(--tor-space-1);
 }
 .sidenav.mini .brand {
@@ -1660,11 +1778,13 @@ function initials(name: string): string {
  * lib/viewport.ts) */
 @media (max-width: 1023px) {
   .shell {
-    grid-template-columns: 56px 1fr;
+    grid-template-columns: var(--tor-nav-rail-w) 1fr;
     grid-template-areas: 'sidenav topbar' 'sidenav content';
   }
   /* the narrow breakpoint is the MINI treatment (same 56px rail,
-   * centered icons, clipped labels — one rail law, two triggers) */
+   * centered icons, clipped labels — one rail law, two triggers); the
+   * mini padding rides the same class rules above (the slot's [16..40]
+   * band holds at this tier too) */
   .brand-name,
   .nav-label {
     position: absolute;
@@ -1690,6 +1810,9 @@ function initials(name: string): string {
     justify-content: center;
     gap: 0;
     padding: 8px 0;
+  }
+  .space-select {
+    justify-content: center;
   }
   .nav-info {
     display: flex;

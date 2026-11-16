@@ -116,18 +116,21 @@ afterEach(() => {
 // ── 1. one nav law: the rail's items, active grammar, badges ────────────────
 
 describe('the bottom tab bar (D1: the compact primary nav)', () => {
-  it('renders the five main sections with the rail hrefs, the active tab aria-current, and the badge grammar', async () => {
+  it('renders the FIVE-ITEM bar (B0R2-01): four sections + More, Milestones inside the More sheet', async () => {
     const w = await mountAppAt(true)
     const bar = w.find('[data-testid="bottom-bar"]')
     expect(bar.exists()).toBe(true)
     expect(bar.attributes('aria-label')).toBe('Primary')
     const tabs = bar.findAll('.bar-tab')
-    // five sections + the More tab
-    expect(tabs.length).toBe(6)
+    // THE FIVE-ITEM RULE (fix-nav-selectors, the measured defect: six
+    // items truncated “Dashboar…” at 390): FOUR section tabs + More
+    expect(tabs.length).toBe(5)
     const labels = tabs.map((t) => t.text())
-    for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects', 'Milestones', 'More']) {
+    for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects', 'More']) {
       expect(labels.join('|')).toContain(label)
     }
+    // Milestones is NOT a tab — it opens from More
+    expect(labels.join('|')).not.toContain('Milestones')
     // the ACTIVE grammar is the rail's: aria-current="page" + the pill
     const active = bar.find('a.bar-tab.active')
     expect(active.exists()).toBe(true)

@@ -44,6 +44,11 @@ One row under the tabs composes every widget's population:
 - **+ Filter** builds an ad-hoc filter with the same chip builder the
   run list uses; in edit mode it can be pinned to the board.
 - The **time range** narrows every widget's window.
+- **Group by** applies a board-wide dimension: every runs-source
+  counts-bar widget re-buckets to follow it (a `grouped by …` mark on
+  the widget names the active dimension), while label-kind and metric
+  widgets keep their own grouping. Like every selection it lives in
+  the URL, and Reset clears it.
 
 Selections live in the URL, so a filtered board is a shareable link.
 

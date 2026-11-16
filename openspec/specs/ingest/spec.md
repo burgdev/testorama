@@ -38,6 +38,12 @@ EXCEPT while the run's upload lease is warm (the ADDED lease requirement
 below): the implicit batch finish never fires under a warm lease; the
 uploader finishes explicitly (the lease handshake's close).
 
+A chunked upload (one logical report split into bounded batches against
+one testrun) keeps the same law per batch: intermediate chunks carry
+`?live=1`; the FINAL chunk carries the finish semantics — the implicit
+batch finish when no lease session is armed, or the explicit close when
+one is. An intermediate chunk never finishes the run.
+
 #### Scenario: Batch upload finishes test run
 
 - **WHEN** a batch upload succeeds without `?live=1` and the run has no
@@ -51,6 +57,12 @@ uploader finishes explicitly (the lease handshake's close).
   upload lease was refreshed within the lease grace
 - **THEN** the test run stays `live` (the upload session continues) and
   the batch's own response reports `lifecycle: live`
+
+#### Scenario: Intermediate chunks never finish the run
+
+- **WHEN** a chunked upload's intermediate chunk commits with `?live=1`
+- **THEN** the run stays live and already-committed chunks are visible
+  (progress per chunk); only the final chunk's landing can finish it
 
 ### Requirement: Raw storage
 Uploaded file bytes SHALL be staged to the run's raw plane append-only (immutable
@@ -274,4 +286,185 @@ import would. Wrapper executor context still claims its keys on arrival
   (a CI retry reusing the run)
 - **THEN** the `source=file` rows update in place (the existing DO
   UPDATE law), one row per (testRun, key, source)
+
+### Requirement: Batch size cap
+
+The server SHALL cap the number of files one ingest batch may carry
+(`[limits] max_batch_files`, default 20,000), refusing an over-cap
+batch with a **400 `batch-too-large`** that names the cap and the
+chunking guidance, plus an `X-Max-Batch-Files` response header. The
+cap is enforced at the HTTP routes (hot-reloadable limits) and at the
+ingest seam (boot-time options) so every transport — foreign HTTP
+clients, volume mappings, import jobs — gets the same bound. The
+shipped CLI chunks below the default (2,000 files per chunk) and
+adapts on refusal by re-chunking under the advertised cap.
+
+Rationale (Block 5 B5-01): one batch is one write transaction; an
+uncapped batch holds the instance-global SQLite writer for minutes
+(288s–1,197.5s measured at the 50k shape), stalls every other write
+on the instance, and grows the WAL un-checkpointable mid-transaction.
+
+#### Scenario: A foreign client exceeds the cap
+
+- **WHEN** a client POSTs a batch carrying more files than
+  `max_batch_files`
+- **THEN** the response is 400 `batch-too-large`, the message names
+  the cap and the chunking guidance (split into smaller batches; the
+  CLI chunks automatically), and `X-Max-Batch-Files` carries the cap
+
+#### Scenario: A batch at the cap ingests normally
+
+- **WHEN** a batch carries exactly `max_batch_files` files
+- **THEN** it ingests exactly like any other batch — the cap refuses
+  only strictly larger batches
+
+#### Scenario: The CLI adapts to a lower operator cap
+
+- **WHEN** the server refuses a chunk with `batch-too-large` and the
+  advertised cap is below the CLI's current chunk bound
+- **THEN** the CLI re-plans its remaining chunks under the cap and
+  retries once; a single result+attachment unit larger than the cap
+  fails with guidance (raise the server cap or split the directory)
+  instead of looping
+
+### Requirement: Landed-hash probe (the resume seam)
+
+The server SHALL answer a content-hash probe for a testrun: given a
+set of sha256 hashes, it returns the subset that already landed in
+that run — the per-run content-dedup identity, the union of
+`upload_files` rows with a stored status (noop shadow rows never
+landed) AND the run's live `attachments` rows by hash (blob-plane
+landings keep no registry row; the attachments plane is their record;
+tombstoned refs do not count — their bytes may be GC'd and a re-send
+is a legitimate re-store). The probe lets a resuming uploader skip
+already-committed files client-side instead of re-POSTing them —
+results AND attachment bytes alike: a re-run after a mid-upload
+failure writes no new `upload_files` shadow rows for landed work,
+re-sends zero bytes for landed attachments, and only the remaining
+chunks are transmitted.
+
+#### Scenario: The probe after a partial upload
+
+- **WHEN** an upload was interrupted after some chunks committed, and
+  the uploader probes the run's landed hashes
+- **THEN** the answer contains exactly the hashes whose bytes landed
+  in that run (stored registry rows in that run, plus hashes with a
+  live attachments row in that run), and nothing from other runs
+
+#### Scenario: The probe answers blob-plane attachments
+
+- **WHEN** a chunk committed a result file plus its attachment (the
+  attachment landed on the blob plane, no `upload_files` row), and a
+  resuming uploader probes the attachment's hash
+- **THEN** the probe answers the hash — the CLI skips the attachment
+  file and re-POSTs zero attachment bytes for landed chunks
+
+#### Scenario: Tombstoned attachment bytes are not landed
+
+- **WHEN** every `attachments` row carrying a hash in the run is
+  tombstoned (retention-deleted)
+- **THEN** the probe does not answer that hash — the bytes may no
+  longer exist; a re-send is a legitimate re-store
+
+#### Scenario: The probe on an unknown run
+
+- **WHEN** the probe names a testrun that does not exist in the
+  project
+- **THEN** the response is the run-not-found 404 envelope
+
+#### Scenario: The probe is additive
+
+- **WHEN** an older server answers 404 for the probe route
+- **THEN** the uploader degrades to today's idempotent full re-POST
+  (server-side dedupe absorbs it) — resume is an optimization, never
+  a requirement
+
+### Requirement: Pushed projects resolve a space
+
+The system SHALL resolve a newly minted project's space at push time:
+an explicit push parameter wins; else a token-scoped space; else the
+pushing identity's single space; else ungrouped. An identity with
+multiple spaces and no explicit choice SHALL receive a clear error
+naming the spaces.
+
+#### Scenario: The single-space user's first push
+
+- **WHEN** a user belonging to exactly one space pushes results for an
+  unknown external_ref
+- **THEN** the minted project carries that space
+
+#### Scenario: The explicit space on push
+
+- **WHEN** the push carries a space (slug or id) the identity may use
+- **THEN** the minted project carries that space, the explicit choice
+  winning over any default
+
+#### Scenario: The multi-space user without a choice
+
+- **WHEN** a user belonging to multiple spaces pushes without an
+  explicit space
+- **THEN** the push fails with an error naming the spaces
+
+### Requirement: SQLite lock contention surfaces as 503 Retry-After, never 500
+The ingest plane SHALL classify SQLite lock contention (SQLITE_BUSY, the
+517 snapshot form) distinctly from internal errors: a busy-class failure
+that survives bounded retry answers **503** with a `Retry-After` header and
+a stable machine code — never an opaque 500 — because contention under
+ordinary sharded-CI upload concurrency is a normal, retryable state, not a
+server fault.
+
+#### Scenario: The post-commit attachment lane retries busy
+- **WHEN** the post-commit attachment store hits SQLITE_BUSY (the single
+  SQLite writer is held by a concurrent batch)
+- **THEN** the lane restarts with the same bounded busy-retry the batch
+  commit seam uses before any error surfaces
+
+#### Scenario: Residual busy answers 503 with Retry-After
+- **WHEN** a busy-class error survives the bounded retry and reaches the
+  client
+- **THEN** the response is 503, carries `Retry-After`, and names the
+  storage-busy class — any non-CLI client (curl, CI plugin, reporter)
+  can retry honestly
+
+#### Scenario: Background jobs retry busy without error outcomes
+- **WHEN** a registry job (state-snapshot, analytics rollup, GC, quota)
+  hits SQLITE_BUSY during its pass
+- **THEN** the pass retries in place, and a residual busy records a
+  `busy` outcome (warn-level, counted) rather than `error` — the next
+  tick retries naturally and operators do not page on lock contention
+
+### Requirement: Lone re-send of linked attachment bytes is a blob-plane noop
+
+The ingest staging SHALL treat an attachment-class file (parsed as
+nothing structured) whose content hash already has a live attachments
+row in the same testrun — even with no same-batch result declaring it
+— as a blob-plane no-op: no raw copy, no `upload_files` row, the
+upload outcome reports noop. Files whose bytes are not linked (fresh
+first uploads, orphans, late arrivals ahead of their results) keep
+the raw copy and registry row exactly as before, and files that
+parsed as anything structured keep their registry path regardless of
+hash collisions with linked attachments.
+
+#### Scenario: A stale client re-POSTs a landed attachment alone
+
+- **WHEN** a client re-sends only an attachment file whose bytes
+  already landed and are still linked in the same testrun (no result
+  file in the batch)
+- **THEN** the file reports noop, no raw object is written, and no
+  `upload_files` mirror row appears — the blob plane keeps exactly
+  one copy and one record of the bytes
+
+#### Scenario: A pending declared ref still heals
+
+- **WHEN** a lone re-send of linked bytes arrives while some earlier
+  result still carries an unlinked declared ref for that source name
+- **THEN** the late-arrival link pass links the ref to the blob (the
+  no-op shape keeps the heal path reachable)
+
+#### Scenario: An unreferenced binary keeps its raw row
+
+- **WHEN** an attachment-class file's bytes have no live attachments
+  row in the testrun
+- **THEN** it lands via the raw path with its registry row, exactly
+  as before
 

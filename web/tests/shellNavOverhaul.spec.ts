@@ -263,11 +263,15 @@ describe('the compact tier (Block 0 R2, D1) — the bottom bar tabs land on the 
     const runs = bar.findAll('a').find((t) => t.text().includes('Test runs'))
     expect(runs?.attributes('href')).toBe('/testruns')
     expect(runs?.attributes('aria-current')).toBe('page')
-    // the sections are all there — the full rail grammar, no splits
+    // the sections ride the FIVE-ITEM bar (B0R2-01, fix-nav-selectors):
+    // four section tabs + More — Milestones opens from the More sheet,
+    // so its label never squeezes a tab (the measured “Dashboar…”
+    // truncation at 390)
     const text = bar.text()
-    for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects', 'Milestones', 'More']) {
+    for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects', 'More']) {
       expect(text).toContain(label)
     }
+    expect(text).not.toContain('Milestones')
     w.unmount()
   })
 })

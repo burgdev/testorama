@@ -1735,6 +1735,8 @@ var stampLaneInventory = map[string]stampLaneDisposition{
 	"GET /api/v1/admin/spaces/{id}":                        {"spaces-precheck", "GetSpace(s.org(r), id)"},
 	"PUT /api/v1/admin/spaces/{id}":                        {"spaces-precheck", "GetSpace pre-check"},
 	"DELETE /api/v1/admin/spaces/{id}":                     {"spaces-precheck", "GetSpace pre-check"},
+	"PUT /api/v1/admin/spaces/{id}/icon":                   {"spaces-precheck", "GetSpace pre-check on the icon set (fix-nav-selectors); the store write re-checks org+id"},
+	"DELETE /api/v1/admin/spaces/{id}/icon":                {"spaces-precheck", "GetSpace pre-check on the icon clear"},
 	"GET /api/v1/admin/spaces/{id}/settings":               {"spaces-precheck", "spaceOrgGate (TestOrgsSpacesSettingsRoleLanesNoLeak)"},
 	"PUT /api/v1/admin/spaces/{id}/settings":               {"spaces-precheck", "spaceOrgGate"},
 	"DELETE /api/v1/admin/spaces/{id}/settings/{key}":      {"spaces-precheck", "spaceOrgGate"},

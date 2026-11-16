@@ -86,18 +86,27 @@ async function mountApp() {
 }
 
 /** the CSS block for one selector in an SFC source (the first rule
- *  whose text starts with the selector, up to its closing brace) */
+ *  whose text starts with the selector, up to its closing brace) —
+ *  LINE-ANCHORED: descendant rules like `.sidenav .nav-main .nav-item`
+ *  must not shadow the base selector the caller names */
 function cssBlock(source: string, selector: string): string {
-  const i = source.indexOf(selector)
+  const i = source.indexOf('\n' + selector)
   if (i === -1) return ''
   return source.slice(i, source.indexOf('}', i))
 }
 
-describe('owner round (a): the logo centered; rows read from the LEFT (2026-11-10)', () => {
-  it('source: the expanded rail centers the brand and reads icon-first from the left; mini keeps the ratified centering', () => {
-    // the brand row centers (the logo is centered in the rail)
-    expect(cssBlock(AppSource, '.nav-head')).toContain('justify-content: center')
-    expect(cssBlock(AppSource, '.brand {')).toContain('justify-content: center')
+describe('owner round (a): rows read from the LEFT; the rail holds ONE glyph grid (2026-11-10 + fix-nav-selectors 2026-11-16)', () => {
+  it('source: the expanded rail LEFT-ALIGNS the wordmark on the grid; mini keeps the mark centered', () => {
+    // fix-nav-selectors (owner 2026-11-16, verbatim: "Testorama should
+    // be left aligned in normal mode") SUPERSEDES the 2026-11-09
+    // centered-group grammar: the mark hangs in the slot column
+    // [16..40] like every glyph, the wordmark reads at the label column
+    expect(cssBlock(AppSource, '.nav-head')).toContain('justify-content: flex-start')
+    expect(cssBlock(AppSource, '.brand {')).toContain('justify-content: flex-start')
+    // the mark + the wordmark keep the row grid's gap (12) and inset
+    expect(cssBlock(AppSource, '.brand {')).toContain('padding: 6px 8px')
+    // mini keeps the mark CENTERED on the rail's true centerline
+    expect(cssBlock(AppSource, '.sidenav.mini .brand')).toContain('justify-content: center')
     // the expanded rows read from the LEFT (owner 2026-11-10: "Why is
     // normal left navbar text right oriented? Should be left." —
     // supersedes the 2026-11-09 right-anchor grammar)
@@ -138,16 +147,36 @@ describe('owner round (a): the logo centered; rows read from the LEFT (2026-11-1
     expect(cssBlock(AppSource, '.sidenav.mini .collapse-toggle')).toContain('left: calc(100% - 8px)')
   })
 
-  it('expanded icons render at 18px; mini keeps the ratified 16px', async () => {
+  it('ONE glyph grid: icons render at 18px in BOTH states (fix-nav-selectors — the owner 2026-11-16: "the icons are not the same size")', async () => {
     const w = await mountApp()
     const first = w.findAll('ul li .nav-item .nav-icon svg')[0]
     expect(first?.attributes('style')).toContain('width: 18px')
-    // collapse to mini: the icon column keeps 16 (ratified)
+    // collapse to mini: the SAME 18px grid — a state toggle must never
+    // resize (or move) a glyph; the slot geometry pins the position
     await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     const miniIcon = w.findAll('ul li .nav-item .nav-icon svg')[0]
-    expect(miniIcon?.attributes('style')).toContain('width: 16px')
+    expect(miniIcon?.attributes('style')).toContain('width: 18px')
     w.unmount()
+  })
+
+  it('source: the icon slot is ONE fixed square — the glyph grid both states share', () => {
+    const slot = cssBlock(AppSource, '.nav-icon {')
+    expect(slot).toContain('width: var(--tor-nav-slot)')
+    expect(slot).toContain('height: var(--tor-nav-slot)')
+    // the centerline law: the expanded row's inline-start padding puts
+    // the slot at the mini rail's true centerline
+    const navItem = cssBlock(AppSource, '.nav-item {')
+    expect(navItem).toContain('padding: 8px 10px 8px 8px')
+  })
+
+  it('source: ONE gap token governs the rail rhythm (the measured 20/31/40 ad-hoc gaps are gone)', () => {
+    const sidenav = cssBlock(AppSource, '.sidenav {')
+    expect(sidenav).toContain('gap: var(--tor-nav-gap)')
+    const ul = cssBlock(AppSource, '.sidenav ul {')
+    expect(ul).toContain('gap: var(--tor-nav-gap)')
+    expect(ul).not.toContain('margin: var(--tor-space-2)')
+    expect(cssBlock(AppSource, '.nav-sep {')).toContain('margin: var(--tor-nav-gap)')
   })
 })
 

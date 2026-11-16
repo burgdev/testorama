@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
@@ -351,6 +352,9 @@ type VirtualProject struct {
 	// may write, so the wire never carries one as if it were chosen.
 	SpaceID   string
 	SpaceName string
+	// SpaceIcon (fix-nav-selectors): the bound space's icon URL ("" =
+	// none — the letter fallback). Rides SpaceID like ProjectItem.
+	SpaceIcon string
 	CreatedAt int64
 	UpdatedAt int64
 	CreatedBy string
@@ -657,6 +661,7 @@ var ErrVirtualNotFound = errors.New("virtual project not found")
 // value; the wire never presents one as if it were chosen).
 func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject, error) {
 	vp := &VirtualProject{}
+	var iconHash string
 	where, args := `p.id = ?`, []any{id}
 	if org != "" {
 		where += ` AND p.org_id = ?`
@@ -664,11 +669,12 @@ func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject
 	}
 	err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
 		`SELECT p.id, p.name, d.predicate, d.position, COALESCE(d.space_id, ''), COALESCE(sp.name, ''),
+				COALESCE(sp.icon_hash, ''),
 				d.created_at, d.updated_at, d.created_by
 			 FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
 			 LEFT JOIN spaces sp ON sp.id = d.space_id
 			 WHERE `+where+` AND p.kind = 'virtual'`), args...).
-		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.SpaceID, &vp.SpaceName,
+		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.SpaceID, &vp.SpaceName, &iconHash,
 			&vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, virtualErr(404, "virtual-project-not-found",
@@ -677,6 +683,7 @@ func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject
 	if err != nil {
 		return nil, err
 	}
+	vp.SpaceIcon = auth.SpaceIconURL(vp.SpaceID, iconHash)
 	vp.Members, err = v.members(ctx, id)
 	if err != nil {
 		return nil, err

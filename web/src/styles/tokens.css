@@ -149,6 +149,23 @@
   --tor-seg-broken: var(--color-status-broken-chart-fill);
   --tor-seg-passed: var(--color-status-passed-chart-fill);
   --tor-rail-border: var(--color-border-default);
+
+  /* NAV RAIL GEOMETRY (fix-nav-selectors, the owner round 2026-11-16:
+   * "Left menu is not centered correct" / "the icons are not the same
+   * size and the 'move'"): ONE glyph grid, ONE centerline, ONE gap.
+   * The slot is the square every rail glyph centers in — nav icons,
+   * the space mark (letter or uploaded icon), the build-stamp glyph —
+   * and its left edge sits --tor-nav-slot-inset from the rail's border
+   * in BOTH states, so opening/closing the rail changes neither a
+   * glyph's size (one --tor-nav-glyph) nor its position (the 56px
+   * mini rail's true center IS the expanded rail's icon column).
+   * The gap token is the rail's ONLY vertical rhythm: rows inside a
+   * group, groups, and the tail's separator margins all read it. */
+  --tor-nav-rail-w: 56px;
+  --tor-nav-glyph: 18px;
+  --tor-nav-slot: 24px;
+  --tor-nav-slot-inset: 16px;
+  --tor-nav-gap: 4px;
 }
 
 /* shadows: 3 steps, tinted per theme (brand.css owns the surfaces they

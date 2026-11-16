@@ -317,9 +317,13 @@ describe('nav badges on the rail (lane G6)', () => {
     const runs = bar.findAll('.bar-tab').find((t) => t.text().includes('Test runs'))
     expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
     expect(runs?.find('[data-testid="nav-badge-dot"]').exists()).toBe(true)
-    // the mounted surface's own tab carries the active grammar
+    // the mounted surface's own tab carries the active grammar — under
+    // the five-item rule (B0R2-01, fix-nav-selectors) Milestones lives
+    // in the More sheet, so the page's one highlighted TAB is More
+    // (the same tint pill + aria-current; the sheet's row carries it
+    // too while open)
     const active = bar.find('.bar-tab.active')
-    expect(active.text()).toContain('Milestones')
+    expect(active.text()).toContain('More')
     expect(active.attributes('aria-current')).toBe('page')
     w.unmount()
   })

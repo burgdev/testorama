@@ -64,6 +64,11 @@ export interface ApiOptions {
   params?: Record<string, string | number | undefined | (string | number)[]>
   body?: unknown
   signal?: AbortSignal
+  /** raw body (Blob/ArrayBuffer/string) with an explicit content type —
+   *  the space-icon upload lane (fix-nav-selectors): bypasses the JSON
+   *  encoding entirely; contentType is REQUIRED with it */
+  rawBody?: BodyInit
+  contentType?: string
 }
 
 async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
@@ -85,6 +90,16 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
   const headers: Record<string, string> = {}
   const key = storedKey()
   if (key) headers['Authorization'] = `Bearer ${key}`
+  if (opts.rawBody !== undefined) {
+    headers['Content-Type'] = opts.contentType ?? 'application/octet-stream'
+    return fetch(url, {
+      method: opts.method ?? 'GET',
+      headers,
+      body: opts.rawBody,
+      signal: opts.signal,
+      credentials: 'include',
+    })
+  }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   return fetch(url, {
     method: opts.method ?? 'GET',

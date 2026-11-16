@@ -530,6 +530,14 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodGet, Scope{"spaces", "read"}, KindGlobal, "api", "v1", "admin", "spaces", pID),
 		sp(http.MethodPut, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID),
 		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID),
+		// the icon lanes (fix-nav-selectors): admin writes beside the
+		// space's own writes; the content-plane serve rides the projects
+		// read scope with KindCapability semantics — the handler's own
+		// org stamp + member-project check IS the boundary (a space icon
+		// is navigation chrome every project reader of the space sees)
+		sp(http.MethodPut, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "icon"),
+		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "icon"),
+		sp(http.MethodGet, Scope{"projects", "read"}, KindCapability, "api", "v1", "spaces", pID, "icon"),
 		sp(http.MethodPost, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "projects", pProject),
 		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "projects", pProject),
 		sp(http.MethodGet, Scope{"spaces", "read"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "settings"),

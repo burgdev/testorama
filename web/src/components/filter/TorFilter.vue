@@ -1017,7 +1017,14 @@ defineExpose({
       @click.prevent="layout === 'block' || $event.target === barEl ? inputEl?.focus() : undefined"
     >
       <!-- tokens: one line at rest (overflow measured), wrapping in edit -->
+      <!-- tokens: one line at rest (overflow measured), wrapping in edit.
+           B0R2-03 (the one-height law): in BLOCK layout an EMPTY token
+           lane renders NOTHING — the old reserved 24px band above the
+           input read as a broken chip row on every filterable route at
+           compact. The bar layout keeps the container unconditionally
+           (fit() measures it for the +N overflow). -->
       <div
+        v-if="layout === 'bar' || editing || items.items.length"
         ref="tokensEl"
         class="torf-tokens"
         :data-count="items.items.length"

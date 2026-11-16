@@ -162,6 +162,9 @@ export interface ProjectItem {
   /** space membership (add-spaces): "" = ungrouped */
   spaceId?: string
   spaceName?: string
+  /** the space's icon URL (fix-nav-selectors); absent = the letter
+   *  fallback answers in the selectors */
+  spaceIcon?: string
 }
 
 /** A space record (add-spaces): single-level project container. */
@@ -172,6 +175,8 @@ export interface SpaceRecord {
   position: number
   createdAt: number
   project_count?: number
+  /** the icon's serve URL (fix-nav-selectors); absent = no icon */
+  iconUrl?: string
   members?: { project_id: string; name: string }[]
   roles?: SpaceRoleEntry[]
 }

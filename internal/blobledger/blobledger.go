@@ -56,6 +56,17 @@ type Referrer struct {
 	// (org_id, hash, size, stored_at, n) over live refs that have no
 	// blobs row (legacy puts, crashed writes).
 	MissingRows string
+	// HashCol is the table's hash column when it is not literally
+	// "hash" (spaces' icon reference lives in icon_hash). "" = "hash".
+	HashCol string
+}
+
+// hashCol is the referrer's hash column name.
+func (r Referrer) hashCol() string {
+	if r.HashCol == "" {
+		return "hash"
+	}
+	return r.HashCol
 }
 
 // Referrers is the ONE list (the package law): result attachments,
@@ -88,6 +99,21 @@ var Referrers = []Referrer{
 				(SELECT 1 FROM blobs b WHERE b.org_id = run_artifacts.org_id AND b.hash = run_artifacts.hash)
 			GROUP BY org_id, hash, size, created_at`,
 	},
+	{
+		// Space icons (fix-nav-selectors): one live ref per space — a set
+		// replaces (old hash unrefs in the same tx), a space delete cascades
+		// the row. An icon-less row (hash '') is no ref at all. The hash
+		// lives in icon_hash (HashCol), size mirrors icon_size, the
+		// timestamp icon_at.
+		Table:   "spaces",
+		Live:    "t.icon_hash != ''",
+		Any:     "t.icon_hash != ''",
+		HashCol: "icon_hash",
+		MissingRows: `SELECT org_id, icon_hash AS hash, icon_size AS size, icon_at AS stored_at, COUNT(*) n FROM spaces
+			WHERE icon_hash != '' AND NOT EXISTS
+				(SELECT 1 FROM blobs b WHERE b.org_id = spaces.org_id AND b.hash = spaces.icon_hash)
+			GROUP BY org_id, icon_hash, icon_size, icon_at`,
+	},
 }
 
 // livePredicate renders the referrer's live predicate with its `t.`
@@ -112,11 +138,11 @@ func (r Referrer) anyPredicate() string {
 func liveGroupLegs() []string {
 	out := make([]string, 0, len(Referrers))
 	for _, r := range Referrers {
-		q := "SELECT org_id, hash, COUNT(*) n FROM " + r.Table
+		q := "SELECT org_id, " + r.hashCol() + " AS hash, COUNT(*) n FROM " + r.Table
 		if pred := r.livePredicate(); pred != "" {
 			q += " WHERE " + pred
 		}
-		q += " GROUP BY org_id, hash"
+		q += " GROUP BY org_id, " + r.hashCol()
 		out = append(out, q)
 	}
 	return out
@@ -134,8 +160,8 @@ func LiveCountExpr(blobsAlias string) string {
 			pred = " AND " + strings.ReplaceAll(r.Live, "t.", r.Table[0:1]+".")
 		}
 		parts = append(parts, fmt.Sprintf(
-			"(SELECT COUNT(*) FROM %s %s WHERE %s.hash = %s.hash AND %s.org_id = %s.org_id%s)",
-			r.Table, r.Table[0:1], r.Table[0:1], blobsAlias, r.Table[0:1], blobsAlias, pred))
+			"(SELECT COUNT(*) FROM %s %s WHERE %s.%s = %s.hash AND %s.org_id = %s.org_id%s)",
+			r.Table, r.Table[0:1], r.Table[0:1], r.hashCol(), blobsAlias, r.Table[0:1], blobsAlias, pred))
 	}
 	return strings.Join(parts, " + ")
 }
@@ -145,7 +171,7 @@ func LiveCountExpr(blobsAlias string) string {
 func MarkScans() []string {
 	out := make([]string, 0, len(Referrers))
 	for _, r := range Referrers {
-		q := "SELECT DISTINCT t.org_id, t.hash FROM " + r.Table + " t"
+		q := "SELECT DISTINCT t.org_id, t." + r.hashCol() + " AS hash FROM " + r.Table + " t"
 		if pred := r.livePredicate(); pred != "" {
 			q += " WHERE " + pred
 		}
@@ -186,8 +212,8 @@ func liveCountTerms(orgPh, hashPh string) []string {
 		if p := r.livePredicate(); p != "" {
 			pred = " AND " + p
 		}
-		out = append(out, fmt.Sprintf("(SELECT COUNT(*) FROM %s WHERE org_id = %s AND hash = %s%s)",
-			r.Table, orgPh, hashPh, pred))
+		out = append(out, fmt.Sprintf("(SELECT COUNT(*) FROM %s WHERE org_id = %s AND %s = %s%s)",
+			r.Table, orgPh, r.hashCol(), hashPh, pred))
 	}
 	return out
 }
@@ -200,8 +226,8 @@ func anyCountTerms(orgPh, hashPh string) []string {
 		if p := r.anyPredicate(); p != "" {
 			pred = " AND " + p
 		}
-		out = append(out, fmt.Sprintf("(SELECT COUNT(*) FROM %s WHERE org_id = %s AND hash = %s%s)",
-			r.Table, orgPh, hashPh, pred))
+		out = append(out, fmt.Sprintf("(SELECT COUNT(*) FROM %s WHERE org_id = %s AND %s = %s%s)",
+			r.Table, orgPh, r.hashCol(), hashPh, pred))
 	}
 	return out
 }
@@ -312,8 +338,8 @@ func referrerPinGuards() []string {
 			pred = " AND " + p
 		}
 		guards = append(guards, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM %s t WHERE t.hash = blobs.hash AND t.org_id = blobs.org_id%s)",
-			r.Table, pred))
+			"NOT EXISTS (SELECT 1 FROM %s t WHERE t.%s = blobs.hash AND t.org_id = blobs.org_id%s)",
+			r.Table, r.hashCol(), pred))
 	}
 	return guards
 }
