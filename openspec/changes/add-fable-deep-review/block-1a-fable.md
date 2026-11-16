@@ -139,3 +139,93 @@ defect-detail-light-desktop, login-dark-desktop.
 - The ID diff for the shoulds: fixed, or answered with the reason.
 
 VERDICT: NOT HAPPY (round 1) — open musts: B1A-01, B1A-02, B1A-03, B1A-04, B1A-05
+
+## Round 2
+
+Model: opus 5.5, acting as the standing advisor. This is a re-show only, and I
+changed no code. Evidence used:
+
+- Commits d91b400 and ebf2bac.
+- `openspec/changes/archive/2026-11-15-fix-b1a-musts/` (tasks and
+  `b1a-04-root-cause.md`).
+- Spot-checks of `TestRunReportView.vue:501-666` (the hash, sseq and sheet
+  law), `web/src/lib/lastRuns.ts`, `LastRunsStrip.vue:115-180` and
+  `internal/triage/matcher_test.go:551-619`.
+- `.review/screens/manifest.json`: 197 entries, 196 pass the scrollGate and 1
+  has no gate field.
+- A luminance pass over all 116 `*-dark-*` captures.
+- These captures, viewed: report-detail-dark-mobile,
+  report-retries-dark-desktop, defect-detail-dark-desktop,
+  report-select-missing-dark-mobile, testruns-empty-light-desktop and
+  testruns-populated-dark-mobile.
+
+### The round-1 musts, closed or not
+
+- **B1A-01: closed.** The sweep now seeds both keys. Every one of the 116 dark
+  captures is genuinely dark: the brightest is board-widget-dark-desktop, with
+  15% of pixels above L=200, and those are its chart fills, not a light page
+  background. No surface in the manifest renders light under a dark theme.
+  The six I viewed are dark from top to bottom.
+- **B1A-02: closed.** In report-detail-dark-mobile the sheet is open on
+  `test_login_matrix[firefox-bob]`, with Back, the 12/16 stepper and the
+  History 12 and Matrix tabs. History and retries mobile pass with their
+  tab clicks, and there are no timeouts. A dead `#rid` opens the sheet in
+  its honest missing state ("The linked result does not exist in this
+  testrun.") instead of falling back to the tree. The stuck-sheet trap is
+  also closed. `onHashChange` bumps `sseq` and drops `selectLoading` when the
+  hash clears. `onSheetClose` treats a loading sheet as closable. The
+  `mySeq` guards stop a late `id==` response from reviving a dismissed
+  selection. I found no new hole in this law.
+- **B1A-03: closed.** The fit math is correct: n·76 + (n−1)·8 ≤ w, clamped
+  to [1, limit]. `lastRunWindow` keeps the newest n, and if the viewed run
+  is older it ends the window at that run, so "this run" always survives.
+  The ResizeObserver is on the cells track, and cell width is fixed, so no
+  resize feedback loop is possible. Every report surface at desktop
+  measures exactly 1440. In report-retries-dark-desktop the strip shows
+  9 cells, with "this run" at the right edge and visible. The labels are now
+  date and time.
+- **B1A-04: closed.** The root cause is named, with evidence, before the
+  fix. It is a stale stored fingerprint left over from an engine-formula
+  change, so the matcher was innocent. The adversarial pin is strong: 11
+  byte-identical follow-ups, a count that climbs by exactly one each step, no
+  suggestion at any step, the stored fingerprint equal to the live formula
+  at every step, and 12 occurrence rows. defect-detail-dark-desktop now
+  reads **12×, "Last 12 runs, 12 with this defect"**, which agrees with the
+  report's History 12. The 10× "merge candidate" is gone. The run summary
+  reads "untriaged 2 · known 1", which agrees with Failed 2 + Broken 1 and
+  the one known defect.
+- **B1A-05: closed.** There are eight states (two more than ordered: the
+  empty report and the empty dashboard), each in both themes and at both
+  viewports. All pass the scrollGate, and the copy reads honestly.
+
+### The shoulds that were meant to fold in
+
+| Round-1 ID | State |
+|---|---|
+| B1A-07 duplicate count row | **Delivered.** The Summary tab shows the 75% figure, the bar, and the flaky, untriaged and known chips. The clickable Total/Failed/… row is the only counter row. |
+| B1A-06 Defects-tab link | **Delivered.** Rows link to the specific defect, the footer reads "All defects →" (`TestRunReportView.vue:2605`), and `reportDefectsTabLink.spec.ts` pins both. |
+| B1A-09 "new" → "untriaged" | **Delivered** in the list and the report Summary (visible in both captures). |
+| B1A-14 upload-command empty state | **Silently dropped.** testruns-empty-light-desktop still reads only "Upload results for this project and testruns appear here." Task 5's line "the copy stands as written (FABLE-DECIDED)" misreads round 1. That decision covered §3's *state copy*. B1A-14 was a separate should, carrying its own FABLE-DECIDED: "the simplicity bar's biggest win for a new user". See B1AR2-03. |
+| B1A-13 compact toolbar | **Delivered via Block 0.** testruns-*-mobile is now 390, with the actions behind ⋯. |
+| B1A-08, -10, -11, -12, -15…-22 | **Not tracked anywhere.** No openspec change cites these IDs. -10 is still visible: "fingerprint suggestion" truncates titles to "AssertionError: che…" in defect-detail-dark-desktop. -11 is half-resolved: the header circles are now all red, so they agree in kind with the strip, but there are 10 circles against 12 runs and they are still unlabelled. See B1AR2-04. |
+
+### Round-2 findings
+
+| ID | Sev | Surface / file | Problem | Proposed fix |
+|---|---|---|---|---|
+| B1AR2-01 | should | `LastRunsStrip.vue:152` → `lastRunCountLine(cells, limit)` | **The fix opened a new honesty hole.** The count line is computed over the *fitted window*, not over the history. When the pane fits fewer cells than the history holds, the strip claims the history is thin. report-retries-dark-desktop reads "LAST 9 RUNS · 9 runs so far" two lines above "History 12". report-detail-dark-mobile reads "LAST 4 RUNS · 4 runs so far" against History 12. "So far" means that is all there is, and that is false. | Pass the collapsed total, so the count line reads "9 of 12 runs · oldest to newest" when clipped, and keep "N runs so far" only when `allCells.length < limit`. Add a spec case: 12 history runs at a 4-cell fit must not produce "so far". FABLE-DECIDED: should, not must. Every cell shown is true, and the true count sits one line below, so a reader is misled about history depth but not about status. |
+| B1AR2-02 | should | Strip labels at compact (`report-detail-*-mobile`) | At 390, three of the four labels truncate to an identical "Nov 9, 21:…". That is B1A-03's useless-label finding coming back at the compact tier. | At compact, use the time-only form ("21:04") when the day matches the neighbouring cell, or rely on the cells' tooltip and accessible name, and give the label the cell's full 76px without an ellipsis on the time. |
+| B1AR2-03 | should | Testruns empty state (B1A-14) | Dropped, not answered (see the table above). Hard rule 7: deferred items come back BLOCKED with the reason. They are never silently dropped. | Either deliver it: the `testo-client upload --project <slug> …` command with a copy button, the server URL and the how-to link. Or record it as BLOCKED with the reason in the next lane's spec. |
+| B1AR2-04 | should | Process: the round-1 should and nice IDs | 13 round-1 IDs (B1A-08, -10, -11, -12, -15 through -22) have no owner change. The B1A-fix lane had a narrow, must-only scope, which is correct, but the remainder then fell through. | One should-sweep change for Block 1a (in the pattern of Block 3's) that lists each ID as fixed, deferred or answered. Start with B1A-10, which hurts readability on the triage flagship. |
+| B1AR2-05 | nice | Triage engine durability (B1A-04's cross-block hand-off) | The demo is repaired and the matcher is pinned. However, any deployment that upgrades across a fingerprint-formula change silently freezes defect counts until an admin runs `fingerprint-recompute` and then something replays occurrences. I found this hand-off cited only in `block-6-evidence.md`. | FABLE-DECIDED: not a Block 1a must, because the 1a surfaces are honest today. Block 3 or Block 6 should own a startup or migration check that compares the stored formula version with the live one and either recomputes or warns loudly in admin. |
+| B1AR2-06 | nice | Compact filter bar (`testruns-populated-*-mobile`) | An empty band about 40px tall sits above the "Filter test runs" placeholder inside the bar. It looks like a reserved chip row that is rendered while empty. | Collapse the chip row when there are no chips. This belongs to Block 0's compact toolbar. |
+
+FABLE-DECIDED: Block 1a closes. All five round-1 musts are closed and the
+evidence for each is visible. The one new hole the fixes opened (B1AR2-01) is
+a should-sized honesty slip, and none of the findings in this round blocks
+the core journey. The shoulds (B1AR2-01 through -04) must land in a tracked
+Block 1a should-sweep change rather than evaporate. B1AR2-03 in particular:
+round 1 called the first-upload on-ramp the simplicity bar's biggest win,
+and the fix lane passed over it without saying so.
+
+VERDICT: HAPPY (round 2). Block 1a closes. No open musts. Carried shoulds: B1AR2-01, B1AR2-02, B1AR2-03, B1AR2-04
