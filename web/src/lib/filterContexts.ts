@@ -136,7 +136,7 @@ const BUILTINS: Partial<Record<GroupKey, BuiltinDef[]>> = {
     { key: 'success_ratio', name: 'success ratio', kind: 'number' },
   ],
   run: [
-    { key: 'lifecycle', name: 'lifecycle', kind: 'enum', values: [{ value: 'live' }, { value: 'finished' }] },
+    { key: 'lifecycle', name: 'lifecycle', kind: 'enum', values: [{ value: 'live' }, { value: 'finished' }, { value: 'closed' }] },
     { key: 'created', name: 'created', kind: 'date' },
     { key: 'start', name: 'start', kind: 'date' },
     { key: 'finished', name: 'finished', kind: 'date' },
