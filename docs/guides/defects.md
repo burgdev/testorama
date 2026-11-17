@@ -122,6 +122,26 @@ The same `?filter=` grammar answers over HTTP
 **Defects tab** uses it to list exactly that run's defects (its
 footer opens the registry with the run filter prefilled).
 
+### The run's pending suggestions
+
+A failing run with **zero defects is normal**: defects are confirmed
+entities, and until a failure's suggestion is confirmed there is no
+defect to show. The run report's Defects tab therefore lists the
+run's **pending suggestions** beside the confirmed defects — the open
+fingerprint suggestions whose failures occurred in this run, each
+with its per-run count (`3 in this run · 7 total`) and a link to its
+own surface in the registry. A single-occurrence suggestion with no
+merge candidate confirms right from the tab (the defect is created,
+its failures attach, both lists update live); anything tiered — a
+merge candidate, more than one occurrence — routes to the registry,
+where the consequence strip states what confirming does before it
+fires.
+
+The queue endpoint carries the same scoping over HTTP:
+`GET /api/v1/projects/{p}/triage/queue?testrun=trn_…` answers only
+the suggestions claiming failures in that run (each row with a
+`runOccurrences` count).
+
 ## Where defects surface
 
 Run verdicts (a run whose failures all link to open defects is
