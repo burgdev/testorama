@@ -1,6 +1,6 @@
 # ui-shell Specification
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: The rail centers and holds one grid
 
