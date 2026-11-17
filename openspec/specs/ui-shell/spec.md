@@ -552,3 +552,20 @@ in More and no truncated label.
 - **WHEN** the viewport is 390 wide
 - **THEN** five items render with full labels
 
+### Requirement: The Meta panel follows the Allure metadata anatomy
+
+The run's metadata panel SHALL render through the shared
+MetadataSection component (the per-result Labels/Parameters anatomy):
+quiet section header with Counter island, the two-column
+`name → values` grid, values as quiet chips with copy affordance,
+show-more over 8 rows. The tab, the section title, and every label
+read **Meta** (Allure calls the surface Metadata; the owner's word is
+Meta). The empty state SHALL name what lands here for a live run.
+
+#### Scenario: The metadata grid at a glance
+
+- **WHEN** the Meta tab renders for a run carrying 14 properties
+- **THEN** the section shows the counter 14, env.* rows first
+  (prefix-stripped), the rest alphabetically, and values render as
+  chips whose full text rides the title attribute
+
