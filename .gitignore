@@ -76,3 +76,7 @@ web/tests/security/.artifacts/
 .dast/
 .review/
 /testo-client
+
+# capture evidence (the .review/.parity law): never committed
+web/tests/.navpolish/
+web/tests/.parity/
