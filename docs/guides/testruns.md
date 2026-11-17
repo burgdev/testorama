@@ -33,8 +33,13 @@ The **Test runs** list carries the query surfaces:
 **Left: run summary and tree**
 
 - Run-summary tabs: *Summary* (pass rate, counters, flaky/new/known
-  chips, rendered links), *Infos* (run properties), *Defects* (defects
-  linked to this run), *Attachments* (attachments on failing results).
+  chips, rendered links), *Meta* (the run's metadata: executor
+  context and environment properties), *Failures* (this run's
+  failures grouped by message), *Defects* (defects linked to this
+  run), *Attachments* (attachments on failing results). A run that
+  has no results yet (an upload just started) opens on *Meta* first —
+  the metadata is what an upload carries before results — and falls
+  back to *Summary* once the first results land.
 - A search bar that carries tags: plain words match test names,
   `key:value` tokens match the run's labels.
 - Quick filters: *Retry*, *Flaky*, and a transition filter

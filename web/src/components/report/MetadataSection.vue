@@ -275,6 +275,10 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 .meta-kv-name {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
+  /* 1.25, not the body 1.45: the oracle's rows are 32px (8px 0 key
+   * padding + a 13px line) — the body line-height alone pushed ours
+   * to a ~36px pitch (the meta-tab pair's density finding) */
+  line-height: 1.25;
   padding: 8px 0;
   overflow-wrap: anywhere;
 }
@@ -312,13 +316,23 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   cursor: pointer;
-  /* user round 17: long values get … not two lines; full text via the
-   * parent's title attr (the chip text node truncates) */
+  /* user round 17: long values get … not two lines; full value via the
+   * parent's title attr. The ELLIPSIS lives on the inner text span —
+   * text-overflow only applies to an element's OWN inline content, so
+   * the button-level rule clipped the span flush with no … (the
+   * meta-tab pair's clipped-URL finding; the title always carried the
+   * full value, the visual signal was the lie) */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 240px;
   min-width: 0;
+}
+.meta-kv-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .meta-kv-value:hover {
   border-color: var(--color-border-strong);

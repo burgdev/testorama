@@ -20,7 +20,7 @@
  *   LEFT  — the ONLY header (nav collapsed into it, Allure style: a
  *           back-to-overview outline button, theme toggle, 3-dot menu),
  *           then the run-summary TABS (report-v3 item 2: Summary /
- *           Infos / Defects / Attachments, icons + counts — the v2
+ *           Meta / Defects / Attachments, icons + counts — the v2
  *           collapsibles became these; the RESULT section is GONE, the
  *           header carries verdict + lifecycle + finish), then a STICKY
  *           filter cluster (full-width search with tags IN the bar,
@@ -89,6 +89,7 @@ import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
+import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
@@ -1131,17 +1132,22 @@ function onPanelKeydown(e: KeyboardEvent) {
 }
 
 // --- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
-//     sections became a tab strip (Summary / Infos / Defects /
+//     sections became a tab strip (Summary / Meta / Defects /
 //     Attachments; the RESULT section is DROPPED: the header carries
 //     verdict + lifecycle + finish reason, and its one unique payload —
 //     the rendered run links — lives at the Summary tab's foot).
 //     Anatomy = the L1 detail-tab vocabulary: allureIcons on every tab,
-//     Counter islands (TrTabs parity), Summary default. The choice is
-//     session-scoped per project (the tree grouping's persistence law).
-type PaneTab = 'summary' | 'infos' | 'failures' | 'defects' | 'attachments'
+//     Counter islands (TrTabs parity). The choice is session-scoped per
+//     project (the tree grouping's persistence law); Summary stays the
+//     default for runs WITH results, and a resultless run opens on Meta
+//     (the fresh-run law below — fix-meta-tab).
+type PaneTab = 'summary' | 'meta' | 'failures' | 'defects' | 'attachments'
 const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
   { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
-  { key: 'infos', label: 'Infos', icon: allureIcons.lineGeneralInfoCircle },
+  // META (fix-meta-tab, the owner's word): the run's properties —
+  // Allure's own name for the surface is "Metadata" (the awesome i18n
+  // key ui.metadata); the tab reads Meta per the owner's ruling.
+  { key: 'meta', label: 'Meta', icon: allureIcons.lineGeneralInfoCircle },
   // FAILURES-BY-REASON (add-analytics-foundations §4): the run's failed
   // results grouped by the message_key projection — representative
   // message, count, since, drill-down. Sits beside Defects: the same
@@ -1162,13 +1168,60 @@ function restorePaneTab(): PaneTab {
   }
 }
 const paneTab = ref<PaneTab>(restorePaneTab())
+
+/** THE FRESH-RUN META LAW (fix-meta-tab, the owner's report): a run
+ *  with ZERO results opens its run-summary panel on Meta — the run
+ *  already carries its executor/environment properties at upload
+ *  start (the never-blank-mid-flight law), while Summary is a panel
+ *  about results that do not exist yet ("No run totals yet." over an
+ *  empty tree; the oracle has no answer either — awesome 404s a
+ *  resultless run outright). The law OVERRIDES the session-persisted
+ *  pick (a stale pick from an earlier run was exactly the owner's
+ *  "I still dont see the info first"), but the auto-pick itself
+ *  NEVER persists: an automatic default is not a preference, and a
+ *  stored 'meta' would follow the viewer into the next run WITH
+ *  results. Only a real interaction (click or arrow key) writes the
+ *  session pick — `pickPaneTab` is the one writer. */
+const paneTabUserPicked = ref(false)
+/** the auto-pick is live: Meta was chosen by the law, the viewer has
+ *  not touched the strip since, and the one-time return to Summary
+ *  (the normal default) is still owed when results land */
+const metaAutoPicked = ref(false)
 watch(paneTab, (v) => {
+  if (!paneTabUserPicked.value) return // the law's own moves never persist
   try {
     sessionStorage.setItem(paneTabKey(), v)
   } catch {
     /* no storage — the pick still applies for this view */
   }
 })
+/** the user's explicit choice (click or arrow key): sovereign from
+ *  here on, and the one writer of the session pick */
+function pickPaneTab(key: PaneTab) {
+  paneTabUserPicked.value = true
+  metaAutoPicked.value = false
+  paneTab.value = key
+}
+
+/** the law's evaluation — on the run detail landing (boot, run
+ *  switch, live refresh): zero results → Meta (once per run visit);
+ *  results arriving on an auto-picked Meta → the one-time return to
+ *  Summary, cancelled the moment the viewer interacts with the strip */
+watch(
+  () => [run.value?.id, run.value?.counters?.total ?? 0] as const,
+  ([id, total]) => {
+    if (!id) return
+    if (total === 0 && !paneTabUserPicked.value && !metaAutoPicked.value) {
+      metaAutoPicked.value = true
+      paneTab.value = 'meta'
+    } else if (total > 0 && metaAutoPicked.value && !paneTabUserPicked.value) {
+      // the normal default returns — exactly once, never against a
+      // viewer who has touched the strip since the auto-pick
+      metaAutoPicked.value = false
+      paneTab.value = 'summary'
+    }
+  },
+)
 
 /** THE SUMMARY FOLD (Block 0 R3, §2.4 the report row): at compact the
  *  run-summary panel folds under the tab strip — COLLAPSED BY DEFAULT
@@ -1180,7 +1233,7 @@ watch(paneTab, (v) => {
  *  is the honest disclosure (aria-expanded + aria-controls). */
 const summaryFold = ref(false)
 function onPaneTabClick(key: PaneTab) {
-  paneTab.value = key
+  pickPaneTab(key)
   if (compact.value) summaryFold.value = true
 }
 
@@ -1210,18 +1263,18 @@ function onPaneTabsKeydown(e: KeyboardEvent) {
           ? 0
           : PANE_TABS.length - 1
   if (next === idx) return
-  paneTab.value = PANE_TABS[next]!.key
+  pickPaneTab(PANE_TABS[next]!.key)
   void nextTick(() => paneTabsEl.value?.querySelector<HTMLButtonElement>(`#pane-tab-${paneTab.value}`)?.focus())
 }
 
 /** the tab badges (TrTabs parity — Counter islands; hidden when 0):
- *  Summary = the run's result total, Infos = properties, Failures =
+ *  Summary = the run's result total, Meta = properties, Failures =
  *  failure groups, Defects / Attachments = their row counts. */
 function paneTabCount(key: PaneTab): number {
   switch (key) {
     case 'summary':
       return counters.value?.total ?? 0
-    case 'infos':
+    case 'meta':
       return propRows.value.env.length + propRows.value.rest.length
     case 'failures':
       return failureGroups.value.length
@@ -1248,10 +1301,19 @@ const propRows = computed(() => {
   return { env, rest }
 })
 
+/** the Meta tab's rows (fix-meta-tab): MetadataSection's `name →
+ *  values` shape over the run's properties — env.* first with the
+ *  prefix stripped (the v2 display rule), the rest raw-keyed */
+const metaRows = computed(() => {
+  const strip = (k: string) => k.replace(/^env\.|^environment\./, '')
+  const row = (k: string) => ({ name: strip(k), values: [run.value?.properties?.[k] ?? ''] })
+  return [...propRows.value.env, ...propRows.value.rest].map(([k]) => row(k))
+})
+
 // the executor's build identity (add-run-identity-labels): build.order
 // is the CI run number testo watch captures (GITHUB_RUN_NUMBER,
 // BUILD_NUMBER, CI_JOB_ID) — the run's sequence identity. Surfaced as a
-// header chip (the Infos tab lists it as a property row either way).
+// header chip (the Meta tab lists it as a property row either way).
 const buildOrder = computed(() => {
   const v = run.value?.properties?.['build.order']
   return v && v.trim() !== '' ? v.trim() : null
@@ -1845,7 +1907,13 @@ watch(
       summaryFold.value = false
       // ITEM 2: the pane tab is session-scoped PER PROJECT — a run switch
       // inside the same project keeps it, a project switch restores that
-      // project's own pick (the tree grouping's law)
+      // project's own pick (the tree grouping's law). fix-meta-tab: the
+      // fresh-run law re-arms on EVERY run switch (a new run's view
+      // starts under the law — the owner's info-first demand is per run,
+      // not per session), so the flags reset BEFORE the restore write
+      // (the persistence watcher only records real picks)
+      paneTabUserPicked.value = false
+      metaAutoPicked.value = false
       paneTab.value = restorePaneTab()
     }
     void fetchRun()
@@ -2453,38 +2521,31 @@ const durationText = computed(() => {
             </p>
           </div>
 
-          <!-- INFOS: the run's properties (env.* first, plain keys after) -->
-          <dl
-            v-else-if="paneTab === 'infos'"
-            class="rp-props"
+          <!-- META (fix-meta-tab): the run's properties in the Allure
+               metadata anatomy — the SHARED MetadataSection (the
+               per-result Labels/Parameters oracle anatomy: quiet header
+               + Counter island, the two-column name → values grid,
+               value chips with copy, show-more). env.* keys lead,
+               prefix-stripped, then the rest alphabetically (the v2
+               display rule kept); the collapsed limit is 6, not the
+               wide-body 8: the pane panel is height-capped at 320px
+               and 8 rows pushed the show-more toggle below the fold
+               (the pair evidence's discoverability finding) -->
+          <MetadataSection
+            v-else-if="paneTab === 'meta' && metaRows.length"
+            class="rp-meta"
+            title="Meta"
+            :rows="metaRows"
+            :limit="6"
+            data-testid="run-meta-section"
+          />
+          <p
+            v-else-if="paneTab === 'meta'"
+            class="rp-none"
           >
-            <template v-if="propRows.env.length || propRows.rest.length">
-              <template
-                v-for="[k, v] in propRows.env"
-                :key="k"
-              >
-                <dt class="tor-mono">
-                  {{ k.replace(/^env\.|^environment\./, '') }}
-                </dt>
-                <dd>{{ v }}</dd>
-              </template>
-              <template
-                v-for="[k, v] in propRows.rest"
-                :key="k"
-              >
-                <dt class="tor-mono">
-                  {{ k }}
-                </dt>
-                <dd>{{ v }}</dd>
-              </template>
-            </template>
-            <p
-              v-else
-              class="rp-none"
-            >
-              No properties recorded on this testrun.
-            </p>
-          </dl>
+            No metadata recorded on this testrun.
+            <span class="rp-dim">{{ run?.lifecycle === 'live' ? 'The upload’s executor context and environment properties land here.' : 'environment.properties and executor context from an upload appear here.' }}</span>
+          </p>
 
           <!-- FAILURES-BY-REASON (§4): this run's failing results grouped
                by the message_key projection — representative message,
@@ -3782,23 +3843,21 @@ const durationText = computed(() => {
 .rp-chip.flaky b {
   color: var(--tor-status-unstable-text);
 }
-.rp-props {
-  display: grid;
-  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
-  gap: 3px 10px;
-  margin: 0;
-  font-size: var(--tor-text-xs);
+/* the Meta panel rides MetadataSection's own anatomy; two contextual
+ * adaptations for this NARROW mount (the component's home is the wide
+ * detail body; the pane panel is half the viewport at most):
+ * — the kv grid pins to ONE column: the oracle's own ≤640px anatomy,
+ *   which the pane's width would hit anyway — two columns here wrap
+ *   every run-property key mid-word (keys like ci.duration_ms have no
+ *   break points), the vision critic's pair finding
+ * — the section's bottom hairline drops (the panel's own border-bottom
+ *   already closes the block — no double rule) */
+.rp-meta :deep(.meta-grid) {
+  grid-template-columns: minmax(0, 1fr);
 }
-.rp-props dt {
-  color: var(--color-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-props dd {
-  margin: 0;
-  color: var(--color-text-secondary);
-  overflow-wrap: anywhere;
+.rp-meta :deep(.meta-sec) {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 .rp-none {
   margin: 0;

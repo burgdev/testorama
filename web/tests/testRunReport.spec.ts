@@ -664,26 +664,29 @@ describe('the left panel contract', () => {
     const tabs = w.findAll('[data-testid^="pane-tab-"]')
     expect(tabs.map((t) => t.attributes('data-testid'))).toEqual([
       'pane-tab-summary',
-      'pane-tab-infos',
+      'pane-tab-meta',
       'pane-tab-failures',
       'pane-tab-defects',
       'pane-tab-attachments',
     ])
     expect(tabs[0]!.attributes('role')).toBe('tab')
-    // Summary is the DEFAULT (the spec scenario) and its panel shows the
-    // pass-rate story; the dropped Result section's links live here too
+    // Summary is the DEFAULT for a run WITH results (the spec
+    // scenario; a resultless run opens on Meta — the fresh-run law’s
+    // own test below) and its panel shows the pass-rate story; the
+    // dropped Result section’s links live here too
     expect(tabs[0]!.attributes('aria-selected')).toBe('true')
     expect(w.find('[data-testid="pane-panel-summary"]').exists()).toBe(true)
     expect(w.find('[data-testid="pane-panel-summary"]').text()).toContain('passed')
     // NO result tab and NO v2 collapsibles anywhere
     expect(w.find('[data-testid="summary-section-result"]').exists()).toBe(false)
     expect(w.findAll('[data-testid^="summary-section-"]').length).toBe(0)
-    // switching tabs swaps the panel: Infos carries the run properties
-    // (env.* keys render prefix-stripped — the v2 display rule kept)
+    // switching tabs swaps the panel: Meta carries the run properties
+    // (the MetadataSection anatomy — env.* prefix-stripped first)
     await tabs[1]!.trigger('click')
-    expect(w.find('[data-testid="pane-panel-infos"]').exists()).toBe(true)
-    expect(w.find('[data-testid="pane-panel-infos"]').text()).toContain('chromium')
-    expect(w.find('[data-testid="pane-panel-infos"]').text()).toContain('executor.name')
+    expect(w.find('[data-testid="pane-panel-meta"]').exists()).toBe(true)
+    expect(w.find('[data-testid="run-meta-section"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
+    expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('executor.name')
     expect(tabs[1]!.attributes('aria-selected')).toBe('true')
     expect(tabs[0]!.attributes('aria-selected')).toBe('false')
     w.unmount()
@@ -700,21 +703,21 @@ describe('the left panel contract', () => {
     const { w } = await mountReport()
     const strip = w.find('.rp-pane-tabs')
     const tab = (key: string) => w.find(`[data-testid="pane-tab-${key}"]`)
-    // ROVING tabindex: the selected tab is the strip's tab stop
+    // ROVING tabindex: the selected tab is the strip’s tab stop
     expect(tab('summary').attributes('tabindex')).toBe('0')
-    expect(tab('infos').attributes('tabindex')).toBe('-1')
+    expect(tab('meta').attributes('tabindex')).toBe('-1')
     // the panel is labelled by the selected tab (real id linkage)
     expect(w.find('[data-testid="pane-panel-summary"]').attributes('aria-labelledby')).toBe('pane-tab-summary')
     expect(tab('summary').attributes('id')).toBe('pane-tab-summary')
-    // → moves selection + focus to Infos (automatic activation)
+    // → moves selection + focus to Meta (automatic activation)
     await strip.trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
-    expect(tab('infos').attributes('aria-selected')).toBe('true')
+    expect(tab('meta').attributes('aria-selected')).toBe('true')
     expect(tab('summary').attributes('aria-selected')).toBe('false')
-    expect(tab('infos').attributes('tabindex')).toBe('0')
+    expect(tab('meta').attributes('tabindex')).toBe('0')
     expect(tab('summary').attributes('tabindex')).toBe('-1')
-    expect(document.activeElement?.id).toBe('pane-tab-infos')
-    expect(w.find('[data-testid="pane-panel-infos"]').attributes('aria-labelledby')).toBe('pane-tab-infos')
+    expect(document.activeElement?.id).toBe('pane-tab-meta')
+    expect(w.find('[data-testid="pane-panel-meta"]').attributes('aria-labelledby')).toBe('pane-tab-meta')
     // ← steps back to Summary; ← AGAIN wraps to the LAST tab
     await strip.trigger('keydown', { key: 'ArrowLeft' })
     await flushPromises()
@@ -733,6 +736,65 @@ describe('the left panel contract', () => {
     await flushPromises()
     expect(tab('attachments').attributes('aria-selected')).toBe('true')
     w.unmount()
+  })
+
+  // fix-meta-tab: the fresh-run law — the owner’s "I still dont see the
+  // info first when I start an upload" report. The fixtures: the shared
+  // `run` (4 results) is the run-WITH-results side; these tests flip it
+  // to the upload-start state (live, zero results, properties landed —
+  // the never-blank-mid-flight law) and restore it after.
+  const FULL_COUNTERS = { ...run.counters! }
+  const asFreshLiveRun = () => {
+    run.lifecycle = 'live'
+    run.verdict = undefined
+    run.endedAt = undefined
+    run.counters = { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0, newFails: 0, knownFails: 0 }
+  }
+  const asFullRun = () => {
+    run.lifecycle = 'finished'
+    run.verdict = 'failed'
+    run.endedAt = 200
+    run.counters = { ...FULL_COUNTERS }
+  }
+
+  it('fix-meta-tab: a resultless live run opens on META — the law overrides a stale session pick and never persists itself', async () => {
+    try {
+      sessionStorage.clear()
+      // the owner’s exact scenario: an earlier run’s pick sits in the
+      // session store (Summary) — the fresh run must STILL open on Meta
+      sessionStorage.setItem('tor.report.paneTab:demo', 'summary')
+    } catch {
+      /* storage unavailable — the law still applies for this view */
+    }
+    asFreshLiveRun()
+    const { w } = await mountReport()
+    const tab = (key: string) => w.find(`[data-testid="pane-tab-${key}"]`)
+    expect(tab('meta').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="run-meta-section"]').exists()).toBe(true)
+    // the properties ARE the panel’s content: executor + env rows
+    expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('executor.name')
+    expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
+    // the auto-pick is not a preference: the session store keeps the
+    // viewer’s own earlier pick untouched
+    expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('summary')
+    w.unmount()
+    asFullRun()
+  })
+
+  it('fix-meta-tab: the viewer’s click is sovereign on a fresh run — it sticks and persists', async () => {
+    try {
+      sessionStorage.clear()
+    } catch {
+      /* storage unavailable */
+    }
+    asFreshLiveRun()
+    const { w } = await mountReport()
+    await w.find('[data-testid="pane-tab-summary"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="pane-tab-summary"]').attributes('aria-selected')).toBe('true')
+    expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('summary')
+    w.unmount()
+    asFullRun()
   })
 
   it('status count toggles + Retry/Flaky compose the TREE filter server-side', async () => {
