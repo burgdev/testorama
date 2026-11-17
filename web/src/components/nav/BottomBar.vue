@@ -355,13 +355,10 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
 .more-space {
   padding: 0 2px;
 }
-/* the sheet's space rows: the mark + label, the rail selector's grammar */
-.more-space :deep(.space-option) {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
+/* the sheet's space rows: the mark + label, the rail selector's grammar
+   — the base .space-option rules now live UNSCOPED in App.vue (the
+   nav-round-3 fix for the never-applied scoped rule); only the label's
+   truncation is sheet-specific here */
 .more-space :deep(.space-option-label) {
   min-width: 0;
   overflow: hidden;
