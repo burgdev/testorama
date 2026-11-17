@@ -22,7 +22,16 @@ import (
 //     testrun_id — triage/defects.go), so no run marker moves when the
 //     defect tree reshapes;
 //   - custom grouping tokens (custom:<id>): their levels resolve
-//     through project settings, which bump no marker either.
+//     through project settings, which bump no marker either;
+//   - filters referencing a milestone ENTITY dimension
+//     (testrun.milestone / testrun.milestone.status —
+//     filterMilestoneEntityDim): milestone renames, status flips and
+//     the per-request @current/@previous token resolution move no run
+//     marker (fix-pg2-markers). The assignment-tracked fields stay
+//     cacheable: testrun.milestone.isnull and testrun.verdict follow
+//     writes that all emit run-scoped events (emitMstEvent carries the
+//     run; ingest/finish+gate/hide/repair/quota-row-delete all move
+//     the marker).
 //
 // Entries are immutable *TreeResult pointers shared across requests
 // (the handler only marshals); a cold miss under concurrency may build
@@ -40,6 +49,38 @@ type treeCacheKey struct {
 	node, filter      string
 	limit             int
 	marker            string // MAX(event_outbox.id) for the run — the invalidation clock
+}
+
+// filterMilestoneEntityDim reports whether the filter AST references a
+// milestone ENTITY dimension — a run-level field whose semantics move
+// with milestone entity state (a rename, a status flip) or the
+// per-request @current/@previous token resolution, none of which bumps
+// any run marker. Trees filtered on such dimensions bypass the
+// response cache (fix-pg2-markers): their invalidation clock does not
+// exist. testrun.milestone.isnull and testrun.verdict are deliberately
+// NOT here — assignment and verdict writes all emit run-scoped events,
+// so their clocks exist and their shapes stay cacheable.
+func filterMilestoneEntityDim(n node) bool {
+	switch t := n.(type) {
+	case *andNode:
+		for _, ch := range t.children {
+			if filterMilestoneEntityDim(ch) {
+				return true
+			}
+		}
+	case *orNode:
+		for _, ch := range t.children {
+			if filterMilestoneEntityDim(ch) {
+				return true
+			}
+		}
+	case *cmpNode:
+		switch t.field {
+		case "testrun.milestone", "testrun.milestone.status":
+			return true
+		}
+	}
+	return false
 }
 
 // treeLRU is a bounded LRU of built tree responses. The marker in the

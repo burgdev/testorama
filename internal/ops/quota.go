@@ -45,6 +45,8 @@ package ops
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,6 +57,8 @@ import (
 	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -635,6 +639,25 @@ func quotaWalkTier(ctx context.Context, d *db.DB, view RetentionView, opts Quota
 // usage only drops when the scope's LAST live ref dies (dedup — per
 // project the hash leaves that project's bill at its last project ref;
 // globally only at its last referrer anywhere).
+// quotaEmitResultPurged writes the rows tier's run-scoped marker frame
+// in the delete's own transaction (fix-pg2-markers): the hard delete
+// reshapes the run's grouped tree, and the tree-response cache keys on
+// the run's MAX(event_outbox.id) — one result.purged row per deleted
+// result keeps cached trees honest. The earlier tiers (attachment
+// tombstones, raw prune marks) reshape no tree (the tree query reads
+// neither tombstoned refs nor raw columns) and emit nothing.
+func quotaEmitResultPurged(ctx context.Context, tx *sql.Tx, d *db.DB, opts QuotaOptions, project, testRun, resultID string) error {
+	payload, err := json.Marshal(map[string]any{"resultId": resultID, "via": "quota"})
+	if err != nil {
+		return fmt.Errorf("quota: marker payload %s: %w", resultID, err)
+	}
+	_, err = tx.ExecContext(ctx, d.Rebind(`
+		INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
+		VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, ?, 'system', ?, ?)`),
+		ids.NewEvent(), project, events.ResultPurged, project, testRun, payload, opts.Now().UnixMilli())
+	return err
+}
+
 func quotaAccountFree(stats map[string]*quotaHashStat, hash string, freed *int64, s *QuotaSummary) {
 	if st, ok := stats[hash]; ok {
 		st.live--
@@ -839,7 +862,7 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 	curCreated, curID := int64(-1), ""
 	for {
 		rows, err := d.Read.QueryContext(ctx, d.Rebind(fmt.Sprintf(`
-			SELECT r.id, r.project_id, COALESCE(r.full_name, ''), r.created_at
+			SELECT r.id, r.project_id, COALESCE(r.full_name, ''), r.created_at, r.testrun_id
 			FROM test_results r
 			WHERE TRUE%s AND %s AND%s
 			  AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))
@@ -851,12 +874,13 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 		}
 		type cand struct {
 			id, project, caseName string
+			testRun               string
 			createdAt             int64
 		}
 		var cands []cand
 		for rows.Next() {
 			var c cand
-			if serr := rows.Scan(&c.id, &c.project, &c.caseName, &c.createdAt); serr != nil {
+			if serr := rows.Scan(&c.id, &c.project, &c.caseName, &c.createdAt, &c.testRun); serr != nil {
 				rows.Close()
 				return false, serr
 			}
@@ -930,6 +954,13 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 						break
 					}
 				}
+			}
+			if uerr == nil {
+				// The marker frame (fix-pg2-markers): the hard delete reshapes
+				// the run's grouped tree, and the tree cache keys on the run's
+				// outbox marker — one run-scoped result.purged row per deleted
+				// result, in the delete's own tx, keeps cached trees honest.
+				uerr = quotaEmitResultPurged(ctx, tx, d, opts, c.project, c.testRun, c.id)
 			}
 			if uerr != nil {
 				_ = tx.Rollback()

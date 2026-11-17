@@ -67,6 +67,16 @@ const (
 	// events (the run's visibility did not change).
 	TestRunPinned   = "testrun.pinned"
 	TestRunUnpinned = "testrun.unpinned"
+
+	// Marker frames for write paths that reshape a run's classic-grouped
+	// tree (fix-pg2-markers): the tree-response cache's invalidation
+	// clock is MAX(event_outbox.id) per run, so every committed
+	// transaction that changes a run's tree shape leaves a run-scoped
+	// row here. Neither type is in the notify router's closed
+	// subscribable set (never routed); the SSE tail passes event types
+	// through opaquely, so both are additive on every consumer plane.
+	TestRunRepairApplied = "testrun.repair_applied" // ONE per repaired run per collapse pass; payload: reason/collapsed/cases
+	ResultPurged         = "result.purged"          // one per quota rows-tier hard-deleted result; payload: resultId/via
 )
 
 // TestRunFinished reasons (normative set).

@@ -2971,28 +2971,85 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	} else {
 		space = "" // existing project: the mint resolution never fires
 	}
-	if l, err := s.loadTestRunByRef(ctx, org, projectID, externalRef); err == nil {
-		// Idempotent create: the wrapper re-prepared (CI retry) — land the
-		// executor context the same way (claiming semantics; known keys
-		// keep their first value when this attempt sends less).
-		s.storeExecutorProps(ctx, l.ID, executorProps)
-		v, verr := s.loadTestRunView(ctx, l.ID)
-		if verr != nil {
-			return nil, false, s.internalErr(verr)
-		}
-		return v, false, nil // idempotent create
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return nil, false, s.internalErr(err)
-	}
 	now := nowMillis()
 	l := testRunRow{
 		ID: testRunIDFor(org, projectID, externalRef, now), ProjectID: projectID,
 		ExternalRef: externalRef, Lifecycle: string(model.LifecycleLive),
 		Title: firstNonEmpty(title, externalRef),
 	}
+	// PG-2 (fix-pg2-markers): the create attempt loop — every attempt
+	// runs on its OWN fresh transaction. A concurrent first-sighting
+	// creator can win the projects INSERT (the shared fresh project) or
+	// the testruns identity INSERT; the old code rolled the attempt's tx
+	// back and FELL THROUGH to the remaining inserts on the dead tx —
+	// `sql: transaction has already been committed or rolled back` as a
+	// client 500 (6 of 8 concurrent first-sighting uploads on Postgres;
+	// any non-CLI client sees it raw). Now a lost race (or SQLite
+	// write-lock contention — same answer, fresh begin) rolls back WHOLE
+	// and retries: the loop's idempotent read at the top lands identity
+	// race winners (a unique violation only surfaces after the winner's
+	// COMMIT), and project race losers re-run against the now-committed
+	// project (the in-tx existence probe skips the insert). A race that
+	// survives the bounded attempts answers 503 with a stable code — the
+	// same honesty shape as the SQLITE_BUSY mapping, because sustained
+	// create contention is a retryable state, not a server fault.
+	const createAttempts = 4
+	for attempt := 1; ; attempt++ {
+		if ex, err := s.loadTestRunByRef(ctx, org, projectID, externalRef); err == nil {
+			// Idempotent create: the wrapper re-prepared (CI retry), or a
+			// lost identity race whose winner is committed — land the
+			// executor context the same way (claiming semantics; known keys
+			// keep their first value when this attempt sends less).
+			s.storeExecutorProps(ctx, ex.ID, executorProps)
+			v, verr := s.loadTestRunView(ctx, ex.ID)
+			if verr != nil {
+				return nil, false, s.internalErr(verr)
+			}
+			return v, false, nil // idempotent create
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, false, s.internalErr(err)
+		}
+		if attempt > createAttempts {
+			return nil, false, &APIError{
+				Status: 503, Code: "create-race-busy",
+				Message:           "testRun creation lost too many concurrent first-sighting races; retry shortly",
+				Guidance:          "safe to retry the create — it is idempotent on (project, external_ref)",
+				RetryAfterSeconds: busyRetryAfterSeconds,
+			}
+		}
+		v, err := s.createTestRunTx(ctx, org, projectID, executorProps, space, l, now)
+		if err == nil {
+			return v, true, nil
+		}
+		var aerr *APIError
+		if errors.As(err, &aerr) {
+			return nil, false, aerr // the virtual-project refusal, as-is
+		}
+		if errors.Is(err, errCreateRaceLost) || db.IsSQLiteBusy(err) {
+			continue // fresh transaction, fresh probes — never the dead tx
+		}
+		return nil, false, s.internalErr(err)
+	}
+}
+
+// errCreateRaceLost marks a create attempt that lost a concurrent
+// first-sighting race (unique violation on the projects or testruns
+// INSERT): the attempt's transaction is rolled back whole and the
+// caller re-runs on a fresh one (PG-2, fix-pg2-markers).
+var errCreateRaceLost = errors.New("testrun create lost a concurrent first-sighting race")
+
+// createTestRunTx runs ONE create attempt on its own transaction:
+// first-sight the project when missing, insert the run, land the
+// executor context and the analytics trio, commit, and load the run
+// view. A unique violation on either INSERT rolls the attempt back and
+// reports the race to the caller's loop — nothing ever continues on
+// the rolled-back transaction (the pre-fix fall-through surfaced
+// sql.ErrTxDone as a client 500).
+func (s *Service) createTestRunTx(ctx context.Context, org, projectID string,
+	executorProps []model.Property, space string, l testRunRow, now int64) (*TestRunView, error) {
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, false, s.internalErr(err)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
@@ -3004,7 +3061,7 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 		return s.emit(ctx, tx, e)
 	}
 	if _, verr := s.projectExists(ctx, projectID); errors.Is(verr, errVirtualProject) {
-		return nil, false, virtualProjectRefusal(projectID)
+		return nil, virtualProjectRefusal(projectID)
 	}
 	if exists, _ := s.projectExists(ctx, projectID); !exists {
 		if _, err := tx.ExecContext(ctx, q(
@@ -3012,13 +3069,15 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 			projectID, org, projectID, projectID, nullString(space), now); err != nil {
 			if isUniqueViolation(err) {
 				// Concurrent create won the project row; ours is the same.
+				// Roll back whole — the re-run sees the winner's committed
+				// project and skips this insert entirely.
 				_ = tx.Rollback()
-			} else {
-				return nil, false, s.internalErr(fmt.Errorf("insert project: %w", err))
+				return nil, errCreateRaceLost
 			}
+			return nil, fmt.Errorf("insert project: %w", err)
 		} else if err := emit(events.New(events.ProjectCreated, projectID, "",
 			map[string]any{"project": projectID, "space": space})); err != nil {
-			return nil, false, s.internalErr(err)
+			return nil, err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, q(`
@@ -3027,20 +3086,21 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 		l.ID, org, projectID, nullString(l.ExternalRef), l.Title, now); err != nil {
 		if isUniqueViolation(err) {
 			// Concurrent create won the (project, external_ref) identity:
-			// fall through to the idempotent read.
+			// roll back whole — the caller's idempotent read (loop top)
+			// lands the winner's committed row with executor context.
 			_ = tx.Rollback()
-		} else {
-			return nil, false, s.internalErr(fmt.Errorf("insert testRun: %w", err))
+			return nil, errCreateRaceLost
 		}
+		return nil, fmt.Errorf("insert testRun: %w", err)
 	} else if err := emit(events.New(events.TestRunStarted, projectID, l.ID,
 		map[string]any{"externalRef": l.ExternalRef, "title": l.Title})); err != nil {
-		return nil, false, s.internalErr(err)
+		return nil, err
 	}
 	// Wrapper executor context lands AT CREATION, in the create
 	// transaction: the run is never blank mid-flight — any finish path
 	// (explicit, implicit batch, heartbeat timeout) inherits it.
 	if err := upsertExecutorProps(ctx, tx, q, l.ID, executorProps, true); err != nil {
-		return nil, false, s.internalErr(err)
+		return nil, err
 	}
 	// The analytics trio rides the create's executor-context write too
 	// (properties arrive late by design; the derivation is idempotent).
@@ -3048,20 +3108,20 @@ func (s *Service) CreateTestRun(ctx context.Context, org, projectID, externalRef
 	// batch response; the run-detail surface is the query lane's read.
 	der, err := s.afterPropertyWritesTx(ctx, tx, org, projectID, l.ID, executorProps, now)
 	if err != nil {
-		return nil, false, s.internalErr(err)
+		return nil, err
 	}
 	if der.Action == db.MilestoneDeriveCapped {
 		s.log.Warn("milestone auto-create cap held the run unassigned",
 			"testrun", l.ID, "milestone", der.Name, "warning", der.Warning)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, false, s.internalErr(err)
+		return nil, err
 	}
 	v, verr := s.loadTestRunView(ctx, l.ID)
 	if verr != nil {
-		return nil, false, s.internalErr(verr)
+		return nil, verr
 	}
-	return v, true, nil
+	return v, nil
 }
 
 // FinishTestRun is the explicit finish API: live → finished (idempotent on

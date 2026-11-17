@@ -18,7 +18,11 @@
 // attempts (a hidden row never keeps the latest flag), the run's counters re-derive through the existing verdict
 // seam (RefreshVerdict live / RefreshCounters frozen — the hide-path
 // split), and the case layer recomputes through Maintain with
-// ReasonRepair (no events: a repair must not replay history).
+// ReasonRepair (no status-changed events: a repair must not replay
+// history — but ONE run-scoped testrun.repair_applied marker frame
+// lands per affected run inside the collapse tx, fix-pg2-markers: the
+// tree cache keys on the run's outbox marker, and the collapse
+// reshapes the tree).
 //
 // Idempotent by construction: after a collapse every identity has one
 // visible row, so a re-run reports zero. Dry-run mode reports what would
@@ -347,6 +351,18 @@ func (s *Service) repairApplyRun(ctx context.Context, testRunID, project string,
 	emit := func(e events.Event) error { return s.emit(ctx, tx, e) }
 	if err := s.cases.Maintain(ctx, tx, project, testRunID, caseIDs, now, testcase.ReasonRepair, emit); err != nil {
 		return fmt.Errorf("repair: case maintain %s: %w", testRunID, err)
+	}
+	// The marker frame (fix-pg2-markers): the collapse reshapes the run's
+	// tree — rows leave the visible set, is_latest re-threads — so ONE
+	// run-scoped event inside the same tx moves the run's outbox marker
+	// (the B5-08 tree cache's invalidation clock); a cached pre-collapse
+	// tree recomputes on the next request. NOT a history replay: the case
+	// layer above still fires no status-changed events; this single frame
+	// is the invalidation signal.
+	if err := emit(events.New(events.TestRunRepairApplied, project, testRunID,
+		map[string]any{"reason": repairHideReason,
+			"collapsed": len(hide), "cases": len(cases)})); err != nil {
+		return fmt.Errorf("repair: marker event %s: %w", testRunID, err)
 	}
 	return tx.Commit()
 }

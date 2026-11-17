@@ -716,13 +716,24 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 	}
 	_ = one
 
+	// The explicit filter keeps the results grammar; the boundary rides
+	// resultsWhere's own fragment (its AST is testRun RSQL). Parsed BEFORE
+	// the cache consultation — the bypass below reads the AST.
+	ast, aerr := parseFilterAST(ListOpts{Filter: o.Filter})
+	if aerr != nil {
+		return nil, aerr
+	}
+
 	// B5-08 response cache (tree_cache.go): the classic groupers only,
 	// keyed on the run's outbox marker and consulted AFTER the gate so a
 	// hidden run still 404s before any cached shape is reachable. Defect
-	// mode and custom tokens bypass — their reshaping writes (defect.updated
-	// is project-scoped; settings changes) move no run marker.
+	// mode, custom tokens and milestone-ENTITY filter dimensions bypass
+	// — their reshaping writes (defect.updated is project-scoped;
+	// settings changes; milestone renames/status flips/@current token
+	// shifts) move no run marker (fix-pg2-markers): these shapes have no
+	// invalidation clock, so they are per-request computes.
 	var cacheKey treeCacheKey
-	cacheable := !defectMode && !customGrouping && s.treeCache != nil
+	cacheable := !defectMode && !customGrouping && s.treeCache != nil && !filterMilestoneEntityDim(ast)
 	if cacheable {
 		marker, merr := s.TestRunETag(ctx, testRun)
 		if merr != nil {
@@ -740,12 +751,6 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 	// The tree inherits the boundary twice-over: the results WHERE seam
 	// (s.resultsWhere ANDs the visibility fragment) and the run-existence
 	// 404 above — a tree over an invisible run is a missing tree.
-	// The explicit filter keeps the results grammar; the boundary rides
-	// resultsWhere's own fragment (its AST is testRun RSQL).
-	ast, aerr := parseFilterAST(ListOpts{Filter: o.Filter})
-	if aerr != nil {
-		return nil, aerr
-	}
 	where, args, aerr := s.resultsWhere(ctx, org, project, testRun, ast, false)
 	if aerr != nil {
 		return nil, aerr
