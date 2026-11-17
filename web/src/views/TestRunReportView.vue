@@ -3463,7 +3463,7 @@ const durationText = computed(() => {
           v-if="defectTestsCapped"
           class="rp-none"
         >
-          occurrence walk capped — open the defect in Defects for the full history.
+          occurrence walk capped: open the defect in Defects for the full history.
         </p>
       </div>
 

@@ -38,7 +38,7 @@ navigation.
 
 #### Scenario: The failure-group drill-down is its own entry
 
-- **WHEN** a failure group is opened from the Failures tab and browser
+- **WHEN** a failure group is opened from the Failures quick filter (the retired tab) and browser
   Back is pressed
 - **THEN** Back returns to the unselected report, not out of it
 
