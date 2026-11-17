@@ -126,6 +126,11 @@ function mockApi() {
       return { data: [], page: { total: 0 } }
     }
     if (u.includes('/triage/queue')) {
+      // fix-suggestions-surface: the tab's run-scoped pending feed
+      // (?testrun=) is its own lane — this fixture's run carries no
+      // pending suggestions (the merge-candidate lane below is the
+      // subject here)
+      if (eff.searchParams.get('testrun')) return { data: [], page: { total: 0 } }
       return {
         data: [
           { id: 'sg1', projectId: PROJECT, kind: 'fingerprint', defectId: DEFECT_ID, caseId: 'case-1', resultId: 'ra', category: 'product', state: 'open', sampleMessage: 'Failed: login matrix', occurrences: 4, firstSeenAt: 1, lastSeenAt: 2 },

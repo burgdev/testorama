@@ -182,6 +182,11 @@ type Suggestion struct {
 	// (add-resolution-policies): a dismissed row never re-mints on the
 	// same anchor; a re-fix (new anchor) may surface again. 0 elsewhere.
 	AnchorAt int64 `json:"anchorAt,omitempty"`
+	// RunOccurrences is the run-scoped listing's own count (?testrun=,
+	// openspec fix-suggestions-surface): how many of THAT run's
+	// failed/broken results ride this suggestion. 0 elsewhere (the
+	// plain listing never sets it — omitempty keeps it off the wire).
+	RunOccurrences int64 `json:"runOccurrences,omitempty"`
 }
 
 // Mute is one suppression row.

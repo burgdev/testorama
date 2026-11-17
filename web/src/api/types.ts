@@ -552,6 +552,14 @@ export interface TriageSuggestion {
   resolvedBy?: string
   /** the fixed_at a verify row surfaced (kind 'verify' only) */
   anchorAt?: number
+  /** the run-scoped queue feed's own count (?testrun=): how many of
+   *  THAT run's failed/broken results ride this suggestion. Absent on
+   *  the plain listing (fix-suggestions-surface). */
+  runOccurrences?: number
+  /** 'medium' = message-only tier: a merge candidate, never
+   *  auto-attached (mirrors SuggestionPatternFields in the defects
+   *  signature layer — the queue envelope's own wire field) */
+  confidence?: string
 }
 
 /** one resolution-policy layer: absent fields inherit the next plane */

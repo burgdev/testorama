@@ -335,7 +335,7 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue", Summary: "List triage suggestions",
 			Desc: "Triage queue: failure-signature and scope-link suggestions (fingerprint misses aggregate per signature)",
 			Tags: triage, RespRef: "SuggestionList",
-			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope"}, {"category", "product | test | env | known"}, {"limit", "page size"}, {"offset", "page offset"}}},
+			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope"}, {"category", "product | test | env | known"}, {"testrun", "scope the feed to one test run's failures (the run page's pending-suggestions lane; each row answers runOccurrences, its count within that run)"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/bulk", Summary: "Bulk-confirm suggestions",
 			Desc: "Bulk confirm/dismiss suggestions",
 			Tags: triage, BodyRef: "QueueBulk", RespRef: "BulkCounts"},

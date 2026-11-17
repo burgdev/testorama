@@ -27415,6 +27415,14 @@
             }
           },
           {
+            "description": "scope the feed to one test run's failures (the run page's pending-suggestions lane; each row answers runOccurrences, its count within that run)",
+            "in": "query",
+            "name": "testrun",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "page size",
             "in": "query",
             "name": "limit",

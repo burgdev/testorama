@@ -150,4 +150,39 @@ describe('defect deep links beyond the registry page caps (overhaul-test-detail)
     expect(view.attributes('data-kind')).toBe('defect')
     expect(w.text()).toContain('deep defect')
   })
+
+  // fix-suggestions-surface: the owner's report — a pasted defect URL
+  // whose id was never minted (a dfc_… id on their instance) must
+  // answer the honest not-found pane, never the "Nothing selected"
+  // empty state (an outage used to disguise itself as that)
+  it("a defect-detail URL for an id that never existed answers the honest not-found pane (the owner's stale-link report)", async () => {
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (/\/defects\/dfc_missing$/.test(path))
+        return Promise.reject(Object.assign(new Error('no such defect: dfc_missing'), { status: 404 }))
+      return base(path, opts)
+    })
+    const { w } = await boot('/projects/p1/defects/dfc_missing')
+    await flushPromises(); await flushPromises()
+    const pane = w.find('.dv-detail-error')
+    expect(pane.exists()).toBe(true)
+    expect(pane.attributes('data-not-found')).toBe('true')
+    expect(w.text()).toContain('Defect not found')
+    expect(w.text()).toContain('Back to the registry')
+    // NEVER the "pick a defect" empty state over a URL that names one
+    expect(w.text()).not.toContain('Nothing selected')
+  })
+
+  // fix-suggestions-surface: the pending suggestion's OWN surface — a
+  // cold ?s= deep link renders its detail with the confirm action
+  // available (the run tab's pending rows link here)
+  it('a suggestion ?s= deep link renders its detail with the confirm action on a cold load', async () => {
+    const { w } = await boot('/projects/p1/defects?s=sug-new')
+    await flushPromises(); await flushPromises()
+    const view = w.find('[data-testid="defect-view"]')
+    expect(view.exists()).toBe(true)
+    expect(view.attributes('data-kind')).toBe('suggestion')
+    expect(w.text()).toContain('boom')
+    expect(w.find('[data-testid="triage-confirm"]').exists()).toBe(true)
+  })
 })

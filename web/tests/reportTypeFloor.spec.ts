@@ -36,8 +36,10 @@ const tokens = readFileSync(join(SRC, 'styles/tokens.css'), 'utf8')
  * Baseline = lane E's classification of all 59 uses. */
 const LEDGER: Record<string, [number, number]> = {
   // the .rp-badge count numeral (content, --tor-text-min) moved with
-  // its family into the shared chrome file below
-  'src/views/TestRunReportView.vue': [3, 4],
+  // its family into the shared chrome file below; +2 aux
+  // (fix-suggestions-surface): the pending-suggestion row's Confirm
+  // verb and the confirmed-vs-pending law line — both auxiliary
+  'src/views/TestRunReportView.vue': [5, 4],
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [5, 9], // +1: the compact stack's BASE/CURRENT row labels (fix-b1b-musts B1B-02, tertiary side markers)

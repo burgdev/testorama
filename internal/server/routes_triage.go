@@ -106,8 +106,20 @@ func actorOf(r *http.Request) string {
 func (s *Server) handleQueueList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
-	items, total, err := s.tri.ListSuggestions(r.Context(), r.PathValue("project"),
-		q.Get("state"), q.Get("kind"), q.Get("category"), limit, offset)
+	// ?testrun= scopes the feed to that run's failures (openspec
+	// fix-suggestions-surface — the run page's Defects tab lists the
+	// run's PENDING suggestions); rows answer runOccurrences. Empty =
+	// the plain listing, unchanged.
+	var items any
+	var total int64
+	var err error
+	if tr := q.Get("testrun"); tr != "" {
+		items, total, err = s.tri.ListSuggestionsForRun(r.Context(), r.PathValue("project"), tr,
+			q.Get("state"), q.Get("kind"), q.Get("category"), limit, offset)
+	} else {
+		items, total, err = s.tri.ListSuggestions(r.Context(), r.PathValue("project"),
+			q.Get("state"), q.Get("kind"), q.Get("category"), limit, offset)
+	}
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return

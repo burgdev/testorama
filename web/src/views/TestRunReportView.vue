@@ -82,6 +82,7 @@ import type {
   ViewerAttachmentLink,
 } from '@/api/types'
 import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
+import { failText } from '@/lib/errorText'
 import { fromRsqlChains, isChip, quoteValue, toRsqlChains, unquoteValue } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
@@ -1338,7 +1339,7 @@ function paneTabCount(key: PaneTab): number {
     case 'meta':
       return propRows.value.env.length + propRows.value.executor.length + propRows.value.rest.length
     case 'defects':
-      return defectsRows.value.length + defectSuggestions.value.length
+      return defectsRows.value.length + defectSuggestions.value.length + runSuggestions.value.length
     case 'attachments':
       return globalAttachmentRows.value.length + globalCaptureRows.value.length + globalErrorRows.value.length
   }
@@ -1512,6 +1513,95 @@ async function fetchDefectSuggestions() {
 
 // the suggestions follow the defects (same ownership lane)
 watch(defectsRows, () => void fetchDefectSuggestions())
+
+// ── THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
+//    owner's report: "I still don't see defect suggestions. I have a
+//    test run which fails, but no defects, is this possible?") — YES:
+//    defects are CONFIRMED entities; a failing run's unconfirmed
+//    failures pend as fingerprint suggestions (the registry's
+//    suggested state) until a human confirms them. The queue's
+//    ?testrun= dimension (server-side, the matcher's own tier-2 law)
+//    answers THIS run's pending rows with their per-run counts — the
+//    tab lists them beside the confirmed defects, never an empty tab
+//    over pending triage. Same ownership law as the defects feed: the
+//    [run, results] watcher is the one caller; the seq guard and the
+//    early-return clear keep a live run's lane honest. ──────────
+interface RunSuggestionRow {
+  id: string
+  message: string
+  runOccurrences: number
+  occurrences: number
+  /** the confirm tier law (registryRows.queueConfirmNeedsStrip reads
+   *  exactly these): '' plain miss, 'medium' merge candidate */
+  confidence: string
+  defectId: string
+}
+const runSuggestions = ref<RunSuggestionRow[]>([])
+const confirmingRunSuggestion = ref('')
+let rsgseq = 0
+const RUN_SUGGESTION_CAP = 60
+
+async function fetchRunSuggestions() {
+  const mySeq = ++rsgseq
+  // same honest early-outs as the defects feed: no failures, or a
+  // flat set still belonging to the previous run — nothing can pend
+  if (!hasFailures.value || resultsRun.value !== testrunId.value) {
+    runSuggestions.value = []
+    return
+  }
+  try {
+    const env = await api<ListEnvelope<TriageSuggestion>>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/triage/queue`,
+      { params: { testrun: testrunId.value, state: 'open', kind: 'fingerprint', limit: RUN_SUGGESTION_CAP } },
+    )
+    if (mySeq !== rsgseq) return
+    runSuggestions.value = (env.data ?? []).map((s) => ({
+      id: s.id,
+      message: s.sampleMessage ?? '',
+      runOccurrences: s.runOccurrences ?? 0,
+      occurrences: s.occurrences,
+      confidence: s.confidence ?? '',
+      defectId: s.defectId ?? '',
+    }))
+  } catch {
+    if (mySeq === rsgseq) runSuggestions.value = [] // the section degrades honestly
+  }
+}
+
+/** THE CONFIRM TIER LAW, the registry's own (one strip implementation,
+ *  never two): a T0 row (single occurrence, no merge candidate)
+ *  confirms straight from the row — one click creates the defect,
+ *  attaches the failures and BOTH feeds refetch live (the fresh defect
+ *  lands among the confirmed rows, the pending row is gone); a tiered
+ *  row routes to the registry detail where the consequence strip
+ *  states the merge/attach consequence before it fires. */
+function runSuggestionNeedsStrip(s: RunSuggestionRow): boolean {
+  if (s.confidence === 'medium' && s.defectId) return true // the merge tier
+  return !s.defectId && s.occurrences > 1 // >1 occurrence when creating
+}
+
+async function confirmRunSuggestion(s: RunSuggestionRow) {
+  if (confirmingRunSuggestion.value) return
+  confirmingRunSuggestion.value = s.id
+  try {
+    const res = await api<{
+      data: { suggestionId: string; defectId?: string; attached?: boolean; defect?: { title?: string } }
+    }>(`/api/v1/projects/${encodeURIComponent(project.value)}/triage/queue/${encodeURIComponent(s.id)}/confirm`, {
+      method: 'POST',
+      body: {},
+    })
+    const title = res.data.defect?.title ?? s.message.split('\n')[0]?.slice(0, 60) ?? s.id
+    toast.success(`Defect "${title}" created. ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attached.`)
+    // LIVE UPDATE: both feeds refetch — the fresh defect renders among
+    // the confirmed rows, the pending row is gone
+    void fetchDefects()
+    void fetchRunSuggestions()
+  } catch (err) {
+    toast.error(failText('Confirm failed', err))
+  } finally {
+    confirmingRunSuggestion.value = ''
+  }
+}
 
 // ── THE DEFECT MASTER-DETAIL (the owner: "on selection show all tests
 //    to one defect") — selecting a defect shows its tests in THIS run
@@ -2119,6 +2209,7 @@ watch([() => run.value, results], () => {
   tabDataTimer = setTimeout(() => {
     tabDataTimer = null
     void fetchDefects()
+    void fetchRunSuggestions()
   }, 250)
 })
 
@@ -3127,9 +3218,75 @@ const durationText = computed(() => {
           <p
             v-else
             class="rp-none"
+            data-testid="run-defects-empty"
           >
-            {{ hasFailures ? 'No defects in this run: its failures triaged clean or still unconfirmed.' : 'No failures in this run: nothing to triage.' }}
+            {{
+              hasFailures
+                ? (runSuggestions.length
+                  ? 'No confirmed defects in this run: its failures pend below, awaiting triage.'
+                  : 'No defects in this run: its failures triaged clean or still unconfirmed.')
+                : 'No failures in this run: nothing to triage.'
+            }}
           </p>
+
+          <!-- THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
+               owner: "I have a test run which fails, but no defects, is
+               this possible?") — YES: defects are CONFIRMED entities;
+               the run's unconfirmed failures pend as fingerprint
+               suggestions until triage confirms them. Listed beside the
+               confirmed defects with their per-run counts; each row
+               links to its own surface (the registry's ?s= detail) and
+               keeps the registry's confirm tier law: a T0 row confirms
+               in place, a tiered row routes to the registry's strip -->
+          <template v-if="runSuggestions.length">
+            <p class="rp-scope-hint">
+              Pending suggestions from this run
+            </p>
+            <p class="rp-none rp-law">
+              Defects are confirmed entities: these failures pend as suggestions until triage confirms them.
+            </p>
+            <ul class="rp-defects">
+              <li
+                v-for="s in runSuggestions"
+                :key="s.id"
+                :data-testid="`run-suggest-row-${s.id}`"
+              >
+                <span class="rp-defect-state sugg">suggest</span>
+                <span
+                  class="rp-defect-title"
+                  :title="`${s.message}\n${s.runOccurrences} of this run's failures · ${s.occurrences} total${s.confidence === 'medium' && s.defectId ? ' · merge candidate' : ''}`"
+                >{{ s.message || s.id }}</span>
+                <span class="rp-dim tor-nums">{{ s.runOccurrences }} in this run · {{ s.occurrences }} total</span>
+                <button
+                  v-if="!runSuggestionNeedsStrip(s)"
+                  type="button"
+                  class="rp-suggest-confirm"
+                  :data-testid="`run-suggest-confirm-${s.id}`"
+                  :disabled="confirmingRunSuggestion === s.id"
+                  :title="`Confirm: create the defect, attach its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'}`"
+                  @click="confirmRunSuggestion(s)"
+                >
+                  {{ confirmingRunSuggestion === s.id ? 'Confirming…' : 'Confirm' }}
+                </button>
+                <router-link
+                  class="rp-defect-open"
+                  :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue', s: s.id } }"
+                  :title="`Open this suggestion in Defects${runSuggestionNeedsStrip(s) ? ' (the confirm strip states the consequence first)' : ''}`"
+                  :aria-label="`Open suggestion ${s.message || s.id} in Defects`"
+                  :data-testid="`run-suggest-open-${s.id}`"
+                ><TorIcon
+                  name="external"
+                  :size="12"
+                /></router-link>
+              </li>
+            </ul>
+            <p class="rp-none">
+              <router-link
+                class="rp-defects-all"
+                :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
+              >All suggestions in Defects →</router-link>
+            </p>
+          </template>
 
           <!-- THE SUGGESTIONS (the owner: "under defects I want to see
                  suggestions as well") — the registry's merge candidates
@@ -4253,6 +4410,40 @@ const durationText = computed(() => {
 .rp-defect-state.sugg {
   background: var(--tor-chip-bg);
   color: var(--tor-status-unstable-text);
+}
+/* the T0 confirm verb on a pending-suggestion row (the registry's own
+ * tier law: single occurrence, no merge candidate — fires in place) */
+.rp-suggest-confirm {
+  flex: none;
+  height: 22px;
+  padding: 0 var(--tor-space-2);
+  border: 1px solid var(--color-control-bg-hover);
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+  line-height: 1;
+  cursor: pointer;
+}
+.rp-suggest-confirm:hover:not(:disabled),
+.rp-suggest-confirm:focus-visible {
+  border-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
+.rp-suggest-confirm:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-suggest-confirm:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* the one-line law under the pending-suggestions header (the
+ * confirmed-vs-pending vocabulary, the owner's question answered) */
+.rp-law {
+  margin: 2px 0 0;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
 }
 /* the scope hints between the tab's groups */
 .rp-scope-hint {
