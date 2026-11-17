@@ -1,6 +1,6 @@
 # ui-shell Specification
 
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: The rail centers and holds one grid
 
@@ -22,6 +22,8 @@ transition itself.
 - **WHEN** the rail collapses or expands
 - **THEN** no glyph changes size or horizontal position at any frame
   (the row geometry does not flip between anchor modes mid-animation)
+
+## ADDED Requirements
 
 ### Requirement: Every vendored glyph renders whole
 
