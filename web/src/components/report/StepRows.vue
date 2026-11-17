@@ -296,8 +296,6 @@ details.step > summary.step-head::-webkit-details-marker {
 .step-caret :deep(.preact-island) {
   display: inline-flex;
 }
-/* the far-right expand arrow: hidden at rest, shown on hover/open — the
- * row's expandability announces itself (user round 7, Awesome parity) */
 /* their Code-size-s index: mono, muted, tight */
 .step-index {
   flex: none;
@@ -341,12 +339,10 @@ details.step > summary.step-head::-webkit-details-marker {
   min-width: 48px;
   text-align: right;
 }
-/* the expand arrow: absolutely anchored just LEFT of the counts, OUT of
- * flow — it can never push the numbers sideways. Hidden at rest, fades in
- * on row hover (Awesome's step affordance, user round 7). */
-
-.step-head:hover 
-
+/* the status-icon slot: sized at REST, never by hover (hover-law fix — a
+ * dangling `.step-head:hover` left by the retired hover arrow had scoped
+ * this whole rule to hover, so the icon box went 24x25 → 24x20 under the
+ * cursor and every row below jumped 4-5px). Hover is visual-only. */
 .step-icon {
   flex: none;
   display: inline-flex;

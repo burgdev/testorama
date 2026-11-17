@@ -3319,6 +3319,7 @@ const durationText = computed(() => {
         <template v-if="selected">
           <span
             class="rp-pager-pos tor-nums"
+            :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
             data-testid="report-pager-pos"
           >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests` }}</span>
           <button
@@ -3514,6 +3515,7 @@ const durationText = computed(() => {
         <template v-if="selected">
           <span
             class="rp-pager-pos tor-nums"
+            :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
             data-testid="report-pager-pos"
           >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests` }}</span>
           <button
@@ -4759,6 +4761,10 @@ const durationText = computed(() => {
   color: var(--color-text-muted);
   margin-right: 4px;
   white-space: nowrap;
+  /* hover-law: the inline min-width reserves "NN / NN" for the total's
+   * digit count (tabular nums), right-aligned against the arrows — a
+   * selection click (12/16 → 2/16) never resizes the slot or slides it */
+  text-align: right;
 }
 .rp-right-sep {
   flex: none;
