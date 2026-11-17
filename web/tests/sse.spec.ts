@@ -89,7 +89,9 @@ describe('live store over a mock stream', () => {
     const store = useLiveStore()
     const trueUp = vi.fn()
     const stream = [
-      'id: 10\nevent: result.ingested\ndata: {"testrun":"L1","status":"failed","name":"test_login"}\n\n',
+      // the coalesced wire (fix-b5-tier3): ONE batch.ingested summary
+      // per committed batch — per-result frames never ride SSE
+      'id: 10\nevent: batch.ingested\ndata: {"testrun":"L1","project":"acme","batch":"b3","files":2,"results":5,"live":true,"counters":{"passed":4,"failed":1,"broken":0,"skipped":0,"unknown":0,"total":5,"flaky":0,"knownFails":0,"newFails":1}}\n\n',
       'id: 11\nevent: testrun.started\ndata: {"testrun":"L2","project":"acme","title":"nightly"}\n\n',
     ]
     store.subscribe({ topics: ['project.acme'], onResume: trueUp }, {
@@ -99,9 +101,45 @@ describe('live store over a mock stream', () => {
     // stream consumed and ended cleanly: arrivals applied, resume marker set
     expect(['live', 'reconnecting']).toContain(store.conn)
     expect(store.lastEventId).toBe('11')
-    expect(store.arrivals.map((a) => a.name)).toEqual(['nightly', 'test_login'])
+    expect(store.arrivals.map((a) => a.event)).toEqual(['testrun.started', 'batch.ingested'])
+    expect(store.arrivals[0]!.name).toBe('nightly')
+    const batch = store.arrivals[1]!
+    expect(batch.results).toBe(5)
+    expect(batch.files).toBe(2)
+    expect(batch.counters).toEqual({ total: 5, passed: 4, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 })
     // lifecycle transitions request a state true-up
     expect(trueUp).toHaveBeenCalled()
+    store.stop()
+  })
+
+  it('a batch.ingested frame updates the arrivals feed with the batch summary (the coalesced wire)', async () => {
+    const store = useLiveStore()
+    store.subscribe({ topics: ['project.acme'] }, {
+      fetcher: async () =>
+        sseResponse([
+          'id: 40\nevent: batch.ingested\ndata: {"testrun":"L1","project":"acme","type":"batch.ingested","batch":"b7","files":3,"results":12,"live":true,"counters":{"passed":10,"failed":2,"broken":0,"skipped":0,"unknown":0,"total":12,"flaky":0,"knownFails":1,"newFails":1}}\n\n',
+        ]),
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    // ONE frame per committed batch: the feed line IS the summary —
+    // the batch's result/file counts and the run's post-batch counters
+    expect(store.arrivals).toHaveLength(1)
+    const line = store.arrivals[0]!
+    expect(line.event).toBe('batch.ingested')
+    expect(line.testrun).toBe('L1')
+    expect(line.batch).toBe('b7')
+    expect(line.files).toBe(3)
+    expect(line.results).toBe(12)
+    expect(line.counters).toEqual({ total: 12, passed: 10, failed: 2, broken: 0, skipped: 0, unknown: 0, flaky: 0 })
+    // …and the wire never carries per-result frames: a result.ingested
+    // dispatch lands NO arrivals line (result.ingested is outbox-only —
+    // direct tailers keep it, SSE consumers never see it)
+    store.clearArrivals()
+    store._dispatch({
+      event: 'result.ingested',
+      data: [JSON.stringify({ testrun: 'L1', project: 'acme', name: 'test_login', status: 'failed' })],
+    })
+    expect(store.arrivals).toHaveLength(0)
     store.stop()
   })
 
@@ -163,7 +201,7 @@ describe('live store over a mock stream', () => {
     store.setPaused(true)
     store.subscribe({ topics: ['project.acme'] }, {
       fetcher: async () =>
-        sseResponse(['id: 20\nevent: result.ingested\ndata: {"testrun":"L1","name":"p"}\n\n']),
+        sseResponse(['id: 20\nevent: batch.ingested\ndata: {"testrun":"L1","project":"acme","batch":"b1","files":1,"results":2,"counters":{"total":2,"passed":2,"failed":0,"broken":0,"skipped":0,"unknown":0,"flaky":0}}\n\n']),
     })
     await vi.advanceTimersByTimeAsync(50)
     expect(store.arrivals).toHaveLength(0)

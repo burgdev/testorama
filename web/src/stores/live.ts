@@ -91,12 +91,30 @@ export class SSEParser {
   }
 }
 
+/** The run counters a batch.ingested frame carries post-batch (the
+ *  plain per-status set — the coalesced wire's honest progress facts). */
+export interface BatchCounters {
+  total: number
+  passed: number
+  failed: number
+  broken: number
+  skipped: number
+  unknown: number
+  flaky: number
+}
+
 export interface ArrivalLine {
   at: number
   event: string
   testrun: string
   name?: string
-  status?: string
+  /** batch.ingested summary (the coalesced wire, fix-b5-tier3): one
+   *  frame per COMMITTED batch — the feed shows N results + counters,
+   *  never per-result lines (result.ingested never rides SSE). */
+  batch?: string
+  files?: number
+  results?: number
+  counters?: BatchCounters
 }
 
 const MAX_ARRIVALS = 200
@@ -263,16 +281,29 @@ export const useLiveStore = defineStore('live', {
     _apply(ev: LiveEvent) {
       const testrun = typeof ev.data.testrun === 'string' ? ev.data.testrun : ''
       switch (ev.event) {
-        case 'result.ingested':
+        case 'batch.ingested': {
+          // ONE frame per committed batch (fix-b5-tier3's coalescing):
+          // the feed line IS the batch summary — result/file counts and
+          // the run's post-batch counters. Per-result result.ingested
+          // frames never ride the SSE wire (outbox-only for direct
+          // tailers), so there is no per-result line to lose.
+          const c = ev.data.counters
+          const counters =
+            c && typeof c === 'object' && typeof (c as Record<string, unknown>).total === 'number'
+              ? pickBatchCounters(c as Record<string, unknown>)
+              : undefined
           this.arrivals.unshift({
             at: Date.now(),
             event: ev.event,
             testrun,
-            name: typeof ev.data.name === 'string' ? ev.data.name : undefined,
-            status: typeof ev.data.status === 'string' ? ev.data.status : undefined,
+            batch: typeof ev.data.batch === 'string' ? ev.data.batch : undefined,
+            files: finiteNumber(ev.data.files),
+            results: finiteNumber(ev.data.results),
+            counters,
           })
           if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.length = MAX_ARRIVALS
           break
+        }
         case 'testrun.started':
         case 'testrun.finished':
         case 'project.activity':
@@ -397,4 +428,24 @@ function unionTopics(consumers: { topics: string[] }[]): string[] {
   const set = new Set<string>()
   for (const c of consumers) for (const t of c.topics) set.add(t)
   return [...set].sort()
+}
+
+/** finiteNumber: a wire number we can trust, or undefined. */
+function finiteNumber(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined
+}
+
+/** pickBatchCounters: the plain per-status counters off a
+ *  batch.ingested frame (a counters object without a numeric total is
+ *  dropped upstream; absent fields floor to 0, never NaN). */
+function pickBatchCounters(c: Record<string, unknown>): BatchCounters {
+  return {
+    total: finiteNumber(c.total) ?? 0,
+    passed: finiteNumber(c.passed) ?? 0,
+    failed: finiteNumber(c.failed) ?? 0,
+    broken: finiteNumber(c.broken) ?? 0,
+    skipped: finiteNumber(c.skipped) ?? 0,
+    unknown: finiteNumber(c.unknown) ?? 0,
+    flaky: finiteNumber(c.flaky) ?? 0,
+  }
 }

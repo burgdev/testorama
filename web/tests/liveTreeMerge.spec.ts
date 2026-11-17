@@ -591,11 +591,12 @@ describe('the report view: SSE waves stream through the full chain', () => {
     const elsBefore = rowEls()
     expect(vmsBefore.size).toBeGreaterThanOrEqual(4) // the identity map is real
 
-    // ── the seeder: 4 SSE waves, one streamed batch each ──
+    // ── the seeder: 4 SSE waves, one committed batch each (the
+    // coalesced wire: ONE batch.ingested summary per batch) ──
     const store = useLiveStore()
     for (let i = 0; i < 4; i++) {
       wave()
-      store._dispatch({ id: `p${i}`, event: 'result.ingested', data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT })] })
+      store._dispatch({ id: `p${i}`, event: 'batch.ingested', data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: `b${i}`, files: 1, results: 1, counters: { total: 4 + i, passed: 3, failed: 1 + i, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })] })
       await vi.advanceTimersByTimeAsync(1200)
       for (let k = 0; k < 4; k++) await vi.advanceTimersByTimeAsync(0)
       await vi.advanceTimersByTimeAsync(300)

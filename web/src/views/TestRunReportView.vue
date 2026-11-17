@@ -34,7 +34,7 @@
  * report-v3 L3 laws landing here:
  *   item 7  LIVE ORDERING — the Sort-by key drives the TREE too (the
  *           sidebar re-sorts loaded levels in place), and SSE frames
- *           (result.ingested / testrun.progress for THIS run) trigger a
+ *           (batch.ingested / testrun.progress for THIS run) trigger a
  *           debounced true-up so the list re-orders as results stream
  *           in: no parent close/open, no manual refresh.
  *   item 8  FLAT VIEW — one row per CASE: the LAST attempt (start-time
@@ -1636,8 +1636,9 @@ const externalHref = computed(() =>
 )
 
 // --- ITEM 7 (report-v3): LIVE ORDERING — SSE true-up -----------------------------
-// As results stream into a live run (result.ingested) or its counters
-// move (testrun.progress), the report true-scales up: run counters +
+// As results land in a live run (batch.ingested — the coalesced wire's
+// one frame per committed batch) or its counters move
+// (testrun.progress), the report true-scales up: run counters +
 // verdict, the flat set (re-fetched IN THE ACTIVE ORDER), defects, and
 // the tree (the sidebar's refresh re-reads every open level — the
 // re-sort happens in the active order, so rows slide, never yank).
@@ -1672,7 +1673,7 @@ async function refreshLive() {
 }
 
 function onLiveEvent(ev: LiveEvent) {
-  if (ev.event === 'result.ingested' || ev.event === 'testrun.progress') scheduleLiveRefresh()
+  if (ev.event === 'batch.ingested' || ev.event === 'testrun.progress') scheduleLiveRefresh()
 }
 
 // --- ITEM 3 (add-report-ux-refinements): BACKGROUND LOADING -------------

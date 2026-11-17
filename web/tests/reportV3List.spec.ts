@@ -5,7 +5,7 @@
  *           Defects (2) and Attachments (4) badges), Summary default
  *   item 7  LIVE ORDERING — a Sort-by change re-sorts the TREE's loaded
  *           levels in place (no parent close/open, the v2 bug), and SSE
- *           frames for THIS run (result.ingested / testrun.progress)
+ *           frames for THIS run (batch.ingested / testrun.progress)
  *           trigger the debounced true-up: the flat set refetches and
  *           the tree re-reads, selection + open branches preserved
  *   item 8  FLAT VIEW — one row per CASE: the LAST attempt (start-time
@@ -286,23 +286,24 @@ describe('item 7 — live ordering', () => {
     w.unmount()
   })
 
-  it('SSE result.ingested for THIS run triggers the debounced true-up (flat refetch + tree re-read)', { timeout: 15000 }, async () => {
+  it('SSE batch.ingested for THIS run triggers the debounced true-up (flat refetch + tree re-read)', { timeout: 15000 }, async () => {
     const { w } = await mountReport()
     const listCalls = () => apiMock.mock.calls.filter(([u]) => String(u).includes(`/testruns/${TESTRUN}/results`) && String(u).includes('api')).length
     const treeCalls = () => apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).length
     const before = { list: listCalls(), tree: treeCalls() }
 
-    // a result lands in THIS run (the store fans out by topic match)
+    // a batch commits in THIS run (the coalesced wire: ONE summary frame
+    // per committed batch — the store fans out by topic match)
     const { useLiveStore } = await import('@/stores/live')
     const live = useLiveStore()
     live._dispatch({
-      event: 'result.ingested',
-      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, resultId: 'rnew', status: 'passed', name: 'test_new' })],
+      event: 'batch.ingested',
+      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: 'b1', files: 1, results: 1, counters: { total: 5, passed: 4, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
     })
     // a foreign run's frame must NOT trigger anything (topic scoping)
     live._dispatch({
-      event: 'result.ingested',
-      data: [JSON.stringify({ testrun: 'other-run', project: PROJECT, resultId: 'rx', status: 'passed', name: 'x' })],
+      event: 'batch.ingested',
+      data: [JSON.stringify({ testrun: 'other-run', project: PROJECT, batch: 'b2', files: 1, results: 1, counters: { total: 1, passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
     })
     // the debounce coalesces: one settle, not one per frame
     await new Promise((r) => setTimeout(r, 1600))
@@ -383,8 +384,8 @@ describe('item 7 — settle safety (review round)', () => {
     const live = useLiveStore()
     // schedule a settle…
     live._dispatch({
-      event: 'result.ingested',
-      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, resultId: 'rnew', status: 'passed', name: 'n' })],
+      event: 'batch.ingested',
+      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: 'b1', files: 1, results: 1, counters: { total: 5, passed: 4, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
     })
     // …then hide BEFORE it fires (menu → confirm; the dialog teleports
     // to document.body — naive-ui NModal — so the triggers live there)
@@ -416,8 +417,8 @@ describe('item 7 — settle safety (review round)', () => {
     const before = { list: listCalls(), tree: treeCalls() }
     for (let i = 0; i < 3; i++) {
       live._dispatch({
-        event: 'result.ingested',
-        data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, resultId: `rnew${i}`, status: 'passed', name: `n${i}` })],
+        event: 'batch.ingested',
+        data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: `b${i}`, files: 1, results: 1, counters: { total: 5 + i, passed: 4 + i, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
       })
     }
     await new Promise((r) => setTimeout(r, 1700))
@@ -460,8 +461,8 @@ describe('item 7 — settle safety (review round)', () => {
     expect(group.attributes('aria-expanded')).toBe('true')
     const { useLiveStore } = await import('@/stores/live')
     useLiveStore()._dispatch({
-      event: 'result.ingested',
-      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, resultId: 'rnew', status: 'passed', name: 'n' })],
+      event: 'batch.ingested',
+      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: 'b1', files: 1, results: 1, counters: { total: 5, passed: 4, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
     })
     await new Promise((r) => setTimeout(r, 1700))
     await flushPromises()

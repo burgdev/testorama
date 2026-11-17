@@ -2,7 +2,7 @@
  * Journey: the live-upload tree merge (fix-live-tree-merge) — the
  * owner's evidence against the REAL stack, not a mock: a LIVE test run
  * streams result batches through the public API while its report tree
- * renders in the browser; the SSE chain (result.ingested → debounced
+ * renders in the browser; the SSE chain (batch.ingested → debounced
  * settle → tree refresh) must MERGE, never rebuild.
  *
  *   collapsed stays collapsed — the group the reader closed before the
