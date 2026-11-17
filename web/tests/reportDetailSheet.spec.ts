@@ -249,18 +249,18 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     w.unmount()
   })
 
-  it('the summary fold is COLLAPSED BY DEFAULT; a tab pick opens it, the chevron folds it back', async () => {
+  it('overhaul-test-detail: the fold is RETIRED — every tab body owns the full height below the strip at compact too', async () => {
     stubTiers(true, false)
     const { w } = await mountReport(RUNS_LIST)
-    const fold = w.find('[data-testid="report-summary-fold"]')
-    expect(fold.exists()).toBe(true)
-    expect(fold.attributes('aria-expanded')).toBe('false')
-    // a tab pick opens the fold (the strip stays the switcher)
+    // no disclosure chevron: the strip IS the switcher, the body follows
+    expect(w.find('[data-testid="report-summary-fold"]').exists()).toBe(false)
+    // the Tests body (the tree) renders under the strip; Meta swaps the
+    // WHOLE body — no capped panel, no fold state
+    expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-browser"]').exists()).toBe(true)
     await w.find('[data-testid="pane-tab-meta"]').trigger('click')
-    expect(w.find('[data-testid="report-summary-fold"]').attributes('aria-expanded')).toBe('true')
-    expect(w.find('[data-testid="pane-panel-meta"]').attributes('class')).toContain('fold-open')
-    await w.find('[data-testid="report-summary-fold"]').trigger('click')
-    expect(w.find('[data-testid="report-summary-fold"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -301,7 +301,7 @@ describe('the sheet laws (§4 gate 4)', () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     // park the tree pane mid-scroll
-    const scroller = w.find('.rp-scroll').element as HTMLElement
+    const scroller = w.find('.rp-tabpane').element as HTMLElement
     scroller.scrollTop = 120
     await clickFirstLeaf(w)
     expect(sheet()).toBeTruthy()
@@ -310,7 +310,7 @@ describe('the sheet laws (§4 gate 4)', () => {
     expect(router.currentRoute.value.hash).toBe('')
     await vi.waitFor(() => expect(closed()).toBe(true))
     // the same element, the same offset — the sheet was an overlay, not a swap
-    const after = w.find('.rp-scroll').element as HTMLElement
+    const after = w.find('.rp-tabpane').element as HTMLElement
     expect(after).toBe(scroller)
     expect(after.scrollTop).toBe(120)
     w.unmount()

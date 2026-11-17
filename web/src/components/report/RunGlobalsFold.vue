@@ -42,15 +42,23 @@ const props = defineProps<{
   testrunId: string
   /** the detail envelope's globals section (null: the key is absent) */
   globals: RunGlobalsSection | null
+  /** render ONLY the Global errors fold (the report's Attachments tab:
+   *  the tab lists the attachments/captures itself as its master
+  *  list — the fold would say the same rows twice) */
+  onlyErrors?: boolean
 }>()
 
 /** errors first (the TUI's order: the diagnostics the fold exists for),
  *  then blob attachments, then the stdout/stderr captures (the text
  *  plane Allure's own globalAttachments tab carries) */
 const errorRows = computed(() => (props.globals?.artifacts ?? []).filter((a) => a.kind === 'error'))
-const attachmentRows = computed(() => (props.globals?.artifacts ?? []).filter((a) => a.kind === 'attachment'))
+const attachmentRows = computed(() =>
+  props.onlyErrors ? [] : (props.globals?.artifacts ?? []).filter((a) => a.kind === 'attachment'),
+)
 const captureRows = computed(() =>
-  (props.globals?.artifacts ?? []).filter((a) => a.kind === 'stdout' || a.kind === 'stderr'),
+  props.onlyErrors
+    ? []
+    : (props.globals?.artifacts ?? []).filter((a) => a.kind === 'stdout' || a.kind === 'stderr'),
 )
 
 /** the run-scoped byte/body endpoint: text kinds serve their inline

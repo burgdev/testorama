@@ -46,8 +46,15 @@ const props = withDefaults(
      *  per-result attachment mount. Classification, previews, the modal
      *  and the download all stay identical: one plane, one chip. */
     hrefOverride?: string
+    /** EXPANDED POSTURE (overhaul-test-detail, the Attachments tab's
+     *  right plane): the chip mounts with its preview OPEN — the same
+     *  preview implementation, no click needed; the host pane gives it
+     *  the room (the host's CSS lifts the inline max-height cap). The
+     *  row header stays: name/mime/size, the download and fullscreen
+     *  actions are the pane's actions too. */
+    expanded?: boolean
   }>(),
-  { index: undefined, resultId: '', hrefOverride: undefined },
+  { index: undefined, resultId: '', hrefOverride: undefined, expanded: false },
 )
 
 const href = computed(
@@ -318,6 +325,21 @@ function toggle() {
     void loadObjectUrl()
   }
 }
+
+/** the EXPANDED posture (overhaul-test-detail, the Attachments tab's
+ *  right plane): mounted open — the same loads toggle() performs, no
+ *  click needed. Declared HERE (after the load guards it reads) so
+ *  the immediate run never trips their initialization. */
+function applyExpanded() {
+  open.value = props.expanded
+  if (!props.expanded) return
+  if (['text', 'csv', 'html', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value)
+    void loadText()
+  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
+  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value)
+    void loadObjectUrl()
+}
+watch(() => props.expanded, applyExpanded, { immediate: true })
 
 /** does this kind have a rendered (non-code) view? drives the source
  * toggle's existence (user round 7) */

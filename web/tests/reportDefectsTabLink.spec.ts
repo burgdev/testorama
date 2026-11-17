@@ -111,15 +111,28 @@ function mockApi() {
     if (u.includes('/results/tree')) return treeRoot()
     if (u.includes('search-index.json')) return []
     if (u.includes('/results/') && u.includes('/attachments')) return { data: [] }
+    if (u.includes('/defects/') && u.includes('/occurrences')) {
+      // the selected defect's occurrence walk: this run carries ra
+      return { data: [{ resultId: 'ra', caseId: 'case-1', testrunId: TESTRUN, status: 'failed', createdAt: 9 }] }
+    }
     if (u.includes('/defects')) {
-      // fix-defects-surfaces task 3: the tab's ONE feed is the run's
-      // defects — ?filter=testrun==<id>&state=all (the per-case fan-out
-      // is retired). A foreign /defects call still answers honestly.
+      // fix-defects-surfaces task 3 → overhaul-test-detail: the tab's
+      // ONE feed is the run's defects over the structured filter
+      // (?filter=testrun==<id>[&viewer predicates]&state=all)
       if (eff.searchParams.get('filter')) {
-        expect(eff.searchParams.get('filter')).toBe(`testrun==${TESTRUN}`)
+        expect(eff.searchParams.get('filter')).toContain(`testrun==${TESTRUN}`)
         return { data: [defectRow], page: { total: 1 } }
       }
       return { data: [], page: { total: 0 } }
+    }
+    if (u.includes('/triage/queue')) {
+      return {
+        data: [
+          { id: 'sg1', projectId: PROJECT, kind: 'fingerprint', defectId: DEFECT_ID, caseId: 'case-1', resultId: 'ra', category: 'product', state: 'open', sampleMessage: 'Failed: login matrix', occurrences: 4, firstSeenAt: 1, lastSeenAt: 2 },
+          { id: 'sg2', projectId: PROJECT, kind: 'fingerprint', defectId: 'dfx_other', caseId: 'case-2', resultId: 'rb', category: 'product', state: 'open', sampleMessage: 'unrelated', occurrences: 1, firstSeenAt: 1, lastSeenAt: 2 },
+        ],
+        page: { total: 2 },
+      }
     }
     if (u.includes('/testcases/') && u.includes('/results')) return { data: [{ id: 'ra', status: 'failed', testrun: { id: TESTRUN } }], page: { total: 1 } }
     if (u.includes(`/testruns/${TESTRUN}/results`) && u.includes('api')) return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
@@ -152,8 +165,8 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-describe("the report's Defects pane tab (B1A-06: rows open the defect, the registry is the footer)", () => {
-  it('a defect row links to the DEFECT DETAIL route carrying the defect id', async () => {
+describe("the report's Defects tab (overhaul-test-detail: the run-scoped master-detail)", () => {
+  it('a defect ROW selects in-pane; the ↗ affordance carries the defect DETAIL route (both triage paths live)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -162,11 +175,87 @@ describe("the report's Defects pane tab (B1A-06: rows open the defect, the regis
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    const link = wrapper.find('.rp-defect-title')
-    expect(link.exists()).toBe(true)
-    expect(link.text()).toContain('Failed: login matrix')
-    // the href carries the defect's own page, not the registry
-    expect(link.attributes('href')).toContain(`/defects/${DEFECT_ID}`)
+    // the row is the in-pane selection (the owner: "on selection show
+    // all tests to one defect")
+    const row = wrapper.find('[data-testid="run-defect-row-dfx_1"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('Failed: login matrix')
+    await row.trigger('click')
+    await settle()
+    expect(wrapper.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
+    // the ↗ affordance keeps the B1A-06 triager path: the defect's own
+    // page, carrying the defect id
+    const open = wrapper.find('[data-testid="run-defect-open-dfx_1"]')
+    expect(open.attributes('href')).toContain(`/defects/${DEFECT_ID}`)
+    wrapper.unmount()
+  })
+
+  it('selecting a defect shows ALL its tests in THIS run in the right plane; a test click opens the detail (the #rid law)', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(RUNS_LIST)
+    await router.push(REPORT)
+    const View = (await import('@/views/TestRunReportView.vue')).default
+    wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+    await settle()
+    await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await settle()
+    await wrapper.find('[data-testid="run-defect-row-dfx_1"]').trigger('click')
+    await settle()
+    const pane = wrapper.find('[data-testid="run-defect-tests"]')
+    expect(pane.text()).toContain('Failed: login matrix')
+    expect(pane.text()).toContain('test_login') // the joined display name
+    // the test click opens the report's OWN detail — a shareable hash
+    await wrapper.find('[data-testid="run-defect-test-ra"]').trigger('click')
+    await settle()
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#ra')
+    expect(wrapper.find('[data-testid="run-defect-tests"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("the SUGGESTIONS ride the tab: this run's defects' merge candidates, never foreign ones", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(RUNS_LIST)
+    await router.push(REPORT)
+    const View = (await import('@/views/TestRunReportView.vue')).default
+    wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+    await settle()
+    await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await settle()
+    const body = wrapper.find('[data-testid="run-defects-body"]')
+    expect(body.text()).toContain('Merge suggestions into this run’s defects')
+    expect(body.text()).toContain('Failed: login matrix') // sg1: merge into dfx_1
+    expect(body.text()).not.toContain('unrelated') // sg2 targets a foreign defect
+    wrapper.unmount()
+  })
+
+  it('the structured filter narrows WITHIN the run (the defects context, testrun-scoped)', async () => {
+    const inner = apiMock.getMockImplementation()!
+    let seenFilter = ''
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
+      // the api client carries the filter as a QUERY PARAM — read it
+      // off opts the way the standard mock does
+      if (typeof url === 'string' && url.includes('/defects') && opts?.params && 'filter' in opts.params)
+        seenFilter = String(opts.params.filter)
+      return inner(url as never, opts as never)
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(RUNS_LIST)
+    await router.push(REPORT)
+    const View = (await import('@/views/TestRunReportView.vue')).default
+    wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+    await settle()
+    await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await settle()
+    expect(seenFilter).toBe(`testrun==${TESTRUN}`) // the scope ANDs alone at rest
+    // a viewer predicate composes AFTER the scope — the run never leaks
+    // on the Defects tab the ONLY mounted TorFilter is the tab's own
+    // (the search bar rides the Tests tab)
+    const { default: TorFilter } = await import('@/components/filter/TorFilter.vue')
+    const bar = wrapper.findAllComponents(TorFilter)[0]!
+    bar.vm.$emit('update:filter', 'status==known')
+    await settle()
+    expect(seenFilter).toBe(`testrun==${TESTRUN};status==known`)
+    wrapper.unmount()
   })
 
   it('the footer link keeps the registry reachable, scoped to this run ("This run in Defects →")', async () => {
@@ -178,7 +267,7 @@ describe("the report's Defects pane tab (B1A-06: rows open the defect, the regis
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    const all = wrapper.find('.rp-defects-all')
+    const all = wrapper.find('[data-testid="run-defects-all"]')
     expect(all.exists()).toBe(true)
     expect(all.text()).toBe('This run in Defects →')
     // the registry route, carrying the prefilled run filter (vue-router

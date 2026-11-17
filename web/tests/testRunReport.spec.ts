@@ -228,11 +228,16 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  // the pane-tab pick persists in sessionStorage per project — leaving
+  // a pick behind flips every LATER test's default tab (order
+  // pollution; the tab layout law made it load-bearing: the search
+  // bar and tree render ONLY under Tests now)
+  sessionStorage.clear()
 })
 
-describe('the Failures tab (failures-by-reason over the projection, add-analytics-foundations §4)', () => {
-  /** route the failure-groups fetch through the standard mock with a
-   *  per-test answer (the catch-all would swallow the endpoint) */
+describe('the Failures quick filter (overhaul-test-detail: the tab retired, the owner’s one-gesture equivalent)', () => {
+  /** the census fetch still routes through the standard mock (the
+   *  tags menu's message lane reads it — LAZY, on menu open) */
   function mockFailureGroups(answer: () => unknown) {
     const inner = apiMock.getMockImplementation()!
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
@@ -242,148 +247,52 @@ describe('the Failures tab (failures-by-reason over the projection, add-analytic
     })
   }
 
-  /** the tab data lands through the view's 250ms debounced watcher —
-   *  wait it out on the real clock (the harness has no fake timers) */
-  const settleTabData = () => new Promise((r) => setTimeout(r, 320))
-
-  // the pane-tab pick persists in sessionStorage per project; leaving
-  // 'failures' behind flips every LATER test's default panel away from
-  // Summary (order pollution — this describe owns its cleanup)
-  afterEach(() => sessionStorage.clear())
-
-  it('degrades honestly on 404: the not-mounted copy, no error banner, the tab stays navigable', async () => {
-    mockFailureGroups(() => {
-      throw Object.assign(new Error('not found'), { status: 404 })
-    })
+  it('the tab is RETIRED: the strip carries no Failures tab (the oracle’s sections: Tests/Meta/Defects/Attachments)', async () => {
     const { w } = await mountReport()
-    const tab = w.find('[data-testid="pane-tab-failures"]')
-    expect(tab.exists()).toBe(true)
-    await tab.trigger('click')
-    await settleTabData()
-    const panel = w.find('[data-testid="pane-panel-failures"]')
-    expect(panel.find('[data-testid="failures-not-mounted"]').exists()).toBe(true)
-    expect(panel.text()).toContain('not mounted')
-    // honest degrade, never an alarm: no failed-family error state
-    expect(panel.find('[data-testid="failures-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="pane-tab-failures"]').exists()).toBe(false)
+    expect(w.findAll('[data-testid^="pane-tab-"]').length).toBe(4)
     w.unmount()
   })
 
-  it('serves groups when the route answers: representative message, count, since, and the counter badge', async () => {
-    mockFailureGroups(() => ({
-      data: [
-        {
-          messageKey: 'aaaa1111', status: 'failed', message: 'Connection refused: 127.0.0.1:5432',
-          count: 4, since: 100, sinceRun: 'l0', resultIds: ['ra', 'rb'],
-        },
-        {
-          messageKey: 'bbbb2222', status: 'broken', message: 'element not found: #checkout',
-          count: 1, since: 150, defectId: 'def_1', resultIds: ['rd'],
-        },
-      ],
-    }))
+  it('the ONE-GESTURE equivalent: Failures sets exactly {failed, broken} AND the flat per-case view (the owner: "we can just filter (and use flat view)")', async () => {
     const { w } = await mountReport()
-    // the fetch is LAZY (fix round): opening the tab is what fires it —
-    // only then does the Counter island know the group count
-    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
-    await settleTabData()
-    const tab = w.find('[data-testid="pane-tab-failures"]')
-    // the Counter island carries the group count (TrTabs parity)
-    expect(tab.text()).toContain('2')
-    const rowsEls = w.findAll('[data-testid^="failure-group-"]')
-    expect(rowsEls).toHaveLength(2)
-    expect(rowsEls[0].text()).toContain('Connection refused')
-    expect(rowsEls[0].text()).toContain('4×')
-    expect(rowsEls[0].text()).toContain('since')
-    // the title carries the full story: first-seen run + the defect link
-    expect(rowsEls[0].attributes('title')).toContain('run l0')
-    expect(rowsEls[1].attributes('title')).toContain('linked defect def_1')
-    w.unmount()
-  })
-
-  it('the drill-down opens the representative result as a shareable hash selection', async () => {
-    mockFailureGroups(() => ({
-      data: [
-        { messageKey: 'aaaa1111', status: 'failed', message: 'boom', count: 2, since: 100, resultIds: ['rd'] },
-      ],
-    }))
-    const { w, router } = await mountReport()
-    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
-    await settleTabData()
-    await w.find('[data-testid="failure-group-aaaa1111"]').trigger('click')
+    const btn = w.find('[data-testid="quick-failures"]')
+    expect(btn.exists()).toBe(true)
+    expect(btn.attributes('aria-pressed')).toBe('false')
+    await btn.trigger('click')
     await flushPromises()
-    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#rd')
-    w.unmount()
-  })
-
-  it('a run without failures serves the honest empty copy (no fetch spin, no groups)', async () => {
-    mockFailureGroups(() => {
-      throw new Error('must not be called: no failures to group')
-    })
-    const clean: TestRunDetail = {
-      ...run,
-      verdict: 'passed',
-      counters: { passed: 4, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 4, flaky: 0 },
-    }
-    const inner = apiMock.getMockImplementation()!
-    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
-      const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api') && !u.includes('/results') && !u.includes('/report')) {
-        return { data: clean }
-      }
-      return inner(u, opts as never)
-    })
-    const { w } = await mountReport()
-    await settleTabData()
-    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
-    const panel = w.find('[data-testid="pane-panel-failures"]')
-    expect(panel.text()).toContain('No failures in this run')
-    w.unmount()
-  })
-
-  it('the fetch is LAZY: nothing fires until the tab is first opened (fix round — no 404 per view on route-less servers)', async () => {
-    // the journey suite asserts ZERO failed fetches on every page — an
-    // eager fetch against a server without the read route would 404 on
-    // every run-with-failures view. Pin the laziness at unit level.
-    let calls = 0
-    mockFailureGroups(() => {
-      calls++
-      return { data: [] }
-    })
-    const { w } = await mountReport()
-    await settleTabData()
-    // boot + the full [run, results] fan-out settle: the Failures tab
-    // was never opened — the endpoint must stay untouched
-    expect(calls).toBe(0)
-    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
-    await settleTabData()
-    expect(calls).toBeGreaterThan(0)
-    w.unmount()
-  })
-
-  it('a non-404 failure surfaces the inline error with a Retry that refetches (fix round: the 500 path)', async () => {
-    let broken = true
-    mockFailureGroups(() => {
-      if (broken) throw Object.assign(new Error('upstream exploded'), { status: 500 })
-      return { data: [{ messageKey: 'cccc3333', status: 'failed', message: 'boom', count: 1, since: 100, resultIds: ['ra'] }] }
-    })
-    const { w } = await mountReport()
-    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
-    await settleTabData()
-    const panel = w.find('[data-testid="pane-panel-failures"]')
-    const err = panel.find('[data-testid="failures-error"]')
-    // the inline error block: role=alert, the server's message — and
-    // NOT the 404 not-mounted copy (a 500 is a runtime failure)
-    expect(err.exists()).toBe(true)
-    expect(err.attributes('role')).toBe('alert')
-    expect(err.text()).toContain('upstream exploded')
-    expect(panel.find('[data-testid="failures-not-mounted"]').exists()).toBe(false)
-    // Retry refetches: the server heals → the rows land, the error clears
-    broken = false
-    await err.find('button.rp-inline-retry').trigger('click')
+    // the exact two-status set — the Failed/Broken buttons carry their
+    // own on-states beside it
+    expect(btn.attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-failed"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-broken"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-passed"]').attributes('aria-pressed')).toBe('false')
+    // the flat per-case list is ON
+    expect(w.find('[data-testid="flat-empty"], ul.rp-flat').exists()).toBe(true)
+    // untoggling returns to Total (the empty set)
+    await btn.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="failures-error"]').exists()).toBe(false)
-    expect(w.findAll('[data-testid^="failure-group-"]')).toHaveLength(1)
-    expect(w.find('[data-testid="failure-group-cccc3333"]').text()).toContain('boom')
+    expect(btn.attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-testid="status-failed"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-testid="status-total"]').attributes('aria-pressed')).toBe('true')
+    w.unmount()
+  })
+
+  it('the tags menu’s message lane keeps its LAZY census feed (no fetch until the menu opens — the zero-failed-fetches law)', async () => {
+    let censusCalls = 0
+    mockFailureGroups(() => {
+      censusCalls++
+      return { data: [{ messageKey: 'cccc3333', status: 'failed', message: 'boom boom', count: 1, since: 1, resultIds: ['ra'] }] }
+    })
+    const { w } = await mountReport()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(censusCalls).toBe(0) // never at boot — the tab is gone
+    await w.find('[data-testid="report-tags-btn"]').trigger('click')
+    await flushPromises()
+    expect(censusCalls).toBe(1)
+    const lane = w.findAll('[data-testid^="failure-"]')
+    expect(w.find('.rp-pop').text()).toContain('boom boom')
+    expect(lane.length).toBe(0) // the old tab rows are gone with the tab
     w.unmount()
   })
 })
@@ -518,39 +427,77 @@ describe('the URL law', () => {
   })
 })
 
-describe('the run globals fold (add-run-artifacts task 5: the envelope wiring)', () => {
-  it('the envelope\'s globals key renders the fold in the Summary panel: errors first, collapsed, from the detail response', async () => {
-    runGlobalsSection = {
-      counts: { errors: 2, attachments: 1, stdout: 1, stderr: 0, total: 4 },
-      artifacts: [
-        { id: 'ge1', kind: 'error', name: 'environment bootstrap failed', body: 'RuntimeError: DB unreachable', size: 31, source: 'ingested', createdAt: 1 },
-        { id: 'ge2', kind: 'error', name: 'exit code 139', body: 'segfault', size: 7, source: 'cli', createdAt: 2 },
-        { id: 'ga3', kind: 'attachment', name: 'ci-stdout.log', mime: 'text/plain', size: 2048, hash: 'ab12', source: 'ingested', createdAt: 3 },
-        { id: 'gs4', kind: 'stdout', name: 'stdout', mime: 'text/plain; charset=utf-8', size: 96, body: 'running', source: 'cli', createdAt: 4 },
-      ],
-    }
+describe('the Attachments tab (overhaul-test-detail: globals only, the master-detail)', () => {
+  const globalsWith = (): RunGlobalsSection => ({
+    counts: { errors: 2, attachments: 1, stdout: 1, stderr: 0, total: 4 },
+    artifacts: [
+      { id: 'ge1', kind: 'error', name: 'environment bootstrap failed', body: 'RuntimeError: DB unreachable', size: 31, source: 'ingested', createdAt: 1 },
+      { id: 'ge2', kind: 'error', name: 'exit code 139', body: 'segfault', size: 7, source: 'cli', createdAt: 2 },
+      { id: 'ga3', kind: 'attachment', name: 'ci-stdout.log', mime: 'text/plain', size: 2048, hash: 'ab12', source: 'ingested', createdAt: 3 },
+      { id: 'gs4', kind: 'stdout', name: 'stdout', mime: 'text/plain; charset=utf-8', size: 96, body: 'running', source: 'cli', createdAt: 4 },
+    ],
+  })
+
+  it('globals only: the tab lists the run’s attachments + captures, the errors keep their fold, and NO per-result attachment fetch runs', async () => {
+    runGlobalsSection = globalsWith()
+    const perResultCalls: string[] = []
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/results/') && u.includes('/attachments')) perResultCalls.push(u)
+      return inner(u, opts as never)
+    })
     const { w } = await mountReport()
-    // the Summary panel carries the fold; errors lead; both collapsed
-    const fold = w.find('[data-testid="run-globals-fold"]')
-    expect(fold.exists()).toBe(true)
+    await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
+    await flushPromises()
+    const body = w.find('[data-testid="run-attachments-body"]')
+    expect(body.exists()).toBe(true)
+    // the master list: the blob attachment + the capture (the owner:
+    // "only show Global Attachments")
+    expect(w.find('[data-testid="run-global-row-ga3"]').exists()).toBe(true)
+    expect(w.find('[data-testid="run-global-row-gs4"]').exists()).toBe(true)
+    expect(body.text()).toContain('ci-stdout.log')
+    // the errors keep their collapsed fold below (the C2 grammar)
     const heads = w.findAll('button.csec-head')
-    expect(heads.length).toBe(2)
+    expect(heads.length).toBe(1)
     expect(heads[0]!.text()).toContain('Global errors')
-    expect(heads[0]!.attributes('aria-expanded')).toBe('false')
-    expect(heads[1]!.text()).toContain('Global attachments')
-    expect(heads[1]!.attributes('aria-expanded')).toBe('false')
-    // the preview rides the detail response (rendered inside the
-    // closed fold, no extra fetch needed to open it)
     await heads[0]!.trigger('click')
     expect(w.find('[data-testid="global-error"]').exists()).toBe(true)
     expect(w.find('[data-testid="global-error-preview"]').text()).toContain('DB unreachable')
+    // the retired per-result fan-out NEVER ran (the old tab’s feed)
+    await new Promise((r) => setTimeout(r, 400))
+    expect(perResultCalls).toEqual([])
     w.unmount()
   })
 
-  it('a clean run (no globals key on the envelope) renders NO fold', async () => {
+  it('clicking a global attachment previews it in the RIGHT plane (the shared chip, expanded posture)', async () => {
+    runGlobalsSection = globalsWith()
     const { w } = await mountReport()
+    await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="run-attachment-preview"]').exists()).toBe(false)
+    await w.find('[data-testid="run-global-row-ga3"]').trigger('click')
+    await flushPromises()
+    const pane = w.find('[data-testid="run-attachment-preview"]')
+    expect(pane.exists()).toBe(true)
+    // the same preview implementation the detail’s chips use — the
+    // text kind fetches its body and renders (expanded, no click)
+    expect(pane.find('.att').attributes('data-att-kind')).toBe('text')
+    expect(pane.find('[data-testid="att-chip-text"]').exists()).toBe(true)
+    // the row carries its selected state; another click folds it back
+    expect(w.find('[data-testid="run-global-row-ga3"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-testid="run-global-row-ga3"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="run-attachment-preview"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a clean run (no globals key on the envelope) renders the honest empty state, no fold', async () => {
+    const { w } = await mountReport()
+    await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="run-globals-fold"]').exists()).toBe(false)
-    expect(w.findAll('button.csec-head').length).toBe(0)
+    expect(w.find('[data-testid="run-attachments-body"]').text()).toContain('No global attachments on this run.')
     w.unmount()
   })
 })
@@ -657,38 +604,39 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('report-v3 item 2: the run-summary TABS replace v2’s collapsibles (no result tab; Summary default; panels switch)', async () => {
+  it('overhaul-test-detail: the tab layout law — the strip reads Tests/Meta/Defects/Attachments, the tree+filters render ONLY under Tests', async () => {
     const { w } = await mountReport()
-    // the strip: exactly the five tabs, real tab semantics (Failures
-    // = failures-by-reason over the message_key projection, §4)
     const tabs = w.findAll('[data-testid^="pane-tab-"]')
     expect(tabs.map((t) => t.attributes('data-testid'))).toEqual([
-      'pane-tab-summary',
+      'pane-tab-tests',
       'pane-tab-meta',
-      'pane-tab-failures',
       'pane-tab-defects',
       'pane-tab-attachments',
     ])
     expect(tabs[0]!.attributes('role')).toBe('tab')
-    // Summary is the DEFAULT for a run WITH results (the spec
-    // scenario; a resultless run opens on Meta — the fresh-run law’s
-    // own test below) and its panel shows the pass-rate story; the
-    // dropped Result section’s links live here too
+    // Tests is the DEFAULT for a run WITH results: its panel carries
+    // the filter cluster + the tree (the owner: "Only under Summary
+    // (rename to Tests)")
     expect(tabs[0]!.attributes('aria-selected')).toBe('true')
-    expect(w.find('[data-testid="pane-panel-summary"]').exists()).toBe(true)
-    expect(w.find('[data-testid="pane-panel-summary"]').text()).toContain('passed')
-    // NO result tab and NO v2 collapsibles anywhere
-    expect(w.find('[data-testid="summary-section-result"]').exists()).toBe(false)
-    expect(w.findAll('[data-testid^="summary-section-"]').length).toBe(0)
-    // switching tabs swaps the panel: Meta carries the run properties
-    // (the MetadataSection anatomy — env.* prefix-stripped first)
+    expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
+    expect(w.find('.rp-controls').exists()).toBe(true)
+    expect(w.find('[data-testid="report-browser"]').exists()).toBe(true)
+    // switching to Meta swaps the WHOLE pane: no tree, no filters —
+    // the properties sections own the full height (the oracle’s own
+    // section anatomy)
     await tabs[1]!.trigger('click')
     expect(w.find('[data-testid="pane-panel-meta"]').exists()).toBe(true)
-    expect(w.find('[data-testid="run-meta-section"]').exists()).toBe(true)
+    expect(w.find('.rp-controls').exists()).toBe(false)
+    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
+    expect(w.find('[data-testid="run-meta-env"]').exists()).toBe(true)
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
-    expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('executor.name')
-    expect(tabs[1]!.attributes('aria-selected')).toBe('true')
-    expect(tabs[0]!.attributes('aria-selected')).toBe('false')
+    // Defects and Attachments own their panes the same way
+    await tabs[2]!.trigger('click')
+    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
+    expect(w.find('[data-testid="run-defects-body"]').exists()).toBe(true)
+    await tabs[3]!.trigger('click')
+    expect(w.find('[data-testid="run-attachments-body"]').exists()).toBe(true)
+    expect(w.find('.rp-controls').exists()).toBe(false)
     w.unmount()
   })
 
@@ -704,33 +652,33 @@ describe('the left panel contract', () => {
     const strip = w.find('.rp-pane-tabs')
     const tab = (key: string) => w.find(`[data-testid="pane-tab-${key}"]`)
     // ROVING tabindex: the selected tab is the strip’s tab stop
-    expect(tab('summary').attributes('tabindex')).toBe('0')
+    expect(tab('tests').attributes('tabindex')).toBe('0')
     expect(tab('meta').attributes('tabindex')).toBe('-1')
     // the panel is labelled by the selected tab (real id linkage)
-    expect(w.find('[data-testid="pane-panel-summary"]').attributes('aria-labelledby')).toBe('pane-tab-summary')
-    expect(tab('summary').attributes('id')).toBe('pane-tab-summary')
+    expect(w.find('[data-testid="pane-panel-tests"]').attributes('aria-labelledby')).toBe('pane-tab-tests')
+    expect(tab('tests').attributes('id')).toBe('pane-tab-tests')
     // → moves selection + focus to Meta (automatic activation)
     await strip.trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
     expect(tab('meta').attributes('aria-selected')).toBe('true')
-    expect(tab('summary').attributes('aria-selected')).toBe('false')
+    expect(tab('tests').attributes('aria-selected')).toBe('false')
     expect(tab('meta').attributes('tabindex')).toBe('0')
-    expect(tab('summary').attributes('tabindex')).toBe('-1')
+    expect(tab('tests').attributes('tabindex')).toBe('-1')
     expect(document.activeElement?.id).toBe('pane-tab-meta')
     expect(w.find('[data-testid="pane-panel-meta"]').attributes('aria-labelledby')).toBe('pane-tab-meta')
-    // ← steps back to Summary; ← AGAIN wraps to the LAST tab
+    // ← steps back to Tests; ← AGAIN wraps to the LAST tab
     await strip.trigger('keydown', { key: 'ArrowLeft' })
     await flushPromises()
-    expect(tab('summary').attributes('aria-selected')).toBe('true')
-    expect(document.activeElement?.id).toBe('pane-tab-summary')
+    expect(tab('tests').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.id).toBe('pane-tab-tests')
     await strip.trigger('keydown', { key: 'ArrowLeft' })
     await flushPromises()
     expect(tab('attachments').attributes('aria-selected')).toBe('true')
     expect(document.activeElement?.id).toBe('pane-tab-attachments')
     await strip.trigger('keydown', { key: 'Home' })
     await flushPromises()
-    expect(tab('summary').attributes('aria-selected')).toBe('true')
-    expect(document.activeElement?.id).toBe('pane-tab-summary')
+    expect(tab('tests').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.id).toBe('pane-tab-tests')
     // End lands on the last tab again
     await strip.trigger('keydown', { key: 'End' })
     await flushPromises()
@@ -770,12 +718,14 @@ describe('the left panel contract', () => {
     const { w } = await mountReport()
     const tab = (key: string) => w.find(`[data-testid="pane-tab-${key}"]`)
     expect(tab('meta').attributes('aria-selected')).toBe('true')
-    expect(w.find('[data-testid="run-meta-section"]').exists()).toBe(true)
-    // the properties ARE the panel’s content: executor + env rows
+    // the properties ARE the panel’s content: the sectioned anatomy
+    // (Executor first — the oracle’s order — then Environments)
+    expect(w.find('[data-testid="run-meta-executor"]').exists()).toBe(true)
+    expect(w.find('[data-testid="run-meta-env"]').exists()).toBe(true)
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('executor.name')
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
     // the auto-pick is not a preference: the session store keeps the
-    // viewer’s own earlier pick untouched
+    // viewer’s own earlier pick untouched (the legacy value verbatim)
     expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('summary')
     w.unmount()
     asFullRun()
@@ -789,10 +739,12 @@ describe('the left panel contract', () => {
     }
     asFreshLiveRun()
     const { w } = await mountReport()
-    await w.find('[data-testid="pane-tab-summary"]').trigger('click')
+    await w.find('[data-testid="pane-tab-tests"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="pane-tab-summary"]').attributes('aria-selected')).toBe('true')
-    expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('summary')
+    expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
+    // the stored pick is the RENAMED key value (a legacy 'summary' is
+    // the same pick — the migration law)
+    expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('tests')
     w.unmount()
     asFullRun()
   })
@@ -1441,7 +1393,10 @@ describe('href scheme guard (run-5 rider, isHttpUrl parity)', () => {
       ],
     })
     const { w } = await mountReport()
-    // the summary pane's links list: one real anchor, two inert spans
+    // the links list rides the META tab now (the summary panel retired)
+    await w.find('[data-testid="pane-tab-meta"]').trigger('click')
+    await flushPromises()
+    // the meta pane's links list: one real anchor, two inert spans
     const anchors = w.findAll('.rp-links a')
     expect(anchors).toHaveLength(1)
     expect(anchors[0]!.attributes('href')).toBe('https://git.example/c/abc123')

@@ -416,7 +416,19 @@ async function load() {
       selectedSuggestionId.value = ''
     if (selectedMuteId.value && !mutes.value.some((mu) => mu.id === selectedMuteId.value))
       selectedMuteId.value = ''
-    if (selectedDefectId.value) {
+    // DEFECT DEEP LINKS NEVER DIE ON PAGE CAPS (overhaul-test-detail,
+    // the owner's report: "The defect links do not work"): the report's
+    // Defects tab links to /defects/{id}, and this clear used to drop
+    // any defect not among the feed's first 30 open / 60 closed rows —
+    // on registries past those pages the link landed on the bare
+    // registry with the URL still naming the defect (a URL/pane
+    // mismatch, the exact trap the route watcher's own review fix
+    // warns about). The URL is the truth: a defect id the route names
+    // stays open (the detail fetches by id on its own); the registry's
+    // own rows keep their live filtering untouched. The side channels
+    // (?s=/?m=) keep their visibility clear — they are registry-local
+    // selections, never deep-link subjects.
+    if (selectedDefectId.value && route.name !== 'defect-detail') {
       const known = [...openRows.value, ...closedRows.value].some((d) => d.id === selectedDefectId.value)
       if (!known) selectedDefectId.value = ''
     }

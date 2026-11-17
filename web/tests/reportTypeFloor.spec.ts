@@ -51,7 +51,9 @@ const LEDGER: Record<string, [number, number]> = {
   // fix-run-totals-design: [0,1] — the counts dl left with one of its
   // two --tor-text-min uses (the totals ride CounterBar's chips now);
   // the donut's "passed" label stays
-  'src/components/report/RunOverviewView.vue': [0, 1],
+  // [aux=1]: the trend run-link strip's anchors (the a11y fallback —
+  // the same 2xs classification WidgetRenderer's own strip carries)
+  'src/components/report/RunOverviewView.vue': [1, 1],
   'src/components/report/compare/AttachmentsSection.vue': [0, 2],
   'src/components/report/TagLabelPopup.vue': [1, 0],
   'src/components/report/compare/PairHeader.vue': [1, 0],

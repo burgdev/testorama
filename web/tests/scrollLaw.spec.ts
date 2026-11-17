@@ -80,7 +80,7 @@ describe('per-pane scroll law — the document never scrolls', () => {
     // the whole report); bare (?nav=0) owns the viewport — dvh there
     expect(ruleHas(reportVue, '.rp', 'height: 100%')).toBe(true)
     expect(ruleHas(reportVue, '.rp-bare', 'height: 100dvh')).toBe(true)
-    expect(ruleHas(reportVue, '.rp-scroll', 'overflow-y: auto')).toBe(true)
+    expect(ruleHas(reportVue, '.rp-tabpane', 'overflow-y: auto')).toBe(true)
     expect(ruleHas(detailBodyVue, '.rp-detail', 'overflow-y: auto')).toBe(true)
   })
 

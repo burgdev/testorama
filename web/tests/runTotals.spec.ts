@@ -207,7 +207,7 @@ describe('the section is "Run totals" everywhere', () => {
     w.unmount()
   })
 
-  it('the report Summary tab does NOT duplicate the counts (the clickable status row owns them)', async () => {
+  it('the report Tests tab does NOT duplicate the counts (the overview owns them; the status row filters)', async () => {
     // the runViewAndMarkers mount rig (the report view is heavy in
     // jsdom: pre-load the lazy route targets, mock the run's calls)
     await import('@/views/TestRunsView.vue')
@@ -244,9 +244,12 @@ describe('the section is "Run totals" everywhere', () => {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    const panel = w.find('[data-testid="pane-panel-summary"]')
+    const panel = w.find('[data-testid="pane-panel-tests"]')
     expect(panel.exists()).toBe(true)
     expect(panel.find('.counters').exists()).toBe(false)
+    // the Tests panel carries no pass-rate figure either — the retired
+    // Summary panel's % moved to the OVERVIEW (the one counters story)
+    expect(panel.find('.rp-rate').exists()).toBe(false)
     // the clickable status row (the filter wiring) survived untouched
     expect(w.find('[data-testid="status-total"]').exists()).toBe(true)
     expect(w.find('[data-testid="status-failed"]').exists()).toBe(true)

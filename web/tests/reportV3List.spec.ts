@@ -107,14 +107,22 @@ const defect = (id: string): Defect => ({
   createdAt: 1, updatedAt: 2,
 } as unknown as Defect)
 
-const attachment = (resultId: string, name: string) => ({
-  name, mime: 'image/png', size: 2048, missed: false,
-  url: `/api/v1/a/${resultId}/${name}`,
-})
-
-/** the tab-count scenario carrier: 2 defects, 4 attachments */
+/** the tab-count scenario carrier: 2 defects, 4 GLOBAL artifacts (the
+ *  overhaul law: the Attachments tab counts and lists the run's
+ *  globals only — 2 attachments + 2 captures; the per-result fan-out
+ *  is retired) */
 const defectRows = [defect('d1'), defect('d2')]
-const attachmentRows = [attachment('rx1', 'shot-1'), attachment('rx1', 'shot-2'), attachment('rx2', 'shot-3'), attachment('ry1', 'shot-4')]
+const globalArtifact = (id: string, kind: 'attachment' | 'stdout' | 'stderr' | 'error', name: string, over: Record<string, unknown> = {}) =>
+  ({ id, kind, name, mime: 'text/plain', size: 2048, source: 'ingested', createdAt: 3, ...over })
+const runGlobals = {
+  counts: { errors: 0, attachments: 2, stdout: 1, stderr: 1, total: 4 },
+  artifacts: [
+    globalArtifact('ga1', 'attachment', 'shot-1'),
+    globalArtifact('ga2', 'attachment', 'shot-2'),
+    globalArtifact('gc3', 'stdout', 'run-stdout', { body: 'running', mime: 'text/plain; charset=utf-8' }),
+    globalArtifact('gc4', 'stderr', 'run-stderr', { body: '', mime: 'text/plain; charset=utf-8' }),
+  ],
+}
 
 /** per-mount mock options (the item-5 edge tests): a defects DELAY
  *  holds the response so a run switch can race it; the clean run
@@ -171,10 +179,6 @@ function mockApi() {
       }
     }
     if (u.includes('search-index.json')) return runRows(rid).map((r) => ({ id: r.id, name: r.name, fullName: r.fullName, labels: '' }))
-    if (u.includes('/results/') && u.includes('/attachments')) {
-      const aid = u.split('/results/')[1]?.split('/attachments')[0] ?? ''
-      return { data: attachmentRows.filter((a) => a.url.includes(aid)) }
-    }
     if (u.includes('/defects')) {
       if (mockOpts.defectsDelay) await new Promise((r) => setTimeout(r, mockOpts.defectsDelay))
       return { data: rid === CLEAN_RUN ? [] : defectRows, page: { total: rid === CLEAN_RUN ? 0 : defectRows.length } }
@@ -197,7 +201,8 @@ function mockApi() {
     }
     if (u.includes('/report') && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
     if (u.includes('/testruns') && (u.includes('?') || u.endsWith('/testruns'))) return { data: [], page: { total: 0 } }
-    if (u.includes('/testruns/') && u.includes('api')) return { data: runDetail(rid) }
+    if (u.includes('/testruns/') && u.includes('api'))
+      return { data: runDetail(rid), ...(rid === CLEAN_RUN ? {} : { globals: runGlobals }) }
     return { data: {} }
   })
 }
@@ -240,13 +245,13 @@ afterEach(() => {
 })
 
 describe('item 2 — the run-summary tabs carry counts', () => {
-  it('the spec scenario: Defects (2) and Attachments (4) badges; Summary default', { timeout: 15000 }, async () => {
+  it('the spec scenario: Defects (2) badge, Attachments (4) badge over the GLOBALS, Tests default', { timeout: 15000 }, async () => {
     const { w } = await mountReport()
     // the tab data rides the [run, results] watcher's 250ms trailing
     // debounce — let it land before reading badges (deterministic, not
     // timing luck)
     await new Promise((r) => setTimeout(r, 400))
-    expect(w.find('[data-testid="pane-tab-summary"]').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
     // the badges ride the tabs (Counter islands — plain text in jsdom)
     expect(w.find('[data-testid="pane-tab-defects"]').text()).toContain('2')
     expect(w.find('[data-testid="pane-tab-attachments"]').text()).toContain('4')
@@ -254,10 +259,12 @@ describe('item 2 — the run-summary tabs carry counts', () => {
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('Defect d1')
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('Defect d2')
-    // and Attachments lists all four
+    // and Attachments lists the four GLOBAL artifacts (2 attachments +
+    // 2 captures — the per-result rows are retired with the fan-out)
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
     const att = w.find('[data-testid="pane-panel-attachments"]').text()
-    for (const n of ['shot-1', 'shot-2', 'shot-3', 'shot-4']) expect(att).toContain(n)
+    for (const n of ['shot-1', 'shot-2', 'run-stdout', 'run-stderr']) expect(att).toContain(n)
+    expect(apiMock.mock.calls.some(([u]) => String(u).includes('/results/') && String(u).includes('/attachments'))).toBe(false)
     w.unmount()
   })
 })
@@ -488,7 +495,7 @@ describe('item 2 — tab-data edges (review round)', () => {
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('No failures in this run')
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
-    expect(w.find('[data-testid="pane-panel-attachments"]').text()).toContain('attachments live on each result')
+    expect(w.find('[data-testid="pane-panel-attachments"]').text()).toContain('No global attachments on this run.')
     w.unmount()
   })
 

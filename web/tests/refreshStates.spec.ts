@@ -84,7 +84,13 @@ const DEFECT_ROW = {
   id: 'dfc-1', projectId: PROJECT, title: 'Login rejects valid users', state: 'open',
   category: 'functional', createdBy: 'user:u1', createdAt: 1, updatedAt: 2, occurrences: 3,
 }
-const ATTACHMENT_ROW = { name: 'screenshot.png', mime: 'image/png', size: 123, missed: false, url: '/files/x.png' }
+/** the run's GLOBAL artifact (overhaul-test-detail: the Attachments
+ *  tab lists the detail envelope's globals only — the per-result
+ *  fan-out retired) */
+const GLOBALS_SECTION = {
+  counts: { errors: 0, attachments: 1, stdout: 0, stderr: 0, total: 1 },
+  artifacts: [{ id: 'ga1', kind: 'attachment', name: 'screenshot.png', mime: 'image/png', size: 123, source: 'ingested', createdAt: 3 }],
+}
 const treeRoot = () => ({
   data: {
     groupBy: 'suite', levels: ['suite'], node: '', nodeName: '',
@@ -111,13 +117,12 @@ function mockReportApi() {
       if (hangTabData) return new Promise(() => {}) // never settles: loading stays true
       return { data: [DEFECT_ROW], page: { total: 1 } }
     }
-    if (u.includes('/results/') && u.includes('/attachments')) {
-      if (hangTabData) return new Promise(() => {})
-      return { data: [ATTACHMENT_ROW] }
-    }
     if (u.includes('/results') && u.includes('api')) return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
     if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
-    if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api')) return { data: runState }
+    if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api')) {
+      if (hangTabData) return new Promise(() => {}) // the run refetch hangs: the loaded globals must stay
+      return { data: runState, globals: GLOBALS_SECTION }
+    }
     return { data: {} }
   })
 }
@@ -307,13 +312,13 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
     counters: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0, newFails: 0 },
   })
 
-  it('results landing return the default to Summary — ONCE, through the live settle', async () => {
+  it('results landing return the default to Tests — ONCE, through the live settle', async () => {
     runState = freshRunState()
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     // the law opened the fresh run on Meta (properties present, no results)
     expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
-    expect(w.find('[data-testid="run-meta-section"]').exists()).toBe(true)
+    expect(w.find('[data-testid="run-meta-executor"]').exists()).toBe(true)
 
     // the first batch lands: the run detail answers with results now —
     // the SSE progress frame triggers the 1200ms debounced settle
@@ -329,8 +334,8 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
 
     // the normal default returned — exactly once (a second settle with
     // the same counters must not flip anything)
-    expect(w.find('[data-testid="pane-tab-summary"]').attributes('aria-selected')).toBe('true')
-    expect(w.find('[data-testid="pane-panel-summary"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -398,11 +403,12 @@ describe('report: a live settle never blanks the defects/attachments tabs (B3)',
     expect(w.text()).toContain('Login rejects valid users')
     expect(w.text()).not.toContain('Loading defects')
 
-    // the attachments tab follows the same law
+    // the attachments tab follows the same law over its OWN feed — the
+    // detail envelope's globals: a hanging run refetch never blanks
+    // the loaded global rows (the identity-stable envelope write)
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
     await settle()
     expect(w.text()).toContain('screenshot.png')
-    expect(w.text()).not.toContain('Loading attachments')
     w.unmount()
   })
 })

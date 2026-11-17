@@ -255,29 +255,40 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     w.unmount()
   })
 
-  it('the failure-group drill-down opens as its own history entry (Back returns to the unselected report)', async () => {
+  it('the DEFECT-TEST drill-down opens as its own history entry (Back returns inside the report)', async () => {
     const inner = apiMock.getMockImplementation()!
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/failure-groups')) {
-        return { data: [{ messageKey: 'aaaa1111', status: 'failed', message: 'boom', count: 2, since: 100, resultIds: ['rd'] }] }
-      }
+      if (u.includes('/defects/') && u.includes('/occurrences'))
+        return { data: [{ resultId: 'rd', caseId: 'case-d', testrunId: TESTRUN, status: 'broken', createdAt: 5 }] }
+      if (u.includes('/defects') && u.includes('api'))
+        return { data: [{ id: 'dfx1', projectId: 'demo', title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }], page: { total: 1 } }
       return inner(u, opts as never)
     })
     const { w, router } = await mountReport(RUNS_LIST)
-    await w.find('[data-testid="pane-tab-failures"]').trigger('click')
-    await new Promise((r) => setTimeout(r, 320))
-    await w.find('[data-testid="failure-group-aaaa1111"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 400)) // the debounced tab data
+    await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 60))
+    await w.find('[data-testid="run-defect-row-dfx1"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 60))
+    expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
+    await w.find('[data-testid="run-defect-test-rd"]').trigger('click')
     await settle()
     expect(router.currentRoute.value.hash).toBe('#rd')
+    // Back returns INSIDE the report (to the defect's test list), and
+    // Forward re-opens the detail — the deep-link law
     router.back()
     await settle()
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('')
+    expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
+    router.forward()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#rd')
     w.unmount()
   })
 
-  it('REGRESSION GUARD: the in-app (< back) still closes the selection to the overview and disables honestly', async () => {
+  it('REGRESSION GUARD: the in-app (< back) closes the selection to the overview — and NEVER disables (the honest back)', async () => {
     const { w, router } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)
     const back = w.find('[data-testid="report-back-btn"]')
@@ -286,7 +297,25 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     await settle()
     expect(router.currentRoute.value.hash).toBe('')
     expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
-    expect(w.find('[data-testid="report-back-btn"]').attributes('disabled')).toBeDefined()
+    // THE OVERHAUL PIN (the owner: "The back button does not work in a
+    // test run" — the entry posture URL has no hash): still enabled,
+    // and the click goes DETERMINISTICALLY to the project's runs list
+    expect(w.find('[data-testid="report-back-btn"]').attributes('disabled')).toBeUndefined()
+    expect(w.find('[data-testid="report-back-btn"]').attributes('title')).toBe('Back to test runs')
+    await w.find('[data-testid="report-back-btn"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('testruns')
+    expect(router.currentRoute.value.params.project).toBe(PROJECT)
+    w.unmount()
+  })
+
+  it('the honest back keeps the maintainer flag (?show=hidden rides to the runs list)', async () => {
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}?show=hidden`)
+    await w.find('[data-testid="report-back-btn"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('testruns')
+    expect(router.currentRoute.value.query.show).toBe('hidden')
     w.unmount()
   })
 })
+

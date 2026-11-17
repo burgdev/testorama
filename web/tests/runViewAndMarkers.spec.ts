@@ -181,8 +181,10 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
     await settle()
     expect(router.currentRoute.value.hash).toBe('')
     expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
-    // nothing selected → back is honestly disabled
-    expect(w.find('[data-testid="report-back-btn"]').attributes('disabled')).toBeDefined()
+    // nothing selected → the honest back is NEVER disabled (the
+    // overhaul law: it walks to the runs list deterministically)
+    expect(w.find('[data-testid="report-back-btn"]').attributes('disabled')).toBeUndefined()
+    expect(w.find('[data-testid="report-back-btn"]').attributes('title')).toBe('Back to test runs')
     w.unmount()
   })
 

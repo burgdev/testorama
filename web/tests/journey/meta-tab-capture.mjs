@@ -81,8 +81,10 @@ for (const theme of ['light', 'dark']) {
   await shoot(`ours-meta-${theme}`, `${ours}/spaces/general/projects/demo/testruns/${fullRun}/report`, async () => {
     await page.click('[data-testid="pane-tab-meta"]')
     await page.waitForTimeout(600)
-    const sec = await page.locator('[data-testid="run-meta-section"]').count()
-    if (!sec) throw new Error('run-meta-section did not render')
+    // the sectioned anatomy (overhaul-test-detail): Executor first,
+    // Environments under it
+    const sec = await page.locator('[data-testid="run-meta-executor"]').count()
+    if (!sec) throw new Error('run-meta-executor did not render')
   })
   await shoot(`awesome-meta-${theme}`, `${awesomeBase}/testruns/${fullRun}/report/awesome/`, async () => {
     // open the failing result (rich labels: epic/feature/story/severity)

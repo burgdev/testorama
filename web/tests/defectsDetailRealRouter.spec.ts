@@ -124,3 +124,30 @@ describe('detail v2 through the real router: ?tab= is a preference that outlives
   })
 })
 
+// ── defect deep links stay open beyond the registry's pages ──────────
+// (overhaul-test-detail, the owner: "The defect links do not work" —
+// the report's Defects tab links to /defects/{id}; the view's load()
+// used to CLEAR the selection when the defect was not among the feed's
+// loaded rows, so a link past the registry's first pages landed on the
+// bare registry with the URL still naming the defect)
+describe('defect deep links beyond the registry page caps (overhaul-test-detail)', () => {
+  const D99 = { ...D1, id: 'd99', title: 'deep defect' }
+  const detail99 = { data: { defect: D99, links: [], occurrences: [], mutes: [] } }
+
+  it('a defect NOT in the loaded registry rows still opens its detail pane (the URL is the truth)', async () => {
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (/\/defects\/d99$/.test(path)) return Promise.resolve(detail99)
+      return base(path, opts)
+    })
+    // the registry feed serves its first page WITHOUT d99 — the deep
+    // link's defect lives past the caps (any page shape: >30 open,
+    // >60 closed, an active filter, a stale search)
+    const { w } = await boot('/projects/p1/defects/d99')
+    await flushPromises(); await flushPromises()
+    const view = w.find('[data-testid="defect-view"]')
+    expect(view.exists()).toBe(true)
+    expect(view.attributes('data-kind')).toBe('defect')
+    expect(w.text()).toContain('deep defect')
+  })
+})

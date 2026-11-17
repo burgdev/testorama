@@ -214,7 +214,13 @@ try {
       for (const view of VIEWS) {
         if (vp.only && !vp.only.includes(view.name)) continue
         const url = base + view.path(runId)
-        await page.goto(url, { waitUntil: 'networkidle' })
+        // DOMCONTENTLOADED + a settle window, never networkidle: the
+        // report holds an intentional long-lived SSE connection
+        // (/api/v1/events — the live subscription), which keeps the
+        // network forever "idle- ineligible" (overhaul-test-detail:
+        // the fresh-server rebuild exposed the fragile wait)
+        await page.goto(url, { waitUntil: 'domcontentloaded' })
+        await page.waitForTimeout(2500)
         if (view.grouping) {
           // OUR hierarchy dropdown: switch to the view's grouping (a tab the
           // project's grouping_options must offer — seed it beforehand)

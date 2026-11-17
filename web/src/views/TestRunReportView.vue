@@ -73,12 +73,15 @@ import type {
   LiveEvent,
   ReportStatus,
   ResultItem,
+  RunArtifactView,
   RunGlobalsSection,
   TestRunDetail,
   TestRunDetailEnvelope,
   TreeNode,
+  TriageSuggestion,
+  ViewerAttachmentLink,
 } from '@/api/types'
-import { absTime, humanBytes, humanDuration, passRatePct, relTime } from '@/lib/format'
+import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
 import { fromRsqlChains, isChip, quoteValue, toRsqlChains, unquoteValue } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
@@ -89,6 +92,7 @@ import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
+import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
@@ -657,13 +661,45 @@ function onSheetClose() {
 
 /** the Overview button: at wide it IS the dismissal (the pane shows
  *  the overview); below wide there is no pane — the button opens the
- *  overview sheet instead */
+ *  overview sheet instead. The dismissal also folds the tab-local
+ *  master-detail selections (a defect's test list / an attachment
+ *  preview) — the overview is the whole right plane. */
 function onOverviewButton() {
   if (!wide.value) {
     overviewSheet.value = true
     return
   }
   clearSelection()
+  selectedDefectId.value = ''
+  selectedAttachmentId.value = ''
+}
+
+/** THE HONEST BACK (the owner's report 2026-11-17, the demo-proven
+ *  break: "The back button does not work in a test run" — the entry
+ *  posture URL has no hash and the button sat disabled). One level
+ *  down per click, never disabled, and the bottom level is a
+ *  DETERMINISTIC destination (the ui-shell back law — never
+ *  router.back(), which is history roulette on a shared/pasted
+ *  link): the project's runs list, the session flags riding along
+ *  like every deterministic back in the family. */
+function onBackButton() {
+  if (selected.value || selectLoading.value || selectMissing.value) {
+    clearSelection()
+    return
+  }
+  if (selectedDefectId.value) {
+    clearDefectSelection()
+    return
+  }
+  if (selectedAttachmentId.value) {
+    selectedAttachmentId.value = ''
+    return
+  }
+  void router.push({
+    name: 'testruns',
+    params: projectParams(project.value),
+    query: showHidden.value ? { show: 'hidden' } : {},
+  })
 }
 
 // --- filters ---------------------------------------------------------------------
@@ -705,13 +741,33 @@ const transition = ref<TransitionKind>('')
 const transitionMenuOpen = ref(false)
 const tagMenuOpen = ref(false)
 /** the tags/messages menu toggle: opening also ensures the failure
- *  census is loaded (the message suggestion lane reads it; the fetch
- *  is the Failures tab's own lazy read — it no-ops without failures,
- *  honoring the zero-failed-fetches law on route-less servers). */
+ *  census is loaded (the message suggestion lane reads it — the
+ *  retired Failures tab's own lazy read, kept for the lane; it
+ *  no-ops without failures, honoring the zero-failed-fetches law on
+ *  route-less servers). */
 function toggleTagMenu() {
   tagMenuOpen.value = !tagMenuOpen.value
-  if (tagMenuOpen.value && !failureGroups.value.length && !failuresLoading.value && !failuresNotMounted.value)
+  if (tagMenuOpen.value && !failureGroups.value.length && !failuresLoading.value)
     void fetchFailureGroups()
+}
+
+/** THE FAILURES QUICK FILTER (the Failures tab's one-gesture
+ *  equivalent — the owner: "failures we can just filter (and use flat
+ *  view) which gives the same result"): one toggle sets the exact
+ *  {failed, broken} status set AND switches the flat per-case view
+ *  on; untoggling returns to Total (the empty set). On exactly when
+ *  the set is exactly failed+broken — the Failed/Broken status
+ *  buttons keep their own independent on-states beside it. */
+const failuresQuick = computed(
+  () => statusSet.value.has('failed') && statusSet.value.has('broken') && statusSet.value.size === 2,
+)
+function toggleFailuresQuick() {
+  if (failuresQuick.value) {
+    statusSet.value = new Set()
+    return
+  }
+  statusSet.value = new Set(STATUS_KEYS.filter((k) => k === 'failed' || k === 'broken'))
+  flatChoice.value = 'flat' // the per-case view: the census grouped by case
 }
 
 const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: string; hint: string }[] = [
@@ -1132,39 +1188,47 @@ function onPanelKeydown(e: KeyboardEvent) {
 }
 
 // --- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
-//     sections became a tab strip (Summary / Meta / Defects /
-//     Attachments; the RESULT section is DROPPED: the header carries
-//     verdict + lifecycle + finish reason, and its one unique payload —
-//     the rendered run links — lives at the Summary tab's foot).
-//     Anatomy = the L1 detail-tab vocabulary: allureIcons on every tab,
-//     Counter islands (TrTabs parity). The choice is session-scoped per
-//     project (the tree grouping's persistence law); Summary stays the
-//     default for runs WITH results, and a resultless run opens on Meta
-//     (the fresh-run law below — fix-meta-tab).
-type PaneTab = 'summary' | 'meta' | 'failures' | 'defects' | 'attachments'
+//     sections became a tab strip. OVERHAUL-TEST-DETAIL (the owner's
+//     layout law, the oracle's own section anatomy): the strip reads
+//     Tests / Meta / Defects / Attachments and the ACTIVE tab owns
+//     the FULL HEIGHT below the strip — the filter cluster and the
+//     tree render ONLY under Tests (the awesome report's own sidebar:
+//     Results · Global Attachments · Global Errors · Metadata each
+//     own the pane; our capped 320px panel above an always-on tree
+//     was the divergence). The RESULT section stays DROPPED (the
+//     header carries verdict + lifecycle + finish reason; its run
+//     links live on the Meta tab now). Anatomy = the L1 detail-tab
+//     vocabulary: allureIcons on every tab, Counter islands (TrTabs
+//     parity). The choice is session-scoped per project (the tree
+//     grouping's persistence law); Tests stays the default for runs
+//     WITH results, and a resultless run opens on Meta (the
+//     fresh-run law below — fix-meta-tab).
+type PaneTab = 'tests' | 'meta' | 'defects' | 'attachments'
 const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
-  { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
+  { key: 'tests', label: 'Tests', icon: allureIcons.lineGeneralChecklist3 },
   // META (fix-meta-tab, the owner's word): the run's properties —
   // Allure's own name for the surface is "Metadata" (the awesome i18n
   // key ui.metadata); the tab reads Meta per the owner's ruling.
   { key: 'meta', label: 'Meta', icon: allureIcons.lineGeneralInfoCircle },
-  // FAILURES-BY-REASON (add-analytics-foundations §4): the run's failed
-  // results grouped by the message_key projection — representative
-  // message, count, since, drill-down. Sits beside Defects: the same
-  // triage story from the projection side (unconfirmed groups without
-  // a defect yet). Degrades honestly when the read route is absent
-  // (see fetchFailureGroups' contract note).
-  { key: 'failures', label: 'Failures', icon: allureIcons.lineAlertsAlertCircle },
+  // DEFECTS: the run-scoped triage master-detail (this change) — the
+  // run's defects + the merge-candidate suggestions, the tests of the
+  // selected defect in the right plane
   { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
+  // ATTACHMENTS: ONLY the run's globals (the owner: "Attachments
+  // should only show Global Attachments") — attachments + captures
+  // left, the clicked one previewing right; global errors fold below
   { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
 ]
 const paneTabKey = () => `tor.report.paneTab:${project.value}`
 function restorePaneTab(): PaneTab {
   try {
     const v = sessionStorage.getItem(paneTabKey())
-    return PANE_TABS.some((t) => t.key === v) ? (v as PaneTab) : 'summary'
+    // the OVERHAUL rename: a session pick stored as 'summary' (the
+    // old first tab) is the same pick — it opens Tests
+    const val = v === 'summary' ? 'tests' : v
+    return PANE_TABS.some((t) => t.key === val) ? (val as PaneTab) : 'tests'
   } catch {
-    return 'summary' // storage unavailable (private mode) — the default stands
+    return 'tests' // storage unavailable (private mode) — the default stands
   }
 }
 const paneTab = ref<PaneTab>(restorePaneTab())
@@ -1206,7 +1270,7 @@ function pickPaneTab(key: PaneTab) {
 /** the law's evaluation — on the run detail landing (boot, run
  *  switch, live refresh): zero results → Meta (once per run visit);
  *  results arriving on an auto-picked Meta → the one-time return to
- *  Summary, cancelled the moment the viewer interacts with the strip */
+ *  Tests, cancelled the moment the viewer interacts with the strip */
 watch(
   () => [run.value?.id, run.value?.counters?.total ?? 0] as const,
   ([id, total]) => {
@@ -1218,24 +1282,10 @@ watch(
       // the normal default returns — exactly once, never against a
       // viewer who has touched the strip since the auto-pick
       metaAutoPicked.value = false
-      paneTab.value = 'summary'
+      paneTab.value = 'tests'
     }
   },
 )
-
-/** THE SUMMARY FOLD (Block 0 R3, §2.4 the report row): at compact the
- *  run-summary panel folds under the tab strip — COLLAPSED BY DEFAULT
- *  so the tree (the report's core) takes the pane's height. Pure view
- *  state; the CSS owns the instant default (`.rp-pane-panel` hides at
- *  ≤640 unless `.fold-open`) so the first compact paint is already
- *  folded — no pre-mount flash of the wide posture. Picking a tab
- *  opens the fold (the strip stays the switcher); the strip's chevron
- *  is the honest disclosure (aria-expanded + aria-controls). */
-const summaryFold = ref(false)
-function onPaneTabClick(key: PaneTab) {
-  pickPaneTab(key)
-  if (compact.value) summaryFold.value = true
-}
 
 /** WAI-ARIA tabs, the full pattern (review round): ROVING tabindex
  *  (0 on the selected tab, -1 on the rest) + ←/→/Home/End — selection
@@ -1249,6 +1299,16 @@ const paneTabsEl = ref<HTMLElement | null>(null)
  *  so "A…" never clips with no sign more exists). Shared logic with
  *  the defect detail's tab strip: composables/useScrollFades. */
 const paneTabsFade = useScrollFades(paneTabsEl)
+function onPaneTabClick(key: PaneTab) {
+  pickPaneTab(key)
+  // a tab switch closes the tab-local selections (the master-detail
+  // panes belong to their tabs; Meta/Tests show the overview right)
+  selectedDefectId.value = ''
+  selectedAttachmentId.value = ''
+}
+
+/** WAI-ARIA tab keys: ←/→ roam, Home/End jump — selection follows
+ *  focus (automatic activation); the focused tab regains focus */
 function onPaneTabsKeydown(e: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
   e.preventDefault()
@@ -1268,47 +1328,52 @@ function onPaneTabsKeydown(e: KeyboardEvent) {
 }
 
 /** the tab badges (TrTabs parity — Counter islands; hidden when 0):
- *  Summary = the run's result total, Meta = properties, Failures =
- *  failure groups, Defects / Attachments = their row counts. */
+ *  Tests = the run's result total, Meta = properties, Defects /
+ *  Attachments = their row counts (defects + suggestions, the globals
+ *  attachments + captures). */
 function paneTabCount(key: PaneTab): number {
   switch (key) {
-    case 'summary':
+    case 'tests':
       return counters.value?.total ?? 0
     case 'meta':
-      return propRows.value.env.length + propRows.value.rest.length
-    case 'failures':
-      return failureGroups.value.length
+      return propRows.value.env.length + propRows.value.executor.length + propRows.value.rest.length
     case 'defects':
-      return defectsRows.value.length
+      return defectsRows.value.length + defectSuggestions.value.length
     case 'attachments':
-      return attachmentsRows.value.length
+      return globalAttachmentRows.value.length + globalCaptureRows.value.length + globalErrorRows.value.length
   }
 }
 
 const counters = computed(() => run.value?.counters ?? null)
-/** THE pass rate (shared passRatePct): passed/total — one definition,
- *  the dashboard column and this summary agree (81% vs 75% is gone) */
-const passRate = computed(() => {
-  const c = counters.value
-  return c ? passRatePct(c) : null
-})
+// the pass-rate figure lives on the OVERVIEW (the right plane) since
+// the tab layout law retired the Summary panel — RunOverviewView
+// computes it through the same shared passRatePct
 
 const propRows = computed(() => {
   const props = run.value?.properties ?? {}
   const entries = Object.entries(props).sort(([a], [b]) => a.localeCompare(b))
   const env = entries.filter(([k]) => k.startsWith('env.') || k.startsWith('environment.'))
-  const rest = entries.filter(([k]) => !k.startsWith('env.') && !k.startsWith('environment.'))
-  return { env, rest }
+  const executor = entries.filter(([k]) => k.startsWith('executor.') || k.startsWith('build.'))
+  const rest = entries.filter(
+    ([k]) =>
+      !k.startsWith('env.') &&
+      !k.startsWith('environment.') &&
+      !k.startsWith('executor.') &&
+      !k.startsWith('build.'),
+  )
+  return { env, executor, rest }
 })
 
-/** the Meta tab's rows (fix-meta-tab): MetadataSection's `name →
- *  values` shape over the run's properties — env.* first with the
- *  prefix stripped (the v2 display rule), the rest raw-keyed */
-const metaRows = computed(() => {
-  const strip = (k: string) => k.replace(/^env\.|^environment\./, '')
-  const row = (k: string) => ({ name: strip(k), values: [run.value?.properties?.[k] ?? ''] })
-  return [...propRows.value.env, ...propRows.value.rest].map(([k]) => row(k))
-})
+/** the Meta tab's SECTIONS (the owner: "Meta shows Envs and Executor,
+ *  full height"): MetadataSection's `name → values` shape, grouped —
+ *  Environments (env.* prefix-stripped), Executor (executor. and
+ *  build. keys — the oracle lists executor first), Other (the rest,
+ *  raw-keyed). */
+const metaStrip = (k: string) => k.replace(/^env\.|^environment\./, '')
+const metaRow = (k: string) => ({ name: metaStrip(k), values: [run.value?.properties?.[k] ?? ''] })
+const metaEnvRows = computed(() => propRows.value.env.map(([k]) => metaRow(k)))
+const metaExecutorRows = computed(() => propRows.value.executor.map(([k]) => metaRow(k)))
+const metaOtherRows = computed(() => propRows.value.rest.map(([k]) => metaRow(k)))
 
 // the executor's build identity (add-run-identity-labels): build.order
 // is the CI run number testo watch captures (GITHUB_RUN_NUMBER,
@@ -1342,65 +1407,228 @@ const buildUrl = computed(() => {
 // and the tab's count badge with them.
 const defectsRows = ref<Defect[]>([])
 const defectsLoading = ref(false)
+/** a filter-parse 400 (the server is the parser of record): shown
+ *  INLINE in the tab's filter bar (the TorFilter error line, the
+ *  registry's own law), never as a failed tab */
+const defectsFilterError = ref('')
 let dseq = 0
 const DEFECT_FETCH_CAP = 60
-const DEFECT_ROWS_SHOWN = 12
-const ATTACHMENT_RESULT_CAP = 30
+
+/** THE RUN-SCOPED STRUCTURED FILTER (the owner: "similar filter than
+ *  on the defect page"): the SAME defects context TorFilter the
+ *  registry mounts (status / category / testcase / testrun), scoped
+ *  `testrun==<this run>` — the scope ANDs with whatever the viewer
+ *  adds, so the tab never lists another run's defects. */
+const defectFilter = ref('')
+const defectsWire = computed(() =>
+  [`testrun==${testrunId.value}`, defectFilter.value.trim()].filter(Boolean).join(';'))
 
 async function fetchDefects() {
   const mySeq = ++dseq
+  defectsFilterError.value = ''
   // no failures to triage, or the flat set still belongs to the
-  // PREVIOUS run (the same stale-set law as fetchAttachments — an
-  // occurrence cannot exist in a run without a failure). The
-  // early-return paths CLEAR rows + loading: they are the CURRENT
-  // owner — a superseded in-flight call's finally is seq-guarded out
-  // (a stuck "Loading defects…" was the review round's catch)
+  // PREVIOUS run (an occurrence cannot exist in a run without a
+  // failure). The early-return paths CLEAR rows + loading: they are
+  // the CURRENT owner — a superseded in-flight call's finally is
+  // seq-guarded out (a stuck "Loading defects…" was the review round's
+  // catch)
   if (!hasFailures.value || resultsRun.value !== testrunId.value) {
     defectsRows.value = []
     defectsLoading.value = false
+    if (selectedDefectId.value) selectedDefectId.value = ''
     return
   }
   defectsLoading.value = true
   try {
     const res = await api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects`, {
-      params: { filter: `testrun==${testrunId.value}`, state: 'all', limit: DEFECT_FETCH_CAP },
+      params: { filter: defectsWire.value, state: 'all', limit: DEFECT_FETCH_CAP },
     })
     if (mySeq !== dseq) return // a newer call owns the rows
     defectsRows.value = [...res.data].sort((a, b) => b.updatedAt - a.updatedAt)
-  } catch {
-    if (mySeq === dseq) defectsRows.value = [] // the tab degrades to the honest empty state
+    // a filter change can hide the selected defect — the selection
+    // follows the visible rows (the registry's own law)
+    if (selectedDefectId.value && !defectsRows.value.some((d) => d.id === selectedDefectId.value))
+      selectedDefectId.value = ''
+  } catch (err) {
+    if (mySeq !== dseq) return
+    const e = err as { status?: number; message?: string }
+    if (e?.status === 400) {
+      // the filter's own verdict: inline in the bar, the tab stays up
+      defectsFilterError.value = e?.message ?? 'invalid filter'
+    } else {
+      defectsRows.value = [] // the tab degrades to the honest empty state
+    }
   } finally {
     if (mySeq === dseq) defectsLoading.value = false
   }
 }
 
+// the filter's own refetch lane (the registry's debounce law)
+watch(defectsWire, () => void fetchDefects())
+
+// ── THE SUGGESTIONS (the owner: "under defects I want to see
+//    suggestions as well") — the registry's merge candidates INTO
+//    THIS RUN's defects: the queue's fingerprint suggestions whose
+//    defectId names one of the run's listed defects. One bounded
+//    feed, filtered client-side (the queue endpoint has no testrun
+//    dimension; the defectId join is the honest run scope). ─────────
+interface DefectSuggestionRow {
+  id: string
+  defectId: string
+  caseId: string
+  message: string
+  occurrences: number
+}
+const defectSuggestions = ref<DefectSuggestionRow[]>([])
+let sgseq = 0
+const SUGGESTION_FETCH_CAP = 50
+
+async function fetchDefectSuggestions() {
+  const mySeq = ++sgseq
+  const known = new Set(defectsRows.value.map((d) => d.id))
+  if (!known.size) {
+    defectSuggestions.value = []
+    return
+  }
+  try {
+    const env = await api<ListEnvelope<TriageSuggestion>>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/triage/queue`,
+      { params: { state: 'open', kind: 'fingerprint', limit: SUGGESTION_FETCH_CAP } },
+    )
+    if (mySeq !== sgseq) return
+    defectSuggestions.value = (env.data ?? [])
+      .filter((s) => s.defectId && known.has(s.defectId))
+      .map((s) => ({
+        id: s.id,
+        defectId: s.defectId!,
+        caseId: s.caseId,
+        message: s.sampleMessage ?? '',
+        occurrences: s.occurrences,
+      }))
+  } catch {
+    if (mySeq === sgseq) defectSuggestions.value = [] // the section degrades honestly
+  }
+}
+
+// the suggestions follow the defects (same ownership lane)
+watch(defectsRows, () => void fetchDefectSuggestions())
+
+// ── THE DEFECT MASTER-DETAIL (the owner: "on selection show all tests
+//    to one defect") — selecting a defect shows its tests in THIS run
+//    in the right plane; a test click opens the report's own detail
+//    (the #rid push law). View state, never URL state: the tab is a
+//    run-scoped lens, the URL's selection law stays the tests'. ────
+const selectedDefectId = ref('')
+const selectedDefect = computed(() => defectsRows.value.find((d) => d.id === selectedDefectId.value) ?? null)
+
+/** one of the selected defect's tests in this run (the occurrence
+ *  joined with the loaded flat set for the display name; a result
+ *  beyond the loaded page resolves by id on click) */
+interface DefectTestRow {
+  resultId: string
+  caseId: string
+  status: string
+  name: string
+  createdAt: number
+}
+const defectTests = ref<DefectTestRow[]>([])
+const defectTestsLoading = ref(false)
+const defectTestsCapped = ref(false)
+let dtseq = 0
+const DEFECT_OCCURRENCE_PAGE = 200
+const DEFECT_OCCURRENCE_PAGES = 3 // 600 newest occurrences walked, then honest cap
+
+async function fetchDefectTests(defectId: string) {
+  const mySeq = ++dtseq
+  defectTestsLoading.value = true
+  defectTestsCapped.value = false
+  const rows: DefectTestRow[] = []
+  let capped = false
+  try {
+    let cursor = ''
+    for (let page = 0; page < DEFECT_OCCURRENCE_PAGES; page++) {
+      const env = await api<{
+        data: { resultId: string; caseId: string; testrunId: string; status: string; createdAt: number }[]
+        links?: { next?: string }
+      }>(
+        `/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(defectId)}/occurrences`,
+        { params: { limit: DEFECT_OCCURRENCE_PAGE, ...(cursor ? { cursor } : {}) } },
+      )
+      for (const o of env.data ?? []) {
+        if (o.testrunId !== testrunId.value) continue
+        const known = results.value.find((r) => r.id === o.resultId)
+        rows.push({
+          resultId: o.resultId,
+          caseId: o.caseId,
+          status: o.status || known?.status || 'unknown',
+          name: known?.name || known?.stableKey || o.caseId,
+          createdAt: o.createdAt,
+        })
+      }
+      const next = env.links?.next ?? ''
+      if (!next) break // the defect's whole occurrence walk is done
+      const m = /[?&]cursor=([^&]+)/.exec(next)
+      cursor = m ? decodeURIComponent(m[1]!) : ''
+      if (!cursor) break
+      if (page === DEFECT_OCCURRENCE_PAGES - 1) capped = true
+    }
+    if (mySeq !== dtseq) return
+    // newest first (the endpoint's order kept), deduped by result
+    const seen = new Set<string>()
+    defectTests.value = rows.filter((r) => (seen.has(r.resultId) ? false : seen.add(r.resultId)))
+    defectTestsCapped.value = capped
+  } catch {
+    if (mySeq !== dtseq) return
+    defectTests.value = [] // the pane degrades to the honest empty state
+  } finally {
+    if (mySeq === dtseq) defectTestsLoading.value = false
+  }
+}
+
+function selectDefect(d: Defect) {
+  if (selectedDefectId.value === d.id) return
+  selectedDefectId.value = d.id
+  selectedAttachmentId.value = ''
+  void fetchDefectTests(d.id)
+}
+function clearDefectSelection() {
+  selectedDefectId.value = ''
+  defectTests.value = []
+}
+watch(selectedDefectId, (id) => {
+  if (!id) {
+    defectTests.value = []
+    defectTestsLoading.value = false
+  }
+})
+
+/** open one of the selected defect's tests: the SAME law every test
+ *  open follows — an OPEN, so it pushes (browser Back returns to the
+ *  defect's test list inside the report) and keeps the query; the
+ *  resolve reaches beyond the loaded page through the id== fetch. */
+function openDefectTest(resultId: string) {
+  void resolveRid(resultId)
+  writeSelectionHash(`#${encodeURIComponent(resultId)}`, 'push')
+}
+
 // ── failures-by-reason over the projection (§4: the Failures tab) ─────────
 //
 // CONTRACT NOTE (flagged for the D0/server lane): message_key IS
-// stamped at ingest (internal/ingest/service.go → test_results.
-// message_key, committed in §1) but NO read path exists yet — neither
-// an RSQL field nor a grouping endpoint. This fetcher speaks the shape
-// the read route will serve, mirroring the milestones wave-1 pattern
-// (components/milestones/api.ts): 404 degrades to the honest
-// not-mounted state and the tab lights up unchanged once the route
-// lands. Expected route:
+// ── the failure census (the tags menu's message-suggestion lane) ───
 //
-//   GET /api/v1/projects/{p}/testruns/{testRun}/failure-groups
-//        ?limit=50            (bounded; ordered by count desc)
-//   → {data: FailureReasonGroup[]}
-//
-//   FailureReasonGroup = {
-//     messageKey: string      // the projection identity (status + first
-//                             // normalized message line — sha256)
-//     status: 'failed'|'broken'  // the identity carries the status
-//     message: string         // representative first line (raw, this
-//                             // run's newest occurrence)
-//     count: number           // failing results in THIS run sharing the key
-//     since: number           // epoch ms: first occurrence PROJECT-WIDE
-//     sinceRun?: string       // the run id of that first occurrence
-//     defectId?: string       // the match-time defect snapshot (known)
-//     resultIds: string[]     // this run's results in the group (bounded
-//   }                         // ≤20, count-desc; the drill-down set)
+// THE FAILURES TAB IS RETIRED (the owner's ruling, this change: "we
+// probably dont need failures, more interesting are defects, and
+// failures we can just filter (and use flat view) which gives the
+// same result") — the one-gesture equivalent is the Failures quick
+// filter on the Tests tab (failed+broken as one toggle, flat view
+// on). The FABLE-style rationale for the owner: the endpoint serves
+// real groups, but the tab duplicated the defect registry's triage
+// story with a weaker drill-down (one representative result); the
+// filter + flat per-case view IS the same census, grouped by case,
+// without a second triage surface to maintain. THE FEED STAYS: the
+// tags menu's message lane (message: chips) reads this census, lazily
+// fetched on menu open (the zero-failed-fetches law against
+// route-less servers).
 interface FailureReasonGroup {
   messageKey: string
   status: 'failed' | 'broken'
@@ -1413,13 +1641,7 @@ interface FailureReasonGroup {
 }
 const failureGroups = ref<FailureReasonGroup[]>([])
 const failuresLoading = ref(false)
-const failuresError = ref('')
-/** 404 from the read route: the not-mounted honest state (never an
- *  error banner — the projection data exists, the HTTP surface does
- *  not, and that is a server-lane fact, not a runtime failure) */
-const failuresNotMounted = ref(false)
 let fgseq = 0
-const FAILURE_GROUP_CAP = 20
 
 async function fetchFailureGroups() {
   const mySeq = ++fgseq
@@ -1431,8 +1653,6 @@ async function fetchFailureGroups() {
     return
   }
   failuresLoading.value = true
-  failuresNotMounted.value = false
-  failuresError.value = ''
   try {
     const env = await api<{ data?: FailureReasonGroup[] }>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/failure-groups`,
@@ -1440,109 +1660,51 @@ async function fetchFailureGroups() {
     )
     if (mySeq !== fgseq) return // a newer call owns the rows
     failureGroups.value = env.data ?? []
-  } catch (err) {
-    if (mySeq !== fgseq) return
-    const e = err as { status?: number; message?: string }
-    if (e?.status === 404) {
-      failuresNotMounted.value = true
-      failureGroups.value = []
-    } else {
-      failuresError.value = e?.message ?? 'Failure groups did not load'
-    }
+  } catch {
+    if (mySeq === fgseq) failureGroups.value = [] // not-mounted or failed: no message lane, honestly empty
   } finally {
     if (mySeq === fgseq) failuresLoading.value = false
   }
 }
 
-/** LAZY FETCH (fix round): the failure-groups read route does not
- *  exist on every server yet (the contract note above) — the eager
- *  fan-out meant one GUARANTEED 404 per run-with-failures view, even
- *  when the tab was never opened (tripping the journey suite's
- *  zero-failed-fetches law against route-less servers). The fetch now
- *  fires on FIRST tab activation — ComposedResultDetail's heavy-tab
- *  pattern — and the [run, results] watcher only follows once opened
- *  (a session-restored 'failures' tab counts as opened: immediate).
- *  The count badge honestly stays hidden until then: the group count
- *  is unknown until the endpoint answers. */
-const failuresOpened = ref(false)
-watch(
-  paneTab,
-  (t) => {
-    if (t === 'failures' && !failuresOpened.value) {
-      failuresOpened.value = true
-      void fetchFailureGroups()
-    }
-  },
-  { immediate: true },
+// attachments: ONLY the run's globals (the owner: "Attachments
+// should only show Global Attachments") — the detail envelope's
+// globals section (attachments + stdout/stderr captures; errors keep
+// their fold below). The retired per-result fan-out over failing
+// results is gone. Clicking a row previews it in the right plane
+// (the shared AttachmentChip in its expanded posture — one preview
+// implementation, the pane just gives it room).
+const globalAttachmentRows = computed(() =>
+  (runGlobals.value?.artifacts ?? []).filter((a) => a.kind === 'attachment' && !a.pending),
 )
-
-/** the drill-down: open the group's representative result in the
- *  detail pane (resolveRid reaches beyond the loaded page through the
- *  id== fetch; the hash write makes it a shareable deep link and the
- *  route.hash watcher's echo guard stops the double resolve). An OPEN,
- *  so it pushes (back law: Back returns to the unselected report) and
- *  keeps the query like every selection write. */
-function openFailureGroup(g: FailureReasonGroup) {
-  const rid = g.resultIds[0]
-  if (!rid) return
-  void resolveRid(rid)
-  writeSelectionHash(`#${encodeURIComponent(rid)}`, 'push')
+const globalCaptureRows = computed(() =>
+  (runGlobals.value?.artifacts ?? []).filter((a) => a.kind === 'stdout' || a.kind === 'stderr'),
+)
+const globalErrorRows = computed(() => (runGlobals.value?.artifacts ?? []).filter((a) => a.kind === 'error'))
+/** the run-scoped byte/body endpoint globals serve from (the same
+ *  URL RunGlobalsFold's chips ride) */
+function globalBodyUrl(id: string): string {
+  return `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/artifacts/${encodeURIComponent(id)}`
 }
-
-// attachments across this run's failing results (the triage surfaces:
-// the failure screenshot lives here)
-interface RunAttachment {
-  name: string
-  mime: string
-  size: number
-  missed: boolean
-  url: string
-  resultId: string
-  resultName: string
+/** the chip's link shape for one global artifact (classification
+ *  reads mime + name; size drives the inline cap) */
+function globalChipLink(a: RunArtifactView): ViewerAttachmentLink {
+  return {
+    id: a.id,
+    name: a.name,
+    contentType: a.mime || '',
+    contentLength: a.size,
+    missed: a.missed,
+  }
 }
-const attachmentsRows = ref<RunAttachment[]>([])
-const attachmentsLoading = ref(false)
-let aseq = 0
-
-async function fetchAttachments() {
-  const mySeq = ++aseq
-  // no failing results, or the flat set still belongs to the PREVIOUS
-  // run — both clear honestly (a live run losing its last failure must
-  // not keep stale attachment rows), loading included (same ownership
-  // law as fetchDefects)
-  if (!hasFailures.value || resultsRun.value !== testrunId.value) {
-    attachmentsRows.value = []
-    attachmentsLoading.value = false
-    return
-  }
-  const failing = results.value.filter((r) => r.status === 'failed' || r.status === 'broken').slice(0, ATTACHMENT_RESULT_CAP)
-  if (!failing.length) {
-    if (mySeq === aseq) {
-      attachmentsRows.value = []
-      attachmentsLoading.value = false
-    }
-    return
-  }
-  attachmentsLoading.value = true
-  try {
-    const lists = await Promise.all(
-      failing.map((r) =>
-        api<{ data: Array<{ name: string; mime: string; size: number; missed: boolean; url: string }> }>(
-          `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results/${encodeURIComponent(r.id)}/attachments`,
-        ).catch(() => ({ data: [] })),
-      ),
-    )
-    if (mySeq !== aseq) return // a newer call owns the rows
-    const rows: RunAttachment[] = []
-    failing.forEach((r, i) => {
-      for (const a of lists[i]?.data ?? []) {
-        rows.push({ ...a, resultId: r.id, resultName: r.name ?? r.stableKey })
-      }
-    })
-    attachmentsRows.value = rows
-  } finally {
-    if (mySeq === aseq) attachmentsLoading.value = false
-  }
+const selectedAttachmentId = ref('')
+const selectedAttachment = computed(
+  () =>
+    [...globalAttachmentRows.value, ...globalCaptureRows.value].find((a) => a.id === selectedAttachmentId.value) ?? null,
+)
+function selectAttachment(id: string) {
+  selectedAttachmentId.value = selectedAttachmentId.value === id ? '' : id
+  selectedDefectId.value = ''
 }
 
 /** links (Result section): the rendered report links (commit/ticket/log
@@ -1897,14 +2059,16 @@ watch(
       // stale Defects badge under the new run's header for the fetch
       // window is a lie, even a brief one)
       defectsRows.value = []
-      attachmentsRows.value = []
+      defectSuggestions.value = []
+      selectedDefectId.value = ''
+      defectFilter.value = ''
+      selectedAttachmentId.value = ''
       // the globals section is run-scoped the same way (a stale fold
-      // under the new run's summary would lie harder than a badge)
+      // under the new run's tabs would lie harder than a badge)
       runGlobals.value = null
       // R3: the sheet posture's view state never leaks across runs —
-      // the overview sheet folds, the compact summary fold re-collapses
+      // the overview sheet folds
       overviewSheet.value = false
-      summaryFold.value = false
       // ITEM 2: the pane tab is session-scoped PER PROJECT — a run switch
       // inside the same project keeps it, a project switch restores that
       // project's own pick (the tree grouping's law). fix-meta-tab: the
@@ -1937,25 +2101,24 @@ watch(results, () => {
 })
 
 // the run-scoped TAB data (item 2) true-scales when the run AND the flat
-// set land: fetchDefects/fetchAttachments read BOTH (hasFailures from the
-// run, the failing cases from the flat set) — at boot they race empty
-// and early-return, so the Defects/Attachments tabs would sit empty
-// forever (the v2 sections' latent bug, surfaced by item 2's count
-// badges). This watcher is their ONE owner (a settle's fetchRun+
-// fetchResults writes re-fire it — defects/attachments follow every
-// true-up exactly once, never once per caller). Short trailing debounce:
-// the pair of writes inside one settle coalesces, and rapid order flips
-// cost one fan-out, not one per flip. Seq guards make overlaps safe.
+// set land: fetchDefects reads BOTH (hasFailures from the run, the
+// ownership from the flat set) — at boot they race empty and
+// early-return, so the Defects tab would sit empty forever (the v2
+// sections' latent bug, surfaced by item 2's count badges). This
+// watcher is their ONE owner (a settle's fetchRun+ fetchResults
+// writes re-fire it — defects follow every true-up exactly once,
+// never once per caller). The attachments feed rides the run detail
+// envelope itself (no fan-out); the failure census stays LAZY (the
+// tags menu's message lane owns its fetch). Short trailing debounce:
+// the pair of writes inside one settle coalesces, and rapid order
+// flips cost one fan-out, not one per flip. Seq guards make overlaps
+// safe.
 let tabDataTimer: ReturnType<typeof setTimeout> | null = null
 watch([() => run.value, results], () => {
   if (tabDataTimer) clearTimeout(tabDataTimer)
   tabDataTimer = setTimeout(() => {
     tabDataTimer = null
     void fetchDefects()
-    // failure groups are LAZY (see failuresOpened): they ride the
-    // fan-out only once the tab has been opened — never at boot
-    if (failuresOpened.value) void fetchFailureGroups()
-    void fetchAttachments()
   }, 250)
 })
 
@@ -2019,7 +2182,9 @@ onBeforeUnmount(() => {
   // fan-out is pure noise on the next page's fetch budget)
   if (tabDataTimer) clearTimeout(tabDataTimer)
   dseq++
-  aseq++
+  sgseq++
+  dtseq++
+  fgseq++
 })
 
 const sortMenuOpen = ref(false)
@@ -2169,18 +2334,17 @@ const durationText = computed(() => {
           </Breadcrumbs>
         </div>
         <div class="rp-headrow">
-          <!-- ITEM 2 (report-ux-refinements): `(< back)` + `(Overview)`
-               replace the old `(< Overview)` navigation — the run-detail
-               ROUTE is retired; the overview LIVES in this report's
-               right pane now. Both return to it: back closes the
-               selected test, Overview is the explicit destination. -->
+          <!-- THE HONEST BACK (this change): one level down per click,
+               never disabled — a test selection closes, a tab-local
+               selection (a defect's test list, an attachment preview)
+               closes, and the bottom level goes DETERMINISTICALLY to
+               the project's runs list (the ui-shell back law). -->
           <button
             type="button"
             class="rp-back"
             data-testid="report-back-btn"
-            title="Back to the run overview"
-            :disabled="!selected"
-            @click="clearSelection()"
+            :title="selected ? 'Back to the run overview' : 'Back to test runs'"
+            @click="onBackButton()"
           >
             <TorIcon
               name="chevron-left"
@@ -2368,127 +2532,499 @@ const durationText = computed(() => {
         @retry="retryRefresh"
       />
 
-      <div class="rp-scroll">
-        <!-- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
-             sections became tabs (icons + counts; no RESULT tab: the
-             header carries verdict + lifecycle + finish). The strip is
-             the L1 detail-tab vocabulary; the panel is height-capped so
-             the tree keeps its room (long lists scroll inside). -->
-        <!-- the strip + its compact fold toggle share one row: the tabs
-             stay the switcher at every tier, the chevron (compact only)
-             is the honest disclosure for the panel below (R3 §2.4) -->
-        <div class="rp-pane-head">
-          <div
-            ref="paneTabsEl"
-            class="rp-pane-tabs"
-            role="tablist"
-            aria-label="Run summary sections"
-            :data-scroll="paneTabsFade"
-            @keydown="onPaneTabsKeydown"
-          >
-            <button
-              v-for="t in PANE_TABS"
-              :id="`pane-tab-${t.key}`"
-              :key="t.key"
-              type="button"
-              class="rp-pane-tab"
-              role="tab"
-              :aria-selected="paneTab === t.key"
-              :tabindex="paneTab === t.key ? 0 : -1"
-              :data-testid="`pane-tab-${t.key}`"
-              @click="onPaneTabClick(t.key)"
-            >
-              <PreactIsland
-                class="rp-pane-tab-icon"
-                :comp="SvgIcon"
-                :island-props="{ id: t.icon, size: 'xs' }"
-              />
-              <span class="rp-pane-tab-label">{{ t.label }}</span>
-              <PreactIsland
-                v-if="paneTabCount(t.key) > 0"
-                :comp="Counter"
-                :island-props="{ count: paneTabCount(t.key), size: 's' }"
-              />
-            </button>
-          </div>
+      <!-- ITEM 2 (report-v3) → OVERHAUL-TEST-DETAIL: the strip reads
+             Tests / Meta / Defects / Attachments and the ACTIVE tab
+             owns the FULL HEIGHT below it (the oracle's own section
+             anatomy) — the filter cluster and the tree render only
+             under Tests; the height-capped panel and its compact fold
+             are retired. -->
+      <div class="rp-pane-head">
+        <div
+          ref="paneTabsEl"
+          class="rp-pane-tabs"
+          role="tablist"
+          aria-label="Run summary sections"
+          :data-scroll="paneTabsFade"
+          @keydown="onPaneTabsKeydown"
+        >
           <button
-            v-if="compact"
+            v-for="t in PANE_TABS"
+            :id="`pane-tab-${t.key}`"
+            :key="t.key"
             type="button"
-            class="rp-pane-fold"
-            :aria-expanded="summaryFold"
-            :aria-controls="`pane-panel-${paneTab}`"
-            aria-label="Toggle the run summary section"
-            data-testid="report-summary-fold"
-            @click="summaryFold = !summaryFold"
+            class="rp-pane-tab"
+            role="tab"
+            :aria-selected="paneTab === t.key"
+            :tabindex="paneTab === t.key ? 0 : -1"
+            :data-testid="`pane-tab-${t.key}`"
+            @click="onPaneTabClick(t.key)"
           >
-            <TorIcon
-              name="chevron-down"
-              :size="14"
+            <PreactIsland
+              class="rp-pane-tab-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: t.icon, size: 'xs' }"
+            />
+            <span class="rp-pane-tab-label">{{ t.label }}</span>
+            <PreactIsland
+              v-if="paneTabCount(t.key) > 0"
+              :comp="Counter"
+              :island-props="{ count: paneTabCount(t.key), size: 's' }"
             />
           </button>
         </div>
+      </div>
+      <!-- THE TAB PANE: the active tab's body, full height, its own
+             scroll — Tests carries the sticky filter cluster + the
+             tree; Meta/Defects/Attachments carry their own planes -->
+      <div
+        :id="`pane-panel-${paneTab}`"
+        class="rp-tabpane"
+        role="tabpanel"
+        :data-testid="`pane-panel-${paneTab}`"
+        :aria-labelledby="`pane-tab-${paneTab}`"
+      >
+        <!-- TESTS: the sticky filter cluster + the tree, ONLY under
+               this tab (the owner's layout law) -->
         <div
-          :id="`pane-panel-${paneTab}`"
-          class="rp-pane-panel"
-          :class="{ 'fold-open': summaryFold }"
-          role="tabpanel"
-          :data-testid="`pane-panel-${paneTab}`"
-          :aria-labelledby="`pane-tab-${paneTab}`"
+          v-if="paneTab === 'tests'"
+          class="rp-tests"
         >
-          <!-- SUMMARY: the globals folds (errors first, the C2 grammar;
-               nothing when the run carries no globals), then the
-               pass-rate story + flaky/new/known chips + the run's
-               rendered links (the dropped Result tab's one unique
-               payload — its verdict/finish lines live in the header) -->
-          <div v-if="paneTab === 'summary'">
-            <RunGlobalsFold
-              :project="project"
-              :testrun-id="testrunId"
-              :globals="runGlobals"
-            />
+          <!-- the STICKY filter cluster (awesome pins its search+filters
+             above the tree; ours does exactly that) -->
+          <div class="rp-controls">
             <div
-              v-if="counters"
-              class="rp-summary"
+              class="rp-search"
+              @keydown="onPopoverKey"
             >
-              <div class="rp-rate">
-                <span class="rp-rate-n tor-nums">{{ passRate ?? '—' }}<small>%</small></span>
-                <span class="rp-rate-l">passed</span>
-              </div><!-- fix-run-totals-design: the counts render ONCE in
-                   the report — the clickable status row below the tree
-                   (the awesome-parity summary+filter) owns them; the
-                   Summary tab keeps the % figure and the new/known
-                   chips. The old bar-only CounterBar here was the
-                   second line saying the same thing. -->
-              <div class="rp-chips">
-                <span
-                  v-if="counters.flaky"
-                  class="rp-chip flaky"
-                  title="Cases whose retries disagreed within this testrun"
-                ><PreactIsland
+              <!-- THE unified filter (task 7): the search bar IS TorFilter,
+                 context run-results — the typed words/tags/message:
+                 grammar, the picker's Result/Label/Text groups, and
+                 removable value chips, all in the one bar. The tags
+                 MENU beside it is the kept parity surface. -->
+              <TorFilter
+                class="rp-torfilter"
+                :filter="resultsFilter"
+                context="run-results"
+                :raw-grammar="searchGrammar"
+                placeholder="Search tests: words, env:staging tags, message:timeout"
+                label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
+                @update:filter="resultsFilter = $event"
+              />
+              <button
+                type="button"
+                class="rp-search-tags"
+                :aria-expanded="tagMenuOpen"
+                aria-haspopup="menu"
+                title="Filter by tag"
+                data-testid="report-tags-btn"
+                @click="toggleTagMenu"
+              >
+                <TorIcon
+                  name="tag"
+                  :size="13"
+                />
+              </button>
+              <div
+                v-if="tagMenuOpen"
+                class="rp-pop"
+                role="menu"
+                aria-label="Tags"
+              >
+                <p class="rp-pop-hint">
+                  click to add: or type <code>key:value</code> in the bar
+                </p>
+                <button
+                  v-for="t in tagOptions"
+                  :key="t.value"
+                  type="button"
+                  class="rp-pop-item"
+                  role="menuitem"
+                  :class="{ active: tagActive(t.value) }"
+                  @click="addTagChip(t.value)"
+                >
+                  <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
+                  <span class="rp-dim tor-nums">{{ t.n }}</span>
+                </button>
+                <p
+                  v-if="!tagOptions.length"
+                  class="rp-pop-hint"
+                >
+                  no tags in this run
+                </p>
+                <!-- the message lane (add-message-search): the run's top
+                   failure messages with counts (the failure census the
+                   Failures tab already loads); click adds a quoted
+                   message: chip. Full-text, word-prefix, server-side. -->
+                <template v-if="messageOptions.length">
+                  <p class="rp-pop-hint rp-pop-sep">
+                    failure messages (full-text): or type
+                    <code>message:term</code> in the bar
+                  </p>
+                  <button
+                    v-for="m in messageOptions"
+                    :key="m.value"
+                    type="button"
+                    class="rp-pop-item"
+                    role="menuitem"
+                    :class="{ active: messageActive(m.value) }"
+                    :title="`message contains: ${m.value}`"
+                    @click="addMessageChip(m.value)"
+                  >
+                    <span class="rp-pop-msg">{{ m.value }}</span>
+                    <span class="rp-dim tor-nums">{{ m.n }}</span>
+                  </button>
+                </template>
+                <p
+                  v-else-if="!tagOptions.length && !messageOptions.length"
+                  class="rp-pop-hint"
+                >
+                  no tags or failure messages in this run
+                </p>
+              </div>
+            </div>
+
+            <div class="rp-quick">
+              <!-- THE FAILURES QUICK FILTER — the retired Failures tab's
+                 one-gesture equivalent (the owner: "failures we can
+                 just filter (and use flat view) which gives the same
+                 result"): failed+broken in one toggle, flat view on -->
+              <button
+                v-if="hasFailures"
+                type="button"
+                class="rp-qbtn"
+                :class="{ on: failuresQuick }"
+                :aria-pressed="failuresQuick"
+                title="Show this run’s failures: failed + broken, flat per-case view"
+                data-testid="quick-failures"
+                @click="toggleFailuresQuick"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineAlertsAlertCircle, size: 'xs' }"
+                />
+                Failures
+              </button>
+              <button
+                type="button"
+                class="rp-qbtn"
+                :class="{ on: retryOnly }"
+                :aria-pressed="retryOnly"
+                title="Show results that were rerun"
+                data-testid="quick-retry"
+                @click="retryOnly = !retryOnly"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                />
+                Retry
+              </button>
+              <button
+                type="button"
+                class="rp-qbtn"
+                :class="{ on: flakyOnly }"
+                :aria-pressed="flakyOnly"
+                title="Show unstable tests"
+                data-testid="quick-flaky"
+                @click="flakyOnly = !flakyOnly"
+              >
+                <PreactIsland
                   :comp="SvgIcon"
                   :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
-                /> flaky <b class="tor-nums">{{ counters.flaky }}</b></span>
-                <span
-                  v-if="counters.newFails"
-                  class="rp-chip"
-                  title="Failures with no open-defect link at finish"
-                ><PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
-                /> untriaged <b class="tor-nums">{{ counters.newFails }}</b></span>
-                <span
-                  v-if="counters.knownFails"
-                  class="rp-chip"
-                  title="Failures linked to open defects at finish"
-                ><PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
-                /> known <b class="tor-nums">{{ counters.knownFails }}</b></span>
-              </div>
-              <ul
-                v-if="resultLinks.length"
-                class="rp-links"
+                />
+                Flaky
+              </button>
+              <div
+                class="rp-trans"
+                @keydown="onPopoverKey"
               >
+                <button
+                  type="button"
+                  class="rp-qbtn"
+                  :class="{ on: transition !== '' }"
+                  :aria-expanded="transitionMenuOpen"
+                  aria-haspopup="menu"
+                  title="Filter by status transition (vs the previous run)"
+                  data-testid="quick-transition"
+                  @click="transitionMenuOpen = !transitionMenuOpen"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
+                  />
+                  {{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}
+                  <span class="rp-caret">▾</span>
+                </button>
+                <div
+                  v-if="transitionMenuOpen"
+                  class="rp-pop rp-pop-right"
+                  role="menu"
+                  aria-label="Transition"
+                >
+                  <button
+                    v-for="t in TRANSITIONS"
+                    :key="t.value"
+                    type="button"
+                    class="rp-pop-item"
+                    role="menuitem"
+                    :class="{ active: transition === t.value }"
+                    :title="t.hint"
+                    :data-testid="`transition-${t.value}`"
+                    @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
+                  >
+                    <PreactIsland
+                      :comp="SvgIcon"
+                      :island-props="{ id: t.icon, size: 'xs' }"
+                    />
+                    <span class="rp-pop-label">{{ t.label }}</span>
+                    <span
+                      v-if="transition === t.value"
+                      class="rp-pop-check"
+                      aria-hidden="true"
+                    >✓</span>
+                  </button>
+                </div>
+              </div>
+              <button
+                v-if="anyFilter"
+                type="button"
+                class="rp-qclear"
+                data-testid="quick-clear"
+                @click="clearFilters"
+              >
+                Clear
+              </button>
+              <!-- Sort by rides INLINE at the quick-row's right end
+                 (ux-overhaul P1-9: the full-width Order select row is
+                 gone; awesome's own trigger is a link-style dropdown) -->
+              <span
+                class="rp-sortwrap"
+                @keydown="onPopoverKey"
+              >
+                <button
+                  type="button"
+                  class="rp-sortbtn"
+                  :aria-expanded="sortMenuOpen"
+                  aria-haspopup="menu"
+                  :aria-label="`Sort by: ${orderLabel}`"
+                  :title="`Sort by: ${orderLabel}`"
+                  data-testid="report-order"
+                  @click="sortMenuOpen = !sortMenuOpen"
+                >
+                  <PreactIsland
+                    class="rp-sort-ico"
+                    :comp="SvgIcon"
+                    :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                  />
+                  <span class="rp-sort-text"><span class="rp-dim">Sort by</span> {{ orderLabel }}</span>
+                  <span
+                    class="rp-caret"
+                    aria-hidden="true"
+                  >▾</span>
+                </button>
+                <div
+                  v-if="sortMenuOpen"
+                  class="rp-pop rp-pop-right rp-sort-pop"
+                  role="menu"
+                  aria-label="Sort results"
+                >
+                  <button
+                    v-for="o in ORDERS"
+                    :key="o.value"
+                    type="button"
+                    class="rp-pop-item"
+                    role="menuitem"
+                    :class="{ active: orderKey === o.value }"
+                    :data-testid="`order-${o.value}`"
+                    @click="orderKey = o.value; sortMenuOpen = false"
+                  >
+                    <span class="rp-pop-label">{{ o.label }}</span>
+                    <span
+                      v-if="orderKey === o.value"
+                      class="rp-pop-check"
+                      aria-hidden="true"
+                    >✓</span>
+                  </button>
+                </div>
+              </span>
+            </div>
+
+            <!-- ONE status row (awesome parity): label + FILLED count badge
+               per status — the badge carries the status color (no dot
+               beside the label). MULTI-SELECT (item 10): a SET, not a
+               slider — Total IS the empty set (on when nothing is
+               picked; clicking it clears the others), every status
+               button toggles independently with its OWN on-state (the
+               single sliding thumb could not represent two picks and
+               was replaced). Sort by rides INLINE at the right end. -->
+            <div
+              class="rp-statusrow"
+              role="group"
+              aria-label="Filter by status"
+              @keydown="onPopoverKey"
+            >
+              <button
+                type="button"
+                class="rp-sbtn"
+                :class="{ on: !statusActive }"
+                :aria-pressed="!statusActive"
+                :data-testid="'status-total'"
+                @click="toggleStatus('')"
+              >
+                Total <b
+                  class="rp-badge tor-nums total"
+                >{{ counters?.total ?? resultsTotal }}</b>
+              </button>
+              <button
+                v-for="s in [
+                  { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
+                  { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
+                  { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
+                  { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
+                ]"
+                :key="s.key"
+                type="button"
+                class="rp-sbtn"
+                :class="[s.key, { on: statusSet.has(s.key) }]"
+                :aria-pressed="statusSet.has(s.key)"
+                :disabled="!s.n"
+                :data-testid="`status-${s.key}`"
+                @click="toggleStatus(s.key as StatusKey)"
+              >
+                {{ s.label }} <b
+                  class="rp-badge tor-nums"
+                  :class="s.key"
+                >{{ s.n }}</b>
+              </button>
+            </div>
+          </div>
+
+          <!-- the browser: the grouped tree (hierarchy dropdown rides the
+             sidebar's head, exactly awesome's control), or the flat
+             filtered list while search/transition is active -->
+          <div
+            class="rp-browser"
+            data-testid="report-browser"
+            tabindex="-1"
+            @keydown="onBrowserKeydown"
+          >
+            <p
+              v-if="resultsLoading && !results.length"
+              class="rp-none"
+              aria-busy="true"
+            >
+              loading results…
+            </p>
+            <ResultsTreeSidebar
+              v-show="!searchActive && transition === ''"
+              ref="treeRef"
+              :project="project"
+              :testrun-id="testrunId"
+              :filter="treeFilter"
+              :show-hidden="showHidden"
+              :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
+              :offer-flat="true"
+              :order="orderKey"
+              flow
+              @select="(node: TreeNode | null) => {
+                if (node?.type === 'result' && node.result) selectResult(node.result)
+              }"
+              @group-by="onHierarchyChoice"
+            />
+            <div
+              v-if="flatMode"
+              class="rp-flatwrap"
+            >
+              <p
+                v-if="transitionsLoading"
+                class="rp-none"
+                aria-busy="true"
+              >
+                deriving transitions…
+              </p>
+              <p
+                v-else-if="!visibleFlatRows.length"
+                class="rp-none"
+                data-testid="flat-empty"
+              >
+                No results match: clear a filter or the search.
+              </p>
+              <ul
+                v-else
+                class="rp-flat"
+              >
+                <li
+                  v-for="(n, i) in flatNodes"
+                  :key="n.key"
+                >
+                  <TreeNodeRow
+                    :node="n"
+                    :depth="0"
+                    :order="i + 1"
+                    :children-of="new Map()"
+                    :cap-of="new Map()"
+                    :expanded="new Set<string>()"
+                    :selected-path="selected?.id === n.key ? n.path : ''"
+                    :selected-result-id="selected?.id"
+                    :subtitle="n.subtitle"
+                    :retries="n.retries"
+                    @select="n.result && selectResult(n.result)"
+                  />
+                </li>
+              </ul>
+              <p
+                v-if="resultsTotal > results.length"
+                class="rp-none"
+              >
+                browsing the first {{ results.length }} of {{ resultsTotal }} results;
+                refine the search to narrow within them.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ══ META (the owner: "Meta shows Envs and Executor, full
+               height. On the right show the overview"): the properties
+               in the MetadataSection anatomy, sectioned — the oracle
+               lists executor first — plus the run's rendered links -->
+        <div
+          v-else-if="paneTab === 'meta'"
+          class="rp-tabbody"
+          data-testid="run-meta-body"
+        >
+          <MetadataSection
+            v-if="metaExecutorRows.length"
+            class="rp-meta"
+            title="Executor"
+            :rows="metaExecutorRows"
+            :limit="8"
+            data-testid="run-meta-executor"
+          />
+          <MetadataSection
+            v-if="metaEnvRows.length"
+            class="rp-meta"
+            title="Environments"
+            :rows="metaEnvRows"
+            :limit="8"
+            data-testid="run-meta-env"
+          />
+          <MetadataSection
+            v-if="metaOtherRows.length"
+            class="rp-meta"
+            title="Other"
+            :rows="metaOtherRows"
+            :limit="8"
+            data-testid="run-meta-other"
+          />
+          <MetadataSection
+            v-if="resultLinks.length"
+            class="rp-meta"
+            title="Links"
+            :count="resultLinks.length"
+            data-testid="run-meta-links"
+          >
+            <template #body>
+              <ul class="rp-links">
                 <li
                   v-for="l in resultLinks"
                   :key="`${l.name}-${l.url}`"
@@ -2512,580 +3048,231 @@ const durationText = computed(() => {
                   /> {{ l.name }}</span>
                 </li>
               </ul>
-            </div>
-            <p
-              v-else
-              class="rp-none"
-            >
-              No run totals yet.
-            </p>
-          </div>
-
-          <!-- META (fix-meta-tab): the run's properties in the Allure
-               metadata anatomy — the SHARED MetadataSection (the
-               per-result Labels/Parameters oracle anatomy: quiet header
-               + Counter island, the two-column name → values grid,
-               value chips with copy, show-more). env.* keys lead,
-               prefix-stripped, then the rest alphabetically (the v2
-               display rule kept); the collapsed limit is 6, not the
-               wide-body 8: the pane panel is height-capped at 320px
-               and 8 rows pushed the show-more toggle below the fold
-               (the pair evidence's discoverability finding) -->
-          <MetadataSection
-            v-else-if="paneTab === 'meta' && metaRows.length"
-            class="rp-meta"
-            title="Meta"
-            :rows="metaRows"
-            :limit="6"
-            data-testid="run-meta-section"
-          />
+            </template>
+          </MetadataSection>
           <p
-            v-else-if="paneTab === 'meta'"
+            v-if="!metaExecutorRows.length && !metaEnvRows.length && !metaOtherRows.length"
             class="rp-none"
           >
             No metadata recorded on this testrun.
             <span class="rp-dim">{{ run?.lifecycle === 'live' ? 'The upload’s executor context and environment properties land here.' : 'environment.properties and executor context from an upload appear here.' }}</span>
           </p>
+        </div>
 
-          <!-- FAILURES-BY-REASON (§4): this run's failing results grouped
-               by the message_key projection — representative message,
-               count, since (project-wide first occurrence), drill-down
-               into the representative result. Glyph+label statuses; the
-               404 degrades honestly (the read route is the server
-               lane's, the projection itself is committed at ingest). -->
-          <template v-else-if="paneTab === 'failures'">
-            <p
-              v-if="failuresLoading && !failureGroups.length"
-              class="rp-none"
-              aria-busy="true"
-            >
-              Loading failure groups…
+        <!-- ══ DEFECTS (the master-detail): the run-scoped structured
+               filter, this run's defects, the merge-candidate
+               suggestions; selecting a defect shows its tests in this
+               run in the right plane -->
+        <div
+          v-else-if="paneTab === 'defects'"
+          class="rp-tabbody"
+          data-testid="run-defects-body"
+        >
+          <TorFilter
+            class="rp-defect-filter"
+            :filter="defectFilter"
+            :error="defectsFilterError"
+            context="defects"
+            :project="project"
+            placeholder="Filter defects: status, category, test case"
+            label="Filter this run's defects by status, category or test case (scoped to this run)"
+            testid="run-defect-filter"
+            @update:filter="defectFilter = $event"
+          />
+          <p
+            v-if="defectsLoading && !defectsRows.length"
+            class="rp-none"
+            aria-busy="true"
+          >
+            Loading defects…
+          </p>
+          <template v-else-if="defectsRows.length">
+            <p class="rp-scope-hint">
+              Defects with occurrences in this run
             </p>
-            <p
-              v-else-if="failuresNotMounted"
-              class="rp-none"
-              data-testid="failures-not-mounted"
-            >
-              The failures-by-reason API is not mounted on this server yet.
-              <span class="rp-dim">Failure identities (message_key) are stamped at ingest; once the read route is mounted this tab lights up without changes.</span>
-            </p>
-            <p
-              v-else-if="failuresError"
-              class="rp-none bad"
-              role="alert"
-              data-testid="failures-error"
-            >
-              {{ failuresError }}
-              <button
-                type="button"
-                class="rp-inline-retry"
-                @click="fetchFailureGroups"
+            <ul class="rp-defects">
+              <li
+                v-for="d in defectsRows"
+                :key="d.id"
               >
-                Retry
-              </button>
-            </p>
-            <template v-else-if="failureGroups.length">
-              <ul class="rp-failures">
-                <li
-                  v-for="g in failureGroups.slice(0, FAILURE_GROUP_CAP)"
-                  :key="g.messageKey"
-                >
-                  <button
-                    type="button"
-                    class="rp-fail"
-                    :data-testid="`failure-group-${g.messageKey.slice(0, 8)}`"
-                    :title="`${g.message || '(no message)'}\nfirst seen ${absTime(g.since)}${g.sinceRun ? ` (run ${g.sinceRun})` : ''}${g.defectId ? `\nlinked defect ${g.defectId}` : ''}\nopens the group's representative result`"
-                    @click="openFailureGroup(g)"
-                  >
-                    <StatusLabel :status="g.status" />
-                    <span class="rp-fail-msg tor-mono">{{ g.message || '(no message)' }}</span>
-                    <span class="rp-dim tor-nums">&nbsp;{{ g.count }}×</span>
-                    <span class="rp-fail-since tor-nums">since {{ relTime(g.since) }}</span>
-                  </button>
-                </li>
-              </ul>
-              <p
-                v-if="failureGroups.length > FAILURE_GROUP_CAP"
-                class="rp-none"
-              >
-                + {{ failureGroups.length - FAILURE_GROUP_CAP }} more groups (raise the endpoint's limit).
-              </p>
-            </template>
-            <p
-              v-else
-              class="rp-none"
-            >
-              {{ hasFailures ? 'No failure groups served for this run.' : 'No failures in this run: nothing to group.' }}
-            </p>
-          </template>
-
-          <!-- DEFECTS: THIS RUN's defects (the testrun==<id> filter,
-               server-side; the retired fan-out named failing cases) -->
-          <template v-else-if="paneTab === 'defects'">
-            <p
-              v-if="defectsLoading && !defectsRows.length"
-              class="rp-none"
-              aria-busy="true"
-            >
-              Loading defects…
-            </p>
-            <template v-else-if="defectsRows.length">
-              <ul class="rp-defects">
-                <li
-                  v-for="d in defectsRows.slice(0, DEFECT_ROWS_SHOWN)"
-                  :key="d.id"
+                <button
+                  type="button"
+                  class="rp-defect-row"
+                  :class="{ sel: selectedDefectId === d.id }"
+                  :aria-pressed="selectedDefectId === d.id"
+                  :data-testid="`run-defect-row-${d.id}`"
+                  :title="`${d.title}\n${d.occurrences} occurrences in this run's scope — click to show this run's tests with this defect`"
+                  @click="selectDefect(d)"
                 >
                   <span
                     class="rp-defect-state"
                     :class="d.state"
                   >{{ d.state }}</span>
-                  <router-link
-                    class="rp-defect-title"
-                    :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: d.id } }"
-                    :title="d.title"
-                  >{{ d.title }}</router-link>
+                  <span class="rp-defect-title">{{ d.title }}</span>
                   <span class="rp-dim tor-nums">{{ d.occurrences }}×</span>
+                </button>
+                <router-link
+                  class="rp-defect-open"
+                  :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: d.id } }"
+                  :title="`Open ${d.title} in Defects`"
+                  :aria-label="`Open defect ${d.title} in Defects`"
+                  :data-testid="`run-defect-open-${d.id}`"
+                ><TorIcon
+                  name="external"
+                  :size="12"
+                /></router-link>
+              </li>
+            </ul>
+          </template>
+          <p
+            v-else
+            class="rp-none"
+          >
+            {{ hasFailures ? 'No defects in this run: its failures triaged clean or still unconfirmed.' : 'No failures in this run: nothing to triage.' }}
+          </p>
+
+          <!-- THE SUGGESTIONS (the owner: "under defects I want to see
+                 suggestions as well") — the registry's merge candidates
+                 into this run's defects -->
+          <template v-if="defectSuggestions.length || defectsRows.length">
+            <p class="rp-scope-hint">
+              Merge suggestions into this run’s defects
+            </p>
+            <template v-if="defectSuggestions.length">
+              <ul class="rp-defects">
+                <li
+                  v-for="s in defectSuggestions"
+                  :key="s.id"
+                >
+                  <span class="rp-defect-state sugg">suggest</span>
+                  <span
+                    class="rp-defect-title"
+                    :title="`${s.message}\nmerge candidate into ${defectsRows.find((d) => d.id === s.defectId)?.title ?? s.defectId}`"
+                  >{{ s.message || s.caseId }}</span>
+                  <span class="rp-dim tor-nums">{{ s.occurrences }}×</span>
                 </li>
               </ul>
-              <p
-                v-if="defectsRows.length > DEFECT_ROWS_SHOWN"
-                class="rp-none"
-              >
-                + {{ defectsRows.length - DEFECT_ROWS_SHOWN }} more: open this run in Defects.
-              </p>
-              <!-- B1A-06 (FABLE-DECIDED): a triager who saw ONE defect lands
-                   on it; the registry stays reachable as the footer — scoped
-                   to this run (the prefilled testrun filter, the same
-                   machinery the tab itself rides) -->
               <p class="rp-none">
                 <router-link
                   class="rp-defects-all"
-                  :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
-                >This run in Defects →</router-link>
+                  :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
+                >Confirm or dismiss suggestions in Defects →</router-link>
               </p>
             </template>
+            <!-- the honest empty note (the critic round): the section
+                 header promises suggestions — say so when the registry's
+                 queue carries none for this run's defects, never collapse
+                 silently -->
             <p
               v-else
               class="rp-none"
+              data-testid="run-defects-no-suggestions"
             >
-              {{ hasFailures ? 'No defects in this run: its failures triaged clean or still unconfirmed.' : 'No failures in this run: nothing to triage.' }}
+              No merge suggestions for this run’s defects.
             </p>
           </template>
-
-          <!-- ATTACHMENTS: across this run's failing results (the triage
-               surfaces; everything else lives on each result) -->
-          <template v-else>
-            <p
-              v-if="attachmentsLoading && !attachmentsRows.length"
-              class="rp-none"
-              aria-busy="true"
-            >
-              Loading attachments…
-            </p>
-            <ul
-              v-else-if="attachmentsRows.length"
-              class="rp-attachments"
-            >
-              <li
-                v-for="a in attachmentsRows.slice(0, 12)"
-                :key="`${a.resultId}-${a.name}-${a.url}`"
-              >
-                <a
-                  v-if="safeHref(a.url)"
-                  :href="safeHref(a.url)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  :title="`${a.name} (${a.mime}): from ${a.resultName}`"
-                >{{ a.name }}</a>
-                <span
-                  v-else
-                  class="rp-dim inert"
-                  :title="`${a.name} (${a.mime}): from ${a.resultName} — link not made clickable`"
-                >{{ a.name }}</span>
-                <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
-                <span class="rp-att-from">{{ a.resultName }}</span>
-              </li>
-            </ul>
-            <p
-              v-else
-              class="rp-none"
-            >
-              {{ hasFailures ? 'No attachments on this run’s failing results.' : 'No failing results: attachments live on each result.' }}
-            </p>
-          </template>
+          <p
+            v-if="defectsRows.length > DEFECT_FETCH_CAP"
+            class="rp-none"
+          >
+            + defects beyond the first {{ DEFECT_FETCH_CAP }}: open this run in Defects.
+          </p>
+          <p class="rp-none">
+            <router-link
+              class="rp-defects-all"
+              data-testid="run-defects-all"
+              :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
+            >This run in Defects →</router-link>
+          </p>
         </div>
 
-        <!-- the STICKY filter cluster (awesome pins its search+filters
-             above the tree; ours does exactly that) -->
-        <div class="rp-controls">
-          <div
-            class="rp-search"
-            @keydown="onPopoverKey"
-          >
-            <!-- THE unified filter (task 7): the search bar IS TorFilter,
-                 context run-results — the typed words/tags/message:
-                 grammar, the picker's Result/Label/Text groups, and
-                 removable value chips, all in the one bar. The tags
-                 MENU beside it is the kept parity surface. -->
-            <TorFilter
-              class="rp-torfilter"
-              :filter="resultsFilter"
-              context="run-results"
-              :raw-grammar="searchGrammar"
-              placeholder="Search tests: words, env:staging tags, message:timeout"
-              label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
-              @update:filter="resultsFilter = $event"
-            />
-            <button
-              type="button"
-              class="rp-search-tags"
-              :aria-expanded="tagMenuOpen"
-              aria-haspopup="menu"
-              title="Filter by tag"
-              data-testid="report-tags-btn"
-              @click="toggleTagMenu"
+        <!-- ══ ATTACHMENTS (the owner: "Attachments should only show
+               Global Attachments, Full height on the left, if clicked
+               show the attachment on the right plane"): the run's
+               globals only — attachments + captures, errors in their
+               fold below -->
+        <div
+          v-else
+          class="rp-tabbody"
+          data-testid="run-attachments-body"
+        >
+          <template v-if="globalAttachmentRows.length || globalCaptureRows.length">
+            <p
+              v-if="globalAttachmentRows.length"
+              class="rp-scope-hint"
             >
-              <TorIcon
-                name="tag"
-                :size="13"
-              />
-            </button>
-            <div
-              v-if="tagMenuOpen"
-              class="rp-pop"
-              role="menu"
-              aria-label="Tags"
-            >
-              <p class="rp-pop-hint">
-                click to add: or type <code>key:value</code> in the bar
-              </p>
-              <button
-                v-for="t in tagOptions"
-                :key="t.value"
-                type="button"
-                class="rp-pop-item"
-                role="menuitem"
-                :class="{ active: tagActive(t.value) }"
-                @click="addTagChip(t.value)"
-              >
-                <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
-                <span class="rp-dim tor-nums">{{ t.n }}</span>
-              </button>
-              <p
-                v-if="!tagOptions.length"
-                class="rp-pop-hint"
-              >
-                no tags in this run
-              </p>
-              <!-- the message lane (add-message-search): the run's top
-                   failure messages with counts (the failure census the
-                   Failures tab already loads); click adds a quoted
-                   message: chip. Full-text, word-prefix, server-side. -->
-              <template v-if="messageOptions.length">
-                <p class="rp-pop-hint rp-pop-sep">
-                  failure messages (full-text): or type
-                  <code>message:term</code> in the bar
-                </p>
-                <button
-                  v-for="m in messageOptions"
-                  :key="m.value"
-                  type="button"
-                  class="rp-pop-item"
-                  role="menuitem"
-                  :class="{ active: messageActive(m.value) }"
-                  :title="`message contains: ${m.value}`"
-                  @click="addMessageChip(m.value)"
-                >
-                  <span class="rp-pop-msg">{{ m.value }}</span>
-                  <span class="rp-dim tor-nums">{{ m.n }}</span>
-                </button>
-              </template>
-              <p
-                v-else-if="!tagOptions.length && !messageOptions.length"
-                class="rp-pop-hint"
-              >
-                no tags or failure messages in this run
-              </p>
-            </div>
-          </div>
-
-          <div class="rp-quick">
-            <button
-              type="button"
-              class="rp-qbtn"
-              :class="{ on: retryOnly }"
-              :aria-pressed="retryOnly"
-              title="Show results that were rerun"
-              data-testid="quick-retry"
-              @click="retryOnly = !retryOnly"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
-              />
-              Retry
-            </button>
-            <button
-              type="button"
-              class="rp-qbtn"
-              :class="{ on: flakyOnly }"
-              :aria-pressed="flakyOnly"
-              title="Show unstable tests"
-              data-testid="quick-flaky"
-              @click="flakyOnly = !flakyOnly"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
-              />
-              Flaky
-            </button>
-            <div
-              class="rp-trans"
-              @keydown="onPopoverKey"
-            >
-              <button
-                type="button"
-                class="rp-qbtn"
-                :class="{ on: transition !== '' }"
-                :aria-expanded="transitionMenuOpen"
-                aria-haspopup="menu"
-                title="Filter by status transition (vs the previous run)"
-                data-testid="quick-transition"
-                @click="transitionMenuOpen = !transitionMenuOpen"
-              >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
-                />
-                {{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}
-                <span class="rp-caret">▾</span>
-              </button>
-              <div
-                v-if="transitionMenuOpen"
-                class="rp-pop rp-pop-right"
-                role="menu"
-                aria-label="Transition"
+              Global attachments
+            </p>
+            <ul class="rp-globals">
+              <li
+                v-for="a in globalAttachmentRows"
+                :key="a.id"
               >
                 <button
-                  v-for="t in TRANSITIONS"
-                  :key="t.value"
                   type="button"
-                  class="rp-pop-item"
-                  role="menuitem"
-                  :class="{ active: transition === t.value }"
-                  :title="t.hint"
-                  :data-testid="`transition-${t.value}`"
-                  @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
+                  class="rp-global-row"
+                  :class="{ sel: selectedAttachmentId === a.id }"
+                  :aria-pressed="selectedAttachmentId === a.id"
+                  :data-testid="`run-global-row-${a.id}`"
+                  :title="`${a.name} (${a.mime || 'unknown type'}, ${humanBytes(a.size)}) — click to preview`"
+                  @click="selectAttachment(a.id)"
                 >
                   <PreactIsland
+                    class="rp-global-ico"
                     :comp="SvgIcon"
-                    :island-props="{ id: t.icon, size: 'xs' }"
+                    :island-props="{ id: allureIcons.lineFilesFileAttachment2, size: 's' }"
                   />
-                  <span class="rp-pop-label">{{ t.label }}</span>
-                  <span
-                    v-if="transition === t.value"
-                    class="rp-pop-check"
-                    aria-hidden="true"
-                  >✓</span>
+                  <span class="rp-global-name">{{ a.name }}</span>
+                  <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
                 </button>
-              </div>
-            </div>
-            <button
-              v-if="anyFilter"
-              type="button"
-              class="rp-qclear"
-              data-testid="quick-clear"
-              @click="clearFilters"
-            >
-              Clear
-            </button>
-            <!-- Sort by rides INLINE at the quick-row's right end
-                 (ux-overhaul P1-9: the full-width Order select row is
-                 gone; awesome's own trigger is a link-style dropdown) -->
-            <span
-              class="rp-sortwrap"
-              @keydown="onPopoverKey"
-            >
-              <button
-                type="button"
-                class="rp-sortbtn"
-                :aria-expanded="sortMenuOpen"
-                aria-haspopup="menu"
-                :aria-label="`Sort by: ${orderLabel}`"
-                :title="`Sort by: ${orderLabel}`"
-                data-testid="report-order"
-                @click="sortMenuOpen = !sortMenuOpen"
-              >
-                <PreactIsland
-                  class="rp-sort-ico"
-                  :comp="SvgIcon"
-                  :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
-                />
-                <span class="rp-sort-text"><span class="rp-dim">Sort by</span> {{ orderLabel }}</span>
-                <span
-                  class="rp-caret"
-                  aria-hidden="true"
-                >▾</span>
-              </button>
-              <div
-                v-if="sortMenuOpen"
-                class="rp-pop rp-pop-right rp-sort-pop"
-                role="menu"
-                aria-label="Sort results"
-              >
-                <button
-                  v-for="o in ORDERS"
-                  :key="o.value"
-                  type="button"
-                  class="rp-pop-item"
-                  role="menuitem"
-                  :class="{ active: orderKey === o.value }"
-                  :data-testid="`order-${o.value}`"
-                  @click="orderKey = o.value; sortMenuOpen = false"
-                >
-                  <span class="rp-pop-label">{{ o.label }}</span>
-                  <span
-                    v-if="orderKey === o.value"
-                    class="rp-pop-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </button>
-              </div>
-            </span>
-          </div>
-
-          <!-- ONE status row (awesome parity): label + FILLED count badge
-               per status — the badge carries the status color (no dot
-               beside the label). MULTI-SELECT (item 10): a SET, not a
-               slider — Total IS the empty set (on when nothing is
-               picked; clicking it clears the others), every status
-               button toggles independently with its OWN on-state (the
-               single sliding thumb could not represent two picks and
-               was replaced). Sort by rides INLINE at the right end. -->
-          <div
-            class="rp-statusrow"
-            role="group"
-            aria-label="Filter by status"
-            @keydown="onPopoverKey"
-          >
-            <button
-              type="button"
-              class="rp-sbtn"
-              :class="{ on: !statusActive }"
-              :aria-pressed="!statusActive"
-              :data-testid="'status-total'"
-              @click="toggleStatus('')"
-            >
-              Total <b
-                class="rp-badge tor-nums total"
-              >{{ counters?.total ?? resultsTotal }}</b>
-            </button>
-            <button
-              v-for="s in [
-                { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
-                { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
-                { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
-                { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
-              ]"
-              :key="s.key"
-              type="button"
-              class="rp-sbtn"
-              :class="[s.key, { on: statusSet.has(s.key) }]"
-              :aria-pressed="statusSet.has(s.key)"
-              :disabled="!s.n"
-              :data-testid="`status-${s.key}`"
-              @click="toggleStatus(s.key as StatusKey)"
-            >
-              {{ s.label }} <b
-                class="rp-badge tor-nums"
-                :class="s.key"
-              >{{ s.n }}</b>
-            </button>
-          </div>
-        </div>
-
-        <!-- the browser: the grouped tree (hierarchy dropdown rides the
-             sidebar's head, exactly awesome's control), or the flat
-             filtered list while search/transition is active -->
-        <div
-          class="rp-browser"
-          data-testid="report-browser"
-          tabindex="-1"
-          @keydown="onBrowserKeydown"
-        >
-          <p
-            v-if="resultsLoading && !results.length"
-            class="rp-none"
-            aria-busy="true"
-          >
-            loading results…
-          </p>
-          <ResultsTreeSidebar
-            v-show="!searchActive && transition === ''"
-            ref="treeRef"
-            :project="project"
-            :testrun-id="testrunId"
-            :filter="treeFilter"
-            :show-hidden="showHidden"
-            :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
-            :offer-flat="true"
-            :order="orderKey"
-            flow
-            @select="(node: TreeNode | null) => {
-              if (node?.type === 'result' && node.result) selectResult(node.result)
-            }"
-            @group-by="onHierarchyChoice"
-          />
-          <div
-            v-if="flatMode"
-            class="rp-flatwrap"
-          >
-            <p
-              v-if="transitionsLoading"
-              class="rp-none"
-              aria-busy="true"
-            >
-              deriving transitions…
-            </p>
-            <p
-              v-else-if="!visibleFlatRows.length"
-              class="rp-none"
-              data-testid="flat-empty"
-            >
-              No results match: clear a filter or the search.
-            </p>
-            <ul
-              v-else
-              class="rp-flat"
-            >
-              <li
-                v-for="(n, i) in flatNodes"
-                :key="n.key"
-              >
-                <TreeNodeRow
-                  :node="n"
-                  :depth="0"
-                  :order="i + 1"
-                  :children-of="new Map()"
-                  :cap-of="new Map()"
-                  :expanded="new Set<string>()"
-                  :selected-path="selected?.id === n.key ? n.path : ''"
-                  :selected-result-id="selected?.id"
-                  :subtitle="n.subtitle"
-                  :retries="n.retries"
-                  @select="n.result && selectResult(n.result)"
-                />
               </li>
             </ul>
             <p
-              v-if="resultsTotal > results.length"
-              class="rp-none"
+              v-if="globalCaptureRows.length"
+              class="rp-scope-hint"
             >
-              browsing the first {{ results.length }} of {{ resultsTotal }} results;
-              refine the search to narrow within them.
+              Captures
             </p>
-          </div>
+            <ul class="rp-globals">
+              <li
+                v-for="a in globalCaptureRows"
+                :key="a.id"
+              >
+                <button
+                  type="button"
+                  class="rp-global-row"
+                  :class="{ sel: selectedAttachmentId === a.id }"
+                  :aria-pressed="selectedAttachmentId === a.id"
+                  :data-testid="`run-global-row-${a.id}`"
+                  :title="`${a.name} (${a.mime || 'text'}) — click to preview`"
+                  @click="selectAttachment(a.id)"
+                >
+                  <PreactIsland
+                    class="rp-global-ico"
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineFilesFile2, size: 's' }"
+                  />
+                  <span class="rp-global-name">{{ a.name }}</span>
+                  <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
+                </button>
+              </li>
+            </ul>
+          </template>
+          <p
+            v-else
+            class="rp-none"
+          >
+            No global attachments on this run.
+            <span class="rp-dim">Per-test attachments live on each test’s detail.</span>
+          </p>
+          <!-- GLOBAL ERRORS keep their fold (the C2 grammar; nothing
+                 when the run carries none) -->
+          <RunGlobalsFold
+            :project="project"
+            :testrun-id="testrunId"
+            :globals="runGlobals"
+            only-errors
+          />
         </div>
       </div>
     </aside>
@@ -3211,7 +3398,97 @@ const durationText = computed(() => {
         </button>
       </div>
 
+      <!-- ══ THE DEFECT TESTS STATE (the Defects tab's master-detail
+           right plane): a selected defect with no test open shows its
+           tests in THIS run — one row per occurrence; a click opens
+           the report's own detail (the #rid push law). A test open
+           (the URL's hash) always wins — the deep-link law. -->
+      <div
+        v-if="!selected && !selectLoading && !selectMissing && selectedDefect && paneTab === 'defects'"
+        class="rp-detail rp-defect-tests"
+        data-testid="run-defect-tests"
+      >
+        <header class="rp-dt-head">
+          <span
+            class="rp-defect-state"
+            :class="selectedDefect.state"
+          >{{ selectedDefect.state }}</span>
+          <h2
+            class="rp-dt-title"
+            :title="selectedDefect.title"
+          >
+            {{ selectedDefect.title }}
+          </h2>
+          <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }} in this run</span>
+          <router-link
+            class="rp-defects-all"
+            :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: selectedDefect.id } }"
+          >Open in Defects</router-link>
+        </header>
+        <p
+          v-if="defectTestsLoading && !defectTests.length"
+          class="rp-none"
+          aria-busy="true"
+        >
+          loading this defect’s tests…
+        </p>
+        <ul
+          v-else-if="defectTests.length"
+          class="rp-dt-list"
+        >
+          <li
+            v-for="t in defectTests"
+            :key="t.resultId"
+          >
+            <button
+              type="button"
+              class="rp-dt-row"
+              :data-testid="`run-defect-test-${t.resultId}`"
+              :title="`${t.name} — ${t.status}; click to open the test detail`"
+              @click="openDefectTest(t.resultId)"
+            >
+              <StatusLabel :status="t.status" />
+              <span class="rp-dt-name">{{ t.name }}</span>
+              <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
+            </button>
+          </li>
+        </ul>
+        <p
+          v-else
+          class="rp-none"
+        >
+          No tests with this defect in this run (its occurrences here were pruned or hidden).
+        </p>
+        <p
+          v-if="defectTestsCapped"
+          class="rp-none"
+        >
+          occurrence walk capped — open the defect in Defects for the full history.
+        </p>
+      </div>
+
+      <!-- ══ THE ATTACHMENT PREVIEW STATE (the Attachments tab's
+           master-detail right plane): the shared AttachmentChip in its
+           expanded posture — the SAME preview implementation the
+           detail's chips use, the pane just gives it room (no inline
+           max-height cap, fullscreen still one click away). -->
+      <div
+        v-else-if="!selected && !selectLoading && !selectMissing && selectedAttachment && paneTab === 'attachments'"
+        class="rp-detail rp-att-pane"
+        data-testid="run-attachment-preview"
+      >
+        <AttachmentChip
+          :key="selectedAttachment.id"
+          class="rp-att-chip"
+          :testrun-id="testrunId"
+          :link="globalChipLink(selectedAttachment)"
+          :href-override="globalBodyUrl(selectedAttachment.id)"
+          expanded
+        />
+      </div>
+
       <ReportDetailBody
+        v-else
         :project="project"
         :testrun-id="testrunId"
         :selected="selected"
@@ -3626,13 +3903,37 @@ const durationText = computed(() => {
   text-decoration: underline;
 }
 
-/* the scroll region: sections scroll away, the filter cluster sticks */
-.rp-scroll {
+/* THE TAB PANE (the tab layout law): the active tab's body owns the
+ * FULL HEIGHT below the strip, scrolling its own scroll — the tree +
+ * the sticky filter cluster live here only under Tests; Meta/Defects/
+ * Attachments render their own planes (the oracle's section anatomy) */
+.rp-tabpane {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+}
+/* Tests: the browser grows to fill whatever height the sticky cluster
+ * leaves — never a squeezed sliver beside a huge panel */
+.rp-tests {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rp-tests .rp-browser {
+  flex: 1;
+  min-height: 120px;
+}
+/* the other tabs' bodies: padded sections, their own height rhythm */
+.rp-tabbody {
+  padding: var(--tor-space-3) var(--tor-space-3) var(--tor-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
 }
 /* blocker #2's stale strip: sits between the header and the scroll
  * pane, full-width of the left pane, quiet (the component carries the
@@ -3720,138 +4021,8 @@ const durationText = computed(() => {
 .rp-pane-tab-label {
   min-width: 0;
 }
-/* the panel: height-capped so the tree keeps its room — long lists
- * (many properties, many attachments) scroll INSIDE, never push */
-.rp-pane-panel {
-  max-height: min(40vh, 320px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-  scrollbar-width: thin;
-}
-
-/* the strip + the compact fold toggle: one row. At wide/narrow the
- * wrapper is a transparent block (the strip unchanged, pixel-stable);
- * at compact it flexes so the disclosure chevron stays pinned right
- * while the tabs scroll-fade under it */
-.rp-pane-head {
-  flex: none;
-}
-.rp-pane-fold {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  min-height: 36px;
-  margin: 2px var(--tor-space-1) 2px 0;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.rp-pane-fold:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.rp-pane-fold:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.rp-pane-fold :deep(svg) {
-  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
-}
-.rp-pane-fold[aria-expanded='true'] :deep(svg) {
-  transform: rotate(180deg);
-}
-@media (max-width: 640px) {
-  .rp-pane-head {
-    display: flex;
-    align-items: flex-start;
-  }
-  .rp-pane-head .rp-pane-tabs {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  /* THE SUMMARY FOLD (R3 §2.4): the run-summary panel is COLLAPSED BY
-   * DEFAULT at compact so the tree takes the pane's height. The CSS
-   * owns the default (not a v-show) so the first compact paint is
-   * already folded — the pre-mount frame never flashes the panel */
-  .rp-pane-panel:not(.fold-open) {
-    display: none;
-  }
-  /* B0-19: at compact the headrow keeps back · Overview · ⋮ — the
-   * external chip yields its room (the ⋮ menu carries the link) */
-  .rp-headrow .rp-extchip {
-    display: none;
-  }
-}
-
-/* summary section internals */
-.rp-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.rp-rate {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.rp-rate-n {
-  font-size: var(--tor-text-xl);
-  font-weight: 650;
-  color: var(--color-text-primary);
-  line-height: 1;
-}
-.rp-rate-n small {
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
-}
-.rp-rate-l {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-.rp-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.rp-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
-}
-.rp-chip b {
-  color: var(--color-text-primary);
-}
-/* flaky chip: the amber unstable family (DESIGN.md law — never a status
- * hue, never neutral gray) — same tokens as the flakiness badge in Cases */
-.rp-chip.flaky {
-  color: var(--tor-status-unstable-text);
-  background: var(--tor-status-unstable-bg-subtle);
-  border-color: var(--tor-status-unstable-border);
-}
-.rp-chip.flaky b {
-  color: var(--tor-status-unstable-text);
-}
-/* the Meta panel rides MetadataSection's own anatomy; two contextual
- * adaptations for this NARROW mount (the component's home is the wide
- * detail body; the pane panel is half the viewport at most):
- * — the kv grid pins to ONE column: the oracle's own ≤640px anatomy,
- *   which the pane's width would hit anyway — two columns here wrap
- *   every run-property key mid-word (keys like ci.duration_ms have no
- *   break points), the vision critic's pair finding
- * — the section's bottom hairline drops (the panel's own border-bottom
- *   already closes the block — no double rule) */
+/* the Meta tab's sections ride MetadataSection's own anatomy; the
+ * one-column kv grid adaptation for the narrow pane mount stays */
 .rp-meta :deep(.meta-grid) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -4008,41 +4179,221 @@ const durationText = computed(() => {
 .rp-defects-all:hover {
   text-decoration: underline;
 }
-.rp-attachments {
+/* the Defects tab's master-detail rows: the row selects in-pane; the
+ * ↗ beside it opens the defect's own page (the B1A-06 triager law) */
+.rp-defects {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
-.rp-attachments li {
+.rp-defects li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rp-defect-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
   font-size: var(--tor-text-xs);
-  min-width: 0;
+  text-align: left;
+  cursor: pointer;
 }
-.rp-attachments a {
-  color: var(--color-link-text);
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.rp-defect-row:hover,
+.rp-defect-row:focus-visible {
+  background: var(--color-control-bg-hover);
 }
-.rp-attachments a:hover {
-  text-decoration: underline;
+.rp-defect-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
-.rp-att-from {
+.rp-defect-row.sel {
+  background: var(--color-accent-bg-subtle);
+  box-shadow: inset 3px 0 0 var(--color-intent-primary-bg);
+}
+.rp-defect-row.sel .rp-dim {
+  color: var(--color-text-secondary);
+}
+.rp-defect-row .rp-defect-title {
+  color: var(--color-text-primary);
+}
+.rp-defect-open {
   flex: none;
-  margin-left: auto;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-muted);
+}
+.rp-defect-open:hover,
+.rp-defect-open:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-defect-open:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-defect-state.sugg {
+  background: var(--tor-chip-bg);
+  color: var(--tor-status-unstable-text);
+}
+/* the scope hints between the tab's groups */
+.rp-scope-hint {
+  margin: var(--tor-space-2) 0 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.rp-defect-filter {
+  margin: 0 calc(-1 * var(--tor-space-1)) 0;
+}
+/* the Attachments tab's global rows */
+.rp-globals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-globals li {
+  min-width: 0;
+}
+.rp-global-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.rp-global-row:hover,
+.rp-global-row:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.rp-global-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rp-global-row.sel {
+  background: var(--color-accent-bg-subtle);
+}
+.rp-global-ico {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+}
+.rp-global-ico :deep(.preact-island),
+.rp-global-ico :deep(svg) {
+  display: inline-flex;
+}
+.rp-global-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the right plane's defect-tests list */
+.rp-defect-tests {
+  display: flex;
+  flex-direction: column;
+}
+.rp-dt-head {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
+}
+.rp-dt-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--tor-text-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-dt-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rp-dt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.rp-dt-row:hover,
+.rp-dt-row:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.rp-dt-row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rp-dt-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the attachment preview pane: the chip's preview grows (the inline
+ * cap is a detail-column constraint, not a pane law) */
+.rp-att-pane {
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-5);
+}
+.rp-att-pane .att-preview :deep(pre) {
+  max-height: none;
+}
+.rp-att-pane .att-preview-html .att-html-frame {
+  min-height: 60vh;
 }
 
 /* ── the STICKY filter cluster ────────────────────────────────────── */

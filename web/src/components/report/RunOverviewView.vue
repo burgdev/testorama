@@ -11,17 +11,22 @@
  *   - properties split into environment (declared env.*) vs executor
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration, passRatePct } from '@/lib/format'
+import { reportRoutePath } from '@/lib/reportUrls'
+import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
 import CounterBar from '@/components/CounterBar.vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
+const route = useRoute()
 const router = useRouter()
 const { projectParams } = useSpaceNav()
 const { resolved } = useTheme()
@@ -147,6 +152,41 @@ function showReport() {
   router.push({ name: 'testrun-report', params: { ...projectParams(props.project), testrunId: props.testrunId } })
 }
 
+/** ── THE TREND BARS ARE RUN LINKS (overhaul-test-detail, the owner:
+ *  "In the test overview the trend bars should be clickable as well
+ *  (same as dashboard)") — the dashboard's run-link interaction
+ *  (WidgetRenderer + dashboardCharts' item-9 law): each x position is
+ *  one run; the click opens that run's report through the NAMED route
+ *  (never a raw URL), the session flags (?nav=0/?show=hidden — the
+ *  backContract query-keep law) riding along; the pointer cursor and
+ *  the visually-hidden anchor strip (canvas is opaque to keyboard and
+ *  screen readers) are the same affordances the dashboard ships. */
+function openRun(testrunId: string) {
+  if (!testrunId) return
+  void router.push({
+    name: 'testrun-report',
+    params: { ...projectParams(props.project), testrunId },
+    query: { ...route.query },
+  })
+}
+
+function onTrendClick(params: { dataIndex?: number }) {
+  const target = trendPoints.value[params.dataIndex ?? -1]
+  if (target) openRun(target.testrunId)
+}
+
+/** the a11y fallback list's rows: label + the route path (a
+ *  same-origin /projects/… path by construction; the TEMPLATE routes
+ *  it through safeHref at the href sink) — real anchors so
+ *  middle-click and open-in-new-tab work */
+const trendRunLinks = computed(() =>
+  trendPoints.value.map((p) => ({
+    testrunId: p.testrunId,
+    label: p.title || p.testrunId,
+    path: reportRoutePath(props.project, p.testrunId, projectParams(props.project).spaceId),
+  })),
+)
+
 const durationText = computed(() => {
   const r = run.value
   if (!r?.startedAt) return ''
@@ -217,9 +257,45 @@ const durationText = computed(() => {
             class="ov-totals"
             :counts="counters"
           />
+          <!-- THE TRIAGE CHIPS (overhaul-test-detail): the retired
+               Summary panel's flaky/untriaged/known figures ride the
+               totals card — the counters story lives in ONE place, and
+               the overview is that place since the tab layout law -->
+          <div
+            v-if="counters && (counters.flaky || counters.newFails || counters.knownFails)"
+            class="ov-chips"
+          >
+            <span
+              v-if="counters.flaky"
+              class="ov-chip flaky"
+              title="Cases whose retries disagreed within this testrun"
+            ><PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+            /> flaky <b class="tor-nums">{{ counters.flaky }}</b></span>
+            <span
+              v-if="counters.newFails"
+              class="ov-chip"
+              title="Failures with no open-defect link at finish"
+            ><PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
+            /> untriaged <b class="tor-nums">{{ counters.newFails }}</b></span>
+            <span
+              v-if="counters.knownFails"
+              class="ov-chip"
+              title="Failures linked to open defects at finish"
+            ><PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+            /> known <b class="tor-nums">{{ counters.knownFails }}</b></span>
+          </div>
         </div>
 
-        <!-- RIGHT: trend chart -->
+        <!-- RIGHT: trend chart — every bar is a RUN LINK (the owner:
+             "the trend bars should be clickable as well (same as
+             dashboard)"); the hidden anchor strip is the keyboard/AT
+             path (the canvas is opaque to both) -->
         <div
           ref="trendEl"
           class="ov-card ov-trend"
@@ -231,6 +307,7 @@ const durationText = computed(() => {
             :theme="chartTheme"
             autoresize
             class="trend-chart"
+            @click="onTrendClick"
           />
           <p
             v-else
@@ -238,6 +315,23 @@ const durationText = computed(() => {
           >
             No trend data
           </p>
+          <ul
+            v-if="trendRunLinks.length"
+            class="trend-runlinks"
+            aria-label="Open a run shown in the trend"
+            data-testid="trend-runlinks"
+          >
+            <li
+              v-for="l in trendRunLinks"
+              :key="l.testrunId"
+            >
+              <a
+                :href="safeHref(l.path)"
+                :title="l.testrunId"
+                @click.prevent="openRun(l.testrunId)"
+              >{{ l.label }}</a>
+            </li>
+          </ul>
         </div>
 
         <!-- LEFT: environment (env.* keys — one home per datum, P2) -->
@@ -420,6 +514,81 @@ const durationText = computed(() => {
 }
 .prop dt { font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 .prop dd { margin: 0; font-size: var(--tor-text-sm); color: var(--color-text-primary); overflow-wrap: anywhere; }
+
+/* THE TRIAGE CHIPS: the retired Summary panel's figures — the same
+ * quiet-chip anatomy (bordered pill, bold numeral), the amber unstable
+ * family for flaky (DESIGN.md law — never a status hue) */
+.ov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: var(--tor-space-2);
+}
+.ov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
+.ov-chip b {
+  color: var(--color-text-primary);
+}
+.ov-chip.flaky {
+  color: var(--tor-status-unstable-text);
+  background: var(--tor-status-unstable-bg-subtle);
+  border-color: var(--tor-status-unstable-border);
+}
+.ov-chip.flaky b {
+  color: var(--tor-status-unstable-text);
+}
+
+/* THE TREND RUN LINKS (the a11y strip, the dashboard's pattern):\n * hidden by clip (focusable, unlike display/visibility hiding),
+ * revealed on focus-within as an overlay chip row pinned to the
+ * card's bottom edge */
+.ov-trend {
+  position: relative;
+}
+.trend-runlinks {
+  position: absolute;
+  left: var(--tor-space-2);
+  bottom: var(--tor-space-2);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--tor-space-2);
+  margin: 0;
+  padding: 3px var(--tor-space-2);
+  list-style: none;
+  max-width: calc(100% - var(--tor-space-4));
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  box-shadow: var(--tor-shadow-md);
+  clip-path: inset(50%);
+}
+.trend-runlinks:focus-within {
+  clip-path: none;
+}
+.trend-runlinks a {
+  font-size: var(--tor-text-2xs);
+  color: var(--color-link-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.trend-runlinks a:hover {
+  text-decoration: underline;
+}
+.trend-runlinks a:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--tor-radius-control);
+}
 
 .show-all {
   margin-top: var(--tor-space-2);
