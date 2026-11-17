@@ -426,8 +426,10 @@ func TestE2EWatchLive(t *testing.T) {
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 
-	// The second batch must surface on the testrun's SSE topic.
-	e2eSSEWait(t, base, "testrun."+l.ID, "result.ingested",
+	// The second batch must surface on the testrun's SSE topic (the
+	// coalesced wire: ONE batch.ingested summary per committed batch —
+	// result.ingested never rides the wire, fix-b5-tier3/B5-06).
+	e2eSSEWait(t, base, "testrun."+l.ID, "batch.ingested",
 		func() { e2eWriteFixture(t, dir, "01-checkout-failed-result.json") })
 	e2eWaitTestRun(t, base, "e2e-agent", "agent-live#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },

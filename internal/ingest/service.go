@@ -1784,35 +1784,52 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 		out.results, resultIDs = sortedResults, sortedIDs
 	}
-	caseIDs := map[string]string{}             // stable key → case id
-	prevLatest := map[string]string{}          // case id → current latest result id
+	// Phase 1 — resolve the batch's distinct cases (first-sight order =
+	// the execution order above, so testcase.first_seen events keep their
+	// deterministic emission order), THEN seed the retry-chain map in ONE
+	// batched pass instead of probing per case inside the insert loop.
+	// THE SEAM (fix-b5-tier3, profiled): the per-case probe this replaces
+	// was 90.3% of the whole ingest CPU at the 50k shape — SQLite's planner
+	// served `WHERE testrun_id=? AND case_id=? ORDER BY seq DESC LIMIT 1`
+	// from ix_results_testrun (testrun_id, seq), which satisfies the ORDER
+	// BY without a sort but walks the run's WHOLE index per lookup when the
+	// case has no row yet (every NEW case at the distinct-case shape) —
+	// O(run rows) per case, quadratic across chunks (8.7s chunk 1 → 79s
+	// chunk 25 before this). The IN-probe lands on ix_results_case and is
+	// O(log n) per case, ~4 statements per chunk whatever the run size.
+	caseIDs := map[string]string{} // stable key → case id
+	distinctCases := make([]string, 0, len(out.results))
+	for i := range out.results {
+		key, kind := out.results[i].StableKey()
+		if _, ok := caseIDs[key]; ok {
+			continue
+		}
+		caseID, err := s.ensureCase(ctx, tx, emit, p.projectID, p.testRun.ID, &out.results[i], key, kind, p.now)
+		if err != nil {
+			return out, err
+		}
+		caseIDs[key] = caseID
+		distinctCases = append(distinctCases, caseID)
+	}
+	// Cross-batch retry chain: prevLatest is seeded from the DB — each
+	// case's current latest result within THIS testRun — so per-result live
+	// lanes retry correctly across requests (spec 01 retry semantics).
+	// is_latest=1 IS that row by the visible-chain law (hide.go: a hidden
+	// row loses the flag and the newest visible attempt takes it), so the
+	// batched read and the old ORDER BY seq probe agree on every lawful
+	// state — and never dangle retry_of into a hidden row.
+	prevLatest, err := s.latestResultsForCasesTx(ctx, tx, p.testRun.ID, distinctCases)
+	if err != nil {
+		return out, err
+	}
 	labelNames := map[string]bool{}            // distinct label kinds in the batch
 	labelDict := map[string]map[string]int64{} // kind → value → dictionary id (batch memo)
 	msgDict := map[string]bool{}               // message hash → dictionary row seen (batch memo)
 	trDict := map[string]bool{}                // trace hash → dictionary row seen (batch memo)
 	for i := range out.results {
 		r := &out.results[i]
-		key, kind := r.StableKey()
-		caseID, ok := caseIDs[key]
-		if !ok {
-			caseID, err = s.ensureCase(ctx, tx, emit, p.projectID, p.testRun.ID, r, key, kind, p.now)
-			if err != nil {
-				return out, err
-			}
-			caseIDs[key] = caseID
-		}
-		// Cross-batch retry chain: prevLatest is seeded from the DB — the
-		// latest result of the case within THIS testRun — so per-result live
-		// lanes retry correctly across requests (spec 01 retry semantics).
-		if _, seen := prevLatest[caseID]; !seen {
-			prev, perr := s.latestResultForCase(ctx, tx, p.testRun.ID, caseID)
-			if perr != nil {
-				return out, perr
-			}
-			if prev != "" {
-				prevLatest[caseID] = prev
-			}
-		}
+		key, _ := r.StableKey()
+		caseID := caseIDs[key]
 		resultID := resultIDs[i]
 		seq++
 		dur := r.DurationMs
@@ -2348,15 +2365,54 @@ func (s *Service) landedVersionTx(ctx context.Context, tx *sql.Tx, testRunID, ha
 // latestResultForCase returns the current latest result id of a case within
 // the testRun (DB, not just this batch) — the retry_of anchor for cross-batch
 // retries on per-result live lanes (spec 01 retry semantics).
-func (s *Service) latestResultForCase(ctx context.Context, tx *sql.Tx, testRunID, caseID string) (string, error) {
-	var id string
-	err := tx.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id FROM test_results WHERE testrun_id = ? AND case_id = ? ORDER BY seq DESC LIMIT 1`),
-		testRunID, caseID).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+// latestResultsForCasesTx seeds the retry-chain map for a batch's cases
+// in ONE pass per ≤500-case slice (fix-b5-tier3's slimmed seam): the
+// per-case probe above was 90.3% of the ingest CPU at the 50k shape — the
+// planner served it from ix_results_testrun and walked the run's whole
+// index per NEW case (quadratic across chunks); the IN-probe lands on
+// ix_results_case, O(log n) per case. Rows arrive ordered by seq so the
+// map write lands on a case's max-seq latest deterministically even if a
+// pathological state ever held two is_latest rows for one case. The
+// 500-case slices keep the statement under every dialect's bind-param
+// floor (999 on old SQLite builds) — the same discipline recountTx's
+// flaky marking uses.
+func (s *Service) latestResultsForCasesTx(ctx context.Context, tx *sql.Tx, testRunID string, caseIDs []string) (map[string]string, error) {
+	latest := make(map[string]string, len(caseIDs))
+	for i := 0; i < len(caseIDs); i += 500 {
+		end := i + 500
+		if end > len(caseIDs) {
+			end = len(caseIDs)
+		}
+		slice := caseIDs[i:end]
+		marks := make([]string, len(slice))
+		args := make([]any, 0, len(slice)+1)
+		args = append(args, testRunID)
+		for j, id := range slice {
+			marks[j] = "?"
+			args = append(args, id)
+		}
+		rows, err := tx.QueryContext(ctx, s.db.Rebind(
+			`SELECT case_id, id FROM test_results
+				 WHERE testrun_id = ? AND is_latest = 1 AND case_id IN (`+strings.Join(marks, ",")+`)
+				 ORDER BY seq`), args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var caseID, id string
+			if err := rows.Scan(&caseID, &id); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			latest[caseID] = id
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
 	}
-	return id, err
+	return latest, nil
 }
 
 // attLink is a persisted attachment reference resolved to its result.

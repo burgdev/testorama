@@ -204,7 +204,9 @@ func TestSSEStreamAndResume(t *testing.T) {
 		t.Fatal("outbox frames must carry ids")
 	}
 	conn.wait(t, 5*time.Second, "testrun.started", "")
-	conn.wait(t, 5*time.Second, "result.ingested", "")
+	// B5-06 coalescing: the per-batch summary rides the wire (never one
+	// frame per result — see it_live_coalesce_test.go).
+	conn.wait(t, 5*time.Second, "batch.ingested", "")
 	fin := conn.wait(t, 5*time.Second, "testrun.finished", "implicit-batch")
 	// View-only activity badge rides lifecycle events (no per-event DB read);
 	// it is emitted after the batch, so it lands right after testrun.finished.
@@ -227,12 +229,14 @@ func TestSSEStreamAndResume(t *testing.T) {
 	conn.close()
 
 	conn2 := openSSE(t, e, "", fin.id)
-	replayed := conn2.wait(t, 5*time.Second, "result.ingested", liveB)
+	replayed := conn2.wait(t, 5*time.Second, "batch.ingested", liveB)
 	if replayed.id == "" || replayed.id <= fin.id {
 		t.Fatalf("replayed frame id %q must exceed Last-Event-ID %q", replayed.id, fin.id)
 	}
-	// The junit batch's result arrives in replay too.
-	conn2.wait(t, 5*time.Second, "result.ingested", "")
+	// The junit batch's summary arrives in replay too (coalesced like the
+	// live tail — the replay window holds per-result rows, the wire does
+	// not carry them).
+	conn2.wait(t, 5*time.Second, "batch.ingested", "")
 
 	// Live tail continues after replay.
 	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
@@ -319,7 +323,7 @@ func TestSSETopicFiltering(t *testing.T) {
 	// Events for the subscribed testRun do arrive.
 	uploadFiles(t, e, "/api/v1/projects/acme/testruns/"+a+"/uploads",
 		junitFixture(t, "junit-basic.xml"), nil)
-	conn.wait(t, 5*time.Second, "result.ingested", a)
+	conn.wait(t, 5*time.Second, "batch.ingested", a)
 }
 
 func TestSSEProgressCoalescing(t *testing.T) {

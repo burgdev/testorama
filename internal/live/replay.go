@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
+	"github.com/burgdev/testorama/internal/events"
 )
 
 // ResumeReset is the SSE frame signalling an unrecoverable resume position.
@@ -49,12 +51,20 @@ type ReplayRow struct {
 // vanish from SSE on BOTH the live and the resume path; run-3 fix - the
 // replay used to serve what the tail skipped).
 func (m *Manager) Replay(ctx context.Context, sub *subscriber, lastEventID string) ([]Frame, error) {
+	// FRAME COALESCING (fix-b5-tier3, B5-06): the replay applies the SAME
+	// filter the live tail does — per-result result.ingested rows never ride
+	// the wire, live or replayed. A reconnecting client must not receive the
+	// per-result flood the moment it resumes (50k frames against the
+	// 1,024-frame subscriber buffer was the overflow → resume:reset loop);
+	// it gets the coalesced batch.ingested summaries whose ids advance past
+	// every skipped row.
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
 		`SELECT id, event_type, project_id, testrun_id, actor, payload
 			 FROM event_outbox e WHERE e.id > ?
+			 AND event_type <> ?
 			 AND (e.testrun_id = '' OR NOT EXISTS
-				(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
-			 ORDER BY e.id LIMIT 5000`), lastEventID)
+			(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
+			 ORDER BY e.id LIMIT 5000`), lastEventID, events.ResultIngested)
 	if err != nil {
 		return nil, err
 	}

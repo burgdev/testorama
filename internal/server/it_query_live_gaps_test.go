@@ -281,13 +281,14 @@ func TestSSERegistryEventsOnStream(t *testing.T) {
 		allureFixture(t), map[string]string{"X-Testrun-Ref": "registry-1"})
 
 	// Collect frames until the full expected set is present (wire order:
-	// started, testcase.first_seen, result.ingested×3, testrun.finished, then
-	// standalone attachment.stored and view-only project.activity).
+	// started, testcase.first_seen×N, ONE batch.ingested summary (the
+	// per-result rows never ride the wire — B5-06 coalescing), finished,
+	// then standalone attachment.stored and view-only project.activity).
 	want := map[string]string{
 		"project.created":     "",
 		"testrun.started":     "",
 		"testcase.first_seen": "caseId",
-		"result.ingested":     "",
+		"batch.ingested":      `"results":3`,
 		"testrun.finished":    "implicit-batch",
 		"attachment.stored":   `"screenshot"`, // result's declared attachment name + hash
 		"project.activity":    "",
@@ -318,6 +319,14 @@ func TestSSERegistryEventsOnStream(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Fatalf("SSE registry coverage %d/%d", len(got), len(want))
+	}
+	// Spot-check of the coalescing law here (the full pin is
+	// TestSSEOneFramePerBatch): no per-result frame may trail the
+	// collected set either.
+	for _, f := range conn.drain(300 * time.Millisecond) {
+		if f.event == "result.ingested" {
+			t.Fatalf("result.ingested frame rode the wire: %s", f.data)
+		}
 	}
 	if at := got["attachment.stored"].data; !strings.Contains(at, `"hash"`) {
 		t.Fatalf("attachment.stored payload lacks hash: %s", at)
@@ -370,22 +379,26 @@ func TestSSESubscriberStormUnderIngest(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Stable subscriber: exactly batches×3 result.ingested frames, ids strictly increasing.
-	wantResults := batches * 3
+	// Stable subscriber: exactly batches×1 batch.ingested frames (one
+	// summary per committed batch — B5-06), ids strictly increasing.
+	wantBatches := batches
 	var seen []string
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && len(seen) < wantResults {
+	for time.Now().Before(deadline) && len(seen) < wantBatches {
 		for _, f := range stable.drain(150 * time.Millisecond) {
-			if f.event == "result.ingested" {
+			if f.event == "batch.ingested" {
 				seen = append(seen, f.id)
 				if f.id == "" {
-					t.Fatal("result.ingested frame without outbox id")
+					t.Fatal("batch.ingested frame without outbox id")
 				}
+			}
+			if f.event == "result.ingested" {
+				t.Fatalf("per-result frame rode the wire under storm: %s", f.data)
 			}
 		}
 	}
-	if len(seen) != wantResults {
-		t.Fatalf("stable subscriber saw %d result.ingested frames, want %d (ids %v)", len(seen), wantResults, seen)
+	if len(seen) != wantBatches {
+		t.Fatalf("stable subscriber saw %d batch.ingested frames, want %d (ids %v)", len(seen), wantBatches, seen)
 	}
 	for i := 1; i < len(seen); i++ {
 		if seen[i-1] >= seen[i] {
@@ -398,5 +411,5 @@ func TestSSESubscriberStormUnderIngest(t *testing.T) {
 	defer fresh.close()
 	uploadFiles(t, e, "/api/v1/projects/storm1/uploads",
 		allureFixture(t), map[string]string{"X-Testrun-Ref": "post-storm"})
-	fresh.wait(t, 5*time.Second, "result.ingested", "")
+	fresh.wait(t, 5*time.Second, "batch.ingested", "")
 }

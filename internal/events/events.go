@@ -23,12 +23,14 @@ const (
 	// the moment its uploader session begins (openspec add-upload-lease).
 	TestRunUploadStarted = "testrun.upload_started"
 	ResultIngested       = "result.ingested"
-	// BatchIngested (add-chunked-uploads, B5-06's additive half): one
-	// summary frame per COMMITTED batch — {batch, files, results,
-	// counters} — so live consumers track chunk-level progress without
-	// parsing one result.ingested per result. Additive by design: the
-	// per-result events stay until frame coalescing lands as its own
-	// pass; consumers that predate it ignore the type.
+	// BatchIngested (add-chunked-uploads, B5-06): one summary frame
+	// per COMMITTED batch — {batch, files, results, counters} — so live
+	// consumers track chunk-level progress without parsing one frame per
+	// result. fix-b5-tier3's coalescing half: this is the ONLY ingest
+	// progress frame on the SSE wire (the live tail and replay skip
+	// result.ingested rows — internal/live); the per-result OUTBOX rows
+	// stay for the direct tailers (triage consumer, notify router,
+	// tracker plane).
 	BatchIngested         = "batch.ingested"
 	TestCaseFirstSeen     = "testcase.first_seen"
 	TestCaseStatusChanged = "testcase.status_changed" // kind: regression|new_failure|recovered|flaky (canonical order, spec 01)

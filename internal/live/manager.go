@@ -379,6 +379,16 @@ func (m *Manager) pollOnce(ctx context.Context) error {
 // hidden entities vanish from SSE): the read itself filters them — the
 // cursor still advances past skipped rows, so an unhide never replays the
 // hidden period (the unhide event itself rides the stream).
+//
+// FRAME COALESCING (fix-b5-tier3, B5-06): per-result result.ingested rows
+// never ride the wire — the SQL filter (not a Go-side skip) drops them, so
+// one poll can LEAP past a 50k-row commit burst instead of paging 1,000
+// rows per 200ms tick. The one summary frame per committed batch is
+// batch.ingested (emitted after the per-result rows in the same tx, so its
+// id carries the cursor past the whole burst); testrun.progress keeps
+// ticking counters ≤1/s. The rows themselves stay in the outbox for the
+// DIRECT tailers (triage consumer, notify router, tracker plane) and for
+// the replay window's honesty.
 func (m *Manager) tail(ctx context.Context) error {
 	m.mu.Lock()
 	cursor := m.maxID
@@ -386,9 +396,10 @@ func (m *Manager) tail(ctx context.Context) error {
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
 		`SELECT e.id, e.event_type, e.project_id, e.testrun_id, e.actor, e.payload
 		 FROM event_outbox e WHERE e.id > ?
+		 AND e.event_type <> ?
 		 AND (e.testrun_id = '' OR NOT EXISTS
 			(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
-		 ORDER BY e.id LIMIT 1000`), cursor)
+		 ORDER BY e.id LIMIT 1000`), cursor, events.ResultIngested)
 	if err != nil {
 		return err
 	}

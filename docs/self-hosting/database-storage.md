@@ -30,6 +30,24 @@ when `lc_collate` is not `C`:
 $ psql -c "CREATE DATABASE testorama LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0" -d postgres
 ```
 
+### Sizing: when to move to Postgres
+
+SQLite is the small/medium default and stays comfortable into the
+thousands of runs per day; the bar shape — **500+ runs/day at 50k
+results per run** — is a Postgres deployment. Measured on the SQLite
+lane at that shape (Block 5's probe, 2026-11): every ingest batch
+holds the single serialized writer for the whole transaction, so
+concurrent CI lanes queue behind each other, and the database grows
+~4.4 KB per stored result — roughly 100 GB/day at the bar. Chunked
+uploads (the `testo` default, 2,000 files per batch) keep each
+writer hold bounded (~9-12 s per 2,000-result chunk, ~30 min total
+wall for a 50k-result run), but the queue, the WAL growth and the
+disk rate are the SQLite class; Postgres takes row-level locks per
+run and parallelizes the lanes. Keep SQLite for a single team's CI
+with moderate run counts; plan the Postgres move when daily ingest
+bytes or concurrent-lane queuing, not page latency, become the
+constraint.
+
 ## Storage: fs or S3
 
 `fs://<dir>` (default) or `s3://bucket/prefix`, with
