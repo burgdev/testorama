@@ -444,7 +444,169 @@ func TestVerdictFrozenOnStragglerBatch(t *testing.T) {
 	}
 }
 
-// TestFinishEventPayloadShape pins the SSE testrun.finished payload:
+// TestResolvedSinceFailsBatchParity pins the batched live badge against
+// the per-run form across the full matrix: every closed state
+// (fixed/verified/invalid) × both link levels (case link, result
+// occurrence) × close-before vs close-after the finish, an open-defect
+// run (no badge), a defect-free run (no badge), a live run (never in
+// the batch), and a SECOND project (each badge computes in its own
+// project — the batch joins the project from the run row).
+func TestResolvedSinceFailsBatchParity(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+
+	finishedAt := func(id string) int64 {
+		t.Helper()
+		var at int64
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT finished_at FROM testruns WHERE id = ?`), id).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	projectOf := func(id string) string {
+		t.Helper()
+		var p string
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT project_id FROM testruns WHERE id = ?`), id).Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	closeAfter := func(defectID, testRunID string, state string) {
+		t.Helper()
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+			`UPDATE defects SET state=?, fixed_at = (SELECT finished_at FROM testruns WHERE id = ?) + 60000,
+			 updated_at = (SELECT finished_at FROM testruns WHERE id = ?) + 60000 WHERE id = ?`),
+			state, testRunID, testRunID, defectID); err != nil {
+			t.Fatalf("close defect: %v", err)
+		}
+	}
+
+	// proj runs — every branch of the matrix. Distinct historyIds per
+	// run: cases are per-project STABLE entities (historyId → one
+	// test_cases row) and the badge's known-half matches case-links by
+	// CASE — a shared case-a across runs would let one run's open
+	// defect "know" another run's same-named fail (correct semantics,
+	// poisoned matrix — discovered the hard way).
+	// r1: two fails; fail0's case-link defect closes fixed AFTER finish,
+	// fail1 keeps an open occurrence defect (stays known → not counted).
+	r1 := uploadLive(t, s, "batch#1",
+		mkResult("a.json", "case-r1a", "failed"), mkResult("b.json", "case-r1b", "failed"))
+	d1 := seedDefect(t, s, "proj", r1, "", 0, 0)
+	seedDefect(t, s, "proj", r1, "known", 1, 1)
+	finishRun(t, s, r1)
+	closeAfter(d1, r1, "fixed")
+
+	// r2: one fail; its occurrence defect closes verified AFTER finish.
+	r2 := uploadLive(t, s, "batch#2", mkResult("a.json", "case-r2a", "failed"))
+	d2 := seedDefect(t, s, "proj", r2, "", 1, 0)
+	finishRun(t, s, r2)
+	closeAfter(d2, r2, "verified")
+
+	// r3: one fail; its case-link defect closes invalid BEFORE the
+	// finish (never known → no badge).
+	r3 := uploadLive(t, s, "batch#3", mkResult("a.json", "case-r3a", "failed"))
+	d3 := seedDefect(t, s, "proj", r3, "", 0, 0)
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`UPDATE defects SET state='invalid', updated_at = 1 WHERE id = ?`), d3); err != nil {
+		t.Fatal(err)
+	}
+	finishRun(t, s, r3)
+
+	// r4: one fail, open defect only → stays known, no badge.
+	r4 := uploadLive(t, s, "batch#4", mkResult("a.json", "case-r4a", "failed"))
+	seedDefect(t, s, "proj", r4, "", 0, 0)
+	finishRun(t, s, r4)
+
+	// r5: broken fail, defect closes invalid AFTER finish via an
+	// occurrence (updated_at approximation — the overcounting trade-off).
+	r5 := uploadLive(t, s, "batch#5", mkResult("a.json", "case-r5a", "broken"))
+	d5 := seedDefect(t, s, "proj", r5, "", 1, 0)
+	finishRun(t, s, r5)
+	closeAfter(d5, r5, "invalid")
+
+	// r6: defects-free fail → no badge.
+	r6 := uploadLive(t, s, "batch#6", mkResult("a.json", "case-r6a", "failed"))
+	finishRun(t, s, r6)
+
+	// rLive: still live — the caller never passes it; verify it is
+	// simply absent from the per-run form too.
+	rLive := uploadLive(t, s, "batch#live", mkResult("a.json", "case-live", "failed"))
+	_ = rLive
+
+	// other-proj run: same shape as r1 but in a DIFFERENT project —
+	// the batch must resolve defects in the run's own project.
+	resOP, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
+		Project: "other-proj", ExternalRef: "batch#op", Live: true,
+		Files: []FileInput{mkResult("a.json", "case-opa", "failed"), mkResult("b.json", "case-opb", "failed")},
+	})
+	if aerr != nil {
+		t.Fatalf("IngestBatch other-proj: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+	}
+	rOP := resOP.TestRunID
+	// Open-defect target for fail1 lives in other-proj (case-link).
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at, occurrences)
+		 VALUES ('defect-op-open', 'other-proj', 'op-open', 'new', 'product', 'test', 1, 1, 0)`)); err != nil {
+		t.Fatal(err)
+	}
+	var opCase string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT case_id FROM test_results WHERE testrun_id = ? AND is_latest = 1 AND status IN ('failed','broken')
+		 ORDER BY seq LIMIT 1 OFFSET 1`), rOP).Scan(&opCase); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO defect_links (defect_id, case_id, created_at) VALUES ('defect-op-open', ?, 1)`), opCase); err != nil {
+		t.Fatal(err)
+	}
+	// fail0: a defect in PROJ (wrong project) closed after the finish —
+	// must NOT count for the other-proj run (project isolation).
+	xp := seedDefect(t, s, "proj", rOP, "", 0, 0)
+	if _, aerr := s.FinishTestRun(ctx, model.DefaultOrgID, "other-proj", rOP, "", nil); aerr != nil {
+		t.Fatalf("finish other-proj: %v", aerr)
+	}
+	closeAfter(xp, rOP, "fixed")
+
+	// The batch, over the page of finished runs (order shuffled — the
+	// list's real page order must not matter).
+	page := []string{r6, r2, rOP, r1, r5, r4, r3}
+	batch, err := ResolvedSinceFailsBatch(ctx, s.db.Read, s.db.Rebind, page)
+	if err != nil {
+		t.Fatalf("ResolvedSinceFailsBatch: %v", err)
+	}
+	// Expected counts per run (per-run form computes these; asserted below).
+	want := map[string]int64{r1: 1, r2: 1, r5: 1, rOP: 0}
+	for _, id := range page {
+		perRow, err := ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, projectOf(id), id, finishedAt(id))
+		if err != nil {
+			t.Fatalf("per-row ResolvedSinceFails(%s): %v", id, err)
+		}
+		if got := batch[id]; got != perRow {
+			t.Errorf("batch[%s] = %d, per-row = %d (matrix drift)", id, got, perRow)
+		}
+		if perRow != want[id] {
+			t.Errorf("per-row(%s) = %d, want %d (matrix setup wrong)", id, perRow, want[id])
+		}
+	}
+	if n := batch[r1]; n != 1 {
+		t.Errorf("batch[r1] = %d, want 1 (fixed-after case-link)", n)
+	}
+	// Runs with no badge do not appear in the map.
+	for _, id := range []string{r3, r4, r6, rOP} {
+		if _, ok := batch[id]; ok && batch[id] == 0 {
+			t.Errorf("batch[%s] present with 0", id)
+		}
+	}
+
+	// Empty page: empty map, no query.
+	empty, err := ResolvedSinceFailsBatch(ctx, s.db.Read, s.db.Rebind, nil)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty batch = %v, %v; want empty map, nil err", empty, err)
+	}
+}
+
 // reason + presented verdict + the full counter set (knownFails/newFails
 // included).
 func TestFinishEventPayloadShape(t *testing.T) {

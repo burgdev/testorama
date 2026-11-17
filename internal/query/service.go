@@ -416,12 +416,39 @@ func (s *Service) ListTestRuns(ctx context.Context, org, project string, o ListO
 }
 
 // enrichResolvedSince fills KnownFailsResolvedSince for the page's
-// finished runs (live read; the stored snapshot is never touched). A
-// per-row query error is logged and skipped — the badge is additive,
-// one bad read must not zero the badges of the rest of the page. Each
-// row's badge computes in the row's REAL project (virtual pages span
-// members; the item carries its own projectId).
+// finished runs (live read; the stored snapshot is never touched).
+// ONE batched query covers the page (fix-list-performance, fable PG-3:
+// the per-row loop was an N+1 — ≤51 badge reads per request, each a
+// scan of the run's failing results on Postgres at bar scale); each
+// row's badge computes in the row's REAL project and against its own
+// finish snapshot (both joined inside the batch — virtual pages span
+// member projects). On a batch-level query error the enrich falls
+// back to the per-row reads (the additive-badge posture: one bad read
+// logs and skips that row's badge; the rows always serve).
 func (s *Service) enrichResolvedSince(ctx context.Context, org, project string, items []TestRunItem) {
+	ids := make([]string, 0, len(items))
+	for i := range items {
+		if items[i].FinishedAt > 0 {
+			ids = append(ids, items[i].ID)
+		}
+	}
+	batch, err := ingest.ResolvedSinceFailsBatch(ctx, s.db.Read, s.db.Rebind, ids)
+	if err != nil {
+		s.log.Warn("resolved-since badge batch read failed; falling back to per-row reads",
+			"org", org, "project", project, "rows", len(ids), "err", err.Error())
+		s.enrichResolvedSincePerRow(ctx, items)
+		return
+	}
+	for i := range items {
+		if n := batch[items[i].ID]; n > 0 {
+			items[i].KnownFailsResolvedSince = n
+		}
+	}
+}
+
+// enrichResolvedSincePerRow is the pre-batch shape, kept as the error
+// fallback: one ResolvedSinceFails call per finished row, best-effort.
+func (s *Service) enrichResolvedSincePerRow(ctx context.Context, items []TestRunItem) {
 	for i := range items {
 		if items[i].FinishedAt <= 0 {
 			continue // live run: no snapshot to resolve against

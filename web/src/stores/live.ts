@@ -143,6 +143,18 @@ interface LiveOptions {
   apiKey?: () => string
 }
 
+/** The transport default: the platform fetch, normalized through the
+ *  same URL seam the API client uses (new URL(input, origin) — relative
+ *  bases resolve same-origin, an absolute split-deployment apiBase()
+ *  passes through unchanged). Production callers pass only an apiKey —
+ *  without this default the shared connection could never dial (the
+ *  injected-fetcher seam was test-only in practice), tripped the poll
+ *  fallback within ~2s and refetched every consumer's view every 3s
+ *  forever (fix-list-performance F1: 38 identical runs-list GETs
+ *  measured in 64s on an idle tab). Injected fetchers keep precedence
+ *  for tests and sandboxed environments. */
+const platformFetch: Fetcher = (input, init) => fetch(new URL(input, window.location.origin), init)
+
 /** topicMatch: does a frame belong to a consumer with these topics?
  *  The server already filtered the stream by the connection's union; this
  *  is the per-consumer scoping so a testruns-table consumer never reacts
@@ -352,7 +364,8 @@ export const useLiveStore = defineStore('live', {
         // __Host-session cookie rides the stream like every other
         // request — a session-authenticated SPA keeps live updates
         // without any Bearer slot filled.
-        const resp = await this._fetcher!(url, { headers, signal: ac.signal, credentials: 'include' })
+        const doFetch = this._fetcher ?? platformFetch
+        const resp = await doFetch(url, { headers, signal: ac.signal, credentials: 'include' })
         if (!resp.ok || !resp.body) throw new Error(`events HTTP ${resp.status}`)
         this.conn = 'live'
         this._failStreak = 0

@@ -18,6 +18,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/burgdev/testorama/internal/model"
 )
@@ -26,6 +27,12 @@ import (
 // *sql.Tx both satisfy it).
 type RowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// RowsQuerier is the multi-row half the batched badge read needs
+// (*sql.DB and *sql.Tx both satisfy it).
+type RowsQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // defect-open predicate — MUST mirror triage's open-state set
@@ -42,6 +49,18 @@ const knownFailLinkExists = `
 		WHERE o.result_id = r.id AND d.project_id = ? AND d.state IN ` + defectOpenStates + `)
 	OR EXISTS (SELECT 1 FROM defect_links dl JOIN defects d ON d.id = dl.defect_id
 		WHERE dl.case_id = r.case_id AND d.project_id = ? AND d.state IN ` + defectOpenStates + `)`
+
+// knownFailLinkExistsBatch is the same known-fail predicate with the
+// per-run project bound as a COLUMN (l.project_id) instead of a `?`
+// placeholder — the batched badge joins testruns l and computes each
+// run's badge in its own project. MUST stay textually aligned with
+// knownFailLinkExists above (same tables, same state set); the parity
+// test pins the equivalence.
+const knownFailLinkExistsBatch = `
+	EXISTS (SELECT 1 FROM defect_occurrences o JOIN defects d ON d.id = o.defect_id
+		WHERE o.result_id = r.id AND d.project_id = l.project_id AND d.state IN ` + defectOpenStates + `)
+	OR EXISTS (SELECT 1 FROM defect_links dl JOIN defects d ON d.id = dl.defect_id
+		WHERE dl.case_id = r.case_id AND d.project_id = l.project_id AND d.state IN ` + defectOpenStates + `)`
 
 // KnownFailsInRun counts the testRun's failing results (failed | broken,
 // latest attempt per case) that link to an open defect at THIS moment.
@@ -92,6 +111,63 @@ func ResolvedSinceFails(ctx context.Context, q RowQuerier, rebind func(string) s
 			AND COALESCE(d.fixed_at, d.verified_at, d.updated_at) > ?) > 0)`),
 		testRunID, projectID, projectID, projectID, finishedAt, projectID, finishedAt).Scan(&n)
 	return n, err
+}
+
+// ResolvedSinceFailsBatch is the page-shaped form of
+// ResolvedSinceFails: ONE query computing the live badge for every
+// given run (finished runs only — callers skip live rows). Each run's
+// badge computes in its OWN project and against its OWN finish
+// snapshot, both taken from the joined testruns row (exactly the
+// values the per-run call binds), so the two forms answer
+// identically — pinned by TestResolvedSinceFailsBatchParity. Runs with
+// no qualifying fails simply do not appear in the map.
+//
+// Why a batch at all: the runs list used to run the per-run query once
+// per finished row (an N+1 over the page — on Postgres at a 50k-result
+// run each read seq-scans test_results; fable review PG-3, 347-625ms
+// per page measured). One scan of the page's failing results replaces
+// ≤ limit+1 round trips.
+func ResolvedSinceFailsBatch(ctx context.Context, q RowsQuerier, rebind func(string) string,
+	testRunIDs []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(testRunIDs))
+	if len(testRunIDs) == 0 {
+		return out, nil
+	}
+	ph := make([]string, len(testRunIDs))
+	args := make([]any, 0, len(testRunIDs))
+	for i, id := range testRunIDs {
+		ph[i] = "?"
+		args = append(args, id)
+	}
+	rows, err := q.QueryContext(ctx, rebind(
+		`SELECT r.testrun_id, COUNT(*) FROM test_results r
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE r.testrun_id IN (`+strings.Join(ph, ", ")+`)
+		AND r.is_latest = 1 AND r.status IN ('failed','broken')
+		AND r.hidden = 0
+		AND NOT (`+knownFailLinkExistsBatch+`)
+		AND ((SELECT COUNT(*) FROM defect_occurrences o JOIN defects d ON d.id = o.defect_id
+			WHERE o.result_id = r.id AND d.project_id = l.project_id
+			AND d.state IN ('fixed','verified','invalid')
+			AND COALESCE(d.fixed_at, d.verified_at, d.updated_at) > l.finished_at) > 0
+		OR (SELECT COUNT(*) FROM defect_links dl JOIN defects d ON d.id = dl.defect_id
+			WHERE dl.case_id = r.case_id AND d.project_id = l.project_id
+			AND d.state IN ('fixed','verified','invalid')
+			AND COALESCE(d.fixed_at, d.verified_at, d.updated_at) > l.finished_at) > 0)
+		GROUP BY r.testrun_id`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
 
 // RefreshCounters re-derives only the PLAIN de-duplicated counters of a

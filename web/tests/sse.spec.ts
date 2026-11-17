@@ -178,6 +178,42 @@ describe('live store over a mock stream', () => {
     expect(store.conn).toBe('idle') // last consumer out drops the connection
   })
 
+  it('connects with the platform fetch when no fetcher is injected (fix-list-performance F1)', async () => {
+    const store = useLiveStore()
+    // Production callers pass only an apiKey — before the platform-fetch
+    // default this threw synchronously (fetcher null), four "failures"
+    // tripped the poll fallback in ~2s, and every consumer refetched its
+    // full view every 3s forever. The stub stands in for the browser's
+    // native fetch; the URL must survive the new URL(input, origin)
+    // normalization seam.
+    const realFetch = globalThis.fetch
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        calls.push(String(input))
+        return sseResponse(
+          ['id: 1\nevent: testrun.progress\ndata: {"testrun":"L1","project":"acme","total":3}\n\n'],
+          { signal: init?.signal ?? undefined },
+        )
+      }),
+    )
+    const onResume = vi.fn()
+    store.subscribe({ topics: ['project.acme'], onResume }, { apiKey: () => '' })
+    await vi.advanceTimersByTimeAsync(50)
+    // the stub stream EOFs after its frame → 'reconnecting' is the honest
+    // post-live state (same as the mock-stream test above); what the seam
+    // pins: the PLATFORM fetch dialed, zero failures, no poll loop.
+    expect(['live', 'reconnecting']).toContain(store.conn)
+    expect(store._failStreak).toBe(0)
+    expect(store._pollTimer).toBeNull()
+    expect(calls[0]).toContain('/api/v1/events?topics=project.acme')
+    expect(onResume).toHaveBeenCalled() // connect established → true-up
+    vi.unstubAllGlobals()
+    expect(globalThis.fetch).toBe(realFetch)
+    store.stop()
+  })
+
   it('sends Last-Event-ID on reconnect after a clean server EOF', async () => {
     const store = useLiveStore()
     const seenHeaders: (string | undefined)[] = []
