@@ -298,6 +298,68 @@ describe('report: the old run never survives a run switch (B1/B2 ownership)', ()
   })
 })
 
+describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
+  /** the upload-start state: live, ZERO results, properties landed */
+  const freshRunState = () => ({
+    ...runState,
+    lifecycle: 'live' as const,
+    verdict: undefined,
+    counters: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0, newFails: 0 },
+  })
+
+  it('results landing return the default to Summary — ONCE, through the live settle', async () => {
+    runState = freshRunState()
+    const { w } = await mountReport()
+    await vi.advanceTimersByTimeAsync(300)
+    // the law opened the fresh run on Meta (properties present, no results)
+    expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="run-meta-section"]').exists()).toBe(true)
+
+    // the first batch lands: the run detail answers with results now —
+    // the SSE progress frame triggers the 1200ms debounced settle
+    runState = {
+      ...runState,
+      counters: { passed: 1, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 3, flaky: 0, newFails: 0 },
+    }
+    const store = useLiveStore()
+    store._dispatch({ id: 'p1', event: 'testrun.progress', data: [JSON.stringify({ testrun: TESTRUN })] })
+    await vi.advanceTimersByTimeAsync(1200) // the debounce
+    await settle()
+    await vi.advanceTimersByTimeAsync(300)
+
+    // the normal default returned — exactly once (a second settle with
+    // the same counters must not flip anything)
+    expect(w.find('[data-testid="pane-tab-summary"]').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="pane-panel-summary"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a viewer who touched the strip keeps their tab when results land (the pick guard)', async () => {
+    runState = freshRunState()
+    const { w } = await mountReport()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+    // the viewer explicitly opens Defects while watching the fresh run
+    await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await settle()
+    expect(w.find('[data-testid="pane-tab-defects"]').attributes('aria-selected')).toBe('true')
+
+    runState = {
+      ...runState,
+      counters: { passed: 1, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 3, flaky: 0, newFails: 0 },
+    }
+    const store = useLiveStore()
+    store._dispatch({ id: 'p1', event: 'testrun.progress', data: [JSON.stringify({ testrun: TESTRUN })] })
+    await vi.advanceTimersByTimeAsync(1200)
+    await settle()
+    await vi.advanceTimersByTimeAsync(300)
+
+    // the law never overrides a real pick — Defects stays
+    expect(w.find('[data-testid="pane-tab-defects"]').attributes('aria-selected')).toBe('true')
+    w.unmount()
+  })
+})
+
 describe('report: a failed results refresh never empties the tree (B2)', () => {
   it('a failed results fetch keeps the flat set and the stale note names the results', async () => {
     const { w } = await mountReport()
