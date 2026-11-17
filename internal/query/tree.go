@@ -643,12 +643,14 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 	defectMode := mode == "defect" || gb == "defect"
 	var levels []treeLevel
 	var aerr *ingest.APIError
+	customGrouping := false // settings-derived levels (custom:<id>) — never tree-cached
 	if !defectMode {
 		if gb == "" {
 			return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
 				Message: "group_by selects the tree grouping (suite | behaviors | package | file | defect | any label key)"}
 		}
 		if _, custom := parseCustomGroupingToken(gb); custom {
+			customGrouping = true
 			levels, aerr = s.resolveCustomTreeGrouper(ctx, org, project, gb)
 		} else {
 			levels, aerr = resolveTreeGrouper(gb)
@@ -713,6 +715,27 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 		}
 	}
 	_ = one
+
+	// B5-08 response cache (tree_cache.go): the classic groupers only,
+	// keyed on the run's outbox marker and consulted AFTER the gate so a
+	// hidden run still 404s before any cached shape is reachable. Defect
+	// mode and custom tokens bypass — their reshaping writes (defect.updated
+	// is project-scoped; settings changes) move no run marker.
+	var cacheKey treeCacheKey
+	cacheable := !defectMode && !customGrouping && s.treeCache != nil
+	if cacheable {
+		marker, merr := s.TestRunETag(ctx, testRun)
+		if merr != nil {
+			cacheable = false // marker unreadable: serve uncached, never fail the read
+		} else {
+			cacheKey = treeCacheKey{org: org, project: project, run: testRun,
+				groupBy: gb, mode: mode, node: o.Node, filter: o.Filter,
+				limit: o.Limit, marker: marker}
+			if hit := s.treeCache.get(cacheKey); hit != nil {
+				return hit, nil
+			}
+		}
+	}
 
 	// The tree inherits the boundary twice-over: the results WHERE seam
 	// (s.resultsWhere ANDs the visibility fragment) and the run-existence
@@ -876,6 +899,9 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 	res, err := groupTree(levels, trows, node, o.Limit, gb)
 	if err != nil {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-node", Message: err.Error()}
+	}
+	if cacheable {
+		s.treeCache.put(cacheKey, res)
 	}
 	return res, nil
 }

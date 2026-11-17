@@ -83,6 +83,12 @@ type Service struct {
 	// finisher applies (openspec add-upload-lease).
 	leaseGrace time.Duration
 
+	// treeCache memoizes built classic-grouped tree responses keyed on
+	// the run's outbox marker (fable B5-08; tree_cache.go carries the
+	// full invalidation audit). nil-safe: a nil cache is a no-op and
+	// every request computes, the pre-B5-08 behavior.
+	treeCache *treeLRU
+
 	// Standing resolves the row-visibility boundary for one request in
 	// one project (add-user-management slice 3, the D5 seam): the server
 	// wires the principal-aware resolver; nil = no boundary (hand-built
@@ -114,7 +120,7 @@ func NewService(d *db.DB, eo ExportOptions) *Service {
 	}
 	return &Service{db: d, log: slog.Default(), exportCap: eo.Cap,
 		exportTTL: eo.TTL, maxJobs: eo.MaxJobs, leaseGrace: eo.LeaseGrace,
-		jobs: map[string]*ExportJob{}}
+		jobs: map[string]*ExportJob{}, treeCache: newTreeLRU(defaultTreeCacheEntries)}
 }
 
 // Envelope --------------------------------------------------------------------

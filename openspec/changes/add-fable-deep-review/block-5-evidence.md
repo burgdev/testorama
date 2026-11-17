@@ -535,3 +535,220 @@ decompress-on-get); `apiclient/client.go:140` `MaxResponseBytes = 1<<22`;
   per 50k batch; the BUSY-500 surface). Fix OPEN under B5-04.
 
 VERDICT: NOT-HAPPY (round 1) — musts: B5-01 (bounded batches + writer hold ≤30s p95), B5-02 (no full-work rollback; chunk resume), B5-03 (no false failure on committed uploads), B5-04 (no BUSY 500s / job failures under 8-way), B5-05 (wire compression); open should/nice: B5-06, B5-07, B5-08, B5-09, B5-10.
+
+---
+
+## Postgres re-run (tier 4, 2026-11-17 — B5-09's probes + B5-08's measurement, this lane)
+
+Setup: docker `postgres:17-alpine` (the test suites' testcontainers
+image) on 127.0.0.1:54333; a throwaway server on it (port 8685,
+`postgres://…?sslmode=disable`, fs storage, auth=none) and a
+**same-binary SQLite twin** (port 8686, fresh sqlite+fs) so every
+comparison below is same-binary / same-machine / same-ambient-load
+(the tier-3 fix lane runs concurrently on this host — all three
+columns carry that load; ratios between the twins are the honest
+signal, absolute walls are not idle-machine numbers). Throwaway-only
+env: `TESTORAMA_MAX_BATCH_FILES=60000` (so the classic single-batch
+shape is POSTable past the shipped 20000 cap) and
+`TESTORAMA_DISK_CAP=0.95` (the host FS sits at 90.2% used — the 0.90
+default alarm refuses ingest; 135GiB actually free). Fixtures: the
+digest's exact shapes regenerated deterministically — Run-A (50k
+results, dup historyIds → 9k distinct cases, +6,250 attachments =
+56,250 files), Run-B (50k DISTINCT cases + 6,250 attachments), and 8 ×
+2,250-file burst dirs (2k results + 250 attachments each). The demo
+(8670) was never touched. Probe scripts + raw outputs under
+`.review/block5pg/` (gitignored): `tw-pg/` and `tw-lite/` stage logs,
+`probe-reads.mjs`, `stage{1,3,4}-*.sh`, `b508-cache-timings.txt`.
+
+Binary state: chunked uploads (B5-01/02), the busy-retry/503 mapping
+(B5-04), commit-side metrics (B5-07) and the verify-summary fix
+(B5-03) are all LANDED at this HEAD — the re-run measures the fixed
+product, which is what B5-09's docs decision needs.
+
+### The ingest comparison (all uploads rc=0, first-attempt commits, zero rollbacks)
+
+| Probe | digest SQLite (old binary, quieter host) | SQLite twin (this binary) | Postgres (this binary) |
+|---|---|---|---|
+| single 50k batch (Run-A, cap raised) — batch tx | 288s fresh / 1,197.5s grown (both attempts rolled back by client timeout) | **560.9s** (client 567.6s; RSS peak ~706MiB, settles 294) | **762.1s** (client 775.6s; RSS peak ~522MiB, settles 71) |
+| 8 parallel 2k uploads | total 143.5s, each 142-143s (serialized), 1 BUSY 500 + 2 job failures | total **86.6s**, each 81-87s (serialized), **0 errors** | total **62.8s**, each 47-63s (**true parallelism**), 6 transient 500s — see PG-2 |
+| chunked 50k (Run-B, shipped defaults: 2000 files/20MB) | n/a (un-uploadable then) | wall 1,391.3s, 29 chunks, sum 1,380.9s, per-chunk p95 in (60,120]s, RSS 190→282MiB | wall **728.5s**, 29 chunks, sum 699.7s, per-chunk p95 in (30,60]s, RSS 73→76MiB |
+| shadow rows (upload_files vs landed files) | 218k rows for 66k results (the B5-03 pathology) | exact 1:1 per project (50,000 / 50,000+2,000 / 16,000) | exact 1:1 (50,000 / 51,878 / 16,000) — **zero re-POST multiplication anywhere** |
+| outbox rows for ~116-118k results | per-result fan (50k events/batch) | — | **4,100 total** (per-result fan gone — B5-06 coalescing landed) |
+| DB size | 289MB / 66k results ≈ 4.4KB/result | 369MB / 116k ≈ 3.2KB/result | 526MB / 118k ≈ **4.5KB/result** |
+
+Reads (warm, 8 iters, p50 ms; the digest's SQLite idle numbers quoted
+for scale, the twin for same-ambient):
+
+| Surface | demo @2.7k (digest) | twin @9k-latest/50k-rows | PG @9k-latest | twin @50k-latest | PG @50k-latest |
+|---|---|---|---|---|---|
+| tree root suite | 19.3 | 187.2 | 109.0 | **1,028.8** | **390.2** |
+| tree root behaviors | 16.3 | 172.4 | 105.5 | 752.5 | 391.5 |
+| tree root defect | 6.8 (150.5KiB) | 103.0 (160.8KiB) | 69.3 | 397.5 (151.4KiB) | 252.6 (151.4KiB) |
+| results page 50 | 3.7 | 36.0 | 26.8 | 58.6 | 32.0 |
+| results + RSQL failed | 5.1 | 37.1 | 26.3 | 62.8 | 35.3 |
+| results + FTS message~="error" | 5.3 | 77.1 (0 hits) | 54.2 (50 hits — see PG-4) | 99.3 (0 hits) | 61.3 (50 hits) |
+| run detail | 3.6 | 38.4 | **435.6** (PG-3) | 85.7 | **453.8** |
+| testruns list 50 | 0.9 | 36.1 | **347.2** (PG-3) | 99.9 | **384.8** |
+| dashboards batch (6 widgets) | 2.6 | 110.1 | 76.7 | 107.5 | 106.9 |
+| reads while writer held | unaffected (WAL) | — | **unaffected (MVCC)**: tree 333-380ms, results 36-74ms, all 200s during a concurrent 2k batch | — | — |
+
+### Findings (PG re-run register)
+
+- **PG-1 (must for the PG tier, confirmation of the digest's shape
+  note).** Postgres removes the instance-global writer — the burst
+  parallelizes (62.8s vs 86.6s wall; each upload 47-63s vs a hard
+  serialization at 81-87s) — but the per-batch statement fan now pays
+  a round trip per statement: the SAME single 50k batch that SQLite
+  commits in 560.9s takes **762.1s on PG (1.36×)** at ~600k
+  statements. B5-01(c)'s multi-row INSERT diet is therefore a
+  POSTGRES fix at least as much as a SQLite one: every statement it
+  removes saves a round trip, not just lock time.
+- **PG-2 (must — new bug, PG-only, reproducible).** 8 concurrent
+  first-sighting uploads on a fresh project: 6 of 8 die with
+  `ingest internal error … insert testRun: sql: transaction has
+  already been committed or rolled back` (serve.log 23:41:44.38x),
+  all converging via the CLI's silent retry (rc=0 ×8; zero data loss;
+  `uploads_total{ok}` = the clean 16). Mechanism (code-cited):
+  `CreateTestRun` (`internal/ingest/service.go:2885`) loses the
+  concurrent PROJECT-insert race, does `_ = tx.Rollback()`
+  (`:2961`), then FALLS THROUGH to the testRun INSERT on the dead tx
+  (`:2970`) → `ErrTxDone` → 500. Any non-CLI client (curl, CI
+  reporter plugin) sees a 500 on an ordinary sharded-CI start. The
+  lost-project-race path must re-begin (or return the 503 race
+  signal) instead of continuing on the rolled-back tx. SQLite never
+  hits it (single serialized writer). Tier-3 zone (internal/ingest).
+- **PG-3 (should — PG read-path regression, measured).** The live
+  known-fails badge (`ResolvedSinceFails`, `internal/ingest/
+  verdict.go:77`) is a per-request COUNT over the run's failed/broken
+  latest results with correlated defect EXISTS/COUNT subqueries, and
+  the testruns LIST enriches EVERY finished row with its own call
+  (`internal/query/service.go:413-431` — an N+1 over the page). On
+  PG @ a 50k-row run: **run-detail 435-454ms, testruns-list
+  347-625ms** (the badge query seq-scans test_results — 50k rows,
+  47k filtered — then probes defects per failed row; EXPLAIN cited
+  in the probe notes). SQLite pays the same shape at 38-86ms (raw
+  in-process scan speed hides it). Fix directions: batch the page's
+  badges into one query, bound it, or ride the run marker (a badge
+  snapshot invalidates exactly when defect-plane state moves — same
+  seam as B5-08's defect-mode exclusion). Query-plane half is this
+  lane's zone; the SQL is internal/ingest's.
+- **PG-4 (should — cross-backend FILTER SEMANTICS divergence).**
+  `message~=` (and any dictionary-FTS field) compiles to `ILIKE
+  '%term%'` on Postgres but FTS5 token-prefix `"term"*` on SQLite
+  (`internal/query/compile.go:436-465`, both lanes intentional per
+  their comments). Same data, same query, different answers —
+  verified on the twins: `message~="error"` → PG 50 hits ("Assertion
+  **Error**" mid-token substring), SQLite 0; `message~="tion"` → PG
+  50, SQLite 0; whole words (`expected`) and word prefixes (`asser`)
+  agree on both. A saved filter silently changes meaning with the
+  deployment backend — against the portable-SQL law's spirit.
+  Alignment is a semantics decision (make PG prefix-match, or make
+  SQLite substring-scan), not a one-liner; flagged for the spec.
+- **PG-5 (shape parity).** DB size ≈ 4.5KB/result (PG) vs 3.2KB
+  (twin SQLite) vs the digest's 4.4KB — same class, PG no thinner.
+  Chunked-ingest RSS is flat on both (73→76 / 190→282MiB); the
+  single-batch RSS spike survives on both (peaks ~522/~706MiB).
+- **PG-6.** Reads under a held writer: unaffected on PG (MVCC),
+  matching the digest's WAL finding for SQLite — the read plane
+  stays healthy on both backends under ingest.
+- **Shadow rows re-show (the judgment's correction, delivered):**
+  rows-per-re-POST is now **zero** on both backends — no re-POST
+  occurred in any probe (every upload rc=0 first try), and the
+  counts table above is exact 1:1. The 218k pathology is closed by
+  the landed verify-summary fix (B5-03).
+- Probe incident (honesty note): an EXTERNAL `docker stop` killed
+  the PG container mid-lane at 00:32 local (clean shutdown, another
+  workspace's cleanup — not a crash; data intact, server pool
+  recovered on container restart). One mid-write read probe was
+  invalidated by it (fast 5xx read as "fast reads") and re-run with
+  status checks — the numbers above are from the valid run.
+
+### B5-08 — the tree cache: measured, then built (this lane)
+
+**The missing P3 point is now real.** With chunking landed, a true
+50k-latest run uploads cleanly on both backends; the uncached tree
+root costs **390-556ms on PG and 753-1,029ms on SQLite per request
+per viewer** (the digest's ~0.5s projection confirmed, both sides).
+At demo scale it stays 19-24ms — the cache was rightly NOT built
+then; at bar scale it is a wall-class cost × every viewer × every
+open.
+
+**The ETag seam audit (what invalidates what).** The run marker
+(`TestRunETag` = MAX(event_outbox.id) for the run,
+`internal/query/service.go:638-643`; 0.1ms on PG — backward pkey
+scan, bounded by the 4096-row prune window worst-case) is bumped by
+EVERY write that reshapes a classic-grouped tree: ingest events,
+result hide/unhide and run hide/unhide (`internal/ingest/hide.go:283`
+emits run-scoped), flaky marks (in-tx). Two write families move NO
+run marker and reshape trees: **defect state changes**
+(`defect.updated` is project-scoped — empty testrun_id,
+`internal/triage/defects.go:538,901,972`) and **settings-derived
+custom grouping levels**. A hidden run never reaches the cache (the
+existence/visibility gate runs first and 404s).
+
+**Built (`internal/query/tree_cache.go` + `tree.go` + service
+wiring, this lane):** an LRU (16 entries) of built `*TreeResult`
+keyed on (org, project, run, resolved groupBy/mode, node, filter,
+limit, **marker**) consulted after the gate. Classic groupers only —
+defect mode and custom tokens BYPASS by design (their invalidation
+clocks do not exist yet; documented in the code). No write-seam
+hooks needed: the outbox IS the invalidation.
+
+Acceptance (the 50k-latest runs, same machines):
+
+| tree root suite @50k-latest | cold (miss) | warm (hit) |
+|---|---|---|
+| Postgres | 556.2ms | **6.9ms p50 / 12.2 p95** (80×) |
+| SQLite twin | 777.4ms | **1.3ms p50 / 2.2 p95** (600×) |
+
+Pinned at scale: the defect-mode tree stays uncached (531.5ms then
+524.6ms — both full computes); a REAL ingest onto the cached run
+(2k chunk → marker bump) forces the recompute (739.6ms, fresh data)
+and re-warms (11.4ms). Unit+race tests:
+`internal/query/tree_cache_test.go` (hit-serves-same-pointer,
+marker invalidation, per-shape keys, defect/custom bypass, hidden-run
+404-before-cache, LRU eviction/promotion, nil-safety) — green.
+
+Served 304s to repeat viewers (the judgment's variant) would need
+the handler to speak If-None-Match (`internal/server` zone, not this
+lane's); the service-side cache already removes the compute, which
+is the measured cost. The marker could additionally ride the
+response as the ETag when that lane happens.
+
+### B5-10 — the defect-tree cap: premise corrected, NO change (the reasoned exception)
+
+The finding said "child cap 1000 vs 200 elsewhere ⇒ ~10× payload"
+citing `tree.go:28-29`. Those two constants are the SHARED pair:
+`DefaultTreeChildren = 200` (the default for EVERY grouping,
+`tree.go:674-678`) and `MaxTreeChildren = 1000` (the shared hard
+ceiling a client may ask for). The web sends `TREE_PAGE = 200` for
+all groupings and load-mores to `TREE_MAX = 1000` the same way
+(`web/src/components/report/ResultsTreeSidebar.vue:268-269`). There
+is no 1000-vs-200 divergence to align. The ~10× payload is real but
+has a different mechanism, verified live: the defect root's children
+are RESULT LEAVES (defectless results live at the root by design —
+`defectGroupTree`, `tree.go:450-474` "a leaf at its nearest known
+ancestor"), each carrying the full ResultItem, while the suite
+root's children are group summaries. Measured on the demo's biggest
+run: suite root 2,989B vs defect root 154,096B = 200 leaves × ~770B,
+truncated=true, totalChildren=758 — the cap already bounds it. The
+defect-tree grouping itself is Testorama's own V3-E surface (Allure
+has no defect-grouped results tree; the parity oracle's tree pages
+its own children), so no Allure-parity cap exists to match. Payload
+relief comes from B5-05's wire compression (151.4KiB → 15.1KiB gz,
+measured this lane) — tier-1's lane. **No code change; nothing to
+align.**
+
+### B5-09 disposition (numbers delivered; docs edit belongs to its own lane)
+
+The bar deployment question now has both sides measured: SQLite
+serializes all writers (the 8-lane burst is a queue: 86.6s this
+binary) and PG parallelizes them (62.8s) but costs ~1.36× per batch
+on the statement fan (PG-1) while its OWN read plane regresses on
+the live badge (PG-3) — "Postgres for the bar" is directionally
+right (PG-2 must fix first; PG-3 should) and the honest docs
+sentence is: *Postgres removes the single-writer queue and keeps
+reads MVCC-clean under ingest, at ~1.4× per-batch ingest cost until
+the B5-01(c) statement diet lands; SQLite remains the right default
+for single-box/small teams.* The deployment-docs edit (DEVELOPMENT/
+README) is the B5-09 fix lane's to make against these numbers.
