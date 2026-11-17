@@ -96,7 +96,7 @@ function cssBlock(source: string, selector: string): string {
 }
 
 describe('owner round (a): rows read from the LEFT; the rail holds ONE glyph grid (2026-11-10 + fix-nav-selectors 2026-11-16)', () => {
-  it('source: the expanded rail LEFT-ALIGNS the wordmark on the grid; mini keeps the mark centered', () => {
+  it('source: the expanded rail LEFT-ALIGNS the wordmark on the grid; mini keeps the same anchor (fix-nav-polish)', () => {
     // fix-nav-selectors (owner 2026-11-16, verbatim: "Testorama should
     // be left aligned in normal mode") SUPERSEDES the 2026-11-09
     // centered-group grammar: the mark hangs in the slot column
@@ -105,8 +105,11 @@ describe('owner round (a): rows read from the LEFT; the rail holds ONE glyph gri
     expect(cssBlock(AppSource, '.brand {')).toContain('justify-content: flex-start')
     // the mark + the wordmark keep the row grid's gap (12) and inset
     expect(cssBlock(AppSource, '.brand {')).toContain('padding: 6px 8px')
-    // mini keeps the mark CENTERED on the rail's true centerline
-    expect(cssBlock(AppSource, '.sidenav.mini .brand')).toContain('justify-content: center')
+    // mini keeps the SAME left anchor (fix-nav-polish's one-line law
+    // supersedes the mini re-centering: the slot column [16..40] is
+    // built by the same paddings in both states, so nothing jumps
+    // mid-transition — live-measured cx16/cx22.5/cx27.5 were the defect)
+    expect(AppSource).not.toContain('.sidenav.mini .brand {')
     // the expanded rows read from the LEFT (owner 2026-11-10: "Why is
     // normal left navbar text right oriented? Should be left." —
     // supersedes the 2026-11-09 right-anchor grammar)
@@ -116,8 +119,9 @@ describe('owner round (a): rows read from the LEFT; the rail holds ONE glyph gri
     // …with the size bump (owner: "increase icons (and text size in
     // normal mode)"): label 15 → 16 via the token scale
     expect(navItem).toContain('font-size: var(--tor-text-md)')
-    // mini stays centered (lane G's ratified grammar)
-    expect(cssBlock(AppSource, '.sidenav.mini .nav-item')).toContain('justify-content: center')
+    // mini keeps the same left-reading anchor (fix-nav-polish's
+    // one-line law supersedes lane G's centered grammar)
+    expect(AppSource).not.toContain('.sidenav.mini .nav-item {')
     // the chip no longer self-anchors (its auto margin would strand the
     // label at the far right of a left-reading row)
     expect(NavBadgeSource).not.toContain('margin-left: auto')

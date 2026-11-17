@@ -273,23 +273,29 @@ describe('THE CENTERED-MINI LAW (lane G1: icons center in a tight 56px rail)', (
     w.unmount()
   })
 
-  it('the stylesheet contract: mini CENTERS (the G1 law), the rail never scrolls horizontally', async () => {
+  it('the stylesheet contract: mini keeps the ONE anchor (fix-nav-polish), the rail never scrolls horizontally', async () => {
     // vitest does not inject SFC styles into jsdom — the CONTRACT lives
     // in the component source; assert it there
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const src = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
-    // the mini rail: CENTERED icons with tight padding (the user ruling
-    // that RETIRED the icon-lock law)
-    const miniRules = src.match(/\.sidenav\.mini[^{]*\{[^}]*\}/g) ?? []
-    expect(miniRules.length).toBeGreaterThan(0)
-    const centered = miniRules.filter((r) => /justify-content:\s*center/.test(r))
-    expect(centered.length).toBeGreaterThan(0)
-    // every mini rule that pads does it TIGHT (4px, never the expanded 8)
-    for (const rule of miniRules) {
-      const pad = rule.match(/padding:\s*([^;]+);/)
-      if (pad) expect(pad[1]).not.toContain('var(--tor-space-2)')
+    // the mini rail: NO re-anchoring overrides (fix-nav-polish's
+    // one-line law supersedes G1's centered grammar — the live capture
+    // measured the logo at cx16, the mark at cx22.5, the rows at cx27.5
+    // while the expanded rows sat at cx28: three lines, and every
+    // re-center slid through the width animation. The slot column
+    // [16..40] is built by the SAME paddings in both states now)
+    for (const gone of [
+      '.sidenav.mini .nav-item {',
+      '.sidenav.mini .brand {',
+      '.sidenav.mini .space-select {',
+      '.sidenav.mini .nav-info {',
+    ]) {
+      expect(src, `${gone} removed`).not.toContain(gone)
     }
+    expect(src).not.toContain('padding: var(--tor-space-3) var(--tor-space-1)')
+    // the 32px targets anchor on the centerline instead
+    expect(src).toMatch(/\.space-mini-btn\s*\{[^}]*margin-inline-start:\s*2px/)
     // the rail widths: 220 expanded, 56 mini (pref AND breakpoint — one
     // rail law, two triggers)
     expect(src).toMatch(/grid-template-columns:\s*220px\s+1fr/)

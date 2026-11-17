@@ -230,13 +230,16 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* the mini button: the tail's icon rows' shape and sizing */
+/* the mini button: the tail's icon rows' shape and sizing — anchored
+   on the centerline like every row (8px sidenav padding + this 4px
+   margin put the 32px target's center at the slot column's 28) */
 .nav-info-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
+  margin-inline-start: 4px;
   padding: 0;
   border: 0;
   border-radius: var(--tor-radius-control);

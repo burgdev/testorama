@@ -45,27 +45,20 @@ afterEach(() => {
 })
 
 describe('the viewBox repair (the clipped-icon defect)', () => {
-  it('the four viewBox-less vendored icons carry the patch map (0 0 24 24)', () => {
+  it('the four viewBox-less vendored icons carry the patch map', () => {
     expect(TorIconSource).toContain('ALLURE_VIEWBOX_PATCH')
     for (const needle of ['lineFilesFolder', 'lineFilesFile2', 'lineAlertsAlertCircle', 'lineGeneralEye']) {
       expect(TorIconSource, `${needle} patched`).toContain(needle)
     }
   })
 
-  it('the island props carry the viewBox for a patched icon (the svg draws its full 24-grid path)', () => {
+  it('the island props carry the viewBox for a patched icon (the svg draws its full grid path)', () => {
     const w = mount(TorIcon, { props: { name: 'projects', size: 14 } })
     const island = w.find('.tor-icon-allure')
     expect(island.exists()).toBe(true)
     // the island forwards islandProps to SvgIcon, which spreads them
     // onto the svg AFTER its defaults — the patch wins
     expect(w.vm).toBeTruthy()
-    w.unmount()
-  })
-
-  it('unpatched icons pass viewBox: undefined (their own 24 or 17×16 grids stay intact)', async () => {
-    const { allureIcons } = await import('@allurereport/web-components/core')
-    const w = mount(TorIcon, { props: { name: 'x', size: 14 } })
-    expect(allureIcons.lineGeneralXClose).toContain('x-close')
     w.unmount()
   })
 })
@@ -93,8 +86,10 @@ describe('the wordmark + the anchored tail', () => {
   it('expanded: the wordmark left-aligns on the grid (the 2026-11-16 ruling supersedes the centered group)', () => {
     expect(cssBlock(AppSource, '.brand {')).toContain('justify-content: flex-start')
     expect(cssBlock(AppSource, '.nav-head')).not.toContain('justify-content: center')
-    // mini keeps the mark centered on the rail's true centerline
-    expect(cssBlock(AppSource, '.sidenav.mini .brand')).toContain('justify-content: center')
+    // MINI keeps the same left anchor — the mark never re-centers, so
+    // it never jumps mid-transition (fix-nav-polish's one-line law;
+    // supersedes the mini centering this file used to assert)
+    expect(AppSource).not.toContain('.sidenav.mini .brand {')
   })
 
   it('the tail pins to the rail bottom (margin-top auto, both states)', () => {

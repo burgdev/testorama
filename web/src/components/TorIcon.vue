@@ -177,22 +177,32 @@ const LUCIDE: Record<string, Component> = {
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }
 
-/** viewBox REPAIR (fix-nav-selectors, the measured icon-grid defect): a
- * few icons in the vendored set ship NO viewBox on their svg wrapper
- * (line-files-folder, line-files-file-2, line-alerts-alert-circle,
- * line-general-eye — verified against the package bundle): without one,
- * a `width: 13px` svg draws in RAW coordinate units, so only the
- * top-left 13×13 of a 24-grid path survives — the folder was literally
- * clipped at every size we render it (the owner's "the Project Icon
- * does not look good"). SvgIcon spreads our props onto the svg AFTER
- * its defaults, so a patch here wins; the drawings all live on the
- * standard 24 grid. Remove an entry only after re-checking the bundle
- * (grep the icon id in dist/*.js for `viewBox:`). */
+/** viewBox REPAIR (fix-nav-selectors, then fix-nav-polish): a few
+ * icons in the vendored set ship NO viewBox on their svg wrapper —
+ * without one, a `width: 18px` svg draws in RAW coordinate units, so
+ * only the top-left 18×18 of the path survives. SvgIcon spreads our
+ * props onto the svg AFTER its defaults, so a patch here wins.
+ *
+ * THE UNDEFINED KILLER (fix-nav-polish, the owner's "icons are
+ * cutoff"): passing `viewBox: undefined` for the UNPATCHED icons
+ * overwrote the vendored default through the same spread, preact
+ * dropped the attribute, and the icon rendered with NO viewBox at
+ * all — settings, the charts glyph (rail + the top-nav Dashboard
+ * crumb), the theme icons, the filter chevrons and the space
+ * chevron all drew clipped to raw coordinate units. The props now
+ * carry the viewBox key ONLY when a patch exists.
+ *
+ * THE GRIDS (verified against the 3.22.1 bundle by slicing each
+ * map entry): exactly four icons ship no viewBox — folder and
+ * file-2 draw on the 24 grid, alert-circle and eye draw on the 16
+ * grid (patching them to 24 rendered them at 67% of their intended
+ * size — fixed here). Remove or change an entry only after
+ * re-slicing the bundle entries (per-entry, not a window grep). */
 const ALLURE_VIEWBOX_PATCH: Record<string, string> = {
   [allureIcons.lineFilesFolder]: '0 0 24 24',
   [allureIcons.lineFilesFile2]: '0 0 24 24',
-  [allureIcons.lineAlertsAlertCircle]: '0 0 24 24',
-  [allureIcons.lineGeneralEye]: '0 0 24 24',
+  [allureIcons.lineAlertsAlertCircle]: '0 0 16 16',
+  [allureIcons.lineGeneralEye]: '0 0 16 16',
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })
@@ -202,13 +212,20 @@ const isAllure = computed(() => typeof entry.value === 'string')
 
 /** SvgIcon island props: the svg is sized by inline style (pixel-perfect
  * for every step of our density scale; SvgIcon's own named sizes are
- * 12/16/20/24/32 only) and flexes like the Lucide path always did. */
-const islandProps = computed(() => ({
-  id: entry.value as string,
-  viewBox: ALLURE_VIEWBOX_PATCH[entry.value as string],
-  style: { width: `${props.size}px`, height: `${props.size}px`, flex: 'none' },
-  'aria-hidden': 'true',
-}))
+ * 12/16/20/24/32 only) and flexes like the Lucide path always did.
+ * The viewBox key rides ONLY when a patch exists — an explicit
+ * undefined would overwrite SvgIcon's own default through the props
+ * spread and preact then drops the attribute (the cut-off bug). */
+const islandProps = computed(() => {
+  const p: Record<string, unknown> = {
+    id: entry.value as string,
+    style: { width: `${props.size}px`, height: `${props.size}px`, flex: 'none' },
+    'aria-hidden': 'true',
+  }
+  const vb = ALLURE_VIEWBOX_PATCH[entry.value as string]
+  if (vb) p.viewBox = vb
+  return p
+})
 </script>
 
 <template>

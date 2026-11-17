@@ -1,21 +1,28 @@
 <script setup lang="ts">
 /**
- * SpaceGlyph (fix-nav-selectors): the space's mark, ONE grammar — a
- * 24px slot (the rail's --tor-nav-slot grid) holding either the
- * operator's UPLOADED ICON (svg/png, served from the space's API
- * shape) or the space's FIRST LETTER (the owner's ruling verbatim:
- * "Show the First Letter, E.g. [A] instead of the icon"). The same
- * component renders the selector trigger, every dropdown row, the
- * bottom bar's More sheet and the settings editor's preview — one
- * mark, everywhere, on the same box.
+ * SpaceGlyph (fix-nav-selectors, restyled fix-nav-polish): the space's
+ * mark, ONE grammar — a 24px slot (the rail's --tor-nav-slot grid)
+ * holding either the operator's UPLOADED ICON (svg/png, served from
+ * the space's API shape) or the space's FIRST LETTER as a DESIGNED
+ * MONOGRAM TILE (the owner's ruling: "The Letter needs its own
+ * 'style'. It is not properly centered"). The same component renders
+ * the selector trigger, every dropdown row, the bottom bar's More
+ * sheet and the settings editor's preview — one mark, everywhere,
+ * on the same box.
  *
- * The letter: uppercase, 600 weight, text-base — the avatar grammar
- * (the user chip's initials), never a stray font size. The icon: an
- * img with object-fit contain filling the slot (a pictorial mark, not
- * a stroke glyph — it does not read the 18px glyph grid), radius
+ * The letter (fix-nav-polish): the shell's identity grammar — the
+ * user-chip avatar's filled treatment on a control-radius square
+ * (distinct from the avatar's circle, harmonious with the rail's
+ * rounded controls): intent-primary fill, on-bg ink, 600 weight,
+ * text-xs at a 24px tile (the avatar's exact size-to-box ratio),
+ * optically centered (caps-only ink reads high when merely flex-
+ * centered; the nudge is measured, see the spec's 1px contract).
+ * A bare character sharing the label's ink read as a typo, not a
+ * mark. The icon: an img with object-fit contain filling the slot
+ * (a pictorial mark — it does not read the glyph grid), radius
  * control, currentColor-independent (the icon IS the brand of the
- * space). Broken load (404 after a clear, a stale object URL): the img
- * unmounts and the letter answers — the fallback is universal.
+ * space). Broken load (404 after a clear, a stale object URL): the
+ * img unmounts and the letter answers — the fallback is universal.
  */
 import { computed, ref } from 'vue'
 
@@ -80,15 +87,27 @@ function onImgError() {
    * neutral floor keeps transparent svgs readable on the rail canvas */
   background: var(--color-control-bg);
 }
+/* THE MONOGRAM TILE (fix-nav-polish): the letter gets its OWN style —
+ * the identity grammar (the user chip's avatar treatment on a square:
+ * intent fill, on-bg ink, 600). It reads as a designed mark beside
+ * icon glyphs instead of a bare character sharing the label's ink.
+ * OPTICAL CENTER: caps-only ink sits high in a flex-centered box
+ * (the em box centers, the cap ink does not); the half-pixel nudge
+ * puts the INK center on the tile's center (the spec's ≤1px
+ * contract, measured against the rendered glyph bounds). */
 .space-letter {
-  font-size: var(--tor-text-base);
-  /* 500 (impeccable pass): 600 read as a foreign family beside the
-   * rail's 1.5-stroke icons — 500 keeps the avatar grammar's presence
-   * without shouting past the glyphs it substitutes for */
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
   line-height: 1;
-  /* inherits the row's color grammar (secondary at rest, active on the
-   * active pill) — a mark, not a chip, so no box of its own */
-  color: inherit;
+  letter-spacing: 0.01em;
+  transform: translateY(0.5px);
 }
 </style>

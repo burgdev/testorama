@@ -767,16 +767,18 @@ function initials(name: string): string {
               <!-- the CURRENT space's mark (the uploaded icon or the first
                    letter — the owner's [A] ruling) on the same slot grid as
                    every rail glyph; the corner chevron carries the switcher
-                   affordance -->
+                   affordance ON ITS OWN POSITIONED WRAPPER (a flow child
+                   dragged the mark 5px off the centerline) -->
               <SpaceGlyph
                 :label="currentSpaceLabel || '?'"
                 :icon-url="spaceOptions.find((o) => o.value === currentSpace)?.iconUrl"
               />
-              <TorIcon
-                class="space-mini-chev"
-                name="chevron-down"
-                :size="10"
-              />
+              <span class="space-mini-chev">
+                <TorIcon
+                  name="chevron-down"
+                  :size="10"
+                />
+              </span>
             </button>
           </NDropdown>
         </div>
@@ -1407,13 +1409,6 @@ function initials(name: string): string {
    * (the impeccable round: the selector is the list's first item) */
   padding: 0 2px;
 }
-/* MINI: the mark centers on the rail's true centerline (the measured
- * defect: the old bordered box hugged the left at center-x 22 while
- * every glyph sat at 28) — the selector is a MARK first, a control
- * second */
-.sidenav.mini .space-select {
-  justify-content: center;
-}
 .space-select-control {
   width: 100%;
 }
@@ -1430,6 +1425,13 @@ function initials(name: string): string {
    * starts the 24px glyph box at exactly 16 (the centerline law) */
   padding-inline-start: 8px;
 }
+/* the suffix chevron (fix-nav-polish): Naive's default icon color on the
+   control fill measured near-invisible — the switcher affordance reads
+   at text-secondary, the quiet-control grammar (currentColor cascades
+   to the inner icon) */
+.space-select-control :deep(.n-base-suffix) {
+  color: var(--color-text-secondary);
+}
 /* the option rows + trigger: [mark][label] — the same SpaceGlyph grid */
 .space-option {
   display: inline-flex;
@@ -1443,11 +1445,10 @@ function initials(name: string): string {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* the mini rail's mark-button: a 32px hit target holding the 24px mark
-   on the slot grid (the glyph centers at 28 with every other glyph);
-   the corner chevron carries the switcher affordance. No border — the
-   mark IS the shape (the old bordered box read as a stray control and
-   broke the grid) */
+/* MINI: the selector's mark-button anchors on the same grid as every
+   row — the 32px hit target's center lands on the rail centerline
+   (28): sidenav 8 + the selector's own 2 + this 2px margin = 12, the
+   slot column's center. No justify-content flip (the one-line law) */
 .space-mini-btn {
   position: relative;
   display: inline-flex;
@@ -1455,6 +1456,7 @@ function initials(name: string): string {
   justify-content: center;
   width: 32px;
   height: 32px;
+  margin-inline-start: 2px;
   padding: 0;
   border: 0;
   border-radius: var(--tor-radius-control);
@@ -1470,13 +1472,27 @@ function initials(name: string): string {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-/* the switcher chevron: a quiet corner hint inside the hit target —
-   10px, muted, inset clear of the mark (the chevron-inset law) */
+/* the switcher chevron: a quiet corner hint ON ITS OWN POSITIONED
+   WRAPPER — the avatar-badge grammar, overlaid at the mark's corner
+   with a lift-off ring so it reads deliberate. It must NOT be a flow
+   child of the button: as one, the mark+chevron group centered 5px
+   left of the centerline (fix-nav-polish's measured cx22.5). The
+   wrapper is a REAL box (the TorIcon island's display:contents
+   div cannot carry positioning) */
 .space-mini-chev {
   position: absolute;
-  right: 1px;
-  bottom: 1px;
+  right: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* the lift-off ring: the badge-dot grammar — the chevron overlays the
+     mark tile's corner and reads as a deliberate affordance badge */
+  box-shadow: 0 0 0 2px var(--color-bg-canvas);
   color: var(--color-text-muted);
+}
+.space-mini-chev :deep(svg) {
+  display: block;
 }
 .space-mini-btn:hover .space-mini-chev {
   color: var(--color-text-secondary);
@@ -1691,19 +1707,18 @@ function initials(name: string): string {
 
 /* the COLLAPSIBLE mini view (G1, user ruling): 56px of CENTERED icon —
  * the icon-lock law is RETIRED by the same ruling ("narrow it so icons
- * center with tight padding"): mini centers every icon in the tight
- * rail, the labels clip out of flow, and the rail's WIDTH is the only
- * thing the expanded state shares with the mini. */
-.sidenav.mini {
-  /* the mini rail's padding narrows to 4px so the row's centered slot
-   * lands at the SAME [16..40] band the expanded rows build with
-   * padding — one centerline, two paddings (the size-stability law) */
-  padding: var(--tor-space-3) var(--tor-space-1);
-}
-.sidenav.mini .brand {
-  justify-content: center;
-  padding: 6px 0;
-}
+ * center with tight padding"): mini clips the labels out of flow, and
+ * the rail's WIDTH is the only thing the expanded state shares with
+ * the mini.
+ *
+ * THE ONE-LINE LAW (fix-nav-polish, the owner's "it jumps around, is
+ * not centered"): the sidenav KEEPS its horizontal padding in both
+ * states and the mini rows keep the expanded anchor — the slot column
+ * [16..40] is built by the same paddings in both states, so no glyph
+ * moves when the class flips OR while the grid column animates. The
+ * old mini overrides (narrow padding + justify-content: center) put
+ * the logo at cx16, the mark at cx22.5 and the rows at cx27.5 — three
+ * vertical lines — and re-centered everything mid-transition. */
 .sidenav.mini .brand-name,
 .sidenav.mini .nav-label {
   position: absolute;
@@ -1711,15 +1726,6 @@ function initials(name: string): string {
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
-}
-.sidenav.mini .nav-item {
-  justify-content: center;
-  gap: 0;
-  padding: 8px 0;
-}
-.sidenav.mini .nav-info {
-  display: flex;
-  justify-content: center;
 }
 /* the collapse toggle (G1, user sketch): a bordered SQUARE with the
  * control radius (owner round 2026-11-10: "Use a square with small
@@ -1782,9 +1788,9 @@ function initials(name: string): string {
     grid-template-areas: 'sidenav topbar' 'sidenav content';
   }
   /* the narrow breakpoint is the MINI treatment (same 56px rail,
-   * centered icons, clipped labels — one rail law, two triggers); the
-   * mini padding rides the same class rules above (the slot's [16..40]
-   * band holds at this tier too) */
+   * clipped labels — one rail law, two triggers; railMini applies
+   * .sidenav.mini at this tier too, so the anchor rules carry the
+   * [16..40] slot column and NO centering overrides live here) */
   .brand-name,
   .nav-label {
     position: absolute;
@@ -1798,25 +1804,6 @@ function initials(name: string): string {
    * claim a state it cannot change — hide it rather than lie (Opus I1) */
   .collapse-toggle {
     display: none;
-  }
-  .nav-head {
-    justify-content: center;
-  }
-  .brand {
-    justify-content: center;
-    padding: 6px 0;
-  }
-  .nav-item {
-    justify-content: center;
-    gap: 0;
-    padding: 8px 0;
-  }
-  .space-select {
-    justify-content: center;
-  }
-  .nav-info {
-    display: flex;
-    justify-content: center;
   }
   .content {
     padding: var(--tor-space-4);
