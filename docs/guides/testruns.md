@@ -32,29 +32,44 @@ The **Test runs** list carries the query surfaces:
 
 **Left: run summary and tree**
 
-- Run-summary tabs: *Summary* (pass rate, counters, flaky/new/known
-  chips, rendered links), *Meta* (the run's metadata: executor
-  context and environment properties), *Failures* (this run's
-  failures grouped by message), *Defects* (defects linked to this
-  run), *Attachments* (attachments on failing results). A run that
-  has no results yet (an upload just started) opens on *Meta* first —
-  the metadata is what an upload carries before results — and falls
-  back to *Summary* once the first results land.
-- A search bar that carries tags: plain words match test names,
-  `key:value` tokens match the run's labels.
-- Quick filters: *Retry*, *Flaky*, and a transition filter
+- The section tabs — **Tests**, **Meta**, **Defects**,
+  **Attachments** — each own the FULL height of the left pane: the
+  active tab's content replaces the pane below the strip (the same
+  section anatomy Allure's own report uses), never a panel squeezed
+  beside the tree.
+- **Tests** carries the whole browsing surface: the search bar (plain
+  words match test names, `key:value` tokens match the run's labels),
+  the quick filters — *Failures* (failed + broken in one click, flat
+  per-case view on), *Retry*, *Flaky*, and a transition filter
   (New / Fixed / Regressed / Malfunctioned, from each case's prior
-  run).
-- The status counts row (Total / Failed / Broken / Passed / Skipped):
-  click a count to filter.
-- The tree, with a hierarchy dropdown: Suites, Behaviors, Packages,
-  or any label key (the project's report defaults decide which tabs
-  exist; see [Projects and settings](projects-settings.md)). Changing
-  the order re-sorts open branches live.
+  run) — the status counts row (Total / Failed / Broken / Passed /
+  Skipped: click a count to filter), and the tree with its hierarchy
+  dropdown: Suites, Behaviors, Packages, or any label key (the
+  project's report defaults decide which tabs exist; see
+  [Projects and settings](projects-settings.md)). Changing the order
+  re-sorts open branches live.
+- **Meta** lists the run's metadata full height in three sections —
+  *Executor* (executor and build context), *Environments* (env
+  properties, prefix-stripped), *Other* — plus the run's rendered
+  links; the run overview rides the right pane.
+- **Defects** is the run-scoped triage master-detail: the structured
+  filter (status, category, test case — always scoped to this run),
+  this run's defect rows, and the merge suggestions into them. Click a
+  defect to see every test with that defect in this run on the right;
+  click a test to open its detail (the browser Back returns to the
+  defect's list). Each row keeps its ↗ link to the defect's own page.
+- **Attachments** lists only the run's **global** attachments and
+  captures (plus the global errors in their fold): click one to
+  preview it in the right pane — the same viewer the test details
+  use. Per-test attachments live on each test's detail.
+- A run that has no results yet (an upload just started) opens on
+  *Meta* first — the metadata is what an upload carries before
+  results — and falls back to *Tests* once the first results land.
 
-Search, a transition filter, or **Flat** in the hierarchy dropdown
-switch to the flat list: one row per test. A retried test collapses to
-its last attempt with a retry badge and its full ID as subtitle.
+Search, a transition filter, the *Failures* quick filter, or **Flat**
+in the hierarchy dropdown switch to the flat list: one row per test. A
+retried test collapses to its last attempt with a retry badge and its
+full ID as subtitle.
 
 **Right: the selected test**
 
@@ -116,11 +131,15 @@ over the project's `stale_after_days` window.
 
 ## The run overview
 
-The **Overview** button opens the run's management page: identity
-cards (summary, trend, environment, executor), the properties strip,
-and the results table with per-result hide, filters, search and
-two-row compare picks (picking two rows opens the
-[direct result diff](compare.md)).
+With nothing selected, the right pane IS the run's overview: the
+totals card (donut, pass rate, status chips and the flaky /
+untriaged / known figures), the trend (every bar is a run link —
+click one to open that run's report; the strip is keyboard-
+reachable too), and the environment and executor cards. The
+**Overview** button returns here from any selection, and the
+`(< back)` button walks one level down: a test closes to the pane, a
+defect's test list closes to the tab, and the entry posture leaves to
+the runs list.
 
 ## Read runs from scripts
 
