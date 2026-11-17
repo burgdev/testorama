@@ -743,6 +743,7 @@ function initials(name: string): string {
               :value="currentSpace || null"
               :options="spaceOptions"
               :render-label="renderSpaceLabel"
+              placeholder="Select space"
               size="small"
               class="space-select-control"
               aria-labelledby="space-label"
@@ -766,19 +767,16 @@ function initials(name: string): string {
             >
               <!-- the CURRENT space's mark (the uploaded icon or the first
                    letter — the owner's [A] ruling) on the same slot grid as
-                   every rail glyph; the corner chevron carries the switcher
-                   affordance ON ITS OWN POSITIONED WRAPPER (a flow child
-                   dragged the mark 5px off the centerline) -->
+                   every rail glyph. NO corner chevron (owner round 3: "Space
+                   dropdown arrow in mini view has a black border and is
+                   barely visible. Not sure if arrow is needed"): the mini
+                   tile IS the button — the affordance is the tile itself
+                   (hover lift + the title carry it); the corner badge was
+                   a second, noisier affordance stacked on the first -->
               <SpaceGlyph
                 :label="currentSpaceLabel || '?'"
                 :icon-url="spaceOptions.find((o) => o.value === currentSpace)?.iconUrl"
               />
-              <span class="space-mini-chev">
-                <TorIcon
-                  name="chevron-down"
-                  :size="10"
-                />
-              </span>
             </button>
           </NDropdown>
         </div>
@@ -1276,6 +1274,15 @@ function initials(name: string): string {
   color: var(--color-text-primary);
   font-weight: 600;
   font-size: var(--tor-text-lg);
+  /* THE STATE-CONSTANT HEAD ROW (fix-nav-round3, owner: "Icons move up
+   * a bit in mini view"): the wordmark's 19px line box (28.5px) made
+   * the expanded head 40.5px tall against mini's 36 (the clipped
+   * brand-name leaves the 24px mark alone) — a 4.5px climb everything
+   * below the head inherited on every toggle. The line box pinned to
+   * the mark's own 24px band makes the row 36px (6+24+6) in BOTH
+   * states — mark and wordmark share one vertical band, and nothing
+   * below the head moves when the rail flips */
+  line-height: 24px;
 }
 .brand-name {
   letter-spacing: 0.01em;
@@ -1414,37 +1421,51 @@ function initials(name: string): string {
 }
 .space-select-control :deep(.n-base-selection) {
   --n-height: 32px !important;
+  /* THE ONE-LINE LAW, EXTENDED TO THE TRIGGER (fix-nav-round3, owner:
+   * "A is not at the same position as other icons"): Naive's single
+   * inset (--n-padding-single-left: 12px, applied to the inner
+   * .n-base-selection-input) plus the label's own 8px put the trigger's
+   * glyph at x30 and its label at x54 — a parallel grid 10-14px right
+   * of the icon column. The var zeroes here and the label/placeholder
+   * rules below carry the WHOLE inset (6px): wrap 2 + label 6 = the
+   * glyph's [16..40] slot, + slot 24 + gap 12 = the label at 52 — the
+   * exact arithmetic of every rail row (live-measured before x30/cx42
+   * → after 16/28). !important: Naive writes the var INLINE on this
+   * element — a normal stylesheet rule loses that cascade, and the
+   * belt-and-braces input rule below carries the same zero in case the
+   * var's consumer ever moves */
+  --n-padding-single-left: 0px !important;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-sm);
   background: var(--color-control-bg);
 }
-.space-select-control :deep(.n-base-selection .n-base-selection-label) {
+.space-select-control :deep(.n-base-selection-input) {
+  padding-inline-start: 0px;
+}
+.space-select-control :deep(.n-base-selection .n-base-selection-label),
+.space-select-control :deep(.n-base-selection .n-base-selection-placeholder) {
   font-weight: 500;
-  /* the trigger's glyph lands in the slot column [16..40]: the control
-   * spans the sidenav's content box (starts 8), so 8px of inner padding
-   * starts the 24px glyph box at exactly 16 (the centerline law) */
-  padding-inline-start: 8px;
+  /* 6 = 16 (the slot column's law) − the wrap's 2 − the control's 10
+   * (the sidenav's 8 + the wrap's 2): the glyph box and the placeholder
+   * text both land their left edge at exactly 16 */
+  padding-inline-start: 6px;
 }
-/* the suffix chevron (fix-nav-polish): Naive's default icon color on the
-   control fill measured near-invisible — the switcher affordance reads
-   at text-secondary, the quiet-control grammar (currentColor cascades
-   to the inner icon) */
-.space-select-control :deep(.n-base-suffix) {
-  color: var(--color-text-secondary);
+/* the suffix chevron (fix-nav-polish, repaired by fix-nav-round3):
+ * the old rule targeted .n-base-suffix — an element Naive never
+ * renders here (the arrow rides an i.n-base-icon fed by the INLINE
+ * --n-arrow-color, a washed rgba(194,194,194) that read near-invisible
+ * on the control fill — the sweep's vision pass flagged it). The var
+ * override re-themes the arrow itself: text-secondary, the
+ * quiet-control grammar; !important because Naive writes the var
+ * inline on this element */
+.space-select-control :deep(.n-base-selection) {
+  --n-arrow-color: var(--color-text-secondary) !important;
 }
-/* the option rows + trigger: [mark][label] — the same SpaceGlyph grid */
-.space-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.space-option-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* the option rows + trigger ([mark][label]) live in the UNSCOPED
+ * block below: Naive renders render-label vnodes outside this
+ * component's scoped tree — cloned in the trigger without the scope
+ * attribute, portaled to body in the open menu — a scoped rule never
+ * matched them (fix-nav-round3's measured missing-gap defect) */
 /* MINI: the selector's mark-button anchors on the same grid as every
    row — the 32px hit target's center lands on the rail centerline
    (28): sidenav 8 + the selector's own 2 + this 2px margin = 12, the
@@ -1472,31 +1493,14 @@ function initials(name: string): string {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-/* the switcher chevron: a quiet corner hint ON ITS OWN POSITIONED
-   WRAPPER — the avatar-badge grammar, overlaid at the mark's corner
-   with a lift-off ring so it reads deliberate. It must NOT be a flow
-   child of the button: as one, the mark+chevron group centered 5px
-   left of the centerline (fix-nav-polish's measured cx22.5). The
-   wrapper is a REAL box (the TorIcon island's display:contents
-   div cannot carry positioning) */
-.space-mini-chev {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* the lift-off ring: the badge-dot grammar — the chevron overlays the
-     mark tile's corner and reads as a deliberate affordance badge */
-  box-shadow: 0 0 0 2px var(--color-bg-canvas);
-  color: var(--color-text-muted);
-}
-.space-mini-chev :deep(svg) {
-  display: block;
-}
-.space-mini-btn:hover .space-mini-chev {
-  color: var(--color-text-secondary);
-}
+/* the switcher affordance (owner round 3): the mini tile has NO corner
+   chevron — "Space dropdown arrow in mini view has a black border and
+   is barely visible. Not sure if arrow is needed": the 2px canvas
+   lift-off ring read as a black border on the dark rail, and the muted
+   10px glyph under it barely resolved. The tile IS the switcher: a
+   real button with hover lift and the title's "Switch space" — one
+   affordance, not two stacked (the wrapper block is deleted, and the
+   flow-child defect it fixed went with it) */
 
 /* --- topbar: breadcrumb + global filter + user -------------------------------- */
 .topbar {
@@ -1888,6 +1892,23 @@ function initials(name: string): string {
 <style>
 /* the whoami dropdown header — UNSCOPED on purpose: NDropdown portals its
  * options to body, outside this component's scoped-attribute reach. */
+/* the space option rows (also UNSCOPED, see the scoped block's note):
+ * Naive renders render-label vnodes without this component's scope
+ * attribute — in the trigger (cloned) and in the portaled menu alike */
+.space-option {
+  display: inline-flex;
+  align-items: center;
+  /* the row grid's gap: the label reads at the rows' label column
+   * (glyph 16..40 + 12 = 52) in the trigger AND the menu rows */
+  gap: 12px;
+  min-width: 0;
+}
+.space-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .whoami {
   padding: 4px 2px 8px;
   display: flex;

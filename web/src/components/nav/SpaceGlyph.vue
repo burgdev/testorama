@@ -91,6 +91,12 @@ function onImgError() {
  * the identity grammar (the user chip's avatar treatment on a square:
  * intent fill, on-bg ink, 600). It reads as a designed mark beside
  * icon glyphs instead of a bare character sharing the label's ink.
+ * THE LARGER LETTER (fix-nav-round3, owner: "Larger letter"): the
+ * 13px cap read pin-head size at the rail's mini scale — text-sm (14)
+ * fills the 24px tile with presence (the avatar grammar's ~0.58
+ * size-to-box ratio, still caps-only ink). ONE mark everywhere: the
+ * bump rides the shared grammar (trigger, dropdown rows, the bottom
+ * bar's More sheet, the settings preview), not a per-surface size.
  * OPTICAL CENTER: caps-only ink sits high in a flex-centered box
  * (the em box centers, the cap ink does not); the half-pixel nudge
  * puts the INK center on the tile's center (the spec's ≤1px
@@ -104,7 +110,7 @@ function onImgError() {
   border-radius: var(--tor-radius-control);
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
-  font-size: var(--tor-text-xs);
+  font-size: var(--tor-text-sm);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.01em;

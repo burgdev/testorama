@@ -207,8 +207,11 @@ describe('owner round (c)+(e): the popover overlays — vertical text fixed, tai
     const tip = cssBlock(InfoSource, '.nav-info-tip')
     expect(tip).toContain('position: absolute')
     expect(tip).toContain('width: max-content')
-    // the cap that makes long stamps wrap (not spill) stays
-    expect(tip).toContain('max-width: min(280px, calc(100vw - 80px))')
+    // the cap that makes long stamps wrap (not spill) stays — 400
+    // (fix-nav-round3, owner: "Info tooltip is two lines (increase
+    // width) in mini view"): the standard stamp "sha built … UTC"
+    // needs ~295px at mono 12px; the old 280 cap wrapped it mid-stamp
+    expect(tip).toContain('max-width: min(400px, calc(100vw - 80px))')
   })
 
   it('opening the popover inserts NOTHING into the tail row (the three bottom icons cannot move)', async () => {

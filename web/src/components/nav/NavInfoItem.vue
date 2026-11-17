@@ -232,13 +232,20 @@ onBeforeUnmount(() => {
 }
 /* the mini button: the tail's icon rows' shape and sizing — anchored
    on the centerline like every row (8px sidenav padding + this 4px
-   margin put the 32px target's center at the slot column's 28) */
+   margin put the 32px target's center at the slot column's 28).
+   THE STATE-CONSTANT ROW (fix-nav-round3, owner: "Icons move up a bit
+   in mini view"): the expanded stamp row is 40px (8+24+8 like every
+   row); the bare 32px button made the mini tail 8px shorter, and the
+   bottom-pinned tail rode that shift — Storage/Settings climbed 8px
+   on every toggle. The 4px block margins grow the row back to the
+   one row height in both states */
 .nav-info-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
+  margin-block: 4px;
   margin-inline-start: 4px;
   padding: 0;
   border: 0;
@@ -274,13 +281,18 @@ onBeforeUnmount(() => {
    sizes to its text and wraps only at the cap. And it NEVER pushes:
    position absolute keeps it out of the tail's flow — the three
    bottom rows cannot move when it opens (owner: "it is not allowed
-   to move up or down"). */
+   to move up or down").
+   THE CAP (fix-nav-round3, owner: "Info tooltip is two lines (increase
+   width) in mini view"): the 280px cap sat UNDER the standard stamp's
+   one-line width ("sha built YYYY-MM-DD HH:MM UTC" ≈ 295px at mono
+   12px) — the box wrapped mid-stamp. 400 keeps the standard stamp on
+   ONE line and still caps an oversized stamp instead of spilling. */
 .nav-info-tip {
   position: absolute;
   left: calc(100% + 10px);
   bottom: 0;
   width: max-content;
-  max-width: min(280px, calc(100vw - 80px));
+  max-width: min(400px, calc(100vw - 80px));
   padding: 5px 9px; /* no token: the 5/9 popover inset matches the text-2xs cap, not the 4/8 scale */
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-popover);

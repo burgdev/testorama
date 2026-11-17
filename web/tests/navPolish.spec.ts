@@ -142,11 +142,16 @@ describe('the one-line law (the jumping, not-centered mini rail)', () => {
     expect(info).toContain('margin-inline-start: 4px')
   })
 
-  it('the mini chevron rides a positioned wrapper (a flow child dragged the mark off the line)', () => {
-    expect(AppSource).toContain('<span class="space-mini-chev">')
-    const chev = AppSource.slice(AppSource.indexOf('.space-mini-chev {'))
-    expect(chev).toContain('position: absolute')
-    // and it no longer decorates the TorIcon itself (display:contents boxes cannot carry it)
+  it('the mini chevron is GONE (owner round 3 superseded the wrapper fix)', () => {
+    // fix-nav-polish moved the chevron to a positioned wrapper (a flow
+    // child had dragged the mark off the centerline); fix-nav-round3
+    // (owner: "Space dropdown arrow in mini view has a black border and
+    // is barely visible. Not sure if arrow is needed") removes it
+    // entirely — the tile IS the switcher's affordance, and the 2px
+    // canvas lift-off ring read as a black border on the dark rail.
+    // The wrapper (and the flow-child defect it fixed) went with it.
+    expect(AppSource).not.toContain('<span class="space-mini-chev">')
+    expect(AppSource).not.toContain('.space-mini-chev {')
     expect(AppSource).not.toContain('<TorIcon\n                class="space-mini-chev"')
   })
 })
@@ -170,6 +175,9 @@ describe('the monogram tile (the letter\'s own style)', () => {
     expect(letter).toContain('color: var(--color-intent-primary-on-bg)')
     expect(letter).toContain('border-radius: var(--tor-radius-control)')
     expect(letter).toContain('font-weight: 600')
+    // fix-nav-round3 (owner: "Larger letter"): text-sm fills the 24px
+    // tile — the 13px cap read pin-head size at the mini scale
+    expect(letter).toContain('font-size: var(--tor-text-sm)')
     expect(letter).toContain('transform: translateY(0.5px)')
     expect(letter).not.toContain('color: inherit')
   })
