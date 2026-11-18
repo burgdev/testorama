@@ -67,12 +67,14 @@ export function groupDims(context: FilterContext, registries: FieldRegistries): 
     out.push(g)
   }
   // the Label group, built from the registry even where the FILTER
-  // picker hides it (the grouping vocabulary is deliberately wider)
-  if (!out.some((g) => g.key === 'label') && registries.labelKinds.length) {
+  // picker hides it (the grouping vocabulary is deliberately wider);
+  // hidden kinds never build a dimension (fix-dashboards-grouping:
+  // picker visibility only — the data stays groupable by typed URL)
+  if (!out.some((g) => g.key === 'label') && registries.labelKinds.some((k) => !k.hidden)) {
     out.push({
       key: 'label',
       label: 'Label',
-      fields: registries.labelKinds.map((k) => ({
+      fields: registries.labelKinds.filter((k) => !k.hidden).map((k) => ({
         key: `label.${k.kind}`,
         name: k.displayName || k.kind,
         kind: k.type === 'enum' ? ('enum' as const) : ('text' as const),

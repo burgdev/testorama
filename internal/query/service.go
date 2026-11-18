@@ -374,7 +374,7 @@ func (s *Service) ListTestRuns(ctx context.Context, org, project string, o ListO
 	}
 
 	if o.GroupBy != "" {
-		return s.testRunGroups(ctx, where, args, o)
+		return s.testRunGroups(ctx, org, project, where, args, o)
 	}
 
 	var total int64
@@ -514,9 +514,39 @@ func (s *Service) pageTestRuns(ctx context.Context, where string, baseArgs []any
 	return items, encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, last.ID)), nil
 }
 
-// testRunGroups serves group_by (+top N) with the 10k-cardinality guard.
-func (s *Service) testRunGroups(ctx context.Context, where string, args []any, o ListOpts) (*TestRunListResult, *ingest.APIError) {
-	keys := strings.Split(o.GroupBy, ",")
+// labelGroupKind resolves one group key against the project's label
+// registry: a `label.<kind>` key whose kind is a CHARTABLE registry
+// kind (non-hidden, non-draft — the GroupByOptions eligibility) groups
+// runs through the labels join (each run joins the group of every
+// label value its latest results carry). A `label.*` key that is NOT
+// a registry kind stays a plain property read — run properties with
+// dotted keys are legal and grouped as-is (today's law, byte-for-byte).
+func (s *Service) labelGroupKind(ctx context.Context, org, project, key string) (string, bool) {
+	kind, isLabel := strings.CutPrefix(key, "label.")
+	if !isLabel || kind == "" || strings.Contains(kind, ".") {
+		return "", false
+	}
+	kinds, aerr := s.ListLabelKinds(ctx, org, project)
+	if aerr != nil {
+		return "", false // registry unavailable: the property path answers
+	}
+	for _, k := range kinds {
+		if k.Kind == kind {
+			if k.Hidden || k.Status == model.LabelKindDraft {
+				return "", false
+			}
+			return kind, true
+		}
+	}
+	return "", false
+}
+
+// runGroupsCore is the ONE grouping engine the runs list and the widget
+// surfaces share (fix-dashboards-grouping): per-key CTEs (builtin column
+// | run property | LABEL join), the 10k-cardinality guard, the aggregate
+// SELECT. top > 0 keeps only each group's newest N runs in the counters
+// (the list's ?top); the widget path passes 0 (whole groups).
+func (s *Service) runGroupsCore(ctx context.Context, org, project, where string, args []any, keys []string, top int) (*TestRunListResult, *ingest.APIError) {
 	if len(keys) > 3 {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
 			Message: "at most 3 group_by keys are supported"}
@@ -529,6 +559,22 @@ func (s *Service) testRunGroups(ctx context.Context, where string, args []any, o
 		k = strings.TrimSpace(k)
 		if k == "" {
 			return nil, &ingest.APIError{Status: 400, Code: "bad-group-by", Message: "empty group_by key"}
+		}
+		// the LABEL dimension (B2): a registry label kind groups runs
+		// through the labels join — label values live in the v2 tables,
+		// never testrun_properties, so the property read answers empty
+		// (the reproduced silent nothing).
+		if kind, ok := s.labelGroupKind(ctx, org, project, k); ok {
+			ctes = append(ctes, fmt.Sprintf(
+				`g%d AS (SELECT DISTINCT r.testrun_id, lv.value
+					FROM label_values lv
+					JOIN result_labels rl ON rl.label_id = lv.id
+					JOIN test_results r ON r.rid = rl.result_rid
+					WHERE lv.project_id = ? AND lv.kind = ? AND r.is_latest = 1 AND r.hidden = 0)`, i))
+			cteArgs = append(cteArgs, project, kind)
+			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
+			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
+			continue
 		}
 		def, ok := testRunFields[k]
 		builtin := ok && def.kind != kProp && def.kind != kPropNum
@@ -574,9 +620,9 @@ func (s *Service) testRunGroups(ctx context.Context, where string, args []any, o
 
 	mainArgs := append(append([]any{}, cteArgs...), args...)
 	rankedFilter := ""
-	if o.Top > 0 {
+	if top > 0 {
 		rankedFilter = " WHERE rn <= ?"
-		mainArgs = append(mainArgs, o.Top)
+		mainArgs = append(mainArgs, top)
 	}
 	mainSQL := topCTE + fmt.Sprintf(`,
 ranked AS (SELECT top.*, ROW_NUMBER() OVER (PARTITION BY %s ORDER BY created_at DESC, id DESC) AS rn FROM top),
@@ -596,7 +642,7 @@ SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDE
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = rows.Close() }()
-	res := &TestRunListResult{GroupKeys: keys, Limit: o.Limit, Total: distinct}
+	res := &TestRunListResult{GroupKeys: keys, Total: distinct}
 	for rows.Next() {
 		vals := make([]sql.NullString, len(keys))
 		var g TestRunGroup
@@ -619,6 +665,17 @@ SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDE
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
+	return res, nil
+}
+
+// testRunGroups serves the runs list's group_by (+top N) through the
+// shared engine, with the list's own page limit.
+func (s *Service) testRunGroups(ctx context.Context, org, project, where string, args []any, o ListOpts) (*TestRunListResult, *ingest.APIError) {
+	res, aerr := s.runGroupsCore(ctx, org, project, where, args, strings.Split(o.GroupBy, ","), o.Top)
+	if aerr != nil {
+		return nil, aerr
+	}
+	res.Limit = o.Limit
 	return res, nil
 }
 
@@ -2110,7 +2167,11 @@ func (s *Service) suggestKeys(ctx context.Context, org, project, prefix string, 
 		pwhere, pargs := sc.projectWhere("l", "l")
 		q := "SELECT DISTINCT p.key FROM testrun_properties p " +
 			"JOIN testruns l ON l.id = p.testrun_id " +
-			"WHERE " + pwhere + " AND p.key NOT LIKE '" + likeEsc + "_%' ESCAPE '" + likeEsc + "'"
+			"WHERE " + pwhere + " AND p.key NOT LIKE '" + likeEsc + "_%' ESCAPE '" + likeEsc + "'" +
+			// picker visibility only (fix-dashboards-grouping): a hidden
+			// registry key leaves the SUGGEST feed — the data stays and a
+			// typed/saved filter on it still compiles and answers
+			" AND NOT EXISTS (SELECT 1 FROM property_keys hk WHERE hk.project_id = l.project_id AND hk.key = p.key AND hk.hidden = 1)"
 		args := pargs
 		if frag != "" {
 			q += " AND " + frag

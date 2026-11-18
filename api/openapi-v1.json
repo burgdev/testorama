@@ -2823,6 +2823,133 @@
         },
         "type": "object"
       },
+      "GroupingPreset": {
+        "description": "",
+        "properties": {
+          "context": {
+            "description": "testruns | dashboard",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "favorite": {
+            "description": "",
+            "type": "boolean"
+          },
+          "groupBy": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "owner": {
+            "description": "",
+            "type": "string"
+          },
+          "position": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "scope": {
+            "description": "personal | project",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "GroupingPresetBody": {
+        "description": "Create a grouping preset",
+        "properties": {
+          "context": {
+            "description": "testruns | dashboard (default testruns)",
+            "type": "string"
+          },
+          "favorite": {
+            "description": "star it into the picker's Favorites section",
+            "type": "boolean"
+          },
+          "groupBy": {
+            "description": "comma-joined group keys (≤3; the runGroupsCore grammar)",
+            "type": "string"
+          },
+          "name": {
+            "description": "preset name (1-128 chars)",
+            "type": "string"
+          },
+          "position": {
+            "description": "order within its section",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "personal | project (default personal; project needs the maintainer role)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "groupBy"
+        ],
+        "type": "object"
+      },
+      "GroupingPresetList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/GroupingPreset"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "GroupingPresetPatch": {
+        "description": "Update a grouping preset (present fields replace)",
+        "properties": {
+          "favorite": {
+            "description": "",
+            "type": "boolean"
+          },
+          "groupBy": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "position": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "personal | project",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "GroupingTabs": {
         "description": "Settings-derived grouping tabs (grouping_options; default Suites only)",
         "properties": {
@@ -5516,6 +5643,22 @@
                 "name": {
                   "description": "",
                   "type": "string"
+                },
+                "spaceIcon": {
+                  "description": "the space's icon URL, when one is set",
+                  "type": "string"
+                },
+                "spaceId": {
+                  "description": "the project's space (absent = ungrouped); rides it:",
+                  "type": "string"
+                },
+                "spaceName": {
+                  "description": "the space's display name",
+                  "type": "string"
+                },
+                "spaceSlug": {
+                  "description": "the space's server-derived URL slug (orgs.Slugify) — resolve healed slug segments against THIS, never a client-side re-derivation (fix-ledger-go, the İ edge)",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -5710,6 +5853,19 @@
         },
         "required": [
           "type"
+        ],
+        "type": "object"
+      },
+      "PropertyKeyVisibilityBody": {
+        "description": "",
+        "properties": {
+          "hidden": {
+            "description": "true = leave the pickers and the suggest feed; the data stays",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hidden"
         ],
         "type": "object"
       },
@@ -19095,6 +19251,222 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/grouping-presets": {
+      "get": {
+        "description": "The grouping favorites/templates a viewer sees (personal = own, project = published); ?context=testruns|dashboard filters the surface",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "testruns | dashboard (omit = both)",
+            "in": "query",
+            "name": "context",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingPresetList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List grouping presets",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "description": "Save a named grouping (comma-joined group keys, ≤3) — scope personal = a favorite, project = a published template (maintainer-gated)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupingPresetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingPreset"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a grouping preset",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/grouping-presets/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a grouping preset",
+        "tags": [
+          "query"
+        ]
+      },
+      "patch": {
+        "description": "Partial merge (name, groupBy, scope, favorite, position); re-scoping needs the maintainer role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupingPresetPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingPreset"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update a grouping preset",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/links": {
       "get": {
         "description": "Prefill-link templates from links.yaml (test/defect scopes)",
@@ -20743,6 +21115,65 @@
           }
         },
         "summary": "Confirm a property key type",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/property-keys/{key}/visibility": {
+      "put": {
+        "description": "Picker visibility only: a hidden key vanishes from the filter/grouping pickers and the suggest key feed while the data stays and queries referencing it still answer (saved URLs degrade gracefully); answers the refreshed registry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyKeyVisibilityBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyKeyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Hide or show a property key",
         "tags": [
           "settings"
         ]

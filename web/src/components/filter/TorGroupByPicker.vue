@@ -20,6 +20,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerField, type PickerGroup } from '@/lib/filterContexts'
 import { dimLabel, dimNote, groupDims } from '@/lib/groupDims'
+import {
+  builtinGroupingTemplates,
+  fetchGroupingPresets,
+  saveGroupingPreset,
+  type GroupingPreset,
+  type GroupingTemplate,
+} from '@/lib/groupingPresets'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = withDefaults(
@@ -37,7 +44,6 @@ const props = withDefaults(
   }>(),
   { context: 'testruns', project: '', testid: 'group-by', compact: false },
 )
-
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 // ── the registries (settings-defined fields only, the shared seam) ──
@@ -64,6 +70,9 @@ function toggle() {
     search.value = ''
     scopePrefix.value = ''
     activeIdx.value = 0
+    starOpen.value = false
+    starError.value = ''
+    void loadPresets() // refresh on open: a star saved elsewhere this session shows immediately
     void nextTick(() => searchEl.value?.focus())
   }
 }
@@ -120,6 +129,65 @@ interface Row {
   group: PickerGroup
   field: PickerField
   id: string
+}
+
+// ── the gallery: FAVORITES + TEMPLATES above the field list ────────
+// (fix-dashboards-grouping: the TorFilter saved-favorites precedent —
+// named groupings, one click, deep-linkable through the URL state the
+// host writes on our emit)
+const presets = ref<GroupingPreset[]>([])
+const presetError = ref('')
+const builtins = computed<GroupingTemplate[]>(() => builtinGroupingTemplates(registries.value))
+
+async function loadPresets() {
+  if (!props.project) return
+  try {
+    // the preset store knows the two picker surfaces; every other
+    // filter context reads the runs-list default
+    const ctx = props.context === 'dashboard' ? 'dashboard' : 'testruns'
+    presets.value = await fetchGroupingPresets(props.project, ctx)
+    presetError.value = ''
+  } catch {
+    presets.value = [] // the gallery degrades to built-ins, never blocks picking
+  }
+}
+
+const favorites = computed(() => presets.value.filter((p) => p.favorite))
+const templates = computed(() => presets.value.filter((p) => !p.favorite))
+
+function applyPreset(p: GroupingPreset | GroupingTemplate) {
+  emit('update:modelValue', p.groupBy)
+  close()
+  void nextTick(() => triggerEl.value?.focus())
+}
+
+// starring the current grouping: name it once, one click forever
+const starOpen = ref(false)
+const starName = ref('')
+const starBusy = ref(false)
+const starError = ref('')
+
+async function saveStar() {
+  if (!props.project || starBusy.value) return
+  const name = starName.value.trim()
+  if (!name) return
+  starBusy.value = true
+  starError.value = ''
+  try {
+    await saveGroupingPreset(props.project, {
+      name,
+      context: props.context === 'dashboard' ? 'dashboard' : 'testruns',
+      groupBy: props.modelValue,
+      favorite: true,
+    })
+    starOpen.value = false
+    starName.value = ''
+    await loadPresets()
+  } catch (err) {
+    starError.value = (err as Error).message || 'Saving failed'
+  } finally {
+    starBusy.value = false
+  }
 }
 
 /** at rest = the selected group's fields; searching = one sectioned
@@ -284,6 +352,118 @@ const note = computed(() => dimNote(props.modelValue))
         :data-testid="`${testid}-search`"
         @keydown="onSearchKeydown"
       >
+      <!-- THE GALLERY (fix-dashboards-grouping): Favorites + Templates
+           above the field list — one click applies (the saved-filter
+           precedent), the current grouping is starrable -->
+      <div
+        v-if="!search.trim() && (favorites.length || templates.length || builtins.length)"
+        class="tgp-gallery"
+        :data-testid="`${testid}-gallery`"
+      >
+        <div
+          v-if="favorites.length"
+          class="tgp-gsec"
+        >
+          <p class="tgp-ghead">
+            <TorIcon
+              name="star"
+              :size="11"
+            />Favorites
+          </p>
+          <button
+            v-for="p in favorites"
+            :key="p.id"
+            class="tgp-grow"
+            type="button"
+            :class="{ picked: p.groupBy === modelValue }"
+            :data-testid="`${testid}-preset-${p.id}`"
+            @click="applyPreset(p)"
+          >
+            <span class="tgp-gname">{{ p.name }}</span>
+            <span class="tgp-gkey tor-mono">{{ p.groupBy }}</span>
+          </button>
+        </div>
+        <div
+          v-if="templates.length || builtins.length"
+          class="tgp-gsec"
+        >
+          <p class="tgp-ghead">
+            Templates
+          </p>
+          <button
+            v-for="p in templates"
+            :key="p.id"
+            class="tgp-grow"
+            type="button"
+            :class="{ picked: p.groupBy === modelValue }"
+            :data-testid="`${testid}-preset-${p.id}`"
+            @click="applyPreset(p)"
+          >
+            <span class="tgp-gname">{{ p.name }}</span>
+            <span class="tgp-gtag">template</span>
+            <span class="tgp-gkey tor-mono">{{ p.groupBy }}</span>
+          </button>
+          <button
+            v-for="t in builtins"
+            :key="t.groupBy"
+            class="tgp-grow"
+            type="button"
+            :class="{ picked: t.groupBy === modelValue }"
+            :data-testid="`${testid}-builtin-${t.name.replace(/\s+/g, '-')}`"
+            @click="applyPreset(t)"
+          >
+            <span class="tgp-gname">{{ t.name }}</span>
+            <span class="tgp-gtag">built-in</span>
+            <span class="tgp-gkey tor-mono">{{ t.groupBy }}</span>
+          </button>
+        </div>
+        <!-- star the current grouping: name it once, one click forever -->
+        <div
+          v-if="modelValue"
+          class="tgp-star"
+        >
+          <template v-if="!starOpen">
+            <button
+              class="tgp-starbtn"
+              type="button"
+              :data-testid="`${testid}-star`"
+              @click="starOpen = true"
+            >
+              <TorIcon
+                name="star"
+                :size="11"
+              />Save this grouping as a favorite
+            </button>
+          </template>
+          <template v-else>
+            <input
+              v-model="starName"
+              class="tgp-starname"
+              type="text"
+              placeholder="Name this grouping…"
+              maxlength="128"
+              :data-testid="`${testid}-star-name`"
+              @keydown.enter.prevent="saveStar"
+              @keydown.esc.prevent="starOpen = false"
+            >
+            <button
+              class="tgp-starsave"
+              type="button"
+              :disabled="starBusy || !starName.trim()"
+              :data-testid="`${testid}-star-save`"
+              @click="saveStar"
+            >
+              {{ starBusy ? 'Saving…' : 'Save' }}
+            </button>
+          </template>
+          <p
+            v-if="starError"
+            class="tgp-starerr"
+          >
+            {{ starError }}
+          </p>
+        </div>
+      </div>
       <div class="tgp-body">
         <nav
           class="tgp-nav"
@@ -393,6 +573,159 @@ const note = computed(() => dimNote(props.modelValue))
 .tgp {
   position: relative;
   display: inline-flex;
+}
+/* ── the gallery (fix-dashboards-grouping): Favorites + Templates ── */
+.tgp-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid var(--color-border-subtle, var(--color-border-default));
+  max-height: 40%;
+  overflow-y: auto;
+}
+.tgp-gsec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tgp-ghead {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tgp-grow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--tor-filter-picker-row-h, 28px);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.tgp-grow:hover,
+.tgp-grow:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.tgp-grow:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.tgp-grow.picked {
+  color: var(--color-intent-primary-text);
+}
+.tgp-gname {
+  flex: none;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tgp-gtag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+  line-height: 16px;
+}
+.tgp-gkey {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+.tgp-star {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--color-border-subtle, var(--color-border-default));
+}
+.tgp-starbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+}
+.tgp-starbtn:hover,
+.tgp-starbtn:focus-visible {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong, var(--color-border-default));
+}
+.tgp-starbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tgp-starname {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+}
+.tgp-starname:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tgp-starsave {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.tgp-starsave:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tgp-starsave:not(:disabled):hover,
+.tgp-starsave:not(:disabled):focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.tgp-starsave:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tgp-starerr {
+  margin: 2px 0 0;
+  color: var(--color-intent-danger-text);
+  font-size: var(--tor-text-2xs);
 }
 /* the trigger: the toolbar cluster grammar (one height/radius/padding
  * with every control; the ON state carries the accent pair) */

@@ -671,18 +671,19 @@ func (s *Server) routes() {
 	s.routesTus(m)
 	s.routesSnapshot(m)
 	s.routesRemoteImport(m)
-	s.routesPlugin(m)     // add-plugin-system 2b [FLAGGED mount line]
-	s.routesUsers(m)      // add-user-management [FLAGGED mount line]
-	s.routesDashboards(m) // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
-	s.routesMCP(m)        // add-mcp-remote slice 1 [FLAGGED mount line]
-	s.routesOIDC(m)       // add-mcp-oidc [FLAGGED mount line]
-	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
-	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
-	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]
-	s.routesOrgs(m)       // add-orgs-tenancy slice 3 [FLAGGED shared-wiring mount: 1 line]
-	s.routesAnalytics(m)  // add-pluggable-analytics [FLAGGED mount line]
-	s.routesArtifacts(m)  // add-run-artifacts [FLAGGED shared-wiring mount: 1 line — POST/GET run-artifacts routes; auth table + openapi entries follow the same change]
-	s.routesMilestones(m) // add-analytics-foundations §1/§4 API [FLAGGED shared-wiring mount: 1 line — milestones/property-keys routes; auth table + openapi entries in the same change]
+	s.routesPlugin(m)          // add-plugin-system 2b [FLAGGED mount line]
+	s.routesUsers(m)           // add-user-management [FLAGGED mount line]
+	s.routesDashboards(m)      // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
+	s.routesMCP(m)             // add-mcp-remote slice 1 [FLAGGED mount line]
+	s.routesOIDC(m)            // add-mcp-oidc [FLAGGED mount line]
+	s.routesVirtual(m)         // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
+	s.routesHiding(m)          // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
+	s.routesSpaces(m)          // add-spaces [FLAGGED shared-wiring mount: 1 line]
+	s.routesOrgs(m)            // add-orgs-tenancy slice 3 [FLAGGED shared-wiring mount: 1 line]
+	s.routesAnalytics(m)       // add-pluggable-analytics [FLAGGED mount line]
+	s.routesArtifacts(m)       // add-run-artifacts [FLAGGED shared-wiring mount: 1 line — POST/GET run-artifacts routes; auth table + openapi entries follow the same change]
+	s.routesMilestones(m)      // add-analytics-foundations §1/§4 API [FLAGGED shared-wiring mount: 1 line — milestones/property-keys routes; auth table + openapi entries in the same change]
+	s.routesGroupingPresets(m) // fix-dashboards-grouping [FLAGGED shared-wiring mount: 1 line — grouping-presets CRUD; auth table + openapi entries in the same change]
 }
 
 // storageScheme extracts the backend name for metric labels

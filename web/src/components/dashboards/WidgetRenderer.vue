@@ -36,6 +36,10 @@ import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { useTheme } from '@/composables/useTheme'
 import {
   countsBarOption,
+  groupedPieOption,
+  groupedQualityOption,
+  groupedTrendOption,
+  isGroupedWidgetData,
   kpiDisplay,
   metricLineOption,
   qualityStackOption,
@@ -105,11 +109,13 @@ const option = computed<Record<string, unknown> | null>(() => {
   const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, display: props.widget.display }
   switch (props.widget.type) {
     case 'verdict-trend':
-      return verdictTrendOption((d ?? []) as never, ctx)
+      // fix-dashboards-grouping B1: a grouped answer (buckets) renders
+      // the GROUP axis, never a per-run trend misread of bucket data
+      return isGroupedWidgetData(d) ? groupedTrendOption(d, ctx) : verdictTrendOption((d ?? []) as never, ctx)
     case 'quality-stack':
-      return qualityStackOption((d ?? []) as never, ctx)
+      return isGroupedWidgetData(d) ? groupedQualityOption(d, ctx) : qualityStackOption((d ?? []) as never, ctx)
     case 'verdict-pie':
-      return verdictPieOption((d ?? {}) as never, ctx)
+      return isGroupedWidgetData(d) ? groupedPieOption(d, ctx) : verdictPieOption((d ?? {}) as never, ctx)
     case 'counts-bar':
       return countsBarOption((d ?? { buckets: [] }) as never, ctx)
     case 'metric-line':

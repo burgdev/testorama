@@ -217,7 +217,9 @@ let registryCache: { project: string; data: FieldRegistries } | null = null
 let registryInflight: Promise<FieldRegistries> | null = null
 
 /** load the two settings registries once per project (label kinds:
- *  non-hidden rows; property keys: the typed-dimension registry). */
+ *  non-hidden rows; property keys: the typed-dimension registry MINUS
+ *  hidden rows — picker visibility only, fix-dashboards-grouping: the
+ *  data stays, queries on hidden keys still answer). */
 export async function loadFieldRegistries(project: string): Promise<FieldRegistries> {
   if (registryCache && registryCache.project === project) return registryCache.data
   if (registryInflight) return registryInflight
@@ -232,7 +234,7 @@ export async function loadFieldRegistries(project: string): Promise<FieldRegistr
     ])
     const data: FieldRegistries = {
       labelKinds: labels.filter((k) => !k.hidden),
-      propertyKeys: props,
+      propertyKeys: props.filter((k) => !k.hidden),
     }
     registryCache = { project, data }
     return data
@@ -334,7 +336,7 @@ export function pickerGroups(
     if (!enabled.includes(gk) || gk === 'saved') continue
     let fields: PickerField[]
     if (gk === 'label') {
-      fields = registries.labelKinds.map((k) => ({
+      fields = registries.labelKinds.filter((k) => !k.hidden).map((k) => ({
         key: `label.${k.kind}`,
         name: k.displayName || k.kind,
         kind: registryKind(k.type),
@@ -343,7 +345,10 @@ export function pickerGroups(
       }))
     } else if (gk === 'build' || gk === 'executor' || gk === 'env') {
       const want = gk === 'env' ? (k: string) => !k.includes('.') : (k: string) => k.startsWith(`${gk}.`)
-      fields = registries.propertyKeys.filter((r) => want(r.key)).map(propField)
+      // hidden keys never reach a picker row (fix-dashboards-grouping:
+      // picker visibility only — defense in depth on top of the
+      // loadFieldRegistries filter; the data stays queryable)
+      fields = registries.propertyKeys.filter((r) => !r.hidden && want(r.key)).map(propField)
     } else if (gk === 'case') {
       fields = caseFieldsOf(['current_status', 'muted', 'flaky', 'runs', 'first_seen', 'last_seen', 'id', 'stable_key', 'key_kind', 'name', 'full_name'])
     } else if (gk === 'people') {

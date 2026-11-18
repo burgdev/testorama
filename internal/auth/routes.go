@@ -410,7 +410,18 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("property-keys")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("property-keys", "scan")),
 		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("property-keys", "{key}", "type")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("property-keys", "{key}", "visibility")),
 		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("settings", "label-kinds", "{kind}", "type")),
+
+		// grouping presets (fix-dashboards-grouping): the saved-filter
+		// plane applied to grouping favorites/templates — reads ride the
+		// filters:read scope (the picker fetches them like saved filters),
+		// writes filters:write (personal favorites; project templates are
+		// maintainer-gated in the service seam, not the scope).
+		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("grouping-presets")),
+		spSegs(http.MethodPost, Scope{"filters", "write"}, KindProject, proj("grouping-presets")),
+		spSegs(http.MethodPatch, Scope{"filters", "write"}, KindProject, proj("grouping-presets", pID)),
+		spSegs(http.MethodDelete, Scope{"filters", "write"}, KindProject, proj("grouping-presets", pID)),
 
 		// results-tree group_by options (registry-backed; the query plane's
 		// helper for the tree tabs — viewer-readable like the tree itself).

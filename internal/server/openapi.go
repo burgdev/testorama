@@ -287,6 +287,21 @@ func apiRoutes() []apiRoute {
 			Desc: "Update a saved filter (partial merge)", Tags: query, BodyRef: "FilterBody", RespRef: "SavedFilter"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/filters/{id}", Summary: "Delete a saved filter", Tags: query, NoBody: true, Status: 204},
 
+		// grouping presets (fix-dashboards-grouping): the saved-filter
+		// pattern applied to the grouping dimension picker — favorites
+		// (personal) + templates (project, maintainer-published).
+		{Method: "GET", Path: "/api/v1/projects/{project}/grouping-presets", Summary: "List grouping presets",
+			Desc: "The grouping favorites/templates a viewer sees (personal = own, project = published); ?context=testruns|dashboard filters the surface",
+			Tags: query, RespRef: "GroupingPresetList",
+			Query: []apiParam{{"context", "testruns | dashboard (omit = both)"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/grouping-presets", Summary: "Create a grouping preset",
+			Desc: "Save a named grouping (comma-joined group keys, ≤3) — scope personal = a favorite, project = a published template (maintainer-gated)",
+			Tags: query, BodyRef: "GroupingPresetBody", RespRef: "GroupingPreset", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/grouping-presets/{id}", Summary: "Update a grouping preset",
+			Desc: "Partial merge (name, groupBy, scope, favorite, position); re-scoping needs the maintainer role",
+			Tags: query, BodyRef: "GroupingPresetPatch", RespRef: "GroupingPreset"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/grouping-presets/{id}", Summary: "Delete a grouping preset", Tags: query, NoBody: true, Status: 204},
+
 		// custom dashboards (openspec add-dashboards, slice 1): scoped
 		// JSON-doc CRUD (project = maintainer-curated, personal = owner),
 		// read-only default templates, and the ONE batched widget-data
@@ -633,6 +648,9 @@ func apiRoutes() []apiRoute {
 		{Method: "PUT", Path: "/api/v1/projects/{project}/property-keys/{key}/type", Summary: "Confirm a property key type",
 			Desc: "Confirm one base key's value type (operator truth — the scan never overwrites it): text|int|float|semver|date|enum|commit; a named-group regex registers the derived <key>.<group> fields (semver implies the preset); answers the refreshed registry",
 			Tags: settags, BodyRef: "PropertyKeyTypeBody", RespRef: "PropertyKeyList"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/property-keys/{key}/visibility", Summary: "Hide or show a property key",
+			Desc: "Picker visibility only: a hidden key vanishes from the filter/grouping pickers and the suggest key feed while the data stays and queries referencing it still answer (saved URLs degrade gracefully); answers the refreshed registry",
+			Tags: settags, BodyRef: "PropertyKeyVisibilityBody", RespRef: "PropertyKeyList"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/settings/label-kinds/{kind}/type", Summary: "Confirm a label kind type",
 			Desc: "Confirm one label kind's value type (the label-side override of the shared type system; materializes the registry row when absent)",
 			Tags: settags, BodyRef: "LabelKindTypeBody", NoBody: true, Status: 204},
@@ -1830,6 +1848,27 @@ func buildSchemas() map[string]any {
 			"createdAt": num(""), "updatedAt": num(""),
 		}),
 		"FilterList": obj("", map[string]any{"data": arr(ref("SavedFilter"))}),
+		"GroupingPresetBody": obj("Create a grouping preset", map[string]any{
+			"name":     str("preset name (1-128 chars)"),
+			"context":  str("testruns | dashboard (default testruns)"),
+			"groupBy":  str("comma-joined group keys (≤3; the runGroupsCore grammar)"),
+			"scope":    str("personal | project (default personal; project needs the maintainer role)"),
+			"favorite": boo("star it into the picker's Favorites section"),
+			"position": num("order within its section"),
+		}, "name", "groupBy"),
+		"GroupingPresetPatch": obj("Update a grouping preset (present fields replace)", map[string]any{
+			"name": str(""), "groupBy": str(""), "scope": str("personal | project"),
+			"favorite": boo(""), "position": num(""),
+		}),
+		"GroupingPreset": obj("", map[string]any{
+			"id": str(""), "projectId": str(""), "name": str(""), "context": str("testruns | dashboard"),
+			"groupBy": str(""), "scope": str("personal | project"), "owner": str(""),
+			"favorite": boo(""), "position": num(""), "createdAt": num(""), "updatedAt": num(""),
+		}),
+		"GroupingPresetList": obj("", map[string]any{"data": arr(ref("GroupingPreset"))}),
+		"PropertyKeyVisibilityBody": obj("", map[string]any{
+			"hidden": boo("true = leave the pickers and the suggest feed; the data stays"),
+		}, "hidden"),
 		"DashboardBody": obj("Create a dashboard", map[string]any{
 			"name":     str("dashboard name (1-128 chars; mirrored into the doc)"),
 			"scope":    str("project | personal (default personal; project needs the maintainer role)"),

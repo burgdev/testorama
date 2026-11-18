@@ -350,6 +350,110 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
   }
 }
 
+/** the grouped-mode detector (fix-dashboards-grouping B1): a
+ *  grouped trend/stack/pie answers BUCKETS (the CountsBarData shape)
+ *  while the per-run mode answers an array of points or a LatestRun —
+ *  an object with a buckets array is the grouped wire shape, nothing
+ *  else the widget family answers looks like it. */
+export function isGroupedWidgetData(d: unknown): d is CountsBarData {
+  return !!d && typeof d === 'object' && !Array.isArray(d) && Array.isArray((d as CountsBarData).buckets)
+}
+
+/** grouped trend (fix-dashboards-grouping): the board dimension's
+ *  buckets on the axis, the SAME stacked status columns summed per
+ *  group — the time axis becomes the group axis ("verdicts by
+ *  platform"). Buckets are aggregates over many runs: no run links,
+ *  cursor default (the honest-affordance law). */
+export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) {
+  const buckets = data.buckets ?? []
+  const keys = buckets.map((b) => b.key)
+  return {
+    animationDurationUpdate: 200,
+    grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
+    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
+    xAxis: {
+      type: 'category' as const,
+      data: keys,
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
+    },
+    yAxis: { type: 'value' as const },
+    series: STACK_STATUSES.map((s) => ({
+      name: s,
+      type: 'bar' as const,
+      stack: 'verdicts',
+      cursor: 'default' as const,
+      itemStyle: { color: statusColor(s, ctx.scheme) },
+      ...SERIES_EMPHASIS,
+      data: buckets.map((b) => b.counts?.[s] ?? 0),
+    })),
+  }
+}
+
+/** grouped quality-stack: known/new/flaky summed per group value —
+ *  the same three-column stack, the group axis underneath. */
+export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}) {
+  const buckets = data.buckets ?? []
+  const keys = buckets.map((b) => b.key)
+  const fields = [
+    { key: 'knownFails', name: 'known fails', color: statusColor('skipped', ctx.scheme) },
+    { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
+    { key: 'flaky', name: 'flaky', color: statusColor('unstable', ctx.scheme) },
+  ] as const
+  return {
+    animationDurationUpdate: 200,
+    grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
+    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
+    xAxis: {
+      type: 'category' as const,
+      data: keys,
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
+    },
+    yAxis: { type: 'value' as const },
+    series: fields.map((f) => ({
+      name: f.name,
+      type: 'bar' as const,
+      stack: 'quality',
+      cursor: 'default' as const,
+      itemStyle: { color: f.color },
+      ...SERIES_EMPHASIS,
+      data: buckets.map((b) => b.counts?.[f.key] ?? 0),
+    })),
+  }
+}
+
+/** grouped verdict-pie: one slice per group value, run counts — the
+ *  pie of the same buckets a counts-bar would show. Group values are
+ *  not statuses: CATEGORICAL hues (the color-semantics law — never a
+ *  status hue for non-status data). */
+export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
+  const buckets = data.buckets ?? []
+  const pal = CATEGORICAL_PALETTE[ctx.scheme ?? theme()]
+  return {
+    animationDurationUpdate: 200,
+    tooltip: { trigger: 'item' as const },
+    legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
+    series: [
+      {
+        type: 'pie' as const,
+        cursor: 'default' as const,
+        radius: ['45%', '72%'],
+        center: ['50%', '44%'],
+        itemStyle: { borderColor: 'transparent', borderWidth: 1 },
+        label: { show: false },
+        emphasis: { scale: true, scaleSize: 4 },
+        blur: { itemStyle: { opacity: 0.55 } },
+        data: buckets.map((b, i) => ({
+          name: b.key,
+          value: b.testRuns ?? 0,
+          itemStyle: { color: pal[i % pal.length] },
+        })),
+      },
+    ],
+  }
+}
+
 /** verdict-pie: the latest run's status mix. Not a trend, but it
  *  plots ONE run's data — the whole chart links to that run's report
  *  (any segment opens it; the renderer maps single-link charts to

@@ -25,7 +25,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
-import { composeWidgetQuery, defaultSelection, type FilterSelection } from '@/lib/dashboardFilters'
+import { composeWidgetQuery, defaultSelection, GROUPABLE_RUN_WIDGETS, type FilterSelection } from '@/lib/dashboardFilters'
 import { dimLabel, groupDims } from '@/lib/groupDims'
 import { loadFieldRegistries } from '@/lib/filterContexts'
 import { GAP, GRID_COLS, ROW_H, migrateDoc, narrowFlow, readingOrder, stackHeight } from '@/lib/dashboardLayout'
@@ -120,9 +120,13 @@ watch([() => props.doc, sel, generation], load, { deep: true })
 watch(() => props.solo, load)
 
 /** the opt-out mark for one widget's header (§4.2): "ignores time range".
- *  THE BOARD GROUPING MARK (overhaul-grouping task 5): a re-pointed
- *  counts-bar carries "grouped by <dim>" so the board dimension is
- *  never silent (the authored groupBy visibly steps aside). */
+ *  THE BOARD GROUPING MARK (overhaul-grouping task 5, widened by
+ *  fix-dashboards-grouping B1/B3): EVERY re-pointed groupable widget
+ *  carries "grouped by <dim>" so the board dimension is never silent
+ *  (the authored grouping visibly steps aside) — a widget that CANNOT
+ *  follow (kpi, results-source, metrics) carries nothing: the mark is
+ *  the honest record of what the re-bucket did, and a scalar tile
+ *  never re-buckets. */
 const boardGroupLabel = ref('')
 watch(
   () => [props.project, sel.value.groupBy] as const,
@@ -147,7 +151,7 @@ function markFor(w: Widget): string {
   if (ig.includes('vars')) parts.push('quick filters')
   if (ig.includes('adhoc')) parts.push('ad-hoc filter')
   if (ig.includes('time')) parts.push('time range')
-  if (!parts.length && sel.value.groupBy && w.type === 'counts-bar' && w.query.source === 'runs') {
+  if (!parts.length && sel.value.groupBy && GROUPABLE_RUN_WIDGETS.has(w.type) && w.query.source === 'runs') {
     return `grouped by ${boardGroupLabel.value || sel.value.groupBy}`
   }
   if (!parts.length) return ''

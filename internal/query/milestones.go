@@ -1451,6 +1451,10 @@ type PropertyKeyItem struct {
 	FirstSeenAt    int64  `json:"firstSeenAt"`
 	UpdatedAt      int64  `json:"updatedAt"`
 	UpdatedBy      string `json:"updatedBy"`
+	// Hidden (fix-dashboards-grouping): picker VISIBILITY only — the
+	// data stays, queries referencing the key still compile and answer
+	// (saved URLs degrade gracefully, never error).
+	Hidden bool `json:"hidden"`
 }
 
 // ListPropertyKeys answers the registry (base keys then their derived
@@ -1461,7 +1465,7 @@ func (s *Service) ListPropertyKeys(ctx context.Context, org, project string) ([]
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT key, parent_key, type, regex, status, values_seen, values_matching,
-		       distinct_values, COALESCE(first_seen_at,0), updated_at, COALESCE(updated_by,'')
+		       distinct_values, COALESCE(first_seen_at,0), updated_at, COALESCE(updated_by,''), COALESCE(hidden,0)
 		FROM property_keys WHERE project_id = ?
 		ORDER BY (parent_key = ''), parent_key, key`), project)
 	if err != nil {
@@ -1471,12 +1475,14 @@ func (s *Service) ListPropertyKeys(ctx context.Context, org, project string) ([]
 	out := []PropertyKeyItem{}
 	for rows.Next() {
 		var it PropertyKeyItem
+		var hid int
 		if err := rows.Scan(&it.Key, &it.ParentKey, &it.Type, &it.Regex, &it.Status,
 			&it.ValuesSeen, &it.ValuesMatching, &it.DistinctValues, &it.FirstSeenAt,
-			&it.UpdatedAt, &it.UpdatedBy); err != nil {
+			&it.UpdatedAt, &it.UpdatedBy, &hid); err != nil {
 			return nil, s.internalQ(err)
 		}
 		it.EnumSuggested = it.Status != "confirmed" && model.SuggestEnum(it.DistinctValues)
+		it.Hidden = hid == 1
 		out = append(out, it)
 	}
 	if err := rows.Err(); err != nil {
@@ -1745,6 +1751,44 @@ func (s *Service) SetPropertyKeyType(ctx context.Context, org, project, key, typ
 		}
 	}
 	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	out, aerr := s.ListPropertyKeys(ctx, org, project)
+	return out, aerr
+}
+
+// SetPropertyKeyHidden (fix-dashboards-grouping): the picker-visibility
+// write — a hidden property key vanishes from the FILTER and GROUPING
+// pickers and the suggest key feed, while the data stays and every
+// query referencing the key still compiles and answers (saved URLs
+// degrade gracefully, never error). The write NEVER touches type or
+// status (a hidden key keeps its confirmed type), and both the
+// discovery hook and the type scan preserve the flag by construction
+// (their ON CONFLICT clauses never list hidden). A key with no
+// registry row upserts one (confirmed, text): "hide any key" works
+// even before a scan has seen it.
+func (s *Service) SetPropertyKeyHidden(ctx context.Context, org, project, key string, hidden bool, actor string) ([]PropertyKeyItem, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, org, project); aerr != nil {
+		return nil, aerr
+	}
+	if !model.ValidMilestonePropertyKey(key) {
+		return nil, badMst("bad-prop-key", "key %q is not a valid property key", key)
+	}
+	if strings.HasPrefix(key, "_") {
+		return nil, badMst("bad-prop-key", "internal keys (leading _) are not registry rows")
+	}
+	now := time.Now().UnixMilli()
+	hid := 0
+	if hidden {
+		hid = 1
+	}
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO property_keys (org_id, project_id, key, parent_key, type, regex, status,
+			values_seen, values_matching, distinct_values, first_seen_at, updated_at, updated_by, hidden)
+		VALUES (?, ?, ?, '', 'text', '', 'confirmed', 0, 0, 0, ?, ?, ?, ?)
+		ON CONFLICT(project_id, key) DO UPDATE SET
+			hidden = excluded.hidden, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		org, project, key, now, now, actor, hid); err != nil {
 		return nil, s.internalQ(err)
 	}
 	out, aerr := s.ListPropertyKeys(ctx, org, project)

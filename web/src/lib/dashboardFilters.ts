@@ -155,6 +155,20 @@ function ignores(widget: Widget, layer: 'vars' | 'adhoc' | 'time'): boolean {
   return (widget.query.ignoreDashboardFilters ?? []).includes(layer)
 }
 
+/** the widget types that follow the board dimension (fix-dashboards-
+ *  grouping B1): every runs-source widget that can re-bucket. The demo
+ *  boards are trend/stack/pie/kpi boards — a grouping that only
+ *  re-points counts-bars visibly does nothing on them (the reproduced
+ *  "grouping does not really work"). kpi scalars never re-bucket;
+ *  results-source counts-bars speak label kinds; metric widgets speak
+ *  dims — none of them follow a RUN dimension. */
+export const GROUPABLE_RUN_WIDGETS: ReadonlySet<string> = new Set([
+  'counts-bar',
+  'verdict-trend',
+  'quality-stack',
+  'verdict-pie',
+])
+
 /**
  * composeWidgetQuery: the request ONE widget sends (design 4.2). Every
  * applicable layer is a CONJUNCT — a widget's own filter is never
@@ -181,13 +195,15 @@ export function composeWidgetQuery(widget: Widget, doc: DashboardDoc, sel: Filte
     layers.push(widget.query.filters ?? '')
   }
   const q: WidgetQuery = { ...widget.query, filters: andCompose(layers) || undefined }
-  // THE BOARD GROUPING (overhaul-grouping task 5): the viewer's
-  // dimension re-points RUNS-source counts-bar widgets (the grouping
-  // widgets) — their buckets follow the board. Results-source
-  // counts-bars group RESULT counts by label kind (a run dimension
-  // does not apply) and metric widgets speak their own dims: both keep
-  // their authored grouping, never silently broken.
-  if (sel.groupBy && widget.type === 'counts-bar' && widget.query.source === 'runs') {
+  // THE BOARD GROUPING (overhaul-grouping task 5, widened by
+  // fix-dashboards-grouping B1): the viewer's dimension re-points EVERY
+  // groupable runs-source widget (GROUPABLE_RUN_WIDGETS) — counts-bars,
+  // verdict-trends, quality-stacks and verdict-pies all re-bucket to
+  // follow the board. Results-source counts-bars group RESULT counts by
+  // label kind (a run dimension does not apply), kpis are scalars and
+  // metric widgets speak their own dims: all keep their authored
+  // grouping, never silently broken.
+  if (sel.groupBy && GROUPABLE_RUN_WIDGETS.has(widget.type) && widget.query.source === 'runs') {
     q.groupBy = sel.groupBy
   }
   if (isMetric) delete q.filters

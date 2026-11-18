@@ -1368,6 +1368,37 @@ export interface PropertyKeyItem {
   firstSeenAt: number
   updatedAt: number
   updatedBy: string
+  /** picker visibility only (fix-dashboards-grouping): hidden keys
+   * leave the filter/grouping pickers and the suggest feed; the data
+   * stays and URLs referencing the key still work */
+  hidden?: boolean
+}
+
+/** one stored grouping preset (fix-dashboards-grouping): the
+ *  saved-filter pattern applied to the dimension picker — personal =
+ *  the viewer's favorites, project = maintainer-published templates */
+export interface GroupingPreset {
+  id: string
+  projectId?: string
+  name: string
+  context: 'testruns' | 'dashboard'
+  groupBy: string
+  scope: 'personal' | 'project'
+  owner?: string
+  favorite: boolean
+  position: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** POST /projects/{p}/grouping-presets */
+export interface GroupingPresetInput {
+  name: string
+  context: 'testruns' | 'dashboard'
+  groupBy: string
+  scope?: 'personal' | 'project'
+  favorite?: boolean
+  position?: number
 }
 
 /** the typed-dimension value-type enum (shared by property keys and

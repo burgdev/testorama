@@ -1271,10 +1271,49 @@ func runWindowLimit(w WidgetWindow) int {
 	return w.Limit
 }
 
+// runGroupBuckets is the WIDGET grouping engine entry (fix-dashboards-
+// grouping B1/B2): the composed board dimension answered as buckets —
+// one per group value, every counter summed over the group's runs —
+// through the same runGroupsCore the runs list speaks (builtin columns,
+// run properties, and the label.<kind> labels join all resolve here).
+// Ordered by testRuns DESC (the counts-bar law), truncated to limit.
+func (s *Service) runGroupBuckets(ctx context.Context, org, project string, q WidgetQuery, limit int) (*CountsBarData, *ingest.APIError) {
+	where, args, aerr := s.widgetWhere(ctx, org, project, q)
+	if aerr != nil {
+		return nil, aerr
+	}
+	keys := strings.Split(q.GroupBy, ",")
+	res, aerr := s.runGroupsCore(ctx, org, project, where, args, keys, 0)
+	if aerr != nil {
+		return nil, aerr
+	}
+	data := &CountsBarData{Source: WidgetSourceRuns, GroupBy: q.GroupBy, Buckets: []CountBucket{}}
+	for _, g := range res.Groups {
+		key := make([]string, 0, len(keys))
+		for _, k := range keys {
+			key = append(key, g.Group[strings.TrimSpace(k)])
+		}
+		data.Buckets = append(data.Buckets, CountBucket{
+			Key: strings.Join(key, " · "), TestRuns: g.TestRuns, Results: g.Counters.Total, Counts: g.Counters,
+		})
+		if len(data.Buckets) >= limit {
+			break
+		}
+	}
+	return data, nil
+}
+
 // widgetTrend serves verdict-trend (stacked status counts per run) and
 // quality-stack (known/new/flaky per run): the same bounded run window,
-// oldest first.
+// oldest first. THE BOARD DIMENSION (fix-dashboards-grouping B1): a
+// composed groupBy switches the widget to GROUPED mode — one bucket per
+// group value, the counters summed over the group's runs — answered in
+// the buckets shape the grouped chart builders render (the time axis
+// becomes the group axis; kpis and per-run trends never see this path).
 func (s *Service) widgetTrend(ctx context.Context, org, project string, q WidgetQuery, quality bool) (any, *ingest.APIError) {
+	if g := strings.TrimSpace(q.GroupBy); g != "" {
+		return s.runGroupBuckets(ctx, org, project, q, runWindowLimit(q.Window))
+	}
 	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
@@ -1331,8 +1370,21 @@ func (s *Service) widgetTrend(ctx context.Context, org, project string, q Widget
 // the target (add-review-hygiene task 7): a just-opened or abandoned run
 // with zero results would render pass_rate 0% as if everything failed —
 // the newest run WITH data is the honest latest. All-empty windows keep
-// the empty shape below.
+// the empty shape below. THE BOARD DIMENSION (fix-dashboards-grouping
+// B1): a composed groupBy switches the pie to GROUPED mode — one bucket
+// per group value with its run count — the pie of the same buckets a
+// counts-bar would show (run counts per group value, categorical hues).
 func (s *Service) widgetLatestRun(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
+	if g := strings.TrimSpace(q.GroupBy); g != "" {
+		limit := q.Window.Limit
+		if limit <= 0 {
+			limit = 20
+		}
+		if limit > 50 {
+			limit = 50
+		}
+		return s.runGroupBuckets(ctx, org, project, q, limit)
+	}
 	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
@@ -1359,12 +1411,16 @@ func (s *Service) widgetLatestRun(ctx context.Context, org, project string, q Wi
 }
 
 // widgetKpi serves the kpi tile: one vocabulary metric over the newest
-// run inside the composed filter + boundary.
+// run inside the composed filter + boundary. A kpi is a SCALAR — it
+// never re-buckets (fix-dashboards-grouping B1): a board grouping
+// riding the query (a hand-written batch, a future composer bug) is
+// dropped here, the tile keeps its per-run answer.
 func (s *Service) widgetKpi(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
 	kpi := q.Metric
 	if kpi == "" {
 		kpi = "pass_rate"
 	}
+	q.GroupBy = ""
 	raw, aerr := s.widgetLatestRun(ctx, org, project, q)
 	if aerr != nil {
 		return nil, aerr
@@ -1404,9 +1460,12 @@ func kpiUnit(kpi string) string {
 }
 
 // widgetCountsBar serves counts-bar: run counts grouped by a registry
-// key (built-in testRun field or property), or result counts grouped by
-// a label kind (the project's label registry) — both over the composed
-// filter + boundary population.
+// key (built-in testRun field, run property, or registry label kind
+// through the labels join — fix-dashboards-grouping B2), or result
+// counts grouped by a label kind (the project's label registry) — both
+// over the composed filter + boundary population. The runs path rides
+// the ONE shared grouping engine (runGroupsCore): every counter summed
+// per bucket, the label.<kind> resolution the runs list speaks.
 func (s *Service) widgetCountsBar(ctx context.Context, org, project string, q WidgetQuery) (any, *ingest.APIError) {
 	limit := q.Window.Limit
 	if limit <= 0 {
@@ -1418,50 +1477,7 @@ func (s *Service) widgetCountsBar(ctx context.Context, org, project string, q Wi
 	if q.Source == WidgetSourceResults {
 		return s.widgetCountsByLabel(ctx, org, project, q, limit)
 	}
-	where, args, aerr := s.widgetWhere(ctx, org, project, q)
-	if aerr != nil {
-		return nil, aerr
-	}
-	key := strings.TrimSpace(q.GroupBy)
-	def, ok := testRunFields[key]
-	builtin := ok && def.kind != kProp && def.kind != kPropNum
-	data := &CountsBarData{Source: WidgetSourceRuns, GroupBy: key, Buckets: []CountBucket{}}
-	var sqlq string
-	if builtin {
-		sqlq = fmt.Sprintf(`SELECT COALESCE(CAST(%s AS TEXT), ''), COUNT(*),
-				SUM(l.cnt_passed), SUM(l.cnt_failed), SUM(l.cnt_broken), SUM(l.cnt_skipped), SUM(l.cnt_unknown), SUM(l.cnt_total)
-			FROM testruns l WHERE %s GROUP BY %s ORDER BY 2 DESC, 1 LIMIT ?`,
-			def.expr, where, def.expr)
-	} else {
-		propKey := key
-		if ok {
-			propKey = def.prop
-		}
-		sqlq = `SELECT pv.value, COUNT(*),
-				SUM(l.cnt_passed), SUM(l.cnt_failed), SUM(l.cnt_broken), SUM(l.cnt_skipped), SUM(l.cnt_unknown), SUM(l.cnt_total)
-			FROM testruns l
-			JOIN (SELECT DISTINCT testrun_id, value FROM testrun_properties WHERE key = ?) pv ON pv.testrun_id = l.id
-			WHERE ` + where + ` GROUP BY pv.value ORDER BY 2 DESC, 1 LIMIT ?`
-		args = append([]any{propKey}, args...)
-	}
-	args = append(args, limit)
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sqlq), args...)
-	if err != nil {
-		return nil, s.internalQ(err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var b CountBucket
-		if err := rows.Scan(&b.Key, &b.TestRuns, &b.Counts.Passed, &b.Counts.Failed,
-			&b.Counts.Broken, &b.Counts.Skipped, &b.Counts.Unknown, &b.Counts.Total); err != nil {
-			return nil, s.internalQ(err)
-		}
-		data.Buckets = append(data.Buckets, b)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, s.internalQ(err)
-	}
-	return data, nil
+	return s.runGroupBuckets(ctx, org, project, q, limit)
 }
 
 // widgetCountsByLabel is counts-bar over results: latest results of the

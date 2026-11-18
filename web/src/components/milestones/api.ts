@@ -197,6 +197,22 @@ export async function setPropertyKeyType(
   return env.data ?? []
 }
 
+/** picker visibility only (fix-dashboards-grouping): a hidden key
+ *  leaves the filter/grouping pickers and the suggest feed; the data
+ *  stays and queries on it still answer. Returns the refreshed
+ *  registry. */
+export async function setPropertyKeyHidden(
+  project: string,
+  key: string,
+  hidden: boolean,
+): Promise<PropertyKeyItem[]> {
+  const env = await api<{ data: PropertyKeyItem[] }>(`${p(project)}/property-keys/${encodeURIComponent(key)}/visibility`, {
+    method: 'PUT',
+    body: { hidden },
+  })
+  return env.data ?? []
+}
+
 /** the label-side override rides the routed full-row PUT (type persists
  *  while the stored type is 'text'; a non-text retype needs
  *  SetLabelKindType's own route — flagged for the server lane). The

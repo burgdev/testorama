@@ -28,7 +28,8 @@ import {
   SEMVER_PRESET,
   TYPE_BADGE,
 } from '@/components/milestones/milestones'
-import { fetchPropertyKeys, scanPropertyTypes, setPropertyKeyType } from '@/components/milestones/api'
+import { fetchPropertyKeys, scanPropertyTypes, setPropertyKeyHidden, setPropertyKeyType } from '@/components/milestones/api'
+import { clearFieldRegistries } from '@/lib/filterContexts'
 
 const props = defineProps<{ project: string }>()
 
@@ -126,6 +127,27 @@ async function commitEdit() {
   }
 }
 
+// ── the picker-visibility toggle (fix-dashboards-grouping) ────────────
+// hidden keys leave the FILTER and GROUPING pickers and the suggest
+// feed; the data stays and saved URLs referencing the key still work
+// (picker visibility only). The registries cache drops so every picker
+// refetches the visible set on its next mount.
+const hideBusy = ref(new Set<string>())
+
+async function toggleKeyHidden(row: PropertyKeyItem) {
+  if (hideBusy.value.has(row.key)) return
+  hideBusy.value.add(row.key)
+  try {
+    keys.value = await setPropertyKeyHidden(props.project, row.key, !row.hidden)
+    clearFieldRegistries()
+    toast.success(`"${row.key}" ${row.hidden ? 'shown again' : 'hidden from the filter and grouping pickers'} (the data stays queryable)`)
+  } catch (err) {
+    toast.error(failText(`"${row.key}" not saved`, err))
+  } finally {
+    hideBusy.value.delete(row.key)
+  }
+}
+
 // ── label kinds (the same type system on labels) ──────────────────────────
 
 const kinds = ref<LabelKind[]>([])
@@ -141,7 +163,10 @@ async function loadKinds() {
     const env = await api<{ data: LabelKind[] }>(
       `/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds`,
     )
-    kinds.value = (env.data ?? []).filter((k) => !k.hidden)
+    // hidden kinds STAY listed (fix-dashboards-grouping): this table is
+    // where their flag is managed — filtering them here made a hidden
+    // kind unfindable forever (the old silent-trap behavior)
+    kinds.value = env.data ?? []
   } catch (err) {
     // label kinds are a LIVE surface (routed today): a failed load is an
     // ERROR, never a silent "No label kinds yet" empty state
@@ -179,6 +204,37 @@ async function setKindType(kind: LabelKind, type: PropertyValueType) {
     } else {
       toast.success(`"${kind.kind}" value type confirmed: ${type}`)
     }
+  } catch (err) {
+    toast.error(failText(`"${kind.kind}" not saved`, err))
+    await loadKinds()
+  } finally {
+    kindBusy.value.delete(kind.kind)
+  }
+}
+
+// ── the label-kind picker-visibility toggle (the same flag the
+// LabelKindRegistry's kill-switch writes; managed here too so a hidden
+// kind is never lost — the table stopped filtering them) ─────────────
+async function toggleKindHidden(kind: LabelKind) {
+  if (kindBusy.value.has(kind.kind)) return
+  kindBusy.value.add(kind.kind)
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds/${encodeURIComponent(kind.kind)}`, {
+      method: 'PUT',
+      body: {
+        displayName: kind.displayName ?? '',
+        type: kind.type || 'text',
+        position: kind.position,
+        useTree: kind.useTree,
+        useMetadata: kind.useMetadata,
+        useFacet: kind.useFacet,
+        hidden: !kind.hidden,
+        ...(kind.status && kind.status !== 'default' ? { status: kind.status } : {}),
+      },
+    })
+    await loadKinds()
+    clearFieldRegistries()
+    toast.success(`"${kind.kind}" ${kind.hidden ? 'shown again' : 'hidden from the filter and grouping pickers'} (the data stays queryable)`)
   } catch (err) {
     toast.error(failText(`"${kind.kind}" not saved`, err))
     await loadKinds()
@@ -301,6 +357,11 @@ watch(
                 class="statusword"
                 :class="g.base.status"
               >{{ g.base.status }}</span>
+              <span
+                v-if="g.base.hidden"
+                class="statusword hidden-word"
+                title="hidden from the filter and grouping pickers; the data stays queryable"
+              >hidden</span>
             </td>
             <td>
               <span
@@ -352,6 +413,23 @@ watch(
                   :size="12"
                 />
                 {{ g.base.status === 'confirmed' ? 'Edit' : 'Confirm' }}
+              </button>
+              <!-- picker visibility only: hide = leave the filter/grouping
+                   pickers + the suggest feed; the data stays queryable -->
+              <button
+                class="tor-btn ghost small"
+                type="button"
+                :class="{ danger: !g.base.hidden }"
+                :disabled="hideBusy.has(g.base.key)"
+                :data-testid="`pk-${g.base.key}-hide`"
+                :title="g.base.hidden ? 'Show in the filter and grouping pickers' : 'Hide from the filter and grouping pickers (the data stays queryable)'"
+                @click="toggleKeyHidden(g.base)"
+              >
+                <TorIcon
+                  :name="g.base.hidden ? 'eye' : 'eye-off'"
+                  :size="12"
+                />
+                {{ g.base.hidden ? 'Show' : 'Hide' }}
               </button>
             </td>
           </tr>
@@ -508,7 +586,7 @@ watch(
         <tr
           v-for="k in kinds"
           :key="k.kind"
-          :class="{ busy: kindBusy.has(k.kind) }"
+          :class="{ busy: kindBusy.has(k.kind), dim: k.hidden }"
         >
           <td>
             <span class="key tor-mono">{{ k.kind }}</span>
@@ -516,6 +594,11 @@ watch(
               v-if="k.displayName"
               class="dimword"
             >{{ k.displayName }}</span>
+            <span
+              v-if="k.hidden"
+              class="statusword hidden-word"
+              title="hidden from the filter and grouping pickers; the data stays queryable"
+            >hidden</span>
           </td>
           <td>
             <NSelect
@@ -527,6 +610,23 @@ watch(
               size="small"
               @update:value="(t: string) => setKindType(k, t as PropertyValueType)"
             />
+          </td>
+          <td class="acts">
+            <button
+              class="tor-btn ghost small"
+              type="button"
+              :class="{ danger: !k.hidden }"
+              :disabled="kindBusy.has(k.kind)"
+              :data-testid="`lk-${k.kind}-hide`"
+              :title="k.hidden ? 'Show in the filter and grouping pickers' : 'Hide from the filter and grouping pickers (the data stays queryable)'"
+              @click="toggleKindHidden(k)"
+            >
+              <TorIcon
+                :name="k.hidden ? 'eye' : 'eye-off'"
+                :size="12"
+              />
+              {{ k.hidden ? 'Show' : 'Hide' }}
+            </button>
           </td>
         </tr>
       </tbody>

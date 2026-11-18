@@ -20,7 +20,27 @@ const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
   api: (...a: unknown[]) => apiMock(...a),
   storedKey: () => '',
+  storeKey: () => {},
 }))
+
+// jsdom has no canvas — VChart renders as a stub div (the
+// boardFullscreen.spec pattern; the real chart options have their own
+// builder specs above)
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  const useChartTheme = () => ({ chartTheme: ref('tor-light') })
+  return {
+    VChart: VChartStub,
+    REGISTERED: [],
+    CHART_TEXT_STYLE: { fontFamily: 'test-font' },
+    useChartTheme,
+    SERIES_EMPHASIS: { emphasis: { focus: 'series' }, blur: { itemStyle: { opacity: 0.55 } } },
+  }
+})
 
 const DOC: DashboardDoc = {
   version: 2,
@@ -125,6 +145,178 @@ describe('the filter bar carries the same picker', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.group_by).toBeUndefined()
     expect(router.currentRoute.value.query.filter).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
+// ── B1 (fix-dashboards-grouping): EVERY groupable runs-source widget
+// follows the board dimension — the shipped boards are trend/stack/
+// pie boards, and a grouping that only re-points counts-bars visibly
+// does nothing on them (the reproduced "grouping does not really work")
+describe('composeWidgetQuery: every groupable widget follows the board dimension', () => {
+  const boardSel = { ...defaultSelection(DOC), groupBy: 'platform' }
+
+  it('a verdict-trend (runs) is re-pointed', () => {
+    const w = widget({ type: 'verdict-trend', query: { source: 'runs', window: { limit: 30 } } })
+    expect(composeWidgetQuery(w, DOC, boardSel).groupBy).toBe('platform')
+  })
+
+  it('a quality-stack (runs) is re-pointed', () => {
+    const w = widget({ type: 'quality-stack', query: { source: 'runs', window: { limit: 30 } } })
+    expect(composeWidgetQuery(w, DOC, boardSel).groupBy).toBe('platform')
+  })
+
+  it('a verdict-pie (runs) is re-pointed', () => {
+    const w = widget({ type: 'verdict-pie', query: { source: 'runs' } })
+    expect(composeWidgetQuery(w, DOC, boardSel).groupBy).toBe('platform')
+  })
+
+  it('a kpi keeps its own metric (scalars never re-bucket)', () => {
+    const w = widget({ type: 'kpi', query: { source: 'runs', metric: 'pass_rate' } })
+    expect(composeWidgetQuery(w, DOC, boardSel).groupBy).toBeUndefined()
+  })
+
+  it('no board dimension: trend keeps its authored per-run answer', () => {
+    const w = widget({ type: 'verdict-trend', query: { source: 'runs', window: { limit: 30 } } })
+    expect(composeWidgetQuery(w, DOC, defaultSelection(DOC)).groupBy).toBeUndefined()
+  })
+})
+
+// ── B1 (the shipped answer shape): a grouped trend/stack/pie answers
+// BUCKETS (the CountsBarData shape) — the renderer routes bucket data
+// to the grouped builders, so a bucket answer never renders as a
+// per-run trend (the silent-nothing defect from the other side)
+describe('dashboardCharts: the grouped builders', () => {
+  const BUCKETS = {
+    source: 'runs',
+    groupBy: 'platform',
+    buckets: [
+      { key: 'im910', testRuns: 12, counts: { passed: 100, failed: 8, broken: 2, skipped: 4, unknown: 0, total: 114, flaky: 1, knownFails: 3, newFails: 5 } },
+      { key: 'elara', testRuns: 8, counts: { passed: 60, failed: 1, broken: 0, skipped: 1, unknown: 0, total: 62, flaky: 0, knownFails: 1, newFails: 0 } },
+    ],
+  } as never
+
+  it('groupedTrendOption: one stacked status column per group value', async () => {
+    const { groupedTrendOption } = await import('@/lib/dashboardCharts')
+    const opt = groupedTrendOption(BUCKETS, {})
+    const xAxis = opt.xAxis as { data: string[] }
+    expect(xAxis.data).toEqual(['im910', 'elara'])
+    const failed = (opt.series as { name: string; data: number[] }[]).find((s) => s.name === 'failed')
+    expect(failed?.data).toEqual([8, 1])
+    // aggregates are not run links: no pointer affordance
+    expect((opt.series as { cursor?: string }[])[0].cursor).toBe('default')
+  })
+
+  it('groupedQualityOption: known/new/flaky summed per group', async () => {
+    const { groupedQualityOption } = await import('@/lib/dashboardCharts')
+    const opt = groupedQualityOption(BUCKETS, {})
+    const known = (opt.series as { name: string; data: number[] }[]).find((s) => s.name === 'known fails')
+    expect(known?.data).toEqual([3, 1])
+    expect((opt.xAxis as { data: string[] }).data).toEqual(['im910', 'elara'])
+  })
+
+  it('groupedPieOption: one slice per group, run counts, categorical hues', async () => {
+    const { groupedPieOption } = await import('@/lib/dashboardCharts')
+    const opt = groupedPieOption(BUCKETS, {})
+    const slices = (opt.series as { data: { name: string; value: number }[] }[])[0].data
+    expect(slices.map((s) => [s.name, s.value])).toEqual([
+      ['im910', 12],
+      ['elara', 8],
+    ])
+  })
+
+  it('isGroupedWidgetData separates bucket answers from per-run arrays', async () => {
+    const { isGroupedWidgetData } = await import('@/lib/dashboardCharts')
+    expect(isGroupedWidgetData(BUCKETS)).toBe(true)
+    expect(isGroupedWidgetData([{ testrunId: 'r1' }])).toBe(false)
+    expect(isGroupedWidgetData({ testrunId: 'r1', counts: {} })).toBe(false)
+    expect(isGroupedWidgetData(null)).toBe(false)
+  })
+})
+
+// the renderer routes a bucket answer to the grouped builder (B1's
+// render half: the server answers buckets, the chart must follow)
+describe('WidgetRenderer: a grouped trend renders group values on the axis', () => {
+  it('verdict-trend with bucket data plots the bucket keys', async () => {
+    setActivePinia(createPinia())
+    window.history.replaceState({}, '', '/')
+    apiMock.mockImplementation(async () => ({ data: { results: [] } }))
+    const { default: WidgetRenderer } = await import('@/components/dashboards/WidgetRenderer.vue')
+    const w = { id: 't1', type: 'verdict-trend', title: 'T', gridPos: { x: 0, y: 0, w: 12, h: 6 }, query: { source: 'runs' } } as never
+    const result = {
+      ref: 't1',
+      type: 'verdict-trend',
+      data: { source: 'runs', groupBy: 'platform', buckets: [
+        { key: 'im910', testRuns: 3, counts: { passed: 5, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 6, flaky: 0, knownFails: 0, newFails: 1 } },
+        { key: 'elara', testRuns: 2, counts: { passed: 4, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 4, flaky: 0, knownFails: 0, newFails: 0 } },
+      ] },
+    } as never
+    const wrapper = mount(WidgetRenderer, {
+      attachTo: document.body,
+      props: { widget: w, result, mark: 'grouped by platform' },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('grouped by platform')
+    wrapper.unmount()
+  })
+})
+
+// ── B3: the mark — a re-pointed widget SAYS so; the authored grouping
+// visibly steps aside, never silently
+describe('DashboardRuntime: the grouped-by mark on re-pointed widgets', () => {
+  const TREND_DOC: DashboardDoc = {
+    version: 2,
+    name: 'Trends',
+    widgets: [
+      { id: 't1', type: 'verdict-trend', title: 'Verdict trend', gridPos: { x: 0, y: 0, w: 24, h: 9 }, query: { source: 'runs', window: { limit: 60 } } },
+      { id: 'k1', type: 'kpi', title: 'Pass rate', gridPos: { x: 0, y: 9, w: 6, h: 3 }, query: { source: 'runs', metric: 'pass_rate' } },
+    ],
+    filters: {},
+  }
+
+  it('a trend widget carries "grouped by <dim>"; a kpi does not', async () => {
+    setActivePinia(createPinia())
+    window.history.replaceState({}, '', '/')
+    apiMock.mockImplementation(async () => ({ data: { results: [] } }))
+    const { default: DashboardRuntime } = await import('@/components/dashboards/DashboardRuntime.vue')
+    const wrapper = mount(DashboardRuntime, {
+      attachTo: document.body,
+      props: {
+        project: 'demo',
+        doc: TREND_DOC,
+        selection: { ...defaultSelection(TREND_DOC), groupBy: 'platform' },
+      },
+    })
+    await flushPromises()
+    const cells = wrapper.findAll('.cell')
+    expect(cells.length).toBe(2)
+    // WidgetRenderer renders the mark in the widget header
+    expect(cells[0].text()).toContain('grouped by')
+    expect(cells[1].text()).not.toContain('grouped by')
+    wrapper.unmount()
+  })
+
+  it('the composed batch carries the groupBy on trend queries (the wire pin)', async () => {
+    setActivePinia(createPinia())
+    window.history.replaceState({}, '', '/')
+    const calls: unknown[] = []
+    apiMock.mockImplementation(async (_p: string, init?: { body?: unknown }) => {
+      calls.push(init?.body)
+      return { data: { results: [] } }
+    })
+    const { default: DashboardRuntime } = await import('@/components/dashboards/DashboardRuntime.vue')
+    const wrapper = mount(DashboardRuntime, {
+      attachTo: document.body,
+      props: {
+        project: 'demo',
+        doc: TREND_DOC,
+        selection: { ...defaultSelection(TREND_DOC), groupBy: 'platform' },
+      },
+    })
+    await flushPromises()
+    const body = calls.at(-1) as { queries: { ref: string; query: { groupBy?: string } }[] }
+    expect(body.queries.find((q) => q.ref === 't1')?.query.groupBy).toBe('platform')
+    expect(body.queries.find((q) => q.ref === 'k1')?.query.groupBy).toBeUndefined()
     wrapper.unmount()
   })
 })

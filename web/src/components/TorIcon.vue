@@ -61,6 +61,7 @@ import {
   GitCompareArrows,
   Grid3x3,
   Boxes,
+  EyeOff,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -149,6 +150,7 @@ const LUCIDE: Record<string, Component> = {
   'chevrons-left': ChevronsLeft,
   'chevrons-right': ChevronsRight,
   'bell-off': BellOff,
+  'eye-off': EyeOff,
   gauge: Gauge,
   terminal: Terminal,
   'text-wrap': TextWrap,

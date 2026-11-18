@@ -48,6 +48,7 @@ func (s *Server) routesMilestones(m *http.ServeMux) {
 	m.HandleFunc("GET "+p+"/property-keys", s.handlePropertyKeysList)
 	m.HandleFunc("POST "+p+"/property-keys/scan", s.handlePropertyKeysScan)
 	m.HandleFunc("PUT "+p+"/property-keys/{key}/type", s.handlePropertyKeyType)
+	m.HandleFunc("PUT "+p+"/property-keys/{key}/visibility", s.handlePropertyKeyVisibility)
 	m.HandleFunc("PUT "+p+"/settings/label-kinds/{kind}/type", s.handleLabelKindType)
 
 	// Milestone source rules (analytics S4c — the Settings→Milestones
@@ -328,6 +329,32 @@ func (s *Server) handlePropertyKeyType(w http.ResponseWriter, r *http.Request) {
 		Actor: settingsActor(r), Action: "property-key.type",
 		Target: "property-key:" + project + ":" + key,
 		After:  map[string]any{"type": body.Type, "regex": body.Regex}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+// handlePropertyKeyVisibility (fix-dashboards-grouping): the picker
+// hide/show write — hidden keys leave the filter/grouping pickers and
+// the suggest feed; the data stays and queries still answer (the
+// graceful saved-URL law).
+func (s *Server) handlePropertyKeyVisibility(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Hidden bool `json:"hidden"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	project, key := r.PathValue("project"), r.PathValue("key")
+	items, aerr := s.q.SetPropertyKeyHidden(r.Context(), s.org(r), project, key, body.Hidden, settingsActor(r))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "property-key.visibility",
+		Target: "property-key:" + project + ":" + key,
+		After:  map[string]any{"hidden": body.Hidden}, SourceIP: s.clientIP(r),
 	})
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
 }
