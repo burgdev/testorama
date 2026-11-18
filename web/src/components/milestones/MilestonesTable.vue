@@ -462,7 +462,12 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                   </p>
                 </template>
                 <template v-else>
-                  <span class="name">{{ m.name }}</span>
+                  <!-- B0R2-11: ONE line, always — the title carries the
+                       full name the ellipsis may hide under the pin -->
+                  <span
+                    class="name"
+                    :title="m.name"
+                  >{{ m.name }}</span>
                   <span class="meta">
                     <span
                       v-if="m.kind === 'iteration'"
@@ -867,7 +872,16 @@ tr.busy {
 .namecell {
   min-width: 200px;
 }
+/* B0R2-11: the name NEVER wraps to a second line — a block flow with
+ * nowrap + ellipsis (the full name rides the title attribute), capped
+ * at 340px so a long name stretches neither the pinned column nor the
+ * table */
 .name {
+  display: block;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 .meta {
@@ -1250,10 +1264,12 @@ button.chip.on {
   }
 }
 @media (max-width: 640px) {
-  /* compact: the pinned name caps so the scroll window keeps room
-   * (D6 — mobile shows less; the census carries the rest) */
+  /* compact: the pinned name keeps its one-line posture down to the
+   * identity floor (~110px, B0R2-11 — names never wrap under the pin;
+   * the census carries the rest) and caps so the scroll window keeps
+   * room (D6 — mobile shows less) */
   .namecell {
-    min-width: 0;
+    min-width: 110px;
     max-width: 52vw;
   }
 }

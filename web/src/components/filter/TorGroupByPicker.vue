@@ -30,8 +30,12 @@ const props = withDefaults(
     context?: FilterContext
     project?: string
     testid?: string
+    /** compact tier (B0R2-05): drop the muted “nothing” filler — the
+     *  trigger reads “Group by ⌄” until a dimension is picked (the
+     *  one-row width diet; the picked value always stays) */
+    compact?: boolean
   }>(),
-  { context: 'testruns', project: '', testid: 'group-by' },
+  { context: 'testruns', project: '', testid: 'group-by', compact: false },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -247,6 +251,7 @@ const note = computed(() => dimNote(props.modelValue))
       />
       <span class="tgp-word">Group by</span>
       <span
+        v-if="modelValue || !compact"
         class="tgp-value tor-mono"
         :class="{ none: !modelValue }"
       >{{ modelValue ? label : 'nothing' }}</span>

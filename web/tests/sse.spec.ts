@@ -143,6 +143,47 @@ describe('live store over a mock stream', () => {
     store.stop()
   })
 
+  it('garbled counters on batch.ingested never poison the feed (the SSE arrivals review gap, fix-ledger-web)', () => {
+    const store = useLiveStore()
+    const feed = (data: unknown) =>
+      store._dispatch({ event: 'batch.ingested', data: [typeof data === 'string' ? data : JSON.stringify(data)] })
+
+    // a counters object WITHOUT a numeric total is dropped wholesale —
+    // a missing total is not a counters object, the feed line still lands
+    feed({ testrun: 'G1', batch: 'b1', files: 1, results: 2, counters: { passed: 3, failed: 1 } })
+    expect(store.arrivals[0]!.counters).toBeUndefined()
+    // a STRING total is just as total-less
+    feed({ testrun: 'G2', batch: 'b2', counters: { total: '12', passed: 9 } })
+    expect(store.arrivals[0]!.counters).toBeUndefined()
+
+    // with a numeric total, every field runs the finiteNumber chain:
+    // a string value and a null floor to 0, never NaN, never '9'
+    feed({ testrun: 'G3', batch: 'b3', counters: { total: 12, passed: '9', failed: null, broken: 2 } })
+    expect(store.arrivals[0]!.counters).toEqual({
+      total: 12, passed: 0, failed: 0, broken: 2, skipped: 0, unknown: 0, flaky: 0,
+    })
+
+    // counters: null / a bare string / absent — all read as no counters
+    feed({ testrun: 'G4', batch: 'b4', counters: null })
+    expect(store.arrivals[0]!.counters).toBeUndefined()
+    feed({ testrun: 'G5', batch: 'b5', counters: 'nope' })
+    expect(store.arrivals[0]!.counters).toBeUndefined()
+    feed({ testrun: 'G6', batch: 'b6' })
+    expect(store.arrivals[0]!.counters).toBeUndefined()
+
+    // the garble never kills the line itself: files/results run the
+    // same chain, and a NON-JSON payload degrades to a bare line
+    feed({ testrun: 'G7', batch: 'b7', files: 'x', results: null })
+    const g7 = store.arrivals[0]!
+    expect(g7.files).toBeUndefined()
+    expect(g7.results).toBeUndefined()
+    feed('{not json')
+    expect(store.arrivals[0]!.event).toBe('batch.ingested')
+    expect(store.arrivals[0]!.counters).toBeUndefined()
+    expect(store.arrivals[0]!.testrun).toBe('')
+    store.stop()
+  })
+
   it('one connection, many consumers: frames fan out by topic scope', async () => {
     const store = useLiveStore()
     let connects = 0

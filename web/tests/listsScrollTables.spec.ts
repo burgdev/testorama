@@ -379,3 +379,110 @@ describe('the compact toolbar swap (TestRunsView, §2.4 + §2.5)', () => {
     expect(router.currentRoute.value.query.show).toBe('hidden')
   })
 })
+
+describe('the one-row toolbar (B0R2-05/B0R3-01, fix-ledger-web)', () => {
+  let router: Router
+
+  async function mountRuns(query: Record<string, string> = {}) {
+    const { default: TestRunsView } = await import('@/views/TestRunsView.vue')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/projects/:project/testruns', name: 'testruns', component: TestRunsView },
+        { path: '/projects/:project/testruns/:testrunId', name: 'testrun-detail', component: { template: '<div />' } },
+        { path: '/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } },
+        { path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/report', name: 'testrun-report-space', component: { template: '<div />' } },
+      ],
+    })
+    await router.push({ path: '/projects/demo/testruns', query })
+    // a grouped query fetches the GROUPS envelope on the same endpoint
+    // (singleKeyGroup → TestRunGroupedList) — the default mock answers
+    // with a runs envelope and the group header would read .group off a
+    // run; feed the grouped mount one honest group instead
+    if (query.group_by) {
+      apiMock.mockImplementation(async (path: string) => {
+        const p = String(path)
+        if (p.endsWith('/testruns')) {
+          return {
+            data: [{ group: { [query.group_by!]: 'M1' }, testruns: 1, counters: RUN.counters, successRatio: 1 }],
+            page: { total: 1 },
+          }
+        }
+        if (p.includes('/settings/label-kinds')) return { data: [] }
+        if (p.endsWith('/filters')) return { data: [] }
+        if (p.endsWith('/properties')) return { data: [] }
+        return { data: [] }
+      })
+    }
+    await router.isReady()
+    const w = mount(TestRunsView, { attachTo: document.body, global: { plugins: [pinia, router] } })
+    await flushPromises()
+    return w
+  }
+
+  it('the geometry law at its source: .actions never wraps internally; the chips ride a shrinkable scroll-fade slot', () => {
+    const runsVue = src('../src/views/TestRunsView.vue')
+    // ONE coherent row: the toolbar itself never wraps — the head may
+    // move the whole row under the title, but controls never strand
+    // across two rows with orphaned dividers
+    expect(ruleHas(runsVue, '.actions', 'flex-wrap: nowrap')).toBe(true)
+    // the filters cluster is the row's shrinkable member: it scrolls
+    // in place (edge fades keyed to data-scroll, the chip-row law §2.4)
+    expect(ruleHas(runsVue, '.chips-slot', 'min-width: 0')).toBe(true)
+    expect(ruleHas(runsVue, '.chips-slot', 'overflow-x: auto')).toBe(true)
+    expect(ruleHas(runsVue, ".chips-slot[data-scroll='start']", 'mask-image')).toBe(true)
+    expect(ruleHas(runsVue, ".chips-slot[data-scroll='end']", 'mask-image')).toBe(true)
+  })
+
+  it('compact: NO divider elements render (chrome hidden, never orphaned); the chips slot is wired to the fade state', async () => {
+    stubTiers()
+    compactMql.matches = true
+    const w = await mountRuns()
+    // the ledger's fix: the toolbar dividers hide at compact
+    expect(w.findAll('.cluster-sep')).toHaveLength(0)
+    const slot = w.find('[data-testid="testruns-chips-slot"]')
+    expect(slot.exists()).toBe(true)
+    expect(slot.attributes('data-scroll')).toBeDefined()
+    expect(slot.find('[data-testid="tor-quick-chips"]').exists()).toBe(true)
+    // the primary cluster stays (the live heartbeat, §2.5)
+    expect(w.find('[data-testid="live-auto"]').exists()).toBe(true)
+    expect(w.find('[data-testid="manual-refresh"]').exists()).toBe(true)
+  })
+
+  it('wide: the dividers stay purposeful — one between each group, in the dispatched order live | filters | grouping | view/export', async () => {
+    stubTiers()
+    const w = await mountRuns()
+    expect(w.findAll('.cluster-sep')).toHaveLength(3)
+    const bar = w.find('.actions').element
+    const seq = (sel: string) => {
+      const el = bar.querySelector(sel) as HTMLElement | null
+      expect(el, sel).toBeTruthy()
+      return [...bar.children].indexOf(el!.parentElement!.closest('.cluster, .chips-slot') ?? el!)
+    }
+    // DOM order: the live cluster leads, then the chips slot, then
+    // grouping, then the view/export cluster
+    const live = bar.querySelector('[data-testid="live-auto"]')!.closest('.cluster')!
+    const chips = bar.querySelector('[data-testid="testruns-chips-slot"]')!
+    const group = bar.querySelector('[data-testid="group-by"]')!.closest('.cluster')!
+    const csv = bar.querySelector('.csv')!.closest('.cluster')!
+    const kids = [...bar.children]
+    expect(kids.indexOf(live)).toBeLessThan(kids.indexOf(chips))
+    expect(kids.indexOf(chips)).toBeLessThan(kids.indexOf(group))
+    expect(kids.indexOf(group)).toBeLessThan(kids.indexOf(csv))
+    void seq
+  })
+
+  it('compact: the grouping trigger drops the muted "nothing" filler (the row width diet); the picked dimension stays', async () => {
+    stubTiers()
+    compactMql.matches = true
+    const w = await mountRuns()
+    expect(w.find('[data-testid="group-by"]').exists()).toBe(true)
+    expect(w.find('[data-testid="group-by"] .tgp-value').exists()).toBe(false)
+    const grouped = await mountRuns({ group_by: 'milestone' })
+    const value = grouped.find('[data-testid="group-by"] .tgp-value')
+    expect(value.exists()).toBe(true)
+    expect(value.text()).toBe('milestone')
+  })
+})

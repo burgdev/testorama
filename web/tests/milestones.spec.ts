@@ -9,6 +9,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+// read at MODULE scope (the listsScrollTables scrollLaw precedent) —
+// and URL-free: this spec's import graph swaps a jsdom-flavored URL
+// global in, whose new URL(rel, import.meta.url) mis-resolves '..'-
+// relative file bases against the document origin; vitest always runs
+// with cwd at the config root (web/), so the resolved path sidesteps
+// the constructor entirely
+const milestonesTableSrc = readFileSync(
+  resolve(process.cwd(), 'src/components/milestones/MilestonesTable.vue'),
+  'utf8',
+)
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -480,6 +493,31 @@ describe('MilestonesTable', () => {
     await w.find('[data-testid="milestone-menu-1.3.0"]').trigger('click')
     const runless = w.findAll('.menu-item').find((b) => b.text().includes('Delete'))!
     expect(runless.attributes('disabled')).toBeUndefined()
+  })
+
+  it('the pinned identity column is ONE line (B0R2-11/B0R3-02, fix-ledger-web): names never wrap, ellipsis + the full name on the title', async () => {
+    stubApi({})
+    const w = mount(MilestonesTable, {
+      props: { project: 'demo', milestones: [milestone({ name: 'Release 1.3' })] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    const name = w.find('.namecell .name')
+    expect(name.exists()).toBe(true)
+    // the full name rides the tooltip (the ellipsis never hides it)
+    expect(name.attributes('title')).toBe('Release 1.3')
+    // the posture at its source (jsdom lays nothing out — the
+    // scrollLaw precedent: pin the style rules that establish it)
+    const vue = milestonesTableSrc
+    const ruleHas = (selector: string, decl: string) => {
+      const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return new RegExp(`(^|[{};\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{[^}]*${esc(decl)}`).test(vue)
+    }
+    expect(ruleHas('.name', 'white-space: nowrap')).toBe(true)
+    expect(ruleHas('.name', 'text-overflow: ellipsis')).toBe(true)
+    expect(ruleHas('.name', 'max-width: 340px')).toBe(true)
+    // the ledger's compact identity floor (~110px at ≤640)
+    expect(ruleHas('.namecell', 'min-width: 110px')).toBe(true)
   })
 
   it('offers only the legal census transitions per status and PATCHes the archive freeze', async () => {

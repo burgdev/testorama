@@ -24,6 +24,7 @@ import { useFilterEditStore } from '@/stores/filterEdit'
 import { useAuthStore } from '@/stores/auth'
 import { useViewport } from '@/lib/viewport'
 import { useUserPref } from '@/composables/useUserPref'
+import { useScrollFades } from '@/composables/useScrollFades'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
@@ -49,6 +50,14 @@ const toast = useToastStore()
 // heartbeat, §2.5's always-visible law) and the grouping select stay
 // inline; narrow/wide keep the full toolbar
 const { compact } = useViewport()
+
+// the ONE-ROW law (B0R2-05/B0R3-01): .actions never wraps — the
+// saved-filter chips ride the row's single shrinkable member, a
+// scroller with the chip-row edge fades (useScrollFades, §2.4), so a
+// long chip row scrolls in place instead of stranding controls (and
+// orphaned dividers) across a second line
+const chipsSlotEl = ref<HTMLElement | null>(null)
+const chipsFade = useScrollFades(chipsSlotEl)
 
 const project = computed(() => (route.params.project as string) ?? '')
 
@@ -745,12 +754,21 @@ onBeforeUnmount(() => loadSeq++)
           >
             {{ showHidden ? 'Showing hidden' : 'Show hidden' }}
           </button>
+          <span
+            v-if="!compact"
+            class="cluster-sep"
+            aria-hidden="true"
+          />
         </div>
-        <span
-          class="cluster-sep"
-          aria-hidden="true"
-        />
-        <div class="cluster">
+        <!-- the filters cluster IS the row's shrinkable member (the
+             one-row law): the chips scroll inside their slot — bar
+             hidden, the data-scroll fades mark the edge with more -->
+        <div
+          ref="chipsSlotEl"
+          class="chips-slot"
+          data-testid="testruns-chips-slot"
+          :data-scroll="chipsFade"
+        >
           <!-- quick favorite chips OUTSIDE the input (design §4.1): they
                replace the SavedFiltersMenu slot — one click from the table -->
           <TorFilterQuickChips
@@ -762,6 +780,7 @@ onBeforeUnmount(() => loadSeq++)
           />
         </div>
         <span
+          v-if="!compact"
           class="cluster-sep"
           aria-hidden="true"
         />
@@ -775,6 +794,7 @@ onBeforeUnmount(() => loadSeq++)
             :model-value="groupBy"
             context="testruns"
             :project="project"
+            :compact="compact"
             @update:model-value="setGroupBy"
           />
           <button
@@ -795,6 +815,7 @@ onBeforeUnmount(() => loadSeq++)
           </button>
         </div>
         <span
+          v-if="!compact"
           class="cluster-sep"
           aria-hidden="true"
         />
@@ -1031,9 +1052,13 @@ onBeforeUnmount(() => loadSeq++)
   display: flex;
   align-items: center;
   gap: var(--tor-control-gap);
-  /* QA5: at 375px the toolbar (Auto / refresh / Saved / grouping / CSV)
-   * wraps to a second line instead of clipping off the viewport edge. */
-  flex-wrap: wrap;
+  /* B0R2-05/B0R3-01: ONE coherent row. The bar itself never wraps
+   * (the two-row strand with orphaned dividers is the defect); the
+   * whole row may still move under the title (.head wraps), and the
+   * chips cluster below is the shrinkable member that scrolls in
+   * place — nothing ever clips off the viewport edge (the QA5 law,
+   * kept, at a row grammar). */
+  flex-wrap: nowrap;
   justify-content: flex-end;
 }
 
@@ -1116,6 +1141,34 @@ onBeforeUnmount(() => loadSeq++)
   width: 1px;
   height: 20px;
   background: var(--color-border-default);
+}
+/* the row's shrinkable member (the one-row law): the saved-filter
+ * chips scroll inside their slot — bar hidden, the data-scroll fades
+ * mark the edge(s) that hold more (the DashboardTabs chip-row law
+ * §2.4). min-width: 0 lets the row keep its height while every other
+ * cluster holds its content. */
+.chips-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chips-slot::-webkit-scrollbar {
+  display: none;
+}
+.chips-slot[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+}
+.chips-slot[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+}
+.chips-slot[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 20px),
+    linear-gradient(to left, transparent 0, #fff 20px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 .live-pill {
   display: inline-flex;
