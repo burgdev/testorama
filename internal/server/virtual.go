@@ -229,7 +229,7 @@ func (s *Server) virtualProjectItems(ctx context.Context, q string) ([]query.Pro
 		}
 		out = append(out, query.ProjectItem{
 			ID: vp.ID, Name: vp.Name, Kind: "virtual", Members: n,
-			SpaceID: vp.SpaceID, SpaceName: vp.SpaceName, SpaceIcon: vp.SpaceIcon,
+			SpaceID: vp.SpaceID, SpaceName: vp.SpaceName, SpaceSlug: vp.SpaceSlug, SpaceIcon: vp.SpaceIcon,
 			CreatedAt: vp.CreatedAt, Position: vp.Position,
 		})
 	}

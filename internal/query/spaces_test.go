@@ -146,6 +146,49 @@ func TestEffectiveSettingsSpacePlane(t *testing.T) {
 	}
 }
 
+// TestProjectsListingCarriesServerSpaceSlug (fix-ledger-go, the İ
+// edge): the listing carries the space's SERVER-derived slug so the
+// client stops mirroring the slug grammar — JS "İ".toLowerCase()
+// yields "i̇" (i + U+0307) while Go's unicode.ToLower yields a plain
+// "i", so a client re-derivation of "İzmir QA" answers "i-zmir-qa"
+// where the server's slug is "izmir-qa". The server's value is the
+// one that heals (slug_history 301s), so it is the one the client
+// must compare against.
+func TestProjectsListingCarriesServerSpaceSlug(t *testing.T) {
+	t.Parallel()
+	s := newSettingsTestService(t)
+	ctx := context.Background()
+	exec := func(q string, as ...any) {
+		t.Helper()
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(q), as...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The İ specimen: the server's Slugify folds U+0130 to a plain i
+	// (the slug every URL heal answers); a JS mirror would derive the
+	// dotted form i-zmir-qa and miss.
+	exec(`INSERT INTO spaces (id, name, slug, description, position, created_at)
+		VALUES ('sp-izmir', 'İzmir QA', 'izmir-qa', '', 0, 1)`)
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('proj-tr', 'proj-tr', 1)`)
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('loose', 'loose', 1)`)
+	exec(`UPDATE projects SET space_id = 'sp-izmir' WHERE id = 'proj-tr'`)
+
+	items, aerr := s.Projects(ctx, model.DefaultOrgID, "")
+	if aerr != nil {
+		t.Fatalf("projects: %v", aerr)
+	}
+	byID := map[string]ProjectItem{}
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if got := byID["proj-tr"].SpaceSlug; got != "izmir-qa" {
+		t.Fatalf("spaceSlug = %q; want the server slug izmir-qa (the value a healed URL carries)", got)
+	}
+	if got := byID["loose"].SpaceSlug; got != "" {
+		t.Fatalf("ungrouped project carries spaceSlug %q; want empty", got)
+	}
+}
+
 func TestProjectsListingGroupsBySpace(t *testing.T) {
 	t.Parallel()
 	s := newSettingsTestService(t)

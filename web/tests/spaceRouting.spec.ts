@@ -36,9 +36,10 @@ vi.mock('@/api/client', () => ({
 const { routes } = await import('@/router/routes')
 const { GENERAL_SPACE, resolveSpaceScope, spaceSegmentOf, spaceSlugOf } = await import('@/lib/spaceNav')
 
-/** a projects listing row (spaceId '' = ungrouped) */
-function proj(id: string, spaceId = '', spaceName = ''): Record<string, string | number> {
-  return { id, name: id, createdAt: 1, testruns: 0, spaceId, spaceName }
+/** a projects listing row (spaceId '' = ungrouped; spaceSlug = the
+ *  server's own slug when the row carries it) */
+function proj(id: string, spaceId = '', spaceName = '', spaceSlug = ''): Record<string, string | number> {
+  return { id, name: id, createdAt: 1, testruns: 0, spaceId, spaceName, spaceSlug }
 }
 
 beforeEach(() => {
@@ -220,6 +221,23 @@ describe('resolveSpaceScope', () => {
   })
   it('a segment matching nothing answers itself (the honest-unknown path)', () => {
     expect(resolveSpaceScope('ghost', items as never)).toBe('ghost')
+  })
+  // The İ edge (fix-ledger-go): the listing carries the SERVER's slug
+  // and resolution prefers it — the divergence class dies at the
+  // source instead of being patched one rune at a time.
+  it("the server's spaceSlug wins where any client re-derivation drifts (the İ edge)", () => {
+    // JS "İ".toLowerCase() = "i̇" (i + U+0307) → the mirrored grammar
+    // derives "i-zmir-qa"; Go's Slugify (the value every URL heal
+    // answers) derives "izmir-qa" — the row carries the server's own.
+    const izmir = [proj('tr-api', 'sp-iz', 'İzmir QA', 'izmir-qa')]
+    expect(resolveSpaceScope('izmir-qa', izmir as never)).toBe('sp-iz')
+    // and the client-mirror's divergent form is NOT a second key into
+    // the space: it answers the honest unknown, not a silent match
+    expect(resolveSpaceScope('i-zmir-qa', izmir as never)).toBe('i-zmir-qa')
+    // the derivation fallback stays for rows the server has not
+    // stamped (cold store): same name, no spaceSlug on the row
+    const cold = [proj('tr-api', 'sp-iz', 'İzmir QA')]
+    expect(resolveSpaceScope('i-zmir-qa', cold as never)).toBe('sp-iz')
   })
 })
 

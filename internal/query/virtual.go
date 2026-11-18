@@ -352,6 +352,11 @@ type VirtualProject struct {
 	// may write, so the wire never carries one as if it were chosen.
 	SpaceID   string
 	SpaceName string
+	// SpaceSlug (fix-ledger-go, the İ edge): the space's server-derived
+	// URL slug, riding SpaceID like ProjectItem.SpaceSlug — the public
+	// listing carries it so the client resolves healed slug segments
+	// against the server's own value, never a mirrored grammar.
+	SpaceSlug string
 	// SpaceIcon (fix-nav-selectors): the bound space's icon URL ("" =
 	// none — the letter fallback). Rides SpaceID like ProjectItem.
 	SpaceIcon string
@@ -669,12 +674,12 @@ func (v *VirtualStore) Get(ctx context.Context, org, id string) (*VirtualProject
 	}
 	err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
 		`SELECT p.id, p.name, d.predicate, d.position, COALESCE(d.space_id, ''), COALESCE(sp.name, ''),
-				COALESCE(sp.icon_hash, ''),
+				COALESCE(sp.slug, ''), COALESCE(sp.icon_hash, ''),
 				d.created_at, d.updated_at, d.created_by
 			 FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
 			 LEFT JOIN spaces sp ON sp.id = d.space_id
 			 WHERE `+where+` AND p.kind = 'virtual'`), args...).
-		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.SpaceID, &vp.SpaceName, &iconHash,
+		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.SpaceID, &vp.SpaceName, &vp.SpaceSlug, &iconHash,
 			&vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, virtualErr(404, "virtual-project-not-found",

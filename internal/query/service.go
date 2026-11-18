@@ -768,10 +768,17 @@ func (s *Service) GetTestRunDetailForView(ctx context.Context, org, project, tes
 	// after the finish snapshot. Best-effort — the detail must serve even
 	// when the defect-plane read fails. The badge always computes in the
 	// run's REAL project (on a virtual scope that is the member the run
-	// lives in; d.ProjectID is selected either way).
+	// lives in; d.ProjectID is selected either way). ONE badge SQL shape
+	// serves every surface now (fable PG-3 residue, fix-ledger-go): the
+	// detail rides the SAME batched read the list enrich uses — a
+	// one-element batch — so list and detail answer from one
+	// parity-pinned query; the per-run form remains only as the list's
+	// error fallback.
 	if d.FinishedAt > 0 {
-		if n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, d.ProjectID, d.ID, d.FinishedAt); err == nil && n > 0 {
-			d.KnownFailsResolvedSince = n
+		if batch, err := ingest.ResolvedSinceFailsBatch(ctx, s.db.Read, s.db.Rebind, []string{d.ID}); err == nil {
+			if n := batch[d.ID]; n > 0 {
+				d.KnownFailsResolvedSince = n
+			}
 		}
 	}
 	if url := props["report.url"]; url != "" {
@@ -1869,6 +1876,12 @@ type ProjectItem struct {
 	// projects sort last (the root bucket).
 	SpaceID   string `json:"spaceId,omitempty"`
 	SpaceName string `json:"spaceName,omitempty"`
+	// SpaceSlug (fix-ledger-go, the İ edge): the space's SERVER-derived
+	// URL slug (orgs.Slugify), carried so the client resolves a healed
+	// slug segment against the server's own value instead of a mirrored
+	// grammar — JS "İ".toLowerCase() and Go unicode.ToLower disagree
+	// (U+0307), so any client re-derivation drifts on some names.
+	SpaceSlug string `json:"spaceSlug,omitempty"`
 	// SpaceIcon (fix-nav-selectors): the space's icon URL ("" = none —
 	// the client renders the letter fallback). Rides spaceId so the
 	// selector groups render the glyph beside the group's projects.
@@ -1880,7 +1893,7 @@ type ProjectItem struct {
 // the end (NULL = the root bucket). Within a bucket, project id.
 func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *ingest.APIError) {
 	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0),
-			COALESCE(p.space_id, ''), COALESCE(sp.name, ''), COALESCE(sp.icon_hash, ''), COALESCE(sp.id, '')
+			COALESCE(p.space_id, ''), COALESCE(sp.name, ''), COALESCE(sp.slug, ''), COALESCE(sp.icon_hash, ''), COALESCE(sp.id, '')
 		FROM projects p
 		LEFT JOIN testruns l ON l.project_id = p.id
 		LEFT JOIN spaces sp ON sp.id = p.space_id`
@@ -1916,7 +1929,7 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 		var last int64
 		var iconHash, iconSpaceID string
 		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last,
-			&it.SpaceID, &it.SpaceName, &iconHash, &iconSpaceID); err != nil {
+			&it.SpaceID, &it.SpaceName, &it.SpaceSlug, &iconHash, &iconSpaceID); err != nil {
 			return nil, s.internalQ(err)
 		}
 		it.LastTestRun = last

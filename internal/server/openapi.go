@@ -1632,7 +1632,13 @@ func buildSchemas() map[string]any {
 			"disk": map[string]any{"type": "object", "description": "disk alarm state (when a checker is configured)"},
 		}),
 		"ProjectList": obj("", map[string]any{
-			"data": arr(obj("", map[string]any{"id": str(""), "name": str(""), "description": str("")})),
+			"data": arr(obj("", map[string]any{
+				"id": str(""), "name": str(""), "description": str(""),
+				"spaceId":   str("the project's space (absent = ungrouped); rides it:"),
+				"spaceName": str("the space's display name"),
+				"spaceSlug": str("the space's server-derived URL slug (orgs.Slugify) — resolve healed slug segments against THIS, never a client-side re-derivation (fix-ledger-go, the İ edge)"),
+				"spaceIcon": str("the space's icon URL, when one is set"),
+			})),
 		}),
 		"ProjectCreate": obj("Explicit project-creation body (the name derives the id: lowercase letters, digits, dashes)", map[string]any{
 			"name":        str("human label, 1-128 chars; also the id source"),

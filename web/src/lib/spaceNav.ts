@@ -67,18 +67,32 @@ export function spaceSlugOf(name: string): string {
  *  compares (the opaque-segment law, fix-space-slug): the segment may
  *  be the id OR the slug — the server heals either form to the
  *  canonical slug on reload, so a post-F5 URL carries the slug and the
- *  client resolves it through the visibility-scoped listing (spaceId +
- *  spaceName, the slug derivable). The reserved general segment (and
- *  an empty one) answers '' — the NULL space. A segment matching
- *  NOTHING answers itself: the honest-unknown path (zero members, the
- *  empty state) must stay intact. */
+ *  client resolves it through the visibility-scoped listing. The
+ *  listing's spaceSlug (fix-ledger-go, the İ edge) is compared FIRST:
+ *  it is the server's own orgs.Slugify value — the one every URL heal
+ *  answers — so no client-side re-derivation can drift (JS
+ *  "İ".toLowerCase() yields "i̇", Go yields "i"; a "İzmir QA" space
+ *  server-slugs to izmir-qa where the mirror below would derive
+ *  i-zmir-qa and miss). The mirrored grammar stays ONLY as the
+ *  fallback for rows the server has not yet stamped (cold store,
+ *  older payload): same grammar, secondary seat. The reserved general
+ *  segment (and an empty one) answers '' — the NULL space. A segment
+ *  matching NOTHING answers itself: the honest-unknown path (zero
+ *  members, the empty state) must stay intact. */
 export function resolveSpaceScope(
   segment: string,
-  items: ReadonlyArray<{ spaceId?: string; spaceName?: string }>,
+  items: ReadonlyArray<{ spaceId?: string; spaceName?: string; spaceSlug?: string }>,
 ): string {
   if (!segment || segment === GENERAL_SPACE) return ''
   if (items.some((p) => (p.spaceId ?? '') === segment)) return segment
   for (const p of items) {
+    if (p.spaceSlug && p.spaceSlug === segment) return p.spaceId ?? ''
+  }
+  for (const p of items) {
+    // the mirrored grammar serves ONLY rows the server has not stamped
+    // — a stamped row answers its server slug alone, so each space has
+    // ONE slug key (plus the id), never two that can disagree
+    if (p.spaceSlug) continue
     const id = p.spaceId ?? ''
     if (id && p.spaceName && spaceSlugOf(p.spaceName) === segment) return id
   }

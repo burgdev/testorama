@@ -127,7 +127,8 @@ func apiUnassignSpace(t *testing.T, e *authEnv, spaceID, project string) {
 
 // vsPublicBinding reads one virtual project's space binding off the
 // PUBLIC projects listing (the viewer surface — same binding, no
-// member ids needed).
+// member ids needed). The slug rides with it (fix-ledger-go): the
+// listing carries the space's server-derived slug.
 func vsPublicBinding(t *testing.T, e *authEnv, id string) (sid, sname string) {
 	t.Helper()
 	status, _, body := e.admin("GET", "/api/v1/projects", nil)
@@ -143,6 +144,23 @@ func vsPublicBinding(t *testing.T, e *authEnv, id string) (sid, sname string) {
 	}
 	t.Fatalf("virtual project %s missing from the public listing", id)
 	return "", ""
+}
+
+// vsPublicSlug reads one row's spaceSlug off the public listing ("
+// when the row is absent).
+func vsPublicSlug(t *testing.T, e *authEnv, id string) string {
+	t.Helper()
+	status, _, body := e.admin("GET", "/api/v1/projects", nil)
+	if status != http.StatusOK {
+		t.Fatalf("projects list = %d: %v", status, body)
+	}
+	for _, raw := range body["data"].([]any) {
+		if m, ok := raw.(map[string]any); ok && m["id"] == id {
+			slug, _ := m["spaceSlug"].(string)
+			return slug
+		}
+	}
+	return ""
 }
 
 // TestVirtualProjectBindingFollowsMemberMove pins the review fold: a
@@ -190,6 +208,12 @@ func TestVirtualProjectBindingFollowsMemberMove(t *testing.T) {
 	}
 	if sid, sname := vsPublicBinding(t, e, id); sid != shop || sname != "Shop" {
 		t.Fatalf("public binding = %q/%q, want %s/Shop", sid, sname, shop)
+	}
+	// The server's own slug rides the public row too (fix-ledger-go,
+	// the İ edge): the client resolves healed slug segments against
+	// THIS value, never a mirrored grammar.
+	if slug := vsPublicSlug(t, e, id); slug != "shop" {
+		t.Fatalf("public spaceSlug = %q; want the server slug shop", slug)
 	}
 
 	// Unassignment diverges the same way: pulling pay-web out of Shop

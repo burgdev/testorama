@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log/slog"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -373,6 +374,10 @@ func (m *Manager) pollOnce(ctx context.Context) error {
 	return nil
 }
 
+// tailBatch bounds one tail poll's broadcast batch (and its scan): the
+// cursor-exhaustion rule below compares against it by name.
+const tailBatch = 1000
+
 // tail reads new outbox rows past the high-water mark, broadcasts them,
 // and derives project.activity summaries from testRun lifecycle events.
 // Frames of HIDDEN runs are never broadcast (openspec add-deletion-hiding:
@@ -389,27 +394,56 @@ func (m *Manager) pollOnce(ctx context.Context) error {
 // ticking counters ≤1/s. The rows themselves stay in the outbox for the
 // DIRECT tailers (triage consumer, notify router, tracker plane) and for
 // the replay window's honesty.
+//
+// CURSOR EXHAUSTION (fix-ledger-go, the tier-3 note): the cursor used to
+// move only on broadcast rows, so a poll whose scan returned ONLY
+// filtered rows (a standing result.ingested burst, a hidden run's span)
+// re-scanned them on every tick — the tail's steady-state cost scaled
+// with the burst, forever (measured: 4ms/poll over a 50k burst on
+// SQLite, worse on Postgres round trips). The fix rides the SAME single
+// statement: the query unions one sentinel row carrying the table's
+// MAX(id) — the scan boundary in this statement's snapshot, so no
+// between-statements commit can be leapt over (ULIDs are time-ordered
+// with same-millisecond randomness; a separate MAX query could skip a
+// visible row committed in between with a smaller id). A batch that did
+// NOT fill the limit exhausted the table in that snapshot: every row
+// past the last visible one was examined and filtered, so the cursor
+// may advance to the sentinel's max — skipped rows can never become
+// visible (an unhide rides its own event), and never re-scanning them
+// is the point. A FULL batch may have unexamined visible rows past it;
+// only its last visible id advances the cursor then.
 func (m *Manager) tail(ctx context.Context) error {
 	m.mu.Lock()
 	cursor := m.maxID
 	m.mu.Unlock()
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
-		`SELECT e.id, e.event_type, e.project_id, e.testrun_id, e.actor, e.payload
-		 FROM event_outbox e WHERE e.id > ?
-		 AND e.event_type <> ?
-		 AND (e.testrun_id = '' OR NOT EXISTS
-			(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
-		 ORDER BY e.id LIMIT 1000`), cursor, events.ResultIngested)
+		`WITH visible AS (
+			SELECT e.id, e.event_type, e.project_id, e.testrun_id, e.actor, e.payload
+			FROM event_outbox e WHERE e.id > ?
+			AND e.event_type <> ?
+			AND (e.testrun_id = '' OR NOT EXISTS
+				(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
+			ORDER BY e.id LIMIT `+strconv.Itoa(tailBatch)+`)
+		SELECT id, event_type, project_id, testrun_id, actor, payload FROM visible
+		UNION ALL
+		SELECT '', '', '', '', '', COALESCE(MAX(id), '') FROM event_outbox
+		ORDER BY id`),
+		cursor, events.ResultIngested)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
 	type evt = outboxEvt
 	var batch []outboxEvt
+	scanMax := cursor // the table's max id in this statement's snapshot
 	for rows.Next() {
 		var e outboxEvt
 		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.testRun, &e.actor, &e.payload); err != nil {
 			return err
+		}
+		if e.id == "" { // the sentinel row: e.payload carries the scan boundary
+			scanMax = e.payload
+			continue
 		}
 		batch = append(batch, e)
 	}
@@ -446,6 +480,22 @@ func (m *Manager) tail(ctx context.Context) error {
 		m.mu.Lock()
 		if batch[n-1].id > m.maxID {
 			m.maxID = batch[n-1].id
+		}
+		// CURSOR EXHAUSTION (see tail's doc): an under-limit batch
+		// exhausted the table in this statement's snapshot — the filtered
+		// rows past the last visible one were examined and are safe to
+		// skip forever (and skipping them is the point).
+		if n < tailBatch && scanMax > m.maxID {
+			m.maxID = scanMax
+		}
+		m.mu.Unlock()
+	} else if scanMax > cursor {
+		// No visible row at all this poll, but the scan still walked the
+		// table (the sentinel proves exhaustion): advance past the pure
+		// filtered span or every future tick re-scans it.
+		m.mu.Lock()
+		if scanMax > m.maxID {
+			m.maxID = scanMax
 		}
 		m.mu.Unlock()
 	}

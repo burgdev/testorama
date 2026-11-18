@@ -81,6 +81,33 @@ func TestListBadgeBatched(t *testing.T) {
 	if n := byID["run-live"].KnownFailsResolvedSince; n != 0 {
 		t.Errorf("run-live badge = %d, want 0 (live run, no snapshot)", n)
 	}
+	// TestDetailBadgeBatched pins the DETAIL's badge through the SAME
+	// batched read (fix-ledger-go, the PG-3 residue): run-fix answers 1,
+	// run-open 0 (fail still known), the live run never badged. A broken
+	// batch SQL fails here too — the detail has no other badge source now.
+	t.Run("detail", func(t *testing.T) {
+		d, _, aerr := s.GetTestRunDetail(context.Background(), model.DefaultOrgID, "bp", "run-fix")
+		if aerr != nil {
+			t.Fatalf("detail run-fix: %v", aerr)
+		}
+		if d.KnownFailsResolvedSince != 1 {
+			t.Errorf("detail badge run-fix = %d, want 1", d.KnownFailsResolvedSince)
+		}
+		d, _, aerr = s.GetTestRunDetail(context.Background(), model.DefaultOrgID, "bp", "run-open")
+		if aerr != nil {
+			t.Fatalf("detail run-open: %v", aerr)
+		}
+		if d.KnownFailsResolvedSince != 0 {
+			t.Errorf("detail badge run-open = %d, want 0 (defect still open)", d.KnownFailsResolvedSince)
+		}
+		d, _, aerr = s.GetTestRunDetail(context.Background(), model.DefaultOrgID, "bp", "run-live")
+		if aerr != nil {
+			t.Fatalf("detail run-live: %v", aerr)
+		}
+		if d.KnownFailsResolvedSince != 0 {
+			t.Errorf("detail badge run-live = %d, want 0 (no snapshot)", d.KnownFailsResolvedSince)
+		}
+	})
 }
 
 // TestListBadgeDegradedNeverBreaksRows pins the additive-badge posture at
