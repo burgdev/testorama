@@ -1,6 +1,6 @@
 # dashboards Specification
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: The board grouping re-points every groupable widget
 
