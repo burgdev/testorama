@@ -153,9 +153,7 @@ The report's left pane SHALL carry the strip **Tests** / **Meta** /
 full height below the strip (its own scroll), and the filter cluster
 and the results tree SHALL render ONLY under Tests (the oracle's own
 section anatomy: Results, Metadata, Global Attachments, Global Errors
-each own the pane). The session-scoped tab pick SHALL migrate a stored
-`summary` value to `tests`. The fresh-run Meta law (a resultless run
-opens on Meta) keeps its existing behavior.
+each own the pane).
 
 #### Scenario: The tree only under Tests
 
@@ -166,8 +164,7 @@ opens on Meta) keeps its existing behavior.
 #### Scenario: The Tests rename
 
 - **WHEN** the report renders
-- **THEN** the first tab reads Tests (not Summary) and a session pick
-  stored as summary opens Tests
+- **THEN** the first tab reads Tests (not Summary)
 
 ### Requirement: The Failures tab is retired for the filter equivalent
 
@@ -207,65 +204,55 @@ link still wins — the URL's selection law).
 
 The Defects tab's left plane SHALL carry the defects-context
 structured filter (status/category/testcase/testrun) scoped
-`testrun==<this run>`, this run's defect rows, and BOTH suggestion
-lanes: the merge-candidate **suggestions** into this run's defects (the
-registry's queue feed, defectId-scoped) and THIS RUN'S PENDING
-suggestions (the open fingerprint suggestions whose failures occurred in
-this run — the registry's "suggested" state, scoped to the run: a run
-with zero confirmed defects still lists them); selecting a defect SHALL
-show all tests with that defect in THIS run in the right plane (the
-defect's occurrences, joined with the loaded results), where a test
-click opens the report's own detail under the #rid push law. Each
-defect row keeps an open-the-defect-page affordance, and each pending
-suggestion row keeps an open-the-suggestion's-surface affordance (the
-registry deep link) plus the confirm tier law: a T0 row (single
-occurrence, no merge candidate) confirms in place — the defect is
-created, its failures attach, and the tab's rows update live; a tiered
-row routes to the registry detail where the consequence strip lives.
+`testrun==<this run>`, a defect PICKER (a combobox listing this run's
+defects; each option keeps an open-the-defect-page affordance) and,
+below it, the picked defect's tests in THIS run (the occurrence walk
+joined with the loaded results), plus the merge-candidate suggestions
+into this run's defects. Clicking a test SHALL open the report's own
+detail in the RIGHT plane under the #rid push law; the master-detail
+shall never be covered (switching defects always switches the test
+list, no close-first trap). When no test is open the right plane
+shows the run overview. When the defects feed lands with no defect
+picked, the first defect SHALL be picked (view state); a picked
+defect that leaves the list (filter, live settle) hands the pick to
+the first remaining defect, or clears it honestly when none remain.
 
-The tab's copy SHALL answer the confirmed-vs-pending vocabulary
-honestly: defects are confirmed entities, and a failing run's
-unconfirmed failures pend as suggestions until a human confirms them.
+#### Scenario: The picker drives the test list
 
-#### Scenario: Selecting a defect shows its tests
+- **WHEN** the viewer picks a defect from the picker and the run
+  carries three of its occurrences
+- **THEN** the picker names the defect and the left plane lists those
+  three tests by name; the right plane shows the run overview
 
-- **WHEN** a defect is selected on the Defects tab and the run carries
-  three of its occurrences
-- **THEN** the right plane lists those three tests by name and
-  clicking one opens its detail (the URL gains its #rid hash)
+#### Scenario: A test opens right, the list stays
+
+- **WHEN** a test of the picked defect is clicked
+- **THEN** its detail opens in the right plane (the URL gains its
+  #rid hash) while the left plane still lists the defect's tests,
+  the open test's row marked selected
+
+#### Scenario: Switching defects never requires closing first
+
+- **WHEN** a test is open and the viewer picks another defect in the
+  picker
+- **THEN** the left plane's test list switches to the new defect's
+  tests immediately (no dialog, no close gesture needed)
+
+#### Scenario: The open test survives only as a member
+
+- **WHEN** a test is open and the viewer switches to a defect whose
+  tests (its occurrence walk in this run) do not include the open
+  test
+- **THEN** the selection is cleared honestly (a dismissal: the hash
+  is replaced away, no history entry), and the right plane returns
+  to the run overview
 
 #### Scenario: The suggestions ride the tab
 
 - **WHEN** the registry queue carries a merge candidate whose
   defectId is one of this run's defects
-- **THEN** the Defects tab lists it under the defects, marked as a
+- **THEN** the Defects tab lists it below the test list, marked as a
   suggestion with its occurrence count
-
-#### Scenario: A failing run with zero confirmed defects lists its pending suggestions
-
-- **WHEN** a run fails and none of its failures matched a confirmed
-  defect (every failure fell to the fingerprint-miss tier)
-- **THEN** the Defects tab lists the run's pending fingerprint
-  suggestions with their per-run occurrence counts — never an empty
-  tab over pending triage
-- **AND** each row links to the suggestion's own surface (the
-  registry's ?s= detail)
-
-#### Scenario: The T0 confirm fires from the run's tab
-
-- **WHEN** a pending suggestion with one occurrence and no merge
-  candidate is confirmed on the Defects tab
-- **THEN** the defect is created, its failure attaches, and the tab's
-  confirmed-defect rows and pending rows update live (no manual
-  reload)
-
-#### Scenario: A tiered suggestion routes to the strip
-
-- **WHEN** a pending suggestion is a merge candidate or carries more
-  than one occurrence
-- **THEN** its confirm verb routes to the registry detail where the
-  consequence strip states the merge/attach consequence before it
-  fires (one strip implementation, never two)
 
 ### Requirement: The Attachments tab is the globals master-detail
 
@@ -297,4 +284,89 @@ keyboard/screen-reader users.
   Trend card
 - **THEN** the app navigates to that run's report URL (its
   testrunId), keeping ?nav=0/?show=hidden
+
+### Requirement: The report's tab rides the URL hash
+
+The active run-summary tab SHALL live in the URL hash, never in
+session storage; the per-project `tor.report.paneTab` pick SHALL NOT
+be read or written. The hash grammar SHALL extend the existing
+`#<resultId>` selection law with `&`-joined segments (result ids are
+`encodeURIComponent`-escaped, so `&` and `=` never collide):
+
+- `#<rid>` — that result selected, Tests active (the legacy deep
+  link, unchanged: every existing share link keeps its meaning)
+- `#tab=<key>` — that tab active, nothing selected
+- `#<rid>&tab=<key>` — both facts (a test opened from a non-Tests
+  tab keeps the tab beside the selection)
+
+An unknown `tab` value SHALL fall back to the no-param default. A tab
+interaction (click or the strip's arrow keys) SHALL push a history
+entry carrying the explicit `tab=` segment (even for Tests — an
+explicit pick must outrank the fresh-run default); with a result open
+the rid SHALL ride beside the tab segment. Dismissing a selection
+SHALL keep the hash's own tab segment (or none) — a dismissal never
+pins the fresh-run default into the URL.
+
+#### Scenario: Opening a run with no tab hash
+
+- **WHEN** the report opens on a run with results and the URL carries
+  no `tab=` segment
+- **THEN** Tests is the active tab, regardless of any tab an earlier
+  visit may have left in the session store
+
+#### Scenario: A shareable tab link
+
+- **WHEN** the report is opened at `#tab=defects`
+- **THEN** the Defects tab is active and the hash stays in the URL
+
+#### Scenario: The tab back law
+
+- **WHEN** the viewer clicks a second tab and presses browser Back
+- **THEN** the previous tab is active again inside the report — the
+  tab click pushed a history entry, Back popped it
+
+#### Scenario: Both facts in one hash
+
+- **WHEN** a test is opened from the Defects tab's test list and the
+  URL is shared and re-opened
+- **THEN** the report restores the Defects tab AND the selected test
+
+#### Scenario: The fresh-run Meta law under the hash
+
+- **WHEN** a run with zero results opens and the URL carries no
+  `tab=` segment
+- **THEN** Meta is the active tab and the hash is NOT written (the
+  auto-pick is the no-param default, never a navigation); when
+  results land, the default returns to Tests exactly once — unless
+  the viewer picked a tab (the `tab=` segment outranks the law, so
+  an explicit Tests pick stays Tests)
+
+### Requirement: The report surfaces show shape-matched loading skeletons
+
+Every report fetch that can blank-pause SHALL render a shape-matched
+skeleton (quiet rows on the pane surface, opacity shimmer, static
+under reduced motion, never a spinner-only pause): the Defects tab's
+defects feed and occurrence walk, the tests tree's and flat list's
+first load, the Meta tab while the run detail is in flight, the
+Attachments tab while the globals envelope is in flight, and the test
+detail's document fetch. A skeleton shows only while its surface is
+empty (a refresh or live settle never blanks loaded rows).
+
+#### Scenario: The defects feed skeleton
+
+- **WHEN** the Defects tab opens and the defects feed has not landed
+- **THEN** the picker and the test list area render skeleton rows,
+  and the feed's landing replaces them with the picker's options
+
+#### Scenario: The occurrence walk skeleton
+
+- **WHEN** a defect is picked and its occurrence walk is in flight
+- **THEN** the test list area renders test-row-shaped skeletons until
+  the walk lands
+
+#### Scenario: The document fetch skeleton
+
+- **WHEN** a test is opened and its document is in flight
+- **THEN** the right pane renders a detail-shaped skeleton (heading,
+  status chips, section blocks) until the document lands
 
