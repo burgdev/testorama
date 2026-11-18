@@ -10,6 +10,11 @@ Testorama ingests the Allure results format (plus JUnit and friends),
 stores the raw files immutably, and gives you the query, compare and
 triage surface a CI job never had.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/landing.md"
+<figcaption>The projects overview: every project with its latest verdict.</figcaption>
+</figure>
+
 ## Three doors
 
 Pick the one that matches what you are here for:

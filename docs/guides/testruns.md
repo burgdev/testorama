@@ -6,6 +6,11 @@ The results tree sits on the left, the selected test on the right.
 Selecting a test writes its id into the URL hash, so every view of a
 run is shareable and survives reloads.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/testruns-list.md"
+<figcaption>The test runs list: verdict chips, live badges, group by.</figcaption>
+</figure>
+
 ## Group, view, and drill into the list
 
 The **Test runs** list carries the query surfaces:
@@ -29,6 +34,11 @@ The **Test runs** list carries the query surfaces:
   you across sessions.
 
 ## The two panels
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/report-summary.md"
+<figcaption>The report: the results tree on the left, the selected test on the right.</figcaption>
+</figure>
 
 **Left: run summary and tree**
 
@@ -94,6 +104,11 @@ The duration keeps ticking while uploading; a run that is live
 the quiet `ended?` flag instead (a genuine inconsistency, never a
 guess about an in-flight upload).
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/report-large.md"
+<figcaption>A real-world integration run at scale: 758 tests, the tree stays navigable.</figcaption>
+</figure>
+
 ## Beyond the two panels
 
 - **Full size** opens the details alone in a dialog.
@@ -140,6 +155,20 @@ reachable too), and the environment and executor cards. The
 `(< back)` button walks one level down: a test closes to the pane, a
 defect's test list closes to the tab, and the entry posture leaves to
 the runs list.
+
+## Milestones
+
+Runs group into named checkpoints — sprints, releases (the demo
+ships "Sprint 43" open and "Release 1.3" frozen). The milestones
+page carries each one's status, verdict, dates and the **readiness
+census** (how many of its cases pass right now), an **Unassigned**
+lane for runs no milestone claims, and the create / rename / merge
+and release / archive transitions. Reach it from the runs list.
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/milestones.md"
+<figcaption>Milestones: the open sprint and the frozen release, each with its readiness census.</figcaption>
+</figure>
 
 ## Read runs from scripts
 

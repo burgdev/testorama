@@ -24,6 +24,11 @@ installation extracts nothing until a source exists. Sources live on
 two planes: a global base list every project inherits, plus per-project
 adds; a project may hide an inherited source it does not want.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/settings-requirements.md"
+<figcaption>Requirement sources in Settings: the label and link seams that claim coverage.</figcaption>
+</figure>
+
 Coverage claimed in code is **reconciled at every ingest**: the case's
 latest result decides which `source=code` links exist. Drop the label
 from the code, re-run, and the link disappears on its own. Manual

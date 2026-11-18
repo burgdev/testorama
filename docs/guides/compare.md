@@ -16,6 +16,11 @@ Three surfaces answer different questions:
 
 Every view is shareable by URL.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/compare-diff.md"
+<figcaption>Run compare in diff mode: the change list left, the content diff right.</figcaption>
+</figure>
+
 ## The unified compare shell
 
 ```text
@@ -98,6 +103,11 @@ independently; re-chain snaps back. Grouping, filters and sort stay
 shared while chained. Below 1280px the panes become Base/Current
 tabs, and clicking a delta count jumps to Diff mode with that class
 applied.
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/compare-dual.md"
+<figcaption>Side by side: both runs as full, case-linked report panes.</figcaption>
+</figure>
 
 ## Attachment comparison
 

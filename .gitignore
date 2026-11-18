@@ -36,6 +36,14 @@ docs/_docs-cli/
 # the explorer's spec copy (just docs api; source of truth: api/openapi-v1.json)
 docs/assets/explorer/openapi-v1.json
 
+# generated docs screenshots (just docs screenshots) — machine-local
+# captures of the demo, never committed; pages embed them through the
+# generated fragments below (stable names, the changelog pattern)
+docs/assets/screenshots/
+
+# generated screenshot fragments + freshness note (docs-build dependency)
+docs/_docs-shots/
+
 # node (vendored UI tooling, later)
 node_modules/
 

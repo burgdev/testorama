@@ -190,9 +190,26 @@ order by `created` or `finished`.
 `message~='timeout while checkout'` and `trace~=ValueError` search the
 failure-text dictionaries of a run's results (`~=` only, one search
 term, no lists — other operators are refused with guidance). The term
-splits on whitespace and every token must match; tokens match as word
-prefixes (FTS5) on SQLite and as case-insensitive substrings on
-Postgres. An empty term matches nothing, honestly.
+splits on whitespace and every token must match; an empty term matches
+nothing, honestly.
+
+**The match semantics depend on the deployment backend** (a known,
+deliberate divergence — the engines have no common substring
+primitive):
+
+| | SQLite (default) | Postgres |
+|---|---|---|
+| a token matches… | as a **word prefix** (FTS5 `"term"*`) | the whole term as a **case-insensitive substring** (ILIKE) |
+| `message~=tion` (mid-token, inside `assertion`) | **no match** — FTS matches tokens, not bytes | **matches** |
+| `message~='conn timeout'` (two tokens) | both tokens prefix-match → matches `Connection timeout` | the literal phrase must appear → **no match** there |
+| case folding | yes (unicode61 tokenizer) | yes (ILIKE) |
+
+The **portable subset is whole words**: `message~=expected` and
+single whole-word terms answer identically on both backends. A term
+with a mid-token fragment or a multi-token phrase is where the two
+backends part ways — a saved filter carried between SQLite and
+Postgres deployments changes meaning in that subset. If you write
+filters meant to survive a backend move, prefer whole words.
 
 ## Case collaboration fields
 

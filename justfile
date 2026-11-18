@@ -96,18 +96,19 @@ web what="" *rest:
         *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
     esac
 
-# Docs site: just docs [serve [port]|build|changelogs|schemas|api|cli] (default serve)
+# Docs site: just docs [serve [port]|build|screenshots|changelogs|schemas|api|cli] (default serve)
 [group('docs')]
 docs what="" *rest:
     #!/usr/bin/env bash
     case "{{ what }}" in
         ""|serve)   exec just _docs-serve {{ rest }} ;;
         build)      exec just _docs-build ;;
+        screenshots) exec just _docs-screenshots ;;
         changelogs) exec just _docs-changelogs ;;
         schemas)    exec just _docs-schemas ;;
         api)        exec just _docs-api ;;
         cli)        exec just _docs-cli ;;
-        *) echo "usage: just docs [serve [port]|build|changelogs|schemas|api|cli]" >&2; exit 2 ;;
+        *) echo "usage: just docs [serve [port]|build|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
     esac
 
 # Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
@@ -564,15 +565,42 @@ _docs-cli:
     go build -o "$TMPDIR/gendocs/testorama" ./cmd/testorama
     go run ./cmd/gendocs-cli -root . -bin "$TMPDIR/gendocs/testorama"
 
-# (internal) Zensical preview server — dispatcher: just docs [serve [port]|changelogs|schemas|api|cli]
+# (internal) Zensical preview server — dispatcher: just docs [serve [port]|screenshots|changelogs|schemas|api|cli]
 [group('docs')]
-_docs-serve port="": _docs-changelogs _docs-schemas _docs-api _docs-cli
+_docs-serve port="": _docs-changelogs _docs-schemas _docs-api _docs-cli _docs-screenshots-ensure
     @port="{{ port }}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/zensical.toml --dev-addr 127.0.0.1:$port
 
-# Docs: strict build (CI gate, add-documentation-site)
+# Docs: strict build (CI gate, add-documentation-site). The screenshot
+# fragments are ensured first so the pairs (real captures or the
+# committed placeholders) always resolve — a fresh clone builds green.
 [group('docs')]
-_docs-build: _docs-changelogs _docs-schemas _docs-api _docs-cli
+_docs-build: _docs-changelogs _docs-schemas _docs-api _docs-cli _docs-screenshots-ensure
     uv run zensical build -f docs/zensical.toml --strict
+
+### docs screenshots ### — the guide-page screenshot pairs (openspec
+# add-doc-screenshots): light + dark captures of the running demo,
+# written under gitignored docs/assets/screenshots/ with stable names;
+# the pages embed them through generated docs/_docs-shots/ fragments
+# that follow the docs theme (#only-light / #only-dark). Demo-data
+# dependent: entities are discovered at run time, thin data degrades to
+# placeholders. Refresh = just demo rebuild + just docs screenshots.
+
+# Regenerate every guide screenshot pair against the live demo
+# (login-free, 127.0.0.1:8670): seeds the product demo data first so a
+# fresh .demo state still carries runs + milestones, then captures both
+# themes and rewrites the fragments + freshness note.
+[group('docs')]
+_docs-screenshots: _demo-serve
+    @DEMO_BASE={{ demo_base }} DEMO_DB=.demo/testorama.db bash web/scripts/demo-seed.sh
+    @node scripts/docs-screenshots.mjs {{ demo_base }}
+
+# (internal) fragments only, no browser, no demo: real captures where
+# the PNGs exist, the committed placeholder pair elsewhere, plus the
+# freshness note (stale when web/ is newer than the last capture). Runs
+# as a _docs-build/_docs-serve dependency — the changelog pattern.
+[group('docs')]
+_docs-screenshots-ensure:
+    @node scripts/docs-screenshots.mjs --ensure
 
 # TIER 2 — `just check` (the lane gate, ~15-20 min): fmt + lint + the
 # Tier-2 race battery (everything at -race with coverage; the slowest

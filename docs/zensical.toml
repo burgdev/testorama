@@ -15,7 +15,8 @@ edit_uri = "edit/main/docs/"                                          # "edit on
 docs_dir = "."
 
 # Self-hosted unified typography (DESIGN.md)
-extra_css = ["assets/fonts.css", "assets/brand.css"]
+# shots.css: the screenshot-pair figure chrome (add-doc-screenshots)
+extra_css = ["assets/fonts.css", "assets/brand.css", "assets/shots.css"]
 site_dir = "_site"
 
 # Fail builds on warnings even without --strict (Zensical ≥ 0.0.53)

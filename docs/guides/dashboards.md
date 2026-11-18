@@ -7,6 +7,11 @@ dashboards belong to you alone. Three templates ship built-in
 (Last test runs, Trends, Quality) and "save as" turns any of them
 into your own board.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/dashboard-board.md"
+<figcaption>A dashboard: trend charts and KPI tiles over the project's runs.</figcaption>
+</figure>
+
 ## The builder
 
 Open a board's **Edit** action and the grid appears: drag handles,
@@ -17,6 +22,11 @@ Keyboard: arrows move, Shift+arrows resize, Delete removes (with
 undo), Enter configures. Ctrl+Z walks a 50-step history, Ctrl+S
 saves, and leaving with unsaved changes asks first. Configuration
 edits preview on the grid immediately.
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/board-edit.md"
+<figcaption>The builder: drag handles, resize grips, the configuration pane.</figcaption>
+</figure>
 
 ## Widgets
 

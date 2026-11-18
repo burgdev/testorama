@@ -5,6 +5,11 @@ with a state machine (`new` → `known` → `fixed` → `verified`, plus
 `invalid`). Two surfaces drive them: the **triage queue** (unreviewed
 failure groups) and the **defect registry** (everything known).
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/defects-registry.md"
+<figcaption>The defect registry: triage suggestions and known defects.</figcaption>
+</figure>
+
 ## The triage queue
 
 Failures arrive as **suggestions**: groups the signature engine
@@ -35,6 +40,11 @@ round-trips to. Match confidence has two tiers: **full** (message and
 trace both match: the occurrence attaches automatically) and
 **message-only** (same message, different trace: a suggestion, one
 click to merge). Over-splitting beats over-merging, always.
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/defect-detail.md"
+<figcaption>A defect: the visible signature, its occurrences, and tracker links.</figcaption>
+</figure>
 
 ## Pattern overrides
 

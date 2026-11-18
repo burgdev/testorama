@@ -41,6 +41,11 @@ hours. Subscribable events: `testrun.finished`, `defect.created`,
 `testrun.finished` payload carries the verdict and the counters, so
 `newFails > 0` works without a prefix.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/settings-notifications.md"
+<figcaption>Notification settings: events, channels, predicates, digest, quiet hours.</figcaption>
+</figure>
+
 ## Manage for groups (admin)
 
 The admin plane reaches every audience: group inboxes, project teams

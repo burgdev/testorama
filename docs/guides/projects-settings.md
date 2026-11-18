@@ -15,6 +15,11 @@ always has an answer.
 The web Settings page edits the same keys with a scope picker
 (project or global); the sections below name what lives where.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/settings-general.md"
+<figcaption>Settings: the scope picker and the section list.</figcaption>
+</figure>
+
 ## Project settings
 
 - **Report defaults**: the grouping tabs (`grouping_options`, an
@@ -45,8 +50,19 @@ A space is a single-level container for projects (no nesting): it
 groups them for navigation, bulk role grants and shared settings
 defaults. A member project without an explicit grant for a principal
 inherits the space's grant; explicit project roles always win.
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/space.md"
+<figcaption>A space: member projects, shared navigation, aggregate health.</figcaption>
+</figure>
+
 Creating spaces and assigning projects is admin
 (Settings, Global scope).
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/settings-spaces.md"
+<figcaption>Space management under global settings.</figcaption>
+</figure>
 
 ## Your own preferences
 

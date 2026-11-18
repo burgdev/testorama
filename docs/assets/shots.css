@@ -1,0 +1,40 @@
+/* Docs screenshot figures (openspec add-doc-screenshots).
+   The pairs ride the docs theme through Zensical's native #only-light /
+   #only-dark fragments (hidden per data-md-color-scheme); this file only
+   adds the figure chrome: the DESIGN.md radius scale (12 for pane
+   surfaces), a 1px theme-aware border, and a quiet caption line. */
+
+.md-typeset figure.shot {
+  margin: 1.75em 0;
+}
+
+.md-typeset figure.shot img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  box-shadow: 0 1px 2px rgb(9 30 30 / 0.06), 0 6px 20px rgb(9 30 30 / 0.05);
+}
+
+[data-md-color-scheme="slate"] .md-typeset figure.shot img {
+  border-color: var(--md-default-fg-color--lightest);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.md-typeset figure.shot figcaption {
+  margin-top: 0.6em;
+  font-size: 0.76rem;
+  color: var(--md-default-fg-color--light);
+}
+
+/* the capture freshness note (generated fragment _freshness.md) */
+.md-typeset .shot-freshness {
+  display: block;
+  margin: -0.4em 0 1.4em;
+  font-size: 0.72rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .shot-freshness--stale {
+  color: var(--md-typeset-a-color);
+}

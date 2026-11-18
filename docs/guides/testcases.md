@@ -4,6 +4,11 @@ A test case is the stable entity across runs ("login works", not
 "login works in tonight's nightly"). Its page answers three questions:
 how has it behaved, who owns it, and what has happened to it.
 
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/cases-list.md"
+<figcaption>The test cases list: status, owner, flake and duration stats.</figcaption>
+</figure>
+
 ## History
 
 The case's cross-run history: every attempt with its run, status,
@@ -13,6 +18,11 @@ duration, last seen) summarize it, and every entry links into its
 run's report with the exact test selected. In a run's report the
 per-test *History* tab shows the same series with client-side filters
 and a columns picker.
+
+<figure class="shot" markdown>
+--8<-- "docs/_docs-shots/case-detail.md"
+<figcaption>A test case: the cross-run history with statuses and durations.</figcaption>
+</figure>
 
 ## Comments
 

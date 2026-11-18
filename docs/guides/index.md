@@ -3,6 +3,8 @@
 One page per screen of the web UI (and the TUI). Every screen has
 exactly one page, so the UI can deep-link its "?" here.
 
+--8<-- "docs/_docs-shots/_freshness.md"
+
 | You are looking at | Read |
 | --- | --- |
 | The run list, the report, the results tree | [Test runs](testruns.md) |
