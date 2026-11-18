@@ -314,11 +314,15 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
 
   it('results landing return the default to Tests — ONCE, through the live settle', async () => {
     runState = freshRunState()
-    const { w } = await mountReport()
+    const { w, router } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     // the law opened the fresh run on Meta (properties present, no results)
     expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
     expect(w.find('[data-testid="run-meta-executor"]').exists()).toBe(true)
+    // fix-report-tab-hash: the auto-pick is the no-hash default — the
+    // law NEVER writes the hash (an automatic default is not a
+    // navigation)
+    expect(router.currentRoute.value.hash).toBe('')
 
     // the first batch lands: the run detail answers with results now —
     // the SSE progress frame triggers the 1200ms debounced settle
@@ -336,18 +340,23 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
     // the same counters must not flip anything)
     expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
     expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
+    // and the flip never wrote a hash either — the URL stays bare
+    expect(router.currentRoute.value.hash).toBe('')
     w.unmount()
   })
 
   it('a viewer who touched the strip keeps their tab when results land (the pick guard)', async () => {
     runState = freshRunState()
-    const { w } = await mountReport()
+    const { w, router } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
     // the viewer explicitly opens Defects while watching the fresh run
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
     expect(w.find('[data-testid="pane-tab-defects"]').attributes('aria-selected')).toBe('true')
+    // the interaction pinned the pick IN THE URL (fix-report-tab-hash:
+    // the tab param outranks the law from then on)
+    expect(router.currentRoute.value.hash).toBe('#tab=defects')
 
     runState = {
       ...runState,

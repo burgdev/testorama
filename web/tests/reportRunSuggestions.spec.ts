@@ -207,7 +207,7 @@ describe("the run's Defects tab: the PENDING suggestions lane (fix-suggestions-s
     expect(decodeURIComponent(open.attributes('href')!)).toContain('status=queue')
   })
 
-  it('a T0 suggestion confirms in place; the lists update live (the defect lands among the confirmed rows)', async () => {
+  it('a T0 suggestion confirms in place; the lists update live (the defect lands as the picker pick)', async () => {
     await openDefectsTab()
     const confirm = wrapper!.find(`[data-testid="run-suggest-confirm-${SUGG_T0}"]`)
     expect(confirm.exists()).toBe(true)
@@ -216,9 +216,14 @@ describe("the run's Defects tab: the PENDING suggestions lane (fix-suggestions-s
     // the POST fired exactly once
     const posts = apiMock.mock.calls.filter(([u, o]) => String(u).includes('/triage/queue/') && (o as { method?: string })?.method === 'POST')
     expect(posts.length).toBe(1)
-    // LIVE UPDATE: the fresh defect renders among the confirmed defects
-    const defectRow = wrapper!.find('[data-testid="run-defect-row-dfc_new"]')
-    expect(defectRow.exists()).toBe(true)
+    // LIVE UPDATE (fix-defect-tab-ux: the confirmed rows ride the
+    // PICKER now): the refetched feed lands the fresh defect — the
+    // auto-pick hands it the picker (newest updatedAt), its tests list
+    // below; the popup carries the row for the manual path
+    expect(wrapper!.find('[data-testid="run-defect-picker"]').text()).toContain('Failed: login matrix')
+    await wrapper!.find('[data-testid="run-defect-picker"]').trigger('click')
+    await settle()
+    expect(wrapper!.find('[data-testid="run-defect-row-dfc_new"]').exists()).toBe(true)
     // and the pending row is gone (the feed refetched empty)
     expect(wrapper!.find(`[data-testid="run-suggest-row-${SUGG_T0}"]`).exists()).toBe(false)
   })

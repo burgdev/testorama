@@ -5,8 +5,10 @@
  *
  *   URL law    /projects/{p}/testruns/{id}/report renders the report
  *              bare (own viewport); a #<hash> selects that result
- *              (local hit + fetch-by-id); selecting writes the hash via
- *              replaceState (no history spam).
+ *              (local hit + fetch-by-id); an open PUSHES the hash, a
+ *              step replaces, and fix-report-tab-hash composes the
+ *              tab into the same grammar (#tab=<key> alone, or beside
+ *              a rid: #<rid>&tab=<key>).
  *   layout     left-only header (Overview button + 3-dot menu), the
  *              big "Select a test" empty state, prev/next pager over
  *              the browse set, full-size/external disabled until a
@@ -228,10 +230,9 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
-  // the pane-tab pick persists in sessionStorage per project — leaving
-  // a pick behind flips every LATER test's default tab (order
-  // pollution; the tab layout law made it load-bearing: the search
-  // bar and tree render ONLY under Tests now)
+  // fix-report-tab-hash: the tab is URL state now (one router per
+  // mount) — the clear() only keeps the RETIRED session key from
+  // leaking into the few legacy-scenario tests that still set it
   sessionStorage.clear()
 })
 
@@ -623,8 +624,10 @@ describe('the left panel contract', () => {
     expect(w.find('[data-testid="report-browser"]').exists()).toBe(true)
     // switching to Meta swaps the WHOLE pane: no tree, no filters —
     // the properties sections own the full height (the oracle’s own
-    // section anatomy)
+    // section anatomy). fix-report-tab-hash: the switch follows the
+    // PUSHED hash — flush the router navigation before asserting
     await tabs[1]!.trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="pane-panel-meta"]').exists()).toBe(true)
     expect(w.find('.rp-controls').exists()).toBe(false)
     expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
@@ -632,17 +635,20 @@ describe('the left panel contract', () => {
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
     // Defects and Attachments own their panes the same way
     await tabs[2]!.trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
     expect(w.find('[data-testid="run-defects-body"]').exists()).toBe(true)
     await tabs[3]!.trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="run-attachments-body"]').exists()).toBe(true)
     expect(w.find('.rp-controls').exists()).toBe(false)
     w.unmount()
   })
 
   it('report-v3 review: the tab strip is the FULL WAI-ARIA pattern — roving tabindex, ←/→/Home/End, panel linkage', async () => {
-    // isolation: the previous test's tab pick persists in sessionStorage
-    // (the session law) — this test pins the keyboard walk from Summary
+    // fix-report-tab-hash: the tab is URL state now (one router per
+    // mount) — the clear() only keeps the RETIRED session key from
+    // leaking between older tests that still set it
     try {
       sessionStorage.clear()
     } catch {
@@ -724,14 +730,15 @@ describe('the left panel contract', () => {
     expect(w.find('[data-testid="run-meta-env"]').exists()).toBe(true)
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('executor.name')
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
-    // the auto-pick is not a preference: the session store keeps the
-    // viewer’s own earlier pick untouched (the legacy value verbatim)
+    // the auto-pick never touches storage — and under fix-report-tab-hash
+    // the session key is RETIRED outright: never read back (the stale
+    // legacy value sits untouched), never written
     expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('summary')
     w.unmount()
     asFullRun()
   })
 
-  it('fix-meta-tab: the viewer’s click is sovereign on a fresh run — it sticks and persists', async () => {
+  it('fix-meta-tab: the viewer’s click is sovereign on a fresh run — it sticks via the hash (the session pick is retired)', async () => {
     try {
       sessionStorage.clear()
     } catch {
@@ -742,11 +749,121 @@ describe('the left panel contract', () => {
     await w.find('[data-testid="pane-tab-tests"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
-    // the stored pick is the RENAMED key value (a legacy 'summary' is
-    // the same pick — the migration law)
-    expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('tests')
     w.unmount()
     asFullRun()
+  })
+
+  // fix-report-tab-hash: the tab rides the URL HASH (the owner:
+  // "Maybe use #hash for tabs? (so I can send it also to someone)") —
+  // the per-project session pick is RETIRED; the hash is the single
+  // truth, composing with the #<rid> selection grammar
+  describe('the #tab hash law (fix-report-tab-hash)', () => {
+    const RP = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`
+    const settle = async () => {
+      await flushPromises()
+      await new Promise((r) => setTimeout(r, 0))
+      await flushPromises()
+    }
+
+    it('no tab hash → TESTS, never the session pick (the session law is RETIRED)', async () => {
+      try {
+        sessionStorage.clear()
+        // the owner’s exact complaint: an earlier run’s pick sits in
+        // the session store — the fresh visit must NOT restore it
+        sessionStorage.setItem('tor.report.paneTab:demo', 'attachments')
+      } catch {
+        /* storage unavailable — the default stands regardless */
+      }
+      const { w, router } = await mountReport()
+      expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
+      expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
+      expect(router.currentRoute.value.hash).toBe('')
+      // the retired key is never read back and never rewritten
+      expect(sessionStorage.getItem('tor.report.paneTab:demo')).toBe('attachments')
+      w.unmount()
+    })
+
+    it('#tab=meta opens Meta — the shareable tab link (every tab key answers the same)', async () => {
+      const { w, router } = await mountReport(`${RP}/#tab=meta`)
+      expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+      expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
+      expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(false)
+      expect(router.currentRoute.value.hash).toBe('#tab=meta')
+      w.unmount()
+      const b = await mountReport(`${RP}/#tab=defects`)
+      expect(b.w.find('[data-testid="run-defects-body"]').exists()).toBe(true)
+      b.w.unmount()
+    })
+
+    it('a tab click PUSHES a history entry: browser Back restores the prior tab (the owner’s back-button exception)', async () => {
+      const { w, router } = await mountReport()
+      await w.find('[data-testid="pane-tab-meta"]').trigger('click')
+      await settle()
+      expect(router.currentRoute.value.hash).toBe('#tab=meta')
+      expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+      // Back pops the pushed tab entry INSIDE the report — the prior
+      // tab (the no-hash default: Tests) returns, never a session pick
+      router.back()
+      await settle()
+      expect(router.currentRoute.value.path).toBe(RP)
+      expect(router.currentRoute.value.hash).toBe('')
+      expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
+      expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
+      // Forward pops back to Meta (the shared-link direction)
+      router.forward()
+      await settle()
+      expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+      w.unmount()
+    })
+
+    it('the fresh-run Meta law stays — the auto-pick NEVER writes the hash; an explicit pick pins', async () => {
+      try {
+        sessionStorage.clear()
+      } catch {
+        /* storage unavailable */
+      }
+      asFreshLiveRun()
+      const { w, router } = await mountReport()
+      expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+      expect(router.currentRoute.value.hash).toBe('') // the law’s auto-pick is not a navigation
+      // the viewer’s explicit Tests pins against the law — results
+      // landing later must not yank the tab back to Meta
+      await w.find('[data-testid="pane-tab-tests"]').trigger('click')
+      await settle()
+      expect(router.currentRoute.value.hash).toBe('#tab=tests')
+      expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
+      w.unmount()
+      asFullRun()
+    })
+
+    it('the hash COMPOSES: a test selected under Meta keeps both facts, and a reload restores both', async () => {
+      const { w, router } = await mountReport()
+      const leaf = w.findAll('.trow').find((r) => r.text().includes('test_login'))
+      expect(leaf).toBeTruthy()
+      await leaf!.trigger('click')
+      await settle()
+      expect(router.currentRoute.value.hash).toBe('#ra')
+      // the tab switch keeps the open selection beside the tab fact
+      await w.find('[data-testid="pane-tab-meta"]').trigger('click')
+      await settle()
+      expect(router.currentRoute.value.hash).toBe('#ra&tab=meta')
+      expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
+      expect(w.find('.rp-detail-body').exists()).toBe(true)
+      // the shared/reloaded link re-opens exactly this posture: BOTH facts
+      w.unmount()
+      const b = await mountReport(`${RP}/#ra&tab=meta`)
+      expect(b.w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')
+      expect(b.w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
+      expect(b.w.find('.rp-detail-body').exists()).toBe(true)
+      b.w.unmount()
+    })
+
+    it('an unknown tab value falls back to the no-param default (Tests)', async () => {
+      const { w } = await mountReport(`${RP}/#tab=bogus`)
+      expect(w.find('[data-testid="pane-tab-tests"]').attributes('aria-selected')).toBe('true')
+      expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
+      w.unmount()
+    })
   })
 
   it('status count toggles + Retry/Flaky compose the TREE filter server-side', async () => {
@@ -1059,6 +1176,34 @@ describe('the legacy redirect', () => {
     expect(router.currentRoute.value.name).toBe('report-external')
     expect(router.currentRoute.value.params.resultId).toBe('rb')
     w.unmount()
+  })
+
+  it('fix-report-tab-hash: the redirect parses the grammar — a composed hash yields its RID to the external view, a tab-only hash rides verbatim', async () => {
+    apiMock.mockReset()
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/report/testorama/summary.json')) return { testorama: { project: PROJECT } }
+      return { data: [] }
+    })
+    // composed: the rid beside the tab segment — the external view gets
+    // the RID ('rb'), never the raw 'rb&tab=meta' as a result id
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push({ path: `/testruns/${TESTRUN}/report/`, query: { layout: 'single' }, hash: '#rb&tab=meta' })
+    const Redirect = (await import('@/views/ReportRedirectView.vue')).default
+    const w = mount(Redirect, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('report-external')
+    expect(router.currentRoute.value.params.resultId).toBe('rb')
+    w.unmount()
+    // tab-only: no result to show standalone — the report redirect
+    // keeps the hash (the report opens on that tab)
+    const router2 = createRouter({ history: createMemoryHistory(), routes })
+    await router2.push({ path: `/testruns/${TESTRUN}/report/`, query: { layout: 'single' }, hash: '#tab=meta' })
+    const w2 = mount(Redirect, { global: { plugins: [router2] } })
+    await flushPromises()
+    expect(router2.currentRoute.value.name).toBe('testrun-report')
+    expect(router2.currentRoute.value.hash).toBe('#tab=meta')
+    w2.unmount()
   })
 })
 

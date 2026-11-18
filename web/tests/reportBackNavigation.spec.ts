@@ -269,22 +269,52 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     await new Promise((r) => setTimeout(r, 400)) // the debounced tab data
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     await new Promise((r) => setTimeout(r, 60))
+    // fix-report-tab-hash: the tab click PUSHED its own hash entry
+    expect(router.currentRoute.value.hash).toBe('#tab=defects')
+    // fix-defect-tab-ux: the feed's landing auto-picked dfx1 — its
+    // tests list LEFT under the picker; the picker opens for a MANUAL
+    // re-pick (the popup is where the rows live now)
+    await w.find('[data-testid="run-defect-picker"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 30))
     await w.find('[data-testid="run-defect-row-dfx1"]').trigger('click')
     await new Promise((r) => setTimeout(r, 60))
     expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
     await w.find('[data-testid="run-defect-test-rd"]').trigger('click')
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#rd')
-    // Back returns INSIDE the report (to the defect's test list), and
-    // Forward re-opens the detail — the deep-link law
+    // the open COMPOSES: the rid and the tab both ride the hash (the
+    // legacy #<rid> stays the canonical Tests-tab form)
+    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects')
+    // Back returns INSIDE the report (to the defect's test list — the
+    // tab hash is its entry), and Forward re-opens the detail — the
+    // deep-link law
     router.back()
     await settle()
     expect(router.currentRoute.value.path).toBe(REPORT)
-    expect(router.currentRoute.value.hash).toBe('')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects')
     expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
     router.forward()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#rd')
+    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects')
+    w.unmount()
+  })
+
+  it('a TAB click pushes its own history entry (fix-report-tab-hash): Back walks the tab history inside the report', async () => {
+    const { w, router } = await mountReport(RUNS_LIST)
+    await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#tab=defects')
+    await w.find('[data-testid="pane-tab-meta"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#tab=meta')
+    // Back pops the Meta entry INSIDE the report — the prior tab
+    // returns (the owner: "...I was in another tab, moved somewhere
+    // else with a link and use the back button"), never out of it
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#tab=defects')
+    expect(w.find('[data-testid="pane-tab-defects"]').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="run-defects-body"]').exists()).toBe(true)
     w.unmount()
   })
 

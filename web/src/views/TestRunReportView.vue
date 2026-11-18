@@ -6,6 +6,10 @@
  * URL LAW (proposal, verbatim user requirements):
  *   /projects/{p}/testruns/{id}/report/            nothing selected
  *   /projects/{p}/testruns/{id}/report/#<hash>     that result selected
+ *   fix-report-tab-hash: the hash carries BOTH left-plane facts —
+ *   #<rid> selects (the legacy form), #tab=<key> picks the run-summary
+ *   tab, #<rid>&tab=<key> both; the grammar lives in lib/reportHash,
+ *   one implementation shared with the legacy redirect.
  * The hash is the view's own semantic, measured on the parity oracle
  * (the vendored awesome dist): opening a test PUSHES a history entry
  * (their result-open navigation passes no replace) and Back from a
@@ -87,6 +91,7 @@ import { fromRsqlChains, isChip, quoteValue, toRsqlChains, unquoteValue } from '
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
+import { parseReportHash, selectionReportHash, tabReportHash } from '@/lib/reportHash'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
@@ -96,6 +101,7 @@ import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
+import DefectPicker from '@/components/report/DefectPicker.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
@@ -504,6 +510,37 @@ async function fetchSearchIndex() {
   }
 }
 
+// --- the run-summary TAB vocabulary (the hash grammar's keys) ------------------
+// ITEM 2 (report-v3): v2's collapsible sections became a tab strip.
+// OVERHAUL-TEST-DETAIL (the owner's layout law, the oracle's own
+// section anatomy): the strip reads Tests / Meta / Defects /
+// Attachments and the ACTIVE tab owns the FULL HEIGHT below the strip
+// — the filter cluster and the tree render ONLY under Tests (the
+// awesome report's own sidebar: Results · Global Attachments · Global
+// Errors · Metadata each own the pane; our capped 320px panel above an
+// always-on tree was the divergence). The RESULT section stays DROPPED
+// (the header carries verdict + lifecycle + finish reason; its run
+// links live on the Meta tab now). Anatomy = the L1 detail-tab
+// vocabulary: allureIcons on every tab, Counter islands (TrTabs
+// parity).
+type PaneTab = 'tests' | 'meta' | 'defects' | 'attachments'
+const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
+  { key: 'tests', label: 'Tests', icon: allureIcons.lineGeneralChecklist3 },
+  // META (fix-meta-tab, the owner's word): the run's properties —
+  // Allure's own name for the surface is "Metadata" (the awesome i18n
+  // key ui.metadata); the tab reads Meta per the owner's ruling.
+  { key: 'meta', label: 'Meta', icon: allureIcons.lineGeneralInfoCircle },
+  // DEFECTS: the run-scoped triage master-detail (this change) — the
+  // run's defects + the merge-candidate suggestions, the tests of the
+  // selected defect in the right plane
+  { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
+  // ATTACHMENTS: ONLY the run's globals (the owner: "Attachments
+  // should only show Global Attachments") — attachments + captures
+  // left, the clicked one previewing right; global errors fold below
+  { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
+]
+const PANE_TAB_KEYS: readonly string[] = PANE_TABS.map((t) => t.key)
+
 // --- selection: the #<result-hash> law -----------------------------------------
 
 const selected = ref<ResultItem | null>(null)
@@ -512,14 +549,16 @@ const selectLoading = ref(false)
 const selectMissing = ref(false)
 let sseq = 0
 
-/** the #<result-hash> IS the selection. Read it from the ROUTE object
- *  (review fix 1): router.push/replace({hash}) never fires the window
- *  hashchange event (pushState semantics), and a route.hash watcher sees
- *  every hash change — SPA pushes, back/forward, and typed URLs alike. */
-function hashRid(): string {
-  const h = route.hash
-  return h.startsWith('#') ? decodeURIComponent(h.slice(1)).trim() : ''
-}
+/** THE HASH GRAMMAR (fix-report-tab-hash): the hash carries BOTH
+ *  facts of the report's left plane — the selected result (the
+ *  #<rid> law) and the active run-summary tab — as &-joined segments
+ *  (ONE implementation, lib/reportHash; ids are
+ *  encodeURIComponent-escaped, so & and = never collide). Read it
+ *  from the ROUTE object (review fix 1): router.push/replace({hash})
+ *  never fires the window hashchange event (pushState semantics),
+ *  and a route.hash watcher sees every hash change — SPA pushes,
+ *  back/forward, and typed URLs alike. */
+const parsedHash = computed(() => parseReportHash(route.hash, PANE_TAB_KEYS))
 
 /** resolve a #rid: local hit first (the loaded set), else the one-row
  *  fetch (id== filter), else the honest missing state. */
@@ -556,7 +595,7 @@ async function resolveRid(rid: string) {
 }
 
 function onHashChange() {
-  const rid = hashRid()
+  const rid = parsedHash.value.rid
   if (!rid) {
     // invalidate any in-flight resolve BEFORE clearing: a close during
     // the id== fetch (B1A-02) must not resurrect the selection — the
@@ -588,8 +627,11 @@ function onHashChange() {
  *  Both keep the QUERY: vue-router re-derives query from the given
  *  location alone ({hash} drops ?nav=0/?show=hidden — the bare embed
  *  would spontaneously grow the app shell on select; a hidden-run
- *  deep link would lose its maintainer flag mid-session). */
-function writeSelectionHash(hash: string, mode: 'push' | 'replace') {
+ *  deep link would lose its maintainer flag mid-session). The same
+ *  writer carries the TAB segment (fix-report-tab-hash): selection
+ *  writes keep the hash's own tab beside the rid (canonical), tab
+ *  interactions push the explicit segment. */
+function writeReportHash(hash: string, mode: 'push' | 'replace') {
   const to = { hash, query: { ...route.query } }
   void (mode === 'push' ? router.push(to) : router.replace(to))
 }
@@ -598,7 +640,7 @@ function selectResult(r: ResultItem, mode: 'push' | 'replace' = 'push') {
   selected.value = r
   selectedExtra.value = null
   selectMissing.value = false
-  writeSelectionHash(`#${encodeURIComponent(r.id)}`, mode)
+  writeReportHash(selectionReportHash(r.id, parsedHash.value.tab), mode)
 }
 
 function clearSelection() {
@@ -606,7 +648,7 @@ function clearSelection() {
   selectedExtra.value = null
   selectMissing.value = false
   selectLoading.value = false
-  writeSelectionHash('', 'replace')
+  writeReportHash(selectionReportHash('', parsedHash.value.tab), 'replace')
 }
 
 // the ROUTE's hash drives selection (review fix 1): same-run pushes
@@ -1188,105 +1230,52 @@ function onPanelKeydown(e: KeyboardEvent) {
   else if (e.key === 'ArrowRight') goNeighbor(1)
 }
 
-// --- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
-//     sections became a tab strip. OVERHAUL-TEST-DETAIL (the owner's
-//     layout law, the oracle's own section anatomy): the strip reads
-//     Tests / Meta / Defects / Attachments and the ACTIVE tab owns
-//     the FULL HEIGHT below the strip — the filter cluster and the
-//     tree render ONLY under Tests (the awesome report's own sidebar:
-//     Results · Global Attachments · Global Errors · Metadata each
-//     own the pane; our capped 320px panel above an always-on tree
-//     was the divergence). The RESULT section stays DROPPED (the
-//     header carries verdict + lifecycle + finish reason; its run
-//     links live on the Meta tab now). Anatomy = the L1 detail-tab
-//     vocabulary: allureIcons on every tab, Counter islands (TrTabs
-//     parity). The choice is session-scoped per project (the tree
-//     grouping's persistence law); Tests stays the default for runs
-//     WITH results, and a resultless run opens on Meta (the
-//     fresh-run law below — fix-meta-tab).
-type PaneTab = 'tests' | 'meta' | 'defects' | 'attachments'
-const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
-  { key: 'tests', label: 'Tests', icon: allureIcons.lineGeneralChecklist3 },
-  // META (fix-meta-tab, the owner's word): the run's properties —
-  // Allure's own name for the surface is "Metadata" (the awesome i18n
-  // key ui.metadata); the tab reads Meta per the owner's ruling.
-  { key: 'meta', label: 'Meta', icon: allureIcons.lineGeneralInfoCircle },
-  // DEFECTS: the run-scoped triage master-detail (this change) — the
-  // run's defects + the merge-candidate suggestions, the tests of the
-  // selected defect in the right plane
-  { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
-  // ATTACHMENTS: ONLY the run's globals (the owner: "Attachments
-  // should only show Global Attachments") — attachments + captures
-  // left, the clicked one previewing right; global errors fold below
-  { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
-]
-const paneTabKey = () => `tor.report.paneTab:${project.value}`
-function restorePaneTab(): PaneTab {
-  try {
-    const v = sessionStorage.getItem(paneTabKey())
-    // the OVERHAUL rename: a session pick stored as 'summary' (the
-    // old first tab) is the same pick — it opens Tests
-    const val = v === 'summary' ? 'tests' : v
-    return PANE_TABS.some((t) => t.key === val) ? (val as PaneTab) : 'tests'
-  } catch {
-    return 'tests' // storage unavailable (private mode) — the default stands
-  }
-}
-const paneTab = ref<PaneTab>(restorePaneTab())
+// --- ITEM 2 (report-v3) → fix-report-tab-hash: the tab IS the hash -------------
+// (the strip's anatomy + the PANE_TABS vocabulary live with the hash
+// grammar in the selection section above — one grammar, one place.)
+// The choice moved OUT of the session INTO the URL hash (the owner's
+// report, verbatim: "Usually I want to start in Tests, except I was
+// in another tab, moved somewhere else with a link and use the back
+// button (or browser back) .. Maybe use #hash for tabs? (so I can
+// send it also to someone)") — the per-project session pick is
+// RETIRED (the key is never read again), and the hash is the single
+// truth: a tab click PUSHES an entry (Back pops to the prior tab),
+// a shared #tab=<key> opens that tab, and a run opened with no tab
+// hash lands on Tests — ALWAYS, never a restored stale pick.
 
-/** THE FRESH-RUN META LAW (fix-meta-tab, the owner's report): a run
- *  with ZERO results opens its run-summary panel on Meta — the run
- *  already carries its executor/environment properties at upload
- *  start (the never-blank-mid-flight law), while Summary is a panel
- *  about results that do not exist yet ("No run totals yet." over an
- *  empty tree; the oracle has no answer either — awesome 404s a
- *  resultless run outright). The law OVERRIDES the session-persisted
- *  pick (a stale pick from an earlier run was exactly the owner's
- *  "I still dont see the info first"), but the auto-pick itself
- *  NEVER persists: an automatic default is not a preference, and a
- *  stored 'meta' would follow the viewer into the next run WITH
- *  results. Only a real interaction (click or arrow key) writes the
- *  session pick — `pickPaneTab` is the one writer. */
-const paneTabUserPicked = ref(false)
-/** the auto-pick is live: Meta was chosen by the law, the viewer has
- *  not touched the strip since, and the one-time return to Summary
- *  (the normal default) is still owed when results land */
-const metaAutoPicked = ref(false)
-watch(paneTab, (v) => {
-  if (!paneTabUserPicked.value) return // the law's own moves never persist
-  try {
-    sessionStorage.setItem(paneTabKey(), v)
-  } catch {
-    /* no storage — the pick still applies for this view */
-  }
-})
-/** the user's explicit choice (click or arrow key): sovereign from
- *  here on, and the one writer of the session pick */
-function pickPaneTab(key: PaneTab) {
-  paneTabUserPicked.value = true
-  metaAutoPicked.value = false
-  paneTab.value = key
-}
-
-/** the law's evaluation — on the run detail landing (boot, run
- *  switch, live refresh): zero results → Meta (once per run visit);
- *  results arriving on an auto-picked Meta → the one-time return to
- *  Tests, cancelled the moment the viewer interacts with the strip */
-watch(
-  () => [run.value?.id, run.value?.counters?.total ?? 0] as const,
-  ([id, total]) => {
-    if (!id) return
-    if (total === 0 && !paneTabUserPicked.value && !metaAutoPicked.value) {
-      metaAutoPicked.value = true
-      paneTab.value = 'meta'
-    } else if (total > 0 && metaAutoPicked.value && !paneTabUserPicked.value) {
-      // the normal default returns — exactly once, never against a
-      // viewer who has touched the strip since the auto-pick
-      metaAutoPicked.value = false
-      paneTab.value = 'tests'
-    }
-  },
+/** THE FRESH-RUN META LAW (fix-meta-tab, kept under the hash law): a
+ *  run with ZERO results opens its run-summary panel on Meta — the
+ *  run already carries its executor/environment properties at upload
+ *  start (the never-blank-mid-flight law), while Tests is a panel
+ *  about results that do not exist yet (the oracle has no answer
+ *  either — awesome 404s a resultless run outright). Under the hash
+ *  law the auto-pick is the NO-tab-segment DEFAULT: it never writes
+ *  the hash (an automatic default is not a navigation), results
+ *  landing flip the default back to Tests exactly once (re-derived
+ *  with the counters — automatic), and the moment the URL carries a
+ *  tab segment the pick outranks the law (an explicit Tests on a
+ *  fresh run stays Tests). */
+const freshRunMeta = computed(
+  () => run.value?.id === testrunId.value && (run.value.counters?.total ?? 0) === 0,
 )
+
+/** THE TAB HASH LAW: the active tab IS the hash's `tab` segment
+ *  (lib/reportHash); no segment → the default — Tests, ALWAYS,
+ *  except the fresh-run law's Meta default above. parseReportHash
+ *  validates the segment against PANE_TAB_KEYS (unknown values read
+ *  as no param) — the cast only re-narrows what the parser already
+ *  guaranteed. */
+const paneTab = computed<PaneTab>(() =>
+  (parsedHash.value.tab ?? (freshRunMeta.value ? 'meta' : 'tests')) as PaneTab)
+
+/** the viewer's explicit choice (click or arrow key): the interaction
+ *  PUSHES the explicit tab segment (the back law — Back pops to the
+ *  prior tab; even Tests rides explicit, or the zero-results default
+ *  would read it back as Meta), and an open selection keeps its rid
+ *  beside the segment (a tab switch is not a dismissal) */
+function pickPaneTab(key: PaneTab) {
+  writeReportHash(tabReportHash(key, parsedHash.value.rid), 'push')
+}
 
 /** WAI-ARIA tabs, the full pattern (review round): ROVING tabindex
  *  (0 on the selected tab, -1 on the rest) + ←/→/Home/End — selection
@@ -1301,11 +1290,22 @@ const paneTabsEl = ref<HTMLElement | null>(null)
  *  the defect detail's tab strip: composables/useScrollFades. */
 const paneTabsFade = useScrollFades(paneTabsEl)
 function onPaneTabClick(key: PaneTab) {
+  const from = paneTab.value
+  const switching = from !== key
   pickPaneTab(key)
-  // a tab switch closes the tab-local selections (the master-detail
-  // panes belong to their tabs; Meta/Tests show the overview right)
-  selectedDefectId.value = ''
-  selectedAttachmentId.value = ''
+  // a tab SWITCH folds the LEFT tab's own master-detail selection (its
+  // panes belong to it); ENTERING a tab keeps whatever its feed picked
+  // — returning to the Defects tab finds the picker where it was left
+  // (re-clicking the active tab is no switch at all)
+  if (switching && from === 'defects') selectedDefectId.value = ''
+  if (switching && from === 'attachments') selectedAttachmentId.value = ''
+  // THE DEFECTS FLUSH (fix-defect-tab-ux, the owner's report 2: "It
+  // always takes some time until I see the defects"): the tab data
+  // rides a trailing debounce behind run+results — when the viewer
+  // OPENS the Defects tab with the fan-out still pending, it fires
+  // NOW (the numbers named this pause: the endpoints answer in
+  // single-digit ms; the 250ms wait was the whole of it)
+  if (key === 'defects') flushTabData()
 }
 
 /** WAI-ARIA tab keys: ←/→ roam, Home/End jump — selection follows
@@ -1324,8 +1324,12 @@ function onPaneTabsKeydown(e: KeyboardEvent) {
           ? 0
           : PANE_TABS.length - 1
   if (next === idx) return
-  pickPaneTab(PANE_TABS[next]!.key)
-  void nextTick(() => paneTabsEl.value?.querySelector<HTMLButtonElement>(`#pane-tab-${paneTab.value}`)?.focus())
+  const key = PANE_TABS[next]!.key
+  pickPaneTab(key)
+  // focus the TARGET key, not paneTab.value: the derived tab follows
+  // the pushed hash asynchronously (router navigation), so a paneTab
+  // read at nextTick could still name the OLD tab
+  void nextTick(() => paneTabsEl.value?.querySelector<HTMLButtonElement>(`#pane-tab-${key}`)?.focus())
 }
 
 /** the tab badges (TrTabs parity — Counter islands; hidden when 0):
@@ -1446,10 +1450,19 @@ async function fetchDefects() {
     })
     if (mySeq !== dseq) return // a newer call owns the rows
     defectsRows.value = [...res.data].sort((a, b) => b.updatedAt - a.updatedAt)
-    // a filter change can hide the selected defect — the selection
-    // follows the visible rows (the registry's own law)
-    if (selectedDefectId.value && !defectsRows.value.some((d) => d.id === selectedDefectId.value))
-      selectedDefectId.value = ''
+    // fresh feed, fresh walks: the occurrence cache belongs to the
+    // feed that built it (a live settle can grow any defect's rows)
+    defectTestsCache.clear()
+    // THE PICK HANDS ITSELF TO THE VISIBLE ROWS (the picker's own
+    // law): a picked defect that left the list (filter, live settle)
+    // hands the pick to the first remaining defect, else clears
+    // honestly; an unpicked tab picks the FIRST defect (the feed's
+    // newest) so the composition opens alive, never a dead picker
+    if (!defectsRows.value.some((d) => d.id === selectedDefectId.value)) {
+      const next = defectsRows.value[0]
+      if (next) selectDefect(next)
+      else selectedDefectId.value = ''
+    }
   } catch (err) {
     if (mySeq !== dseq) return
     const e = err as { status?: number; message?: string }
@@ -1603,11 +1616,16 @@ async function confirmRunSuggestion(s: RunSuggestionRow) {
   }
 }
 
-// ── THE DEFECT MASTER-DETAIL (the owner: "on selection show all tests
-//    to one defect") — selecting a defect shows its tests in THIS run
-//    in the right plane; a test click opens the report's own detail
-//    (the #rid push law). View state, never URL state: the tab is a
-//    run-scoped lens, the URL's selection law stays the tests'. ────
+// ── THE DEFECT PICKER COMPOSITION (fix-defect-tab-ux, the owner's
+//    report 1 verbatim: "maybe better a dropdown on the left page
+//    with the defect where the tests are shown, a click opens then
+//    the test on the right") — the left pane PICKS the defect (the
+//    DefectPicker combobox) and lists its tests BELOW it; a test
+//    click opens the detail on the RIGHT. The master-detail is never
+//    covered: switching defects always switches the test list, no
+//    close-first trap. The #rid push law stays every test open's own.
+//    View state, never URL state: the tab is a run-scoped lens, the
+//    URL's selection law stays the tests'. ──────────────────────
 const selectedDefectId = ref('')
 const selectedDefect = computed(() => defectsRows.value.find((d) => d.id === selectedDefectId.value) ?? null)
 
@@ -1628,7 +1646,13 @@ let dtseq = 0
 const DEFECT_OCCURRENCE_PAGE = 200
 const DEFECT_OCCURRENCE_PAGES = 3 // 600 newest occurrences walked, then honest cap
 
-async function fetchDefectTests(defectId: string) {
+/** the walked tests per defect (this run's scope), cached so a
+ *  defect RE-switch renders instantly and the membership law can
+ *  judge a cached walk. Cleared on every defects-feed landing (a
+ *  fresh feed means fresh occurrences); bounded at the newest 24. */
+const defectTestsCache = new Map<string, { rows: DefectTestRow[]; capped: boolean }>()
+
+async function fetchDefectTests(defectId: string): Promise<DefectTestRow[] | null> {
   const mySeq = ++dtseq
   defectTestsLoading.value = true
   defectTestsCapped.value = false
@@ -1662,24 +1686,63 @@ async function fetchDefectTests(defectId: string) {
       if (!cursor) break
       if (page === DEFECT_OCCURRENCE_PAGES - 1) capped = true
     }
-    if (mySeq !== dtseq) return
+    if (mySeq !== dtseq) return null
     // newest first (the endpoint's order kept), deduped by result
     const seen = new Set<string>()
-    defectTests.value = rows.filter((r) => (seen.has(r.resultId) ? false : seen.add(r.resultId)))
+    const deduped = rows.filter((r) => (seen.has(r.resultId) ? false : seen.add(r.resultId)))
+    defectTests.value = deduped
     defectTestsCapped.value = capped
+    defectTestsCache.set(defectId, { rows: deduped, capped })
+    if (defectTestsCache.size > 24) defectTestsCache.delete(defectTestsCache.keys().next().value ?? '')
+    return deduped
   } catch {
-    if (mySeq !== dtseq) return
+    if (mySeq !== dtseq) return null
     defectTests.value = [] // the pane degrades to the honest empty state
+    return null
   } finally {
     if (mySeq === dtseq) defectTestsLoading.value = false
   }
 }
 
-function selectDefect(d: Defect) {
+/** THE MEMBERSHIP LAW (the owner's report 1: a defect switch must
+ *  always visibly change the tests): an open test survives a defect
+ *  switch only when it belongs to the new defect's tests in THIS
+ *  run — else it clears honestly (a dismissal: the hash is replaced
+ *  away, no history entry). Judged against a SUCCESSFUL walk only —
+ *  a failed walk knows nothing — and only on a VIEWER-DRIVEN pick:
+ *  the feed's background auto-pick (boot, a live settle) never
+ *  closes an open test (the demo-proven trap: a deep-linked detail
+ *  vanished ~500ms after boot because the auto-picked first defect
+ *  didn't contain it). */
+function enforceDefectMembership(rows: DefectTestRow[]) {
+  const rid = parsedHash.value.rid
+  if (rid && !rows.some((r) => r.resultId === rid)) clearSelection()
+}
+
+/** pick a defect: `enforce` marks a VIEWER-DRIVEN pick (the picker),
+ *  which the membership law judges; the feed's own hand-offs (the
+ *  landing auto-pick, a settle's first-remaining pick) pass false */
+function selectDefect(d: Defect, enforce = false) {
   if (selectedDefectId.value === d.id) return
   selectedDefectId.value = d.id
   selectedAttachmentId.value = ''
-  void fetchDefectTests(d.id)
+  // a cached walk renders instantly (and the membership law judges
+  // it now); a fresh one clears the list honestly first — the new
+  // defect's tests are NOT the old defect's, a stale flash would lie
+  const cached = defectTestsCache.get(d.id)
+  if (cached) {
+    defectTests.value = cached.rows
+    defectTestsCapped.value = cached.capped
+    defectTestsLoading.value = false
+    if (enforce) enforceDefectMembership(cached.rows)
+    return
+  }
+  defectTests.value = []
+  void (async () => {
+    const rows = await fetchDefectTests(d.id)
+    if (rows === null || selectedDefectId.value !== d.id) return
+    if (enforce) enforceDefectMembership(rows)
+  })()
 }
 function clearDefectSelection() {
   selectedDefectId.value = ''
@@ -1698,7 +1761,7 @@ watch(selectedDefectId, (id) => {
  *  resolve reaches beyond the loaded page through the id== fetch. */
 function openDefectTest(resultId: string) {
   void resolveRid(resultId)
-  writeSelectionHash(`#${encodeURIComponent(resultId)}`, 'push')
+  writeReportHash(selectionReportHash(resultId, parsedHash.value.tab), 'push')
 }
 
 // ── failures-by-reason over the projection (§4: the Failures tab) ─────────
@@ -2159,16 +2222,9 @@ watch(
       // R3: the sheet posture's view state never leaks across runs —
       // the overview sheet folds
       overviewSheet.value = false
-      // ITEM 2: the pane tab is session-scoped PER PROJECT — a run switch
-      // inside the same project keeps it, a project switch restores that
-      // project's own pick (the tree grouping's law). fix-meta-tab: the
-      // fresh-run law re-arms on EVERY run switch (a new run's view
-      // starts under the law — the owner's info-first demand is per run,
-      // not per session), so the flags reset BEFORE the restore write
-      // (the persistence watcher only records real picks)
-      paneTabUserPicked.value = false
-      metaAutoPicked.value = false
-      paneTab.value = restorePaneTab()
+      // fix-report-tab-hash: nothing to reset — the tab is DERIVED from
+      // the URL (switchRun's push drops the old hash; the new run's own
+      // counters answer the fresh-run law)
     }
     void fetchRun()
     void fetchResults()
@@ -2179,14 +2235,14 @@ watch(
     // run switch (the store's shared connection widens/narrows with it)
     subscribeLive()
     // a hash sitting in the URL selects once the list lands (deep link)
-    if (hashRid()) void resolveRid(hashRid())
+    if (parsedHash.value.rid) void resolveRid(parsedHash.value.rid)
   },
   { immediate: true },
 )
 
 // results landing may resolve a pending deep-link hash (local hit path)
 watch(results, () => {
-  const rid = hashRid()
+  const rid = parsedHash.value.rid
   if (rid && (!selected.value || selected.value.id !== rid)) void resolveRid(rid)
 })
 
@@ -2204,12 +2260,32 @@ watch(results, () => {
 // flips cost one fan-out, not one per flip. Seq guards make overlaps
 // safe.
 let tabDataTimer: ReturnType<typeof setTimeout> | null = null
+/** the debounced fan-out's body (shared by the watcher and the
+ * Defects-tab-open flush below) */
+function fireTabData() {
+  void fetchDefects()
+  void fetchRunSuggestions()
+}
+/** the owner's report 2: opening the Defects tab while the trailing
+ *  debounce still holds the fan-out fires it immediately — the feed
+ *  answers in single-digit ms, the wait was the pause, not the fetch.
+ *  The CLICK path calls this directly; the watcher below covers the
+ *  tab's every OTHER arrival (a #tab=defects deep link, a Back return
+ *  onto the tab-hash entry) — idempotent, a fired timer is gone */
+function flushTabData() {
+  if (!tabDataTimer) return
+  clearTimeout(tabDataTimer)
+  tabDataTimer = null
+  fireTabData()
+}
+watch(paneTab, (t) => {
+  if (t === 'defects') flushTabData()
+})
 watch([() => run.value, results], () => {
   if (tabDataTimer) clearTimeout(tabDataTimer)
   tabDataTimer = setTimeout(() => {
     tabDataTimer = null
-    void fetchDefects()
-    void fetchRunSuggestions()
+    fireTabData()
   }, 250)
 })
 
@@ -2999,13 +3075,25 @@ const durationText = computed(() => {
             tabindex="-1"
             @keydown="onBrowserKeydown"
           >
-            <p
+            <!-- THE HONEST LOADING (the owner's report 2): the flat
+                 set's first load renders the LIST's shape (status dot +
+                 name line + count), never a text-only pause -->
+            <ul
               v-if="resultsLoading && !results.length"
-              class="rp-none"
+              class="rp-skelrows"
+              data-testid="report-results-loading"
               aria-busy="true"
             >
-              loading results…
-            </p>
+              <li
+                v-for="i in 9"
+                :key="i"
+                class="rp-skelrow"
+              >
+                <span class="rp-skblock sq" />
+                <span class="rp-skblock w60" />
+                <span class="rp-skblock w15" />
+              </li>
+            </ul>
             <ResultsTreeSidebar
               v-show="!searchActive && transition === ''"
               ref="treeRef"
@@ -3083,8 +3171,25 @@ const durationText = computed(() => {
           class="rp-tabbody"
           data-testid="run-meta-body"
         >
+          <!-- the envelope's first load: the properties' shape (a key
+               line + a value line per row), never a blank pane -->
+          <ul
+            v-if="runLoading && !run"
+            class="rp-skelrows rp-meta-skel"
+            data-testid="run-meta-loading"
+            aria-busy="true"
+          >
+            <li
+              v-for="i in 5"
+              :key="i"
+              class="rp-skelrow"
+            >
+              <span class="rp-skblock w25k" />
+              <span class="rp-skblock w60" />
+            </li>
+          </ul>
           <MetadataSection
-            v-if="metaExecutorRows.length"
+            v-else-if="metaExecutorRows.length"
             class="rp-meta"
             title="Executor"
             :rows="metaExecutorRows"
@@ -3150,10 +3255,14 @@ const durationText = computed(() => {
           </p>
         </div>
 
-        <!-- ══ DEFECTS (the master-detail): the run-scoped structured
-               filter, this run's defects, the merge-candidate
-               suggestions; selecting a defect shows its tests in this
-               run in the right plane -->
+        <!-- ══ DEFECTS (fix-defect-tab-ux, the PICKER composition — the
+               owner's report 1: "a dropdown on the left page with the
+               defect where the tests are shown, a click opens then the
+               test on the right"): the run-scoped structured filter,
+               the defect PICKER, the picked defect's tests BELOW it
+               (a click opens the detail on the RIGHT — the
+               master-detail is never covered), and the merge-candidate
+               suggestions -->
         <div
           v-else-if="paneTab === 'defects'"
           class="rp-tabbody"
@@ -3170,64 +3279,133 @@ const durationText = computed(() => {
             testid="run-defect-filter"
             @update:filter="defectFilter = $event"
           />
-          <p
+
+          <!-- THE HONEST LOADING (the owner's report 2: "show proper
+               loading/progress"): the feed's first load renders the
+               composition's SHAPE as skeletons — the picker bar, then
+               test rows — never a blank pause (a refresh with rows
+               loaded never blanks them, the B3 law) -->
+          <div
             v-if="defectsLoading && !defectsRows.length"
-            class="rp-none"
+            class="rp-tabbody-loading"
+            data-testid="run-defects-loading"
             aria-busy="true"
           >
-            Loading defects…
-          </p>
-          <template v-else-if="defectsRows.length">
-            <p class="rp-scope-hint">
-              Defects with occurrences in this run
-            </p>
-            <ul class="rp-defects">
+            <span class="rp-skelbar" />
+            <ul class="rp-skelrows">
               <li
-                v-for="d in defectsRows"
-                :key="d.id"
+                v-for="i in 6"
+                :key="i"
+                class="rp-skelrow"
               >
-                <button
-                  type="button"
-                  class="rp-defect-row"
-                  :class="{ sel: selectedDefectId === d.id }"
-                  :aria-pressed="selectedDefectId === d.id"
-                  :data-testid="`run-defect-row-${d.id}`"
-                  :title="`${d.title}\n${d.occurrences} occurrences in this run's scope — click to show this run's tests with this defect`"
-                  @click="selectDefect(d)"
-                >
-                  <span
-                    class="rp-defect-state"
-                    :class="d.state"
-                  >{{ d.state }}</span>
-                  <span class="rp-defect-title">{{ d.title }}</span>
-                  <span class="rp-dim tor-nums">{{ d.occurrences }}×</span>
-                </button>
-                <router-link
-                  class="rp-defect-open"
-                  :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: d.id } }"
-                  :title="`Open ${d.title} in Defects`"
-                  :aria-label="`Open defect ${d.title} in Defects`"
-                  :data-testid="`run-defect-open-${d.id}`"
-                ><TorIcon
-                  name="external"
-                  :size="12"
-                /></router-link>
+                <span class="rp-skblock sq" />
+                <span class="rp-skblock w60" />
+                <span class="rp-skblock w15" />
               </li>
             </ul>
+          </div>
+
+          <template v-else>
+            <!-- THE DEFECT PICKER: this run's defects in a combobox; the
+                 pick drives the test list below (auto-picked from the
+                 feed's first defect on landing) -->
+            <DefectPicker
+              :defects="defectsRows"
+              :selected-id="selectedDefectId"
+              :project="project"
+              @select="(d: Defect) => selectDefect(d, true)"
+            />
+
+            <!-- THE PICKED DEFECT'S TESTS in this run: one row per
+                 occurrence; a click opens the detail on the RIGHT (the
+                 #rid push law) — the list stays, never covered -->
+            <div
+              v-if="selectedDefect"
+              class="rp-dtests"
+              data-testid="run-defect-tests"
+            >
+              <p class="rp-scope-hint rp-dtests-hint">
+                Tests with this defect in this run
+                <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }} in this run</span>
+                <router-link
+                  class="rp-defects-all"
+                  :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: selectedDefect.id } }"
+                  :title="`Open ${selectedDefect.title} in Defects`"
+                >Open in Defects</router-link>
+              </p>
+              <ul
+                v-if="defectTestsLoading && !defectTests.length"
+                class="rp-skelrows rp-dtests-list"
+                data-testid="run-defect-tests-loading"
+                aria-busy="true"
+              >
+                <li
+                  v-for="i in 5"
+                  :key="i"
+                  class="rp-skelrow"
+                >
+                  <span class="rp-skblock sq" />
+                  <span class="rp-skblock w60" />
+                  <span class="rp-skblock w15" />
+                </li>
+              </ul>
+              <ul
+                v-else-if="defectTests.length"
+                class="rp-dtests-list"
+              >
+                <li
+                  v-for="t in defectTests"
+                  :key="t.resultId"
+                >
+                  <button
+                    type="button"
+                    class="rp-dt-row"
+                    :class="{ sel: selected?.id === t.resultId }"
+                    :aria-current="selected?.id === t.resultId ? 'true' : undefined"
+                    :data-testid="`run-defect-test-${t.resultId}`"
+                    :title="`${t.name} — ${t.status}; click to open the test detail on the right`"
+                    @click="openDefectTest(t.resultId)"
+                  >
+                    <StatusLabel :status="t.status" />
+                    <span class="rp-dt-name">{{ t.name }}</span>
+                    <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
+                  </button>
+                </li>
+              </ul>
+              <p
+                v-else
+                class="rp-none"
+              >
+                No tests with this defect in this run (its occurrences here were pruned or hidden).
+              </p>
+              <p
+                v-if="defectTestsCapped"
+                class="rp-none"
+              >
+                occurrence walk capped: open the defect in Defects for the full history.
+              </p>
+            </div>
+
+            <p
+              v-else-if="defectsRows.length"
+              class="rp-none"
+            >
+              Pick a defect above to list its tests in this run.
+            </p>
+            <p
+              v-else
+              class="rp-none"
+              data-testid="run-defects-empty"
+            >
+              {{
+                hasFailures
+                  ? (runSuggestions.length
+                    ? 'No confirmed defects in this run: its failures pend below, awaiting triage.'
+                    : 'No defects in this run: its failures triaged clean or still unconfirmed.')
+                  : 'No failures in this run: nothing to triage.'
+              }}
+            </p>
           </template>
-          <p
-            v-else
-            class="rp-none"
-            data-testid="run-defects-empty"
-          >
-            {{
-              hasFailures
-                ? (runSuggestions.length
-                  ? 'No confirmed defects in this run: its failures pend below, awaiting triage.'
-                  : 'No defects in this run: its failures triaged clean or still unconfirmed.')
-                : 'No failures in this run: nothing to triage.'
-            }}
-          </p>
 
           <!-- THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
                owner: "I have a test run which fails, but no defects, is
@@ -3353,7 +3531,25 @@ const durationText = computed(() => {
           class="rp-tabbody"
           data-testid="run-attachments-body"
         >
-          <template v-if="globalAttachmentRows.length || globalCaptureRows.length">
+          <!-- the envelope's first load: the globals list's shape (file
+               icon + name + size), never a blank pane -->
+          <ul
+            v-if="runLoading && !run"
+            class="rp-skelrows"
+            data-testid="run-attachments-loading"
+            aria-busy="true"
+          >
+            <li
+              v-for="i in 4"
+              :key="i"
+              class="rp-skelrow"
+            >
+              <span class="rp-skblock sq" />
+              <span class="rp-skblock w60" />
+              <span class="rp-skblock w15" />
+            </li>
+          </ul>
+          <template v-else-if="globalAttachmentRows.length || globalCaptureRows.length">
             <p
               v-if="globalAttachmentRows.length"
               class="rp-scope-hint"
@@ -3556,74 +3752,12 @@ const durationText = computed(() => {
         </button>
       </div>
 
-      <!-- ══ THE DEFECT TESTS STATE (the Defects tab's master-detail
-           right plane): a selected defect with no test open shows its
-           tests in THIS run — one row per occurrence; a click opens
-           the report's own detail (the #rid push law). A test open
-           (the URL's hash) always wins — the deep-link law. -->
-      <div
-        v-if="!selected && !selectLoading && !selectMissing && selectedDefect && paneTab === 'defects'"
-        class="rp-detail rp-defect-tests"
-        data-testid="run-defect-tests"
-      >
-        <header class="rp-dt-head">
-          <span
-            class="rp-defect-state"
-            :class="selectedDefect.state"
-          >{{ selectedDefect.state }}</span>
-          <h2
-            class="rp-dt-title"
-            :title="selectedDefect.title"
-          >
-            {{ selectedDefect.title }}
-          </h2>
-          <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }} in this run</span>
-          <router-link
-            class="rp-defects-all"
-            :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: selectedDefect.id } }"
-          >Open in Defects</router-link>
-        </header>
-        <p
-          v-if="defectTestsLoading && !defectTests.length"
-          class="rp-none"
-          aria-busy="true"
-        >
-          loading this defect’s tests…
-        </p>
-        <ul
-          v-else-if="defectTests.length"
-          class="rp-dt-list"
-        >
-          <li
-            v-for="t in defectTests"
-            :key="t.resultId"
-          >
-            <button
-              type="button"
-              class="rp-dt-row"
-              :data-testid="`run-defect-test-${t.resultId}`"
-              :title="`${t.name} — ${t.status}; click to open the test detail`"
-              @click="openDefectTest(t.resultId)"
-            >
-              <StatusLabel :status="t.status" />
-              <span class="rp-dt-name">{{ t.name }}</span>
-              <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
-            </button>
-          </li>
-        </ul>
-        <p
-          v-else
-          class="rp-none"
-        >
-          No tests with this defect in this run (its occurrences here were pruned or hidden).
-        </p>
-        <p
-          v-if="defectTestsCapped"
-          class="rp-none"
-        >
-          occurrence walk capped: open the defect in Defects for the full history.
-        </p>
-      </div>
+      <!-- ══ THE RIGHT PLANE (fix-defect-tab-ux): the Defects tab no
+           longer claims a right-plane block of its own — its test
+           list lives LEFT under the picker, so the detail payload
+           (ReportDetailBody: the open test's detail, resolving,
+           missing, or the run overview) owns the right at every tab;
+           only the Attachments tab's preview keeps its pane block -->
 
       <!-- ══ THE ATTACHMENT PREVIEW STATE (the Attachments tab's
            master-detail right plane): the shared AttachmentChip in its
@@ -3631,7 +3765,7 @@ const durationText = computed(() => {
            detail's chips use, the pane just gives it room (no inline
            max-height cap, fullscreen still one click away). -->
       <div
-        v-else-if="!selected && !selectLoading && !selectMissing && selectedAttachment && paneTab === 'attachments'"
+        v-if="!selected && !selectLoading && !selectMissing && selectedAttachment && paneTab === 'attachments'"
         class="rp-detail rp-att-pane"
         data-testid="run-attachment-preview"
       >
@@ -4514,34 +4648,33 @@ const durationText = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* the right plane's defect-tests list */
-.rp-defect-tests {
+/* ── THE DEFECTS TAB'S PICKER COMPOSITION (fix-defect-tab-ux): the
+ * picked defect's tests list LEFT, under the picker; a click opens
+ * the detail RIGHT (never covering this list) */
+.rp-dtests {
   display: flex;
   flex-direction: column;
 }
-.rp-dt-head {
+.rp-dtests-hint {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--tor-space-2);
-  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-  flex-wrap: wrap;
 }
-.rp-dt-title {
-  margin: 0;
-  min-width: 0;
-  flex: 1;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.rp-dtests-hint .rp-dim {
+  font-size: var(--tor-text-min);
+  letter-spacing: 0;
+  text-transform: none;
 }
-.rp-dt-list {
+.rp-dtests-hint .rp-defects-all {
+  margin-left: auto;
+  font-size: var(--tor-text-min);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.rp-dtests-list {
   list-style: none;
-  margin: 0;
-  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-5);
+  margin: var(--tor-space-1) 0 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -4549,15 +4682,15 @@ const durationText = computed(() => {
 .rp-dt-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--tor-text-sm);
+  font-size: var(--tor-text-xs);
   text-align: left;
   cursor: pointer;
   min-width: 0;
@@ -4570,12 +4703,89 @@ const durationText = computed(() => {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+/* the OPEN test's row: the same selected family as the tree's rows */
+.rp-dt-row.sel {
+  background: var(--color-accent-bg-subtle);
+  box-shadow: inset 3px 0 0 var(--color-intent-primary-bg);
+}
 .rp-dt-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* ── THE HONEST LOADING (the owner's report 2): shape-matched
+ * skeletons — quiet rows on the pane surface, opacity shimmer
+ * (static under reduced motion), never a spinner-only pause. Shared
+ * by every tab body's first load (defects, tests, meta, attachments) */
+.rp-tabbody-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding-top: var(--tor-space-1);
+}
+.rp-skelbar {
+  display: block;
+  height: 30px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-border-subtle);
+  animation: rp-skel-shimmer 1.4s ease-in-out infinite;
+}
+.rp-skelrows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-skelrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 6px;
+}
+.rp-skblock {
+  height: 10px;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-border-subtle);
+  animation: rp-skel-shimmer 1.4s ease-in-out infinite;
+}
+.rp-skblock.sq {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.rp-skblock.w60 {
+  width: 60%;
+}
+.rp-skblock.w15 {
+  flex: none;
+  width: 15%;
+  margin-left: auto;
+}
+.rp-skblock.w25k {
+  flex: none;
+  width: 25%;
+}
+@keyframes rp-skel-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-skelbar,
+  .rp-skblock {
+    animation: none;
+  }
 }
 /* the attachment preview pane: the chip's preview grows (the inline
  * cap is a detail-column constraint, not a pane law) */

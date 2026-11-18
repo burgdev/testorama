@@ -259,6 +259,7 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-browser"]').exists()).toBe(true)
     await w.find('[data-testid="pane-tab-meta"]').trigger('click')
+    await settle() // fix-report-tab-hash: the switch follows the pushed hash
     expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
     w.unmount()
@@ -271,6 +272,27 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     const items = w.findAll('.rp-menu-item').map((b) => b.text())
     expect(items.join('|')).toContain('External report')
     expect(items.join('|')).not.toContain('Full size')
+    w.unmount()
+  })
+
+  it('fix-report-tab-hash: the tab hash law holds at compact — #tab=meta deep-links, a tab click writes the hash, a tab hash NEVER opens the sheet', async () => {
+    stubTiers(true, false)
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#tab=meta`)
+    expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
+    // only a #<rid> pushes the sheet — a tab hash is list-level state
+    expect(sheet()).toBeNull()
+    // the strip is the sheet's strip too (paneTab shared): an
+    // interaction pushes the explicit tab hash at every tier
+    await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#tab=attachments')
+    expect(w.find('[data-testid="run-attachments-body"]').exists()).toBe(true)
+    // and Back restores the prior tab at compact too
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#tab=meta')
+    expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
     w.unmount()
   })
 })

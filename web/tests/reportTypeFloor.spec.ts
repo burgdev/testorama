@@ -38,8 +38,11 @@ const LEDGER: Record<string, [number, number]> = {
   // the .rp-badge count numeral (content, --tor-text-min) moved with
   // its family into the shared chrome file below; +2 aux
   // (fix-suggestions-surface): the pending-suggestion row's Confirm
-  // verb and the confirmed-vs-pending law line — both auxiliary
-  'src/views/TestRunReportView.vue': [5, 4],
+  // verb and the confirmed-vs-pending law line — both auxiliary;
+  // +2 content (fix-defect-tab-ux): the picked defect's test count
+  // and the Open in Defects action riding the picker-composition
+  // hint row (a count that matters + an action label — content)
+  'src/views/TestRunReportView.vue': [5, 6],
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [5, 9], // +1: the compact stack's BASE/CURRENT row labels (fix-b1b-musts B1B-02, tertiary side markers)
@@ -113,11 +116,11 @@ describe('report type floor — RECORDED USER RULING 2', () => {
     expect(drift.join('\n')).toBe('')
   })
 
-  it('every use classified content actually reads the floor token (32 of 67: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design)', () => {
+  it('every use classified content actually reads the floor token (34 of 69: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux)', () => {
     const total = Object.values(LEDGER).reduce(
       (acc, [, content]) => acc + content,
       0,
     )
-    expect(total).toBe(32)
+    expect(total).toBe(34)
   })
 })

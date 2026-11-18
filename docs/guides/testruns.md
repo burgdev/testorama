@@ -46,7 +46,11 @@ The **Test runs** list carries the query surfaces:
   **Attachments** — each own the FULL height of the left pane: the
   active tab's content replaces the pane below the strip (the same
   section anatomy Allure's own report uses), never a panel squeezed
-  beside the tree.
+  beside the tree. The active tab rides the URL hash — `#tab=meta`
+  is a shareable link to the Meta tab (and it composes with a selected
+  test: `#<test-id>&tab=meta` keeps both facts in one URL). A run opened
+  without a tab hash always starts on *Tests*; the browser Back
+  button walks your tab history inside the report.
 - **Tests** carries the whole browsing surface: the search bar (plain
   words match test names, `key:value` tokens match the run's labels),
   the quick filters — *Failures* (failed + broken in one click, flat
@@ -62,12 +66,17 @@ The **Test runs** list carries the query surfaces:
   *Executor* (executor and build context), *Environments* (env
   properties, prefix-stripped), *Other* — plus the run's rendered
   links; the run overview rides the right pane.
-- **Defects** is the run-scoped triage master-detail: the structured
-  filter (status, category, test case — always scoped to this run),
-  this run's defect rows, and the merge suggestions into them. Click a
-  defect to see every test with that defect in this run on the right;
-  click a test to open its detail (the browser Back returns to the
-  defect's list). Each row keeps its ↗ link to the defect's own page.
+- **Defects** is the run-scoped triage picker: the structured filter
+  (status, category, test case — always scoped to this run) sits over
+  a dropdown of this run's defects. Picking a defect lists every test
+  with that defect in this run below the picker (the newest defect is
+  pre-picked when the feed lands); clicking a test opens its detail on
+  the right pane — the test list is never covered, so switching
+  defects always switches the list. An open test survives a defect
+  switch only when it belongs to the new defect; otherwise it closes
+  honestly and the overview returns. Each picker option keeps its ↗
+  link to the defect's own page, and the merge suggestions into this
+  run's defects ride below the test list.
 - **Attachments** lists only the run's **global** attachments and
   captures (plus the global errors in their fold): click one to
   preview it in the right pane — the same viewer the test details
@@ -153,8 +162,8 @@ click one to open that run's report; the strip is keyboard-
 reachable too), and the environment and executor cards. The
 **Overview** button returns here from any selection, and the
 `(< back)` button walks one level down: a test closes to the pane, a
-defect's test list closes to the tab, and the entry posture leaves to
-the runs list.
+picked defect unpicks on the Defects tab, and the entry posture
+leaves to the runs list.
 
 ## Milestones
 

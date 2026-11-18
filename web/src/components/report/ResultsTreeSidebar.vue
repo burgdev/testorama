@@ -1075,13 +1075,32 @@ function select(node: TreeNode) {
          (the mode selector), the tree rows go — the host renders its
          flat result list on this surface below the sidebar. -->
     <template v-if="!isFlatMode">
-      <p
+      <!-- THE HONEST LOADING (fix-defect-tab-ux, the owner's report 2:
+           "show proper loading/progress"): the tree's first load
+           renders the ROWS' shape (chevron + status icon + name line +
+           count pill), never a text-only pause. A refresh with rows
+           loaded never blanks them. -->
+      <ul
         v-if="loading && !rootNodes.length"
-        class="tree-note"
+        class="tree-skel"
+        data-testid="report-tree-loading"
         aria-busy="true"
+        aria-label="Loading the results tree"
       >
-        loading tree…
-      </p>
+        <li
+          v-for="i in 9"
+          :key="i"
+          class="tree-skel-row"
+          :style="{ paddingLeft: `${(i % 3 === 0 ? 1 : 0) * 20}px` }"
+        >
+          <span class="tree-skel-block sq" />
+          <span
+            class="tree-skel-block"
+            :style="{ width: `${45 + ((i * 17) % 35)}%` }"
+          />
+          <span class="tree-skel-block pill" />
+        </li>
+      </ul>
       <ul
         v-else-if="rootNodes.length"
         class="tree-rows"
@@ -1307,6 +1326,57 @@ function select(node: TreeNode) {
   padding: var(--tor-space-3) var(--tor-space-2);
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
+}
+/* the tree's first-load skeleton: the row anatomy itself (status
+ * icon, name line, count pill), shimmer (static under reduced
+ * motion) — never a text-only pause */
+.tree-skel {
+  list-style: none;
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tree-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 26px;
+  padding: 0 7px;
+}
+.tree-skel-block {
+  height: 10px;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-border-subtle);
+  animation: tree-skel-shimmer 1.4s ease-in-out infinite;
+}
+.tree-skel-block.sq {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.tree-skel-block.pill {
+  flex: none;
+  width: 34px;
+  height: 14px;
+  border-radius: var(--tor-radius-pill);
+  margin-left: auto;
+}
+@keyframes tree-skel-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-skel-block {
+    animation: none;
+  }
 }
 .tree-rows {
   list-style: none;

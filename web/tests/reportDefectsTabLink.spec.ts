@@ -170,8 +170,8 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-describe("the report's Defects tab (overhaul-test-detail: the run-scoped master-detail)", () => {
-  it('a defect ROW selects in-pane; the ↗ affordance carries the defect DETAIL route (both triage paths live)', async () => {
+describe("the report's Defects tab (overhaul-test-detail → fix-defect-tab-ux: the run-scoped PICKER composition)", () => {
+  it('a defect OPTION in the picker selects in-pane; the ↗ affordance carries the defect DETAIL route (both triage paths live)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -180,22 +180,30 @@ describe("the report's Defects tab (overhaul-test-detail: the run-scoped master-
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    // the row is the in-pane selection (the owner: "on selection show
-    // all tests to one defect")
+    // the feed's landing auto-picked the first defect — the trigger
+    // names it; the popup carries the options
+    const picker = wrapper.find('[data-testid="run-defect-picker"]')
+    expect(picker.text()).toContain('Failed: login matrix')
+    await picker.trigger('click')
+    await settle()
+    // the option is the in-pane selection (the owner: "on selection
+    // show all tests to one defect") — the feed's auto-pick already
+    // selected it; clicking it again is idempotent
     const row = wrapper.find('[data-testid="run-defect-row-dfx_1"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('Failed: login matrix')
+    // the ↗ affordance (inside the popup, beside the option) keeps
+    // the B1A-06 triager path: the defect's own page, carrying the
+    // defect id — asserted while the popup is open (picking folds it)
+    const open = wrapper.find('[data-testid="run-defect-open-dfx_1"]')
+    expect(open.attributes('href')).toContain(`/defects/${DEFECT_ID}`)
     await row.trigger('click')
     await settle()
     expect(wrapper.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
-    // the ↗ affordance keeps the B1A-06 triager path: the defect's own
-    // page, carrying the defect id
-    const open = wrapper.find('[data-testid="run-defect-open-dfx_1"]')
-    expect(open.attributes('href')).toContain(`/defects/${DEFECT_ID}`)
     wrapper.unmount()
   })
 
-  it('selecting a defect shows ALL its tests in THIS run in the right plane; a test click opens the detail (the #rid law)', async () => {
+  it('the picked defect shows ALL its tests in THIS run in the LEFT list; a test click opens the detail RIGHT (the #rid law, the list stays)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -204,16 +212,20 @@ describe("the report's Defects tab (overhaul-test-detail: the run-scoped master-
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    await wrapper.find('[data-testid="run-defect-row-dfx_1"]').trigger('click')
-    await settle()
-    const pane = wrapper.find('[data-testid="run-defect-tests"]')
-    expect(pane.text()).toContain('Failed: login matrix')
+    // the feed auto-picked dfx_1; its tests list in the LEFT pane,
+    // under the picker (fix-defect-tab-ux: never covered by a detail)
+    const pane = wrapper.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]')
+    expect(pane.exists()).toBe(true)
     expect(pane.text()).toContain('test_login') // the joined display name
-    // the test click opens the report's OWN detail — a shareable hash
+    // the test click opens the report's OWN detail on the RIGHT — a
+    // shareable hash. opened UNDER the Defects tab, the hash composes
+    // — both facts ride (#<rid>&tab=defects) — while the left list
+    // STAYS
     await wrapper.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
-    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#ra')
-    expect(wrapper.find('[data-testid="run-defect-tests"]').exists()).toBe(false)
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toContain('ra')
+    expect(wrapper.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]').exists()).toBe(true)
+    expect(wrapper.find('.rp-detail-body').exists()).toBe(true)
     wrapper.unmount()
   })
 

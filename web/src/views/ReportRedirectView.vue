@@ -19,6 +19,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { projectsStoreOrNull, spaceSegmentOf } from '@/lib/spaceNav'
+import { reportHashRid } from '@/lib/reportHash'
 
 const route = useRoute()
 const router = useRouter()
@@ -45,14 +46,19 @@ async function redirect() {
     const spaceId = spaceSegmentOf(project, projects?.items ?? [])
     // the hash lives on the ROUTE (memory-history mounts in tests never
     // see it in window.location — and even in a browser the route object
-    // is the single source of truth)
+    // is the single source of truth). fix-report-tab-hash: the hash may
+    // carry tab segments beside the rid — parse it with the grammar
+    // (lib/reportHash), never slice it by hand
+    const rid = reportHashRid(route.hash)
     const hash = route.hash || undefined
     // ?layout=single + #rid was the detail-only mount — its successor is
-    // the chrome-free external view (same content, own shareable URL).
-    if (route.query.layout === 'single' && hash) {
+    // the chrome-free external view (same content, own shareable URL);
+    // a tab-only hash has no result to show alone, so it rides the
+    // report redirect verbatim instead
+    if (route.query.layout === 'single' && rid) {
       await router.replace({
         name: 'report-external',
-        params: { spaceId, project, testrunId: testrunId.value, resultId: decodeURIComponent(hash.slice(1)) },
+        params: { spaceId, project, testrunId: testrunId.value, resultId: rid },
       })
       return
     }

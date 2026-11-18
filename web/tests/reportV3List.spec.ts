@@ -255,13 +255,23 @@ describe('item 2 — the run-summary tabs carry counts', () => {
     // the badges ride the tabs (Counter islands — plain text in jsdom)
     expect(w.find('[data-testid="pane-tab-defects"]').text()).toContain('2')
     expect(w.find('[data-testid="pane-tab-attachments"]').text()).toContain('4')
-    // the panel content matches the badge: the Defects tab lists both
+    // the panel content matches the badge: the Defects tab PICKS the
+    // first defect (fix-defect-tab-ux: the feed's landing auto-picks
+    // — the trigger names it, its tests list below; the second
+    // defect rides the picker's popup, the badge carries the count)
+    // (fix-report-tab-hash: the tab switch follows the pushed hash —
+    // flush the router navigation before asserting the panel)
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
-    expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('Defect d1')
-    expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('Defect d2')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(w.find('[data-testid="run-defect-picker"]').text()).toContain('Defect d1')
+    await w.find('[data-testid="run-defect-picker"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="run-defect-row-d2"]').text()).toContain('Defect d2')
     // and Attachments lists the four GLOBAL artifacts (2 attachments +
     // 2 captures — the per-result rows are retired with the fan-out)
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
+    await flushPromises()
     const att = w.find('[data-testid="pane-panel-attachments"]').text()
     for (const n of ['shot-1', 'shot-2', 'run-stdout', 'run-stderr']) expect(att).toContain(n)
     expect(apiMock.mock.calls.some(([u]) => String(u).includes('/results/') && String(u).includes('/attachments'))).toBe(false)
@@ -493,8 +503,10 @@ describe('item 2 — tab-data edges (review round)', () => {
     // no badges on the empty tabs (Counter hidden when 0)
     expect(w.find('[data-testid="pane-tab-defects"]').text()).not.toContain('2')
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('No failures in this run')
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="pane-panel-attachments"]').text()).toContain('No global attachments on this run.')
     w.unmount()
   })
@@ -514,6 +526,7 @@ describe('item 2 — tab-data edges (review round)', () => {
     // the clean run owns the tabs: NO stale '2' badge from run l3
     expect(w.find('[data-testid="pane-tab-defects"]').text()).not.toContain('2')
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await flushPromises()
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('No failures in this run')
     w.unmount()
   })

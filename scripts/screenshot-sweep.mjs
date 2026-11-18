@@ -80,6 +80,15 @@ const ROUTES = [
   { name: 'login', path: '/login' },
   // the core journey: the demo report, its tabs
   { name: 'report-summary', path: `${DEMO}/testruns/${RUN}/report` },
+  // fix-defect-tab-ux: the Defects tab's PICKER composition — the
+  // auto-picked defect (the feed's landing picks it), its tests
+  // listed LEFT under the picker, the overview riding right; then a
+  // test OPEN from the list (the detail right, the list never covered)
+  { name: 'report-defects', path: `${DEMO}/testruns/${RUN}/report`, clicks: ['pane-tab-defects'] },
+  {
+    name: 'report-defects-open', path: `${DEMO}/testruns/${RUN}/report`,
+    clicks: ['pane-tab-defects', `run-defect-test-${RES_FXBOB}`],
+  },
   // R7 fix: tabs are CLICKED, not ?tab= (B0-09: round 1's ?tab=
   // captures were pixel-identical to summary). The detail tabs mount
   // on a selected result — the #<result-id> hash IS the selection
