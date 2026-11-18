@@ -401,14 +401,19 @@ async function load() {
         params: { limit: 1, state: 'closed' },
       }),
     ])
-    queue.value = q.data
-    queueTotal.value = q.page?.total ?? q.data.length
-    openRows.value = open.data
-    closedRows.value = closed.data
-    mutes.value = m.data
-    mutesTotal.value = m.page?.total ?? m.data.length
-    openTotal.value = openAll.page?.total ?? openAll.data.length
-    closedTotal.value = closedAll.page?.total ?? closedAll.data.length
+    // Go marshals a nil slice as JSON null — a feed that comes back
+    // `data: null` (the owner's other instance hit exactly this on the
+    // defects page: "Cannot read properties of null (reading 'map')").
+    // Every feed lands through the empty-array floor; the page renders
+    // the honest empty state instead of crashing.
+    queue.value = q.data ?? []
+    queueTotal.value = q.page?.total ?? (q.data ?? []).length
+    openRows.value = openAll.data ?? []
+    closedRows.value = closedAll.data ?? []
+    mutes.value = m.data ?? []
+    mutesTotal.value = m.page?.total ?? (m.data ?? []).length
+    openTotal.value = open.page?.total ?? (open.data ?? []).length
+    closedTotal.value = closed.page?.total ?? (closed.data ?? []).length
     // selection survives reloads only for rows still loaded (any kind)
     const shown = new Set(allRows.value.map((r) => r.id))
     selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
