@@ -108,7 +108,7 @@ var registryCapabilities = []CapabilitySpec{
 		Role: RoleProvider, Resource: "analytics", Qualifier: "collector",
 		Methods:     []string{MethodAnalyticsDescribe, MethodAnalyticsForwardEvent},
 		Since:       "1.1.0",
-		Description: "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event.",
+		Description: "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP, so a plugin can never widen CSP by itself); forwardEvent sends one server-side event.",
 	},
 	{
 		Role: RoleHook, Resource: "results", Qualifier: "transform",

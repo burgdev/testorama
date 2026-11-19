@@ -36,7 +36,8 @@ ALLOW=(
   'web/.lane-capture.mjs|chromium.launch|Playwright API call — the run-totals lane capture harness (b107a42, committed without an entry; flagged to the orchestrator — the parity-capture class)'
   'web/.lane-zoom.mjs|chromium.launch|Playwright API call — the run-totals lane zoom harness (b107a42, same class)'
   'web/.lane-sweep.mjs|chromium.launch|Playwright API call — the run-totals lane sweep harness (b107a42, same class)'
-  'web/tests/security/playwright.config.ts|launchOptions|Playwright API option — the same legitimate code-use class as chromium.launch (browser config, not product vocabulary)'
+  'web/tests/security/playwright.config.ts|launchOptions|Playwright API option — the same legitimate code-use class as chromium.launch (browser config, not product vocabulary)',
+  'docs-site/pnpm-lock.yaml|launch-editor|the npm lockfile pins the launch-editor dev-server package (machine artifact from the Docusaurus toolchain, not prose; pre-existed fix-docs-quality at HEAD 6f6a8778)'
   'evidence/sweep/audit.mjs|chromium.launch|Playwright API call — the ux-architecture-audit sweep harness (evidence scripts, not product copy)'
   'evidence/sweep/sweep.mjs|chromium.launch|Playwright API call — the fix-one-shell sweep harness (audit.mjs pointed at the scratch server, same class)'
   'scripts/screenshot-sweep.mjs|chromium.launch|Playwright API call — the fable Block 0 evidence sweep (same class as the audit/fix-one-shell harnesses: browser automation, not product copy)'

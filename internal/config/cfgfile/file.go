@@ -160,35 +160,34 @@ type Root struct {
 	Jobs *Jobs `toml:"jobs"`
 	// Upload body/file/part/zip hardening caps.
 	Limits *Limits `toml:"limits"`
-	// Remote-import server-side knobs (add-remote-import D3): SSRF
-	// posture and per-import caps. Credentials never live here — the
-	// [imports] section has no credential fields and imports.yaml in the
-	// config dir owns the secret store.
+	// Remote-import server-side knobs: SSRF posture and per-import
+	// caps. Credentials never live here: the [imports] section has no
+	// credential fields and imports.yaml in the config dir owns the
+	// secret store.
 	Imports *Imports `toml:"imports"`
-	// Issue-tracker outbound egress (fix-b4-musts B4-02): the SSRF
-	// guard is always on for tracker dials (scheme gate enforced at both
-	// def layers in the tracker package); this section carries the
-	// OPERATOR allowlist admitting on-prem private targets. Definitions
-	// live in trackers.yaml (config dir) or the API — never here.
+	// Issue-tracker outbound egress: the SSRF guard is always on for
+	// tracker dials (scheme gate enforced at both def layers in the
+	// tracker package); this section carries the OPERATOR allowlist
+	// admitting on-prem private targets. Definitions live in
+	// trackers.yaml (config dir) or the API, never here.
 	Trackers *Trackers `toml:"trackers"`
-	// Quality-gate deployment bound (openspec add-quality-gates): the
-	// per-policy rule cap. Policy definitions are per-project data (the
-	// gates API) — never here.
+	// Quality-gate deployment bound: the per-policy rule cap. Policy
+	// definitions are per-project data (the gates API), never here.
 	Gates *Gates `toml:"gates"`
-	// Web/TUI analytics (openspec add-pluggable-analytics): the GLOBAL
-	// deployment analytics provider. Zero telemetry by default — the
-	// default provider "none" makes the binary phone home exactly zero
-	// times. Native providers: umami | plausible; others via plugin
-	// builds. Boot-time only; restart to apply.
+	// Web/TUI analytics: the GLOBAL deployment analytics provider.
+	// Zero telemetry by default: the default provider "none" makes
+	// the binary phone home exactly zero times. Native providers:
+	// umami | plausible; others via plugin builds. Boot-time only;
+	// restart to apply.
 	Analytics *Analytics `toml:"analytics"`
-	// Error tracking (openspec add-pluggable-analytics): a
-	// Sentry-compatible DSN (Sentry SaaS or self-hosted GlitchTip). Empty
-	// = off: both SDKs (Go backend + SPA) stay compiled-in no-ops and make
-	// zero outbound requests. Boot-time only; restart to apply.
+	// Error tracking: a Sentry-compatible DSN (Sentry SaaS or
+	// self-hosted GlitchTip). Empty = off: both SDKs (Go backend + SPA)
+	// stay compiled-in no-ops and make zero outbound requests.
+	// Boot-time only; restart to apply.
 	Errors *Errors `toml:"errors"`
 	// Client-side defaults for the CLI family (run/watch/upload).
 	// Server-ignored: these knobs steer the CLIENT commands a repo runs
-	// (project, api_url, discovery_root, env_file) — the team-shared
+	// (project, api_url, discovery_root, env_file): the team-shared
 	// baseline a repository can commit next to its tests. Read via
 	// LoadClientSettings (client.go); flags always win over it.
 	CLI *CLI `toml:"cli"`
@@ -219,7 +218,7 @@ type CLI struct {
 
 type Server struct {
 	// HTTP listen address. Default "127.0.0.1:0": loopback with a
-	// kernel-picked free port (the bound URL is logged at boot) — set an
+	// kernel-picked free port (the bound URL is logged at boot); set an
 	// explicit address (":8080", "0.0.0.0:9000") when CI or other
 	// machines need a predictable port. Must not be empty; remove the
 	// line to keep the default. Env: TESTORAMA_ADDR.
@@ -231,7 +230,7 @@ type Server struct {
 	// code. Env: TESTORAMA_API_VERSION.
 	APIVersion *string `toml:"api_version"`
 	// This process's role set: "api" (HTTP only), "worker" (job
-	// registry only) or "all" (the default — the single-box setup).
+	// registry only) or "all" (the default, the single-box setup).
 	// Env: TESTORAMA_ROLES.
 	Roles *string `toml:"roles"`
 	// Config-as-code directory (spec 09 layout); empty = env-only
@@ -247,30 +246,30 @@ type Server struct {
 	// TESTORAMA_RATE_READ.
 	RateReadPerMin *int `toml:"rate_read_per_min"`
 	// Marks ONLY the attachment serving class CDN-public: attachment
-	// responses (report viewer + comment attachments — content-addressed,
+	// responses (report viewer + comment attachments; content-addressed,
 	// immutable) answer `Cache-Control: public, immutable, max-age=31536000`
 	// instead of private, so an operator-fronted PRIVATE CDN may retain and
-	// serve the bytes. Attachments can be sensitive — default false keeps
+	// serve the bytes. Attachments can be sensitive, so default false keeps
 	// every response private; synthesized report JSON is never publicized
 	// by this flag, and access control is unaffected either way. Boot-time
 	// only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.
 	PublicAttachments *bool `toml:"public_attachments"`
-	// User-content domain (add-security-gates 8.14): a separate
-	// REGISTRABLE host (like usercontent.example.com — lowercase DNS
+	// User-content domain: a separate REGISTRABLE host (like
+	// usercontent.example.com: lowercase DNS
 	// host, no scheme/port/path, at least one dot) that serves the
 	// user-content document bytes (HTML/SVG attachments, raw report
 	// files) via short-lived signed URLs, the githubusercontent.com
 	// model. Empty (default) = OFF, everything serves same-origin.
 	// The host must not share a registrable domain with the app
-	// (base_url host / org-host suffix) — validated at boot. Env:
+	// (base_url host / org-host suffix); validated at boot. Env:
 	// TESTORAMA_USER_CONTENT_DOMAIN.
 	UserContentDomain *string `toml:"user_content_domain"`
-	// Run the embedded DB migrations at boot. Default true — the
+	// Run the embedded DB migrations at boot. Default true: the
 	// zero-ops single-binary contract. Opting out (false) is the
 	// controlled-migration posture for cloud/rolling deploys: a migrate
 	// Job or InitContainer runs `testorama migrate`, and the replicas
 	// boot without migrating (no N-replica migration race, no
-	// version-skew window). A behind database is not guarded — queries
+	// version-skew window). A behind database is not guarded; queries
 	// on missing columns fail at runtime with the migrator's own
 	// errors; the skip is logged loudly at boot with the applied schema
 	// version. Env: TESTORAMA_MIGRATE_ON_BOOT (0/false opts out);
@@ -294,12 +293,12 @@ type TLS struct {
 	// together; must not be empty when the section is present. Env:
 	// TESTORAMA_TLS_CERT_FILE.
 	CertFile *string `toml:"cert_file"`
-	// PEM private-key file (a PATH, not a secret — the pointed-at file
+	// PEM private-key file (a PATH, not a secret; the pointed-at file
 	// holds the key material and is never the config file). Env:
 	// TESTORAMA_TLS_KEY_FILE.
 	KeyFile *string `toml:"key_file"`
 	// Extra plain :80 listener that 308-redirects every request to the
-	// https URL. Default false — proxied deployments do NOT want it (the
+	// https URL. Default false; proxied deployments do NOT want it (the
 	// proxy owns port 80). Env: TESTORAMA_TLS_REDIRECT_HTTP.
 	RedirectHTTP *bool `toml:"redirect_http"`
 }
@@ -332,22 +331,21 @@ type Ingest struct {
 }
 
 type Auth struct {
-	// Deployment-time auth mode: none (default — loopback-safe),
+	// Deployment-time auth mode: none (default, loopback-safe),
 	// single-admin or keys. Env: TESTORAMA_AUTH.
 	Mode *string `toml:"mode"`
 	// single-admin mode's optional anonymous viewer (config-dir
-	// parity; no env var — path-keyed knob).
+	// parity; no env var, it is path-keyed).
 	AnonymousRead *bool `toml:"anonymous_read"`
 	// Explicit opt-in for auth=none on a non-loopback bind (trusted
-	// intranet / reverse-proxy-fronted only; a WARN is logged at boot —
+	// intranet / reverse-proxy-fronted only; a WARN is logged at boot, and
 	// /metrics keeps its scrape token). Env: TESTORAMA_AUTH_INSECURE_BIND.
 	InsecureBind *bool `toml:"insecure_bind"`
-	// OIDC login (add-mcp-oidc): the issuer URL for single sign-on on
-	// the login plane (https:// issuer; http allowed for loopback
-	// dev/test issuers). OFF unless set together with oidc_client_id.
-	// Env: TESTORAMA_OIDC_ISSUER_URL.
+	// OIDC login: the issuer URL for single sign-on on the login
+	// plane (https:// issuer; http allowed for loopback dev/test issuers).
+	// OFF unless set together with oidc_client_id. Env: TESTORAMA_OIDC_ISSUER_URL.
 	OIDCIssuerURL *string `toml:"oidc_issuer_url"`
-	// OIDC client id (public client — PKCE, no client secret exists by
+	// OIDC client id (public client, PKCE; no client secret exists by
 	// design; secrets never live in this file). Must be set together
 	// with oidc_issuer_url. Env: TESTORAMA_OIDC_CLIENT_ID.
 	OIDCClientID *string `toml:"oidc_client_id"`
@@ -356,20 +354,20 @@ type Auth struct {
 	// TESTORAMA_OIDC_SCOPES (comma-separated).
 	OIDCScopes []string `toml:"oidc_scopes"`
 	// Opt-in for issuers whose userinfo OMITS the email_verified claim:
-	// accept the missing claim as verified. Default false — a missing
+	// accept the missing claim as verified. Default false; a missing
 	// claim refuses the login (an explicit false refuses always). Only
 	// for issuers known never to send the claim. Env:
 	// TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.
 	AllowMissingEmailVerified *bool `toml:"oidc_allow_missing_email_verified"`
-	// OIDC resource server (add-mcp-remote slice 2): the issuer whose
-	// ACCESS TOKENS the server accepts as Bearer credentials on /mcp
-	// (and the API — one resolution path). https:// issuer (http allowed
-	// for loopback dev/test issuers). OFF unless set together with
-	// mcp_oidc_audience; requires auth.mode keys or single-admin. While
-	// on, any bearer without the tor_ prefix is offered to this issuer —
+	// OIDC resource server: the issuer whose ACCESS TOKENS the server
+	// accepts as Bearer credentials on /mcp (and the API; one
+	// resolution path). https:// issuer (http allowed for loopback
+	// dev/test issuers). OFF unless set together with mcp_oidc_audience;
+	// requires auth.mode keys or single-admin. While
+	// on, any bearer without the tor_ prefix is offered to this issuer:
 	// every Testorama-issued credential (admin, PAT, session, key)
 	// carries tor_; keep those whole (a mistyped admin token crosses to
-	// the issuer and is refused there — it never authenticates).
+	// the issuer and is refused there, so it never authenticates).
 	// Env: TESTORAMA_MCP_OIDC_ISSUER_URL.
 	MCPOIDCIssuerURL *string `toml:"mcp_oidc_issuer_url"`
 	// The audience this server answers to: tokens whose aud does not
@@ -377,7 +375,7 @@ type Auth struct {
 	// (e.g. "testorama"). Must be set together with
 	// mcp_oidc_issuer_url. Env: TESTORAMA_MCP_OIDC_AUDIENCE.
 	MCPOIDCAudience *string `toml:"mcp_oidc_audience"`
-	// Optional client id at the issuer — turns on the RFC 7662
+	// Optional client id at the issuer; turns on the RFC 7662
 	// introspection fallback for OPAQUE tokens (public client: no
 	// secret exists anywhere by law). Empty = opaque tokens refuse.
 	// Env: TESTORAMA_MCP_OIDC_CLIENT_ID.
@@ -424,9 +422,8 @@ type Limits struct {
 	// max_body_mb. Default 10. Env: TESTORAMA_ZIP_FACTOR. Must be a
 	// positive integer.
 	ZipBombFactor *int `toml:"zip_bomb_factor"`
-	// Cap on the number of files one ingest batch may carry
-	// (add-chunked-uploads). Default 20000. Env:
-	// TESTORAMA_MAX_BATCH_FILES. 0 = uncapped.
+	// Cap on the number of files one ingest batch may carry.
+	// Default 20000. Env: TESTORAMA_MAX_BATCH_FILES. 0 = uncapped.
 	MaxBatchFiles *int `toml:"max_batch_files"`
 }
 
@@ -456,7 +453,7 @@ type Imports struct {
 	RequestTimeout *string `toml:"request_timeout"`
 	// Salt executor-derived import refs with the source URL: a tier-2
 	// ref becomes '<job>#<order>@<8hex>' (the sha256 prefix of the
-	// normalized URL — the same hash the UP- assignment mints). Opt-in
+	// normalized URL, the same hash the UP- assignment mints). Opt-in
 	// collision split for fleets where bare buildNames repeat across
 	// branch jobs. Default false. Explicit refs and UP- assignments are
 	// never salted. Boot-time only; restart to apply.
@@ -471,11 +468,10 @@ type Trackers struct {
 	// AllowPrivateHosts is the OPERATOR allowlist admitting on-prem
 	// tracker targets at private addresses through the SSRF netguard
 	// (hosts like "jira.corp.local", IP literals, or CIDRs). The guard
-	// is ALWAYS ON for tracker egress — a tenant-writable base_url must
-	// never reach the operator's internal network — so this list, not a
+	// is ALWAYS ON for tracker egress: a tenant-writable base_url must
+	// never reach the operator's internal network, so this list, not a
 	// toggle, is the on-prem posture. Config-plane only; never writable
-	// through the API. Boot-time only; restart to apply. (Retires the
-	// old netguard opt-in: the default flipped, fable B4-02.)
+	// through the API. Boot-time only; restart to apply.
 	AllowPrivateHosts []string `toml:"allow_private_hosts"`
 }
 
@@ -495,12 +491,12 @@ type Gates struct {
 // never paths); any other tool is a plugin build. No identifier-shaped
 // values live here — site_id is the tool's public site/website id.
 type Analytics struct {
-	// Analytics provider: "none" (default — zero telemetry), "umami" or
+	// Analytics provider: "none" (default, zero telemetry), "umami" or
 	// "plausible" (native; compiled in). Env: TESTORAMA_ANALYTICS_PROVIDER.
 	Provider *string `toml:"provider"`
 	// The provider's script URL, injected into the SPA shell <head> when
 	// a native provider is set (https:// URL; for plausible use the
-	// manual variant, e.g. script.manual.js — the auto-tracking script is
+	// manual variant, e.g. script.manual.js; the auto-tracking script is
 	// refused at boot). Env: TESTORAMA_ANALYTICS_SCRIPT_URL.
 	ScriptURL *string `toml:"script_url"`
 	// The tool's site/website id (umami website id; plausible domain).

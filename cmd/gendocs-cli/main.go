@@ -228,14 +228,14 @@ func emitCfgRow(b *strings.Builder, key string, n cfgNode, envs *int) {
 	if n.envOnly {
 		name = "`" + key + "` *(env-only)*"
 	}
-	env := "—"
+	env := "(none)"
 	if n.env != "" {
 		env = "`" + n.env + "`"
 		*envs++
 	}
 	def := n.def
 	if def == "" {
-		def = "—"
+		def = "(none)"
 	} else {
 		def = "`" + def + "`"
 	}

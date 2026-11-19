@@ -1,7 +1,7 @@
 {
   "api": "1.1.0",
   "apiRange": "\u003e=1.0.0 \u003c2.0.0",
-  "transport": "JSON-RPC 2.0 over the plugin process's stdin/stdout, one JSON message per line (newline-delimited, same framing family as MCP stdio). stderr is host-captured diagnostics, never protocol. Host→plugin carries requests and notifications; plugin→host carries responses and only the log and progress notifications (plugin→host REQUESTS do not exist in v1 — the scoped API client is the named slice-2 extension).",
+  "transport": "JSON-RPC 2.0 over the plugin process's stdin/stdout, one JSON message per line (newline-delimited, same framing family as MCP stdio). stderr is host-captured diagnostics, never protocol. Host→plugin carries requests and notifications; plugin→host carries responses and only the log and progress notifications (plugin→host REQUESTS do not exist in v1; the scoped API client is the named slice-2 extension).",
   "maxWireLine": "64 MiB",
   "capabilities": [
     {
@@ -35,7 +35,7 @@
         "analytics.forwardEvent"
       ],
       "Since": "1.1.0",
-      "Description": "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event."
+      "Description": "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP, so a plugin can never widen CSP by itself); forwardEvent sends one server-side event."
     },
     {
       "Role": "hook",
@@ -119,7 +119,7 @@
       "direction": "host→plugin",
       "params": "{\"host\": {\"name\", \"version\"}, \"api\": \"1.1.0\", \"apiRange\": \"\u003e=1.0.0 \u003c2.0.0\", \"capabilities\": [\"provider:results.format\", …]}",
       "result": "{\"plugin\": {\"id\", \"name\", \"version\"}, \"api\": \"1.1.0\", \"capabilities\": [\"provider:results.format\", …]}",
-      "description": "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities are the registry's canonical grammar names (the pre-grammar 1.0.0 bare names were dropped in alpha). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.",
+      "description": "Handshake. Version rule (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 rule). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities are the registry's canonical grammar names (the pre-grammar 1.0.0 bare names were dropped in alpha). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.",
       "since": "1.0.0"
     },
     {
@@ -135,7 +135,7 @@
       "kind": "notification",
       "direction": "host→plugin",
       "params": "{\"name\": \"\u003ccredential-name\u003e\", \"values\": {…}}",
-      "description": "Pushes the plugin's named credential right after initialized — never through the environment, never through the manifest.",
+      "description": "Pushes the plugin's named credential right after initialized: never through the environment, never through the manifest.",
       "since": "1.0.0"
     },
     {
@@ -199,7 +199,7 @@
       "direction": "host→plugin",
       "params": "{\"format\": \"junit\", \"path\": \"/local/path\", \"scratchDir\": \"/host/created/scratch\"}",
       "result": "{\"results\": 12, \"files\": 14, \"warnings?\": [\"…\"], \"checksums?\": {\"file-name\": \"sha256-hex\"}}",
-      "description": "Claim-check convert: the wire result is a SMALL summary; the batch rides the filesystem as a native allure-results layout written into the host-created scratch dir. The host validates layout (flat, regular files), rejects symlinks, enforces size + file-count caps, schema-validates every *-result.json and verifies reported checksums, then ingests through the existing Emitter/batch pipeline. Send progress notifications (with the request id) to keep the deadline alive; honor cancel.",
+      "description": "Claim-check convert: the wire result is a SMALL summary; the batch travels over the filesystem as a native allure-results layout written into the host-created scratch dir. The host validates layout (flat, regular files), rejects symlinks, enforces size + file-count caps, schema-validates every *-result.json and verifies reported checksums, then ingests through the existing Emitter/batch pipeline. Send progress notifications (with the request id) to keep the deadline alive; honor cancel.",
       "since": "1.1.0",
       "capability": "provider:results.format",
       "timeout": "format.convert"
@@ -243,7 +243,7 @@
       "direction": "host→plugin",
       "params": "{\"scriptUrl\", \"siteId\"}",
       "result": "{\"name\", \"scriptTag\", \"cspScript?\": [\"https://…\"], \"cspConnect?\": [\"https://…\"], \"configSchema?\": {…}}",
-      "description": "PROPOSES script tag + CSP origins for one resolved configuration. The host validates origins against the OPERATOR ALLOWLIST before extending CSP — a plugin can never widen the CSP by itself. The script tag must disable auto-pageview tracking (route names, never resolved paths).",
+      "description": "PROPOSES script tag + CSP origins for one resolved configuration. The host validates origins against the OPERATOR ALLOWLIST before extending CSP, so a plugin can never widen the CSP by itself. The script tag must disable auto-pageview tracking (route names, never resolved paths).",
       "since": "1.1.0",
       "capability": "provider:analytics.collector",
       "timeout": "call (default)"
@@ -292,5 +292,5 @@
       "since": "1.0.0"
     }
   ],
-  "scratch": "Scratch dirs are per-call, host-created, host-cleaned, mode 0700. The plugin writes a FLAT native allure-results layout: *-result.json (allure2 result schema: name and status required), attachment files (referenced by the results' attachments[].source), executor.json, environment.properties, categories.json. The host rejects: symlinks and any non-regular file, subdirectories, separator-carrying names, per-file/total/file-count overflows, *-result.json that is not valid JSON or lacks name or status, and checksum mismatches. The summary's files and results counts must match what the scratch dir actually holds, and every later read rechecks file regularity and size — output swapped after validation never reaches ingest."
+  "scratch": "Scratch dirs are per-call, host-created, host-cleaned, mode 0700. The plugin writes a FLAT native allure-results layout: *-result.json (allure2 result schema: name and status required), attachment files (referenced by the results' attachments[].source), executor.json, environment.properties, categories.json. The host rejects: symlinks and any non-regular file, subdirectories, separator-carrying names, per-file/total/file-count overflows, *-result.json that is not valid JSON or lacks name or status, and checksum mismatches. The summary's files and results counts must match what the scratch dir actually holds, and every later read rechecks file regularity and size: output swapped after validation never reaches ingest."
 }

@@ -161,9 +161,9 @@ func FileSchema() (map[string]any, error) {
 
 // fileRootDescription is the schema's top-level hover: the layering
 // contract in three sentences.
-const fileRootDescription = "testorama.toml — Testorama's global config file. " +
+const fileRootDescription = "testorama.toml is Testorama's global config file. " +
 	"Layering: defaults < this file < config dir < env < DB overrides (env ALWAYS wins; " +
-	"restart to apply — the file is boot-time only). Every key is optional; secrets never " +
+	"restart to apply, the file is boot-time only). Every key is optional; secrets never " +
 	"live in the file: secret-shaped keys fail startup with a pointer at the env var, " +
 	"and the env-only keys below are documented as readOnly for exactly that reason."
 
@@ -397,24 +397,24 @@ type envOnlyKnob struct {
 var envOnlyKnobs = []envOnlyKnob{
 	{
 		section: "auth", key: "admin_token", env: "TESTORAMA_ADMIN_TOKEN",
-		desc: "Secret — REFUSED in testorama.toml (secrets never live in a committed file). " +
+		desc: "Secret: REFUSED in testorama.toml (secrets never live in a committed file). " +
 			"Set the env var TESTORAMA_ADMIN_TOKEN instead (or the settings DB); " +
 			"empty mints a bootstrap token printed once at first boot.",
 	},
 	{
 		section: "auth", key: "key_pepper", env: "TESTORAMA_KEY_PEPPER",
-		desc: "Secret — REFUSED in testorama.toml. Set TESTORAMA_KEY_PEPPER instead " +
+		desc: "Secret: REFUSED in testorama.toml. Set TESTORAMA_KEY_PEPPER instead " +
 			"(or auth.key_pepper in the config dir); empty in keys mode means an ephemeral " +
 			"random pepper that does not survive restarts.",
 	},
 	{
 		section: "observability", key: "metrics_token", env: "TESTORAMA_METRICS_TOKEN",
-		desc: "Secret — REFUSED in testorama.toml. Set TESTORAMA_METRICS_TOKEN instead; " +
+		desc: "Secret: REFUSED in testorama.toml. Set TESTORAMA_METRICS_TOKEN instead; " +
 			"empty = admin-token-only /metrics scrape.",
 	},
 	{
 		section: "imports", key: "credentials", env: "imports.yaml",
-		desc: "Secret — REFUSED in testorama.toml (import credentials never live in a committed file). " +
+		desc: "Secret: REFUSED in testorama.toml (import credentials never live in a committed file). " +
 			"Define named credentials in imports.yaml inside the config dir " +
 			"(TESTORAMA_CONFIG_DIR) and reference them BY NAME in remote-import requests.",
 	},

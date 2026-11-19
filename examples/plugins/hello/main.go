@@ -31,7 +31,7 @@ var (
 	name    = "Hello plugin"
 	version = "1.1.0"
 	// The highest plugin API this plugin implements; initialize clamps
-	// it to what the host proposed (the version law: answer the version
+	// it to what the host proposed (the version rule: answer the version
 	// you WILL speak, within both ranges).
 	apiMax = "1.1.0"
 	caps   = []string{"hook:results.transform", "provider:results.format", "provider:defects.template", "hook:requests.gate"}
@@ -89,10 +89,10 @@ func main() {
 func handle(method string, params json.RawMessage, hostAPI string) (any, error) {
 	switch method {
 	case "initialize":
-		// The version law (1.1.0): answer the highest version we
+		// The version rule (1.1.0): answer the highest version we
 		// implement within the host's proposal (a 1.0.0 host gets the
 		// 1.0.0 exact echo; apiRange-aware hosts get 1.1.0).
-		// --8<-- [start:version-law]
+		// --8<-- [start:version-rule]
 		api := "1.0.0"
 		if hostAPI != "" && hostAPI >= "1.1.0" {
 			api = apiMax
@@ -102,7 +102,7 @@ func handle(method string, params json.RawMessage, hostAPI string) (any, error) 
 			"api":          api,
 			"capabilities": caps,
 		}, nil
-		// --8<-- [end:version-law]
+		// --8<-- [end:version-rule]
 
 	case "initialized": // notification in practice; tolerate as request
 		return map[string]any{}, nil
