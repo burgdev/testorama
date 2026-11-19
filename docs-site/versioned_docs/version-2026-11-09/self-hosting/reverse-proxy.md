@@ -96,7 +96,21 @@ The proxy variant's UI service (working setups for both variants in
 `examples/config/ui-proxy/` and `examples/config/ui-split/`):
 
 ```yaml
---8<-- "examples/config/ui-proxy/docker-compose.yml:ui"
+<!-- FROZEN-SNAPSHOT: inlined from examples/config/ui-proxy/docker-compose.yml" section ui as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+  ui:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.ui
+    depends_on:
+      - testorama
+    environment:
+      TESTORAMA_UI_MODE: proxy
+      TESTORAMA_UI_UPSTREAM: http://testorama:8080
+    ports:
+      - "8090:80"
+  # --8<-- 
+```
 ```
 
 Browser auth follows from where the SPA is served:

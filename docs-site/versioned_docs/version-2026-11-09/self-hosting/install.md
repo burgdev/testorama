@@ -86,7 +86,46 @@ docker compose up --build
 The Testorama service (from the stack, embedded):
 
 ```yaml
---8<-- "examples/compose/zitadel-postgres/compose.yaml:testorama"
+<!-- FROZEN-SNAPSHOT: inlined from examples/compose/zitadel-postgres/compose.yaml" section testorama as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+  testorama:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile
+    # the image entrypoint is the bare binary — serve is the argument
+    command: serve
+    # host networking (Linux): the OIDC issuer is http://localhost:8080
+    # and http issuers are loopback-only by config law, so the server
+    # process itself must resolve localhost:8080 to the HOST — on a
+    # bridge network a container's localhost is only itself. The
+    # server binds the host loopback directly (TESTORAMA_ADDR below),
+    # which is also why this service has no ports: mapping.
+    network_mode: host
+    depends_on:
+      postgres:
+        condition: service_healthy
+      volume-perms:
+        condition: service_completed_successfully
+    environment:
+      # the host loopback is the bind (host networking): tight, and
+      # auth=none would even allow it — single-admin still on because
+      # SSO needs the user login plane
+      TESTORAMA_ADDR: 127.0.0.1:8081
+      # stable across restarts — otherwise every recreate mints a new
+      # ephemeral one and all sessions die (demo value: change it)
+      TESTORAMA_KEY_PEPPER: demo-key-pepper-change-me
+      # non-loopback bind refuses auth=none at boot — set a real mode
+      TESTORAMA_AUTH: single-admin
+      TESTORAMA_ADMIN_TOKEN: change-me-before-anything-real
+      # the shared Postgres (role + database from initdb/; loopback
+      # publish because this container is on the host network — 5433
+      # so the stack never fights a local postgres on 5432)
+      TESTORAMA_DB: postgres://testorama:testorama@localhost:5433/testorama?sslmode=disable
+      TESTORAMA_STORAGE: fs:///data
+      # the externally visible origin (links, report URLs)
+      TESTORAMA_BASE_URL: http://localhost:8081
+  # --8<-- 
+```
 ```
 
 The stack also runs a one-shot volume-perms helper before the server

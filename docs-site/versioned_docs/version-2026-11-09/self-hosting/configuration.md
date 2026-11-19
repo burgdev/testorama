@@ -37,7 +37,35 @@ The demo repository ships a fully commented reference file; its header
 carries the layering and the loader's laws:
 
 ```toml
---8<-- "examples/demo/testorama.toml:layering"
+<!-- FROZEN-SNAPSHOT: inlined from examples/demo/testorama.toml" section layering as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+# ─────────────────────────────────────────────────────────────────────────────
+# testorama.toml — the reference configuration (examples/demo/)
+#
+# Every knob the config schema ships, commented out and grouped by
+# section. Uncomment what you need; the file is valid as shipped (all
+# defaults) and boots as-is. Editor hovers/validation come from the
+# #:schema directive above (VS Code "Even Better TOML", Zed, taplo).
+#
+# Layering (env ALWAYS wins over this file; restart to apply — the file
+# is boot-time only, unlike the config dir which hot-reloads):
+#
+#   defaults  <  testorama.toml  <  config dir (YAML)  <  env (TESTORAMA_*)  <  DB overrides
+#
+# Laws the loader enforces on this file:
+#   * unknown keys FAIL boot with a nearest-match suggestion
+#   * secret-shaped keys (token/key/password/secret/credential) are
+#     REFUSED outright — secrets live in env or the settings DB, never
+#     in a file that gets committed; the env-only knobs are documented
+#     in their sections below
+#   * empty values (`addr = ""`) are rejected — remove the line to keep
+#     the default
+#
+# Docs: docs/self-hosting/configuration.md (discovery, precedence, examples).
+# The schema surface: internal/config/cfgfile/file.go (the mirror struct
+# is the single source of truth this file mirrors).
+# --8<-- 
+```
 ```
 
 ## The keys that matter

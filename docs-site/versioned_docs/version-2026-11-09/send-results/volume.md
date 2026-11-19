@@ -22,7 +22,23 @@ One entry per watched directory in `volumes.yaml` (config dir,
 hot-reloaded: edits apply without a restart):
 
 ```yaml
---8<-- "examples/config/volume-watch/volumes.yaml:mapping"
+<!-- FROZEN-SNAPSHOT: inlined from examples/config/volume-watch/volumes.yaml" section mapping as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+volumes:
+  - name: acme-nightly          # optional; defaults to dir basename
+    dir: /watch/acme-nightly    # required, absolute (inside the server)
+    project: acme               # required
+    testrun_ref: "nightly#{BUILD}"   # static ("ci#42") or a template
+    auto_create_project: true   # default true: create on first sight
+    # options (defaults shown: the watch client's proven timings)
+    poll: 2s                    # polling fallback for network mounts
+    settle: 300ms               # per-file stability window
+    debounce: 500ms             # quiet window before a batch flushes
+    batch_wait: 2s              # max age of the oldest pending file
+    batch_files: 50             # max files per ingest batch
+    env_file: environment.properties  # where template keys come from
+# --8<-- 
+```
 ```
 
 The `dir` is the path inside the server (the container path, not the
@@ -36,7 +52,31 @@ clear the dir between runs).
 ## The compose stack
 
 ```yaml
---8<-- "examples/config/volume-watch/docker-compose.yml:compose"
+<!-- FROZEN-SNAPSHOT: inlined from examples/config/volume-watch/docker-compose.yml" section compose as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+services:
+  testorama:
+    image: ghcr.io/burgdev/testorama:latest
+    command: serve --config-dir /etc/testorama
+    volumes:
+      - ./config:/etc/testorama:ro          # carries volumes.yaml
+      - ./watch:/watch                      # the mapped dirs live here
+    environment:
+      TESTORAMA_DB: sqlite:///data/testorama.db
+      TESTORAMA_STORAGE: fs:///data/objects
+      TESTORAMA_AUTH: none                  # loopback/intranet posture
+    ports: ["8080:8080"]
+
+  # Your CI job (or Jenkins agent) writes allure results straight into
+  # the shared volume; the watcher ingests them as they settle.
+  ci-job:
+    image: my-test-image
+    volumes:
+      - ./watch/acme-nightly:/work/allure-results
+    environment:
+      ALLURE_RESULTS_DIR: /work/allure-results
+# --8<-- 
+```
 ```
 
 The CI job container writing into `./watch/acme-nightly` is the whole

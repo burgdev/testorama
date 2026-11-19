@@ -133,7 +133,12 @@ The suite needs no Testorama-specific code. Its whole wiring is one
 pytest flag in `examples/demo/tests/python/pyproject.toml`:
 
 ```toml
---8<-- "examples/demo/tests/python/pyproject.toml:quickstart"
+<!-- FROZEN-SNAPSHOT: inlined from examples/demo/tests/python/pyproject.toml" section quickstart as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+addopts = "--alluredir=.allure-results"
+testpaths = ["."]
+# --8<-- 
+```
 ```
 
 That `--alluredir` flag makes pytest write one JSON file per test into
@@ -149,7 +154,24 @@ The suite's deliberate failure looks like this in
 `examples/demo/tests/python/test_demo.py` (embedded, not retyped):
 
 ```python
---8<-- "examples/demo/tests/python/test_demo.py:quickstart"
+<!-- FROZEN-SNAPSHOT: inlined from examples/demo/tests/python/test_demo.py" section quickstart as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+@allure.epic("Demo")
+@allure.feature("Checkout")
+@allure.story("Totals")
+@allure.severity(allure.severity_level.CRITICAL)
+def test_checkout_total_is_summed():
+    cart = _fake_cart()
+    expected = sum(item["qty"] * item["price_cents"] for item in cart)  # 6797
+    actual = _fake_total_cents(cart)  # 5888: qty ignored
+    allure.attach(
+        f"cart={cart!r}\nexpected_total_cents={expected}\nactual_total_cents={actual}\n",
+        name="checkout-debug.log",
+        attachment_type=allure.attachment_type.TEXT,
+    )
+    assert actual == expected, f"checkout total {actual} != expected {expected} (qty ignored?)"
+# --8<-- 
+```
 ```
 
 The cart helper forgets to multiply by quantity, the assertion catches

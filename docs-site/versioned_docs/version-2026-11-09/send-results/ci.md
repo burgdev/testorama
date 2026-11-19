@@ -21,7 +21,31 @@ The repo ships a composite action wrapping `scripts/testo.sh`;
 `live: true` keeps the test run updating for the whole job:
 
 ```yaml
---8<-- "examples/ci/github-actions.yml:upload"
+<!-- FROZEN-SNAPSHOT: inlined from examples/ci/github-actions.yml" section upload as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+name: tests
+on: [push]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        run: ./run-tests.sh   # writes allure-results/ as it goes
+
+      - name: Upload test results
+        uses: your-org/testorama/.github/actions/upload@main
+        with:
+          api-url: https://testorama.example.com
+          project: acme
+          results-dir: allure-results
+          live: true          # stream batches during the job, finish at the end
+        env:
+          TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
+          # testrun-ref defaults to <job>#<run_number> when omitted
+# --8<-- 
+```
 ```
 
 The `testrun-ref` input defaults to `<job>#<run_number>`.
@@ -29,13 +53,50 @@ The `testrun-ref` input defaults to `<job>#<run_number>`.
 ## GitLab CI
 
 ```yaml
---8<-- "examples/ci/gitlab-ci.yml:upload"
+<!-- FROZEN-SNAPSHOT: inlined from examples/ci/gitlab-ci.yml" section upload as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+upload-results:
+  stage: .post
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache bash curl zip
+  variables:
+    TESTORAMA_API_URL: "$TESTORAMA_URL"
+    TESTORAMA_PROJECT: "acme"
+    TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
+  script:
+    - bash scripts/testo.sh upload allure-results
+# --8<-- 
+```
 ```
 
 ## Jenkins
 
 ```groovy
---8<-- "examples/ci/Jenkinsfile:upload"
+<!-- FROZEN-SNAPSHOT: inlined from examples/ci/Jenkinsfile" section upload as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+pipeline {
+  agent any
+  environment {
+    TESTORAMA_API_URL = 'http://testorama:8080'
+    TESTORAMA_PROJECT = 'acme'
+    TESTORAMA_TESTRUN_REF = "${JOB_NAME}#${BUILD_NUMBER}"
+  }
+  stages {
+    stage('Tests') {
+      steps {
+        sh './gradlew test'   // writes allure-results/ as it goes
+      }
+    }
+  }
+  post {
+    always {
+      sh './scripts/testo.sh upload allure-results'
+    }
+  }
+}
+// --8<-- 
+```
 ```
 
 For live updates during a long suite, run `testo.sh watch` as a

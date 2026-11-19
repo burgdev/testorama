@@ -96,8 +96,35 @@ load times, bundle sizes).
 
 The demo suite's helper shows the long-CSV carrier:
 
+<!-- FROZEN-SNAPSHOT: inlined from examples/demo/tests/python/conftest.py section metrics-helper as of 2026-11-09 -->
 ```python
---8<-- "examples/demo/tests/python/conftest.py:metrics-helper"
+def allure_metrics(
+    values: dict[str, float | int | str],
+    dims: dict[str, str | float | int] | None = None,
+) -> None:
+    """Attach scalar metrics as Testorama's long-CSV metric carrier.
+
+    The reserved header (``metric,value`` first two cells) is what
+    Testorama auto-detects at ingest — no special MIME needed. ``dims`` ride
+    along as extra columns; they only become identity/breakdown dims when
+    the project's dim allowlist names them (docs/guides/dashboards/).
+    Units are guessed from ``_ms``/``_s``/``_mb``/… name suffixes.
+    """
+    body = io.StringIO()
+    header = ["metric", "value", "unit"]
+    if dims:
+        header += list(dims)
+    writer = csv.writer(body)
+    writer.writerow(header)
+    for name, value in values.items():
+        row = [name, str(value), _unit_for(name)]
+        if dims:
+            row += [str(v) for v in dims.values()]
+        writer.writerow(row)
+    allure.attach(
+        body.getvalue(), name="metrics", attachment_type=allure.attachment_type.CSV
+    )
+# --8<-- 
 ```
 
 A metric series is case × name × identity dims. Dims partition only

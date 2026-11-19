@@ -82,7 +82,29 @@ by default. When unset, the SPA shell serves byte-identical to the
 built bundle: no script tag, no meta tag, no beacon.
 
 ```toml
---8<-- "examples/demo/testorama.toml:analytics"
+<!-- FROZEN-SNAPSHOT: inlined from examples/demo/testorama.toml" section analytics as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+[analytics]
+#provider = "none"                   # none | umami | plausible; env TESTORAMA_ANALYTICS_PROVIDER
+# The provider's script URL (https; for plausible use the manual
+# variant, e.g. script.manual.js — the auto-tracking script is refused
+# at boot). Required when a provider is set.
+#script_url = "https://umami.example.com/script.js"   # env TESTORAMA_ANALYTICS_SCRIPT_URL
+# The tool's site/website id (umami website id; plausible domain).
+# Required when a provider is set.
+#site_id = "eaf3b1a2-…"              # env TESTORAMA_ANALYTICS_SITE_ID
+
+# ── [errors] — Sentry-compatible error tracking ─────────────────────────────
+
+[errors]
+# A Sentry-compatible DSN like
+# "https://<key>@glitchtip.example.com/1" (Sentry SaaS or self-hosted
+# GlitchTip). The DSN is an ingest endpoint, not a secret credential.
+# Empty (default) = fully off: both SDKs stay compiled-in no-ops and
+# make zero outbound requests.
+#dsn = ""                            # default off; env TESTORAMA_ERRORS_DSN
+# --8<-- 
+```
 ```
 
 - **Analytics** (Umami or Plausible natively; every other tool is a

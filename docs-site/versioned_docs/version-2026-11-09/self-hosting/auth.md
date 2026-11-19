@@ -100,7 +100,18 @@ The compose stack in `examples/compose/zitadel-postgres/` is this
 section, runnable. The server's single sign-on block:
 
 ```yaml
---8<-- "examples/compose/zitadel-postgres/compose.yaml:sso"
+<!-- FROZEN-SNAPSHOT: inlined from examples/compose/zitadel-postgres/compose.yaml" section sso as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+      # single sign-on: set BOTH in .env after the one-time Zitadel
+      # setup — the law is both-or-neither (empty = SSO off, set
+      # together = on, a lone half refuses to boot). Public client,
+      # PKCE: no client secret exists anywhere.
+      TESTORAMA_OIDC_ISSUER_URL: ${TESTORAMA_OIDC_ISSUER_URL:-}
+      TESTORAMA_OIDC_CLIENT_ID: ${TESTORAMA_OIDC_CLIENT_ID:-}
+    volumes:
+      - testorama-data:/data
+  # --8<-- 
+```
 ```
 
 1. `docker compose up --build`; SSO comes up off (Zitadel mints its

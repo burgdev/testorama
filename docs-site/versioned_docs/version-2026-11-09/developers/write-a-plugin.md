@@ -20,7 +20,17 @@ exactly one `plugin.yaml` and the entrypoint it points at. The hello
 reference plugin's:
 
 ```yaml
---8<-- "examples/plugins/hello/plugin.yaml:manifest"
+<!-- FROZEN-SNAPSHOT: inlined from examples/plugins/hello/plugin.yaml" section manifest as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./hello
+capabilities: [hook:results.transform, provider:results.format, provider:defects.template, hook:requests.gate]
+formats: [hello.fmt]
+transforms:
+  - hook: transform_results
+    fail: fail-open
+# --8<-- 
+```
 ```
 
 Validated strictly at load (unknown keys are loud). The manifest `id`
@@ -59,8 +69,18 @@ echo the host's proposal (a 1.0.0-only plugin echoing `"1.1.0"` would
 be trusted and then fail every 1.1.0 method). The hello plugin's
 negotiation:
 
+<!-- FROZEN-SNAPSHOT: inlined from examples/plugins/hello/main.go section version-law as of 2026-11-09 -->
 ```go
---8<-- "examples/plugins/hello/main.go:version-law"
+		api := "1.0.0"
+		if hostAPI != "" && hostAPI >= "1.1.0" {
+			api = apiMax
+		}
+		return map[string]any{
+			"plugin":       map[string]any{"id": id, "name": name, "version": version},
+			"api":          api,
+			"capabilities": caps,
+		}, nil
+		// --8<-- 
 ```
 
 The wire ignores unknown fields in both directions; the manifest
@@ -73,7 +93,24 @@ secrets, add labels, rewrite names. Return the **full batch** (same
 length, same order); errors resolve per the manifest's fail policy:
 
 ```go
---8<-- "examples/plugins/hello/main.go:transform"
+<!-- FROZEN-SNAPSHOT: inlined from examples/plugins/hello/main.go" section transform as of 2026-11-09; live includes are forbidden in versioned pages -->
+```text
+		var p struct {
+			Results []map[string]any `json:"results"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, fmt.Errorf("transform.apply: bad params: %w", err)
+		}
+		for _, r := range p.Results {
+			labels, _ := r["labels"].([]any)
+			r["labels"] = append(labels, map[string]any{
+				"name": "plugin", "value": id,
+			})
+		}
+		// Return the FULL batch (same length) — the host enforces this.
+		return map[string]any{"results": p.Results}, nil
+		// --8<-- 
+```
 ```
 
 The advanced example, `examples/plugins/ai-verdict/`, is a transform
