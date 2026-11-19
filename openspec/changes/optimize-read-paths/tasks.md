@@ -1,5 +1,24 @@
 # Tasks
 
+- [ ] 0. THE OPUS REVIEW MUST-FIXES (fix-first verdict on the prior
+      landing; each red-first, each pinned):
+      a) failures.go:158 — the census subquery needs its alias
+         (') ranked') — Postgres <=15 hard-errors today (verified in
+         containers); also add a PG-dialect census test
+      b) failures.go:157 — add AND r.message_key <> '' so the partial
+         ix_results_message_key is actually used (today the census
+         full-scans the project per chunk; EXPLAIN-verified) + an
+         EXPLAIN pin; compute since only for the top-limit groups
+      c) requirements.go:882-885 — pre-seed m.Cells[it.ID] = {} for
+         every listed requirement (the wire dropped empty cells
+         entries — API break under 'no functionality drops')
+      d) service.go:2360 — same-batch twins anchor to the staged file's
+         version+key (the in-batch landed set as hash->(version,key)
+         map; the twin today lands noop v1 key="" breaking the anchor
+         invariant and wedging GC on Delete("")); add the twin case to
+         TestUploadNoopAnchorInvariant
+      e) correct evidence.md's census claim (the 'one pass over
+         ix_results_message_key' line is false as written)
 - [ ] 1. The baseline: seed a scale fixture (multi-run, multi-status,
       labels, defects, dashboard windows); EXPLAIN the current hot
       paths (report tree, run totals, dashboard buckets, defect walks)
