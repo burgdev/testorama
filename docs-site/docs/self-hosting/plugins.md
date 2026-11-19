@@ -37,7 +37,7 @@ Plugin registration tokens are stored as peppered digests. The pepper
 resolves from `TESTORAMA_PLUGIN_PEPPER`, else a persisted settings
 row, else it is generated once on first boot, so **plugin tokens
 survive restarts**. If the pepper cannot be persisted (read-only DB),
-the plugin plane refuses to start entirely (loud log plus a
+the plugin system refuses to start entirely (loud log plus a
 `plugins.off` alarm) rather than mint tokens that silently die on the
 next restart. Two server processes racing first boot converge on one
 pepper.

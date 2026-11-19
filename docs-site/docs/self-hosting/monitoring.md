@@ -71,7 +71,7 @@ see [Database and storage](database-storage.md).
   token in every auth mode (`TESTORAMA_METRICS_TOKEN`, or the admin
   token). Ingest counters, upload outcomes, per-project run gauges.
 - **`[observability] otel_endpoint`** (`TESTORAMA_OTEL`, default
-  `off`) turns on the OpenTelemetry self plane: OTLP traces and
+  `off`) turns on OpenTelemetry for the server itself: OTLP traces and
   metrics for the server itself, spans for the ingest pipeline and
   plugin hook calls.
 

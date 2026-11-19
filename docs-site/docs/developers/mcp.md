@@ -31,7 +31,7 @@ decides per call**; there is no separate MCP permission model.
 
 Every tool takes an optional `project` argument (no hosted default:
 a server-wide default would be the wrong tenant's). One **prompt
-template** rides along: `failure-analysis(testrun_id?)` injects the
+template** ships: `failure-analysis(testrun_id?)` injects the
 failed run, its failures with step trees, the defect register, and
 case history as structured context, so the agent starts from data.
 
@@ -121,7 +121,7 @@ yes, the agent has the tool for it.
 - **Browser sessions**: with OIDC single sign-on configured (walkthrough:
   [Authentication](../self-hosting/auth.md#single-sign-on-oidc)), the
   SSO session cookie is accepted on `/mcp` alongside the Bearer
-  header. Agents and CLIs keep using PATs; the lanes never interfere.
+  header. Agents and CLIs keep using PATs; the two paths never interfere.
 - **Bearer access tokens from your OIDC issuer** (resource-server
   mode): agents already holding an IdP access token present it
   directly; Testorama validates it against the issuer (JWT via JWKS,
@@ -131,4 +131,4 @@ yes, the agent has the tool for it.
   turn it on. Identity maps onto existing users through the same
   permanent (issuer, subject) binding the SSO flow maintains, with
   no auto-provisioning. Queued follow-up: a full MCP-client OAuth
-  flow; the Bearer lanes compose with it, never replace it.
+  flow; Bearer tokens work alongside it, never replacing it.

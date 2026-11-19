@@ -1,20 +1,20 @@
 # Send results
 
-Every lane ends in the same idempotent ingest pipeline. Pick the one
+Every path ends in the same idempotent ingest pipeline. Pick the one
 that matches how your results exist and where they live:
 
 | You have | Use | Page |
 | --- | --- | --- |
 | A test command to wrap | `testo run -- <cmd>` | [CLI](cli.md) |
-| A CI job (GitHub, GitLab, Jenkins) | recipes and the composite action | [CI](ci.md) |
+| A CI job (GitHub, GitLab, Jenkins) | one `testo run` recipe per system | [CI](ci.md) |
 | A published report or artifact URL | `testo upload <URL>` or a server-side import job | [Import from a URL](import.md) |
 | A directory the server can see | the volume watcher | [Mounted volumes](volume.md) |
-| Just curl | the raw HTTP lanes, below | |
+| Just curl | the raw HTTP endpoints, below | |
 
 Accepted formats: Allure2 results directories, JUnit XML, raw result
 JSON (see [Result formats](../reference/formats.md)).
 
-## The raw HTTP lanes
+## The raw HTTP endpoints
 
 Three content types, one endpoint; the server dispatches on
 `Content-Type`:
@@ -22,7 +22,7 @@ Three content types, one endpoint; the server dispatches on
 ```text
 POST /api/v1/projects/{p}/uploads            auto-resolves the test run, auto-finishes
 POST /api/v1/projects/{p}/testruns/{id}/uploads   explicit test run
-POST /api/v1/projects/{p}/testruns/{id}/results   JSON lane, one result or an array
+POST /api/v1/projects/{p}/testruns/{id}/results   JSON endpoint, one result or an array
 ```
 
 A zip of the results directory, one request:

@@ -3,7 +3,7 @@
 CI publishes Allure artifacts over HTTP (a zip, a directory listing,
 a generated report) and Testorama takes the results straight from the
 URL: no client install, no shared filesystem, no re-download step in
-your job. Two lanes, same formats:
+your job. Two paths, same formats:
 
 | | `testo upload <URL>` (client) | `POST …/remote-import` (server job) |
 | --- | --- | --- |
@@ -16,10 +16,10 @@ Accepted source shapes (classified automatically, `--import-format`
 to skip sniffing): an archive (`zip`/`tar.gz` with `allure-results`),
 an HTTP directory listing (autoindex, or a `manifest.json`), a
 published **Allure 2 report** or **Allure 3 report** site, and JUnit
-XML trees or a lone XML document. Unrecognized locations fail
-honestly, naming every URL probed and format tried.
+XML trees or a lone XML document. Unrecognized locations fail with a clear error
+naming every URL probed and format tried.
 
-## Client lane
+## Client-side import
 
 ```console
 $ testo upload --api-url http://testorama:8080 --project acme \
@@ -28,7 +28,7 @@ $ testo upload --api-url http://testorama:8080 --project acme \
 ```
 
 With a ref, `testo` classifies and streams the source **locally** in
-bounded batches through the normal upload lane: a multi-GB report
+bounded batches through the normal upload path: a multi-GB report
 never buffers whole, and on a range-serving host a zip is fetched
 member-by-member through `Range` requests. An interrupted re-run
 skips completed files (a per-source resume journal); a re-run of a
@@ -37,7 +37,7 @@ fully-landed source no-ops through an explicit finish. A successful
 finished.
 
 Without `--testrun-ref`, the client takes the **server-assigned
-lane**: the server fetches (the job below), the CLI polls the job,
+mode**: the server fetches (the job below), the CLI polls the job,
 prints the resolved ref back, and later steps reuse it. Useful flags:
 `--max-attachment 512kb` (oversized attachments are skipped and
 recorded, never fatal), `--max-files` / `--max-total` (over-cap
@@ -50,7 +50,7 @@ destinations; needs a ref).
 report snapshot: the run's report URL then serves the original
 report as-is.
 
-## Server lane
+## Server-side import
 
 ```sh
 curl -X POST "$API/api/v1/projects/acme/remote-import" \
@@ -60,7 +60,7 @@ curl -X POST "$API/api/v1/projects/acme/remote-import" \
 ```
 
 The import runs as a restart-safe job: the run appears and grows live
-in the UI during the import, progress rides the SSE stream as
+in the UI during the import, progress streams over SSE as
 `import.progress` frames, and the job status route carries phases and
 counters for pollers. Server-side fetches refuse private destinations
 by default (loopback, RFC1918, cloud metadata; DNS re-checked at dial

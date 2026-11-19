@@ -2,12 +2,12 @@ import Shot from '@site/src/components/Shot'
 
 # Projects and settings
 
-Settings live on four planes, and overlapping keys resolve
+Settings live on four levels, and overlapping keys resolve
 **user > project > space > global > built-in default**. The effective
 read states the source of every value, so "why is my table compact"
 always has an answer.
 
-| Plane | Scope | Who edits |
+| Level | Scope | Who edits |
 | --- | --- | --- |
 | **project** | one project | editors via project settings |
 | **space** | a space's member projects | admins |
@@ -45,23 +45,11 @@ curl -X PUT "$API/api/v1/projects/acme/settings" \
 curl "$API/api/v1/projects/acme/settings/effective"   # per-key sources
 ```
 
-## Spaces
+## Spaces and virtual projects
 
-A space is a single-level container for projects (no nesting): it
-groups them for navigation, bulk role grants and shared settings
-defaults. A member project without an explicit grant for a principal
-inherits the space's grant; explicit project roles always win.
-
-<Shot name="space" alt="A space: member projects, shared navigation, aggregate health">
-  A space: member projects, shared navigation, aggregate health.
-</Shot>
-
-Creating spaces and assigning projects is admin
-(Settings, Global scope).
-
-<Shot name="settings-spaces" alt="Space management under global settings">
-  Space management under global settings.
-</Shot>
+Spaces group projects for navigation and shared defaults; virtual
+projects read several projects as one. Both moved to their own page:
+[Spaces and virtual projects](spaces.md).
 
 ## Your own preferences
 
@@ -70,31 +58,8 @@ Theme, density, default project, table columns: self-service under
 
 ## Export and import
 
-Every settings plane exports as one schema-versioned document; import
+Every settings level exports as one schema-versioned document; import
 previews a diff before applying and upserts by key without deleting.
 The project document carries the settings KV, the label registry
 (drafts included), filter groups, project vars and the requirements
 and metrics configs. Use it to clone a project's setup to staging.
-
-## Virtual projects
-
-Several repos, one product? A **virtual project** is a read-only view
-over one or more real projects, optionally narrowed by a filter
-(`label.tier==integration`): run lists, results trees, case history
-and CSV exports serve the union.
-
-- When you only need one combined report, the simpler tool is often
-  one real project plus a `repo` label per upload. Keep separate
-  projects (and reach for a virtual project) when they need
-  independent history, permissions or lifecycle.
-- Virtual projects are **space bound**: members are picked from one
-  space. Create them under Settings, Global scope, Virtual projects
-  (admin); the projects overview marks them `(view)`.
-- Read-only by design: uploads, triage and settings on a virtual
-  project refuse with guidance pointing at the member projects.
-- The visibility law: you see exactly the union of what you may see
-  in each member, narrowed by the view's predicate. Rows keep their
-  real project id; two people with different visibility see different
-  totals on the same view, honestly.
-- The visibility audit (admin) computes who is blind to which member,
-so accidental partial visibility is found before your users find it.

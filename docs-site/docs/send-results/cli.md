@@ -1,6 +1,6 @@
 # CLI
 
-The `testorama` binary (its `testo` alias runs the same thing —
+The `testorama` binary (its `testo` alias runs the same thing:
 `alias testo=testorama` in your shell, or rename/symlink the binary in
 CI; the [Quick start](../quick-start.md) shows the one-liner) wraps
 test commands, reads the API for humans, and carries the ops surface.
@@ -12,7 +12,7 @@ $ testo run -- npm test        # zero-config: project + results dir discovered
 ```
 
 The full command and flag surface is generated into the
-[CLI reference](../reference/cli.md); this page covers the lanes you
+[CLI reference](../reference/cli.md); this page covers the ways you
 send results through.
 
 ## Log in once
@@ -52,16 +52,16 @@ properties (`ci.exit_code`, `ci.duration_ms`).
   `deduped` in the batch response (`imported N, deduped M` on the
   outcome line), whatever its filename. That includes a file's OLD
   bytes re-uploaded after a replacement: the newer version stays
-  current — a re-upload never rolls content back — and the old bytes
-  report `deduped` because they already landed once. Changed content —
-  a real retry re-ran the test — still lands and renders as a retry.
+  current (a re-upload never rolls content back), and the old bytes
+  report `deduped` because they already landed once. Changed content
+  (a real retry re-ran the test) still lands and renders as a retry.
   Runs multiplied by older deployments collapse with
   `testorama admin repair upload-duplicates` (see
   [the upgrade guide](../self-hosting/upgrade.md#collapse-upload-multiplied-runs)).
 - `--format json` prints one event object per line (`test run`,
   `batch`, `tus`, `finish`, `exit`) for CI logging.
 
-`testo watch` is the same watch lane without wrapping a command
+`testo watch` is the same watching without wrapping a command
 (fsnotify plus polling, settle windows, debounced batches,
 heartbeats, an offline journal that survives outages; re-running it
 drains the journal). `testo upload` ships a finished directory as one
@@ -69,19 +69,19 @@ streaming batch (`--report-url` adds an external report link).
 
 ## Landing a new project in a space
 
-A first push can mint its project — and a project belongs to a space.
+A first push can mint its project, and a project belongs to a space.
 The push decides it once, at mint (an existing project never moves):
 
 - an explicit choice wins: `--space <slug-or-id>` on `run`, `watch`
-  and `upload` (env `TESTORAMA_SPACE`), or the raw-API carriers — the
+  and `upload` (env `TESTORAMA_SPACE`), or the raw-API carriers: the
   `X-Space` header, `?space=` or the `space` form field on the batch
-  lane, the `space` field on the create-testrun body. The reserved
+  upload, the `space` field on the create-testrun body. The reserved
   segment `general` is the explicit ungrouped choice.
 - else, if the pushing identity (the logged-in user, or a personal
   token's owner) belongs to exactly one space, that space is the
   default.
-- an identity with several spaces and no explicit choice gets an
-  honest 400 naming them — a space needs to be defined when pushing
+- an identity with several spaces and no explicit choice gets a
+  clear 400 naming them: a space needs to be defined when pushing
   test results; name one with `--space`.
 - pushes with no identity to resolve (CI keys, auth-mode none) keep
   landing ungrouped; assign the project in the settings afterwards.
@@ -91,7 +91,7 @@ A wrong or foreign space segment is a 400 naming what was sent.
 ## Resumable large artifacts (tus)
 
 Files above `--tus-threshold` (default 10 MB, `0` disables) leave the
-batch lane and upload through the tus resumable protocol: byte-level
+batch upload and go through the tus resumable protocol: byte-level
 resume across retries, restarts and kills, verified end-to-end by
 sha256. A killed `testo` re-run continues at the server's offset;
 confirmed bytes are never re-sent. Smaller files stay on the batch
@@ -105,7 +105,7 @@ attachments of the run's results.
 ## Run-level globals
 
 A suite that crashes before or after its tests loses its crash
-context in the per-result plane. Run globals fix that: global errors,
+context at the per-result level. Run globals fix that: global errors,
 capped stdout/stderr, and global attachments live on the run and
 surface in the web run page, the TUI and the API.
 
@@ -114,13 +114,13 @@ surface in the web run page, the TUI and the API.
   stdout/stderr globals.
 - `testo upload --global-error 'msg'` / `--global-stdout FILE` /
   `--global-stderr FILE` register them explicitly, no results dir
-  needed (a crash-only lane).
+  needed (a crash-only mode).
 - Any `*-globals.json` in an uploaded directory (the Allure 3
   convention) is parsed for errors and attachments.
 
 ## The thin client and the bash fallback
 
-- **`testo-client`** (~8 MB vs ~56 MB — the fat binary embeds the
+- **`testo-client`** (~8 MB vs ~56 MB; the fat binary embeds the
   report viewer and web UI and grows with them) carries exactly `run`,
   `watch` and `upload`, same flags and exit codes, built plain for CI
   logs. Both binaries ship in the release archive.

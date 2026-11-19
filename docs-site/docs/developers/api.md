@@ -27,7 +27,7 @@ tor_…
 Keys and PATs are minted with a scope set in the `resource:action`
 grammar (`testruns:read`, `triage:write`, `read:*`, `*`). Ask for
 exactly what you need; a wrong-scope call answers 403 **naming the
-missing scope**. The role bundles and the user plane:
+missing scope**. The role bundles and user management:
 [Authentication](../self-hosting/auth.md).
 
 ## Your first calls
@@ -89,16 +89,16 @@ the known/new-fail split is frozen at finish. Details:
 
 ## Go deeper
 
-- **Ingest** without the CLI: the raw HTTP lanes (zip, multipart,
+- **Ingest** without the CLI: the raw HTTP endpoints (zip, multipart,
   JSON), [Send results](../send-results/index.md).
-- **Browse every endpoint**: the [API explorer](https://burgdev.github.io/testorama/api-reference/) is
+- **Browse every endpoint**: the [API explorer](pathname:///api-reference/) is
   the interactive reference over the live spec, full-screen and outside
   the docs shell; it generates the client snippets (curl included) from
   the spec itself.
-- **The machine-readable spec**: `api/openapi-v1.json` (`just openapi`
-  regenerates; `testo admin openapi` prints it); the golden test in
-  CI keeps it honest.
+- **The machine-readable spec**: `api/openapi-v1.json` (the CLI prints
+  it with `testo admin openapi`); the golden test in CI keeps it
+  current.
 - **SSE**: `GET /api/v1/events?topics=project.demo,testrun.ld29…`
   streams lifecycle and counter events (`Last-Event-ID` resumes).
-- **CLI instead of curl**: the `testo` command family is the same API
- , [CLI reference](../reference/cli.md).
+- **CLI instead of curl**: the `testo` command family is the same API;
+  see the [CLI reference](../reference/cli.md).

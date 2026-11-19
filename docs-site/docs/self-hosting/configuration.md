@@ -34,7 +34,7 @@ boot warning:
 writes a commented starter file.
 
 The demo repository ships a fully commented reference file; its header
-carries the layering and the loader's laws:
+carries the layering and the loader's rules:
 
 ```toml
 --8<-- "examples/demo/testorama.toml:layering"
@@ -57,7 +57,7 @@ carries the layering and the loader's laws:
 | `ingest.auto_create_projects` | `TESTORAMA_AUTO_CREATE_PROJECTS` | `true` | `false`: unknown projects answer `404 project-not-found` |
 | `server.migrate_on_boot` | `TESTORAMA_MIGRATE_ON_BOOT` | `true` | `false` for controlled migrations (see [Upgrade](upgrade.md)) |
 
-## Laws the loader enforces
+## Rules the loader enforces
 
 - **Secrets never live in the file.** There are no
   token/key/password fields; writing one fails startup pointing at its
@@ -65,8 +65,7 @@ carries the layering and the loader's laws:
   `TESTORAMA_METRICS_TOKEN` in the process env (`systemctl edit`, a
   k8s secret, an uncommitted `.env`).
 - **Unknown keys fail startup** with a nearest-match suggestion
-  (`unknown key "sever"` plus a
-nearest-match suggestion), never a silent
+  (`unknown key "sever"` names `server` in the error), never a silent
   drop. Malformed numbers and out-of-range values fail loudly too.
 - **Restart to apply.** The file is boot-time config; the config dir
   (config-as-code YAML: trackers, imports, retention) is the part that

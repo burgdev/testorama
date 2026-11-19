@@ -1,6 +1,6 @@
 # Mounted volumes
 
-The zero-client lane: CI writes Allure results into a directory the
+The zero-client path: CI writes Allure results into a directory the
 Testorama server can see, and the **server watches it**. No client
 software on the CI side, no HTTP from the job. Batches ingest as
 files settle; a quiet volume auto-finishes its test run; unparsable

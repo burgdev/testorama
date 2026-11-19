@@ -14,7 +14,7 @@ questions.
 | `unknown key "sever"` (with a nearest-match suggestion) | The config loader rejects typos at boot instead of dropping them: fix the key. |
 | `auth.admin_token is a secret` (startup error) | Secrets never live in the config file: move it to env (`TESTORAMA_ADMIN_TOKEN`). |
 | Migration failed at boot | The server aborted and kept the old schema; restart with the previous image. See [Upgrade](upgrade.md). |
-| Serverless boot: `sqlite:// refused` | The srv flavor is Postgres-only by construction. See [Serverless](serverless.md). |
+| Serverless boot: `sqlite:// refused` | The srv flavor is Postgres-only. See [Serverless](serverless.md). |
 
 ## Ingest
 

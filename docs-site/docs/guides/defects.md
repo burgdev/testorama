@@ -2,10 +2,13 @@ import Shot from '@site/src/components/Shot'
 
 # Defects
 
-Defects are the triage entity: a known failure, linked to test cases,
-with a state machine (`new` → `known` → `fixed` → `verified`, plus
-`invalid`). Two surfaces drive them: the **triage queue** (unreviewed
-failure groups) and the **defect registry** (everything known).
+What this is for: turning a stream of failures into a short list of
+known problems, each with a state, an owner trail, and tracker links.
+Two surfaces drive it: the **triage queue** (unreviewed failure
+groups waiting for a decision) and the **defect registry** (everything
+known). A defect moves `new` → `known` → `fixed` → `verified` (or
+`invalid`), and linked defects shape the run verdict: a run whose
+failures all link to open defects is `unstable`, not `failed`.
 
 <Shot name="defects-registry" alt="The defect registry: triage suggestions and known defects">
   The defect registry: triage suggestions and known defects.
@@ -13,11 +16,11 @@ failure groups) and the **defect registry** (everything known).
 
 ## The triage queue
 
-Failures arrive as **suggestions**: groups the signature engine
-couldn't fully match, and message-only matches (same message,
-different trace) that never auto-attach. Confirm a suggestion to
-create (or extend) a defect in state `known` with the case linked;
-dismiss drops it. The queue lives in the web UI and the CLI:
+Failures arrive as **suggestions**: groups the signature engine could
+not fully match, and message-only matches (same message, different
+trace) that never attach on their own. Confirm a suggestion to create
+(or extend) a defect in state `known` with the case linked; dismiss
+drops it. The queue lives in the web UI and the CLI:
 
 ```console
 $ testo triage                    # the open queue
@@ -25,28 +28,77 @@ $ testo triage confirm s91 -n "INFRA-41 infra flake"
 $ testo triage dismiss s91
 ```
 
-## The signature, in plain sight
+Confirming is safe to repeat: the same failure never creates a second
+defect, and every decision lands in the triage log.
 
-Every failed or broken result gets a **failure signature**: its
-status, the first lines of its message, and the first distinct frames
-of its stack trace (vendor and stdlib frames dropped). Identical
-signatures hash to one fingerprint, and that hash auto-attaches new
-failures to an existing defect. Volatile values (numbers, UUIDs,
-timestamps, durations) normalize to tokens before signing, so the
-same failure shape matches across runs.
+## Mutes
 
-The signature is visible, not mystic: every defect and suggestion
-carries its stored signature plus the generated regex pair it
-round-trips to. Match confidence has two tiers: **full** (message and
-trace both match: the occurrence attaches automatically) and
-**message-only** (same message, different trace: a suggestion, one
-click to merge). Over-splitting beats over-merging, always.
+`testo triage mute <case> --reason …` (or the UI) mutes a case's
+failures out of new-failure counts, optionally with an expiry
+(`-u 7d`). Defect-driven mutes lift automatically when the defect
+resolves.
+
+## Resolution: how a defect closes
+
+How a `fixed` defect becomes `verified` is a **resolution policy**,
+layered global → project → the defect itself (an answer lower in the
+stack wins; every answer states where it came from). Set it in
+Settings, under Defects:
+
+| Mode | Effect |
+| --- | --- |
+| `occurrence` (default) | N consecutive green runs verify. Linked defects need N runs whose latest attempt of every linked case is green. |
+| `manual` | Never auto-verify; a human flips it. |
+| `quietWindow` (legacy) | D days with no matching failure verify. |
+
+A recurrence at any point re-attaches the failure, reopens the defect,
+and resets the count. And a defect reopened by a person (a user, an
+API key, a tracker acting for one) is never auto-verified afterwards:
+automation does not fight the person doing triage.
+
+## Issue tracker sync
+
+Defects link to GitHub Issues and Jira; issue state flows back (issue
+closed → defect fixed, per the tracker's state map). See
+[Issue trackers](issue-trackers.md).
+
+The first-party **defect-automation plugin** adds event-driven rules
+on top (resolve when a linked tracker issue closes, per-project
+overrides). Give it a dedicated API key so its audit rows read as the
+plugin; its N-consecutive-greens rule is superseded by the core
+resolution policy above.
 
 <Shot name="defect-detail" alt="A defect: the visible signature, occurrences, and tracker links">
   A defect: the visible signature, its occurrences, and tracker links.
 </Shot>
 
-## Pattern overrides
+## Where defects surface
+
+Run verdicts (a run whose failures all link to open defects is
+`unstable`, not `failed`), the run report's Defects tab, the case page
+(linked defects), dashboards (quality-stack widgets), and the API
+(`defects` endpoints in the [API reference](/api/testorama-api)).
+
+## Advanced
+
+### The signature, in plain sight
+
+Every failed or broken result gets a **failure signature**: its
+status, the first lines of its message, and the first distinct frames
+of its stack trace (vendor and stdlib frames dropped). Identical
+signatures hash to one fingerprint, and that hash attaches new
+failures to an existing defect automatically. Volatile values
+(numbers, UUIDs, timestamps, durations) normalize to tokens before
+signing, so the same failure shape matches across runs.
+
+The signature is visible, not magic: every defect and suggestion
+shows its stored signature plus the generated match rules it
+round-trips to. Match confidence has two tiers: **full** (message and
+trace both match: the occurrence attaches automatically) and
+**message-only** (same message, different trace: a suggestion, one
+click to merge). Over-splitting beats over-merging, always.
+
+### Pattern overrides
 
 The generated pattern is editable per defect (the Pattern tab; over
 HTTP `PUT …/defects/{id}/pattern`). An override **replaces** the
@@ -69,49 +121,15 @@ and trace line counts, case scoping, the signature anchor). Changing
 it affects new results only; `testorama admin fingerprint-recompute`
 recomputes stored fingerprints to complete the flip.
 
-## Resolution policies
+### Resolution policy details
 
-How a `fixed` defect becomes `verified` is a **resolution policy**,
-layered global → project → the defect itself (absent fields inherit;
-every answer states where it came from). Set it in Settings, under
-Defects:
+The occurrence counter is **consecutive, never cumulative**: any
+recurrence re-attaches and reopens the defect, resetting the clock. A
+flaky pass counts for nothing. `withinDays` bounds the wait: past the
+bound the defect stays fixed-unverified and surfaces in the queue for
+a human decision. It never silently flips.
 
-| Mode | Effect |
-| --- | --- |
-| `occurrence` (default) | N consecutive green runs verify. Linked defects need N runs whose latest attempt of every linked case is green. |
-| `manual` | Never auto-verify; a human flips it. |
-| `quietWindow` (legacy) | D days with no matching failure verify. |
-
-The counter is **consecutive, never cumulative**: any recurrence
-re-attaches and reopens the defect, resetting the clock. A flaky pass
-counts for nothing. `withinDays` bounds the wait: past the bound the
-defect stays fixed-unverified and surfaces in the queue for a human
-decision. It never silently flips.
-
-**The human-reopen law**: a defect reopened by a human (a user, an
-API key, a tracker acting for one) is exempt from auto-verify for its
-lifetime. Automation never fights the person doing triage.
-
-## Issue tracker sync
-
-Defects link to GitHub Issues and Jira; issue state flows back (issue
-closed → defect fixed, per the tracker's state map). See
-[Issue trackers](issue-trackers.md).
-
-The first-party **defect-automation plugin** adds event-driven rules
-on top (resolve when a linked tracker issue closes, per-project
-overrides). Give it a dedicated API key so its audit rows read as the
-plugin; its N-consecutive-greens rule is superseded by the core
-resolution policy above.
-
-## Mutes
-
-`testo triage mute <case> --reason …` (or the UI) mutes a case's
-failures out of new-failure counts, optionally with an expiry
-(`-u 7d`). Defect-driven mutes lift automatically when the defect
-resolves.
-
-## Filtering the registry
+### Filtering the registry
 
 The defect registry carries both a **search** and a structured
 **filter** (the same filter bar every list surface speaks):
@@ -121,40 +139,30 @@ The defect registry carries both a **search** and a structured
 - **test case**: the case id or stable key (linked or occurring)
 - **test run**: only defects with occurrences in that run
 
-The filter rides the URL (`?filter=testrun==trn_…`), composes with
+The filter lives in the URL (`?filter=testrun==trn_…`), composes with
 the search and the status chips, and narrows the defect feeds
-server-side. While a filter is active the list shows defects only:
-a suggestion or a mute is not a defect and cannot match the grammar
+server-side. While a filter is active the list shows defects only: a
+suggestion or a mute is not a defect and cannot match the grammar
 (the chip badges keep their whole-set counts).
 
 The same `?filter=` grammar answers over HTTP
-(`GET /api/v1/projects/{p}/defects?filter=…`), and the run report's
-**Defects tab** uses it to list exactly that run's defects (its
-footer opens the registry with the run filter prefilled).
+(`GET /api/v1/projects/{p}/defects?filter=…`).
 
 ### The run's pending suggestions
 
 A failing run with **zero defects is normal**: defects are confirmed
 entities, and until a failure's suggestion is confirmed there is no
 defect to show. The run report's Defects tab therefore lists the
-run's **pending suggestions** beside the confirmed defects — the open
+run's **pending suggestions** beside the confirmed defects: the open
 fingerprint suggestions whose failures occurred in this run, each
 with its per-run count (`3 in this run · 7 total`) and a link to its
 own surface in the registry. A single-occurrence suggestion with no
 merge candidate confirms right from the tab (the defect is created,
-its failures attach, both lists update live); anything tiered — a
-merge candidate, more than one occurrence — routes to the registry,
-where the consequence strip states what confirming does before it
-fires.
+its failures attach, both lists update live); anything more complex
+routes to the registry, where the consequence strip states what
+confirming does before it fires.
 
 The queue endpoint carries the same scoping over HTTP:
 `GET /api/v1/projects/{p}/triage/queue?testrun=trn_…` answers only
 the suggestions claiming failures in that run (each row with a
 `runOccurrences` count).
-
-## Where defects surface
-
-Run verdicts (a run whose failures all link to open defects is
-`unstable`, not `failed`), the run report's Defects tab, the case page
-(linked defects), dashboards (quality-stack widgets), and the API
-(`defects` endpoints in the [API reference](/api/testorama-api)).

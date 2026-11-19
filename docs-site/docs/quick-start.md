@@ -65,12 +65,10 @@ a flaky test with retries), a parameterized matrix, and attachments of
 every flavor. The failures are shipped on purpose, so your very first run
 has something to triage.
 
-These docs type `testo`, the short alias for the `testorama` binary.
-Aliases belong to your shell — no installer creates one — so provision
-it once, in the terminal you will send results from, pointing wherever
-the binary lives (serving via Docker? The container is only the
-server; download the release archive — its `testorama` binary is the
-client):
+Open a second terminal, in the directory where you unpacked the
+release, and put the binary on `PATH` for this session (Docker users:
+the container is only the server; the release archive's `testorama`
+binary is the client):
 
 <Tabs>
 <TabItem value="bash-zsh" label="bash / zsh">
@@ -79,7 +77,6 @@ client):
 ```console
 $ cd /where/you/unpacked/the/release
 $ export PATH="$PWD:$PATH"
-$ alias testo=testorama       # add to ~/.bashrc or ~/.zshrc to keep it
 ```
 
 </TabItem>
@@ -89,19 +86,18 @@ $ alias testo=testorama       # add to ~/.bashrc or ~/.zshrc to keep it
 ```powershell
 PS> cd C:\where\you\unpacked\the\release
 PS> $env:Path += ";$pwd"
-PS> Set-Alias testo testorama # add to $PROFILE to keep it
 ```
 
 </TabItem>
 </Tabs>
 
 Now grab the repo (it only carries the example; you are not building
-anything) and wrap the suite with `testo run`, the same command a CI
-job uses:
+anything) and wrap the suite with `testorama run`, the same command a
+CI job uses:
 
 ```console
 $ git clone --depth 1 https://github.com/burgdev/testorama && cd testorama
-$ testo run -a http://127.0.0.1:8080 -p demo -R "local#1" \
+$ testorama run -a http://127.0.0.1:8080 -p demo -R "local#1" \
     -d examples/demo/tests/python/.allure-results \
     -- uv run --directory examples/demo/tests/python pytest
 testorama run — uv run --directory examples/demo/tests/python pytest
@@ -127,7 +123,8 @@ What just happened:
   separates assertion failures from unexpected exceptions). The flaky
   test drew a pass in this run (`flaky=0`); when its dice strike, the
   failed attempt and its passing retry collapse into one case flagged
-  `flaky` — rerun `testo run` a few times to catch it.
+  `flaky`. Re-running the same command (same `-R local#1`) adds attempts
+  to the same run as retries, which is how you catch it.
 
 The suite needs no Testorama-specific code. Its whole wiring is one
 pytest flag in `examples/demo/tests/python/pyproject.toml`:
@@ -137,13 +134,9 @@ pytest flag in `examples/demo/tests/python/pyproject.toml`:
 ```
 
 That `--alluredir` flag makes pytest write one JSON file per test into
-`.allure-results/` (the Allure results format every Testorama lane
-ingests), and `testo run` watches that directory and uploads as files
-appear. If your install uses spaces, a first push can also name where
-the new project lands: `--space <slug-or-id>` on `run`, `watch` and
-`upload` (without it, an identity belonging to exactly one space
-defaults there; several spaces without a choice is an honest error
-naming them — see [the CLI page](send-results/cli.md#landing-a-new-project-in-a-space)).
+`.allure-results/` (the Allure results format every Testorama client
+reads), and `testorama run` watches that directory and uploads as files
+appear.
 
 The suite's deliberate failure looks like this in
 `examples/demo/tests/python/test_demo.py` (embedded, not retyped):
@@ -153,26 +146,40 @@ The suite's deliberate failure looks like this in
 ```
 
 The cart helper forgets to multiply by quantity, the assertion catches
-it, and the debug log attached right above the `assert` rides along as
-an attachment. Push the suite twice and you have a retry chain, history,
-and something to triage.
+it, and the debug log attached right above the `assert` arrives as an
+attachment.
 
 ## 3. Open the report
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in a browser:
 
-- **Projects → demo → Test runs → local#1**: the run with live counters
-  and the results tree, no report build step anywhere.
+- **Projects → demo → Test runs → local#1** opens the report: live
+  counters, the results tree, no report build step anywhere.
 - Click the failed checkout test: the failure message, its steps, and
   the attached `checkout-debug.log`.
-- The **report viewer** link on the run page opens the Allure-style
-  report for the run, fed by synthesized data including cross-run
-  history (rerun step 2 to see it).
+- **Open in Allure** (the ⋮ menu) opens the embedded Allure report for
+  the same run: the same data in the upstream rendering.
+
+Want cross-run history in the report? Run the suite a second time as a
+second run, with a new ref:
+
+```console
+$ testorama run -a http://127.0.0.1:8080 -p demo -R "local#2" …   # same command, new ref
+```
+
+(The ref names the run. Reusing `local#1` would add retries to the
+first run instead of starting a new one; `local#2` starts a fresh run,
+and the History tab of any test now spans both.)
 
 ## Next steps
 
 - Wire your own suite into CI: [Send results from CI](send-results/ci.md)
-- All ingest lanes (CLI, URL import, volumes): [Send results](send-results/index.md)
+- Every way to send results (CLI, URL import, volumes): [Send results](send-results/index.md)
 - The vocabulary (testrun, testcase, defect, signature): [Concepts](concepts.md)
-- Keep the server running for a team: [Self-hosting](self-hosting/install.md)
+- Keep the server running for a team: [Set up for your team](self-hosting/set-up-for-your-team.md)
 - Every screen of the web UI and TUI: [Guides](guides/index.md)
+
+A note on spelling: these docs usually type `testo`, a shell alias for
+the same binary (`alias testo=testorama` in bash or zsh, `Set-Alias
+ testo testorama` in PowerShell). Add it once if you prefer the short
+form; every command works the same either way.

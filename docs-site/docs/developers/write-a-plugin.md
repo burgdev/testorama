@@ -42,7 +42,7 @@ reference. Use the canonical names (`hook:results.transform`,
 `provider:results.format`, …): they are the only accepted spellings
 (we are in alpha; no compatibility aliases).
 
-## The lifecycle and the version law
+## The lifecycle and the version rule
 
 ```text
 host → plugin: initialize (request)   params: {host, api, apiRange, capabilities}
@@ -60,7 +60,7 @@ be trusted and then fail every 1.1.0 method). The hello plugin's
 negotiation:
 
 ```go
---8<-- "examples/plugins/hello/main.go:version-law"
+--8<-- "examples/plugins/hello/main.go:version-rule"
 ```
 
 The wire ignores unknown fields in both directions; the manifest
@@ -86,7 +86,7 @@ fatal for the batch), fail-open declared in the manifest.
 
 `provider:results.format` plugins teach Testorama a new input format.
 The wire result of `format.convert` is a small summary; the batch
-rides the **filesystem**: write a flat allure-results layout into the
+uses the **filesystem**: write a flat allure-results layout into the
 scratch directory you are handed: `*-result.json` files, attachment
 files referenced by `attachments[].source`, optionally
 `executor.json` / `environment.properties`. The host validates
@@ -110,7 +110,7 @@ pure Python stdlib).
 ## Checklist
 
 - [ ] `plugin.yaml` with id / api range / entrypoint / capabilities
-- [ ] `initialize` implements the version law (echo only what you implement)
+- [ ] `initialize` implements the version rule (echo only what you implement)
 - [ ] every capability's methods implemented (shapes: the generated reference)
 - [ ] long converts send `progress` and honor `cancel`
 - [ ] scratch output: flat, regular files, valid result JSON, checksums, deterministic uuids

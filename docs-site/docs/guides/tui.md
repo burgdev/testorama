@@ -46,17 +46,17 @@ hints in the bottom.
   history, `enter` again drills into that result.
 - **settings** (`:settings`): the resolved connection and the full
   keyboard map.
-- **storage** (`:storage`): the project's storage card — usage, quota
+- **storage** (`:storage`): the project's storage card: usage, quota
   and retention figures, read-only. It needs an admin key or a
   `usage:read` grant (a plain key says so), and `r` refetches.
-- **dashboards** (`:dashboards`): the read-only boards screen — the
+- **dashboards** (`:dashboards`): the read-only boards screen: the
   project's boards, KPI tiles and sparklines. `enter` opens a board's
   widgets, `r` refreshes, `O` jumps to the board's web route (building
   and editing boards is web-only).
 
 ## Keyboard
 
-One law everywhere: **arrows and vim keys both work** (up/k, down/j,
+One rule everywhere: **arrows and vim keys both work** (up/k, down/j,
 g/G home/end, pgup/pgdn, b/f and ctrl+u/d half-page).
 
 | Keys | Action |
@@ -91,4 +91,4 @@ known/new split) instead of wrapping: tmux panes work.
 `o` on an attachment row downloads the blob and opens it with the TUI
 suspended: `$EDITOR` (or `$PAGER`, then `xdg-open`) for text,
 `xdg-open` for binaries; with no opener the temp path is printed.
-Pruned blobs say so honestly.
+Pruned blobs are shown as pruned.

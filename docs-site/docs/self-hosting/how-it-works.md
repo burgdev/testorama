@@ -35,7 +35,7 @@ Deployment tiers are the same binary with env switches:
 | Tier | Setup |
 | --- | --- |
 | Single box | one binary/container, SQLite, `data/` volume |
-| Team | compose: server + Postgres + S3/MinIO (see [Install](install.md)) |
+| Team | compose: server + Postgres + single sign-on (see [Install](install.md)) |
 | Fleet | serverless or replicated API, managed Postgres, S3, scheduled jobs |
 
 ## Storage is the truth; the database is an index
@@ -116,11 +116,11 @@ deliberately *not* a finish signal: some executors write it at start.
 
 ### The upload lease (uploader handshake)
 
-A long batched upload is silent between batches by design — and that
+A long batched upload is silent between batches by design, and that
 silence used to read as "probably finished". Uploaders that speak the
-handshake (`testo upload` does, on every lane) open an **upload
+handshake (`testo upload` does, on every path) open an **upload
 lease** on the run: the run is positively *uploading* while the lease
-is warm — the UI's pulsing dot says `uploading`, the implicit batch
+is warm: the UI's pulsing dot says `uploading`, the implicit batch
 finish never fires, and the timeout finisher holds off, no matter how
 long the pauses between batches run. The lease refreshes on every
 batch (`X-Testrun-Lease: 1`), on tus activity, on heartbeats, and on
@@ -128,9 +128,9 @@ its own `POST …/testruns/{id}/upload-lease` call (begin and refresh
 are one idempotent endpoint; the response carries the grace window).
 
 The warmth window is the heartbeat timeout
-(`TESTORAMA_HEARTBEAT_TIMEOUT`, default 15m) — one inactivity law.
+(`TESTORAMA_HEARTBEAT_TIMEOUT`, default 15m), one inactivity window.
 When an uploader dies, its lease goes cold after exactly that window
-and the existing timeout law takes over: the run finishes honestly
+and the existing timeout takes over: the run finishes
 with `finish_reason: timeout`, never a forever-live zombie.
 Clients that never speak the handshake keep today's behavior
 unchanged. (`TESTORAMA_UPLOAD_LEASE=0` opts `testo upload` out.)
@@ -142,26 +142,26 @@ bridges through Postgres notifications, see
 
 ### Chunked uploads (bounded batches, resumable)
 
-One batch is one write transaction — so `testo upload` never sends an
+One batch is one write transaction, so `testo upload` never sends an
 unbounded one. A large results directory uploads as **chunks** against
 the same testrun: `--chunk-files` (default 2,000 files) and
 `--chunk-bytes` (default 20&nbsp;MB of uncompressed file bytes),
 whichever trips first; `--chunk-files 0` restores the classic
-single-batch lane. Each chunk is its own batch and its own commit
-(intermediate chunks post with `?live=1` — only the final chunk can
-finish the run), a result file always rides the same chunk as the
+single-batch upload. Each chunk is its own batch and its own commit
+(intermediate chunks post with `?live=1`; only the final chunk can
+finish the run), a result file always travels in the same chunk as the
 attachments it references, and a set that fits one chunk posts exactly
 as before.
 
 The server caps the other side: `limits.max_batch_files`
 (`TESTORAMA_MAX_BATCH_FILES`, default 20,000) refuses an over-cap
-batch with a 400 that names the cap — the CLI re-chunks under it
+batch with a 400 that names the cap; the CLI re-chunks under it
 automatically and retries.
 
 **Re-running resumes.** A killed or failed upload is not lost work:
 the re-run first asks the server which content hashes already landed
 in the run (`POST …/testruns/{id}/uploads/landed`) and skips those
-files — already-committed chunks are never re-sent (no duplicate
+files; already-committed chunks are never re-sent (no duplicate
 batches, no shadow rows), only the remaining chunks upload, and the
 run finishes when the last one lands. A run where everything already
 landed finishes immediately with a full no-op.
@@ -178,6 +178,6 @@ as the scheduled `jobs` pass instead.
 
 ## Where to go next
 
-- Operate the data plane: [Database and storage](database-storage.md)
+- Operate the data side: [Database and storage](database-storage.md)
 - The request path and auth: [Authentication](auth.md)
 - Extending the server: [Write a plugin](../developers/write-a-plugin.md)

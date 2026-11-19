@@ -1,12 +1,13 @@
 # Concepts
 
-The vocabulary Testorama uses everywhere: API paths, UI, CLI, docs. Eight
-terms, one diagram.
+The vocabulary Testorama uses everywhere: API paths, UI, CLI, docs.
+One diagram, then each term in a short section.
 
 ```mermaid
 flowchart LR
     subgraph tenancy[ ]
         org[Organization]
+        space[Space]
         proj[Project]
         vp[Virtual project]
     end
@@ -17,7 +18,8 @@ flowchart LR
     sig[Signature]
 
     org --> proj
-    vp -. groups .-> proj
+    space -. groups .-> proj
+    vp -. views .-> proj
     proj --> run
     run --> res
     res --> case
@@ -38,6 +40,14 @@ The top namespace for test results, usually one repo or product. The
 first upload auto-provisions it (`-p demo` on the CLI), and every
 testrun, testcase and defect is scoped to its project.
 
+## Space
+
+A single-level container that groups projects: navigation, bulk role
+grants, and shared settings defaults. A project belongs to exactly
+one space (the default `general` space holds ungrouped projects).
+Admins create spaces and assign projects to them; members just see
+the grouping. See [Spaces and virtual projects](guides/spaces.md).
+
 ## Virtual project
 
 An admin-defined group of projects, for reading several repos as one
@@ -49,9 +59,20 @@ keep their own data; a virtual project is a lens, not a move.
 One execution of a suite: tonight's nightly, PR #42's job, your local
 `testo run`. Its identity is the project plus an external ref (the CI
 job and build order by default). Lifecycle: `live` while results stream
-in, `finished` when the run ends (verdict frozen), `closed` once late
-uploads are refused. The verdict (`passed`, `unstable`, `failed`) is
-derived from the counters and defect links.
+in, `finished` when the run ends, `closed` once late uploads are
+refused.
+
+The **verdict** is the run's overall outcome: `passed`, `failed`, or
+`unstable` (every failure links to an open defect). It is derived from
+the counters and defect links at finish, and it is what quality gates
+act on.
+
+## Milestone
+
+A named checkpoint that runs group into: a sprint, a release. Each
+milestone carries its runs, a readiness census (how many of its cases
+pass right now), and open/frozen state. See
+[Test runs](guides/testruns.md#milestones).
 
 ## Result
 
@@ -76,6 +97,13 @@ The triage entity: a known failure linked to test cases, with a state
 issues, and scopes. Defects drive the verdict: a run whose failures all
 link to open defects is `unstable`, not `failed`, and a defect resolves
 itself when its cases go green again.
+
+Before a failure becomes a defect it is a **suggestion**: an unreviewed
+group the signature engine could not fully match. Confirming a
+suggestion creates (or extends) a defect; dismissing drops it. And a
+**mute** stops a case's failures from counting as new failures, with a
+reason and optional expiry, until the case is unmuted or the linked
+defect resolves. See [Defects](guides/defects.md).
 
 ## Signature
 

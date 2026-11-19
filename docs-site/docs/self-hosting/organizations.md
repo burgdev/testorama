@@ -10,7 +10,7 @@ runs exactly one mode:
 
 | Mode | Knob | Who runs it |
 | --- | --- | --- |
-| Subdomain | `TESTORAMA_ORG_HOST_SUFFIX=testorama.io` | SaaS control planes |
+| Subdomain | `TESTORAMA_ORG_HOST_SUFFIX=testorama.io` | SaaS-style hosting |
 | Path | `TESTORAMA_ORG_PATH_PREFIX=/o` | self-host behind one host, no-wildcard-DNS installs |
 | Single-org (default) | neither knob | self-hosting; the org is invisible in URLs |
 
@@ -22,15 +22,15 @@ canonical). The modes can coexist; the host wins.
 
 `{org-slug}.testorama.io` resolves the org from the Host header.
 Reserved infra labels (`www`, `api`, `mcp`, `status`, …) and the bare
-suffix are platform surfaces an org can never claim. What it honestly
-means to run it:
+suffix are platform surfaces an org can never claim. What running it
+takes:
 
 - **Wildcard DNS + wildcard TLS.** Wildcard certificates require
   DNS-01 ACME challenges, HTTP-01 cannot prove `*.testorama.io`.
   Real ops work; if you cannot do it, run path mode.
 - **Cookies are scoped to the resolving host.** The session cookie is
   a `__Host-` cookie: `Secure`, `HttpOnly`, `SameSite=Lax`, no
-  `Domain` attribute, host-only by construction. Each org host keeps
+  `Domain` attribute, host-only. Each org host keeps
   its own session; a replayed session value on a foreign org host
   answers the same 404 an unknown org would.
 - **Org renames change every emitted link host.** The redirect table

@@ -35,13 +35,13 @@ API.
 
 **Where a token may travel** (the declared-host rule): a tracker token
 resolves only for the host its owner declared. A token written in
-`trackers.yaml` is declared by its own entry — the host beside it
+`trackers.yaml` is declared by its own entry; the host beside it
 (the `base_url` in that same operator-owned block). An environment
 token is declared by `TESTORAMA_TRACKER_<NAME>_HOST`; without it the
 token binds only the type's public default host (`github` →
 `api.github.com`; `jira` has none, so a Jira token needs the
 declaration). Point a definition anywhere else and it simply runs
-without its token — the credential never follows the name to a host
+without its token, so the credential never follows the name to a host
 the operator never declared, not across edits, deletes, restarts or
 recreations.
 
@@ -117,8 +117,9 @@ Secret-shaped env names are never readable through templates.
 friends refused). Outbound calls run through the SSRF netguard by
 default: private destinations (loopback, RFC1918 ranges, link-local,
 cloud metadata) are refused unless the operator lists the host under
-`[trackers] allow_private_hosts` in `testorama.toml` — the on-prem
-Jira lane; redirects stay same-host with no scheme downgrade. Tokens
+`[trackers] allow_private_hosts` in `testorama.toml` (the on-prem
+Jira servers; redirects stay same-host with no scheme downgrade. Tokens
 follow the declared-host rule above, and a token-bearing request
-itself needs `https` unless its host is on that same allowlist — the
-bearer never rides cleartext http on the operator's say-so alone.
+itself needs `https` unless its host is on that same allowlist; the
+bearer never travels over cleartext http just because the operator
+allowed the host.

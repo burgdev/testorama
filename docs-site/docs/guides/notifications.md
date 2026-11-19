@@ -49,7 +49,7 @@ hours. Subscribable events: `testrun.finished`, `defect.created`,
 
 ## Manage for groups (admin)
 
-The admin plane reaches every audience: group inboxes, project teams
+The admin surface reaches every audience: group inboxes, project teams
 (`POST /api/v1/notifications` with `audience: "group:qa"`), plus mute
 and unmute during incidents. Muting also drops the subscription's
 buffered digest rows.

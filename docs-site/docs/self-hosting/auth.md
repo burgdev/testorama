@@ -1,11 +1,14 @@
 # Authentication
 
-Auth modes, the login plane for people, the role model for what they
-see, and optional single sign-on (OIDC) on top.
+Auth modes, user login, the role model for what people see, and
+optional single sign-on (OIDC) on top. The fastest path from a fresh
+install to a working team setup (auth on, first user, a CI key) is
+[Set up for your team](set-up-for-your-team.md); this page is the
+full reference.
 
 ## Server auth modes
 
-- `none`: the loopback default (the anonymous principal carries
+- `none`: the loopback default (the anonymous visitor carries
   everything)
 - `single-admin`: one bearer token (`TESTORAMA_ADMIN_TOKEN`), with an
   optional anonymous viewer
@@ -30,14 +33,14 @@ curl -s -X POST "$API/api/v1/auth/login" -H "Content-Type: application/json" \
 Unknown login, wrong password, and disabled account answer the same
 401 at the same cost; no oracle which part failed. The CLI wraps the
 flow (`testo login` / `logout` / `whoami`). A user with no active org
-membership cannot log in: membership is the door.
+membership cannot log in: membership is required.
 Personal access tokens (`POST /api/v1/me/tokens`) are capped at
-mint to your own scopes (a viewer's PAT is read-only by construction)
-and are the natural agent credential ([MCP](../developers/mcp.md)).
+mint to your own scopes (a viewer's PAT is read-only, always) and
+are the natural agent credential ([MCP](../developers/mcp.md)).
 
-## The three permission planes
+## The three permission layers
 
-| Plane | Carried by | Decides |
+| Layer | Carried by | Decides |
 | --- | --- | --- |
 | Org membership role | every user | your default role across every org project |
 | Instance admin flag | some users | instance config, keys, audit; never org content |
@@ -57,12 +60,12 @@ A **standing filter** (an RSQL predicate on a group's or user's
 project assignment) bounds what a member *sees*: ANDed onto every
 read, fail-closed, bypassed by maintainers and owners.
 
-**The instance admin flag** is the operations plane, never a content
+**The instance admin flag** is the operations layer, never a content
 pass. On an empty install, the first `POST /api/v1/admin/users` you
 make is forced to instance admin and owner of the default org
 (`instance_admin: true, org_role: "owner"`). Users, groups, and assignments are managed through the admin API
-(`users:` / `groups:` scopes, every mutation audited); the ladder
-weighs the target's rank, and an org never loses its last active
+(`users:` / `groups:` scopes, every mutation audited); promotion
+checks the target's rank, and an org never loses its last active
 owner. `GET /api/v1/me` answers profile, groups, and per-project
 access.
 
@@ -105,22 +108,22 @@ section, runnable. The server's single sign-on block:
 
 1. `docker compose up --build`; SSO comes up off (Zitadel mints its
    client id only when you create it).
-2. One-shot setup — no Console clicking:
+2. One-shot setup, no Console clicking:
    `docker compose run --rm sso-setup` (from the stack directory,
    `sh sso-setup.sh` also writes `.env` with both knobs). The helper
    registers org/project/app with fixed defaults (public client,
    PKCE, development mode for the plain-http redirect) and the first
    human user with a generated password printed once; it
    authenticates as a first-boot service user whose token Zitadel
-   provisioned into a volume — re-runs reuse whatever exists.
+   provisioned into a volume; re-runs reuse whatever exists.
 3. Recreate testorama with SSO on (`docker compose up -d testorama`;
-   the helper wrote `.env` — `TESTORAMA_OIDC_ISSUER_URL=http://localhost:8080`
+   the helper wrote `.env` with `TESTORAMA_OIDC_ISSUER_URL=http://localhost:8080`
    plus the minted Client ID).
 4. Create the matching Testorama user with the same admin call, email
    identical to the Zitadel user's verified email, no password:
    `-d '{"login":"dev","email":"dev@example.test"}'` (the first user
    on an empty install becomes instance admin).
-5. Open `http://localhost:8081` — the login page **redirects to
+5. Open `http://localhost:8081`: the login page **redirects to
    Zitadel automatically** when SSO is on; the Zitadel credentials
    sign you straight back in (the local password form stays at
    `/login?local=1` while local password logins exist).

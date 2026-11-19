@@ -1,7 +1,7 @@
 # Query language
 
-List endpoints — the web UI's filter bar, the CLI's `--filter` flag, and
-the HTTP API's `?filter=` query parameter — all speak the same RSQL
+List endpoints all speak the same RSQL grammar: the web UI's filter
+bar, the CLI's `--filter` flag, and the HTTP API's `?filter=` query
 filter grammar, and `?order=` sorts on the same field names. The server
 is the parser of record: the web filter bar deliberately keeps anything
 it cannot model verbatim, so a filter that works in the bar works in
@@ -60,7 +60,7 @@ comparison works. Anything that is not a built-in field is a
 | `build_name` | property | the `build.name` run property |
 | `build_order` | numeric property | the `build.order` property; numeric on every operator |
 | `lifecycle` | vocab | `live`, `finished`, `closed` |
-| `verdict` | vocab | `passed`, `failed`, `unstable`, `no-results` — the presented, defect-aware verdict; `order=verdict` sorts by severity, not alphabet |
+| `verdict` | vocab | `passed`, `failed`, `unstable`, `no-results` (the presented, defect-aware verdict; `order=verdict` sorts by severity, not alphabet |
 | `start` | date | first result start |
 | `finished` | date | finish time; nullable |
 | `created` | date | testrun creation time |
@@ -103,7 +103,7 @@ comparison works. Anything that is not a built-in field is a
 | `comment` | substring | comment body contains (case-insensitive) |
 | `milestone` | milestone | any run carrying the case is assigned to it |
 
-## Field kinds and their literal laws
+## Field kinds and their literal rules
 
 **Text** compares exactly and case-sensitively (`==`), with lexical
 ordering for `=gt=`/`=ge=`/`=lt=`/`=le=` and plain lists for
@@ -111,9 +111,9 @@ ordering for `=gt=`/`=ge=`/`=lt=`/`=le=` and plain lists for
 
 **Closed vocabularies** (`status`, `lifecycle`, `verdict`, `key_kind`,
 `current_status`, `milestone.status`) validate the literal against the
-set — a bad value is `400 bad-filter` naming the valid choices.
+set; a bad value is `400 bad-filter` naming the valid choices.
 
-**Numbers** accept one grammar only: a strict finite decimal —
+**Numbers** accept one grammar only: a strict finite decimal
 optional sign, digits with optional fraction, optional decimal
 exponent (`42`, `-1.5`, `+0.25`, `6.02e23`). `inf`, `nan` and
 hex-float spellings are rejected with `400`, not silently coerced. The
@@ -141,7 +141,7 @@ with zero results presents `no-results`, never `passed`.
 ## Properties (any other key)
 
 Any field name that is not built-in addresses a **testrun property**
-key verbatim — `git.branch==main`, `ci.exit_code==0`, dotted keys
+key verbatim (`git.branch==main`, `ci.exit_code==0`, dotted keys
 included. A run **missing the key never matches**, whatever the
 operator (inner-join semantics): `!=` means "carries the key with a
 different value", not "does not have it". To ask about the key itself,
@@ -149,18 +149,18 @@ use `=isnull=`: `ci.exit_code=isnull=true` selects runs **without**
 the key, `=isnull=false` runs carrying it. Keys starting with `_` are
 internal and rejected as unknown fields.
 
-The comparison laws depend on the key's type confirmation:
+The comparison rules depend on the key's type confirmation:
 
 - **Unconfirmed key** (the default): `==`, `!=`, `=in=`, `=out=`
-  compare the stored text **exactly** — `build==42` does not match a
+  compare the stored text **exactly**: `build==42` does not match a
   stored `42.0`. Ordering operators (`=gt=` … `=le=`) with a numeric
   literal compare numerically against the value's numeric projection;
   a stored value that is not a strict decimal has no projection and
   never matches. The consequence: `x=ge=5;x=le=5` matches a stored
-  `5.0`, but `x==5` does not — equality needs either the exact text or
+  `5.0`, but `x==5` does not; equality needs either the exact text or
   a confirmed type. A `YYYY-MM-DD` literal keeps lexical ISO-date
   semantics on the stored text.
-- **Confirmed key** (the project's property registry — the settings
+- **Confirmed key** (the project's property registry; the settings
   property-type page, `PUT /api/v1/projects/{project}/property-keys/
   {key}/type`): the confirmed type drives every operator. `int` and
   `float` compare numerically (`==5` matches `5.0` and `05`);
@@ -171,8 +171,8 @@ The comparison laws depend on the key's type confirmation:
 - **Registry-built numeric fields** (`build_order`) are confirmed by
   construction: every operator is numeric.
 
-`~=` on a property is refused with `400` and guidance — properties are
-exact values, not free text; the full-text lanes are `message~=`
+`~=` on a property is refused with `400` and guidance: properties are
+exact values, not free text; the full-text operators are `message~=`
 and `trace~=`.
 
 ## Milestones
@@ -180,34 +180,34 @@ and `trace~=`.
 `milestone==v1.2` matches the assigned milestone's **name or alias**;
 `@current` and `@previous` resolve to the project's newest open
 milestone and the one before it (no referent → `==` matches nothing,
-`!=` everything). `!=` and `=out=` are honest complements: an
+`!=` everything). `!=` and `=out=` are true complements: an
 unassigned run matches "not v1.2". `milestone.isnull==true` selects
-unassigned runs. Ordering operators refuse — names have no order;
+unassigned runs. Ordering operators refuse (names have no order);
 order by `created` or `finished`.
 
 ## Full-text search
 
 `message~='timeout while checkout'` and `trace~=ValueError` search the
 failure-text dictionaries of a run's results (`~=` only, one search
-term, no lists — other operators are refused with guidance). The term
+term, no lists; other operators are refused with guidance). The term
 splits on whitespace and every token must match; an empty term matches
-nothing, honestly.
+nothing, by design.
 
 **The match semantics depend on the deployment backend** (a known,
-deliberate divergence — the engines have no common substring
+deliberate divergence: the engines have no common substring
 primitive):
 
 | | SQLite (default) | Postgres |
 |---|---|---|
 | a token matches… | as a **word prefix** (FTS5 `"term"*`) | the whole term as a **case-insensitive substring** (ILIKE) |
-| `message~=tion` (mid-token, inside `assertion`) | **no match** — FTS matches tokens, not bytes | **matches** |
+| `message~=tion` (mid-token, inside `assertion`) | **no match** (FTS matches tokens, not bytes | **matches** |
 | `message~='conn timeout'` (two tokens) | both tokens prefix-match → matches `Connection timeout` | the literal phrase must appear → **no match** there |
 | case folding | yes (unicode61 tokenizer) | yes (ILIKE) |
 
 The **portable subset is whole words**: `message~=expected` and
 single whole-word terms answer identically on both backends. A term
 with a mid-token fragment or a multi-token phrase is where the two
-backends part ways — a saved filter carried between SQLite and
+backends part ways; a saved filter carried between SQLite and
 Postgres deployments changes meaning in that subset. If you write
 filters meant to survive a backend move, prefer whole words.
 
@@ -215,9 +215,9 @@ filters meant to survive a backend move, prefer whole words.
 
 `owner`, `reviewer`, `watcher` and `member` test set membership by
 user id: `==`/`=in=` select cases carrying that member,
-`!=`/`=out=` the complement (an owner-less case honestly matches "not
+`!=`/`=out=` the complement (an owner-less case matches "not
 owned by x"). `comment==typo` is a case-insensitive contains over
-live comment bodies (`==`/`!=` only) — LIKE wildcards in the term are
+live comment bodies (`==`/`!=` only); LIKE wildcards in the term are
 literal.
 
 ## Ordering
@@ -226,7 +226,7 @@ literal.
 always appended) sorts on the same registry. `order=verdict` sorts by
 severity (passed < no-results < unstable < failed), not the alphabet.
 Ordering by properties, membership sets, substrings or full-text
-fields is refused with `400 bad-order` — order by a built-in field.
+fields is refused with `400 bad-order`; order by a built-in field.
 
 ## Filtered report datasets (`?dims=`)
 

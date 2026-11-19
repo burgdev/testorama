@@ -33,27 +33,29 @@ $ psql -c "CREATE DATABASE testorama LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE templa
 ### Sizing: when to move to Postgres
 
 SQLite is the small/medium default and stays comfortable into the
-thousands of runs per day; the bar shape — **500+ runs/day at 50k
-results per run** — is a Postgres deployment. Measured on the SQLite
-lane at that shape (Block 5's probe, 2026-11): every ingest batch
+thousands of runs per day; the bar shape of **500+ runs/day at 50k
+results per run** is a Postgres deployment. Measured on SQLite
+at that shape (a load probe, 2026-11): every ingest batch
 holds the single serialized writer for the whole transaction, so
-concurrent CI lanes queue behind each other, and the database grows
-~4.4 KB per stored result — roughly 100 GB/day at the bar. Chunked
+concurrent CI uploads queue behind each other, and the database grows
+~4.4 KB per stored result, roughly 100 GB/day at the bar. Chunked
 uploads (the `testo` default, 2,000 files per batch) keep each
 writer hold bounded (~9-12 s per 2,000-result chunk, ~30 min total
 wall for a 50k-result run), but the queue, the WAL growth and the
 disk rate are the SQLite class; Postgres takes row-level locks per
-run and parallelizes the lanes. Keep SQLite for a single team's CI
+run and parallelizes the uploads. Keep SQLite for a single team's CI
 with moderate run counts; plan the Postgres move when daily ingest
-bytes or concurrent-lane queuing, not page latency, become the
+bytes or upload queuing, not page latency, become the
 constraint.
 
 ## Storage: fs or S3
 
 `fs://<dir>` (default) or `s3://bucket/prefix`, with
 `?region=…&endpoint=…&pathstyle=1` for self-hosted S3-compatible
-stores (MinIO, R2, B2). Credentials from `AWS_ACCESS_KEY_ID` +
-no local volume, so the disk-cap alarm is off.
+stores (MinIO, R2, B2). Credentials come from the standard
+environment (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`, optional
+`AWS_SESSION_TOKEN`), the region from `?region=` or `AWS_REGION`.
+With S3 there is no local volume, so the disk-cap alarm is off.
 
 ## Back up
 
@@ -132,14 +134,14 @@ and per-project overrides may only shorten a tier, never extend it.
 The web UI's **Storage** view (also `:storage` in the TUI) renders the
 admin usage API (`GET /api/v1/admin/usage`, scope org or project):
 quota state, the effective retention ladder, and a daily trend. Two
-label laws: per-project blob bytes are not additive (content-addressed
+label rules: per-project blob bytes are not additive (content-addressed
 and deduplicated; the org total is the union of distinct hashes), and
 per-project DB bytes are estimates.
 
 ### Freshness: the usage rollup and the as-of stamp
 
-Every figure on the view comes from the **usage rollup** — the
-per-project, per-day snapshot series the scheduled jobs maintain —
+Every figure on the view comes from the **usage rollup**, the
+per-project, per-day snapshot series the scheduled jobs maintain:
 never from aggregating the blob ledger live (a live aggregate floors
 around a second per project at ref-heavy shapes; the rollup read is
 milliseconds at any shape). The rollup is rewritten by the hourly
@@ -147,7 +149,7 @@ quota and analytics-rollup jobs, so the view's **as of** stamp is at
 most about an hour old on a normally scheduled instance.
 
 The stamp is the contract: `as of 14:02` means every number on the
-page is the world as of 14:02 — uploads landing since then appear on
+page is the world as of 14:02; uploads landing since then appear on
 the next hourly pass, not by re-costing the ledger on every open. When
 you need the just-now numbers, use **Refresh**: `POST
 /api/v1/admin/usage/refresh` recomputes the rollup from the live

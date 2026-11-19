@@ -9,7 +9,7 @@ of the links.
 
 ## Claim coverage in code
 
-Two seams extract requirements straight from the test code, the
+Two hooks extract requirements straight from the test code, the
 Allure pytest style:
 
 ```python
@@ -22,12 +22,12 @@ Extraction runs per **named source** (Settings, Requirement sources):
 a source names the label key and/or link type to read, a `keyPattern`
 that normalizes matched values into stable keys, and an optional
 `urlTemplate` rendering each requirement's external link. A fresh
-installation extracts nothing until a source exists. Sources live on
-two planes: a global base list every project inherits, plus per-project
+installation extracts nothing until a source exists. Sources live at
+two levels: a global base list every project inherits, plus per-project
 adds; a project may hide an inherited source it does not want.
 
-<Shot name="settings-requirements" alt="Requirement sources: the label and link seams that claim coverage">
-  Requirement sources in Settings: the label and link seams that claim coverage.
+<Shot name="settings-requirements" alt="Requirement sources: the label and link sources that claim coverage">
+  Requirement sources in Settings: the label and link sources that claim coverage.
 </Shot>
 
 Coverage claimed in code is **reconciled at every ingest**: the case's
@@ -67,7 +67,7 @@ first. Requirements with only manual links delete freely.
 - The **matrix** is the traceability grid: requirements × test runs,
   cells counting each run's results for that requirement's cases.
   `?format=csv` exports it.
-- Coverage over time rides metric history: every finished run
+- Coverage over time uses metric history: every finished run
   snapshots `requirement_coverage_pct`, one point per requirement plus
   a project aggregate.
 

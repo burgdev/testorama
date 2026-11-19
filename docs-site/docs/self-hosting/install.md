@@ -115,6 +115,8 @@ index.
 
 ## Next steps
 
+- Auth, users, and a key for CI, in one walkthrough:
+  [Set up for your team](set-up-for-your-team.md)
 - Set the knobs that matter: [Configuration](configuration.md)
 - Postgres, S3, backups, retention: [Database and storage](database-storage.md)
 - Users, roles, single sign-on: [Authentication](auth.md)

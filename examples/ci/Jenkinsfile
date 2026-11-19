@@ -1,24 +1,46 @@
-// Jenkinsfile — a batch upload in the post block; the suite writes
-// allure-results/ while it runs, the post step ships it.
-// --8<-- [start:upload]
+// Jenkinsfile — the default recipe: the thin client wraps the test
+// command; the API key is a secret-text credential.
+// --8<-- [start:run]
 pipeline {
   agent any
   environment {
-    TESTORAMA_API_URL = 'http://testorama:8080'
+    TESTORAMA_API_URL = 'https://testorama.example.com'
+    TESTORAMA_API_KEY = credentials('testorama-api-key')
     TESTORAMA_PROJECT = 'acme'
     TESTORAMA_TESTRUN_REF = "${JOB_NAME}#${BUILD_NUMBER}"
   }
   stages {
+    stage('Setup') {
+      steps {
+        sh '''
+          # release archives carry the version in their name: resolve the
+          # latest release tag from the redirect, then fetch the versioned asset
+          TAG=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/burgdev/testorama/releases/latest | sed 's|.*/tag/||')
+          curl -fsSL "https://github.com/burgdev/testorama/releases/download/${TAG}/testo-client_${TAG#v}_Linux_x86_64.tar.gz" \
+            | tar xz testo-client
+          chmod +x testo-client
+        '''
+      }
+    }
     stage('Tests') {
       steps {
-        sh './gradlew test'   // writes allure-results/ as it goes
+        sh './testo-client run -d allure-results -- ./gradlew test'
       }
     }
   }
+}
+// --8<-- [end:run]
+
+// The zero-binary fallback: scripts/testo.sh (fetched from the
+// Testorama repo; pin the URL to a release tag in real use) uploads a
+// finished results directory in one batch, after the tests have run.
+// --8<-- [start:fallback]
   post {
     always {
-      sh './scripts/testo.sh upload allure-results'
+      sh '''
+        curl -fsSL https://github.com/burgdev/testorama/raw/main/scripts/testo.sh -o testo.sh
+        bash testo.sh upload allure-results
+      '''
     }
   }
-}
-// --8<-- [end:upload]
+// --8<-- [end:fallback]

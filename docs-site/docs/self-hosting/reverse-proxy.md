@@ -89,7 +89,7 @@ configured at container start, no rebuild), in two variants:
 
 | Variant | Origins | Config |
 | --- | --- | --- |
-| `proxy` | one: nginx serves the SPA and proxies the server planes | `TESTORAMA_UI_UPSTREAM` only |
+| `proxy` | one: nginx serves the SPA and proxies the server endpoints | `TESTORAMA_UI_UPSTREAM` only |
 | `static` | two: UI host and API host differ | `TESTORAMA_API_URL` on the UI |
 
 The proxy variant's UI service (working setups for both variants in
@@ -107,7 +107,7 @@ Browser auth follows from where the SPA is served:
 | Same site, two hosts | `TESTORAMA_UI_ORIGINS=https://ui.example.test` on the server | the server answers credentialed CORS for exactly that origin; no proxy CORS block (one must not be added back) |
 | Cross site | `TESTORAMA_BEARER_MODE=1` + the origin list | login returns the token in the body; the SPA keeps it in memory only (a reload means logging in again) |
 
-Cross-site without the opt-in fails honestly (`403
+Cross-site without the opt-in fails with a clear error (`403
 origin-not-allowed` naming both fixes). The BFF alternative: serve
 the SPA and proxy `/api` from one origin (the `proxy` variant, or
 any path-routing proxy).

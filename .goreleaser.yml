@@ -66,12 +66,16 @@ builds:
         github.com/burgdev/testorama/internal/version.Version=v{{ .Version }}
 
 archives:
-    extra_files:
-      - src: scripts/testo.sh
-
   - id: testorama
     ids:
       - testorama
+    # testo.sh rides the main archive (the zero-binary fallback next to
+    # the fat client; fix-docs-quality: this key sat orphaned directly
+    # under archives: with the pre-v2 spelling extra_files, which broke
+    # the whole file's YAML parse — goreleaser check failed with "did
+    # not find expected key"; v2 spells in-archive extra files "files")
+    files:
+      - src: scripts/testo.sh
     name_template: >-
       {{ .ProjectName }}_{{ .Version }}_{{ title .Os }}_
       {{- if eq .Arch "amd64" }}x86_64 {{- else }}{{ .Arch }} {{- end }}

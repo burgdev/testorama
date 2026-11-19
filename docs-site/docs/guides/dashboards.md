@@ -65,7 +65,7 @@ Selections live in the URL, so a filtered board is a shareable link.
 ## Fullscreen, TV, auto-refresh
 
 The ⟳ control picks the cadence: Off, 30s, 1m, 5m, or On run finish.
-The choice rides the URL (`?refresh=60`), so a cadence is a shareable
+The choice lives in the URL (`?refresh=60`), so a cadence is a shareable
 link, and a finished run refreshes the board through the live event
 stream even between ticks. **Fullscreen** (`⛶`) strips the app chrome
 for a wall screen (`?nav=0`); **TV/kiosk** mode (`&tv=1`) scales the
@@ -84,33 +84,9 @@ are blocked by the content-security policy; API keys never ride URLs.
 
 ## Metric history
 
-Testorama also keeps the numbers your tests *measure* (boot time,
-sensor readings, memory) as per-case history, not just run counters.
-Metrics ride along as ordinary Allure attachments and are extracted
-at ingest; a per-project toggle (Settings, default off) governs
-extraction. Three carriers: **long CSV** (reserved header
-`metric,value`; auto-detected), **wide CSV** and **JSON envelopes**
-(declared with a `+metrics` MIME marker), plus run-level
-**performance files** (`performance.json` next to the results: page
-load times, bundle sizes).
-
-The demo suite's helper shows the long-CSV carrier:
-
-```python
---8<-- "examples/demo/tests/python/conftest.py:metrics-helper"
-```
-
-A metric series is case × name × identity dims. Dims partition only
-when allowlisted (Settings: identity dims split series, breakdown dims
-annotate points); test parameters are never dims. Unit drift
-quarantines instead of merging silently, and scalar values plus
-per-run summaries (min/max/mean/p95) survive attachment pruning
-forever. Set a `better` direction (`lower`/`higher`) per metric name
-and deltas in run surfaces gain a "worse" flag.
-
-Charts inside a case's report detail show its series with the current
-run highlighted; the metrics registry (`GET …/metrics`) lists what a
-project has collected.
+The numbers your tests *measure* (boot time, sensor readings, memory)
+have their own page: how they ride along as attachments, the series
+model, and where they surface. See [Metrics](metrics.md).
 
 ## Scoping and sharing
 

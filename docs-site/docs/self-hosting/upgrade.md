@@ -7,10 +7,13 @@ automatically on boot (forward-only, guarded).
 ## The basic upgrade
 
 ```console
-$ docker build -t testorama:1.9.0 .        # or pull the new tag
+$ docker pull ghcr.io/burgdev/testorama:1.9.0     # or build your own: docker build -t testorama:1.9.0 .
 $ docker stop testorama && docker rm testorama
-$ docker run -d --name testorama … testorama:1.9.0 serve   # same flags
+$ docker run -d --name testorama … ghcr.io/burgdev/testorama:1.9.0 serve   # same flags
 ```
+
+(The bare-binary path is the same shape: replace the binary, restart
+the server.)
 
 Two things to know:
 
@@ -90,7 +93,7 @@ Alert on the WARN line or `/readyz` instead.
 ## Post-upgrade data repairs
 
 One-off collapse commands live under `testorama admin repair` (dry-run
-by default, `--apply` to write, idempotent — re-run to confirm clean).
+by default, `--apply` to write, idempotent; re-run to confirm clean).
 
 ### Collapse upload-multiplied runs
 
@@ -98,7 +101,7 @@ Re-uploading the same report into the same test run used to land every
 file as a new version whenever the filenames differed between uploads
 (a fresh zip or directory name per session), multiplying the run's
 results into phantom retries. Uploads now deduplicate by content hash
-within the run — identical files report as `deduped` in the upload
+within the run, so identical files report as `deduped` in the upload
 response, changed content (a real retry) still lands.
 
 Runs that already multiplied keep their phantom retries until you
@@ -111,8 +114,8 @@ $ testorama admin repair upload-duplicates --apply    # re-run: clean, exit 0
 ```
 
 The pass keeps the earliest result per content identity, hides the
-rest (soft-hidden, `hidden_reason=upload-duplicate-repair` — reversible
+rest (soft-hidden, `hidden_reason=upload-duplicate-repair`, reversible
 like any result hide), and recomputes the run's counters and case
-aggregates. Real attempts — a retry re-ran the test, so its timing or
-status differs — never collapse. `--project <id>` scopes the pass;
+aggregates. Real attempts (a retry re-ran the test, so its timing or
+status differs) never collapse. `--project <id>` scopes the pass;
 `--json` gives the machine report.

@@ -41,6 +41,7 @@ Pick the one that matches what you are here for:
     behind your identity provider.
 
     [Install](self-hosting/install.md) ·
+    [Set up for your team](self-hosting/set-up-for-your-team.md) ·
     [Configuration](self-hosting/configuration.md) ·
     [Authentication](self-hosting/auth.md) ·
     [How it works](self-hosting/how-it-works.md)

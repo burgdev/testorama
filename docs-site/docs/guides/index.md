@@ -14,10 +14,13 @@ exactly one page, so the UI can deep-link its "?" here.
 | A test case: history, comments, ownership | [Test cases](testcases.md) |
 | Failures, triage, defects | [Defects](defects.md) |
 | Charts, KPIs, TV boards | [Dashboards](dashboards.md) |
+| The numbers tests measure, over time | [Metrics](metrics.md) |
+| A run's outcome blocking a merge | [Quality gates](quality-gates.md) |
 | Requirement coverage | [Requirements](requirements.md) |
 | GitHub/Jira issue wiring | [Issue trackers](issue-trackers.md) |
 | Email and other notification channels | [Notifications](notifications.md) |
-| Projects, spaces, settings | [Projects and settings](projects-settings.md) |
+| Projects, settings | [Projects and settings](projects-settings.md) |
+| Spaces, virtual projects | [Spaces and virtual projects](spaces.md) |
 | The terminal dashboard | [Terminal dashboard](tui.md) |
 
 New here? [Concepts](../concepts.md) explains the vocabulary every

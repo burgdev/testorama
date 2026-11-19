@@ -75,7 +75,7 @@ testo-server jobs   # advisory lock → migrate → gc + quota +
   with migrations off by default in this flavor. A fresh deployment's
   first `jobs` run is its deploy step.
 - The notification digest, state-snapshot writer, and schedule tick
-  remain worker-role lanes of the full binary; on a pure serverless
+  remain worker-role modes of the full binary; on a pure serverless
   fleet they stay dormant (the API, live events, and webhooks are
   unaffected). The stuck-run finisher runs inside `serve` instances;
   at `min=0` with no traffic, an abandoned run stays live until the

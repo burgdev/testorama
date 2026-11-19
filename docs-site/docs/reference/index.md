@@ -14,8 +14,8 @@ wherever the source of truth is a machine artifact.
 | [Glossary](glossary.md) | The vocabulary, defined in one place |
 
 The machine-readable sources behind the reference: `api/openapi-v1.json`
-(what the explorer renders; regenerate with `just openapi`; `testo
-admin openapi` prints it), `schemas/config.latest.json` (served at
+(what the explorer renders; `testo admin openapi` prints it),
+`schemas/config.latest.json` (served at
 `/schemas/`), and the plugin protocol JSON schema. The generated pages
 (CLI, configuration, plugins) are never hand-edited; the generator is
 the only writer.
