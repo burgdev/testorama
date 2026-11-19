@@ -76,6 +76,25 @@ In a testrun I should also be able to merge, delete and mute defects
   it (its own components and rules reused; the suggestion-vs-defect
   applicability follows the main view's rules).
 
+### E) The owner's third refinement (verbatim, mid-lane)
+
+- "Dont use collapsed list for defects, just show the full (flat)
+  list, usually a test does not have too many defects. If more than
+  10 defects show filters (same as in other defects lists)."
+- "The tooltip should float. Use same tooltip as in the history tab.
+  In the tooltip the long ID is shown, always use the short ULID for
+  anything shown in the ui."
+- "Why can I only edit the signature for confirmed defects and not
+  suggested?" — investigate; fix the asymmetry or explain it.
+- "The defect tab only shows when I click (should be loaded when
+  opened). Also in the history I dont see the defect tabs (only when
+  opened)" — the defect data + badges load eagerly with the detail/
+  history, not on first tab open.
+- "Hierarchy buttons are wrong order, Suites is lowest level, needs
+  to be last. And also update the toggle, e.g. when I manually close
+  everything." — the rail order coarse-to-fine ending at Suites; the
+  marks re-derive on manual expand/collapse.
+
 ## Capabilities
 
 ui-shell: the test's defect surface is compact (collapsed lists), the
