@@ -1,0 +1,63 @@
+# The defect surfaces, corrected (the owner's re-read + the Opus brief)
+
+## Why (the owner, 2026-11-19, verbatim)
+
+"Defects was miss understood. The defects shown in a test details do
+not need the test runs on the right. Just add as title with a
+collapsed list. Maybe also add it to the history as badge [(BUG ICON)
+dfc_01M7TM] use short defect id), on click show defect tooltip (create
+a defect tooltip component). On the other hand I want a list of tests
+with the defect in the main defect tab for a test run. No drop down
+menu, just a list with all defects (confirmed and suggestion) with
+same or similar filters as in the main defect view. When I select a
+defect show the defect details on the right, including a list with all
+tests in this test run (under test run tab)."
+
+And the short-id decision (verbatim): "yes, use collision-safe DFC- +
+last-7 like the runs. This is actually the default format for our ULID
+when displayed somewhere (add it to the agent.md file)" — now AGENTS.md
+rule 9 (the ULID display law).
+
+## The corrected design (the Opus brief, validated)
+
+### A) The test detail's Defects tab — COMPACT
+- The run-history rail is REMOVED entirely (it duplicated the History
+  tab next door): loadHistory/openHistoryRow and their template go.
+- Two collapsed lists under headings: Defects (n) and Suggestions (n)
+  (the existing report/CollapsibleSection): rows = DefectStatusGlyph +
+  short id (DFC-2S4RW67) + title + n×; expanding shows state, category,
+  the consequence sentence, the inline actions (Confirm stays visible
+  on collapsed suggestion rows — one click; the tier law unchanged),
+  and "Open in Defects".
+- "Sample failure" drops (the Summary tab owns that error);
+  "Tests with this defect" drops (moves to the run-level tab).
+
+### B) The history badge — on the History tab rows
+- Each history row (ComposedResultDetail's historyRunRows, one per
+  test run) carries the defect badge: bug icon + DFC-short id; click
+  opens the reusable DefectTooltip (glyph, title, state, occurrence
+  count, the deep link); full id in the title attribute.
+- DATA: the case-results response items gain defects?: {id,state}[] —
+  one batched defect_occurrences WHERE result_id IN (...) query
+  (ix_occurrences_result covers it) in internal/query; the OpenAPI
+  schema updated. Suggestions in a later round (would need the
+  per-result join on the queue).
+
+### C) The run's Defects tab — the main view's shape
+- No dropdown: delete report/DefectPicker.vue and the report view's
+  occurrence walk, membership law, defectTestsCache, and the duplicate
+  suggestions markup (~1907-2060, ~3674-3900).
+- A flat list: defects occurring in this run (the hidden non-removable
+  testrun== scope) + this run's pending suggestions via
+  buildUnifiedRows(defects, queue, []); the same chips and defaults as
+  the main Defects view (Open/Closed/Suggested; no Muted) + the
+  defects-context TorFilter; suggestions in the blue clock state.
+- Selecting a defect shows the FULL DefectView on the right, including
+  the tests in this testrun (the run-scoped occurrence list).
+
+## Capabilities
+
+ui-shell: the test's defect surface is compact (collapsed lists), the
+history rows carry the DFC badge with the reusable tooltip, and the
+run's Defects tab mirrors the main defects view with the run-scoped
+tests list.
