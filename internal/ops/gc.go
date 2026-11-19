@@ -558,8 +558,18 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			return err
 		}
 		testRunFailedCutoff := daysBefore(nowMs, ladder.RawFailedDays)
-		fileRows, err := d.Read.QueryContext(ctx, d.Rebind(
-			`SELECT filename, storage_key FROM upload_files WHERE testrun_id = ?`), l.id)
+		// optimize-db-schema: the two-arm scan rides the two PARTIAL
+		// indexes (EXPLAIN-pinned) — the non-noop arm seeks
+		// uq_upload_files_version, the noop arm the tiny ix_upload_files_noop
+		// (the full ix_upload_files_latest was dropped as redundant: every
+		// status-filtered consumer already preferred the unique index). The
+		// UNION ALL returns the SAME row multiset the old single scan did
+		// (both arms, no dedup) — the byName grouping and its per-version
+		// object deletes keep their exact behavior, duplicate keys and all.
+		fileRows, err := d.Read.QueryContext(ctx, d.Rebind(`
+			SELECT filename, storage_key FROM upload_files WHERE testrun_id = ? AND status != 'noop'
+			UNION ALL
+			SELECT filename, storage_key FROM upload_files WHERE testrun_id = ? AND status = 'noop'`), l.id, l.id)
 		if err != nil {
 			return fmt.Errorf("gc: upload file scan: %w", err)
 		}
@@ -629,10 +639,20 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			if failed {
 				continue
 			}
+			// optimize-db-schema: the row delete splits along the same two
+			// partial indexes (non-noop arm then noop arm — same rows removed,
+			// same convergence on partial failure: leftover rows keep their
+			// objects-deleted precondition and the next sweep retries them).
 			if _, err := d.Write.ExecContext(ctx, d.Rebind(
-				`DELETE FROM upload_files WHERE testrun_id = ? AND filename = ?`), l.id, name); err != nil {
+				`DELETE FROM upload_files WHERE testrun_id = ? AND filename = ? AND status != 'noop'`), l.id, name); err != nil {
 				s.Errors++
 				opts.Log.Warn("gc: upload file row delete failed", "testrun", l.id, "file", name, "err", err.Error())
+				continue
+			}
+			if _, err := d.Write.ExecContext(ctx, d.Rebind(
+				`DELETE FROM upload_files WHERE testrun_id = ? AND filename = ? AND status = 'noop'`), l.id, name); err != nil {
+				s.Errors++
+				opts.Log.Warn("gc: upload noop row delete failed", "testrun", l.id, "file", name, "err", err.Error())
 				continue
 			}
 			s.RawRowsDeleted++

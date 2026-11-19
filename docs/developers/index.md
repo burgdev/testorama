@@ -12,8 +12,8 @@ versioned surface; no internals, no linking against the server.
 ## The surfaces
 
 - **The API** is the same API the web UI and the CLI use; every
-  screen you see is a documented endpoint. Browse it per tag or in
-  the interactive explorer: [HTTP API reference](../reference/api/index.md).
+  screen you see is a documented endpoint. Browse it in the
+  interactive explorer: [HTTP API reference](../api-reference/).
 - **Plugins** are separate processes Testorama spawns and talks to
   over newline-delimited JSON-RPC 2.0 on stdin/stdout. No linking, no
   shared memory, closed-source-friendly, any language that can read

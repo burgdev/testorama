@@ -1,0 +1,70 @@
+# documentation Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: Generated API reference
+
+The HTTP API reference SHALL be the interactive explorer over the
+committed OpenAPI artifact (`api/openapi-v1.json`, the single source of
+truth); no per-tag generated pages SHALL exist. The binary SHALL serve
+/docs unauthenticated for air-gapped installs.
+
+#### Scenario: Endpoint change without docs
+
+- **WHEN** an endpoint changes and the committed spec is regenerated
+- **THEN** the explorer renders the new endpoints on the next docs
+  build (the spec copy rides `just docs`); the spec drift gate keeps
+  the artifact honest
+
+### Requirement: Generated reference pages carry drift gates
+
+The CLI, configuration, and plugin reference pages SHALL be generated
+from their sources (pflag help, config schema, plugin registry) with
+committed thin wrappers pinned by drift tests; the reference
+regenerates at build time and hand edits fail.
+
+#### Scenario: A wrapper is hand-edited
+
+- **WHEN** a committed wrapper diverges from the generated template
+- **THEN** the drift test fails naming the file
+
+### Requirement: The HTTP API page is the full-bleed explorer
+
+The HTTP API reference SHALL be a standalone full-screen page served
+outside the docs shell (a raw static page the docs build copies
+verbatim, linked from the docs nav as a URL item): no docs header,
+side navigation, page TOC, tabs bar or footer — the explorer's own
+sidebar is the only navigation, everything self-hosted (no CDN, no
+telemetry), and the operation sidebar lists short names only.
+
+#### Scenario: Opening the API reference from the docs
+
+- **WHEN** a reader clicks the docs nav's HTTP API entry
+- **THEN** the standalone page opens with the explorer owning the
+  viewport under the brand bar, and no docs chrome is present
+
+## ADDED Requirements
+
+### Requirement: The API explorer is branded Testorama
+
+The standalone explorer SHALL carry the Testorama identity through
+Scalar's supported hooks: the `--scalar-*` custom properties re-bound
+to the DESIGN.md semantic palette in both modes (light teal identity,
+dark spring identity; method hues keep Scalar's dialect), the docs
+site's font faces (IBM Plex Sans + JetBrains Mono), the mono logo mark
+in a slim brand bar sized through `--scalar-custom-header-height`, and
+a three-way theme toggle (system → light → dark) that persists the
+visitor's choice, follows the OS in system mode, and never lets the
+explorer's internal color store override an explicit choice.
+
+#### Scenario: Brand check on the standalone page
+
+- **WHEN** the explorer renders in either mode
+- **THEN** surfaces, text, borders, links and buttons read from the
+  Testorama palette (no default Scalar white/black or brand blue), the
+  type is the docs pairing, and the logo mark sits in the brand bar
+
+#### Scenario: An explicit theme choice survives an OS flip
+
+- **WHEN** the visitor picks light or dark and the OS scheme changes
+- **THEN** the page keeps the visitor's choice

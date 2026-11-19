@@ -77,27 +77,12 @@ nav = [
   ] },
   { "Reference" = [
     { "Overview" = "reference/index.md" },
-    { "HTTP API" = [
-      "reference/api/index.md",
-      { "admin" = "reference/api/admin.md" },
-      { "analytics" = "reference/api/analytics.md" },
-      { "config" = "reference/api/config.md" },
-      { "imports" = "reference/api/imports.md" },
-      { "ingest" = "reference/api/ingest.md" },
-      { "live" = "reference/api/live.md" },
-      { "metrics" = "reference/api/metrics.md" },
-      { "notifications" = "reference/api/notifications.md" },
-      { "ops" = "reference/api/ops.md" },
-      { "plugins" = "reference/api/plugins.md" },
-      { "projects" = "reference/api/projects.md" },
-      { "query" = "reference/api/query.md" },
-      { "reports" = "reference/api/reports.md" },
-      { "requirements" = "reference/api/requirements.md" },
-      { "settings" = "reference/api/settings.md" },
-      { "triage" = "reference/api/triage.md" },
-      { "uploads" = "reference/api/uploads.md" },
-      { "users" = "reference/api/users.md" },
-    ] },
+    # The HTTP API entry is a URL item, not a page: zensical emits a
+    # per-page relative href (./api-reference/ at the root, ../../ from
+    # nested pages) to the standalone full-screen Scalar explorer served
+    # from the raw static file docs/api-reference/index.html — outside
+    # the docs shell, no generated per-tag pages (fix-api-ref).
+    { "HTTP API" = "api-reference/" },
     { "CLI" = "reference/cli.md" },
     { "Configuration" = "reference/config.md" },
     { "Plugins" = "reference/plugins.md" },
@@ -210,7 +195,7 @@ full_output = "llms-full.txt"
 "Send results" = ["send-results/*.md"]
 "Self-hosting" = ["self-hosting/*.md"]
 "Developers" = ["developers/*.md"]
-"Reference" = ["reference/*.md", "reference/api/*.md"]
+"Reference" = ["reference/*.md"]
 "Changelog" = ["changelog/*.md"]
 
 # Social/OG cards — built-in since 0.0.67 (free here; was Insiders-only in Material)

@@ -9,7 +9,7 @@ in two shapes, same tools behind both:
   client's subprocess.
 
 Thin wrappers over the v1 REST API returning its JSON verbatim, so the
-[OpenAPI spec](../reference/api/index.md) doubles as the tool docs.
+[OpenAPI explorer](../api-reference/) doubles as the tool docs.
 Whichever credential the client sends, **the server's scope model
 decides per call**; there is no separate MCP permission model.
 

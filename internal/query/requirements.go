@@ -773,6 +773,11 @@ type RequirementMatrix struct {
 // matrixRunsCap bounds the columns (newest first).
 const matrixRunsCap = 100
 
+// matrixReqChunk caps one requirement IN (...) batch of the matrix's
+// grouped cell pass (the bounded-batch law every IN-list read in this
+// package follows; paramsChunk is the sibling).
+const matrixReqChunk = 200
+
 // RequirementMatrix builds the grid. Only testRuns with ≥1 result among
 // ANY linked case become columns (newest first, capped at 100).
 func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o ListOpts) (*RequirementMatrix, *ingest.APIError) {
@@ -827,10 +832,12 @@ func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o 
 		return m, nil
 	}
 	// Cell pass: DISTINCT case counts per (requirement, run) over the
-	// in-run latest (is_latest = 1) results of linked cases. The per-req
-	// query is bounded to the SELECTED run ids (IN-list) — one small
-	// indexed lookup per requirement that computes exactly the shipped
-	// columns, never the whole run history.
+	// in-run latest (is_latest = 1) results of linked cases — ONE grouped
+	// query per requirement chunk (optimize-db-schema: the per-requirement
+	// loop was an N+1 — a 500-requirement page paid one aggregate query per
+	// requirement; the grid is a GROUP BY over (requirement, run), bounded
+	// to the SELECTED run ids, chunked over the requirement IN-list like
+	// every bounded batch in this package).
 	runIDs := make([]string, len(m.Runs))
 	ph := make([]string, len(m.Runs))
 	for i, r := range m.Runs {
@@ -838,38 +845,52 @@ func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o 
 		ph[i] = "?"
 	}
 	inList := strings.Join(ph, ", ")
-	for _, it := range items {
-		args := make([]any, 0, 2+len(runIDs))
-		args = append(args, it.ID, project)
+	for start := 0; start < len(items); start += matrixReqChunk {
+		end := start + matrixReqChunk
+		if end > len(items) {
+			end = len(items)
+		}
+		chunk := items[start:end]
+		reqPh := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1+len(runIDs))
+		for i, it := range chunk {
+			reqPh[i] = "?"
+			args = append(args, it.ID)
+		}
+		args = append(args, project)
 		for _, id := range runIDs {
 			args = append(args, id)
 		}
 		crow, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-			SELECT r.testrun_id,
+			SELECT rl.requirement_id, r.testrun_id,
 			       COUNT(DISTINCT r.case_id),
 			       COUNT(DISTINCT CASE WHEN r.status = 'passed' THEN r.case_id END)
 			FROM test_results r
-			JOIN requirement_links rl ON rl.case_id = r.case_id AND rl.requirement_id = ?
+			JOIN requirement_links rl ON rl.case_id = r.case_id AND rl.requirement_id IN (`+strings.Join(reqPh, ", ")+`)
 			WHERE r.is_latest = 1 AND r.hidden = 0 AND r.project_id = ? AND r.testrun_id IN (`+inList+`)
-			GROUP BY r.testrun_id`), args...)
+			GROUP BY rl.requirement_id, r.testrun_id`), args...)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
-		cells := map[string]MatrixCell{}
 		for crow.Next() {
+			var reqID, runID string
 			var c MatrixCell
-			var runID string
-			if err := crow.Scan(&runID, &c.Cases, &c.Passed); err != nil {
+			if err := crow.Scan(&reqID, &runID, &c.Cases, &c.Passed); err != nil {
 				_ = crow.Close()
 				return nil, s.internalQ(err)
+			}
+			cells, ok := m.Cells[reqID]
+			if !ok {
+				cells = map[string]MatrixCell{}
+				m.Cells[reqID] = cells
 			}
 			cells[runID] = c
 		}
 		_ = crow.Close()
 		if err := crow.Err(); err != nil {
+			_ = crow.Close()
 			return nil, s.internalQ(err)
 		}
-		m.Cells[it.ID] = cells
 	}
 	return m, nil
 }

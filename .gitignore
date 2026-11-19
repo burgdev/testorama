@@ -27,7 +27,8 @@ docs/changelog/
 # generated schema copies for the docs site (just docs-schemas, from schemas/)
 docs/schemas/
 
-# generated API reference pages (just docs api, from api/openapi-v1.json)
+# retired API tag-page staging (fix-api-ref dropped the generated pages;
+# kept so a stray `go run ./cmd/gendocs-api` run cannot dirty git status)
 docs/_docs-api/
 
 # generated CLI + config reference pages (just docs cli)

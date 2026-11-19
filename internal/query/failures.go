@@ -43,6 +43,11 @@ type FailureReasonGroup struct {
 // failureGroupResultCap bounds resultIds per group (the drill-down set).
 const failureGroupResultCap = 20
 
+// censusKeyChunk caps one message-key IN (...) batch of the census's
+// batched first-occurrence pass (the bounded-batch law; paramsChunk and
+// matrixReqChunk are the siblings).
+const censusKeyChunk = 200
+
 // defaultFailureGroupsLimit is the group-count default (the UI asks 50).
 const defaultFailureGroupsLimit = 50
 
@@ -118,10 +123,13 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 	// on a real read, every EFFECTIVE member on a virtual one (the
 	// aggregate view the virtual project IS — a key first seen in ANY
 	// member's runs is the first occurrence the view reports; the run
-	// gate above already refused zero-member scopes). One bounded keyset
-	// probe per group (the partial index ix_results_message_key carries
-	// it), over non-hidden runs unless the maintainer view asked
-	// otherwise.
+	// gate above has already refused zero-member scopes). ONE batched
+	// windowed query per key chunk (optimize-db-schema: the per-group
+	// probe loop was an N+1 — one first-occurrence query per message key,
+	// each sorting its key's whole index range for LIMIT 1; ROW_NUMBER
+	// over the chunk's IN-list computes every group's arg-min
+	// (created_at, id) in one pass, ix_results_message_key carrying it),
+	// over non-hidden runs unless the maintainer view asked otherwise.
 	ids := sc.projectIDs()
 	inPh := placeholders(len(ids))
 	inArgs := make([]any, len(ids))
@@ -129,19 +137,51 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 		inArgs[i] = id
 	}
 	hid := map[bool]string{true: "", false: " AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r.testrun_id AND lh.hidden = 1)"}[showHidden]
+	for start := 0; start < len(order); start += censusKeyChunk {
+		end := start + censusKeyChunk
+		if end > len(order) {
+			end = len(order)
+		}
+		keys := order[start:end]
+		keyPh := placeholders(len(keys))
+		args := make([]any, 0, len(inArgs)+len(keys))
+		args = append(args, inArgs...)
+		for _, k := range keys {
+			args = append(args, k)
+		}
+		sinceRows, serr := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT message_key, created_at, testrun_id FROM (
+				SELECT r.message_key, r.created_at, r.testrun_id,
+				       ROW_NUMBER() OVER (PARTITION BY r.message_key ORDER BY r.created_at ASC, r.id ASC) AS rn
+				FROM test_results r
+				WHERE r.project_id IN (`+inPh+`) AND r.message_key IN (`+keyPh+`)`+hid+`
+			) WHERE rn = 1`), args...)
+		if serr != nil {
+			return nil, s.internalQ(serr) // the batch IS the page now: it cannot degrade per-group
+		}
+		for sinceRows.Next() {
+			var key string
+			var since int64
+			var sinceRun string
+			if err := sinceRows.Scan(&key, &since, &sinceRun); err != nil {
+				_ = sinceRows.Close()
+				return nil, s.internalQ(err)
+			}
+			if g, ok := groups[key]; ok && g != nil {
+				g.g.Since = since
+				g.g.SinceRun = sinceRun
+			}
+		}
+		if err := sinceRows.Err(); err != nil {
+			_ = sinceRows.Close()
+			return nil, s.internalQ(err)
+		}
+		_ = sinceRows.Close()
+	}
 	for _, key := range order {
 		g := groups[key]
-		var since int64
-		var sinceRun string
-		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT r.created_at, r.testrun_id
-				 FROM test_results r
-				 WHERE r.project_id IN (`+inPh+`) AND r.message_key = ?`+hid+`
-				 ORDER BY r.created_at ASC, r.id ASC LIMIT 1`), append(append([]any{}, inArgs...), key)...).Scan(&since, &sinceRun)
-		if err == nil {
-			g.g.Since = since
-			g.g.SinceRun = sinceRun
-		} // a miss degrades to since=0 — the census never fails on it
+		// a key missing from every chunk's result degrades to since=0 —
+		// the census never fails on it (the same law the per-group miss had)
 		g.g.ResultIDs = g.results
 		if g.g.ResultIDs == nil {
 			g.g.ResultIDs = []string{}

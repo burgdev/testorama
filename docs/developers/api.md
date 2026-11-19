@@ -3,7 +3,8 @@
 Everything the web UI does is a documented REST endpoint under
 `/api/v1`. This page gets you from zero to your first authenticated
 call and teaches you the conventions; the endpoint-by-endpoint
-reference is [generated from the OpenAPI spec](../reference/api/index.md).
+reference is the [interactive explorer](../api-reference/) over the
+live OpenAPI spec.
 
 ## Get a credential
 
@@ -89,9 +90,10 @@ the known/new-fail split is frozen at finish. Details:
 
 - **Ingest** without the CLI: the raw HTTP lanes (zip, multipart,
   JSON), [Send results](../send-results/index.md).
-- **Browse every endpoint**: the [HTTP API page](../reference/api/index.md)
-  is the interactive explorer over the live spec; the per-tag
-  [reference pages](../reference/api/query.md) carry the curl examples.
+- **Browse every endpoint**: the [API explorer](../api-reference/) is
+  the interactive reference over the live spec, full-screen and outside
+  the docs shell; it generates the client snippets (curl included) from
+  the spec itself.
 - **The machine-readable spec**: `api/openapi-v1.json` (`just openapi`
   regenerates; `testo admin openapi` prints it); the golden test in
   CI keeps it honest.

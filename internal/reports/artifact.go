@@ -59,8 +59,16 @@ func (s *Synthesizer) ReportArtifact(ctx context.Context, testRun string) (*Repo
 		return nil, ErrNoArtifact
 	}
 	var one int
+	// optimize-db-schema: the ownership probe reads the LANDED rows only
+	// (status != 'noop') so it seeks the partial uq_upload_files_version
+	// (ix_upload_files_latest was dropped as redundant). Same answer by
+	// construction: a noop shadow row always carries its ANCHOR row's
+	// storage key (stagedFile.registryKey — the only noop writer), and the
+	// anchor is a non-noop row of the same testrun, so any key a noop row
+	// would witness is witnessed by a landed row too (pinned by
+	// TestUploadNoopAnchorInvariant in internal/ingest).
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(
-		`SELECT 1 FROM upload_files WHERE testrun_id = ? AND storage_key = ? LIMIT 1`),
+		`SELECT 1 FROM upload_files WHERE testrun_id = ? AND storage_key = ? AND status != 'noop' LIMIT 1`),
 		testRun, ref).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %s is not registered for this testRun", ErrArtifactStale, ref)

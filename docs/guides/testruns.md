@@ -184,5 +184,5 @@ and release / archive transitions. Reach it from the runs list.
 Everything above rides the public API: run lists, results, and the
 server-side results tree (one lazy level per request, group by suites,
 behaviors, packages, files, or any label key). See the
-[HTTP API reference](../reference/api/index.md); the query grammar is
+[API explorer](../api-reference/); the query grammar is
 [RSQL](../reference/query-language.md).

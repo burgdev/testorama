@@ -227,3 +227,28 @@ always appended) sorts on the same registry. `order=verdict` sorts by
 severity (passed < no-results < unstable < failed), not the alphabet.
 Ordering by properties, membership sets, substrings or full-text
 fields is refused with `400 bad-order` — order by a built-in field.
+
+## Filtered report datasets (`?dims=`)
+
+The report viewer's data files accept dimension filters over the
+label / environment / parameter vocabulary shared with the filter
+builder and the metrics series API (relocated from the retired
+generated `reference/api` pages, fix-api-ref):
+
+```sh
+curl "http://localhost:8080/testruns/<runId>/report/awesome/widgets/statistic.json?dims=platform=android"
+curl "http://localhost:8080/testruns/<runId>/report/awesome/widgets/default/tree.json?dims=label:severity=blocker&dims=param:env=staging"
+```
+
+| Entry | Matches |
+| --- | --- |
+| `key=value` | a label or a parameter named `key` (Allure's `platform` / `serial` style) |
+| `label:key=value` | a label, pinned |
+| `param:key=value` | a test parameter, pinned |
+| `env:key=value` | a run-level environment property (the testrun's environment) |
+
+Entries repeat (`?dims=a=1&dims=b=2`) or comma-separate (`?dims=a=1,b=2`);
+values containing commas use the repeatable form. Filtered responses
+carry their own ETag (a 304 is always the same bytes for the same
+filter set). Requests without `dims=` are byte-identical to the
+unfiltered dataset: filters are a derived view, never a rewrite.

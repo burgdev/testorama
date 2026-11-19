@@ -538,18 +538,16 @@ _docs-schemas:
     cp schemas/config.*.json docs/schemas/
     echo "docs-schemas: served at /schemas/ (config.v*.json + config.latest.json)"
 
-# Generate the HTTP API reference: one markdown page per OpenAPI tag
-# (18 pages + index) from the committed api/openapi-v1.json into the
-# gitignored docs/_docs-api/ staging dir; committed include wrappers at
-# docs/reference/api/*.md consume them (the _docs-changelogs pattern).
-# The generator self-asserts (path count, one tag per endpoint, every
-# $ref resolves, every endpoint has an auth rule); main_test.go replays
-# the assertions in CI. Also refreshes the Scalar explorer's spec copy.
+# Refresh the Scalar explorer's spec copy: the standalone full-screen
+# API reference (docs/api-reference/index.html, fix-api-ref) renders the
+# committed api/openapi-v1.json through the vendored bundle; the copy
+# lands next to the bundle at build time. No generated per-tag pages
+# anymore (retired by fix-api-ref); docs/assets/explorer/openapi-v1.json
+# is gitignored — this copy is the single docs-side spec consumer.
 [group('docs')]
 _docs-api:
     #!/usr/bin/env bash
     set -euo pipefail
-    go run ./cmd/gendocs-api -root .
     cp api/openapi-v1.json docs/assets/explorer/openapi-v1.json
 
 # Generate the two static reference pages: reference/cli.md (every

@@ -157,4 +157,4 @@ the suggestions claiming failures in that run (each row with a
 Run verdicts (a run whose failures all link to open defects is
 `unstable`, not `failed`), the run report's Defects tab, the case page
 (linked defects), dashboards (quality-stack widgets), and the API
-(`defects` endpoints in the [HTTP API reference](../reference/api/index.md)).
+(`defects` endpoints in the [API explorer](../api-reference/)).

@@ -1707,10 +1707,17 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 	// fails the loser with a 500). Re-read the ceiling and retry the
 	// insert bounded — the winner's row is visible by the time the unique
 	// violation surfaces, so MAX+1 moves past it and the retry succeeds.
+	// optimize-db-schema: the ceiling reads LANDED rows only
+	// (status != 'noop') so it seeks the partial uq_upload_files_version
+	// (ix_upload_files_latest was dropped as redundant). Same number by
+	// construction — a noop shadow carries its anchor row's version
+	// (stagedFile.registryVersion, the only noop writer), so the non-noop
+	// ceiling IS the all-rows ceiling; this also matches the main ingest
+	// path's version allocation (latestRegistryTx reads non-noop only).
 	nextVersion := func() int64 {
 		var v int64
 		if err := s.db.Read.QueryRowContext(ctx, q(
-			`SELECT COALESCE(MAX(version), 0) + 1 FROM upload_files WHERE testrun_id = ? AND filename = ?`),
+			`SELECT COALESCE(MAX(version), 0) + 1 FROM upload_files WHERE testrun_id = ? AND filename = ? AND status != 'noop'`),
 			testRunID, "report-snapshot.zip").Scan(&v); err != nil {
 			return 1
 		}
