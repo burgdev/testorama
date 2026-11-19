@@ -464,11 +464,14 @@ describe('ComposedResultDetail — composed sections', () => {
       return { data: {} }
     })
     const w = await mountDetail()
-    // v3 item 1: the tab strip = Summary + the DATA tabs only
+    // v3 item 1: the tab strip = Summary + the DATA tabs only.
+    // fix-report-defects-ux task 3: the per-test DEFECTS tab sits
+    // second (the owner: "I also want to see a defect tab when I open
+    // a test")
     expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
     const tabs = w.findAll('[role="tab"]')
     expect(tabs.map((t) => t.find('.tab-label').text())).toEqual([
-      'Summary', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
+      'Summary', 'Defects', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
     ])
     // ITEM 7: the content-less data tabs are native disabled (=
     // keyboard-skip by construction) + aria-disabled + data-empty;
@@ -528,7 +531,9 @@ describe('ComposedResultDetail — composed sections', () => {
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
     expect(w2.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
-    expect(w2.find('[data-testid="detail-panel-matrix"]').exists()).toBe(false)
+    // fix-report-defects-ux task 2: the visited Matrix pane STAYS
+    // MOUNTED (the persistence law) — healed away from, so hidden
+    expect(w2.find('[data-testid="detail-panel-matrix"]').isVisible()).toBe(false)
     w2.unmount()
   })
 

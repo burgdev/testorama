@@ -50,7 +50,15 @@ const LEDGER: Record<string, [number, number]> = {
   'src/components/report/compare/AttachmentPairView.vue': [2, 3],
   'src/components/report/RunGlobalsFold.vue': [2, 2],
   'src/components/report/TreeNodeRow.vue': [2, 1],
-  'src/components/report/ResultsTreeSidebar.vue': [2, 1],
+  // fix-report-defects-ux task 1: +2 content — the LEVEL RAIL's
+  // buttons (controls: the depth labels the reader clicks) and its
+  // honest cap note (a line that says what happened); 2xs keeps the
+  // skeleton/count auxiliaries
+  'src/components/report/ResultsTreeSidebar.vue': [2, 3],
+  // fix-report-defects-ux task 3: the per-test defect surface — all
+  // content (the run-history rail, the master rows, the detail's
+  // actions and sections); no auxiliary uses
+  'src/components/report/ResultDefectsTab.vue': [0, 9],
   'src/components/report/compare/TextCompare.vue': [1, 2],
   'src/components/report/StepRows.vue': [0, 2],
   // fix-run-totals-design: [0,1] — the counts dl left with one of its
@@ -116,11 +124,11 @@ describe('report type floor — RECORDED USER RULING 2', () => {
     expect(drift.join('\n')).toBe('')
   })
 
-  it('every use classified content actually reads the floor token (34 of 69: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux)', () => {
+  it('every use classified content actually reads the floor token (45 of 80: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux + 11 fix-report-defects-ux: the per-test defect surface (9) + the level rail buttons and cap note (2))', () => {
     const total = Object.values(LEDGER).reduce(
       (acc, [, content]) => acc + content,
       0,
     )
-    expect(total).toBe(34)
+    expect(total).toBe(45)
   })
 })

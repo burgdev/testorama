@@ -49,7 +49,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -84,6 +84,7 @@ import TagLabelPopup from './TagLabelPopup.vue'
 import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
 import ResultErrorBlock from './ResultErrorBlock.vue'
+import ResultDefectsTab from './ResultDefectsTab.vue'
 import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
@@ -204,9 +205,15 @@ onBeforeUnmount(() => {
  *  TorIcon) — switch-vertical stays the SORT concept it already serves
  *  (one icon per concept; the collision was the review's finding). */
 type TabDef = { key: Tab; label: string; icon?: string; torIcon?: string }
-type Tab = 'summary' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
+type Tab = 'summary' | 'defects' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
 const TABS: TabDef[] = [
   { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
+  // THE TEST'S DEFECT TAB (fix-report-defects-ux task 3, the owner:
+  // "I also want to see a defect tab when I open a test, I would
+  // most time expect a defect for each test"): the per-test defect
+  // surface sits SECOND — the owner expects a defect on most failing
+  // tests, so the tab is always reachable, one click from the open
+  { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
   { key: 'history', label: 'History', icon: allureIcons.lineTimeClockStopwatch },
   { key: 'matrix', label: 'Matrix', torIcon: 'matrix-grid' },
   { key: 'retries', label: 'Retries', icon: allureIcons.lineArrowsRefreshCcw1 },
@@ -224,6 +231,23 @@ function tabFromQuery(): Tab {
   return v && TABS.some((t) => t.key === v) ? (v as Tab) : 'summary'
 }
 const activeTab = ref<Tab>(tabFromQuery())
+
+/** TAB PERSISTENCE (fix-report-defects-ux task 2, the owner's ask 2:
+ *  "Same for Meta, when I collapse something it should stay (at least
+ *  as long I have this test open)"): every tab body mounts on FIRST
+ *  visit and stays mounted (v-show) for this test's lifetime — a
+ *  Summary → History → Summary round trip keeps the collapsed
+ *  sections, the expanded steps, the scroll. The component is keyed
+ *  per result in the report pane, so a NEW test starts fresh (the
+ *  fresh-mount reset the owner expects). */
+const tabVisited = reactive(new Set<string>())
+watch(
+  activeTab,
+  (t) => {
+    tabVisited.add(t)
+  },
+  { immediate: true },
+)
 
 /** URL → tab: browser back/forward between tab states and in-app
  *  landings that carry ?tab= restore the tab (vue-router re-renders
@@ -264,8 +288,13 @@ const retriesCount = computed(() => doc.value?.retries?.length ?? 0)
 const attachmentsCount = computed(() => allAttachments.value.length)
 const metricsCount = computed(() => doc.value?.testorama?.metrics?.length ?? 0)
 
+/** the test's defect count (the ResultDefectsTab reports its own
+ *  feeds; the badge shows when > 0) */
+const defectsCount = ref(0)
+
 function tabCount(key: Tab): number {
   switch (key) {
+    case 'defects': return defectsCount.value
     case 'history': return historyCount.value
     // fix-history-matrix (the agreement law): the badge counts the
     // table's ROWS — the deduped combinations with the current
@@ -307,7 +336,9 @@ function tabEmpty(key: Tab): boolean {
 
 /** M5: the disabled Matrix tab explains itself (opus wording: 'No
  *  parameter variants'); the other tabs stay wordless — their missing
- *  counter already says empty. */
+ *  counter already says empty. The DEFECTS tab is never dimmed: a
+ *  passing test can still carry an open defect from its history, and
+ *  the surface's empty state explains itself in place. */
 function tabEmptyTitle(key: Tab): string | undefined {
   if (key === 'matrix' && tabEmpty(key)) return 'No parameter variants'
   return undefined
@@ -398,6 +429,9 @@ const emit = defineEmits<{
   /** a tag/label popup Filter action (item 11): the search token rides
    *  up to the host that owns a search bar (the two-panel report) */
   'filter-tag': [token: string]
+  /** the test's defect data changed (a confirm/dismiss in the defect
+   *  tab): the host's run-scoped defect feeds refetch */
+  'defects-changed': []
 }>()
 
 /** TrStatus parity: icon + capitalized text, status-tinted */
@@ -1434,7 +1468,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
            environment is ours beyond parity) → stage groups. Each section
            renders ONLY when non-empty, opens by default, show-more > 8. -->
       <div
-        v-if="activeTab === 'summary'"
+        v-if="tabVisited.has('summary')"
+        v-show="activeTab === 'summary'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-summary"
@@ -1826,9 +1861,33 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
            report-v3 item 1: the sections render inside the Summary body
            above, only when non-empty) -->
 
+      <!-- DEFECTS (fix-report-defects-ux task 3, the heart): the test's
+           own defect surface — the same master-detail as the defects
+           view, the case's full run history on the left, inline
+           confirm/dismiss/add-issue without leaving the test -->
+      <div
+        v-if="tabVisited.has('defects')"
+        v-show="activeTab === 'defects'"
+        class="tabpanel"
+        role="tabpanel"
+        data-testid="detail-panel-defects"
+      >
+        <ResultDefectsTab
+          :project="project"
+          :testrun-id="testrunId"
+          :result="result"
+          :sample-message="errorMessage"
+          :sample-trace="errorTrace"
+          :sample-status="doc?.status"
+          @count="(n) => (defectsCount = n)"
+          @defects-changed="emit('defects-changed')"
+        />
+      </div>
+
       <!-- HISTORY: the case's attempts across testruns (OURS) -->
       <div
-        v-else-if="activeTab === 'history'"
+        v-if="tabVisited.has('history')"
+        v-show="activeTab === 'history'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-history"
@@ -2099,7 +2158,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
            row IS its parameter values + the chosen label columns (the
            same picker pattern the history tab has). -->
       <div
-        v-else-if="activeTab === 'matrix'"
+        v-if="tabVisited.has('matrix')"
+        v-show="activeTab === 'matrix'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-matrix"
@@ -2165,7 +2225,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
       <!-- RETRIES: the same-testrun attempt chain -->
       <div
-        v-else-if="activeTab === 'retries'"
+        v-if="tabVisited.has('retries')"
+        v-show="activeTab === 'retries'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-retries"
@@ -2204,7 +2265,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
       <!-- METRICS: full plots per metric ref -->
       <div
-        v-else-if="activeTab === 'metrics'"
+        v-if="tabVisited.has('metrics')"
+        v-show="activeTab === 'metrics'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-metrics"
@@ -2241,7 +2303,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
       <!-- ATTACHMENTS: every attachment of the result, one list -->
       <div
-        v-else-if="activeTab === 'attachments'"
+        v-if="tabVisited.has('attachments')"
+        v-show="activeTab === 'attachments'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-attachments"

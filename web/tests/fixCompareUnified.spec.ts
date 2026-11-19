@@ -278,7 +278,9 @@ describe('the tab in the URL (M7)', () => {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    expect(w.find('[data-testid="detail-panel-history"]').exists()).toBe(false)
+    // fix-report-defects-ux task 2: the visited History pane STAYS
+    // MOUNTED (the persistence law) — healed away from, so hidden
+    expect(w.find('[data-testid="detail-panel-history"]').isVisible()).toBe(false)
     expect(router.currentRoute.value.query.tab).toBeUndefined()
     w.unmount()
   })

@@ -19,6 +19,7 @@ import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/TorIcon.vue'
+import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import { treeRowKey } from '@/lib/treeMerge'
 import type { TreeNode } from '@/api/types'
 
@@ -73,6 +74,14 @@ const props = defineProps<{
    *  ABSENT (the report's flat list) keeps every row a tab stop: that
    *  surface migrates on its own lane's cadence. */
   rovingKey?: string
+  /** THE DEFECT MARK (fix-report-defects-ux task 3, the owner: "If it
+   *  is muted, confirmed or suggestion should be quickly visible as
+   *  icon in the test view (like flaky)"): caseId → the defect
+   *  vocabulary's own state word (new/known/fixed/verified/invalid/
+   *  queue); a leaf whose case carries a mark renders the registry's
+   *  glyph beside the flaky marker. The map threads the recursion
+   *  (children look themselves up). */
+  defectStates?: Map<string, string>
 }>()
 
 const emit = defineEmits<{
@@ -95,6 +104,11 @@ const rowTabindex = computed(() =>
 const isLeaf = computed(() => props.node.type === 'result')
 const isBranch = computed(() => props.node.expandable)
 const isExpanded = computed(() => props.expanded.has(props.node.path))
+/** the leaf's defect mark (task 3): the case's state from the threaded
+ *  map — the registry's own vocabulary word, '' when unmarked */
+const defectState = computed(() =>
+  isLeaf.value && props.node.result ? (props.defectStates?.get(props.node.result.caseId) ?? '') : '',
+)
 /** LEAF-ONLY SELECTION (P1-5): leaves select by result id (path when no
  *  id is given — the flat list's unique paths); groups select only on
  *  their OWN explicit click (the compare view's group-browse), never
@@ -256,13 +270,25 @@ function leafOrder(child: TreeNode): number | undefined {
       class="ord tor-nums"
       aria-hidden="true"
     >{{ order }}</span>
-    <!-- markers: LEAVES only (Allure's exact anatomy) — ⟳ flaky
-         (retries disagreed, broken-tinted) and ⟳ retry (of an earlier
-         attempt, muted); NEW stays run-level (no per-result flag ships
-         on the wire). ITEM 8: a flat row that already carries the CASE
-         retry-count badge suppresses the attempt marker — the badge
-         tells the whole story (awesome's per-case rows show only the
-         badge; the doubled icon was a vision-critic finding) -->
+    <!-- markers: LEAVES only (Allure's exact anatomy) — the DEFECT
+         mark (task 3, the registry's own glyph: icon + state tone,
+         never color alone), ⟳ flaky (retries disagreed, broken-tinted)
+         and ⟳ retry (of an earlier attempt, muted); NEW stays
+         run-level (no per-result flag ships on the wire). ITEM 8: a
+         flat row that already carries the CASE retry-count badge
+         suppresses the attempt marker — the badge tells the whole
+         story (awesome's per-case rows show only the badge; the
+         doubled icon was a vision-critic finding) -->
+    <span
+      v-if="isLeaf && defectState"
+      class="leaf-marker defect"
+      :title="`Defect: ${defectState === 'queue' ? 'suggested, waiting for triage' : defectState}`"
+    >
+      <DefectStatusGlyph
+        :status="defectState"
+        :show-label="false"
+      />
+    </span>
     <span
       v-if="isLeaf && node.result?.flaky"
       class="leaf-marker flaky"
@@ -357,6 +383,7 @@ function leafOrder(child: TreeNode): number | undefined {
       :has-selected-paths="props.hasSelectedPaths"
       :run-total="props.runTotal"
       :roving-key="props.rovingKey"
+      :defect-states="props.defectStates"
       @toggle="(n: TreeNode) => emit('toggle', n)"
       @select="(n: TreeNode) => emit('select', n)"
       @load-more="(p: string) => emit('load-more', p)"

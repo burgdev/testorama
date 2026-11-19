@@ -22,6 +22,7 @@ import TorIcon from '@/components/TorIcon.vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { useSpaceNav } from '@/lib/spaceNav'
+import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 
 const props = defineProps<{
 /** this run's defects (the tab's run-scoped feed, already sorted) */
@@ -155,10 +156,10 @@ watch(
         :island-props="{ id: allureIcons.lineDevBug2, size: 's' }"
       />
       <template v-if="selected">
-        <span
-          class="rp-defect-state"
-          :class="selected.state"
-        >{{ selected.state }}</span>
+        <!-- PARITY (task 4): the registry's own state glyph — the same
+             icon + tone vocabulary as the defects view, never a local
+             pill that drifts from it -->
+        <DefectStatusGlyph :status="selected.state" />
         <span class="rp-dpick-name">{{ selected.title }}</span>
         <span class="rp-dpick-count tor-nums">{{ selected.occurrences }}×</span>
       </template>
@@ -203,14 +204,12 @@ watch(
             :aria-selected="selectedId === d.id"
             :data-hi="i === cursor ? 'true' : 'false'"
             :data-testid="`run-defect-row-${d.id}`"
-            :title="`${d.title}\n${d.occurrences} occurrences in this run's scope — pick it to list its tests below`"
+            :title="`${d.title}\n${d.occurrences} occurrences in this run's scope; pick it to list its tests below`"
             @mouseenter="cursor = i"
             @click="pick(d)"
           >
-            <span
-              class="rp-defect-state"
-              :class="d.state"
-            >{{ d.state }}</span>
+            <!-- PARITY (task 4): the same glyph in every option row -->
+            <DefectStatusGlyph :status="d.state" />
             <span class="rp-dpick-name">{{ d.title }}</span>
             <span class="rp-dpick-count tor-nums">{{ d.occurrences }}×</span>
           </button>

@@ -124,7 +124,12 @@ const ROWS: { op: string; what: string; example: string }[] = [
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  /* ABOVE the filter expand dialog's own backdrop (torf-backdrop, 90:
+   * fix-report-defects-ux task 7 — the dialog footer's Help opened
+   * UNDER the dialog at equal z because the teleported filter dialog
+   * lands later in the DOM; the bar's question-mark button only
+   * worked because no dialog was open). */
+  z-index: 110;
   background: color-mix(in oklab, var(--color-bg-canvas) 60%, transparent);
   display: flex;
   align-items: flex-start;

@@ -264,11 +264,12 @@ describe("the report's Defects tab (overhaul-test-detail → fix-defect-tab-ux: 
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
     expect(seenFilter).toBe(`testrun==${TESTRUN}`) // the scope ANDs alone at rest
-    // a viewer predicate composes AFTER the scope — the run never leaks
-    // on the Defects tab the ONLY mounted TorFilter is the tab's own
-    // (the search bar rides the Tests tab)
+    // a viewer predicate composes AFTER the scope — the run never leaks.
+    // fix-report-defects-ux task 2: the panes STAY MOUNTED now (the
+    // persistence law), so the search bar's TorFilter rides along —
+    // scope the find to the Defects pane's own bar
     const { default: TorFilter } = await import('@/components/filter/TorFilter.vue')
-    const bar = wrapper.findAllComponents(TorFilter)[0]!
+    const bar = wrapper.find('[data-testid="run-defects-body"]').findComponent(TorFilter)
     bar.vm.$emit('update:filter', 'status==known')
     await settle()
     expect(seenFilter).toBe(`testrun==${TESTRUN};status==known`)

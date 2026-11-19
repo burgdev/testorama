@@ -74,6 +74,18 @@ import { treeScopeKey, useTreeStateStore } from '@/stores/treeState'
 import TreeNodeRow from './TreeNodeRow.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
+/** THE LEVEL RAIL + SHOW-WHEN-READY (fix-report-defects-ux task 1, the
+ *  owner's ask 1): the tree API NAMES its levels (TreeResult.levels:
+ *  parentSuite, suite, subSuite…) — the rail beside the hierarchy
+ *  dropdown renders one button per level plus the grouping's own ALL
+ *  button. Clicking a level expands the whole tree TO it (lazily,
+ *  parallel per depth, bounded) and collapses deeper groups; every
+ *  contained (shallower-or-equal) level button marks active — the
+ *  owner's exact scenario: click Suites (the grouping, expand-all) and
+ *  Parent + Suite light up. The first load keeps the skeleton until
+ *  the root AND the initial expansion finish — no progressive
+ *  reflow — and the initial level-1 opens run in PARALLEL. */
+
 const props = defineProps<{
   project: string
   testrunId: string
@@ -107,6 +119,11 @@ const props = defineProps<{
    * level fetch or the tree 404s while the rest of the report loads
    * (caught by the journey suite's zero-failed-fetches guard). */
   showHidden?: boolean
+  /** THE DEFECT MARKS (fix-report-defects-ux task 3): caseId → the
+   *  defect state word — leaves whose case carries a mark render the
+   *  registry's defect glyph beside the flaky marker (the owner:
+   *  "quickly visible as icon in the test view (like flaky)"). */
+  defectStates?: Map<string, string>
   /** plain-block mode: the sidebar renders in document flow (no own
    *  height, no inner scroll) — the report's left column scrolls. */
   flow?: boolean
@@ -262,6 +279,21 @@ const loading = ref(false)
 const error = ref('')
 let seq = 0
 
+/** SHOW-WHEN-READY (task 1): false until the FIRST load (root + initial
+ *  expansion) completes — the skeleton covers the progressive landings
+ *  so the rows reveal in ONE paint ("it moves around when already
+ *  shown" was the complaint). Never resets: filters and live waves
+ *  merge into the on-screen rows (the no-flicker law). */
+const treeReady = ref(false)
+
+/** the tree's named levels (TreeResult.levels of the active grouping) */
+const treeLevels = ref<string[]>([])
+
+/** the rail's honest cap note (a bounded walk on a huge tree) */
+const railNote = ref('')
+const railBusy = ref(false)
+const RAIL_FETCH_CAP = 40
+
 /** children caps: 200 per level by default, 1000 server max (the API's
  *  MaxTreeChildren — load-more refetches the whole level at a higher
  *  limit; there is no offset paging on tree levels). */
@@ -350,7 +382,121 @@ async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> 
       },
     },
   )
+  // every answer names the grouping's levels (task 1's rail source)
+  if (env.data?.levels?.length) treeLevels.value = env.data.levels
   return env.data
+}
+
+// ── THE LEVEL RAIL (task 1) ────────────────────────────────────────────
+
+/** depth of a group path (roots are depth 1; paths join with '/') */
+function depthOf(path: string): number {
+  return path ? path.split('/').length : 1
+}
+
+/** every loaded expandable group is open (the ALL button's state) */
+const allOpen = computed(() => {
+  let groups = 0
+  let open = 0
+  const collect = (nodes: TreeNode[]) => {
+    for (const n of nodes) {
+      if (n.type === 'group' && n.expandable) {
+        groups++
+        if (expanded.value.has(n.path)) open++
+      }
+    }
+  }
+  collect(root.value)
+  for (const kids of childrenOf.values()) collect(kids)
+  return groups > 0 && groups === open
+})
+
+/** the loaded expandable groups at a depth (only under OPEN ancestors) */
+function collectGroupsAtDepth(depth: number): TreeNode[] {
+  const out: TreeNode[] = []
+  const visit = (nodes: TreeNode[], d: number) => {
+    for (const n of nodes) {
+      if (n.type !== 'group' || !n.expandable) continue
+      if (d === depth) out.push(n)
+      else if (d < depth) {
+        const kids = childrenOf.get(n.path)
+        if (kids && expanded.value.has(n.path)) visit(kids, d + 1)
+      }
+    }
+  }
+  visit(root.value, 1)
+  return out
+}
+
+/** the rail's level labels: the tree API's own level names, humanized */
+const LEVEL_LABELS: Record<string, string> = {
+  parentSuite: 'Parent',
+  suite: 'Suite',
+  subSuite: 'Sub-suite',
+  package: 'Package',
+  clazz: 'Class',
+  story: 'Story',
+  feature: 'Feature',
+}
+function levelLabel(key: string, i: number): string {
+  const bare = key.startsWith('label.') ? key.slice('label.'.length) : key
+  return LEVEL_LABELS[bare] ?? `Level ${i + 1}`
+}
+
+/** the rail's last explicit pick (0 = none): clicking level k marks
+ *  EVERY level up to and including k active — the owner's exact
+ *  words: "When I click e.g. Suites it opens up to this level and
+ *  marks Parent and Suite active" (the contained levels of the open
+ *  state). Manual branch toggles leave the pick alone. */
+const railPick = ref(0)
+
+/** expand the whole tree TO a level (1-based): every group at depth <
+ *  level opens (lazily fetched, parallel per depth), groups at depth
+ *  >= level collapse. Bounded by RAIL_FETCH_CAP new fetches — a huge
+ *  tree stays responsive and the cap says so honestly. */
+async function expandToLevel(level: number) {
+  if (isFlatMode.value || railBusy.value) return
+  railBusy.value = true
+  railNote.value = ''
+  railPick.value = level
+  try {
+    for (const p of [...expanded.value].sort((a, b) => depthOf(b) - depthOf(a))) {
+      if (depthOf(p) >= level) treeState.collapse(scopeKey.value, p)
+    }
+    let fetches = 0
+    for (let depth = 1; depth < level; depth++) {
+      const targets = collectGroupsAtDepth(depth)
+      if (!targets.length) break
+      await Promise.all(
+        targets.map(async (g) => {
+          if (expanded.value.has(g.path)) return
+          if (!childrenOf.has(g.path)) {
+            if (fetches >= RAIL_FETCH_CAP) return
+            fetches++
+            try {
+              const res = await fetchLevel(g.path, TREE_PAGE)
+              setLevel(g.path, res, TREE_PAGE, g)
+            } catch {
+              /* a failed level keeps its cached rows */
+            }
+          }
+          treeState.expand(scopeKey.value, g.path)
+        }),
+      )
+      if (fetches >= RAIL_FETCH_CAP) {
+        railNote.value = `opened ${RAIL_FETCH_CAP} levels; open the rest by hand`
+        break
+      }
+    }
+  } finally {
+    railBusy.value = false
+  }
+}
+
+/** the ALL button: through the grouping's whole dimension (one past
+ *  the deepest named level — the walk runs out of groups on its own) */
+function expandEverything() {
+  void expandToLevel(treeLevels.value.length + 2)
 }
 
 /** ITEM 7 (report-v3): the leaf comparator for a non-default order
@@ -462,13 +608,14 @@ function pruneSubtree(path: string) {
 }
 
 /** the initial-expansion law (task 4.1): level 1 always opens; with
- *  failures present, auto-open down to the first failed/broken leaf. */
+ *  failures present, auto-open down to the first failed/broken leaf.
+ *  The level-1 opens run IN PARALLEL (task 1: the sequential await
+ *  was half the progressive-render drift). */
 async function applyInitialExpansion(mode: 'none' | 'level-1' | 'first-failure') {
   if (mode === 'none') return
-  // level 1: every root group opens (lazy levels, one request each)
-  for (const node of root.value) {
-    if (node.expandable) await quietExpand(node)
-  }
+  // level 1: every root group opens (lazy levels, parallel — one round
+  // trip for the whole depth)
+  await Promise.all(root.value.filter((n) => n.expandable).map((n) => quietExpand(n)))
   if (mode !== 'first-failure') return
   // descend from the first root that contains failures, first-failing
   // child at every level, until the level's children are result leaves
@@ -610,6 +757,10 @@ async function load(opts: { keepSelection?: boolean } = {}) {
       } else {
         await applyInitialExpansion(mode)
       }
+      // SHOW-WHEN-READY (task 1): the skeleton covered every progressive
+      // landing above — the completed tree reveals in THIS paint, one
+      // layout, no mid-render shifting
+      treeReady.value = true
     } else {
       // refill every LOADED level by MERGE (never wipe): the OPEN paths
       // (their rows are on screen) plus every loaded-COLLAPSED level
@@ -643,7 +794,13 @@ async function load(opts: { keepSelection?: boolean } = {}) {
     if (mySeq !== seq) return
     error.value = (err as Error).message
   } finally {
-    if (mySeq === seq) loading.value = false
+    if (mySeq === seq) {
+      loading.value = false
+      // a FAILED first load also ends the skeleton state (the error
+      // alert + honest empty note own the pane; a skeleton that never
+      // resolves would be the lie)
+      treeReady.value = true
+    }
   }
 }
 
@@ -803,7 +960,22 @@ watch(
     parentOf.clear()
     leafParentOf.clear()
     capOf.clear()
-    if (effectiveGroupBy.value === 'flat') return
+    // SHOW-WHEN-READY ON EVERY FRESH TREE (fix round 4): the skeleton
+    // must cover the new tree's progressive landings too — the owner's
+    // original "moves around when already shown" complaint on its most
+    // common gesture (a grouper or run switch). The rail resets with
+    // the tree: a stale lit level or cap note lies about a fresh tree.
+    if (effectiveGroupBy.value === 'flat') {
+      // flat has no tree to gate — but the rail state still resets
+      railPick.value = 0
+      railNote.value = ''
+      treeReady.value = true
+      return
+    }
+    treeReady.value = false
+    railPick.value = 0
+    railNote.value = ''
+    treeLevels.value = []
     void load()
   },
   { immediate: true },
@@ -1063,6 +1235,50 @@ function select(node: TreeNode) {
           </div>
         </div>
       </div>
+      <!-- THE LEVEL RAIL (task 1, the owner's ask 1: "next to the
+           Hierarchy selector buttons to Open the different levels"): one
+           button per named level of the active grouping plus the
+           grouping's own ALL button. Clicking a level opens the whole
+           tree TO it; the contained (shallower-or-equal) levels mark
+           active — click All and every level button lights up. -->
+      <div
+        v-if="treeLevels.length && !isFlatMode"
+        class="tree-rail"
+        role="group"
+        aria-label="Open the tree to a level"
+        data-testid="tree-rail"
+      >
+        <button
+          type="button"
+          class="tree-rail-btn"
+          :class="{ on: allOpen }"
+          :aria-disabled="railBusy"
+          :title="`Expand every level of ${currentLabel}`"
+          data-testid="tree-rail-all"
+          @click="expandEverything"
+        >
+          {{ currentLabel }}
+        </button>
+        <button
+          v-for="(lv, i) in treeLevels"
+          :key="lv"
+          type="button"
+          class="tree-rail-btn"
+          :class="{ on: railPick >= i + 1 }"
+          :aria-disabled="railBusy"
+          :title="`Expand the tree to the ${levelLabel(lv, i)} level`"
+          :data-testid="`tree-rail-${i + 1}`"
+          @click="expandToLevel(i + 1)"
+        >
+          {{ levelLabel(lv, i) }}
+        </button>
+      </div>
+      <p
+        v-if="railNote"
+        class="tree-rail-note"
+      >
+        {{ railNote }}
+      </p>
     </div>
     <p
       v-if="error"
@@ -1075,13 +1291,14 @@ function select(node: TreeNode) {
          (the mode selector), the tree rows go — the host renders its
          flat result list on this surface below the sidebar. -->
     <template v-if="!isFlatMode">
-      <!-- THE HONEST LOADING (fix-defect-tab-ux, the owner's report 2:
-           "show proper loading/progress"): the tree's first load
-           renders the ROWS' shape (chevron + status icon + name line +
-           count pill), never a text-only pause. A refresh with rows
-           loaded never blanks them. -->
+      <!-- THE HONEST LOADING, SHOW-WHEN-READY (task 1: "I would prefer
+           to show it when fully loaded" — the skeleton covers the root
+           fetch AND the initial expansion; the completed tree reveals
+           in one paint, no mid-render shifting. Later loads (filters,
+           live waves) never re-skeleton: the merge law keeps the rows
+           on screen). -->
       <ul
-        v-if="loading && !rootNodes.length"
+        v-if="!treeReady"
         class="tree-skel"
         data-testid="report-tree-loading"
         aria-busy="true"
@@ -1123,6 +1340,7 @@ function select(node: TreeNode) {
           :order="leafOrderOf(n, rootNodes)"
           :run-total="runTotal"
           :roving-key="rovingKey"
+          :defect-states="props.defectStates"
           @toggle="toggle"
           @select="select"
           @load-more="loadMore"
@@ -1181,6 +1399,9 @@ function select(node: TreeNode) {
 /* the group-by dropdown (Awesome's control above its tree) */
 .tree-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tor-space-2);
   padding: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
   flex: none;
@@ -1189,7 +1410,60 @@ function select(node: TreeNode) {
 .tree-menu {
   position: relative;
   flex: 1;
-  min-width: 0;
+  min-width: 140px;
+}
+/* THE LEVEL RAIL (fix-report-defects-ux task 1): quiet depth chips
+ * beside the hierarchy dropdown. The on-state is the accent tint +
+ * weight (never color alone); the whole rail yields below ~360px so
+ * the dropdown keeps its label room. */
+.tree-rail {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.tree-rail-btn {
+  height: var(--tor-filter-token-h);
+  box-sizing: border-box;
+  padding: 0 7px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  /* controls are content: the 12px floor holds inside the report's
+   * parity scale (2xs dips to 11 for auxiliary metadata there) */
+  font-size: var(--tor-text-min);
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tree-rail-btn:hover:not(:disabled),
+.tree-rail-btn:focus-visible {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+.tree-rail-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tree-rail-btn.on {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font-weight: 500;
+}
+.tree-rail-btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.tree-rail-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--tor-text-min);
+  color: var(--color-text-muted);
 }
 .tree-menu-btn {
   display: flex;

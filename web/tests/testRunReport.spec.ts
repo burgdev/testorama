@@ -622,26 +622,32 @@ describe('the left panel contract', () => {
     expect(w.find('[data-testid="pane-panel-tests"]').exists()).toBe(true)
     expect(w.find('.rp-controls').exists()).toBe(true)
     expect(w.find('[data-testid="report-browser"]').exists()).toBe(true)
-    // switching to Meta swaps the WHOLE pane: no tree, no filters —
-    // the properties sections own the full height (the oracle’s own
-    // section anatomy). fix-report-tab-hash: the switch follows the
-    // PUSHED hash — flush the router navigation before asserting
+    // switching to Meta swaps the VISIBLE pane. fix-report-defects-ux
+    // task 2 (the spec's persistence law: "the tree renders identically
+    // to before the switch"): the Tests pane STAYS MOUNTED (v-show) —
+    // the tree never refetches on a return — so the contract is
+    // VISIBILITY, not existence
     await tabs[1]!.trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="pane-panel-meta"]').exists()).toBe(true)
-    expect(w.find('.rp-controls').exists()).toBe(false)
-    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
+    expect(w.find('.rp-controls').isVisible()).toBe(false)
+    expect(w.find('[data-testid="report-browser"]').isVisible()).toBe(false)
     expect(w.find('[data-testid="run-meta-env"]').exists()).toBe(true)
     expect(w.find('[data-testid="pane-panel-meta"]').text()).toContain('chromium')
+    // returning to Tests re-reveals the SAME mounted pane (no rerender)
+    await tabs[0]!.trigger('click')
+    await flushPromises()
+    expect(w.find('.rp-controls').isVisible()).toBe(true)
+    expect(w.find('[data-testid="report-browser"]').isVisible()).toBe(true)
     // Defects and Attachments own their panes the same way
     await tabs[2]!.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
+    expect(w.find('[data-testid="report-browser"]').isVisible()).toBe(false)
     expect(w.find('[data-testid="run-defects-body"]').exists()).toBe(true)
     await tabs[3]!.trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="run-attachments-body"]').exists()).toBe(true)
-    expect(w.find('.rp-controls').exists()).toBe(false)
+    expect(w.find('.rp-controls').isVisible()).toBe(false)
     w.unmount()
   })
 

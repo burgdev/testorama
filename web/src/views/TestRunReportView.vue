@@ -67,7 +67,7 @@
  * parity: collapsible summary sections, hide-with-confirmation, the
  * transition quick filter, full-size dialog, external view.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
@@ -87,7 +87,7 @@ import type {
 } from '@/api/types'
 import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
 import { failText } from '@/lib/errorText'
-import { fromRsqlChains, isChip, quoteValue, toRsqlChains, unquoteValue } from '@/lib/rsql'
+import { fromRsqlChains, isChip, quoteValue, splitTopLevel, toRsqlChains, unquoteValue, type FilterToken } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
@@ -102,6 +102,7 @@ import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import DefectPicker from '@/components/report/DefectPicker.vue'
+import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
@@ -748,39 +749,123 @@ function onBackButton() {
 // --- filters ---------------------------------------------------------------------
 
 /** MULTI-STATUS FILTER (add-report-refinements item 10): the status
- *  row is a SET — Failed AND Broken compose. The state is a Set (every
- *  write re-canonicalizes to STATUS_KEYS order); Total IS the empty
- *  set (the last untoggle falls back to it; clicking Total clears the
- *  others). The old single sliding thumb was honest for one selection
- *  and dishonest for many — each button now carries its own on-state. */
+ *  row is a SET. THE TOKEN LAW (fix-report-defects-ux task 5, the
+ *  owner's ask 6: "add them as proper filter into the filter input"):
+ *  the quick filters are REAL TOKENS in the search model — the
+ *  status row, Failures, Retry and Flaky write chips into
+ *  resultsFilter (the TorFilter bar re-renders from the same RSQL),
+ *  and every derived read (the button on-states, the wire filter)
+ *  parses the model back. One source of truth: what the bar shows is
+ *  what filters. Transition stays a menu (the wire grammar has no
+ *  transition field; the case-history derivation is client-only).
+ *  Multiple statuses write ONE in= chip (`status=in=(failed,broken)`)
+ *  so the set never ANDs into an empty match; the writers keep the
+ *  chip in the LAST chain (AND), composing with a typed search. */
 type StatusKey = 'failed' | 'broken' | 'passed' | 'skipped'
 const STATUS_KEYS: readonly StatusKey[] = ['failed', 'broken', 'passed', 'skipped']
-const statusSet = ref(new Set<string>())
+
+/** the model's filter chains, parsed once per read */
+const filterChains = computed(() => fromRsqlChains(resultsFilter.value))
+
+/** a chip's values (the == single value, or the in=/out= list) */
+function chipValues(t: { op: string; value: string }): string[] {
+  if (t.op === '=in=' || t.op === '=out=') return t.value.split(',').map((v) => v.trim()).filter(Boolean)
+  return t.value === '' ? [] : [t.value]
+}
+
+/** THE ONE-FILTER-EDIT TRANSACTION (task 5): every quick-filter write
+ *  lands as ONE resultsFilter assignment — a remove-then-append pair
+ *  would double-fire the resultsWire watcher (two fetches where the
+ *  first is seq-dropped: safe, but pure noise on the wire). */
+function editFilter(mutate: (chains: FilterToken[][]) => void) {
+  const list = filterChains.value.map((c) => [...c])
+  mutate(list)
+  resultsFilter.value = toRsqlChains(list)
+}
+
+/** drop every chip matching a predicate, then optionally append a
+ *  predicate to the LAST chain (AND — a typed search composes) */
+function replaceChips(match: (key: string) => boolean, append = '') {
+  editFilter((list) => {
+    for (let ci = list.length - 1; ci >= 0; ci--) {
+      const chain = list[ci]!
+      for (let ti = chain.length - 1; ti >= 0; ti--) {
+        const t = chain[ti]!
+        if (isChip(t) && match(t.key)) chain.splice(ti, 1)
+      }
+      if (!chain.length) list.splice(ci, 1)
+    }
+    if (append) {
+      const term = fromRsqlChains(append)[0]
+      if (term) {
+        if (list.length) list[list.length - 1]!.push(...term)
+        else list.push([...term])
+      }
+    }
+  })
+}
+
+const statusSet = computed(() => {
+  const out = new Set<string>()
+  for (const chain of filterChains.value)
+    for (const t of chain)
+      if (isChip(t) && t.key === 'status')
+        for (const v of chipValues(t)) out.add(unquoteValue(v))
+  return new Set(STATUS_KEYS.filter((k) => out.has(k)))
+})
 const statusActive = computed(() => statusSet.value.size > 0)
+
+function writeStatusSet(next: Set<string>) {
+  const keys = STATUS_KEYS.filter((k) => next.has(k))
+  const append = keys.length === 1 ? `status==${keys[0]}` : keys.length > 1 ? `status=in=(${keys.join(',')})` : ''
+  replaceChips((key) => key === 'status', append)
+}
 
 function toggleStatus(key: '' | StatusKey) {
   if (key === '') {
-    statusSet.value = new Set() // Total excludes any selection — it clears
+    writeStatusSet(new Set()) // Total excludes any selection — it clears
     return
   }
   const next = new Set(statusSet.value)
   if (next.has(key)) next.delete(key) // the last untoggle lands back on Total
   else next.add(key)
-  statusSet.value = new Set(STATUS_KEYS.filter((k) => next.has(k)))
+  writeStatusSet(next)
 }
 
-/** the wire constraint: ONE status per result, so the members OR —
- *  in= — never the ';' AND join (two statuses ANDed match zero rows).
- *  A single member stays on the bare == form. */
-const statusRsql = computed(() => {
-  const keys = STATUS_KEYS.filter((k) => statusSet.value.has(k))
-  if (!keys.length) return ''
-  return keys.length === 1 ? `status==${keys[0]}` : `status=in=(${keys.join(',')})`
+const retryOnly = computed(() => {
+  return filterChains.value.some((chain) =>
+    chain.some((t) => isChip(t) && t.key === 'retry' && unquoteValue(t.value) === 'true'),
+  )
 })
-const retryOnly = ref(false)
-const flakyOnly = ref(false)
+const flakyOnly = computed(() => {
+  return filterChains.value.some((chain) =>
+    chain.some((t) => isChip(t) && t.key === 'flaky' && unquoteValue(t.value) === 'true'),
+  )
+})
+function toggleRetry() {
+  replaceChips((key) => key === 'retry', retryOnly.value ? '' : 'retry==true')
+}
+function toggleFlaky() {
+  replaceChips((key) => key === 'flaky', flakyOnly.value ? '' : 'flaky==true')
+}
 type TransitionKind = '' | 'new' | 'fixed' | 'regressed' | 'malfunctioned'
 const transition = ref<TransitionKind>('')
+/** THE DEFECT QUICK FILTER (task 3: "Should be a quick filter access"):
+ *  cases with a defect mark in this run (confirmed defect or pending
+ *  suggestion — the case-defect map). Client-derived like the
+ *  transition filter (no wire field), so it rides the flat view. */
+const defectOnly = ref(false)
+function toggleDefectOnly() {
+  defectOnly.value = !defectOnly.value
+  // the filter reads the case marks: load them on first engagement
+  // (the marks ride the defect surface's own budget, never the
+  // settle fan-out) — the sequenced helper lands the feeds first
+  // (fix round 2)
+  if (defectOnly.value && !caseMarksLoaded) {
+    caseMarksLoaded = true
+    void onTestDefectsChanged()
+  }
+}
 const transitionMenuOpen = ref(false)
 const tagMenuOpen = ref(false)
 /** the tags/messages menu toggle: opening also ensures the failure
@@ -797,19 +882,19 @@ function toggleTagMenu() {
 /** THE FAILURES QUICK FILTER (the Failures tab's one-gesture
  *  equivalent — the owner: "failures we can just filter (and use flat
  *  view) which gives the same result"): one toggle sets the exact
- *  {failed, broken} status set AND switches the flat per-case view
- *  on; untoggling returns to Total (the empty set). On exactly when
- *  the set is exactly failed+broken — the Failed/Broken status
- *  buttons keep their own independent on-states beside it. */
+ *  {failed, broken} status set (the in= token) AND switches the flat
+ *  per-case view on; untoggling returns to Total (the empty set). On
+ *  exactly when the set is exactly failed+broken — the Failed/Broken
+ *  status buttons keep their own independent on-states beside it. */
 const failuresQuick = computed(
   () => statusSet.value.has('failed') && statusSet.value.has('broken') && statusSet.value.size === 2,
 )
 function toggleFailuresQuick() {
   if (failuresQuick.value) {
-    statusSet.value = new Set()
+    writeStatusSet(new Set())
     return
   }
-  statusSet.value = new Set(STATUS_KEYS.filter((k) => k === 'failed' || k === 'broken'))
+  writeStatusSet(new Set(STATUS_KEYS.filter((k) => k === 'failed' || k === 'broken')))
   flatChoice.value = 'flat' // the per-case view: the census grouped by case
 }
 
@@ -820,40 +905,70 @@ const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: st
   { value: 'malfunctioned', label: 'Malfunctioned', icon: allureIcons.lineAlertsMalfunctioned, hint: 'Broken now, passed or failed before' },
 ]
 
-/** the picker's wire-filterable predicates (everything except the
- *  client-side name/label dimensions): status, retry, flaky,
- *  duration… — the results grammar the server accepts on the tree
- *  and results endpoints. Serialized with the model's structure kept
- *  (OR-chains and parenthesized raw groups ride verbatim). */
-const wireExtras = computed(() => {
-  const chains = fromRsqlChains(resultsFilter.value)
-    .map((chain) => chain.filter((t) => !isChip(t) || (t.key !== 'name' && !t.key.startsWith('label.') && t.key !== 'message')))
-    .filter((chain) => chain.length)
-  return toRsqlChains(chains)
-})
+/** THE WIRE HALF, CHAIN-AWARE (task 6, the OR bug): each OR-chain
+ *  contributes its own ANDed wire part — the chain's message FTS
+ *  predicates + its wire-filterable chips (status, retry, flaky,
+ *  duration… the results grammar the server accepts on the tree and
+ *  results endpoints); the chain parts join with ',' (the server
+ *  grammar: AND binds tighter, chains are the top-level OR).
+ *  THE MIXED-CHAIN LAW (fix round 1): a chain whose wire part is
+ *  EMPTY (pure client dims — name/label words) makes the whole wire
+ *  UNEXPRESSIBLE: joining only the other chains' parts would AND the
+ *  client-only chain away (`name~login,status==failed` sent only
+ *  status==failed and the fetch narrowed BELOW the union the client
+ *  needs). Dropping to '' keeps the fetch unbounded and the
+ *  chain-aware client matcher owns the narrowing — a superset, never
+ *  a subset. Raw tokens ride verbatim (the server is the parser of
+ *  record). */
+function chainWirePart(chain: FilterToken[]): string {
+  const parts: string[] = []
+  for (const t of chain) {
+    if (!isChip(t)) {
+      parts.push(t.raw) // typed RSQL rides verbatim
+      continue
+    }
+    if (t.key === 'message' && t.value) {
+      parts.push(`message~='${rsqlQuote(unquoteValue(t.value))}'`)
+      continue
+    }
+    if (t.key === 'name' || t.key.startsWith('label.')) continue // client dims
+    parts.push(toRsqlChains([[t]]))
+  }
+  return parts.filter(Boolean).join(';')
+}
 
-/** the server-side half of the search model (the message FTS
- *  predicates + the picker's wire predicates): rides BOTH the tree
+/** the server-side half of the search model: rides BOTH the tree
  *  filter and the flat page fetch — the wire resolution is beyond any
  *  client page cap. Words/tags stay client derivations (flat mode
- *  replaces the tree for those). */
-const resultsWire = computed(() => [messageRsql.value, wireExtras.value].filter(Boolean).join(';'))
+ *  replaces the tree for those). ANY unexpressible chain (an empty
+ *  wire part) sends NO wire at all: the fetch must stay a superset of
+ *  the union, never a narrowing of it. */
+const resultsWire = computed(() => {
+  const parts = filterChains.value.map(chainWirePart)
+  return parts.some((p) => !p) ? '' : parts.join(',')
+})
 
-/** the server-side tree filter (RSQL over the results grammar): status
- *  + retry + flaky are wire-filterable; the search's wire half rides
- *  it too (the FTS dimension — same grammar); search words/transition
- *  stay client derivations over the flat set (flat mode replaces the
- *  tree). */
-const treeFilter = computed(() =>
-  [
-    statusRsql.value,
-    retryOnly.value ? 'retry==true' : '',
-    flakyOnly.value ? 'flaky==true' : '',
-    resultsWire.value,
-  ]
-    .filter(Boolean)
-    .join(';'),
-)
+/** the wire half GROUPED for the tree filter: a top-level ',' under a
+ *  ';' join would bind the quick-filter predicates into the FIRST
+ *  chain only (AND binds tighter) — the parens keep the OR intact.
+ *  Over-wrapping a comma inside an in= list is harmless (a one-term
+ *  group is the same expression). */
+const resultsWireGroup = computed(() => {
+  const wire = resultsWire.value
+  // wrap ONLY on a TOP-LEVEL comma (a comma inside an in=() list is
+  // not an OR — the old includes(',') wrapped every in-list and the
+  // canonical single-chain wire gained pointless parens)
+  if (wire && splitTopLevel(wire, ',').length > 1) return `(${wire})`
+  return wire
+})
+
+/** the server-side tree filter (RSQL over the results grammar): the
+ *  model's whole wire half rides it — the status/retry/flaky quick
+ *  tokens and the search's FTS dimensions are chips in the same RSQL
+ *  now (task 5), composed per chain; the parens group keeps the OR
+ *  chains intact under the join. Search words/transition stay client
+ *  derivations over the flat set (flat mode replaces the tree). */
+const treeFilter = computed(() => resultsWireGroup.value)
 
 // --- search: THE unified filter, context run-results (fix-filter-round-2
 // task 7 — the recorded resume point). TorFilter owns the bar; the
@@ -936,11 +1051,6 @@ const searchActive = computed(
 function rsqlQuote(term: string): string {
   return term.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
-/** the message tokens' server-side predicate: one `message~=` per
- *  token, ANDed — the tree filter and the flat fetch share it. */
-const messageRsql = computed(() =>
-  searchTokens.value.messages.map((m) => `message~='${rsqlQuote(m)}'`).join(';'),
-)
 /** message terms and chips quote-strip: a phrase carrying a double
  *  quote can never round-trip the token grammar, and FTS strips
  *  quotes from terms anyway. */
@@ -1077,44 +1187,116 @@ watch(transition, () => void ensureTransitions(), { immediate: false })
 
 // --- the visible browse set + the pager -------------------------------------------
 
-function matchesSearch(r: ResultItem): boolean {
-  const { words, tags, messages } = searchTokens.value
-  if (words.length) {
-    const name = (r.name ?? '').toLowerCase()
-    const full = (r.fullName ?? searchIndex.value.get(r.id)?.fullName ?? '').toLowerCase()
-    for (const w of words) {
-      const needle = w.toLowerCase()
-      if (!name.includes(needle) && !full.includes(needle)) return false
+/** THE CHAIN-AWARE CLIENT MATCHER (task 6, the OR bug): the wire
+ *  grammar's exact semantics client-side — every chip in a chain must
+ *  match (AND), any chain may match (OR). The old derivation
+ *  flattened every OR-chain into one ANDed word set, so `name ~ a or
+ *  name ~ b` matched NOTHING (the intersection of both words). The
+ *  client dims (name/label/message) evaluate here; the quick-filter
+ *  chips (status/retry/flaky) evaluate with their operator semantics;
+ *  NUMERIC (duration/seq), BOOLEAN (latest/flaky_hint) and TEXT
+ *  (id/stable_key/case_id/full_name/filename) chips evaluate exactly
+ *  too — the MIXED-CHAIN LAW (fix round 1) drops the wire entirely
+ *  when any chain is client-only, so these wire dims must hold on
+ *  their own here or an unfiltered fetch would over-show. Date fields
+ *  (start/stop/created) and testrun.* cross-refs stay wire-resolved
+ *  (matched): their day-granular literals have no exact client parse,
+ *  and they can only appear in an all-expressible filter (the fetch
+ *  already narrowed under the same grammar). */
+function chipMatches(r: ResultItem, t: FilterToken): boolean {
+  if (!isChip(t)) return true // raw RSQL: the server resolved it
+  const v = unquoteValue(t.value)
+  const opMatch = (actual: string): boolean => {
+    const vals = chipValues(t).map(unquoteValue)
+    switch (t.op) {
+      case '!=': return actual !== v
+      case '=out=': return !vals.includes(actual)
+      case '=in=': return vals.includes(actual)
+      default: return actual === v
     }
   }
-  if (tags.length) {
-    const labels = searchIndex.value.get(r.id)?.labels.toLowerCase() ?? ''
-    for (const t of tags) {
-      if (!labels.includes(t.toLowerCase())) return false
+  /** numeric comparison for the ms/seq fields: exact (strict decimals
+   *  only — the grammar's number law) */
+  const numMatch = (actual: number): boolean => {
+    const n = Number.parseFloat(v)
+    if (!Number.isFinite(n)) return true // a non-numeric literal: the server is the judge
+    const vals = chipValues(t).map((x) => Number.parseFloat(unquoteValue(x)))
+    switch (t.op) {
+      case '=gt=': return actual > n
+      case '=ge=': return actual >= n
+      case '=lt=': return actual < n
+      case '=le=': return actual <= n
+      case '!=': return actual !== n
+      case '=out=': return !vals.includes(actual)
+      case '=in=': return vals.includes(actual)
+      default: return actual === n
     }
   }
-  // message tokens: the wire filter already resolved them server-side
-  // (full-text over the whole run); this client pass is the idempotent
-  // mirror over the loaded page — every phrase's terms appear in the
-  // message text (case-insensitive), so a mid-refetch row set stays
-  // honest and a wire-less fallback never over-shows.
-  if (messages.length) {
-    const msg = (r.message ?? '').toLowerCase()
-    for (const m of messages) {
-      const terms = m.toLowerCase().split(/\s+/).filter(Boolean)
-      if (!terms.length || !terms.every((term) => msg.includes(term))) return false
+  switch (t.key) {
+    case 'name': {
+      if (!v) return true
+      const name = (r.name ?? '').toLowerCase()
+      const full = (r.fullName ?? searchIndex.value.get(r.id)?.fullName ?? '').toLowerCase()
+      return name.includes(v.toLowerCase()) || full.includes(v.toLowerCase())
+    }
+    case 'message': {
+      // the idempotent mirror of the wire's FTS: every phrase's terms
+      // appear in the message text (case-insensitive), so a
+      // mid-refetch row set stays honest and a wire-less fallback
+      // never over-shows
+      if (!v) return true
+      const msg = (r.message ?? '').toLowerCase()
+      const terms = v.toLowerCase().split(/\s+/).filter(Boolean)
+      return !terms.length || terms.every((term) => msg.includes(term))
+    }
+    case 'status':
+      return opMatch(r.status ?? 'unknown')
+    case 'retry':
+      return (v === 'true') === !!r.retryOf
+    case 'flaky':
+      return (v === 'true') === !!r.flaky
+    case 'latest':
+      return (v === 'true') === !!r.isLatest
+    case 'flaky_hint':
+      return (v === 'true') === !!r.flakyHint
+    case 'duration':
+      return numMatch(r.duration ?? 0)
+    case 'seq':
+      return numMatch(r.seq ?? 0)
+    case 'id':
+    case 'case_id':
+    case 'stable_key':
+    case 'full_name':
+    case 'filename':
+      return opMatch(String((r as unknown as Record<string, unknown>)[t.key] ?? ''))
+    default: {
+      if (t.key.startsWith('label.')) {
+        if (!v) return true
+        const labels = searchIndex.value.get(r.id)?.labels.toLowerCase() ?? ''
+        return labels.includes(`${t.key.slice('label.'.length)}:${v}`.toLowerCase())
+      }
+      return true // wire-resolved (start/stop/created, testrun.*)
     }
   }
-  return true
 }
+
+function matchesSearch(r: ResultItem): boolean {
+  const chains = filterChains.value
+  if (!chains.length) return true
+  return chains.some((chain) => chain.every((t) => chipMatches(r, t)))
+}
+
+/** true when ANY client-side dim is active (the quick-filter chips are
+ *  wire-expressible; the tree stays available under them) */
+const modelFiltersActive = computed(
+  () => searchActive.value || statusActive.value || retryOnly.value || flakyOnly.value,
+)
 
 const visibleList = computed(() => {
   let rows = results.value
-  if (statusActive.value) rows = rows.filter((r) => statusSet.value.has(r.status))
-  if (retryOnly.value) rows = rows.filter((r) => !!r.retryOf)
-  if (flakyOnly.value) rows = rows.filter((r) => r.flaky)
+  if (modelFiltersActive.value) rows = rows.filter(matchesSearch)
   if (transition.value !== '') rows = rows.filter((r) => transitionMap.value.get(r.caseId) === transition.value)
-  if (searchActive.value) rows = rows.filter(matchesSearch)
+  if (defectOnly.value) rows = rows.filter((r) => caseDefectMap.value.has(r.caseId))
   return rows
 })
 
@@ -1154,11 +1336,9 @@ const flatRows = computed<FlatRow[]>(() => {
 const visibleFlatRows = computed(() =>
   flatRows.value.filter(
     (row) =>
-      (!statusActive.value || statusSet.value.has(row.result.status)) &&
-      (!retryOnly.value || row.retries > 0) &&
-      (!flakyOnly.value || row.result.flaky) &&
+      (!modelFiltersActive.value || matchesSearch(row.result)) &&
       (transition.value === '' || transitionMap.value.get(row.result.caseId) === transition.value) &&
-      (!searchActive.value || matchesSearch(row.result)),
+      (!defectOnly.value || caseDefectMap.value.has(row.result.caseId)),
   ),
 )
 
@@ -1173,7 +1353,9 @@ function onHierarchyChoice(v: string) {
   flatChoice.value = v === 'flat' ? 'flat' : ''
 }
 
-const flatMode = computed(() => searchActive.value || transition.value !== '' || flatChoice.value === 'flat')
+const flatMode = computed(
+  () => searchActive.value || transition.value !== '' || defectOnly.value || flatChoice.value === 'flat',
+)
 
 const flatNodes = computed(() =>
   visibleFlatRows.value.map((row) => ({
@@ -1527,6 +1709,61 @@ async function fetchDefectSuggestions() {
 // the suggestions follow the defects (same ownership lane)
 watch(defectsRows, () => void fetchDefectSuggestions())
 
+// ── THE CASE-DEFECT MAP (task 3: "If it is muted, confirmed or
+//    suggestion should be quickly visible as icon in the test view
+//    (like flaky). Should be a quick filter access") — caseId → the
+//    defect vocabulary's own state word, the marks the tree rows and
+//    the flat list carry beside the flaky marker, and the Defect quick
+//    filter reads. Sources: the run's pending suggestions (queue) and
+//    a BOUNDED occurrence walk over the run's defects (the newest
+//    page per defect, capped — a huge registry degrades to the run's
+//    own queue marks, never to silence). Mutes are a separate surface
+//    (the registry's mute lane): the gap is noted in the lane report. ──
+const caseDefectMap = ref(new Map<string, string>())
+const CASE_WALK_DEFECTS = 12
+/** the walk's sequence guard: a stale walk (a confirm raced a run
+ *  switch) never writes its marks */
+let marksSeq = 0
+
+async function loadCaseDefects() {
+  const mySeq = ++marksSeq
+  const map = new Map<string, string>()
+  // confirmed defects first (the stronger fact — a case linked to a
+  // defect carries the defect's state even when a suggestion pends)
+  await Promise.all(
+    defectsRows.value.slice(0, CASE_WALK_DEFECTS).map(async (d) => {
+      try {
+        const env = await api<{
+          data: { resultId: string; caseId: string; testrunId: string }[]
+        }>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(d.id)}/occurrences`, {
+          params: { limit: 200 },
+        })
+        for (const o of env.data ?? []) {
+          if (o.testrunId === testrunId.value) map.set(o.caseId, d.state)
+        }
+      } catch {
+        /* one defect failing to answer never blocks the marks */
+      }
+    }),
+  )
+  // the run's pending suggestions fill the unmarked cases (queue)
+  for (const s of runSuggestions.value) {
+    if (s.caseId && !map.has(s.caseId)) map.set(s.caseId, 'queue')
+  }
+  if (mySeq !== marksSeq) return // a newer walk owns the marks
+  caseDefectMap.value = map
+}
+
+/** the test-view defect surface changed (a confirm/dismiss in the
+ *  detail's Defects tab): the run-scoped feeds refetch FIRST, then
+ *  the marks walk reads the FRESH rows (fix round 2: the walk used
+ *  to race the refetches and paint the pre-confirm marks forever).
+ * The seq guard makes a rapid confirm/dismiss pair keep the last
+ *  walk's truth only. */
+async function onTestDefectsChanged() {
+  await Promise.all([fetchDefects(), fetchRunSuggestions()])
+  await loadCaseDefects()
+}
 // ── THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
 //    owner's report: "I still don't see defect suggestions. I have a
 //    test run which fails, but no defects, is this possible?") — YES:
@@ -1541,6 +1778,7 @@ watch(defectsRows, () => void fetchDefectSuggestions())
 //    early-return clear keep a live run's lane honest. ──────────
 interface RunSuggestionRow {
   id: string
+  caseId: string
   message: string
   runOccurrences: number
   occurrences: number
@@ -1570,6 +1808,7 @@ async function fetchRunSuggestions() {
     if (mySeq !== rsgseq) return
     runSuggestions.value = (env.data ?? []).map((s) => ({
       id: s.id,
+      caseId: s.caseId,
       message: s.sampleMessage ?? '',
       runOccurrences: s.runOccurrences ?? 0,
       occurrences: s.occurrences,
@@ -2200,10 +2439,8 @@ watch(
       selected.value = null
       selectedExtra.value = null
       selectMissing.value = false
-      statusSet.value = new Set()
-      retryOnly.value = false
-      flakyOnly.value = false
       transition.value = ''
+      defectOnly.value = false
       resultsFilter.value = ''
       transitionMap.value = new Map()
       fullSize.value = false
@@ -2213,12 +2450,25 @@ watch(
       // window is a lie, even a brief one)
       defectsRows.value = []
       defectSuggestions.value = []
+      runSuggestions.value = []
       selectedDefectId.value = ''
       defectFilter.value = ''
       selectedAttachmentId.value = ''
       // the globals section is run-scoped the same way (a stale fold
       // under the new run's tabs would lie harder than a badge)
       runGlobals.value = null
+      // THE CASE-DEFECT MARKS + THE PANE-VISIT SET (fix round 3): the
+      // marks are caseId-keyed — run A's marks painted run B's rows
+      // and quick filter until the next walk, and the walk never
+      // re-fired (caseMarksLoaded stayed true). Reset both: the new
+      // run re-engages its defect surface on its own first visit.
+      caseDefectMap.value = new Map()
+      caseMarksLoaded = false
+      // the ACTIVE pane re-registers: paneTab did not change, so the
+      // watcher will not re-fire — without this the pane's v-if
+      // blanks until the next tab switch
+      paneVisited.clear()
+      paneVisited.add(paneTab.value)
       // R3: the sheet posture's view state never leaks across runs —
       // the overview sheet folds
       overviewSheet.value = false
@@ -2278,9 +2528,39 @@ function flushTabData() {
   tabDataTimer = null
   fireTabData()
 }
-watch(paneTab, (t) => {
-  if (t === 'defects') flushTabData()
-})
+/** PANE PERSISTENCE (task 2, the owner's ask 2: "when I switch tabs
+ *  (e.g. go to Meta and back) it rerenders the tree, it should stay
+ *  as it is… there is something in vue for this"): every pane mounts
+ *  on FIRST visit and stays mounted (v-show) while the report is
+ *  open — the KeepAlive-equivalent inside one SFC. The tree never
+ *  refetches on a tab return (its component never unmounts), Meta's
+ *  collapsed sections keep their state, and each pane keeps its own
+ *  scroll (every pane is its own scroll container now). A run switch
+ *  resets the visited set (the boot watcher clears state). */
+/** the case-defect marks loaded once per run (reset on run switch);
+ * declared BEFORE the immediate paneVisited watcher below (the
+ * immediate run would hit the temporal dead zone) */
+let caseMarksLoaded = false
+const paneVisited = reactive(new Set<string>())
+watch(
+  paneTab,
+  (t) => {
+    paneVisited.add(t)
+    if (t === 'defects') {
+      flushTabData()
+      // the case-defect marks ride the defect surface's engagement
+      // (task 3): the walk reads the FRESH defects feed (the feeds
+      // land first, then the walk — fix round 2), fires on the tab's
+      // FIRST open, never on every settle (the fetch-budget contracts
+      // pin the settle counts)
+      if (!caseMarksLoaded) {
+        caseMarksLoaded = true
+        void onTestDefectsChanged()
+      }
+    }
+  },
+  { immediate: true },
+)
 watch([() => run.value, results], () => {
   if (tabDataTimer) clearTimeout(tabDataTimer)
   tabDataTimer = setTimeout(() => {
@@ -2397,13 +2677,14 @@ function onBrowserKeydown(e: KeyboardEvent) {
 // --- clear-all filters --------------------------------------------------------------------
 
 const anyFilter = computed(
-  () => statusActive.value || retryOnly.value || flakyOnly.value || transition.value !== '' || searchActive.value,
+  () =>
+    statusActive.value || retryOnly.value || flakyOnly.value || transition.value !== '' || defectOnly.value || searchActive.value,
 )
 function clearFilters() {
-  statusSet.value = new Set()
-  retryOnly.value = false
-  flakyOnly.value = false
+  // the quick filters are tokens now (task 5): one model reset clears
+  // status/retry/flaky AND the typed search together
   transition.value = ''
+  defectOnly.value = false
   resultsFilter.value = ''
 }
 
@@ -2740,21 +3021,22 @@ const durationText = computed(() => {
           </button>
         </div>
       </div>
-      <!-- THE TAB PANE: the active tab's body, full height, its own
-             scroll — Tests carries the sticky filter cluster + the
-             tree; Meta/Defects/Attachments carry their own planes -->
-      <div
-        :id="`pane-panel-${paneTab}`"
-        class="rp-tabpane"
-        role="tabpanel"
-        :data-testid="`pane-panel-${paneTab}`"
-        :aria-labelledby="`pane-tab-${paneTab}`"
-      >
+      <!-- THE TAB PANES (task 2 persistence): each pane is its own
+             scroll container, mounts on first visit, and STAYS MOUNTED
+             (v-show) while the report is open — the tree never
+             refetches on a tab return, Meta keeps its collapsed
+             sections, every pane keeps its scroll -->
+      <div class="rp-tabpanes">
         <!-- TESTS: the sticky filter cluster + the tree, ONLY under
                this tab (the owner's layout law) -->
         <div
-          v-if="paneTab === 'tests'"
-          class="rp-tests"
+          v-if="paneVisited.has('tests')"
+          v-show="paneTab === 'tests'"
+          id="pane-panel-tests"
+          class="rp-tabpane rp-tests"
+          role="tabpanel"
+          data-testid="pane-panel-tests"
+          aria-labelledby="pane-tab-tests"
         >
           <!-- the STICKY filter cluster (awesome pins its search+filters
              above the tree; ours does exactly that) -->
@@ -2878,7 +3160,7 @@ const durationText = computed(() => {
                 :aria-pressed="retryOnly"
                 title="Show results that were rerun"
                 data-testid="quick-retry"
-                @click="retryOnly = !retryOnly"
+                @click="toggleRetry"
               >
                 <PreactIsland
                   :comp="SvgIcon"
@@ -2893,13 +3175,32 @@ const durationText = computed(() => {
                 :aria-pressed="flakyOnly"
                 title="Show unstable tests"
                 data-testid="quick-flaky"
-                @click="flakyOnly = !flakyOnly"
+                @click="toggleFlaky"
               >
                 <PreactIsland
                   :comp="SvgIcon"
                   :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
                 />
                 Flaky
+              </button>
+              <!-- THE DEFECT QUICK FILTER (task 3: "muted, confirmed or
+                   suggestion … Should be a quick filter access"): cases
+                   carrying a defect mark in this run — confirmed defect
+                   or pending suggestion — in the flat per-case view -->
+              <button
+                type="button"
+                class="rp-qbtn"
+                :class="{ on: defectOnly }"
+                :aria-pressed="defectOnly"
+                title="Show tests with a defect mark in this run (confirmed defect or pending suggestion)"
+                data-testid="quick-defect"
+                @click="toggleDefectOnly"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+                />
+                Defect
               </button>
               <div
                 class="rp-trans"
@@ -3095,12 +3396,13 @@ const durationText = computed(() => {
               </li>
             </ul>
             <ResultsTreeSidebar
-              v-show="!searchActive && transition === ''"
+              v-show="!searchActive && transition === '' && !defectOnly"
               ref="treeRef"
               :project="project"
               :testrun-id="testrunId"
               :filter="treeFilter"
               :show-hidden="showHidden"
+              :defect-states="caseDefectMap"
               :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
               :offer-flat="true"
               :order="orderKey"
@@ -3147,6 +3449,7 @@ const durationText = computed(() => {
                     :selected-result-id="selected?.id"
                     :subtitle="n.subtitle"
                     :retries="n.retries"
+                    :defect-states="caseDefectMap"
                     @select="n.result && selectResult(n.result)"
                   />
                 </li>
@@ -3167,92 +3470,104 @@ const durationText = computed(() => {
                in the MetadataSection anatomy, sectioned — the oracle
                lists executor first — plus the run's rendered links -->
         <div
-          v-else-if="paneTab === 'meta'"
-          class="rp-tabbody"
-          data-testid="run-meta-body"
+          v-if="paneVisited.has('meta')"
+          v-show="paneTab === 'meta'"
+          id="pane-panel-meta"
+          class="rp-tabpane rp-tabbody"
+          role="tabpanel"
+          data-testid="pane-panel-meta"
+          aria-labelledby="pane-tab-meta"
         >
-          <!-- the envelope's first load: the properties' shape (a key
+          <!-- the pinned body testid rides an inner wrapper (display:
+               contents — zero layout impact): one element, one testid,
+               both consumers (the pane linkage tests + the body tests) */ -->
+          <div
+            class="rp-tabbody-inner"
+            data-testid="run-meta-body"
+          >
+            <!-- the envelope's first load: the properties' shape (a key
                line + a value line per row), never a blank pane -->
-          <ul
-            v-if="runLoading && !run"
-            class="rp-skelrows rp-meta-skel"
-            data-testid="run-meta-loading"
-            aria-busy="true"
-          >
-            <li
-              v-for="i in 5"
-              :key="i"
-              class="rp-skelrow"
+            <ul
+              v-if="runLoading && !run"
+              class="rp-skelrows rp-meta-skel"
+              data-testid="run-meta-loading"
+              aria-busy="true"
             >
-              <span class="rp-skblock w25k" />
-              <span class="rp-skblock w60" />
-            </li>
-          </ul>
-          <MetadataSection
-            v-else-if="metaExecutorRows.length"
-            class="rp-meta"
-            title="Executor"
-            :rows="metaExecutorRows"
-            :limit="8"
-            data-testid="run-meta-executor"
-          />
-          <MetadataSection
-            v-if="metaEnvRows.length"
-            class="rp-meta"
-            title="Environments"
-            :rows="metaEnvRows"
-            :limit="8"
-            data-testid="run-meta-env"
-          />
-          <MetadataSection
-            v-if="metaOtherRows.length"
-            class="rp-meta"
-            title="Other"
-            :rows="metaOtherRows"
-            :limit="8"
-            data-testid="run-meta-other"
-          />
-          <MetadataSection
-            v-if="resultLinks.length"
-            class="rp-meta"
-            title="Links"
-            :count="resultLinks.length"
-            data-testid="run-meta-links"
-          >
-            <template #body>
-              <ul class="rp-links">
-                <li
-                  v-for="l in resultLinks"
-                  :key="`${l.name}-${l.url}`"
-                >
-                  <a
-                    v-if="safeHref(l.url)"
-                    :href="safeHref(l.url)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  ><TorIcon
-                    name="link"
-                    :size="12"
-                  /> {{ l.name }}</a>
-                  <span
-                    v-else
-                    class="inert"
-                    title="non-http link not made clickable"
-                  ><TorIcon
-                    name="link"
-                    :size="12"
-                  /> {{ l.name }}</span>
-                </li>
-              </ul>
-            </template>
-          </MetadataSection>
-          <p
-            v-if="!metaExecutorRows.length && !metaEnvRows.length && !metaOtherRows.length"
-            class="rp-none"
-          >
-            No metadata recorded on this testrun.
-            <span class="rp-dim">{{ run?.lifecycle === 'live' ? 'The upload’s executor context and environment properties land here.' : 'environment.properties and executor context from an upload appear here.' }}</span>
-          </p>
+              <li
+                v-for="i in 5"
+                :key="i"
+                class="rp-skelrow"
+              >
+                <span class="rp-skblock w25k" />
+                <span class="rp-skblock w60" />
+              </li>
+            </ul>
+            <MetadataSection
+              v-else-if="metaExecutorRows.length"
+              class="rp-meta"
+              title="Executor"
+              :rows="metaExecutorRows"
+              :limit="8"
+              data-testid="run-meta-executor"
+            />
+            <MetadataSection
+              v-if="metaEnvRows.length"
+              class="rp-meta"
+              title="Environments"
+              :rows="metaEnvRows"
+              :limit="8"
+              data-testid="run-meta-env"
+            />
+            <MetadataSection
+              v-if="metaOtherRows.length"
+              class="rp-meta"
+              title="Other"
+              :rows="metaOtherRows"
+              :limit="8"
+              data-testid="run-meta-other"
+            />
+            <MetadataSection
+              v-if="resultLinks.length"
+              class="rp-meta"
+              title="Links"
+              :count="resultLinks.length"
+              data-testid="run-meta-links"
+            >
+              <template #body>
+                <ul class="rp-links">
+                  <li
+                    v-for="l in resultLinks"
+                    :key="`${l.name}-${l.url}`"
+                  >
+                    <a
+                      v-if="safeHref(l.url)"
+                      :href="safeHref(l.url)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    ><TorIcon
+                      name="link"
+                      :size="12"
+                    /> {{ l.name }}</a>
+                    <span
+                      v-else
+                      class="inert"
+                      title="non-http link not made clickable"
+                    ><TorIcon
+                      name="link"
+                      :size="12"
+                    /> {{ l.name }}</span>
+                  </li>
+                </ul>
+              </template>
+            </MetadataSection>
+            <p
+              v-if="!metaExecutorRows.length && !metaEnvRows.length && !metaOtherRows.length"
+              class="rp-none"
+            >
+              No metadata recorded on this testrun.
+              <span class="rp-dim">{{ run?.lifecycle === 'live' ? 'The upload’s executor context and environment properties land here.' : 'environment.properties and executor context from an upload appear here.' }}</span>
+            </p>
+          </div>
         </div>
 
         <!-- ══ DEFECTS (fix-defect-tab-ux, the PICKER composition — the
@@ -3264,83 +3579,45 @@ const durationText = computed(() => {
                master-detail is never covered), and the merge-candidate
                suggestions -->
         <div
-          v-else-if="paneTab === 'defects'"
-          class="rp-tabbody"
-          data-testid="run-defects-body"
+          v-if="paneVisited.has('defects')"
+          v-show="paneTab === 'defects'"
+          id="pane-panel-defects"
+          class="rp-tabpane rp-tabbody"
+          role="tabpanel"
+          data-testid="pane-panel-defects"
+          aria-labelledby="pane-tab-defects"
         >
-          <TorFilter
-            class="rp-defect-filter"
-            :filter="defectFilter"
-            :error="defectsFilterError"
-            context="defects"
-            :project="project"
-            placeholder="Filter defects: status, category, test case"
-            label="Filter this run's defects by status, category or test case (scoped to this run)"
-            testid="run-defect-filter"
-            @update:filter="defectFilter = $event"
-          />
+          <div
+            class="rp-tabbody-inner"
+            data-testid="run-defects-body"
+          >
+            <TorFilter
+              class="rp-defect-filter"
+              :filter="defectFilter"
+              :error="defectsFilterError"
+              context="defects"
+              :project="project"
+              placeholder="Filter defects: status, category, test case"
+              label="Filter this run's defects by status, category or test case (scoped to this run)"
+              testid="run-defect-filter"
+              @update:filter="defectFilter = $event"
+            />
 
-          <!-- THE HONEST LOADING (the owner's report 2: "show proper
+            <!-- THE HONEST LOADING (the owner's report 2: "show proper
                loading/progress"): the feed's first load renders the
                composition's SHAPE as skeletons — the picker bar, then
                test rows — never a blank pause (a refresh with rows
                loaded never blanks them, the B3 law) -->
-          <div
-            v-if="defectsLoading && !defectsRows.length"
-            class="rp-tabbody-loading"
-            data-testid="run-defects-loading"
-            aria-busy="true"
-          >
-            <span class="rp-skelbar" />
-            <ul class="rp-skelrows">
-              <li
-                v-for="i in 6"
-                :key="i"
-                class="rp-skelrow"
-              >
-                <span class="rp-skblock sq" />
-                <span class="rp-skblock w60" />
-                <span class="rp-skblock w15" />
-              </li>
-            </ul>
-          </div>
-
-          <template v-else>
-            <!-- THE DEFECT PICKER: this run's defects in a combobox; the
-                 pick drives the test list below (auto-picked from the
-                 feed's first defect on landing) -->
-            <DefectPicker
-              :defects="defectsRows"
-              :selected-id="selectedDefectId"
-              :project="project"
-              @select="(d: Defect) => selectDefect(d, true)"
-            />
-
-            <!-- THE PICKED DEFECT'S TESTS in this run: one row per
-                 occurrence; a click opens the detail on the RIGHT (the
-                 #rid push law) — the list stays, never covered -->
             <div
-              v-if="selectedDefect"
-              class="rp-dtests"
-              data-testid="run-defect-tests"
+              v-if="defectsLoading && !defectsRows.length"
+              class="rp-tabbody-loading"
+              data-testid="run-defects-loading"
+              aria-busy="true"
             >
-              <p class="rp-scope-hint rp-dtests-hint">
-                Tests with this defect in this run
-                <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }} in this run</span>
-                <router-link
-                  class="rp-defects-all"
-                  :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: selectedDefect.id } }"
-                  :title="`Open ${selectedDefect.title} in Defects`"
-                >Open in Defects</router-link>
-              </p>
-              <ul
-                v-if="defectTestsLoading && !defectTests.length"
-                class="rp-skelrows rp-dtests-list"
-                data-testid="run-defect-tests-loading"
-                aria-busy="true"
-              >
+              <span class="rp-skelbar" />
+              <ul class="rp-skelrows">
                 <li
-                  v-for="i in 5"
+                  v-for="i in 6"
                   :key="i"
                   class="rp-skelrow"
                 >
@@ -3349,65 +3626,111 @@ const durationText = computed(() => {
                   <span class="rp-skblock w15" />
                 </li>
               </ul>
-              <ul
-                v-else-if="defectTests.length"
-                class="rp-dtests-list"
+            </div>
+
+            <template v-else>
+              <!-- THE DEFECT PICKER: this run's defects in a combobox; the
+                 pick drives the test list below (auto-picked from the
+                 feed's first defect on landing) -->
+              <DefectPicker
+                :defects="defectsRows"
+                :selected-id="selectedDefectId"
+                :project="project"
+                @select="(d: Defect) => selectDefect(d, true)"
+              />
+
+              <!-- THE PICKED DEFECT'S TESTS in this run: one row per
+                 occurrence; a click opens the detail on the RIGHT (the
+                 #rid push law) — the list stays, never covered -->
+              <div
+                v-if="selectedDefect"
+                class="rp-dtests"
+                data-testid="run-defect-tests"
               >
-                <li
-                  v-for="t in defectTests"
-                  :key="t.resultId"
+                <p class="rp-scope-hint rp-dtests-hint">
+                  Tests with this defect in this run
+                  <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }} in this run</span>
+                  <router-link
+                    class="rp-defects-all"
+                    :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: selectedDefect.id } }"
+                    :title="`Open ${selectedDefect.title} in Defects`"
+                  >Open in Defects</router-link>
+                </p>
+                <ul
+                  v-if="defectTestsLoading && !defectTests.length"
+                  class="rp-skelrows rp-dtests-list"
+                  data-testid="run-defect-tests-loading"
+                  aria-busy="true"
                 >
-                  <button
-                    type="button"
-                    class="rp-dt-row"
-                    :class="{ sel: selected?.id === t.resultId }"
-                    :aria-current="selected?.id === t.resultId ? 'true' : undefined"
-                    :data-testid="`run-defect-test-${t.resultId}`"
-                    :title="`${t.name} — ${t.status}; click to open the test detail on the right`"
-                    @click="openDefectTest(t.resultId)"
+                  <li
+                    v-for="i in 5"
+                    :key="i"
+                    class="rp-skelrow"
                   >
-                    <StatusLabel :status="t.status" />
-                    <span class="rp-dt-name">{{ t.name }}</span>
-                    <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
-                  </button>
-                </li>
-              </ul>
+                    <span class="rp-skblock sq" />
+                    <span class="rp-skblock w60" />
+                    <span class="rp-skblock w15" />
+                  </li>
+                </ul>
+                <ul
+                  v-else-if="defectTests.length"
+                  class="rp-dtests-list"
+                >
+                  <li
+                    v-for="t in defectTests"
+                    :key="t.resultId"
+                  >
+                    <button
+                      type="button"
+                      class="rp-dt-row"
+                      :class="{ sel: selected?.id === t.resultId }"
+                      :aria-current="selected?.id === t.resultId ? 'true' : undefined"
+                      :data-testid="`run-defect-test-${t.resultId}`"
+                      :title="`${t.name} · ${t.status}; click to open the test detail on the right`"
+                      @click="openDefectTest(t.resultId)"
+                    >
+                      <StatusLabel :status="t.status" />
+                      <span class="rp-dt-name">{{ t.name }}</span>
+                      <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
+                    </button>
+                  </li>
+                </ul>
+                <p
+                  v-else
+                  class="rp-none"
+                >
+                  No tests with this defect in this run (its occurrences here were pruned or hidden).
+                </p>
+                <p
+                  v-if="defectTestsCapped"
+                  class="rp-none"
+                >
+                  occurrence walk capped: open the defect in Defects for the full history.
+                </p>
+              </div>
+
+              <p
+                v-else-if="defectsRows.length"
+                class="rp-none"
+              >
+                Pick a defect above to list its tests in this run.
+              </p>
               <p
                 v-else
                 class="rp-none"
+                data-testid="run-defects-empty"
               >
-                No tests with this defect in this run (its occurrences here were pruned or hidden).
+                {{
+                  hasFailures
+                    ? (runSuggestions.length
+                      ? 'No confirmed defects in this run: its failures pend below, awaiting triage.'
+                      : 'No defects in this run: its failures triaged clean or still unconfirmed.')
+                    : 'No failures in this run: nothing to triage.'
+                }}
               </p>
-              <p
-                v-if="defectTestsCapped"
-                class="rp-none"
-              >
-                occurrence walk capped: open the defect in Defects for the full history.
-              </p>
-            </div>
+            </template>
 
-            <p
-              v-else-if="defectsRows.length"
-              class="rp-none"
-            >
-              Pick a defect above to list its tests in this run.
-            </p>
-            <p
-              v-else
-              class="rp-none"
-              data-testid="run-defects-empty"
-            >
-              {{
-                hasFailures
-                  ? (runSuggestions.length
-                    ? 'No confirmed defects in this run: its failures pend below, awaiting triage.'
-                    : 'No defects in this run: its failures triaged clean or still unconfirmed.')
-                  : 'No failures in this run: nothing to triage.'
-              }}
-            </p>
-          </template>
-
-          <!-- THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
+            <!-- THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
                owner: "I have a test run which fails, but no defects, is
                this possible?") — YES: defects are CONFIRMED entities;
                the run's unconfirmed failures pend as fingerprint
@@ -3416,109 +3739,121 @@ const durationText = computed(() => {
                links to its own surface (the registry's ?s= detail) and
                keeps the registry's confirm tier law: a T0 row confirms
                in place, a tiered row routes to the registry's strip -->
-          <template v-if="runSuggestions.length">
-            <p class="rp-scope-hint">
-              Pending suggestions from this run
-            </p>
-            <p class="rp-none rp-law">
-              Defects are confirmed entities: these failures pend as suggestions until triage confirms them.
-            </p>
-            <ul class="rp-defects">
-              <li
-                v-for="s in runSuggestions"
-                :key="s.id"
-                :data-testid="`run-suggest-row-${s.id}`"
-              >
-                <span class="rp-defect-state sugg">suggest</span>
-                <span
-                  class="rp-defect-title"
-                  :title="`${s.message}\n${s.runOccurrences} of this run's failures · ${s.occurrences} total${s.confidence === 'medium' && s.defectId ? ' · merge candidate' : ''}`"
-                >{{ s.message || s.id }}</span>
-                <span class="rp-dim tor-nums">{{ s.runOccurrences }} in this run · {{ s.occurrences }} total</span>
-                <button
-                  v-if="!runSuggestionNeedsStrip(s)"
-                  type="button"
-                  class="rp-suggest-confirm"
-                  :data-testid="`run-suggest-confirm-${s.id}`"
-                  :disabled="confirmingRunSuggestion === s.id"
-                  :title="`Confirm: create the defect, attach its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'}`"
-                  @click="confirmRunSuggestion(s)"
+            <template v-if="runSuggestions.length">
+              <p class="rp-scope-hint">
+                Pending suggestions from this run
+              </p>
+              <p class="rp-none rp-law">
+                Defects are confirmed entities: these failures pend as suggestions until triage confirms them.
+              </p>
+              <ul class="rp-defects">
+                <li
+                  v-for="s in runSuggestions"
+                  :key="s.id"
+                  :data-testid="`run-suggest-row-${s.id}`"
                 >
-                  {{ confirmingRunSuggestion === s.id ? 'Confirming…' : 'Confirm' }}
-                </button>
-                <router-link
-                  class="rp-defect-open"
-                  :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue', s: s.id } }"
-                  :title="`Open this suggestion in Defects${runSuggestionNeedsStrip(s) ? ' (the confirm strip states the consequence first)' : ''}`"
-                  :aria-label="`Open suggestion ${s.message || s.id} in Defects`"
-                  :data-testid="`run-suggest-open-${s.id}`"
-                ><TorIcon
-                  name="external"
-                  :size="12"
-                /></router-link>
-              </li>
-            </ul>
-            <p class="rp-none">
+                  <!-- PARITY (task 4, the owner: "The defect color scheme
+                     does not match the other defects (suggestions are
+                     blue). Also use the same icons"): the registry's
+                     OWN glyph component — the blue Suggested tone + the
+                     clock icon, the one vocabulary every defects surface
+                     reads (never a local amber pill again) -->
+                  <DefectStatusGlyph status="queue" />
+                  <span
+                    class="rp-defect-title"
+                    :title="`${s.message}\n${s.runOccurrences} of this run's failures · ${s.occurrences} total${s.confidence === 'medium' && s.defectId ? ' · merge candidate' : ''}`"
+                  >{{ s.message || s.id }}</span>
+                  <span class="rp-dim tor-nums">{{ s.runOccurrences }} in this run · {{ s.occurrences }} total</span>
+                  <button
+                    v-if="!runSuggestionNeedsStrip(s)"
+                    type="button"
+                    class="rp-suggest-confirm"
+                    :data-testid="`run-suggest-confirm-${s.id}`"
+                    :disabled="confirmingRunSuggestion === s.id"
+                    :title="`Confirm: create the defect, attach its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'}`"
+                    @click="confirmRunSuggestion(s)"
+                  >
+                    {{ confirmingRunSuggestion === s.id ? 'Confirming…' : 'Confirm' }}
+                  </button>
+                  <router-link
+                    class="rp-defect-open"
+                    :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue', s: s.id } }"
+                    :title="`Open this suggestion in Defects${runSuggestionNeedsStrip(s) ? ' (the confirm strip states the consequence first)' : ''}`"
+                    :aria-label="`Open suggestion ${s.message || s.id} in Defects`"
+                    :data-testid="`run-suggest-open-${s.id}`"
+                  ><TorIcon
+                    name="external"
+                    :size="12"
+                  /></router-link>
+                </li>
+              </ul>
+            </template>
+
+            <!-- THE SUGGESTIONS (the owner: "under defects I want to see
+                 suggestions as well") — the registry's merge candidates
+                 into this run's defects -->
+            <template v-if="defectSuggestions.length || defectsRows.length">
+              <p class="rp-scope-hint">
+                Merge suggestions into this run’s defects
+              </p>
+              <template v-if="defectSuggestions.length">
+                <ul class="rp-defects">
+                  <li
+                    v-for="s in defectSuggestions"
+                    :key="s.id"
+                  >
+                    <DefectStatusGlyph status="queue" />
+                    <span
+                      class="rp-defect-title"
+                      :title="`${s.message}\nmerge candidate into ${defectsRows.find((d) => d.id === s.defectId)?.title ?? s.defectId}`"
+                    >{{ s.message || s.caseId }}</span>
+                    <span class="rp-dim tor-nums">{{ s.occurrences }}×</span>
+                  </li>
+                </ul>
+                <p class="rp-none">
+                  <router-link
+                    class="rp-defects-all"
+                    :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
+                  >Confirm or dismiss suggestions in Defects →</router-link>
+                </p>
+              </template>
+              <!-- the honest empty note (the critic round): the section
+                 header promises suggestions — say so when the registry's
+                 queue carries none for this run's defects, never collapse
+                 silently -->
+              <p
+                v-else
+                class="rp-none"
+                data-testid="run-defects-no-suggestions"
+              >
+                No merge suggestions for this run’s defects.
+              </p>
+            </template>
+            <p
+              v-if="defectsRows.length > DEFECT_FETCH_CAP"
+              class="rp-none"
+            >
+              + defects beyond the first {{ DEFECT_FETCH_CAP }}: open this run in Defects.
+            </p>
+            <!-- THE TWO LINKS AS THE FOOTER (task 4, the owner's ask 5:
+               "maybe as footer in the defect view"): the two
+               cross-surface links, one quiet strip pinned at the pane's
+               bottom — never scattered mid-list paragraphs -->
+            <div
+              class="rp-defects-footer"
+              data-testid="run-defects-footer"
+            >
               <router-link
                 class="rp-defects-all"
                 :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
               >All suggestions in Defects →</router-link>
-            </p>
-          </template>
-
-          <!-- THE SUGGESTIONS (the owner: "under defects I want to see
-                 suggestions as well") — the registry's merge candidates
-                 into this run's defects -->
-          <template v-if="defectSuggestions.length || defectsRows.length">
-            <p class="rp-scope-hint">
-              Merge suggestions into this run’s defects
-            </p>
-            <template v-if="defectSuggestions.length">
-              <ul class="rp-defects">
-                <li
-                  v-for="s in defectSuggestions"
-                  :key="s.id"
-                >
-                  <span class="rp-defect-state sugg">suggest</span>
-                  <span
-                    class="rp-defect-title"
-                    :title="`${s.message}\nmerge candidate into ${defectsRows.find((d) => d.id === s.defectId)?.title ?? s.defectId}`"
-                  >{{ s.message || s.caseId }}</span>
-                  <span class="rp-dim tor-nums">{{ s.occurrences }}×</span>
-                </li>
-              </ul>
-              <p class="rp-none">
-                <router-link
-                  class="rp-defects-all"
-                  :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
-                >Confirm or dismiss suggestions in Defects →</router-link>
-              </p>
-            </template>
-            <!-- the honest empty note (the critic round): the section
-                 header promises suggestions — say so when the registry's
-                 queue carries none for this run's defects, never collapse
-                 silently -->
-            <p
-              v-else
-              class="rp-none"
-              data-testid="run-defects-no-suggestions"
-            >
-              No merge suggestions for this run’s defects.
-            </p>
-          </template>
-          <p
-            v-if="defectsRows.length > DEFECT_FETCH_CAP"
-            class="rp-none"
-          >
-            + defects beyond the first {{ DEFECT_FETCH_CAP }}: open this run in Defects.
-          </p>
-          <p class="rp-none">
-            <router-link
-              class="rp-defects-all"
-              data-testid="run-defects-all"
-              :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
-            >This run in Defects →</router-link>
-          </p>
+              <router-link
+                class="rp-defects-all"
+                data-testid="run-defects-all"
+                :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
+              >This run in Defects →</router-link>
+            </div>
+          </div>
         </div>
 
         <!-- ══ ATTACHMENTS (the owner: "Attachments should only show
@@ -3527,105 +3862,114 @@ const durationText = computed(() => {
                globals only — attachments + captures, errors in their
                fold below -->
         <div
-          v-else
-          class="rp-tabbody"
-          data-testid="run-attachments-body"
+          v-if="paneVisited.has('attachments')"
+          v-show="paneTab === 'attachments'"
+          id="pane-panel-attachments"
+          class="rp-tabpane rp-tabbody"
+          role="tabpanel"
+          data-testid="pane-panel-attachments"
+          aria-labelledby="pane-tab-attachments"
         >
-          <!-- the envelope's first load: the globals list's shape (file
+          <div
+            class="rp-tabbody-inner"
+            data-testid="run-attachments-body"
+          >
+            <!-- the envelope's first load: the globals list's shape (file
                icon + name + size), never a blank pane -->
-          <ul
-            v-if="runLoading && !run"
-            class="rp-skelrows"
-            data-testid="run-attachments-loading"
-            aria-busy="true"
-          >
-            <li
-              v-for="i in 4"
-              :key="i"
-              class="rp-skelrow"
+            <ul
+              v-if="runLoading && !run"
+              class="rp-skelrows"
+              data-testid="run-attachments-loading"
+              aria-busy="true"
             >
-              <span class="rp-skblock sq" />
-              <span class="rp-skblock w60" />
-              <span class="rp-skblock w15" />
-            </li>
-          </ul>
-          <template v-else-if="globalAttachmentRows.length || globalCaptureRows.length">
-            <p
-              v-if="globalAttachmentRows.length"
-              class="rp-scope-hint"
-            >
-              Global attachments
-            </p>
-            <ul class="rp-globals">
               <li
-                v-for="a in globalAttachmentRows"
-                :key="a.id"
+                v-for="i in 4"
+                :key="i"
+                class="rp-skelrow"
               >
-                <button
-                  type="button"
-                  class="rp-global-row"
-                  :class="{ sel: selectedAttachmentId === a.id }"
-                  :aria-pressed="selectedAttachmentId === a.id"
-                  :data-testid="`run-global-row-${a.id}`"
-                  :title="`${a.name} (${a.mime || 'unknown type'}, ${humanBytes(a.size)}) — click to preview`"
-                  @click="selectAttachment(a.id)"
-                >
-                  <PreactIsland
-                    class="rp-global-ico"
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineFilesFileAttachment2, size: 's' }"
-                  />
-                  <span class="rp-global-name">{{ a.name }}</span>
-                  <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
-                </button>
+                <span class="rp-skblock sq" />
+                <span class="rp-skblock w60" />
+                <span class="rp-skblock w15" />
               </li>
             </ul>
-            <p
-              v-if="globalCaptureRows.length"
-              class="rp-scope-hint"
-            >
-              Captures
-            </p>
-            <ul class="rp-globals">
-              <li
-                v-for="a in globalCaptureRows"
-                :key="a.id"
+            <template v-else-if="globalAttachmentRows.length || globalCaptureRows.length">
+              <p
+                v-if="globalAttachmentRows.length"
+                class="rp-scope-hint"
               >
-                <button
-                  type="button"
-                  class="rp-global-row"
-                  :class="{ sel: selectedAttachmentId === a.id }"
-                  :aria-pressed="selectedAttachmentId === a.id"
-                  :data-testid="`run-global-row-${a.id}`"
-                  :title="`${a.name} (${a.mime || 'text'}) — click to preview`"
-                  @click="selectAttachment(a.id)"
+                Global attachments
+              </p>
+              <ul class="rp-globals">
+                <li
+                  v-for="a in globalAttachmentRows"
+                  :key="a.id"
                 >
-                  <PreactIsland
-                    class="rp-global-ico"
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineFilesFile2, size: 's' }"
-                  />
-                  <span class="rp-global-name">{{ a.name }}</span>
-                  <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
-                </button>
-              </li>
-            </ul>
-          </template>
-          <p
-            v-else
-            class="rp-none"
-          >
-            No global attachments on this run.
-            <span class="rp-dim">Per-test attachments live on each test’s detail.</span>
-          </p>
-          <!-- GLOBAL ERRORS keep their fold (the C2 grammar; nothing
+                  <button
+                    type="button"
+                    class="rp-global-row"
+                    :class="{ sel: selectedAttachmentId === a.id }"
+                    :aria-pressed="selectedAttachmentId === a.id"
+                    :data-testid="`run-global-row-${a.id}`"
+                    :title="`${a.name} (${a.mime || 'unknown type'}, ${humanBytes(a.size)}); click to preview`"
+                    @click="selectAttachment(a.id)"
+                  >
+                    <PreactIsland
+                      class="rp-global-ico"
+                      :comp="SvgIcon"
+                      :island-props="{ id: allureIcons.lineFilesFileAttachment2, size: 's' }"
+                    />
+                    <span class="rp-global-name">{{ a.name }}</span>
+                    <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
+                  </button>
+                </li>
+              </ul>
+              <p
+                v-if="globalCaptureRows.length"
+                class="rp-scope-hint"
+              >
+                Captures
+              </p>
+              <ul class="rp-globals">
+                <li
+                  v-for="a in globalCaptureRows"
+                  :key="a.id"
+                >
+                  <button
+                    type="button"
+                    class="rp-global-row"
+                    :class="{ sel: selectedAttachmentId === a.id }"
+                    :aria-pressed="selectedAttachmentId === a.id"
+                    :data-testid="`run-global-row-${a.id}`"
+                    :title="`${a.name} (${a.mime || 'text'}); click to preview`"
+                    @click="selectAttachment(a.id)"
+                  >
+                    <PreactIsland
+                      class="rp-global-ico"
+                      :comp="SvgIcon"
+                      :island-props="{ id: allureIcons.lineFilesFile2, size: 's' }"
+                    />
+                    <span class="rp-global-name">{{ a.name }}</span>
+                    <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
+                  </button>
+                </li>
+              </ul>
+            </template>
+            <p
+              v-else
+              class="rp-none"
+            >
+              No global attachments on this run.
+              <span class="rp-dim">Per-test attachments live on each test’s detail.</span>
+            </p>
+            <!-- GLOBAL ERRORS keep their fold (the C2 grammar; nothing
                  when the run carries none) -->
-          <RunGlobalsFold
-            :project="project"
-            :testrun-id="testrunId"
-            :globals="runGlobals"
-            only-errors
-          />
+            <RunGlobalsFold
+              :project="project"
+              :testrun-id="testrunId"
+              :globals="runGlobals"
+              only-errors
+            />
+          </div>
         </div>
       </div>
     </aside>
@@ -3787,6 +4131,7 @@ const durationText = computed(() => {
         :select-loading="selectLoading"
         :select-missing="selectMissing"
         @filter-tag="addTagChip"
+        @defects-changed="onTestDefectsChanged"
       />
     </section>
 
@@ -3861,6 +4206,7 @@ const durationText = computed(() => {
         :select-loading="selectLoading"
         :select-missing="selectMissing"
         @filter-tag="addTagChip"
+        @defects-changed="onTestDefectsChanged"
       />
     </DetailSheet>
 
@@ -3945,6 +4291,7 @@ const durationText = computed(() => {
             :result="selected"
             offer-filter-tags
             @filter-tag="addTagChip"
+            @defects-changed="onTestDefectsChanged"
           />
         </div>
       </div>
@@ -4200,6 +4547,21 @@ const durationText = computed(() => {
  * FULL HEIGHT below the strip, scrolling its own scroll — the tree +
  * the sticky filter cluster live here only under Tests; Meta/Defects/
  * Attachments render their own planes (the oracle's section anatomy) */
+/* the tabpanes WRAPPER (task 2): a plain flex column — each PANE is
+ * its own scroll container below, so every pane keeps its own scroll
+ * across switches (one shared scroller would clamp a short pane's
+ * scrollTop onto a tall pane's return) */
+.rp-tabpanes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* the body-testid wrapper (display: contents: an element for the
+ * testid without touching the layout) */
+.rp-tabbody-inner {
+  display: contents;
+}
 .rp-tabpane {
   flex: 1;
   min-height: 0;
@@ -4471,6 +4833,17 @@ const durationText = computed(() => {
 }
 .rp-defects-all:hover {
   text-decoration: underline;
+}
+/* the two-links footer (task 4, ask 5): pinned at the pane's bottom
+ * (the pane is a flex column — margin-top auto rides it), one hairline
+ * above the links, both links side by side */
+.rp-defects-footer {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tor-space-3);
+  padding-top: var(--tor-space-3);
+  border-top: 1px solid var(--color-border-subtle);
 }
 /* the Defects tab's master-detail rows: the row selects in-pane; the
  * ↗ beside it opens the defect's own page (the B1A-06 triager law) */

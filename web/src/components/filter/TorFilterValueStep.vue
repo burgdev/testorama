@@ -65,12 +65,22 @@ const opOptions = computed(() =>
   })),
 )
 
-const search = ref('')
+const search = ref(props.selected.length === 1 ? (props.selected[0] ?? '') : '')
 
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return props.values
   return props.values.filter((v) => v.value.toLowerCase().includes(q))
+})
+
+/** THE PREFILL (fix-report-defects-ux task 5, the owner's ask 7: "the
+ *  current selected input should be prefilled"): a single current
+ *  value seeds the search box (editable right there), and values of
+ *  the current selection missing from the known list render as CHECKED
+ *  rows anyway — an open picker never hides what is already set. */
+const extras = computed(() => {
+  const known = new Set(props.values.map((v) => v.value))
+  return props.selected.filter((v) => !known.has(v)).map((value) => ({ value }))
 })
 
 function addFree() {
@@ -135,7 +145,7 @@ function addFree() {
       v-else
       class="vstep-list"
     >
-      <li v-if="freeform && search.trim() && !shown.some((v) => v.value === search.trim())">
+      <li v-if="freeform && search.trim() && !shown.some((v) => v.value === search.trim()) && !selected.includes(search.trim())">
         <button
           class="vstep-row"
           type="button"
@@ -143,6 +153,21 @@ function addFree() {
         >
           <span class="tor-mono">add “{{ search.trim() }}”…</span>
         </button>
+      </li>
+      <li
+        v-for="v in extras"
+        :key="`extra:${v.value}`"
+      >
+        <label class="vstep-check">
+          <input
+            type="checkbox"
+            class="checkbox"
+            checked
+            data-testid="filter-value-extra"
+            @change="emit('toggle', v.value, ($event.target as HTMLInputElement).checked)"
+          >
+          <span class="tor-mono">{{ v.value }}</span>
+        </label>
       </li>
       <li
         v-for="v in shown"
@@ -162,7 +187,7 @@ function addFree() {
           >{{ v.count }}</span>
         </label>
       </li>
-      <li v-if="!shown.length && !search.trim()">
+      <li v-if="!shown.length && !extras.length && !search.trim()">
         <p class="vstep-note">
           No values known. Type one below and press Enter.
         </p>

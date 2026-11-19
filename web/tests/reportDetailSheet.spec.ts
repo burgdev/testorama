@@ -261,7 +261,9 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     await w.find('[data-testid="pane-tab-meta"]').trigger('click')
     await settle() // fix-report-tab-hash: the switch follows the pushed hash
     expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
-    expect(w.find('[data-testid="report-browser"]').exists()).toBe(false)
+    // fix-report-defects-ux task 2: the Tests pane STAYS MOUNTED (the
+    // persistence law) — hidden, not gone
+    expect(w.find('[data-testid="report-browser"]').isVisible()).toBe(false)
     w.unmount()
   })
 

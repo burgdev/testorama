@@ -40,7 +40,7 @@ defineProps<{
   selectMissing: boolean
 }>()
 
-const emit = defineEmits<{ (e: 'filter-tag', tag: string): void }>()
+const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-changed'): void }>()
 </script>
 
 <template>
@@ -67,6 +67,7 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void }>()
         :result="selected"
         offer-filter-tags
         @filter-tag="emit('filter-tag', $event)"
+        @defects-changed="emit('defects-changed')"
       />
     </div>
     <div

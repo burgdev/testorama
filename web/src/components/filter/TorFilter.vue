@@ -75,12 +75,19 @@ const props = withDefaults(
      *  popovers render IN FLOW inside the dialog body — they never
      *  escape the dialog's scroll pane or cover its footer */
     pickersInline?: boolean
+    /** EMBEDDED (fix-report-defects-ux task 7, the owner's ask 9): this
+     *  bar renders INSIDE the expand dialog (or the named-card edit) —
+     *  the dialog's own chrome carries Expand and Help (the footer's
+     *  Help button), so the nested bar hides its fullscreen and
+     *  question-mark actions (Save stays: it saves the DRAFT, which is
+     *  this bar's own model). */
+    embedded?: boolean
     /** grammar hook for free-typed input (fix 6b): the report's
      *  words/tags/messages grammar maps to RSQL before the commit —
      *  bare text still parses into chips */
     rawGrammar?: (text: string) => string
   }>(),
-  { saved: '', context: 'testruns', layout: 'bar', mode: 'rsql', placeholder: '', error: '', project: '', testid: '', label: '', pickersInline: false, rawGrammar: undefined },
+  { saved: '', context: 'testruns', layout: 'bar', mode: 'rsql', placeholder: '', error: '', project: '', testid: '', label: '', pickersInline: false, embedded: false, rawGrammar: undefined },
 )
 
 const emit = defineEmits<{
@@ -293,6 +300,51 @@ function chipOf(key: string, op: Op, values: string[], nv: boolean): Chip | null
 }
 
 const nextConn = ref<Connector>('and')
+
+// ── the value pill's inline edit (fix-report-defects-ux task 5, ask 7:
+//    "click the value itself which should make it editable; other
+//    filters open the listview") — enum fields open the condition
+//    popover (the listview, prefilled by openCondition); text, number
+//    and date fields edit IN PLACE: the pill's text becomes an input
+//    seeded with the current value. Enter/blur commit, Escape cancels.
+const valueEdit = ref<{ ci: number; ti: number; v: string; input: string } | null>(null)
+
+function onValueClick(term: TermRef, v: string) {
+  if (isChip(term.t) && closedVocab(term.t.key)) {
+    openCondition({ ci: term.ci, ti: term.ti }, term.t.key)
+    return
+  }
+  valueEdit.value = { ci: term.ci, ti: term.ti, v, input: v }
+  void nextTick(() => {
+    const el = document.querySelector<HTMLInputElement>('[data-testid="filter-value-edit"]')
+    el?.focus()
+    el?.select()
+  })
+}
+
+function commitValueEdit() {
+  const w = valueEdit.value
+  if (!w) return
+  valueEdit.value = null
+  const next = w.input.trim()
+  if (next === w.v || !next) return
+  update((list) => {
+    const t = list[w.ci]?.[w.ti]
+    if (!isChip(t)) return
+    const vals = valuesOf(t).map((x) => (x === w.v ? next : x)).filter(Boolean)
+    const chip = chipOf(t.key, t.op, vals, false)
+    if (chip) list[w.ci]!.splice(w.ti, 1, chip)
+    else {
+      list[w.ci]!.splice(w.ti, 1)
+      if (!list[w.ci]!.length) list.splice(w.ci, 1)
+    }
+  })
+}
+
+function cancelValueEdit() {
+  valueEdit.value = null
+  void nextTick(() => inputEl.value?.focus())
+}
 
 function addTerm(token: FilterToken, conn: Connector) {
   update((list) => {
@@ -1142,7 +1194,32 @@ defineExpose({
                 :key="v"
                 class="tok value"
               >
-                <span class="tok-text">{{ v }}</span>
+                <!-- ask 7: the VALUE is editable in place — enum fields
+                     open the listview (the condition popover), text and
+                     scalar fields swap to this input -->
+                <input
+                  v-if="valueEdit && valueEdit.ci === term.ci && valueEdit.ti === term.ti && valueEdit.v === v"
+                  v-model="valueEdit.input"
+                  class="tok-value-edit"
+                  type="text"
+                  :style="{ width: `${Math.max(5, (valueEdit?.input.length ?? 8) + 2)}ch` }"
+                  :aria-label="`Edit value ${v}`"
+                  data-testid="filter-value-edit"
+                  spellcheck="false"
+                  @keydown.enter.prevent="commitValueEdit"
+                  @keydown.esc.stop.prevent="cancelValueEdit"
+                  @blur="commitValueEdit"
+                >
+                <button
+                  v-else
+                  class="tok-editbtn"
+                  type="button"
+                  :aria-label="`Edit value ${v} of ${term.t.key}`"
+                  :title="closedVocab(term.t.key) ? `Pick ${term.t.key} values` : `Edit ${v}`"
+                  @click.stop="onValueClick(term, v)"
+                >
+                  <span class="tok-text">{{ v }}</span>
+                </button>
                 <button
                   class="tok-xbtn"
                   type="button"
@@ -1270,6 +1347,7 @@ defineExpose({
           />
         </button>
         <button
+          v-if="!embedded"
           class="torf-action"
           type="button"
           title="Expand: edit the full query in a dialog"
@@ -1283,6 +1361,7 @@ defineExpose({
           />
         </button>
         <button
+          v-if="!embedded"
           class="torf-action"
           type="button"
           title="Filter syntax help"
@@ -1532,6 +1611,7 @@ defineExpose({
           layout="block"
           :project="project"
           pickers-inline
+          embedded
           @update:filter="(v) => (namedDraft = v)"
         />
         <div class="named-row">
@@ -1603,6 +1683,7 @@ defineExpose({
             layout="block"
             :project="project"
             pickers-inline
+            embedded
             @update:filter="(v) => { draft = v; syncLane() }"
           />
           <!-- EXPERT MODE (fix 3): the raw RSQL lane is OFF by default
@@ -1656,6 +1737,11 @@ defineExpose({
               Help
             </button>
             <span class="torf-dialog-spacer" />
+            <!-- the order semantics, in the dialog where the full query is
+                 edited (fix-report-defects-ux task 8): one honest line —
+                 the reader never has to open Help to learn why a;b,c
+                 filters the way it does -->
+            <span class="torf-dialog-order">AND (;) binds tighter than OR (,); parentheses group</span>
             <button
               class="named-btn"
               type="button"
@@ -1845,6 +1931,47 @@ defineExpose({
   font-size: var(--tor-text-xs);
   padding: 0 2px 0 8px;
 }
+/* ask 7's editable value: the pill's text is a button (the inline-edit
+ * affordance); the edit input replaces it in place — bare, the caret
+ * carries the state, the pill keeps its tint */
+.tok-editbtn {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+}
+.tok-editbtn .tok-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tok-editbtn:hover .tok-text,
+.tok-editbtn:focus-visible .tok-text {
+  text-decoration: underline dotted;
+}
+.tok-editbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--tor-radius-control);
+}
+.tok-value-edit {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-width: 5ch;
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  outline: none;
+}
 .tok.value.emptyword {
   border-color: var(--color-border-subtle);
   background: var(--color-control-bg);
@@ -1984,6 +2111,18 @@ defineExpose({
   min-width: 96px;
   display: flex;
   align-items: center;
+}
+/* THE +N HONESTY (fix-report-defects-ux task 6, the owner's ask 8: the
+ * overflow pill showed while the bar still had room): at rest with
+ * tokens the input lane YIELDS its space — its 96px min-width used to
+ * claim the slack while the shrinkable tokens lane took the squeeze,
+ * so fit() hid a token that would have fit. The placeholder is
+ * decorative at rest (the + button opens the picker); focus flips the
+ * bar to the editing overlay, where min-width 140 applies and typing
+ * happens. */
+.torf-bar.active:not(.editing) .inputrow {
+  flex: 0 1 24px;
+  min-width: 24px;
 }
 .torf-bar.editing .inputrow,
 .torf-bar.block .inputrow {
@@ -2289,6 +2428,8 @@ defineExpose({
   justify-content: space-between;
 }
 .torf-lane {
+  width: 100%;
+  box-sizing: border-box;
   min-height: 72px;
   max-height: 220px;
   resize: vertical;
@@ -2386,6 +2527,13 @@ defineExpose({
 }
 .torf-dialog-spacer {
   flex: 1;
+}
+/* the order-semantics line (task 8): quiet, one line, beside the
+ * footer's Help — the grammar's precedence in plain words */
+.torf-dialog-order {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
 }
 
 /* ── the text-mode shell ───────────────────────────────────────────── */
