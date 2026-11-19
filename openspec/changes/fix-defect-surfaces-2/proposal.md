@@ -52,8 +52,14 @@ rule 9 (the ULID display law).
   buildUnifiedRows(defects, queue, []); the same chips and defaults as
   the main Defects view (Open/Closed/Suggested; no Muted) + the
   defects-context TorFilter; suggestions in the blue clock state.
-- Selecting a defect shows the FULL DefectView on the right, including
-  the tests in this testrun (the run-scoped occurrence list).
+- Selecting a defect shows the FULL DefectView — at the SAME right-pane
+  location where a test's detail renders (the owner, mid-lane: 'Defect
+  details needs to be at the same location the test details are (defect
+  in test runs). Use same style for the buttons as in the defect view.
+  You probably can use the same component(s)..') — including the tests
+  in this testrun (the run-scoped occurrence list). The action buttons
+  reuse the main defect view's own components (the reference screenshot:
+  _work/defect-ux-2/2-defect-view-buttons.png).
 
 ## Capabilities
 
