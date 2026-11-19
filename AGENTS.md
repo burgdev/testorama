@@ -62,7 +62,12 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    is reused, never re-invented (thin Vue wrappers fine; custom only
    for different features/behavior); screenshot pairs (ours vs
    awesome, same run) are the evidence.
-9. **Design resources are law** (user law): any web UI (and TUI)
+9. **ULID display law**: ids shown to readers use the entity prefix +
+   the LAST 7 characters of the ULID (runs: `RUN-2S4RW67`, defects:
+   `DFC-2S4RW67`); the first 10 ULID chars are a timestamp and collide
+   within ~17 minutes, so front-cuts are forbidden; the full id rides
+   in the tooltip/title.
+10. **Design resources are law** (user law): any web UI (and TUI)
    design or redesign work USES the impeccable skill plus `DESIGN.md`
    and `PRODUCT.md` as its references — tokens and product truth come
    from there, not from memory. Interactions must work correctly
