@@ -110,7 +110,7 @@ describe('the empty testruns state carries the first-upload on-ramp (B1A-14)', (
     expect(cmd).toMatch(/--testrun-ref \S+/)
     expect(cmd).toMatch(/--results-dir \S+/)
     // the how-to link rides along (B1A-14's ask), through the registry
-    const docs = w.find('a[href="/docs/send-results/cli/"]')
+    const docs = w.find('a[href="/send-results/cli/"]')
     expect(docs.exists()).toBe(true)
     expect(docs.text()).toContain('upload')
   })
