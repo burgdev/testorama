@@ -176,7 +176,7 @@ async function mountDefects() {
 }
 
 describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
-  it('renders single-line li rows; the title + kind summary ride title=; nothing is a table', async () => {
+  it('renders TWO-LINE li rows (fix-defect-surfaces-2: the owner: "better to use two lines for defects"); nothing is a table', async () => {
     const w = await mountDefects()
     // U1: the default is TOTAL — the merged list shows every loaded row
     // (3 defects + the closed page's d9 in this mock's universe)
@@ -184,17 +184,17 @@ describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
     expect(rows).toHaveLength(4)
     expect(w.find('[data-testid="registry-list"] table').exists()).toBe(false)
     const first = w.find('[data-defect="d1"]')
-    // R5: ONE line — the row has no second line element; the counts
-    // and the kind ride the title attribute instead
-    expect(first.find('.l2').exists()).toBe(false)
-    const title = first.find('.dopen').attributes('title') ?? ''
-    expect(title).toContain('login 500s')
-    expect(title).toContain('4×')
-    expect(title).toContain('2 cases')
-    expect(title).toContain('last seen')
-    // the occurrence count renders in its own slot (the duration
-    // slot's grammar: xs, muted, right-aligned)
-    expect(first.find('.cnt').text()).toBe('4×')
+    // LINE 1 the identity: the DFC short id chip (the ULID display law)
+    // + the title
+    expect(first.find('.idc').exists()).toBe(true)
+    expect(first.find('.dname').text()).toContain('login 500s')
+    // LINE 2 the facts: state · occurrences · last-seen · cases ·
+    // category — the summary made VISIBLE (the owner's own list)
+    const facts = first.find('.facts').text()
+    expect(facts).toContain('4×')
+    expect(facts).toContain('last seen')
+    expect(facts).toContain('2 cases')
+    expect(facts).toContain('assert')
     w.unmount()
   })
 

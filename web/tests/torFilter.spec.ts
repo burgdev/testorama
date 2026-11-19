@@ -202,7 +202,9 @@ describe('named tokens (§3)', () => {
     const savedRow = w.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
     expect(savedRow).toBeTruthy()
     await savedRow!.trigger('click')
-    expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed;(os==linux)'])
+    // a single-predicate template lands as a bare chip (the parse
+    // no-op law drops its redundant parens); the annotation still rides
+    expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed;os==linux'])
     expect(w.emitted('update:saved')!.at(-1)).toEqual(['sf-1'])
   })
 
@@ -268,20 +270,22 @@ describe('quick chips (§4)', () => {
   it('Linux then Windows join with or (the same key set)', async () => {
     const w = await mountChips()
     await w.get('[data-testid="quick-chip-sf-1"]').trigger('click')
-    expect(w.emitted('update:filter')!.at(-1)).toEqual(['(os==linux)'])
-    const w2 = await mountChips('(os==linux)', 'sf-1')
+    // single-predicate parens splice on the round trip (the
+    // fix-filter-blocks no-op law): the canonical form is bare
+    expect(w.emitted('update:filter')!.at(-1)).toEqual(['os==linux'])
+    const w2 = await mountChips('os==linux', 'sf-1')
     await w2.get('[data-testid="quick-chip-sf-2"]').trigger('click')
-    expect(w2.emitted('update:filter')!.at(-1)).toEqual(['(os==linux),(os==windows)'])
+    expect(w2.emitted('update:filter')!.at(-1)).toEqual(['os==linux,os==windows'])
     // pressed state reads on both
-    const w3 = await mountChips('(os==linux),(os==windows)', 'sf-1,sf-2')
+    const w3 = await mountChips('os==linux,os==windows', 'sf-1,sf-2')
     expect(w3.get('[data-testid="quick-chip-sf-1"]').attributes('aria-pressed')).toBe('true')
     expect(w3.get('[data-testid="quick-chip-sf-2"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('a different key set joins with and', async () => {
-    const w = await mountChips('(os==linux)', 'sf-1')
+    const w = await mountChips('os==linux', 'sf-1')
     await w.get('[data-testid="quick-chip-sf-3"]').trigger('click')
-    expect(w.emitted('update:filter')!.at(-1)).toEqual(['(os==linux);(build.name==nightly)'])
+    expect(w.emitted('update:filter')!.at(-1)).toEqual(['os==linux;build.name==nightly'])
   })
 
   it('a pressed chip removes itself and its annotation', async () => {
@@ -441,7 +445,9 @@ describe('fix-filter-round-2 laws', () => {
     await openPicker(w)
     const savedRow = w.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
     await savedRow!.trigger('click')
-    expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed;(os==linux)'])
+    // a single-predicate template lands as a bare chip (the parse
+    // no-op law drops its redundant parens); the annotation still rides
+    expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed;os==linux'])
     // the same template applied while its expression is ALREADY active
     // (bare, e.g. after a resolved deep link): annotation only — the
     // owner's duplication bug (image 3) cannot recur

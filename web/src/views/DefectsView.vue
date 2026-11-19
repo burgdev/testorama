@@ -50,7 +50,6 @@ import RegistryLane from '@/components/defects/RegistryLane.vue'
 import DefectView from '@/components/defects/DefectView.vue'
 import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
 import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
-import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import {
   matchesChips,
   matchesQuick,
@@ -78,6 +77,7 @@ import {
 import { useDefectsRoute } from '@/composables/useDefectsRoute'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
 import { runDefectsKeymap } from '@/components/defects/keymap'
+import { useRegistryBulk } from '@/composables/useRegistryBulk'
 
 const toast = useToastStore()
 const router = useRouter()
@@ -408,12 +408,18 @@ async function load() {
     // the honest empty state instead of crashing.
     queue.value = q.data ?? []
     queueTotal.value = q.page?.total ?? (q.data ?? []).length
-    openRows.value = openAll.data ?? []
-    closedRows.value = closedAll.data ?? []
+    // the feed pairs, UN-swapped (fix-defect-surfaces-2, caught live by
+    // the chips-law spec): the ROWS ride the q-carrying row feeds (the
+    // list narrows server-side); the BADGES ride the UNSEARCHED count
+    // fetches (whole-set numbers that never move with the search — the
+    // owner round 2026-11-10 item 4). The landed swap was masked by
+    // mocks that answer count fetches with the full set.
+    openRows.value = open.data ?? []
+    closedRows.value = closed.data ?? []
     mutes.value = m.data ?? []
     mutesTotal.value = m.page?.total ?? (m.data ?? []).length
-    openTotal.value = open.page?.total ?? (open.data ?? []).length
-    closedTotal.value = closed.page?.total ?? (closed.data ?? []).length
+    openTotal.value = openAll.page?.total ?? (openAll.data ?? []).length
+    closedTotal.value = closedAll.page?.total ?? (closedAll.data ?? []).length
     // selection survives reloads only for rows still loaded (any kind)
     const shown = new Set(allRows.value.map((r) => r.id))
     selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
@@ -528,202 +534,32 @@ function onRightKeydown(e: KeyboardEvent) {
   }
 }
 
-// --- bulk (§1.3): T1 via the engine under the threshold -----------------------------
-
-const PAST_TENSE: Record<string, string> = {
-  known: 'acknowledged',
-  fixed: 'marked fixed',
-  verified: 'verified',
-  invalid: 'invalidated',
-}
-
-/** a bulk transition rides the T1 engine when below the threshold (the
- *  lane's strip already confirmed the T2 cases): optimistic state move,
- *  hold, Undo restores every row. The T2-confirmed path sends at once
- *  (a strip confirmation IS the commit: no undo after it). */
-function bulkTransition(to: string, immediate = false) {
-  const targets = rows.value.filter((r) => selectedIds.value.has(r.id) && r.kind === 'defect')
-  if (!targets.length) return
-  const ids = targets.map((r) => r.id)
-  const n = ids.length
-  const before = new Map(targets.map((r) => [r.id, r.defect!.state] as const))
-  const selection = new Set(selectedIds.value)
-  const run = async () => {
-    try {
-      const res = await api<{ data: { applied: number; failed: number } }>(
-        `/api/v1/projects/${project.value}/defects/bulk`,
-        { method: 'POST', body: { ids, action: 'transition', to } },
-      )
-      const { applied, failed } = res.data
-      if (failed)
-        toast.push(
-          'error',
-          `${applied} ${PAST_TENSE[to] ?? to}. ${failed} could not move: open the list`,
-          { label: 'Open the list', run: () => setChips(new Set(['open'])) },
-        )
-    } catch (err) {
-      toast.error(failText('Bulk action failed', err))
-    }
-    void load()
-  }
-  if (immediate) {
-    for (const r of targets) r.defect!.state = to
-    selectedIds.value = new Set()
-    void run()
-    return
-  }
-  deferred.defer({
-    key: `bulk-${to}-${Date.now()}`,
-    request: {
-      method: 'POST',
-      path: `/api/v1/projects/${project.value}/defects/bulk`,
-      body: { ids, action: 'transition', to },
-    },
-    apply: () => {
-      for (const r of targets) r.defect!.state = to
-      selectedIds.value = new Set()
-    },
-    revert: () => {
-      for (const r of targets) r.defect!.state = before.get(r.id) ?? r.defect!.state
-      selectedIds.value = selection
-    },
-    toast: `${n} defect${n === 1 ? '' : 's'} ${PAST_TENSE[to] ?? to}.`,
-    onDone: () => void load(),
-  })
-}
-
-/** the server's {applied, failed} answer (§1.3 Bulk): counts only, so
- *  "open the list" opens the registry, honestly without a failed-ids
- *  filter the API cannot provide */
-async function bulkCategory(category: string) {
-  const ids = [...selectedIds.value]
-  if (!ids.length) return
-  acting.value = 'bulk'
-  try {
-    const res = await api<{ data: { applied: number; failed: number } }>(
-      `/api/v1/projects/${project.value}/defects/bulk`,
-      { method: 'POST', body: { ids, action: 'category', category } },
-    )
-    const { applied, failed } = res.data
-    if (applied)
-      toast.success(`${applied} defect${applied === 1 ? '' : 's'} moved to ${category}.`)
-    if (failed) toast.error(`${failed} could not move.`)
-    selectedIds.value = new Set()
-    void load()
-  } catch (err) {
-    toast.error(failText('Category change failed', err))
-  } finally {
-    acting.value = ''
-  }
-}
-
-/** the registry MERGE verb (ruling 3, add-triage-fingerprint-scope): N
- *  selected defects, one survivor. Each non-survivor merges through the
- *  ATOMIC endpoint (POST /defects/{id}/merge — occurrences carried, the
- *  broadened pattern keeps them attached going forward); a step that
- *  cannot broaden honestly states its reason and the occurrences
- *  re-enter triage. Consequence-first copy, no em-dash. */
-async function bulkMerge(survivorId: string, sourceIds: string[]) {
-  if (!sourceIds.length) return
-  acting.value = 'bulk'
-  const survivorTitle =
-    rows.value.find((r) => r.id === survivorId)?.defect?.title ?? survivorId
-  let merged = 0
-  let notBroadened = 0
-  let failed = 0
-  for (const id of sourceIds) {
-    try {
-      const res = await api<{ data: { broadened?: boolean } }>(
-        `/api/v1/projects/${project.value}/defects/${id}/merge`,
-        {
-          method: 'POST',
-          body: { into: survivorId, note: `registry bulk merge into ${survivorId}` },
-        },
-      )
-      merged++
-      if (!res.data.broadened) notBroadened++
-    } catch {
-      failed++
-    }
-  }
-  selectedIds.value = new Set()
-  const tail = failed ? ` ${failed} could not merge: open the list.` : ''
-  if (notBroadened) {
-    toast.info(
-      `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${survivorTitle}": occurrences carried. ${notBroadened} re-entered triage (no single pattern covers both shapes honestly).${tail}`,
-    )
-  } else {
-    toast.success(
-      `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${survivorTitle}": occurrences carried, the pattern keeps them attached.${tail}`,
-    )
-  }
-  acting.value = ''
-  void load()
-}
-
-/** queue Merge: every selected medium-tier suggestion confirms as the
- *  one-click merge (attach + case link into its own candidate; no
- *  fingerprint rewrite). The strip already confirmed it (merges are
- *  always T2). */
-async function queueMergeMany(ids: string[]) {
-  if (!ids.length) return
-  acting.value = 'bulk'
-  let merged = 0
-  let failed = 0
-  for (const id of ids) {
-    try {
-      await api(`/api/v1/projects/${project.value}/triage/queue/${id}/confirm`, {
-        method: 'POST',
-        body: { note: 'merged from the registry bulk merge: attach + case link' },
-      })
-      merged++
-    } catch {
-      failed++
-    }
-  }
-  selectedIds.value = new Set()
-  const tail = failed ? ` ${failed} could not merge: open the queue.` : ''
-  toast.success(
-    `Merged ${merged} suggestion${merged === 1 ? '' : 's'}: occurrences attached, cases linked. No fingerprint was rewritten.${tail}`,
-  )
-  acting.value = ''
-  void load()
-}
-
-// the bulk Mute cases… strip: the union of the selected defects' linked cases
-const bulkMuteCases = ref<MuteCaseRow[] | null>(null)
-const bulkMuteLoading = ref(false)
-
-async function openBulkMute() {
-  const ids = [...selectedIds.value]
-  if (!ids.length) return
-  bulkMuteLoading.value = true
-  const union = new Map<string, MuteCaseRow>()
-  await Promise.allSettled(
-    ids.map(async (id) => {
-      try {
-        const res = await api<{ data: { links: { caseId: string; fullName: string }[] } }>(
-          `/api/v1/projects/${project.value}/defects/${id}`,
-        )
-        for (const l of res.data.links)
-          union.set(l.caseId, { caseId: l.caseId, fullName: l.fullName || l.caseId.slice(0, 14) })
-      } catch {
-        /* a closed defect may have emptied; the rest still mute */
-      }
-    }),
-  )
-  bulkMuteLoading.value = false
-  if (!union.size) {
-    toast.info('The selected defects have no linked cases.')
-    return
-  }
-  bulkMuteCases.value = [...union.values()]
-}
-
-function onBulkMuteDone() {
-  bulkMuteCases.value = null
-  void load()
-}
+// --- bulk (§1.3): the ONE engine, shared with every registry surface ----
+// fix-defect-surfaces-2: the handlers moved VERBATIM into
+// useRegistryBulk (the run report's Defects tab mounts the same
+// component family and the same logic — one implementation, never a
+// fork). This shell supplies its feeds, its selection and its refetch.
+const {
+  bulkTransition,
+  bulkCategory,
+  bulkMerge,
+  queueMergeMany,
+  queueBulk,
+  openBulkMute,
+  onBulkMuteDone,
+  bulkMuteCases,
+  bulkMuteLoading,
+} = useRegistryBulk({
+  project: () => project.value,
+  rows: () => rows.value,
+  selectedIds,
+  acting,
+  deferred,
+  queue,
+  queueTotal,
+  refetch: () => void load(),
+  openOpenList: () => setChips(new Set(['open'])),
+})
 
 // --- queue actions (Q9: the open view transforms in place) --------------------------
 
@@ -808,32 +644,6 @@ async function dismissSuggestion(s: SignatureSuggestion, note = '') {
   }
 }
 
-/** queue bulk (T1 under the threshold; the lane's strip confirmed T2):
- *  optimistic removal, hold, Undo restores rows and badge */
-function queueBulk(action: 'confirm' | 'dismiss', ids: string[]) {
-  const n = ids.length
-  if (!n) return
-  const prev = queue.value
-  const prevTotal = queueTotal.value
-  deferred.defer({
-    key: `queue-bulk-${action}-${Date.now()}`,
-    request: {
-      method: 'POST',
-      path: `/api/v1/projects/${project.value}/triage/queue/bulk`,
-      body: { ids, action },
-    },
-    apply: () => {
-      queue.value = prev.filter((x) => !ids.includes(x.id))
-      queueTotal.value = Math.max(0, queueTotal.value - n)
-    },
-    revert: () => {
-      queue.value = prev
-      queueTotal.value = prevTotal
-    },
-    toast: `${n} suggestion${n === 1 ? '' : 's'} ${action === 'confirm' ? 'confirmed' : 'dismissed'}.`,
-    onDone: () => void load(),
-  })
-}
 
 // --- mutes (the retired lane's lift, promoted to the ruling's Demute) ---------------
 

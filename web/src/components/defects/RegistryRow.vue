@@ -50,6 +50,7 @@ import {
   rowTitle,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
+import { shortDefectId } from '@/lib/defectIdentity'
 
 const props = defineProps<{
   row: UnifiedRow
@@ -107,6 +108,39 @@ const kindChip = computed(() => {
   if (s.kind === 'verify') return 'verify suggestion'
   if (s.confidence === 'medium' && s.defectId) return 'merge candidate'
   return `${s.kind} suggestion`
+})
+
+/** THE ID CHIP (fix-defect-surfaces-2, the owner: "I think it is
+ *  better to use two lines for defects… line 1 the identity (glyph +
+ *  short id + title)"): the ULID display law's defect form rides line
+ *  1; suggestions carry no dfc id, so the kind chip IS their identity
+ *  mark and no id chip renders */
+const idChip = computed(() => (props.row.defect ? shortDefectId(props.row.defect.id) : ''))
+
+/** LINE 2, the supporting facts (the owner's own list: "state,
+ *  occurrences, last-seen, category"): the summary's parts made
+ *  visible — muted, xs-floor, dot-separated; every part optional
+ *  (a mute row carries its own facts below) */
+const facts = computed(() => {
+  const d = props.row.defect
+  const s = props.row.suggestion
+  const m = props.row.mute
+  const out: string[] = [stateLabel(status.value)]
+  if (d) {
+    out.push(`${d.occurrences}×`)
+    out.push(d.lastOccurrenceAt ? `last seen ${relTime(d.lastOccurrenceAt)}` : `updated ${relTime(d.updatedAt)}`)
+    if (d.caseCount != null) out.push(`${d.caseCount} case${d.caseCount === 1 ? '' : 's'}`)
+    out.push(d.category)
+  } else if (s) {
+    out.push(`${s.occurrences}×`)
+    out.push(`seen ${relTime(s.lastSeenAt)}`)
+    out.push(s.category)
+  } else if (m) {
+    out.push(m.defectId ? 'defect-driven' : 'manual')
+    out.push(m.reason)
+    if (m.until) out.push(`until ${relTime(m.until)}`)
+  }
+  return out
 })
 
 /** the kind + counts summary (the V2 second line) — one line, riding
@@ -289,8 +323,8 @@ defineExpose({
       >
     </span>
     <!-- the state icon: 20px slot (TreeItemIcon-sized), the glyph's own
-         icon; the word rides the accessible name (clipped label), the
-         group header and the detail pill. DROPS under Group by Status -->
+         icon; the word rides line 2 and the accessible name; DROPS
+         under Group by Status -->
     <span
       v-if="showStateIcon !== false"
       class="sicon"
@@ -302,30 +336,44 @@ defineExpose({
       class="sicon"
       aria-hidden="true"
     />
-    <button
-      ref="openBtn"
-      class="dopen"
-      type="button"
-      :title="titleAttr"
-      aria-keyshortcuts="Enter"
-      @click.stop="emit('open', row)"
-      @focus="emit('set-cursor', row.id)"
-    >
-      <span class="dname">{{ title }}</span>
-      <span
-        v-if="kindChip"
-        class="kind"
-      >{{ kindChip }}</span>
-      <span
-        v-if="row.defect?.matchSource === 'override'"
-        class="ovr"
-        title="Human pattern override: overrides match first, computed fingerprints after"
-      >override</span>
-    </button>
-    <span
-      v-if="count"
-      class="cnt tor-nums"
-    >{{ count }}</span>
+    <!-- TWO LINES (fix-defect-surfaces-2, the owner: "I think it is
+         better to use two lines for defects… you can show information
+         better"): line 1 the identity (glyph + short id + title, the
+         suggestion kind chip as its identity mark), line 2 the
+         supporting facts (state · occurrences · last-seen · category) -->
+    <span class="body">
+      <button
+        ref="openBtn"
+        class="dopen"
+        type="button"
+        :title="titleAttr"
+        aria-keyshortcuts="Enter"
+        @click.stop="emit('open', row)"
+        @focus="emit('set-cursor', row.id)"
+      >
+        <span
+          v-if="idChip"
+          class="idc tor-mono"
+        >{{ idChip }}</span>
+        <span class="dname">{{ title }}</span>
+        <span
+          v-if="kindChip"
+          class="kind"
+        >{{ kindChip }}</span>
+        <span
+          v-if="row.defect?.matchSource === 'override'"
+          class="ovr"
+          title="Human pattern override: overrides match first, computed fingerprints after"
+        >override</span>
+      </button>
+      <span class="facts tor-nums">
+        <span
+          v-for="(f, fi) in facts"
+          :key="fi"
+          class="fact"
+        >{{ f }}</span>
+      </span>
+    </span>
     <span
       v-if="bars.length"
       class="spark"
@@ -437,8 +485,11 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding-right: 12px;
+  /* TWO LINES (fix-defect-surfaces-2): identity + facts stack, so the
+   * row's floor rises to 52 (two 20px lines + rhythm) — still one
+   * tree row, still the 34px table anatomy's denser cousin */
+  min-height: 52px;
+  padding: 3px 12px 3px 0;
   cursor: pointer;
   user-select: none;
   outline: none;
@@ -464,6 +515,50 @@ defineExpose({
   box-shadow:
     inset 0 0 0 1.5px var(--color-accent-border),
     inset 0 0 0 3px color-mix(in oklab, var(--color-focus-ring) 55%, transparent);
+}
+/* the two-line body: line 1 the identity (id chip + title + kind),
+ * line 2 the facts (state, occurrences, last-seen, category) */
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.body .dopen {
+  min-width: 0;
+}
+.idc {
+  flex: none;
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+}
+.facts {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+  line-height: 1.3;
+}
+.fact {
+  flex: none;
+}
+.fact + .fact::before {
+  content: '·';
+  margin: 0 5px;
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+.row:hover .fact,
+.row.on .fact {
+  color: var(--color-text-secondary);
 }
 /* the checkbox slot: fixed width so the titles align whether or not a
  * checkbox renders; revealed on hover/focus-within and once any row

@@ -85,6 +85,7 @@ import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
 import ResultErrorBlock from './ResultErrorBlock.vue'
 import ResultDefectsTab from './ResultDefectsTab.vue'
+import DefectTooltip from './DefectTooltip.vue'
 import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
@@ -759,7 +760,18 @@ const allAttachments = computed<FlatAttachment[]>(() => {
 // --- the history tab (OURS; report-v3 item 5: dates + the client-side
 // filter + the union picker over labels/properties) -------------------------
 
-const historyRows = ref<HistoryItem[]>([])
+/** the history wire widened with the defect badge pairs
+ *  (fix-defect-surfaces-2 B-data: each attempt carries defects
+ *  {id, state}[] from the batched occurrence fill). The pair type
+ *  lives here until api/types.ts takes it centrally — the Go seam
+ *  ships it on the HistoryItem payload either way) */
+interface HistoryDefectPair {
+  id: string
+  state: string
+}
+type HistoryWireItem = HistoryItem & { defects?: HistoryDefectPair[] }
+
+const historyRows = ref<HistoryWireItem[]>([])
 const historyLoading = ref(false)
 const historyError = ref('')
 const historyStatusFilter = ref<Set<string>>(new Set())
@@ -798,9 +810,9 @@ interface HistoryRunRow {
   /** '' when the wire row carries no testrun block */
   runId: string
   /** the run's LATEST attempt — the row's representative */
-  latest: HistoryItem
+  latest: HistoryWireItem
   /** newest → oldest (the fetch order), latest included */
-  attempts: HistoryItem[]
+  attempts: HistoryWireItem[]
   /** the CURRENT testrun's own entry (the this-testrun marker) */
   isThisRun: boolean
 }
@@ -815,6 +827,25 @@ const historyRunRows = computed<HistoryRunRow[]>(() => {
   }
   return [...byRun.values()]
 })
+
+/** THE RUN'S DEFECT BADGES (fix-defect-surfaces-2 B, the owner: "Maybe
+ *  also add it to the history as badge [(BUG ICON) dfc_01M7TM] use short
+ *  defect id"): one badge per defect the run's attempts carried — the
+ *  UNION over the run's attempts, deduped by defect id (a retry's
+ *  occurrence answers the same defect; the run row is the run's
+ *  truth, not the latest attempt's). First-seen order keeps the wire's
+ *  id-ordered determinism. Three badges fit the row; the overflow
+ *  links the registry scoped to this case. */
+const RUN_BADGE_CAP = 3
+function runDefectPairs(row: HistoryRunRow): HistoryDefectPair[] {
+  const by = new Map<string, HistoryDefectPair>()
+  for (const h of row.attempts) {
+    for (const d of h.defects ?? []) {
+      if (!by.has(d.id)) by.set(d.id, d)
+    }
+  }
+  return [...by.values()]
+}
 
 /** the client-side view: quick chip AND text tokens over the COLLAPSED
  *  runs (the status chips stay server-side — they refetch); the latest
@@ -896,7 +927,7 @@ async function loadHistory() {
   historyLoading.value = true
   historyError.value = ''
   try {
-    const env = await api<ListEnvelope<HistoryItem>>(
+    const env = await api<ListEnvelope<HistoryWireItem>>(
       `/api/v1/projects/${encodeURIComponent(props.project)}/testcases/${encodeURIComponent(caseId)}/results`,
       { params: { limit: 100, order: 'created:desc', filter: historyFilter.value || undefined } },
     )
@@ -1865,8 +1896,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
            own defect surface — the same master-detail as the defects
            view, the case's full run history on the left, inline
            confirm/dismiss/add-issue without leaving the test -->
+      <!-- EAGER (the owner's refinement 3d: the defect data loads when
+           the test detail opens — the tab badge + counts visible
+           immediately, never a lazy empty on first click): always
+           mounted, v-show keeps it hidden until its tab -->
       <div
-        v-if="tabVisited.has('defects')"
         v-show="activeTab === 'defects'"
         class="tabpanel"
         role="tabpanel"
@@ -1876,9 +1910,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           :project="project"
           :testrun-id="testrunId"
           :result="result"
-          :sample-message="errorMessage"
-          :sample-trace="errorTrace"
-          :sample-status="doc?.status"
           @count="(n) => (defectsCount = n)"
           @defects-changed="emit('defects-changed')"
         />
@@ -2029,6 +2060,31 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   v-else
                   class="row-link current-run"
                 >this testrun</span>
+              </span>
+              <!-- THE DEFECT BADGES (fix-defect-surfaces-2 B): one per
+                   defect the run carried — bug glyph + DFC-short id
+                   (AGENTS.md rule 9), the full id in the badge title;
+                   click opens the reusable DefectTooltip. Three fit; the
+                   overflow scopes the registry to this case. -->
+              <span
+                v-if="runDefectPairs(run).length"
+                class="row-defects"
+                data-testid="history-run-defects"
+              >
+                <DefectTooltip
+                  v-for="d in runDefectPairs(run).slice(0, RUN_BADGE_CAP)"
+                  :id="d.id"
+                  :key="d.id"
+                  :project="project"
+                  :state="d.state"
+                />
+                <router-link
+                  v-if="runDefectPairs(run).length > RUN_BADGE_CAP"
+                  class="row-defects-more tor-nums"
+                  :to="{ name: 'defects', params: projectParams(project), query: { filter: `testcase==${run.latest.caseId}` } }"
+                  :title="`${runDefectPairs(run).length - RUN_BADGE_CAP} more: ${runDefectPairs(run).slice(RUN_BADGE_CAP).map((d) => `${d.id} (${d.state})`).join(', ')}. Open the case's defects in the registry`"
+                  :data-testid="`history-run-defects-more-${run.runId || run.latest.id}`"
+                >+{{ runDefectPairs(run).length - RUN_BADGE_CAP }}</router-link>
               </span>
               <!-- the collapse/expand affordance (owner refinement): the
                    attempt-count marker IS the toggle — ×N with the
@@ -3223,6 +3279,33 @@ button.tag-chip:focus-visible {
 /* per-attempt dims (report-v3 item 5): the chosen subset — labels as
  * clickable quick-filter chips (accent when active), run properties as
  * quiet mono chips */
+/* THE DEFECT BADGES (fix-defect-surfaces-2 B): the run row's badge
+ * cluster — glyph + DFC-short id chips, quiet until hovered; the
+ * overflow links the case-scoped registry */
+.row-defects {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-width: 0;
+}
+.row-defects-more {
+  padding: 0 5px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.row-defects-more:hover,
+.row-defects-more:focus-visible {
+  color: var(--color-link-text);
+  background: var(--color-control-bg-hover);
+}
+.row-defects-more:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
 .row-dims {
   display: inline-flex;
   align-items: center;

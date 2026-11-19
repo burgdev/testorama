@@ -1395,6 +1395,16 @@ func (s *Service) ListCases(ctx context.Context, org, project string, o ListOpts
 	return &ListResult[CaseItem]{Items: items, Total: total, NextAfter: next, Limit: o.Limit, Offset: o.Offset}, nil
 }
 
+// ResultDefect is the history badge's wire pair (fix-defect-surfaces-2
+// B-data): the defect attached to the attempt's result, with its
+// CURRENT state — the glyph vocabulary the History tab's DFC badge and
+// tooltip read. Display-only seam: the tooltip fetches the full defect
+// by id on open; nothing here is a lookup key.
+type ResultDefect struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
 // HistoryItem is one result row with its testRun context. Labels carries
 // the entry's label pairs ({name, value} — name is the label kind) and
 // TestRun.Properties the owning run's PUBLIC property pairs (key→value,
@@ -1403,7 +1413,10 @@ func (s *Service) ListCases(ctx context.Context, org, project string, o ListOpts
 // (item 5: the picker over the UNION of labels+properties across runs,
 // the chosen subset rendering per attempt). Each rides one bounded
 // IN-list read per page, never a fan-out join that would corrupt the
-// LIMIT/cursor paging.
+// LIMIT/cursor paging. Defects (fix-defect-surfaces-2) rides the same
+// law: one batched defect_occurrences read over the page's result ids
+// (ix_occurrences_result), the defect's live state joined in — an
+// empty array, never null (the labels precedent).
 type HistoryItem struct {
 	ResultItem
 	TestRun struct {
@@ -1415,7 +1428,8 @@ type HistoryItem struct {
 		CreatedAt   int64             `json:"createdAt"`
 		Properties  map[string]string `json:"properties"`
 	} `json:"testrun"`
-	Labels []model.Label `json:"labels"`
+	Labels  []model.Label  `json:"labels"`
+	Defects []ResultDefect `json:"defects"`
 }
 
 // StatePurged is the pinned "run purged" state name
@@ -1630,6 +1644,9 @@ func (s *Service) CaseHistory(ctx context.Context, org, project, caseID string, 
 	if err := s.fillHistoryProps(ctx, res.Items); err != nil {
 		return nil, s.internalQ(err)
 	}
+	if err := s.fillHistoryDefects(ctx, res.Items); err != nil {
+		return nil, s.internalQ(err)
+	}
 	if hasMore && len(res.Items) > 0 {
 		res.NextAfter = encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, res.Items[len(res.Items)-1].ID))
 	}
@@ -1730,6 +1747,52 @@ func (s *Service) fillHistoryProps(ctx context.Context, items []HistoryItem) err
 		}
 		for _, i := range idx[runID] {
 			items[i].TestRun.Properties[k] = v
+		}
+	}
+	return rows.Err()
+}
+
+// fillHistoryDefects attaches each attempt's attached defects as the
+// badge's wire pair {id, state} (fix-defect-surfaces-2 B-data): ONE
+// batched defect_occurrences read over the page's result ids —
+// ix_occurrences_result covers the IN-list — joined to defects for the
+// CURRENT state, ordered by defect id so the badges never shuffle
+// between loads. The rows themselves already passed the boundary and
+// hidden gates (an occurrence cannot name a result outside the page),
+// so the pairs add no new surface. Entries without occurrences carry
+// an empty array, never null — the labels/props precedent.
+func (s *Service) fillHistoryDefects(ctx context.Context, items []HistoryItem) error {
+	for i := range items {
+		items[i].Defects = []ResultDefect{}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	ph := make([]string, len(items))
+	args := make([]any, 0, len(items))
+	idx := make(map[string][]int, len(items))
+	for i, it := range items {
+		ph[i] = "?"
+		args = append(args, it.ID)
+		idx[it.ID] = append(idx[it.ID], i)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT o.result_id, o.defect_id, d.state
+		 FROM defect_occurrences o
+		 JOIN defects d ON d.id = o.defect_id
+		 WHERE o.result_id IN (`+strings.Join(ph, ", ")+`)
+		 ORDER BY o.result_id, o.defect_id`), args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var rid, did, state string
+		if err := rows.Scan(&rid, &did, &state); err != nil {
+			return err
+		}
+		for _, i := range idx[rid] {
+			items[i].Defects = append(items[i].Defects, ResultDefect{ID: did, State: state})
 		}
 	}
 	return rows.Err()

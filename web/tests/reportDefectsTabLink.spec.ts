@@ -48,6 +48,7 @@ const apiMock = vi.mocked((await import('@/api/client')).api)
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 await import('@/views/TestRunsView.vue')
+const TestRunReportView = (await import('@/views/TestRunReportView.vue')).default
 
 const TESTRUN = 'l1'
 const PROJECT = 'demo'
@@ -115,6 +116,12 @@ function mockApi() {
       // the selected defect's occurrence walk: this run carries ra
       return { data: [{ resultId: 'ra', caseId: 'case-1', testrunId: TESTRUN, status: 'failed', createdAt: 9 }] }
     }
+    // the DETAIL fetch (the full DefectView on the right): the defect
+    // row reshaped as the detail envelope (issues/timeline/activity
+    // answer the catch-all — they tolerate its shape)
+    if (u.includes(`/defects/${DEFECT_ID}`) && !u.includes('/issues') && !u.includes('/timeline') && !u.includes('/activity')) {
+      return { data: { defect: defectRow, links: [], occurrences: [], mutes: [] } }
+    }
     if (u.includes('/defects')) {
       // fix-defects-surfaces task 3 → overhaul-test-detail: the tab's
       // ONE feed is the run's defects over the structured filter
@@ -170,78 +177,78 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-describe("the report's Defects tab (overhaul-test-detail → fix-defect-tab-ux: the run-scoped PICKER composition)", () => {
-  it('a defect OPTION in the picker selects in-pane; the ↗ affordance carries the defect DETAIL route (both triage paths live)', async () => {
+describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the full detail)", () => {
+  it('a row click selects in-pane and the FULL DefectView mounts for the picked defect (every tab, the run-scoped tests above it)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    // the feed's landing auto-picked the first defect — the trigger
-    // names it; the popup carries the options
-    const picker = wrapper.find('[data-testid="run-defect-picker"]')
-    expect(picker.text()).toContain('Failed: login matrix')
-    await picker.trigger('click')
-    await settle()
-    // the option is the in-pane selection (the owner: "on selection
-    // show all tests to one defect") — the feed's auto-pick already
-    // selected it; clicking it again is idempotent
-    const row = wrapper.find('[data-testid="run-defect-row-dfx_1"]')
+    // the flat list names the run's defect; the feed's landing
+    // auto-picked it (the newest row)
+    const row = wrapper.find('[data-row-id="dfx_1"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('Failed: login matrix')
-    // the ↗ affordance (inside the popup, beside the option) keeps
-    // the B1A-06 triager path: the defect's own page, carrying the
-    // defect id — asserted while the popup is open (picking folds it)
-    const open = wrapper.find('[data-testid="run-defect-open-dfx_1"]')
-    expect(open.attributes('href')).toContain(`/defects/${DEFECT_ID}`)
-    await row.trigger('click')
-    await settle()
-    expect(wrapper.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
+    expect(wrapper.find('[data-row-id="dfx_1"].row.on').exists()).toBe(true)
+    // the FULL DefectView rides the right column (the owner: "When I
+    // select a defect show the defect details on the right")
+    const dv = wrapper.find('[data-testid="defect-view"]')
+    expect(dv.exists()).toBe(true)
+    expect(dv.attributes('data-kind')).toBe('defect')
+    // the run-scoped tests list sits above it, in the SAME column
+    const tests = wrapper.find('[data-testid="run-defect-detail"] [data-testid="run-defect-tests"]')
+    expect(tests.exists()).toBe(true)
+    expect(tests.text()).toContain('test_login')
     wrapper.unmount()
   })
 
-  it('the picked defect shows ALL its tests in THIS run in the LEFT list; a test click opens the detail RIGHT (the #rid law, the list stays)', async () => {
+  it('the selected defect shows ALL its tests in THIS run in the RIGHT list; a test click opens the detail RIGHT (the #rid law, the list stays)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    // the feed auto-picked dfx_1; its tests list in the LEFT pane,
-    // under the picker (fix-defect-tab-ux: never covered by a detail)
-    const pane = wrapper.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]')
+    // the auto-picked dfx_1's tests ride the DETAIL column now
+    const pane = wrapper.find('[data-testid="run-defect-detail"] [data-testid="run-defect-tests"]')
     expect(pane.exists()).toBe(true)
     expect(pane.text()).toContain('test_login') // the joined display name
     // the test click opens the report's OWN detail on the RIGHT — a
     // shareable hash. opened UNDER the Defects tab, the hash composes
-    // — both facts ride (#<rid>&tab=defects) — while the left list
+    // — both facts ride (#<rid>&tab=defects) — while the flat list
     // STAYS
     await wrapper.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
     expect(decodeURIComponent(router.currentRoute.value.hash)).toContain('ra')
-    expect(wrapper.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-defects-body"] [data-row-id="dfx_1"]').exists()).toBe(true)
     expect(wrapper.find('.rp-detail-body').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it("the SUGGESTIONS ride the tab: this run's defects' merge candidates, never foreign ones", async () => {
+  it('the queue rides the tab through the RUN-SCOPED feed only (?testrun=): no queue rows when this run pends none; no merge-candidate lane', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
     const body = wrapper.find('[data-testid="run-defects-body"]')
-    expect(body.text()).toContain('Merge suggestions into this run’s defects')
-    expect(body.text()).toContain('Failed: login matrix') // sg1: merge into dfx_1
-    expect(body.text()).not.toContain('unrelated') // sg2 targets a foreign defect
+    // this run's queue (?testrun=) is empty: NO queue rows, the chip
+    // disabled at its honest whole-set zero
+    expect(body.find('[data-testid="status-queue"]').attributes('disabled')).toBeDefined()
+    expect(body.findAll('[data-row-id]')).toHaveLength(1) // dfx_1 only
+    // the retired merge-candidate lane never renders
+    expect(body.text()).not.toContain('Merge suggestions')
+    // a queue row for a FOREIGN defect (the registry-wide feed) never
+    // leaks in: the run-scoped feed is the one that answered
+    expect(body.text()).not.toContain('unrelated')
     wrapper.unmount()
   })
 
@@ -258,7 +265,7 @@ describe("the report's Defects tab (overhaul-test-detail → fix-defect-tab-ux: 
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
@@ -269,10 +276,22 @@ describe("the report's Defects tab (overhaul-test-detail → fix-defect-tab-ux: 
     // persistence law), so the search bar's TorFilter rides along —
     // scope the find to the Defects pane's own bar
     const { default: TorFilter } = await import('@/components/filter/TorFilter.vue')
-    const bar = wrapper.find('[data-testid="run-defects-body"]').findComponent(TorFilter)
+    // the lane mounts TWO TorFilters (search text + the RSQL defects
+    // context); the run-scoped wire rides the RSQL one
+    const bar = wrapper
+      .find('[data-testid="run-defects-body"]')
+      .findAllComponents(TorFilter)
+      .find((c: { props: (k: string) => unknown }) => c.props('context') === 'defects')!
     bar.vm.$emit('update:filter', 'status==known')
     await settle()
     expect(seenFilter).toBe(`testrun==${TESTRUN};status==known`)
+    // the adversarial case (the review's must-fix 1): a top-level OR
+    // must be parenthesized or its second chain escapes the run scope
+    // (the grammar binds `;` tighter than `,`)
+    bar.vm.$emit('update:filter', 'status==known,status==new')
+    await settle()
+    expect(seenFilter.startsWith(`testrun==${TESTRUN};(`)).toBe(true)
+    expect(seenFilter.endsWith(')')).toBe(true)
     wrapper.unmount()
   })
 
@@ -280,7 +299,7 @@ describe("the report's Defects tab (overhaul-test-detail → fix-defect-tab-ux: 
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')

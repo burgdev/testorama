@@ -62,6 +62,7 @@ import {
   Grid3x3,
   Boxes,
   EyeOff,
+  Parentheses,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -134,6 +135,7 @@ const LUCIDE: Record<string, Component> = {
   plug: Plug,
   grid: LayoutGrid,
   rows: Rows3,
+  ungroup: Parentheses,
   database: Database,
   users: Users,
   user: User,

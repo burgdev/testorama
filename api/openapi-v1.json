@@ -3178,8 +3178,25 @@
         "type": "object"
       },
       "HistoryItem": {
-        "description": "One attempt of a case's cross-testrun history: the result row plus its owning testRun context, the attempt's labels and the run's public properties (report-v3 history mode — the picker's union vocabulary)",
+        "description": "One attempt of a case's cross-testrun history: the result row plus its owning testRun context, the attempt's labels, the run's public properties (report-v3 history mode — the picker's union vocabulary) and the attempt's attached defects (fix-defect-surfaces-2: the badge's {id, state} pairs, the defect's CURRENT state)",
         "properties": {
+          "defects": {
+            "items": {
+              "description": "the defect attached to this attempt's result (empty array, never null)",
+              "properties": {
+                "id": {
+                  "description": "defect id (dfc_…; display reads DFC- + last 7)",
+                  "type": "string"
+                },
+                "state": {
+                  "description": "the defect's current state: new | known | fixed | verified | invalid",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "labels": {
             "items": {
               "description": "",
@@ -24497,7 +24514,7 @@
     },
     "/api/v1/projects/{project}/testcases/{case}/results": {
       "get": {
-        "description": "A case's result history (retry chains, flakiness): each attempt carries its labels and the owning run's public properties — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
+        "description": "A case's result history (retry chains, flakiness): each attempt carries its labels, the owning run's public properties, and its attached defects {id, state} (the History tab's DFC badge seam, fix-defect-surfaces-2) — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
         "parameters": [
           {
             "in": "path",

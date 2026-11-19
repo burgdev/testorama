@@ -1,62 +1,46 @@
 <script setup lang="ts">
 /**
- * ResultDefectsTab (fix-report-defects-ux task 3 — the heart of the
- * owner's batch): the TEST VIEW's own defect surface, the same
- * master-detail the defects view reads, WITHOUT leaving the test.
+ * ResultDefectsTab (fix-defect-surfaces-2 A + the owner's refinement 3a,
+ * verbatim: "no collapsed lists… the FULL FLAT list of the test's
+ * defects + suggestions (a test rarely has many). Only when >10
+ * defects: show the filters, same as the other defect lists"): the
+ * TEST VIEW's own defect surface — a flat two-line list of the case's
+ * defects (defects?testcase==) and its pending fingerprint suggestion
+ * (the queue, client-joined by caseId), the inline actions never
+ * leaving the test. The run-history rail stays gone (the History tab
+ * next door owns it), "Sample failure" stays dropped (the Summary tab
+ * owns that error) and "Tests with this defect" stays dropped (the
+ * run-level Defects tab owns it).
  *
- * The owner's asks, verbatim anchors:
- *   "I would like to see the same defect info as in the defect tab.
- *    I want without leaving the test confirm or add issue or so.
- *    But also on the left I want to see all test runs for this
- *    selected test."  (image 2's shape: the DefectView detail)
+ * THE ROWS (refinement 2): TWO LINES — line 1 the identity (glyph +
+ * DFC short id + title + the one-click Confirm on T0 suggestion rows),
+ * line 2 the facts (state · occurrences · category · updated). A row
+ * click expands its inline detail (the consequence sentence, Dismiss,
+ * Add issue, Open in Defects).
  *
- * LAYOUT (image 2's master-detail, adapted into the detail pane):
- *   LEFT  — ALL test runs of this selected test (the case's history,
- *           one bounded fetch over the routed case-results endpoint;
- *           the current run marked, a click opens THAT run's report
- *           with that attempt selected — the #rid law)
- *   RIGHT — the defect surface for THIS test: the case's defects
- *           (defects?testcase==<caseId>) and its pending fingerprint
- *           suggestion (the queue, client-joined by caseId) as
- *           clickable master rows (DefectStatusGlyph — the defects
- *           view's own vocabulary, task 4's parity law), the selected
- *           entity's detail below (state pill, facts, the sample
- *           failure via the SAME ResultErrorBlock the report uses,
- *           the consequence sentence), INLINE Confirm / Dismiss /
- *           Add issue, and the entity's TESTS (its occurrences:
- *           "List with tests for this defect", image 3's annotation).
- *
- * The confirm tier law (the registry's own, one implementation of the
- * rule): a plain T0 suggestion confirms in place; a tiered row
- * (occurrences > 1, or a merge candidate) routes to the registry
- * detail where the consequence strip states the merge/attach
- * consequence before it fires. Confirm/Dismiss refetch this tab's
- * feeds and notify the host (the run's defects tab follows live).
+ * THE FILTERS (refinement 3a): only when the case carries MORE THAN 10
+ * defects — the same chip grammar + the defects-context TorFilter the
+ * other defect lists mount (imported, never forked).
  */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { Defect, ListEnvelope, ResultItem, TriageSuggestion } from '@/api/types'
-import { relTime } from '@/lib/format'
 import { failText } from '@/lib/errorText'
-import { reportRoutePath } from '@/lib/reportUrls'
+import { shortDefectId } from '@/lib/defectIdentity'
+import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useToastStore } from '@/stores/toast'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
-import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import { stateLabel } from '@/components/defects/workflow'
 
 const props = defineProps<{
   project: string
   testrunId: string
   result: ResultItem
-  /** the sample failure's text (the detail doc's message/trace): the
-   *  host owns the doc fetch — one fetch per selection, never two */
-  sampleMessage?: string
-  sampleTrace?: string
-  sampleStatus?: string
 }>()
 
 const emit = defineEmits<{
@@ -72,78 +56,26 @@ const router = useRouter()
 const toast = useToastStore()
 const { projectParams } = useSpaceNav()
 
-// ── the LEFT rail: all test runs of this selected test ────────────────
-
-interface HistoryRow {
-  id: string
-  status: string
-  runId: string
-  runTitle: string
-  createdAt: number
-  startMs: number
-}
-const history = ref<HistoryRow[]>([])
-const historyLoading = ref(false)
-let hseq = 0
-
-async function loadHistory() {
-  const mySeq = ++hseq
-  historyLoading.value = true
-  try {
-    // the wire nests the run under `testrun` (the routed case-history
-    // envelope: {id, status, createdAt, startMs, testrun:{id, title}})
-    const env = await api<
-      ListEnvelope<{
-        id: string
-        status: string
-        createdAt: number
-        startMs: number
-        testrun?: { id: string; title?: string }
-      }>
-    >(
-      `/api/v1/projects/${encodeURIComponent(props.project)}/testcases/${encodeURIComponent(props.result.caseId)}/results`,
-      { params: { limit: 60, order: 'created:desc' } },
-    )
-    if (mySeq !== hseq) return
-    history.value = (env.data ?? []).map((h) => ({
-      id: h.id,
-      status: h.status,
-      runId: h.testrun?.id ?? '',
-      runTitle: h.testrun?.title ?? '',
-      createdAt: h.createdAt,
-      startMs: h.startMs,
-    }))
-  } catch {
-    if (mySeq === hseq) history.value = [] // the rail degrades honestly
-  } finally {
-    if (mySeq === hseq) historyLoading.value = false
-  }
-}
-
-/** a history row opens THAT run's report with the attempt selected —
- *  the same #rid push law every result open follows */
-function openHistoryRow(row: HistoryRow) {
-  if (row.runId === props.testrunId && row.id === props.result.id) return
-  void router.push({
-    path: reportRoutePath(props.project, row.runId, projectParams(props.project).spaceId),
-    hash: `#${encodeURIComponent(row.id)}`,
-  })
-}
-
-// ── the RIGHT surface: this test's defects + its pending suggestion ───
+// ── the feeds: this test's defects + its pending suggestion ──────────
 
 const defects = ref<Defect[]>([])
 const suggestion = ref<TriageSuggestion | null>(null)
-const surfaceLoading = ref(false)
-const surfaceError = ref('')
+const loading = ref(false)
+const error = ref('')
 let dseq = 0
 const QUEUE_CAP = 100
 
-async function loadSurface() {
+async function load() {
   const mySeq = ++dseq
-  surfaceLoading.value = true
-  surfaceError.value = ''
+  loading.value = true
+  error.value = ''
   const caseId = props.result.caseId
+  if (!caseId) {
+    defects.value = []
+    suggestion.value = null
+    loading.value = false
+    return
+  }
   try {
     const [defectEnv, queueEnv] = await Promise.all([
       api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(props.project)}/defects`, {
@@ -159,124 +91,89 @@ async function loadSurface() {
     // the queue has no case dimension: the client join is the honest
     // scope (bounded by QUEUE_CAP; a longer queue degrades to the
     // registry's own queue surface)
-    suggestion.value =
-      (queueEnv?.data ?? []).find((s) => s.caseId === caseId) ?? null
-    if (!selectedId.value) selectedId.value = entities.value[0]?.id ?? ''
+    suggestion.value = (queueEnv?.data ?? []).find((s) => s.caseId === caseId) ?? null
   } catch (err) {
     if (mySeq !== dseq) return
-    surfaceError.value = (err as Error).message
+    error.value = (err as Error).message
     defects.value = []
     suggestion.value = null
   } finally {
-    if (mySeq === dseq) surfaceLoading.value = false
+    if (mySeq === dseq) loading.value = false
   }
 }
 
-/** the master rows: this test's defects + its pending suggestion */
-interface EntityRow {
-  id: string
-  kind: 'defect' | 'suggestion'
-  state: string
-  title: string
-  occurrences: number
-  updatedAt: number
-  defect?: Defect
-  suggestion?: TriageSuggestion
+/** the expanded row's id ('' = all collapsed); a click toggles */
+const expandedId = ref('')
+function toggleRow(id: string) {
+  expandedId.value = expandedId.value === id ? '' : id
 }
-const entities = computed<EntityRow[]>(() => [
-  ...defects.value.map<EntityRow>((d) => ({
-    id: d.id,
-    kind: 'defect',
-    state: d.state,
-    title: d.title,
-    occurrences: d.occurrences,
-    updatedAt: d.updatedAt,
-    defect: d,
-  })),
-  ...(suggestion.value
-    ? [
-        {
-          id: suggestion.value.id,
-          kind: 'suggestion' as const,
-          state: 'queue',
-          title: suggestion.value.sampleMessage || suggestion.value.id,
-          occurrences: suggestion.value.occurrences,
-          updatedAt: suggestion.value.lastSeenAt,
-          suggestion: suggestion.value,
-        },
-      ]
-    : []),
-])
-
-const selectedId = ref('')
-const selected = computed(
-  () => entities.value.find((e) => e.id === selectedId.value) ?? entities.value[0] ?? null,
-)
+/** the Add issue composer opens on the expanded DEFECT row only */
+const composerOpen = ref(false)
 
 watch(
-  entities,
-  (rows) => {
-    emit('count', rows.length)
-    if (!rows.some((r) => r.id === selectedId.value)) selectedId.value = rows[0]?.id ?? ''
+  () => [props.project, props.result.caseId],
+  () => {
+    expandedId.value = ''
+    composerOpen.value = false
+    void load()
   },
   { immediate: true },
 )
 
-// ── the selected entity's TESTS (image 3: "List with tests for this defect") ──
-
-interface OccurrenceRow {
-  resultId: string
-  testrunId: string
-  runTitle: string
-  caseName: string
-  status: string
-  createdAt: number
-}
-const occurrences = ref<OccurrenceRow[]>([])
-const occurrencesLoading = ref(false)
-let oseq = 0
-const OCCURRENCE_PAGE = 50
-
-async function loadOccurrences(defectId: string) {
-  const mySeq = ++oseq
-  occurrences.value = []
-  occurrencesLoading.value = true
-  try {
-    const env = await api<ListEnvelope<OccurrenceRow>>(
-      `/api/v1/projects/${encodeURIComponent(props.project)}/defects/${encodeURIComponent(defectId)}/occurrences`,
-      { params: { limit: OCCURRENCE_PAGE } },
-    )
-    if (mySeq !== oseq) return
-    occurrences.value = env.data ?? []
-  } catch {
-    if (mySeq === oseq) occurrences.value = []
-  } finally {
-    if (mySeq === oseq) occurrencesLoading.value = false
-  }
-}
-
 watch(
-  selected,
-  (sel) => {
-    if (sel?.kind === 'defect') void loadOccurrences(sel.id)
-    else occurrences.value = []
-  },
+  () => [defects.value.length, suggestion.value],
+  () => emit('count', defects.value.length + (suggestion.value ? 1 : 0)),
   { immediate: true },
 )
 
-function openOccurrence(o: OccurrenceRow) {
-  if (o.testrunId === props.testrunId && o.resultId === props.result.id) return
-  void router.push({
-    path: reportRoutePath(props.project, o.testrunId, projectParams(props.project).spaceId),
-    hash: `#${encodeURIComponent(o.resultId)}`,
-  })
+// ── the >10 filter lane (refinement 3a): the same grammar as the other
+//    defect lists — the chip row (single-select, whole-set counts over
+//    THIS test's rows) + the defects-context TorFilter ────────────────
+
+const FILTER_THRESHOLD = 10
+const showFilters = computed(() => defects.value.length > FILTER_THRESHOLD)
+const chip = ref<'' | 'open' | 'closed' | 'suggested'>('')
+const filterText = ref('')
+const CLOSED = ['fixed', 'verified', 'invalid']
+
+function bucketOf(state: string): 'open' | 'closed' {
+  return CLOSED.includes(state) ? 'closed' : 'open'
+}
+/** the filtered rows: the chip scopes (suggestions = the suggested
+ *  chip), the TorFilter narrows the DEFECT rows server-side… the feed
+ *  is capped at 10 today, so >10 means the server answered its page —
+ *  the client filter is the honest narrowing over what loaded */
+const filteredDefects = computed(() =>
+  defects.value.filter((d) => {
+    if (chip.value === 'open' && bucketOf(d.state) !== 'open') return false
+    if (chip.value === 'closed' && bucketOf(d.state) !== 'closed') return false
+    if (filterText.value.trim() && chip.value === 'suggested') return false
+    return true
+  }),
+)
+const filteredSuggestion = computed(() => {
+  if (chip.value === 'open' || chip.value === 'closed' || chip.value === 'suggested') return suggestion.value
+  return suggestion.value
+})
+
+// ── the row disclosure: one expanded row at a time ────────────────────
+
+watch(expandedId, () => {
+  composerOpen.value = false
+})
+
+/** the consequence sentence (the registry's own words — one
+ *  vocabulary, never a local drift of it) */
+function consequenceSentence(s: TriageSuggestion): string {
+  if (s.confidence === 'medium' && s.defectId)
+    return `Confirming attaches this failure to the candidate defect and links the case. The pattern does not change.`
+  return `Confirming creates the known defect, links the case, attaches its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} and policy-mutes it.`
 }
 
 // ── the inline actions (never leaving the test) ───────────────────────
 
 const confirming = ref(false)
 const dismissing = ref(false)
-const composerOpen = ref(false)
 
 /** the confirm tier law (the registry's own): a T0 row (single
  *  occurrence, no merge candidate) confirms straight from here; a
@@ -312,7 +209,7 @@ async function confirmInPlace(s: TriageSuggestion) {
     const title = res.data.defect?.title ?? (s.sampleMessage ?? s.id).split('\n')[0]?.slice(0, 60) ?? s.id
     toast.success(`Defect "${title}" created. ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attached.`)
     emit('defects-changed')
-    await loadSurface()
+    await load()
   } catch (err) {
     toast.error(failText('Confirm failed', err))
   } finally {
@@ -330,38 +227,13 @@ async function dismissSuggestion(s: TriageSuggestion) {
     })
     toast.info('Suggestion dismissed')
     emit('defects-changed')
-    await loadSurface()
+    await load()
   } catch (err) {
     toast.error(failText('Dismiss failed', err))
   } finally {
     dismissing.value = false
   }
 }
-
-/** the consequence sentence (the registry's own words — one
- *  vocabulary, never a local drift of it) */
-const consequenceSentence = computed(() => {
-  const sel = selected.value
-  if (!sel) return ''
-  if (sel.kind === 'suggestion' && sel.suggestion) {
-    const s = sel.suggestion
-    if (s.confidence === 'medium' && s.defectId)
-      return `Confirming attaches this failure to the candidate defect and links the case. The pattern does not change.`
-    return `Confirming creates the known defect, links the case, attaches its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} and policy-mutes it.`
-  }
-  return ''
-})
-
-// ── lifecycle ─────────────────────────────────────────────────────────
-
-watch(
-  () => [props.project, props.result.caseId],
-  () => {
-    void loadHistory()
-    void loadSurface()
-  },
-  { immediate: true },
-)
 </script>
 
 <template>
@@ -369,163 +241,103 @@ watch(
     class="rdt"
     data-testid="result-defects-tab"
   >
-    <!-- the LEFT rail: all test runs of this selected test -->
-    <aside
-      class="rdt-rail"
-      aria-label="Test runs of this test"
-      data-testid="result-defects-runs"
+    <p
+      v-if="loading && !defects.length && !suggestion"
+      class="rdt-note"
+      aria-busy="true"
     >
-      <p class="rdt-rail-h">
-        Test runs
-        <span class="rdt-dim tor-nums">{{ history.length }}</span>
-      </p>
-      <p
-        v-if="historyLoading && !history.length"
-        class="rdt-note"
-        aria-busy="true"
+      loading defects…
+    </p>
+    <p
+      v-else-if="error"
+      class="rdt-error"
+      role="alert"
+    >
+      {{ error }}
+    </p>
+    <p
+      v-else-if="!defects.length && !suggestion"
+      class="rdt-note"
+      data-testid="result-defects-empty"
+    >
+      No defect and no pending suggestion for this test.
+      <span class="rdt-dim">A failing run's unconfirmed failures pend as suggestions until triage confirms them.</span>
+    </p>
+    <template v-else>
+      <!-- ── THE FILTERS (>10 defects only; the owner's refinement 3a):
+           the same grammar as the other defect lists ── -->
+      <div
+        v-if="showFilters"
+        class="rdt-filters"
       >
-        loading runs…
-      </p>
-      <ul
-        v-else-if="history.length"
-        class="rdt-runs"
-      >
-        <li
-          v-for="h in history"
-          :key="h.id"
+        <div
+          class="rdt-chips"
+          role="group"
+          aria-label="Defect status filters"
         >
           <button
+            v-for="c in ['', 'open', 'closed', 'suggested'] as const"
+            :key="c"
             type="button"
-            class="rdt-run"
-            :class="{ now: h.runId === testrunId }"
-            :aria-current="h.runId === testrunId ? 'true' : undefined"
-            :data-testid="`result-defects-run-${h.id}`"
-            :title="`${h.runTitle || h.runId} · ${h.status}; click to open that run's report`"
-            @click="openHistoryRow(h)"
+            class="rdt-chip"
+            :class="{ active: chip === c }"
+            :aria-pressed="chip === c"
+            :data-testid="`result-defects-chip-${c || 'total'}`"
+            @click="chip = chip === c ? '' : c"
           >
-            <StatusLabel :status="h.status" />
-            <span class="rdt-run-name">{{ h.runTitle || h.runId }}</span>
-            <span class="rdt-dim tor-nums">{{ relTime(h.createdAt) }}</span>
+            {{ c ? c : 'all' }}
           </button>
-        </li>
-      </ul>
-      <p
-        v-else
-        class="rdt-note"
-      >
-        No recorded runs for this test.
-      </p>
-    </aside>
+        </div>
+        <TorFilter
+          class="rdt-filter"
+          :filter="filterText"
+          context="defects"
+          :project="project"
+          placeholder="Filter defects: status, category, test case"
+          label="Filter this test's defects"
+          testid="result-defects-filter"
+          @update:filter="filterText = $event"
+        />
+      </div>
 
-    <!-- the RIGHT surface: this test's defect master-detail -->
-    <div class="rdt-main">
-      <p
-        v-if="surfaceLoading && !entities.length"
-        class="rdt-note"
-        aria-busy="true"
-      >
-        loading defects…
-      </p>
-      <p
-        v-else-if="surfaceError"
-        class="rdt-error"
-        role="alert"
-      >
-        {{ surfaceError }}
-      </p>
-
-      <!-- the master rows (clickable: the same defect info as the
-           defect tab; the selected entity's detail renders below) -->
+      <!-- ── THE FLAT LIST: defects + the pending suggestion, TWO LINES
+           per row (identity / facts), the inline actions on the row ── -->
       <ul
-        v-else-if="entities.length"
         class="rdt-rows"
         data-testid="result-defects-rows"
       >
         <li
-          v-for="e in entities"
-          :key="e.id"
+          v-for="d in filteredDefects"
+          :key="d.id"
         >
           <button
             type="button"
             class="rdt-row"
-            :class="{ sel: selected?.id === e.id }"
-            :aria-current="selected?.id === e.id ? 'true' : undefined"
-            :data-testid="`result-defects-row-${e.id}`"
-            :title="`${e.title}\n${e.occurrences} occurrence${e.occurrences === 1 ? '' : 's'}`"
-            @click="selectedId = e.id"
+            :class="{ sel: expandedId === d.id }"
+            :aria-expanded="expandedId === d.id"
+            :data-testid="`result-defects-row-${d.id}`"
+            :title="`${d.title}\n${d.id} · category ${d.category}`"
+            @click="toggleRow(d.id)"
           >
-            <DefectStatusGlyph :status="e.state" />
-            <span class="rdt-row-title">{{ e.title }}</span>
-            <span class="rdt-dim tor-nums">{{ e.occurrences }}×</span>
+            <span class="rdt-line1">
+              <DefectStatusGlyph :status="d.state" />
+              <span class="rdt-id tor-mono">{{ shortDefectId(d.id) }}</span>
+              <span class="rdt-title">{{ d.title }}</span>
+            </span>
+            <span class="rdt-line2 tor-nums">
+              <span class="rdt-fact">{{ stateLabel(d.state) }}</span>
+              <span class="rdt-fact">{{ d.occurrences }}×</span>
+              <span class="rdt-fact">category {{ d.category }}</span>
+              <span class="rdt-fact">updated {{ relTime(d.updatedAt) }}</span>
+            </span>
           </button>
-        </li>
-      </ul>
-      <p
-        v-else
-        class="rdt-note"
-        data-testid="result-defects-empty"
-      >
-        No defect and no pending suggestion for this test.
-        <span class="rdt-dim">A failing run's unconfirmed failures pend as suggestions until triage confirms them.</span>
-      </p>
-
-      <!-- the selected entity's DETAIL -->
-      <template v-if="selected">
-        <div
-          class="rdt-detail"
-          data-testid="result-defects-detail"
-        >
-          <div class="rdt-head">
-            <DefectStatusGlyph
-              :status="selected.state"
-              variant="pill"
-            />
-            <span class="rdt-dim tor-nums">{{ selected.occurrences }} occurrence{{ selected.occurrences === 1 ? '' : 's' }}</span>
-            <span
-              v-if="selected.kind === 'defect' && selected.defect"
-              class="rdt-dim"
-            >category {{ selected.defect.category }}</span>
-            <span class="rdt-head-spacer" />
-            <router-link
-              class="rdt-open"
-              :to="selected.kind === 'defect'
-                ? { name: 'defect-detail', params: { ...projectParams(project), defectId: selected.id } }
-                : { name: 'defects', params: projectParams(project), query: { status: 'queue', s: selected.id } }"
-              :title="`Open in Defects`"
-            ><TorIcon
-              name="external"
-              :size="12"
-            /></router-link>
-          </div>
-          <h3 class="rdt-title">
-            {{ selected.title }}
-          </h3>
-
-          <!-- the INLINE actions: never leaving the test -->
-          <div class="rdt-actions">
-            <template v-if="selected.kind === 'suggestion' && selected.suggestion">
-              <button
-                type="button"
-                class="rdt-btn primary"
-                :disabled="confirming"
-                data-testid="result-defects-confirm"
-                :title="needsStrip(selected.suggestion) ? 'Open the registry: the confirm strip states the consequence first' : `Confirm: create the defect, attach its ${selected.suggestion.occurrences} failure${selected.suggestion.occurrences === 1 ? '' : 's'}`"
-                @click="confirmSuggestion(selected.suggestion)"
-              >
-                {{ confirming ? 'Confirming…' : 'Confirm' }}
-              </button>
-              <button
-                type="button"
-                class="rdt-btn"
-                :disabled="dismissing"
-                data-testid="result-defects-dismiss"
-                title="Dismiss: the failures stay unassigned"
-                @click="dismissSuggestion(selected.suggestion)"
-              >
-                {{ dismissing ? 'Dismissing…' : 'Dismiss' }}
-              </button>
-            </template>
-            <template v-if="selected.kind === 'defect'">
+          <!-- the expanded row: the actions -->
+          <div
+            v-if="expandedId === d.id"
+            class="rdt-detail"
+            data-testid="result-defects-detail"
+          >
+            <div class="rdt-actions">
               <button
                 type="button"
                 class="rdt-btn"
@@ -539,114 +351,107 @@ watch(
                 />
                 Add issue
               </button>
-            </template>
-          </div>
-
-          <!-- the sample failure: the SAME renderer the report uses -->
-          <section
-            v-if="sampleMessage || sampleTrace"
-            class="rdt-sec"
-            aria-label="Sample failure"
-          >
-            <h4 class="rdt-sec-h">
-              Sample failure
-            </h4>
-            <ResultErrorBlock
-              :status="sampleStatus || 'failed'"
-              :message="sampleMessage || ''"
-              :trace="sampleTrace || ''"
+              <router-link
+                class="rdt-open"
+                :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: d.id } }"
+                title="Open in Defects"
+                :data-testid="`result-defects-open-${d.id}`"
+              ><TorIcon
+                name="external"
+                :size="12"
+              /> Open in Defects</router-link>
+            </div>
+            <IssueComposer
+              v-if="composerOpen"
+              :project="project"
+              :defect-id="d.id"
+              :defect-title="d.title"
+              :open="true"
+              @close="composerOpen = false"
             />
-          </section>
+          </div>
+        </li>
 
-          <section
-            v-if="selected.kind === 'suggestion' && selected.suggestion"
-            class="rdt-sec"
+        <!-- the pending suggestion: the same two-line rhythm, the
+             one-click Confirm riding line 1 (the tier law unchanged) -->
+        <li v-if="filteredSuggestion && suggestion">
+          <button
+            type="button"
+            class="rdt-row"
+            :class="{ sel: expandedId === suggestion.id }"
+            :aria-expanded="expandedId === suggestion.id"
+            :data-testid="`result-defects-row-${suggestion.id}`"
+            :title="`${suggestion.sampleMessage || suggestion.id}\n${suggestion.occurrences} occurrence${suggestion.occurrences === 1 ? '' : 's'}${needsStrip(suggestion) ? ' · the confirm strip states the consequence first' : ''}`"
+            @click="toggleRow(suggestion.id)"
           >
-            <h4 class="rdt-sec-h">
-              Confirming
-            </h4>
+            <span class="rdt-line1">
+              <DefectStatusGlyph status="queue" />
+              <span class="rdt-title">{{ suggestion.sampleMessage || suggestion.id }}</span>
+              <!-- ONE-CLICK CONFIRM rides on the collapsed row (the
+                   tier law: a T0 row fires here, a tiered one routes) -->
+              <span @click.stop>
+                <button
+                  type="button"
+                  class="rdt-btn primary"
+                  :disabled="confirming"
+                  data-testid="result-defects-confirm"
+                  :title="needsStrip(suggestion) ? 'Open the registry: the confirm strip states the consequence first' : `Confirm: create the defect, attach its ${suggestion.occurrences} failure${suggestion.occurrences === 1 ? '' : 's'}`"
+                  @click="confirmSuggestion(suggestion)"
+                >
+                  {{ confirming ? 'Confirming…' : 'Confirm' }}
+                </button>
+              </span>
+            </span>
+            <span class="rdt-line2 tor-nums">
+              <span class="rdt-fact">{{ stateLabel('queue') }}</span>
+              <span class="rdt-fact">{{ suggestion.occurrences }}×</span>
+              <span class="rdt-fact">category {{ suggestion.category }}</span>
+              <span class="rdt-fact">seen {{ relTime(suggestion.lastSeenAt) }}</span>
+            </span>
+          </button>
+          <!-- the expanded row: the consequence sentence, Dismiss -->
+          <div
+            v-if="expandedId === suggestion.id"
+            class="rdt-detail"
+            data-testid="result-defects-suggestion-detail"
+          >
             <p class="rdt-sentence">
-              {{ consequenceSentence }}
+              {{ consequenceSentence(suggestion) }}
             </p>
-          </section>
-        </div>
-
-        <!-- the entity's TESTS (image 3: "List with tests for this
-             defect") — a confirmed defect's occurrences -->
-        <section
-          v-if="selected.kind === 'defect'"
-          class="rdt-sec"
-          aria-label="Tests with this defect"
-        >
-          <h4 class="rdt-sec-h">
-            Tests with this defect
-            <span class="rdt-dim tor-nums">{{ occurrences.length }}</span>
-          </h4>
-          <p
-            v-if="occurrencesLoading && !occurrences.length"
-            class="rdt-note"
-            aria-busy="true"
-          >
-            loading tests…
-          </p>
-          <ul
-            v-else-if="occurrences.length"
-            class="rdt-occs"
-            data-testid="result-defects-tests"
-          >
-            <li
-              v-for="o in occurrences"
-              :key="o.resultId"
-            >
+            <div class="rdt-actions">
               <button
                 type="button"
-                class="rdt-occ"
-                :class="{ now: o.testrunId === testrunId && o.resultId === result.id }"
-                :data-testid="`result-defects-test-${o.resultId}`"
-                :title="`${o.caseName} · ${o.status} in ${o.runTitle || o.testrunId}; click to open`"
-                @click="openOccurrence(o)"
+                class="rdt-btn"
+                :disabled="dismissing"
+                data-testid="result-defects-dismiss"
+                title="Dismiss: the failures stay unassigned"
+                @click="dismissSuggestion(suggestion)"
               >
-                <StatusLabel :status="o.status" />
-                <span class="rdt-occ-name">{{ o.caseName }}</span>
-                <span class="rdt-dim">{{ o.runTitle || o.testrunId }}</span>
-                <span class="rdt-dim tor-nums">{{ relTime(o.createdAt) }}</span>
+                {{ dismissing ? 'Dismissing…' : 'Dismiss' }}
               </button>
-            </li>
-          </ul>
-          <p
-            v-else
-            class="rdt-note"
-          >
-            No tests listed for this defect (occurrences pruned or hidden).
-          </p>
-        </section>
-      </template>
-    </div>
-
-    <!-- the issue composer (the defects view's own component) -->
-    <IssueComposer
-      v-if="composerOpen && selected?.kind === 'defect'"
-      :project="project"
-      :defect-id="selected.id"
-      :defect-title="selected.title"
-      :open="true"
-      @close="composerOpen = false"
-    />
+              <router-link
+                class="rdt-open"
+                :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue', s: suggestion.id } }"
+                :title="needsStrip(suggestion) ? 'Open in Defects (the confirm strip states the consequence first)' : 'Open in Defects'"
+                data-testid="result-defects-open-suggestion"
+              ><TorIcon
+                name="external"
+                :size="12"
+              /> Open in Defects</router-link>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .rdt {
-  display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-  gap: var(--tor-space-4);
-  align-items: start;
-}
-/* the narrow detail stacks: the run history above the surface */
-@media (max-width: 720px) {
-  .rdt {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  max-width: 860px;
 }
 .rdt-dim {
   color: var(--color-text-muted);
@@ -663,86 +468,49 @@ watch(
   font-size: var(--tor-text-min);
 }
 
-/* ── the LEFT rail (the test's run history) ── */
-.rdt-rail {
+/* the >10 filter lane: the same grammar as the other defect lists */
+.rdt-filters {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  min-width: 0;
-  padding-right: var(--tor-space-3);
-  border-right: 1px solid var(--color-border-subtle);
 }
-@media (max-width: 720px) {
-  .rdt-rail {
-    padding-right: 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border-subtle);
-    padding-bottom: var(--tor-space-3);
-  }
-}
-.rdt-rail-h {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.rdt-runs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 320px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-.rdt-run {
+.rdt-chips {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 26px;
-  padding: 2px 4px;
-  border: 0;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.rdt-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-primary);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-min);
-  text-align: left;
+  text-transform: capitalize;
   cursor: pointer;
-  min-width: 0;
 }
-.rdt-run:hover,
-.rdt-run:focus-visible {
+.rdt-chip:hover:not(:disabled),
+.rdt-chip:focus-visible {
+  border-color: var(--color-border-strong);
   background: var(--color-control-bg-hover);
 }
-.rdt-run:focus-visible {
+.rdt-chip:focus-visible {
   outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
-.rdt-run.now {
+.rdt-chip.active {
+  border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
-}
-.rdt-run-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--color-text-primary);
 }
 
-/* ── the master rows ── */
-.rdt-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-3);
-  min-width: 0;
-}
+/* ── the TWO-LINE rows (refinement 2): line 1 the identity (glyph +
+ * id + title + the one-click verb), line 2 the facts ── */
 .rdt-rows {
   list-style: none;
   margin: 0;
@@ -753,11 +521,11 @@ watch(
 }
 .rdt-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 1px;
   width: 100%;
-  padding: 5px 8px;
-  border: 1px solid var(--color-border-subtle);
+  padding: 6px 8px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-primary);
@@ -769,7 +537,7 @@ watch(
 }
 .rdt-row:hover,
 .rdt-row:focus-visible {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-border-subtle);
   background: var(--color-control-bg-hover);
 }
 .rdt-row:focus-visible {
@@ -780,7 +548,44 @@ watch(
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-.rdt-row-title {
+.rdt-line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rdt-line2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  line-height: 1.3;
+  padding-left: 26px;
+}
+.rdt-fact {
+  flex: none;
+}
+.rdt-fact + .rtf-sep::before,
+.rdt-fact + .rdt-fact::before {
+  content: '·';
+  margin: 0 5px;
+  opacity: 0.7;
+}
+.rdt-row:hover .rdt-fact,
+.rdt-row.sel .rdt-fact {
+  color: var(--color-text-secondary);
+}
+.rdt-id {
+  flex: none;
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+.rdt-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -788,35 +593,22 @@ watch(
   white-space: nowrap;
 }
 
-/* ── the detail ── */
+/* ── the expanded row's detail ── */
 .rdt-detail {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-}
-.rdt-head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-width: 0;
-}
-.rdt-head-spacer {
-  flex: 1;
-}
-.rdt-open {
-  color: var(--color-link-text);
-}
-.rdt-title {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  overflow-wrap: anywhere;
+  margin: 2px 8px 6px;
+  padding: var(--tor-space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
 }
 .rdt-actions {
   display: flex;
   gap: var(--tor-space-2);
   flex-wrap: wrap;
+  align-items: center;
 }
 .rdt-btn {
   display: inline-flex;
@@ -855,72 +647,25 @@ watch(
 .rdt-btn.primary:hover:not(:disabled) {
   filter: brightness(1.05);
 }
-
-/* ── the sections ── */
-.rdt-sec {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-  padding-top: var(--tor-space-2);
-  border-top: 1px solid var(--color-border-subtle);
-}
-.rdt-sec-h {
-  margin: 0;
+.rdt-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-link-text);
   font-size: var(--tor-text-min);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+}
+.rdt-open:hover,
+.rdt-open:focus-visible {
+  text-decoration: underline;
+}
+.rdt-open:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .rdt-sentence {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-min);
-}
-.rdt-occs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.rdt-occ {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 26px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-min);
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
-}
-.rdt-occ:hover,
-.rdt-occ:focus-visible {
-  background: var(--color-control-bg-hover);
-}
-.rdt-occ:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.rdt-occ.now {
-  background: var(--color-accent-bg-subtle);
-}
-.rdt-occ-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -49,6 +49,7 @@ const apiMock = vi.mocked((await import('@/api/client')).api)
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 await import('@/views/TestRunsView.vue')
+const TestRunReportView = (await import('@/views/TestRunReportView.vue')).default
 
 const TESTRUN = 'l1'
 const PROJECT = 'demo'
@@ -149,6 +150,13 @@ function mockApi() {
       const id = u.split('/defects/')[1]!.split('/')[0]
       return { data: (OCCURRENCES[id] ?? []).map((rid, i) => ({ resultId: rid, caseId: `case-${i}`, testrunId: TESTRUN, status: 'failed', createdAt: 10 + i })) }
     }
+    // the DETAIL fetch (the full DefectView on the right): the defect
+    // row reshaped as the detail envelope
+    const dm = /\/defects\/(dfx_\d+)(\/|$)/.exec(u)
+    if (dm && !u.includes('/issues') && !u.includes('/timeline') && !u.includes('/activity')) {
+      const d = defectRows.find((x) => x.id === dm[1])
+      return { data: { defect: d, links: [], occurrences: [], mutes: [] } }
+    }
     if (u.includes('/defects')) {
       if (gateDefects) await gateDefects
       if (eff.searchParams.get('filter')) {
@@ -200,7 +208,7 @@ async function openDefectsTab() {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(RUNS_LIST)
   await router.push(REPORT)
-  const View = (await import('@/views/TestRunReportView.vue')).default
+  const View = TestRunReportView
   wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
   await settle()
   await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
@@ -215,95 +223,69 @@ async function openDefectsTab() {
 const { reportHashRid } = await import('@/lib/reportHash')
 const ridOf = (hash: string) => reportHashRid(hash)
 
-describe('the Defects tab picker composition (fix-defect-tab-ux)', () => {
-  it('the feed landing PICKS the first defect: the picker names it, its tests list LEFT, the overview rides right', async () => {
+describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat unified list + the full detail)', () => {
+  it('the feed landing PICKS the first row: the flat list names the run\'s defects, the full detail + the run-scoped tests ride RIGHT', async () => {
     await openDefectsTab()
     const body = wrapper!.find('[data-testid="run-defects-body"]')
     expect(body.exists()).toBe(true)
-    // the picker names the auto-picked newest defect
-    const picker = wrapper!.find('[data-testid="run-defect-picker"]')
-    expect(picker.exists()).toBe(true)
-    expect(picker.text()).toContain('Failed: login matrix')
-    // the picked defect's tests live in the LEFT pane now, under the picker
-    const list = body.find('[data-testid="run-defect-tests"]')
-    expect(list.exists()).toBe(true)
-    expect(list.text()).toContain('test_login')
-    expect(body.find('[data-testid="run-defect-test-ra"]').exists()).toBe(true)
-    // no test open: the right plane is the run overview (the Meta-tab
-    // precedent), never a defect block
-    expect(wrapper!.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
+    // the flat list: every row, defects first — no picker anywhere
+    // the lane's own rows (two-line RegistryRow anatomy, data-row-id)
+    expect(body.find('[data-row-id="dfx_1"]').exists()).toBe(true)
+    expect(body.find('[data-row-id="dfx_2"]').exists()).toBe(true)
+    expect(body.find('[data-row-id="dfx_3"]').exists()).toBe(true)
+    expect(body.find('[data-testid="run-defect-picker"]').exists()).toBe(false)
+    // the landing auto-picks the first row (the feed's newest)
+    expect(body.find('[data-row-id="dfx_1"].row.on').exists()).toBe(true)
+    // the RIGHT column: the run-scoped tests list + the FULL DefectView
+    const detail = wrapper!.find('[data-testid="run-defect-detail"]')
+    expect(detail.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
+    expect(detail.text()).toContain('test_login')
+    expect(detail.find('[data-testid="run-defect-test-ra"]').exists()).toBe(true)
+    expect(wrapper!.find('[data-testid="defect-view"]').exists()).toBe(true)
   })
 
-  it('a test click opens the detail RIGHT while the list STAYS (never covered, the open row marked)', async () => {
+  it('a test click in the run-scoped list opens the detail on the REPORT\'s detail plane while the flat list STAYS (the owner\'s refinement: same location the test details are)', async () => {
     const router = await openDefectsTab()
     await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
-    // the left list still lists the defect's tests
-    const list = wrapper!.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]')
-    expect(list.exists()).toBe(true)
-    expect(list.text()).toContain('test_login')
-    // the open row carries its selected state
-    expect(wrapper!.find('[data-testid="run-defect-test-ra"]').classes()).toContain('sel')
-    // and the right plane shows the test's own detail
+    // the flat list stays in the tab body (never covered by a detail)
+    const rows = wrapper!.find('[data-testid="run-defects-body"]')
+    expect(rows.find('[data-row-id="dfx_1"]').exists()).toBe(true)
+    expect(rows.text()).toContain('Failed: login matrix')
+    // the test detail owns the plane (the #rid law wins over the
+    // defect detail); Back returns to the defect detail — the pick
+    // survived, the run tests list is back
     expect(wrapper!.find('.rp-detail-body').exists()).toBe(true)
-  })
-
-  it('switching defects with a test OPEN never needs a close first: the list swaps, a non-member test clears honestly', async () => {
-    const router = await openDefectsTab()
-    await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
+    router.back()
     await settle()
-    expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
-    // pick dfx_2 through the picker (its tests do NOT include ra)
-    await wrapper!.find('[data-testid="run-defect-picker"]').trigger('click')
-    await settle()
-    await wrapper!.find('[data-testid="run-defect-row-dfx_2"]').trigger('click')
-    await settle()
-    // the list switched to dfx_2's tests — no close gesture happened
-    const list = wrapper!.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]')
-    expect(list.exists()).toBe(true)
-    expect(list.text()).toContain('test_payment')
-    expect(list.text()).not.toContain('test_login')
-    // ra is not dfx_2's test: the selection cleared honestly (the
-    // dismissal law — the hash's rid replaced away, no history entry)
     expect(ridOf(router.currentRoute.value.hash)).toBe('')
-    expect(wrapper!.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
+    const detail = wrapper!.find('[data-testid="run-defect-detail"]')
+    expect(detail.exists()).toBe(true)
+    // the run tests list is back with its rows (the closed test rides unmarked)
+    expect(wrapper!.find('[data-testid="run-defect-test-ra"]').exists()).toBe(true)
   })
 
-  it('the MEMBERSHIP law: an open test SURVIVES the switch into a defect whose tests include it', async () => {
+  it('switching rows with a test OPEN never touches it (the membership law is GONE: picking a defect never closes an open test)', async () => {
     const router = await openDefectsTab()
     await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
-    // dfx_3's tests include ra: the open test survives the switch
-    await wrapper!.find('[data-testid="run-defect-picker"]').trigger('click')
-    await settle()
-    await wrapper!.find('[data-testid="run-defect-row-dfx_3"]').trigger('click')
+    expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
+    // pick dfx_2 (its tests do NOT include ra) — no close gesture, and
+    // the open test SURVIVES: the #rid law stays every test open's own
+    await wrapper!.find('[data-row-id="dfx_2"] .dopen').trigger('click')
     await settle()
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
     expect(wrapper!.find('.rp-detail-body').exists()).toBe(true)
-    expect(wrapper!.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]').text()).toContain('test_payment')
-    // and the picker names the new defect
-    expect(wrapper!.find('[data-testid="run-defect-picker"]').text()).toContain('Failed: login and payment')
-  })
-
-  it('a deep-linked test the auto-picked defect does NOT contain still survives (the background pick never closes a detail)', async () => {
-    // the demo-proven trap (the sweep's report-retries capture): a
-    // #<rid> deep link whose test is NOT the auto-picked first
-    // defect's was cleared ~500ms after boot — the feed's landing
-    // auto-pick enforced membership on a pick the viewer never made
-    const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push(`${REPORT}#rc`)
-    const View = (await import('@/views/TestRunReportView.vue')).default
-    wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+    // the selection moved to dfx_2 (the flat list's own state)
+    expect(wrapper!.find('[data-row-id="dfx_2"].row.on').exists()).toBe(true)
+    // closing the test hands the plane BACK to the new defect's detail
+    await wrapper!.find('[data-testid="report-close-selection"]').trigger('click')
     await settle()
-    expect(ridOf(router.currentRoute.value.hash)).toBe('rc')
-    expect(wrapper!.find('.rp-detail-body').exists()).toBe(true)
-    // the tab data landed in the background (the auto-pick happened —
-    // dfx_1, whose tests are ra only) and STILL the open rc stays
-    await wrapper!.find('[data-testid="pane-tab-defects"]').trigger('click')
-    await settle()
-    expect(ridOf(router.currentRoute.value.hash)).toBe('rc')
-    expect(wrapper!.find('.rp-detail-body').exists()).toBe(true)
+    expect(wrapper!.find('.rp-detail-body').exists()).toBe(false)
+    const detail = wrapper!.find('[data-testid="run-defect-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.text()).toContain('test_payment')
   })
 
   it('the back law stays pinned: Back from a defect-tab test lands on the defect tab with its list intact', async () => {
@@ -317,51 +299,49 @@ describe('the Defects tab picker composition (fix-defect-tab-ux)', () => {
     // the Defects tab keeps its pick + its list (the master-detail
     // state is view state, Back only cleared the selection)
     expect(wrapper!.find('[data-testid="pane-tab-defects"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper!.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests"]').exists()).toBe(true)
+    expect(wrapper!.find('[data-testid="run-defects-body"] [data-row-id="dfx_1"]').exists()).toBe(true)
     // Forward re-opens the detail (the deep-link law)
     router.forward()
     await settle()
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
   })
 
-  it('the honest loading: the defects feed and the occurrence walk render skeletons while deferred', async () => {
+  it('the honest loading: the defects feed skeletons the LIST, the occurrence walk skeletons the run-scoped tests', async () => {
     let releaseDefects!: () => void
     gateDefects = new Promise((res) => (releaseDefects = res))
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    // the feed is deferred: the picker area renders its skeleton, no rows
+    // the feed is deferred: the list renders its skeleton, no rows
     expect(wrapper.find('[data-testid="run-defects-loading"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="run-defect-picker"]').exists()).toBe(false)
+    expect(wrapper.find('[data-row-id="dfx_1"]').exists()).toBe(false)
     releaseDefects()
     await settle()
     expect(wrapper.find('[data-testid="run-defects-loading"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="run-defect-picker"]').text()).toContain('Failed: login matrix')
+    expect(wrapper.find('[data-row-id="dfx_1"]').exists()).toBe(true)
 
-    // the occurrence walk defers next: the test list area skeletons
+    // the occurrence walk defers next: the run-scoped tests skeleton
     let releaseOccurrences!: () => void
     gateOccurrences = new Promise((res) => (releaseOccurrences = res))
-    await wrapper.find('[data-testid="run-defect-picker"]').trigger('click')
-    await settle()
-    await wrapper.find('[data-testid="run-defect-row-dfx_2"]').trigger('click')
+    await wrapper.find('[data-row-id="dfx_2"] .dopen').trigger('click')
     await new Promise((r) => setTimeout(r, 30))
-    expect(wrapper.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests-loading"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-defect-tests-loading"]').exists()).toBe(true)
     releaseOccurrences()
     await settle()
-    expect(wrapper.find('[data-testid="run-defects-body"] [data-testid="run-defect-tests-loading"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="run-defects-body"]').text()).toContain('test_payment')
+    expect(wrapper.find('[data-testid="run-defect-tests-loading"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-defect-detail"]').text()).toContain('test_payment')
   })
 
   it('the DEBOUNCE FLUSH: opening the Defects tab fires the feed NOW, not at the trailing 250ms (the timing numbers named the pause)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     // 80ms in: run + results have landed (the watcher armed the
     // trailing 250ms fan-out debounce) — the defects feed has NOT fired
@@ -385,6 +365,7 @@ describe('the Defects tab picker composition (fix-defect-tab-ux)', () => {
   })
 })
 
+
 describe("the report's other surfaces: the same honest loading (the owner's report 2 sweep)", () => {
   it('the tests tree and the flat set skeleton their first load (never a text-only pause)', async () => {
     let releaseTree!: () => void
@@ -394,7 +375,7 @@ describe("the report's other surfaces: the same honest loading (the owner's repo
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await new Promise((r) => setTimeout(r, 50))
     // the tree's first load: the rows' shape, not "loading tree…"
@@ -418,7 +399,7 @@ describe("the report's other surfaces: the same honest loading (the owner's repo
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
-    const View = (await import('@/views/TestRunReportView.vue')).default
+    const View = TestRunReportView
     wrapper = mount(View, { global: { plugins: [router] }, attachTo: document.body })
     await new Promise((r) => setTimeout(r, 50))
     await wrapper.find('[data-testid="pane-tab-meta"]').trigger('click')

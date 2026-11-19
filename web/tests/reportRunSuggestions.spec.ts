@@ -44,6 +44,7 @@ const apiMock = vi.mocked((await import('@/api/client')).api)
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 await import('@/views/TestRunsView.vue')
+const TestRunReportView = (await import('@/views/TestRunReportView.vue')).default
 
 const TESTRUN = 'l1'
 const PROJECT = 'demo'
@@ -127,6 +128,10 @@ function mockApi() {
       }
     }
     if (u.includes('/defects/') && u.includes('/occurrences')) return { data: [] }
+    // the DETAIL fetch (the full DefectView on the right)
+    if (/\/defects\/dfc/.test(u) && !u.includes('/issues') && !u.includes('/timeline') && !u.includes('/activity')) {
+      return { data: { defect: { id: 'dfc_new', projectId: PROJECT, title: 'Failed: login matrix', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 3, occurrences: 1 }, links: [], occurrences: [], mutes: [] } }
+    }
     if (u.includes('/defects')) {
       if (eff.searchParams.get('filter')) {
         expect(eff.searchParams.get('filter')).toContain(`testrun==${TESTRUN}`)
@@ -156,7 +161,7 @@ const settle = async () => {
 }
 
 const openDefectsTab = async () => {
-  wrapper = mount((await import('@/views/TestRunReportView.vue')).default, {
+  wrapper = mount(TestRunReportView, {
     global: { plugins: [await (async () => {
       const r = createRouter({ history: createMemoryHistory(), routes })
       await r.push(RUNS_LIST)
@@ -181,59 +186,61 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-describe("the run's Defects tab: the PENDING suggestions lane (fix-suggestions-surface)", () => {
-  it('a failing run with ZERO confirmed defects lists its pending suggestions with per-run counts', async () => {
+describe("the run's Defects tab: the pending suggestions in the FLAT LIST (fix-defect-surfaces-2 C)", () => {
+  it('a failing run with ZERO confirmed defects lists its pending suggestions as queue rows with per-run counts', async () => {
     await openDefectsTab()
     const body = wrapper!.find('[data-testid="run-defects-body"]')
     expect(body.exists()).toBe(true)
-    // the owner's question answered IN the UI: failures pend as suggestions
-    expect(body.text()).toContain('Pending suggestions from this run')
-    expect(body.text()).toContain('Failed: login matrix')
-    expect(body.text()).toContain('zeep Fault: timeout')
-    // per-run counts: the tiered row shows 3 in this run beside its 5 total
-    const tiered = body.find(`[data-testid="run-suggest-row-${SUGG_TIERED}"]`)
-    expect(tiered.text()).toContain('3 in this run')
-    expect(tiered.text()).toContain('5 total')
+    // the owner's question answered IN the UI: failures pend as
+    // suggestions, riding the SAME flat list as the confirmed defects
+    const t0 = body.find(`[data-row-id="${SUGG_T0}"]`)
+    const tiered = body.find(`[data-row-id="${SUGG_TIERED}"]`)
+    expect(t0.exists()).toBe(true)
+    expect(t0.text()).toContain('Failed: login matrix')
+    expect(tiered.exists()).toBe(true)
+    // the two-line facts carry the occurrence counts
+    expect(tiered.text()).toContain('5×')
+    // the Suggested chip carries the whole-set count (the badge law)
+    expect(body.find('[data-testid="status-queue"]').text()).toContain('2')
     // the run-scoped feed is the one the server answered (?testrun=)
     expect(queueCalls.length).toBeGreaterThanOrEqual(1)
   })
 
-  it("each pending row links to the suggestion's own surface (the registry ?s= deep link)", async () => {
+  it('the Suggested chip scopes the flat list to the queue rows (the main view\'s grammar)', async () => {
     await openDefectsTab()
-    const open = wrapper!.find(`[data-testid="run-suggest-open-${SUGG_T0}"]`)
-    expect(open.exists()).toBe(true)
-    expect(open.attributes('href')).toContain(`/defects?`)
-    expect(open.attributes('href')).toContain(`s=${SUGG_T0}`)
-    expect(decodeURIComponent(open.attributes('href')!)).toContain('status=queue')
+    const body = wrapper!.find('[data-testid="run-defects-body"]')
+    await body.find('[data-testid="status-queue"]').trigger('click')
+    await flushPromises()
+    expect(body.findAll('[data-row-id]')).toHaveLength(2)
+    expect(body.find('[data-testid="registry-count-line"]').text()).toContain('2')
+    // Total returns everything
+    await body.find('[data-testid="status-total"]').trigger('click')
+    await flushPromises()
+    expect(body.findAll('[data-row-id]')).toHaveLength(2)
   })
 
-  it('a T0 suggestion confirms in place; the lists update live (the defect lands as the picker pick)', async () => {
+  it('a queue row opens the suggestion detail in the report\'s right plane (the registry law: the row never carries the verb)', async () => {
     await openDefectsTab()
-    const confirm = wrapper!.find(`[data-testid="run-suggest-confirm-${SUGG_T0}"]`)
-    expect(confirm.exists()).toBe(true)
-    await confirm.trigger('click')
+    await wrapper!.find(`[data-row-id="${SUGG_T0}"] .dopen`).trigger('click')
     await settle()
-    // the POST fired exactly once
-    const posts = apiMock.mock.calls.filter(([u, o]) => String(u).includes('/triage/queue/') && (o as { method?: string })?.method === 'POST')
-    expect(posts.length).toBe(1)
-    // LIVE UPDATE (fix-defect-tab-ux: the confirmed rows ride the
-    // PICKER now): the refetched feed lands the fresh defect — the
-    // auto-pick hands it the picker (newest updatedAt), its tests list
-    // below; the popup carries the row for the manual path
-    expect(wrapper!.find('[data-testid="run-defect-picker"]').text()).toContain('Failed: login matrix')
-    await wrapper!.find('[data-testid="run-defect-picker"]').trigger('click')
-    await settle()
-    expect(wrapper!.find('[data-testid="run-defect-row-dfc_new"]').exists()).toBe(true)
-    // and the pending row is gone (the feed refetched empty)
-    expect(wrapper!.find(`[data-testid="run-suggest-row-${SUGG_T0}"]`).exists()).toBe(false)
+    const dv = wrapper!.find('[data-testid="defect-view"]')
+    expect(dv.exists()).toBe(true)
+    expect(dv.attributes('data-kind')).toBe('suggestion')
+    // the row click alone never fires the confirm
+    expect(apiMock.mock.calls.some(([u, o]) => String(u).includes('/triage/queue/') && (o as { method?: string })?.method === 'POST')).toBe(false)
+    // the selection follows (the two-line row carries its .on band)
+    expect(wrapper!.find(`[data-row-id="${SUGG_T0}"].row.on`).exists()).toBe(true)
   })
 
-  it('a TIERED suggestion never confirms inline — the registry detail owns the strip', async () => {
+  it('a TIERED suggestion never confirms without the strip: the detail states the consequence first', async () => {
     await openDefectsTab()
-    expect(wrapper!.find(`[data-testid="run-suggest-confirm-${SUGG_TIERED}"]`).exists()).toBe(false)
-    // the open-the-surface link is the tiered row's path (the strip lives there)
-    const open = wrapper!.find(`[data-testid="run-suggest-open-${SUGG_TIERED}"]`)
-    expect(open.exists()).toBe(true)
+    await wrapper!.find(`[data-row-id="${SUGG_TIERED}"] .dopen`).trigger('click')
+    await settle()
+    expect(apiMock.mock.calls.some(([u, o]) => String(u).includes('/triage/queue/') && (o as { method?: string })?.method === 'POST')).toBe(false)
+    const dv = wrapper!.find('[data-testid="defect-view"]')
+    expect(dv.exists()).toBe(true)
+    expect(dv.attributes('data-kind')).toBe('suggestion')
+    expect(wrapper!.find(`[data-row-id="${SUGG_TIERED}"].row.on`).exists()).toBe(true)
   })
 
   it('a run whose failures all triaged clean keeps the honest empty state', async () => {
@@ -245,7 +252,8 @@ describe("the run's Defects tab: the PENDING suggestions lane (fix-suggestions-s
     })
     await openDefectsTab()
     const body = wrapper!.find('[data-testid="run-defects-body"]')
-    expect(body.text()).not.toContain('Pending suggestions from this run')
-    expect(body.text()).toContain('No defects in this run')
+    expect(body.find(`[data-row-id="${SUGG_T0}"]`).exists()).toBe(false)
+    // the lane's honest empty state for a run with nothing to triage
+    expect(body.find('[data-testid="status-queue"]').attributes('disabled')).toBeDefined()
   })
 })

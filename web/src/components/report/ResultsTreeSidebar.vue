@@ -390,6 +390,21 @@ async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> 
 // ── THE LEVEL RAIL (task 1) ────────────────────────────────────────────
 
 /** depth of a group path (roots are depth 1; paths join with '/') */
+/** THE DERIVED OPEN DEPTH (fix-defect-surfaces-2, the owner's
+ *  refinement 3e: "the toggle state must RE-DERIVE when the user
+ *  manually expands/collapses nodes… manually closing everything
+ *  should clear the marks"): the deepest expanded level, re-derived
+ *  from the ACTUAL open set on every toggle — never the last rail
+ *  click (a stale pick lied about a manually reshaped tree). */
+const openDepth = computed(() => {
+  let deepest = 0
+  for (const path of expanded.value) {
+    const d = depthOf(path)
+    if (d > deepest) deepest = d
+  }
+  return deepest
+})
+
 function depthOf(path: string): number {
   return path ? path.split('/').length : 1
 }
@@ -1241,6 +1256,13 @@ function select(node: TreeNode) {
            grouping's own ALL button. Clicking a level opens the whole
            tree TO it; the contained (shallower-or-equal) levels mark
            active — click All and every level button lights up. -->
+      <!-- THE RAIL (fix-defect-surfaces-2, the owner's refinement 3e:
+           "Suites is the LOWEST level (the deepest expansion) and must
+           be LAST; the order goes coarse-to-fine ending with the
+           all-open Suites position") — the named levels coarse-to-fine,
+           the ALL button (the grouping's own name) LAST. The marks
+           RE-DERIVE from the actual open set: manually closing
+           everything clears them. -->
       <div
         v-if="treeLevels.length && !isFlatMode"
         class="tree-rail"
@@ -1248,6 +1270,19 @@ function select(node: TreeNode) {
         aria-label="Open the tree to a level"
         data-testid="tree-rail"
       >
+        <button
+          v-for="(lv, i) in treeLevels"
+          :key="lv"
+          type="button"
+          class="tree-rail-btn"
+          :class="{ on: openDepth >= Math.max(1, i) }"
+          :aria-disabled="railBusy"
+          :title="`Expand the tree to the ${levelLabel(lv, i)} level`"
+          :data-testid="`tree-rail-${i + 1}`"
+          @click="expandToLevel(i + 1)"
+        >
+          {{ levelLabel(lv, i) }}
+        </button>
         <button
           type="button"
           class="tree-rail-btn"
@@ -1258,19 +1293,6 @@ function select(node: TreeNode) {
           @click="expandEverything"
         >
           {{ currentLabel }}
-        </button>
-        <button
-          v-for="(lv, i) in treeLevels"
-          :key="lv"
-          type="button"
-          class="tree-rail-btn"
-          :class="{ on: railPick >= i + 1 }"
-          :aria-disabled="railBusy"
-          :title="`Expand the tree to the ${levelLabel(lv, i)} level`"
-          :data-testid="`tree-rail-${i + 1}`"
-          @click="expandToLevel(i + 1)"
-        >
-          {{ levelLabel(lv, i) }}
         </button>
       </div>
       <p

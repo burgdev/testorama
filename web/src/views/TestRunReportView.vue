@@ -87,7 +87,7 @@ import type {
 } from '@/api/types'
 import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
 import { failText } from '@/lib/errorText'
-import { fromRsqlChains, isChip, quoteValue, splitTopLevel, toRsqlChains, unquoteValue, type FilterToken } from '@/lib/rsql'
+import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel, toRsqlChains, tokenToRsql, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
@@ -101,8 +101,28 @@ import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
-import DefectPicker from '@/components/report/DefectPicker.vue'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import DefectView from '@/components/defects/DefectView.vue'
+import RegistryLane from '@/components/defects/RegistryLane.vue'
+import {
+  buildUnifiedRows,
+  defectBucket,
+  matchesChips,
+  matchesQuick,
+  queueConfirmNeedsStrip,
+  rowSearchText,
+  sortValueOf,
+  type RegistryChip,
+  type UnifiedRow,
+} from '@/components/defects/registryRows'
+import {
+  SPARK_RUNS,
+  TIMELINE_IDS_CAP,
+  type DefectTimelines,
+} from '@/components/defects/overview/defectOverview'
+import { useRegistryBulk } from '@/composables/useRegistryBulk'
+import { useDeferredAction } from '@/composables/useDeferredAction'
+import type { RegistrySortKey } from '@/composables/useDefectsRoute'
+import type { SignatureSuggestion } from '@/components/defects/signature'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
@@ -298,7 +318,15 @@ function setTreeWidth(w: number, persist = true) {
 /** the grid: LEFT pane | the separator track | the detail (fills) —
  *  the ≤980px media query overrides the whole template (single column,
  *  divider hidden); the CSS var feeds only the two-column base rule. */
-const rpColumns = computed(() => `${treeWidth.value}px var(--tor-split-track) minmax(0, 1fr)`)
+/** fix-defect-surfaces-2 (the owner's refinement): while the run's
+ *  DEFECT detail owns the right plane at FULL width, the tree column
+ *  collapses (the registry's full law — the list hides, the shell
+ *  stays); maintained by the defect composition's watcher below */
+const treeCollapsed = ref(false)
+const rpColumns = computed(() =>
+  treeCollapsed.value
+    ? 'minmax(0, 1fr)'
+    : `${treeWidth.value}px var(--tor-split-track) minmax(0, 1fr)`)
 
 const rpEl = ref<HTMLElement | null>(null)
 /** SplitDivider events → this view's width model. A drag position is
@@ -776,25 +804,38 @@ function chipValues(t: { op: string; value: string }): string[] {
 /** THE ONE-FILTER-EDIT TRANSACTION (task 5): every quick-filter write
  *  lands as ONE resultsFilter assignment — a remove-then-append pair
  *  would double-fire the resultsWire watcher (two fetches where the
- *  first is seq-dropped: safe, but pure noise on the wire). */
+ *  first is seq-dropped: safe, but pure noise on the wire).
+ *  Groups clone deep (fix-filter-blocks): edits inside brackets never
+ *  touch the shared parse. */
 function editFilter(mutate: (chains: FilterToken[][]) => void) {
-  const list = filterChains.value.map((c) => [...c])
+  const list = cloneChains(filterChains.value)
   mutate(list)
   resultsFilter.value = toRsqlChains(list)
+}
+
+/** splice every chip matching a predicate, descending into group
+ *  bodies (the quick-filter agreement law survives brackets); empty
+ *  chains and emptied groups drop out at serialize time */
+function dropChipsDeep(chains: FilterToken[][], match: (key: string) => boolean) {
+  const sweep = (container: FilterToken[][]) => {
+    for (let ci = container.length - 1; ci >= 0; ci--) {
+      const chain = container[ci]!
+      for (let ti = chain.length - 1; ti >= 0; ti--) {
+        const t = chain[ti]!
+        if (isChip(t) && match(t.key)) chain.splice(ti, 1)
+        else if (isGroup(t)) sweep(t.group)
+      }
+      if (!chain.length) container.splice(ci, 1)
+    }
+  }
+  sweep(chains)
 }
 
 /** drop every chip matching a predicate, then optionally append a
  *  predicate to the LAST chain (AND — a typed search composes) */
 function replaceChips(match: (key: string) => boolean, append = '') {
   editFilter((list) => {
-    for (let ci = list.length - 1; ci >= 0; ci--) {
-      const chain = list[ci]!
-      for (let ti = chain.length - 1; ti >= 0; ti--) {
-        const t = chain[ti]!
-        if (isChip(t) && match(t.key)) chain.splice(ti, 1)
-      }
-      if (!chain.length) list.splice(ci, 1)
-    }
+    dropChipsDeep(list, match)
     if (append) {
       const term = fromRsqlChains(append)[0]
       if (term) {
@@ -807,10 +848,10 @@ function replaceChips(match: (key: string) => boolean, append = '') {
 
 const statusSet = computed(() => {
   const out = new Set<string>()
-  for (const chain of filterChains.value)
-    for (const t of chain)
-      if (isChip(t) && t.key === 'status')
-        for (const v of chipValues(t)) out.add(unquoteValue(v))
+  walkTerms(filterChains.value, (t) => {
+    if (isChip(t) && t.key === 'status')
+      for (const v of chipValues(t)) out.add(unquoteValue(v))
+  })
   return new Set(STATUS_KEYS.filter((k) => out.has(k)))
 })
 const statusActive = computed(() => statusSet.value.size > 0)
@@ -833,14 +874,18 @@ function toggleStatus(key: '' | StatusKey) {
 }
 
 const retryOnly = computed(() => {
-  return filterChains.value.some((chain) =>
-    chain.some((t) => isChip(t) && t.key === 'retry' && unquoteValue(t.value) === 'true'),
-  )
+  let on = false
+  walkTerms(filterChains.value, (t) => {
+    if (isChip(t) && t.key === 'retry' && unquoteValue(t.value) === 'true') on = true
+  })
+  return on
 })
 const flakyOnly = computed(() => {
-  return filterChains.value.some((chain) =>
-    chain.some((t) => isChip(t) && t.key === 'flaky' && unquoteValue(t.value) === 'true'),
-  )
+  let on = false
+  walkTerms(filterChains.value, (t) => {
+    if (isChip(t) && t.key === 'flaky' && unquoteValue(t.value) === 'true') on = true
+  })
+  return on
 })
 function toggleRetry() {
   replaceChips((key) => key === 'retry', retryOnly.value ? '' : 'retry==true')
@@ -919,10 +964,21 @@ const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: st
  *  needs). Dropping to '' keeps the fetch unbounded and the
  *  chain-aware client matcher owns the narrowing — a superset, never
  *  a subset. Raw tokens ride verbatim (the server is the parser of
- *  record). */
+ *  record).
+ *  BRACKETS (fix-filter-blocks): a group's wire part is the OR-join
+ *  of its inner chains' wire parts, wrapped in parens — and the
+ *  mixed-chain law applies RECURSIVELY: any unexpressible INNER chain
+ *  empties the whole group part, and an empty group part empties the
+ *  whole wire (the superset law holds at every depth). */
 function chainWirePart(chain: FilterToken[]): string {
   const parts: string[] = []
   for (const t of chain) {
+    if (isGroup(t)) {
+      const innerParts = t.group.map(chainWirePart)
+      if (innerParts.some((p) => !p)) return '' // the recursive law
+      parts.push(`(${innerParts.join(',')})`)
+      continue
+    }
     if (!isChip(t)) {
       parts.push(t.raw) // typed RSQL rides verbatim
       continue
@@ -932,7 +988,7 @@ function chainWirePart(chain: FilterToken[]): string {
       continue
     }
     if (t.key === 'name' || t.key.startsWith('label.')) continue // client dims
-    parts.push(toRsqlChains([[t]]))
+    parts.push(tokenToRsql(t))
   }
   return parts.filter(Boolean).join(';')
 }
@@ -986,8 +1042,23 @@ const MESSAGE_TOKEN = 'message:'
 
 /** the free-typed grammar hook (TorFilter's rawGrammar): maps the
  *  typed text onto RSQL predicates BEFORE the commit — the tokens
- *  land as real, individually removable chips. */
+ *  land as real, individually removable chips. EXPLICIT RSQL rides
+ *  through verbatim ONLY when it parses structurally (fix-filter-blocks
+ *  review: typed brackets compose when every term is a chip or a
+ *  group; an operator or paren inside an ordinary name — 'foo(bar)',
+ *  'testFoo()' — no longer hijacks the text onto the wire, where the
+ *  server would reject it; bare words and tags still map). */
+function parsesAsRsql(text: string): boolean {
+  let raw = false
+  walkTerms(fromRsqlChains(text), (t) => {
+    if (!raw && !isChip(t) && !isGroup(t)) raw = true
+  })
+  return !raw
+}
+
 function searchGrammar(text: string): string {
+  const trimmed = text.trim()
+  if (/(==|!=|=gt=|=ge=|=lt=|=le=|=in=|=out=|~=|[()])/.test(trimmed) && parsesAsRsql(trimmed)) return trimmed
   const out: string[] = []
   const messages: string[] = []
   // quoted message phrases first: message:"some phrase" spans whitespace
@@ -1014,22 +1085,22 @@ function searchGrammar(text: string): string {
 }
 
 /** the token buckets derived FROM the RSQL model — the same three
- *  dimensions the old text grammar parsed, now chip-backed */
+ *  dimensions the old text grammar parsed, now chip-backed and
+ *  recursive into group bodies (an OR'd name inside a bracket still
+ *  feeds the menu's active states) */
 const searchTokens = computed(() => {
   const words: string[] = []
   const tags: string[] = []
   const messages: string[] = []
-  for (const chain of fromRsqlChains(resultsFilter.value)) {
-    for (const t of chain) {
-      if (!isChip(t)) continue
-      // tokens keep their typed case: the WIRE predicate and the chips
-      // ride the original (the server FTS is case-insensitive); the
-      // CLIENT pass lowercases at comparison (matchesSearch)
-      if (t.key === 'name' && t.value) words.push(unquoteValue(t.value))
-      else if (t.key.startsWith('label.') && t.value) tags.push(`${t.key.slice('label.'.length)}:${unquoteValue(t.value)}`)
-      else if (t.key === 'message' && t.value) messages.push(unquoteValue(t.value))
-    }
-  }
+  walkTerms(filterChains.value, (t) => {
+    if (!isChip(t)) return
+    // tokens keep their typed case: the WIRE predicate and the chips
+    // ride the original (the server FTS is case-insensitive); the
+    // CLIENT pass lowercases at comparison (matchesSearch)
+    if (t.key === 'name' && t.value) words.push(unquoteValue(t.value))
+    else if (t.key.startsWith('label.') && t.value) tags.push(`${t.key.slice('label.'.length)}:${unquoteValue(t.value)}`)
+    else if (t.key === 'message' && t.value) messages.push(unquoteValue(t.value))
+  })
   return { words, tags, messages }
 })
 /** case-insensitive membership against the lowercased token set
@@ -1084,18 +1155,23 @@ function appendSearchTerm(pred: string) {
   resultsFilter.value = toRsqlChains(chains)
 }
 
-/** remove every chip matching a predicate filter (key + value) */
+/** remove every chip matching a predicate filter (key + value), at
+ *  every nesting depth */
 function removeSearchTerm(match: (key: string, value: string) => boolean) {
-  const chains = fromRsqlChains(resultsFilter.value).map((c) => [...c])
-  for (let ci = chains.length - 1; ci >= 0; ci--) {
-    const chain = chains[ci]!
-    for (let ti = chain.length - 1; ti >= 0; ti--) {
-      const t = chain[ti]!
-      if (isChip(t) && match(t.key, unquoteValue(t.value))) chain.splice(ti, 1)
+  editFilter((list) => {
+    const sweep = (container: FilterToken[][]) => {
+      for (let ci = container.length - 1; ci >= 0; ci--) {
+        const chain = container[ci]!
+        for (let ti = chain.length - 1; ti >= 0; ti--) {
+          const t = chain[ti]!
+          if (isChip(t) && match(t.key, unquoteValue(t.value))) chain.splice(ti, 1)
+          else if (isGroup(t)) sweep(t.group)
+        }
+        if (!chain.length) container.splice(ci, 1)
+      }
     }
-    if (!chain.length) chains.splice(ci, 1)
-  }
-  resultsFilter.value = toRsqlChains(chains)
+    sweep(list)
+  })
 }
 
 /** a tag chip: `kind:value` → label.<kind>==<value>; an already-active
@@ -1204,6 +1280,7 @@ watch(transition, () => void ensureTransitions(), { immediate: false })
  *  and they can only appear in an all-expressible filter (the fetch
  *  already narrowed under the same grammar). */
 function chipMatches(r: ResultItem, t: FilterToken): boolean {
+  if (isGroup(t)) return t.group.some((chain) => chain.every((x) => chipMatches(r, x))) // the recursive OR
   if (!isChip(t)) return true // raw RSQL: the server resolved it
   const v = unquoteValue(t.value)
   const opMatch = (actual: string): boolean => {
@@ -1525,7 +1602,7 @@ function paneTabCount(key: PaneTab): number {
     case 'meta':
       return propRows.value.env.length + propRows.value.executor.length + propRows.value.rest.length
     case 'defects':
-      return defectsRows.value.length + defectSuggestions.value.length + runSuggestions.value.length
+      return defectsRows.value.length + runSuggestions.value.length
     case 'attachments':
       return globalAttachmentRows.value.length + globalCaptureRows.value.length + globalErrorRows.value.length
   }
@@ -1604,11 +1681,20 @@ const DEFECT_FETCH_CAP = 60
 /** THE RUN-SCOPED STRUCTURED FILTER (the owner: "similar filter than
  *  on the defect page"): the SAME defects context TorFilter the
  *  registry mounts (status / category / testcase / testrun), scoped
- *  `testrun==<this run>` — the scope ANDs with whatever the viewer
- *  adds, so the tab never lists another run's defects. */
+/* The run scope, non-removable: the viewer's filter ANDs INSIDE the
+ * scope, never beside it. The grammar binds `;` tighter than `,`, so a
+ * top-level OR in the viewer's filter must be parenthesized or its
+ * second chain would escape the scope (the review's adversarial case:
+ * `testrun==X;a==1,b==2` parses as `(testrun==X AND a==1) OR b==2`). */
 const defectFilter = ref('')
-const defectsWire = computed(() =>
-  [`testrun==${testrunId.value}`, defectFilter.value.trim()].filter(Boolean).join(';'))
+const defectsWire = computed(() => {
+  const scope = `testrun==${testrunId.value}`
+  const f = defectFilter.value.trim()
+  if (!f) return scope
+  // Parenthesize only when a top-level OR could escape; a plain AND
+  // chain composes without parens (the existing spec pins that wire).
+  return f.includes(',') ? `${scope};(${f})` : `${scope};${f}`
+})
 
 async function fetchDefects() {
   const mySeq = ++dseq
@@ -1628,22 +1714,27 @@ async function fetchDefects() {
   defectsLoading.value = true
   try {
     const res = await api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects`, {
-      params: { filter: defectsWire.value, state: 'all', limit: DEFECT_FETCH_CAP },
+      params: {
+        filter: defectsWire.value,
+        state: 'all',
+        limit: DEFECT_FETCH_CAP,
+        ...(defectSearch.value ? { q: defectSearch.value } : {}),
+      },
     })
     if (mySeq !== dseq) return // a newer call owns the rows
     defectsRows.value = [...res.data].sort((a, b) => b.updatedAt - a.updatedAt)
-    // fresh feed, fresh walks: the occurrence cache belongs to the
-    // feed that built it (a live settle can grow any defect's rows)
-    defectTestsCache.clear()
-    // THE PICK HANDS ITSELF TO THE VISIBLE ROWS (the picker's own
-    // law): a picked defect that left the list (filter, live settle)
-    // hands the pick to the first remaining defect, else clears
-    // honestly; an unpicked tab picks the FIRST defect (the feed's
-    // newest) so the composition opens alive, never a dead picker
+    // THE PICK HANDS ITSELF TO THE VISIBLE ROWS (the list's own law):
+    // a picked row that left the unified list (filter, live settle)
+    // hands the pick to the first remaining row, else clears
+    // honestly; an unpicked tab picks the FIRST row so the
+    // composition opens alive, never a dead detail pane
     if (!defectsRows.value.some((d) => d.id === selectedDefectId.value)) {
-      const next = defectsRows.value[0]
-      if (next) selectDefect(next)
-      else selectedDefectId.value = ''
+      const next = runDefectRows.value[0]
+      if (next) onPickDefectRow(next)
+      else {
+        selectedDefectId.value = ''
+        selectedSuggestionId.value = ''
+      }
     }
   } catch (err) {
     if (mySeq !== dseq) return
@@ -1661,53 +1752,6 @@ async function fetchDefects() {
 
 // the filter's own refetch lane (the registry's debounce law)
 watch(defectsWire, () => void fetchDefects())
-
-// ── THE SUGGESTIONS (the owner: "under defects I want to see
-//    suggestions as well") — the registry's merge candidates INTO
-//    THIS RUN's defects: the queue's fingerprint suggestions whose
-//    defectId names one of the run's listed defects. One bounded
-//    feed, filtered client-side (the queue endpoint has no testrun
-//    dimension; the defectId join is the honest run scope). ─────────
-interface DefectSuggestionRow {
-  id: string
-  defectId: string
-  caseId: string
-  message: string
-  occurrences: number
-}
-const defectSuggestions = ref<DefectSuggestionRow[]>([])
-let sgseq = 0
-const SUGGESTION_FETCH_CAP = 50
-
-async function fetchDefectSuggestions() {
-  const mySeq = ++sgseq
-  const known = new Set(defectsRows.value.map((d) => d.id))
-  if (!known.size) {
-    defectSuggestions.value = []
-    return
-  }
-  try {
-    const env = await api<ListEnvelope<TriageSuggestion>>(
-      `/api/v1/projects/${encodeURIComponent(project.value)}/triage/queue`,
-      { params: { state: 'open', kind: 'fingerprint', limit: SUGGESTION_FETCH_CAP } },
-    )
-    if (mySeq !== sgseq) return
-    defectSuggestions.value = (env.data ?? [])
-      .filter((s) => s.defectId && known.has(s.defectId))
-      .map((s) => ({
-        id: s.id,
-        defectId: s.defectId!,
-        caseId: s.caseId,
-        message: s.sampleMessage ?? '',
-        occurrences: s.occurrences,
-      }))
-  } catch {
-    if (mySeq === sgseq) defectSuggestions.value = [] // the section degrades honestly
-  }
-}
-
-// the suggestions follow the defects (same ownership lane)
-watch(defectsRows, () => void fetchDefectSuggestions())
 
 // ── THE CASE-DEFECT MAP (task 3: "If it is muted, confirmed or
 //    suggestion should be quickly visible as icon in the test view
@@ -1772,23 +1816,17 @@ async function onTestDefectsChanged() {
 //    suggested state) until a human confirms them. The queue's
 //    ?testrun= dimension (server-side, the matcher's own tier-2 law)
 //    answers THIS run's pending rows with their per-run counts — the
-//    tab lists them beside the confirmed defects, never an empty tab
-//    over pending triage. Same ownership law as the defects feed: the
-//    [run, results] watcher is the one caller; the seq guard and the
-//    early-return clear keep a live run's lane honest. ──────────
-interface RunSuggestionRow {
-  id: string
-  caseId: string
-  message: string
-  runOccurrences: number
-  occurrences: number
-  /** the confirm tier law (registryRows.queueConfirmNeedsStrip reads
-   *  exactly these): '' plain miss, 'medium' merge candidate */
-  confidence: string
-  defectId: string
-}
-const runSuggestions = ref<RunSuggestionRow[]>([])
-const confirmingRunSuggestion = ref('')
+//    unified list renders them beside the confirmed defects, never an
+//    empty tab over pending triage. The wire rows ride UNNARROWED
+//    (fix-defect-surfaces-2 C): buildUnifiedRows consumes them
+//    directly and DefectView's suggestion detail needs the whole
+//    row. Same ownership law as the defects feed: the [run, results]
+//    watcher is the one caller; the seq guard and the early-return
+//    clear keep a live run's lane honest. ──────────
+const runSuggestions = ref<SignatureSuggestion[]>([])
+/** the queue feed's whole-set total (the Suggested chip's badge law:
+//  whole-set numbers, never filter-of-the-loaded-page) */
+const runSuggestionsTotal = ref(0)
 let rsgseq = 0
 const RUN_SUGGESTION_CAP = 60
 
@@ -1798,6 +1836,7 @@ async function fetchRunSuggestions() {
   // flat set still belonging to the previous run — nothing can pend
   if (!hasFailures.value || resultsRun.value !== testrunId.value) {
     runSuggestions.value = []
+    runSuggestionsTotal.value = 0
     return
   }
   try {
@@ -1806,35 +1845,30 @@ async function fetchRunSuggestions() {
       { params: { testrun: testrunId.value, state: 'open', kind: 'fingerprint', limit: RUN_SUGGESTION_CAP } },
     )
     if (mySeq !== rsgseq) return
-    runSuggestions.value = (env.data ?? []).map((s) => ({
-      id: s.id,
-      caseId: s.caseId,
-      message: s.sampleMessage ?? '',
-      runOccurrences: s.runOccurrences ?? 0,
-      occurrences: s.occurrences,
-      confidence: s.confidence ?? '',
-      defectId: s.defectId ?? '',
-    }))
+    // the envelope's honest floor: a degraded feed ({} body, null data)
+    // lands as an EMPTY list — never an object the unified rows' .map
+    // would explode on at render time
+    runSuggestions.value = Array.isArray(env.data) ? env.data : []
+    runSuggestionsTotal.value = env.page?.total ?? runSuggestions.value.length
   } catch {
-    if (mySeq === rsgseq) runSuggestions.value = [] // the section degrades honestly
+    if (mySeq === rsgseq) {
+      runSuggestions.value = [] // the section degrades honestly
+      runSuggestionsTotal.value = 0
+    }
   }
 }
 
-/** THE CONFIRM TIER LAW, the registry's own (one strip implementation,
- *  never two): a T0 row (single occurrence, no merge candidate)
- *  confirms straight from the row — one click creates the defect,
- *  attaches the failures and BOTH feeds refetch live (the fresh defect
- *  lands among the confirmed rows, the pending row is gone); a tiered
- *  row routes to the registry detail where the consequence strip
- *  states the merge/attach consequence before it fires. */
-function runSuggestionNeedsStrip(s: RunSuggestionRow): boolean {
-  if (s.confidence === 'medium' && s.defectId) return true // the merge tier
-  return !s.defectId && s.occurrences > 1 // >1 occurrence when creating
-}
-
-async function confirmRunSuggestion(s: RunSuggestionRow) {
-  if (confirmingRunSuggestion.value) return
-  confirmingRunSuggestion.value = s.id
+/** THE CONFIRM TIER LAW, the registry's own (one implementation,
+ *  never two — registryRows.queueConfirmNeedsStrip): a T0 row
+ *  (single occurrence, no merge candidate) confirms straight from
+ *  the row — one click creates the defect, attaches the failures and
+ *  BOTH feeds refetch live (the fresh defect lands among the
+ *  confirmed rows, the pending row is gone; the pick moves to the
+ *  fresh defect); a tiered row opens the detail WITH the strip armed
+ *  (the consequence is stated before the verb fires). */
+async function confirmRunSuggestion(s: SignatureSuggestion) {
+  if (defectActing.value) return
+  defectActing.value = s.id
   try {
     const res = await api<{
       data: { suggestionId: string; defectId?: string; attached?: boolean; defect?: { title?: string } }
@@ -1842,35 +1876,358 @@ async function confirmRunSuggestion(s: RunSuggestionRow) {
       method: 'POST',
       body: {},
     })
-    const title = res.data.defect?.title ?? s.message.split('\n')[0]?.slice(0, 60) ?? s.id
+    const title = res.data.defect?.title ?? s.sampleMessage?.split('\n')[0]?.slice(0, 60) ?? s.id
     toast.success(`Defect "${title}" created. ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attached.`)
     // LIVE UPDATE: both feeds refetch — the fresh defect renders among
-    // the confirmed rows, the pending row is gone
-    void fetchDefects()
-    void fetchRunSuggestions()
+    // the confirmed rows, the pending row is gone; land on it
+    await Promise.all([fetchDefects(), fetchRunSuggestions()])
+    if (res.data.defectId) onDefectOpenDefect(res.data.defectId)
   } catch (err) {
     toast.error(failText('Confirm failed', err))
   } finally {
-    confirmingRunSuggestion.value = ''
+    defectActing.value = ''
   }
 }
 
-// ── THE DEFECT PICKER COMPOSITION (fix-defect-tab-ux, the owner's
-//    report 1 verbatim: "maybe better a dropdown on the left page
-//    with the defect where the tests are shown, a click opens then
-//    the test on the right") — the left pane PICKS the defect (the
-//    DefectPicker combobox) and lists its tests BELOW it; a test
-//    click opens the detail on the RIGHT. The master-detail is never
-//    covered: switching defects always switches the test list, no
-//    close-first trap. The #rid push law stays every test open's own.
-//    View state, never URL state: the tab is a run-scoped lens, the
-//    URL's selection law stays the tests'. ──────────────────────
-const selectedDefectId = ref('')
-const selectedDefect = computed(() => defectsRows.value.find((d) => d.id === selectedDefectId.value) ?? null)
+/** Dismiss (the DefectView verb): the failures stay unassigned; both
+ *  feeds refetch so the row leaves the list live. */
+async function dismissRunSuggestion(s: SignatureSuggestion) {
+  if (defectActing.value) return
+  defectActing.value = s.id
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(project.value)}/triage/queue/${encodeURIComponent(s.id)}/dismiss`, {
+      method: 'POST',
+      body: {},
+    })
+    toast.info('Suggestion dismissed')
+    await Promise.all([fetchDefects(), fetchRunSuggestions()])
+  } catch (err) {
+    toast.error(failText('Dismiss failed', err))
+  } finally {
+    defectActing.value = ''
+  }
+}
 
-/** one of the selected defect's tests in this run (the occurrence
- *  joined with the loaded flat set for the display name; a result
- *  beyond the loaded page resolves by id on click) */
+// ── THE RUN'S DEFECTS TAB AS THE MAIN VIEW (fix-defect-surfaces-2
+//    C, the owner 2026-11-19 verbatim: "On the other hand I want a
+//    list of tests with the defect in the main defect tab for a test
+//    run. No drop down menu, just a list with all defects (confirmed
+//    and suggestion) with same or similar filters as in the main
+//    defect view. When I select a defect show the defect details on
+//    the right, including a list with all tests in this test run") —
+//    the picker composition is GONE (DefectPicker deleted, the
+//    occurrence cache and the #rid membership law with it): a FLAT
+//    unified list (buildUnifiedRows over this run's defects + its
+//    pending suggestions, no mutes) with the main view's chips
+//    (Open/Closed/Suggested; no Muted) and the SAME defects-context
+//    TorFilter the registry mounts, scoped testrun==<this run> — the
+//    hidden, non-removable scope. Selecting a row shows the FULL
+//    DefectView on the right with the run-scoped tests list above
+//    it. View state, never URL state: the tab is a run-scoped lens,
+//    the URL's selection law stays the tests'. ──────────────
+const selectedDefectId = ref('')
+const selectedSuggestionId = ref('')
+const selectedDefect = computed(() => defectsRows.value.find((d) => d.id === selectedDefectId.value) ?? null)
+const selectedSuggestion = computed(() => runSuggestions.value.find((s) => s.id === selectedSuggestionId.value) ?? null)
+/** U2: a row-level tiered verb arms the confirm strip in the detail it opens */
+const defectArmStrip = ref<'confirm' | null>(null)
+/** id of the in-flight row action (disables its controls in the detail) */
+const defectActing = ref('')
+
+// ── the chips: the main view's grammar — SINGLE-SELECT, whole-set
+//    badges (the registry's own law: a badge never answers "what
+//    would this chip add to the active filter") ──────────────────
+const defectChips = ref(new Set<RegistryChip>())
+function toggleDefectChip(c: RegistryChip) {
+  const next = new Set(defectChips.value)
+  if (next.has(c)) next.delete(c)
+  else {
+    next.clear()
+    next.add(c)
+  }
+  defectChips.value = next
+}
+const defectChipCounts = computed<Record<RegistryChip, number>>(() => ({
+  open: defectsRows.value.filter((d) => defectBucket(d.state) === 'open').length,
+  closed: defectsRows.value.filter((d) => defectBucket(d.state) === 'closed').length,
+  queue: runSuggestionsTotal.value,
+  muted: 0,
+}))
+
+// ── the unified list: this run's defects + its pending suggestions ──
+const runDefectRows = computed<UnifiedRow[]>(() =>
+  buildUnifiedRows(defectsRows.value, runSuggestions.value, []),
+)
+
+// ── the lane's own narrowing inputs (the main view's grammar; the
+//    run tab keeps them VIEW state — the URL's law stays the tests') ──
+/** the search (defects narrow server-side via ?q=; the queue feed has
+ *  no q — its loaded rows filter client-side, the main view's law) */
+const defectSearch = ref('')
+/** the Category quick filter ('' = all) */
+const defectCat = ref('')
+/** the Override quick filter ('' off, 'override' on) */
+const defectMatch = ref('')
+/** the sort menu (the registry's own keys) */
+const defectSortKey = ref<RegistrySortKey>('updated')
+const defectSortDir = ref<'asc' | 'desc'>('desc')
+function toggleDefectSort(k: RegistrySortKey) {
+  if (defectSortKey.value === k) {
+    defectSortDir.value = defectSortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    defectSortKey.value = k
+    defectSortDir.value = k === 'title' || k === 'age' ? 'asc' : 'desc'
+  }
+}
+
+/** the search's client-side pass: defects already narrow server-side
+ *  (?q= rides the feed); the queue feed has no q, so its rows filter
+ *  here — the search never hides a defect the server matched */
+const defectQRows = computed(() => {
+  if (!defectSearch.value) return runDefectRows.value
+  const needle = defectSearch.value.toLowerCase()
+  return runDefectRows.value.filter((r) => rowSearchText(r).toLowerCase().includes(needle))
+})
+/** the structured filter's pass: the server narrows the defect feed
+ *  (?filter= rides it WITH the hidden testrun== scope); a suggestion
+ *  is not a defect and cannot match the grammar, so under an active
+ *  filter those kinds leave the list (the main view's law) */
+const defectFilterRows = computed(() => {
+  if (!defectFilter.value.trim()) return defectQRows.value
+  return defectQRows.value.filter((r) => r.kind === 'defect')
+})
+/** the quick-filtered pass (Category / Override) */
+const defectQuickRows = computed(() => {
+  const quick = { cat: defectCat.value, override: defectMatch.value === 'override' }
+  if (!quick.cat && !quick.override) return defectFilterRows.value
+  return defectFilterRows.value.filter((r) => matchesQuick(r, quick))
+})
+/** the merged list: chip-filtered and sorted by the menu (the main
+ *  view's exact pipeline, one truth with the registry) */
+const defectListRows = computed(() => {
+  const filtered = defectQuickRows.value.filter((r) => matchesChips(r, defectChips.value))
+  const dir = defectSortDir.value === 'asc' ? 1 : -1
+  return [...filtered].sort((a, b) => {
+    const va = sortValueOf(a, defectSortKey.value)
+    const vb = sortValueOf(b, defectSortKey.value)
+    if (va < vb) return -1 * dir
+    if (va > vb) return 1 * dir
+    return a.id < b.id ? -1 : 1
+  })
+})
+
+// ── the bulk selection (the owner's refinement 2: checkboxes + merge/
+//    delete/mute, SAME as the main defect view): the ONE engine
+//    (useRegistryBulk) mounted with this surface's feeds ──────────
+const defectSelectedIds = ref(new Set<string>())
+const defectCursorId = ref('')
+function toggleDefectRowSel(row: UnifiedRow, on: boolean) {
+  const next = new Set(defectSelectedIds.value)
+  if (on) next.add(row.id)
+  else next.delete(row.id)
+  defectSelectedIds.value = next
+}
+const defectAllSelected = computed(
+  () => defectListRows.value.length > 0 && defectListRows.value.every((r) => defectSelectedIds.value.has(r.id)),
+)
+function toggleDefectAll(on: boolean) {
+  defectSelectedIds.value = on ? new Set(defectListRows.value.map((r) => r.id)) : new Set()
+}
+/** rows the chips/search hide leave the selection (the bulk bar acts
+ *  on exactly the rows the reader can see) */
+watch(defectListRows, (shown) => {
+  if (!defectSelectedIds.value.size) return
+  const visible = new Set(shown.map((r) => r.id))
+  const kept = [...defectSelectedIds.value].filter((id) => visible.has(id))
+  if (kept.length !== defectSelectedIds.value.size) defectSelectedIds.value = new Set(kept)
+})
+
+/** the T1 engine for the bulk actions (a second T1 anywhere flushes
+ *  the first; the report pane's own lifetime installs/uninstalls it) */
+const defectDeferred = useDeferredAction()
+defectDeferred.install()
+
+const defectBulk = useRegistryBulk({
+  project: () => project.value,
+  rows: () => defectListRows.value,
+  selectedIds: defectSelectedIds,
+  acting: defectActing,
+  deferred: defectDeferred,
+  queue: runSuggestions,
+  queueTotal: runSuggestionsTotal,
+  refetch: () => void onTestDefectsChanged(),
+  openOpenList: () => {
+    defectChips.value = new Set(['open'])
+  },
+})
+
+/** the batched timeline feed (S0): the run's defect rows' sparklines */
+const defectTimelines = ref<DefectTimelines>({})
+let defectTimelineSeq = 0
+async function loadDefectTimelines() {
+  const ids = defectListRows.value
+    .filter((r) => r.kind === 'defect')
+    .map((r) => r.id)
+    .slice(0, TIMELINE_IDS_CAP)
+  const seq = ++defectTimelineSeq
+  if (!ids.length) {
+    defectTimelines.value = {}
+    return
+  }
+  try {
+    const res = await api<{ data: DefectTimelines }>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/defects/timeline`,
+      { params: { ids: ids.join(','), runs: String(SPARK_RUNS) } },
+    )
+    if (seq === defectTimelineSeq) defectTimelines.value = res.data ?? {}
+  } catch {
+    if (seq === defectTimelineSeq) defectTimelines.value = {}
+  }
+}
+const defectTimelineKey = computed(() =>
+  [...defectListRows.value.filter((r) => r.kind === 'defect').map((r) => r.id).slice(0, TIMELINE_IDS_CAP)].sort().join(','),
+)
+watch(defectTimelineKey, () => void loadDefectTimelines())
+
+/** the page-note truth + the total (the lane's count line) */
+const defectPageTotals = computed(() => ({
+  open: defectChipCounts.value.open,
+  closed: defectChipCounts.value.closed,
+  queue: defectChipCounts.value.queue,
+  muted: 0,
+  shownOpen: defectsRows.value.filter((d) => defectBucket(d.state) === 'open').length,
+  shownClosed: defectsRows.value.filter((d) => defectBucket(d.state) === 'closed').length,
+  shownQueue: runSuggestions.value.length,
+  shownMuted: 0,
+}))
+const defectTotalCount = computed(
+  () => defectChipCounts.value.open + defectChipCounts.value.closed + defectChipCounts.value.queue,
+)
+
+// the search refetches through the same debounced lane (the registry's law)
+let defectSearchTimer: ReturnType<typeof setTimeout> | null = null
+watch(defectSearch, () => {
+  if (defectSearchTimer) clearTimeout(defectSearchTimer)
+  defectSearchTimer = setTimeout(() => void fetchDefects(), 300)
+})
+
+const defectSelectionId = computed(() => selectedDefectId.value || selectedSuggestionId.value)
+const defectPagerIndex = computed(() =>
+  defectListRows.value.findIndex((r) => r.id === defectSelectionId.value),
+)
+const defectPagerText = computed(() =>
+  defectPagerIndex.value >= 0
+    ? `${defectPagerIndex.value + 1} / ${defectListRows.value.length}`
+    : `${defectListRows.value.length} row${defectListRows.value.length === 1 ? '' : 's'}`,
+)
+
+/** pick a row (the channel follows the kind); the strip disarms — a
+ *  plain open never arms the consequence strip */
+function onPickDefectRow(row: UnifiedRow) {
+  defectArmStrip.value = null
+  selectedAttachmentId.value = ''
+  if (row.kind === 'defect') {
+    selectedSuggestionId.value = ''
+    selectedDefectId.value = row.id
+  } else {
+    selectedDefectId.value = ''
+    selectedSuggestionId.value = row.id
+  }
+}
+
+/** THE ROW'S PRIMARY VERB (the registry's own law): a T0 queue row
+ *  confirms straight from the row — one click; a tiered one opens
+ *  its detail WITH the strip armed (the consequence is stated before
+ *  the verb fires); a defect row just opens */
+function onDefectRowPrimary(row: UnifiedRow) {
+  if (row.kind === 'queue' && row.suggestion) {
+    if (!queueConfirmNeedsStrip(row.suggestion)) {
+      void confirmRunSuggestion(row.suggestion)
+      return
+    }
+    defectArmStrip.value = 'confirm'
+    onPickDefectRow(row)
+  }
+}
+
+function goDefectNeighbor(delta: 1 | -1) {
+  const at = defectPagerIndex.value
+  if (at < 0) return
+  const next = defectListRows.value[at + delta]
+  if (next) onPickDefectRow(next)
+}
+
+/** DefectView's open-defect (a merge's survivor, the issue strip's
+ *  target): stay in the run lens, select that defect */
+function onDefectOpenDefect(id: string) {
+  defectArmStrip.value = null
+  selectedSuggestionId.value = ''
+  selectedDefectId.value = id
+}
+
+function clearDefectSelection() {
+  selectedDefectId.value = ''
+  selectedSuggestionId.value = ''
+  defectTests.value = []
+  defectTestsLoading.value = false
+}
+
+// ── the list|detail split (fix-defect-surfaces-2, the owner's
+//    refinement: "Defect details needs to be at the same location the
+//    test details are"): the DETAIL rides the report's own right
+//    plane (where a test's detail renders), NOT a side-by-side inside
+//    the tab — the list keeps the tab body. The DefectView's in-place
+//    FULL width collapses the report's tree column (the registry's
+//    exact full law: the list hides, the shell stays); Esc exits full
+//    first, then closes the selection.
+const defectDetailFull = ref(false)
+/** the defect detail OWNS the report's right plane: the Defects tab
+ *  is active, a row is selected, and no test is open — the report's
+ *  test bar hands the plane to DefectView's own bar (the same
+ *  location, the same style) */
+const defectDetailOwnsPlane = computed(
+  () =>
+    paneTab.value === 'defects' &&
+    !!defectSelectionId.value &&
+    !selected.value &&
+    !selectLoading.value &&
+    !selectMissing.value,
+)
+/** the tree column collapses exactly while the defect detail owns
+ *  the plane at full width */
+const defectTreeHidden = computed(() => defectDetailOwnsPlane.value && defectDetailFull.value)
+/** the detail's close ladder (DefectView's Esc/button): full first,
+ *  then the selection — the registry's own order */
+function onDefectDetailClose() {
+  if (defectDetailFull.value) {
+    defectDetailFull.value = false
+    return
+  }
+  clearDefectSelection()
+}
+watch(
+  defectDetailOwnsPlane,
+  (owns) => {
+    // leaving the plane's defect state always restores the tree (a
+    // stale full-width collapse must never outlive its selection)
+    if (!owns) defectDetailFull.value = false
+  },
+)
+watch(
+  defectTreeHidden,
+  (h) => {
+    treeCollapsed.value = h
+  },
+  { immediate: true },
+)
+
+// ── the run-scoped tests list (the owner's "list with all tests in
+//    this test run"): the selected defect's occurrences, walked
+//    newest-first and filtered to THIS run — a bounded walk (the
+//    occurrences endpoint has no testrun dimension), the honest cap
+//    note when the walk stops early. NO cache, NO membership law:
+//    picking a defect never touches the open test (the #rid law
+//    stays every test open's own). ──────────────────────────
 interface DefectTestRow {
   resultId: string
   caseId: string
@@ -1885,13 +2242,7 @@ let dtseq = 0
 const DEFECT_OCCURRENCE_PAGE = 200
 const DEFECT_OCCURRENCE_PAGES = 3 // 600 newest occurrences walked, then honest cap
 
-/** the walked tests per defect (this run's scope), cached so a
- *  defect RE-switch renders instantly and the membership law can
- *  judge a cached walk. Cleared on every defects-feed landing (a
- *  fresh feed means fresh occurrences); bounded at the newest 24. */
-const defectTestsCache = new Map<string, { rows: DefectTestRow[]; capped: boolean }>()
-
-async function fetchDefectTests(defectId: string): Promise<DefectTestRow[] | null> {
+async function loadDefectTests(defectId: string) {
   const mySeq = ++dtseq
   defectTestsLoading.value = true
   defectTestsCapped.value = false
@@ -1925,73 +2276,23 @@ async function fetchDefectTests(defectId: string): Promise<DefectTestRow[] | nul
       if (!cursor) break
       if (page === DEFECT_OCCURRENCE_PAGES - 1) capped = true
     }
-    if (mySeq !== dtseq) return null
+    if (mySeq !== dtseq) return
     // newest first (the endpoint's order kept), deduped by result
     const seen = new Set<string>()
-    const deduped = rows.filter((r) => (seen.has(r.resultId) ? false : seen.add(r.resultId)))
-    defectTests.value = deduped
+    defectTests.value = rows.filter((r) => (seen.has(r.resultId) ? false : seen.add(r.resultId)))
     defectTestsCapped.value = capped
-    defectTestsCache.set(defectId, { rows: deduped, capped })
-    if (defectTestsCache.size > 24) defectTestsCache.delete(defectTestsCache.keys().next().value ?? '')
-    return deduped
   } catch {
-    if (mySeq !== dtseq) return null
+    if (mySeq !== dtseq) return
     defectTests.value = [] // the pane degrades to the honest empty state
-    return null
   } finally {
     if (mySeq === dtseq) defectTestsLoading.value = false
   }
 }
 
-/** THE MEMBERSHIP LAW (the owner's report 1: a defect switch must
- *  always visibly change the tests): an open test survives a defect
- *  switch only when it belongs to the new defect's tests in THIS
- *  run — else it clears honestly (a dismissal: the hash is replaced
- *  away, no history entry). Judged against a SUCCESSFUL walk only —
- *  a failed walk knows nothing — and only on a VIEWER-DRIVEN pick:
- *  the feed's background auto-pick (boot, a live settle) never
- *  closes an open test (the demo-proven trap: a deep-linked detail
- *  vanished ~500ms after boot because the auto-picked first defect
- *  didn't contain it). */
-function enforceDefectMembership(rows: DefectTestRow[]) {
-  const rid = parsedHash.value.rid
-  if (rid && !rows.some((r) => r.resultId === rid)) clearSelection()
-}
-
-/** pick a defect: `enforce` marks a VIEWER-DRIVEN pick (the picker),
- *  which the membership law judges; the feed's own hand-offs (the
- *  landing auto-pick, a settle's first-remaining pick) pass false */
-function selectDefect(d: Defect, enforce = false) {
-  if (selectedDefectId.value === d.id) return
-  selectedDefectId.value = d.id
-  selectedAttachmentId.value = ''
-  // a cached walk renders instantly (and the membership law judges
-  // it now); a fresh one clears the list honestly first — the new
-  // defect's tests are NOT the old defect's, a stale flash would lie
-  const cached = defectTestsCache.get(d.id)
-  if (cached) {
-    defectTests.value = cached.rows
-    defectTestsCapped.value = cached.capped
-    defectTestsLoading.value = false
-    if (enforce) enforceDefectMembership(cached.rows)
-    return
-  }
-  defectTests.value = []
-  void (async () => {
-    const rows = await fetchDefectTests(d.id)
-    if (rows === null || selectedDefectId.value !== d.id) return
-    if (enforce) enforceDefectMembership(rows)
-  })()
-}
-function clearDefectSelection() {
-  selectedDefectId.value = ''
-  defectTests.value = []
-}
 watch(selectedDefectId, (id) => {
-  if (!id) {
-    defectTests.value = []
-    defectTestsLoading.value = false
-  }
+  defectTests.value = []
+  defectTestsLoading.value = false
+  if (id) void loadDefectTests(id)
 })
 
 /** open one of the selected defect's tests: the SAME law every test
@@ -2449,9 +2750,10 @@ watch(
       // stale Defects badge under the new run's header for the fetch
       // window is a lie, even a brief one)
       defectsRows.value = []
-      defectSuggestions.value = []
       runSuggestions.value = []
+      runSuggestionsTotal.value = 0
       selectedDefectId.value = ''
+      selectedSuggestionId.value = ''
       defectFilter.value = ''
       selectedAttachmentId.value = ''
       // the globals section is run-scoped the same way (a stale fold
@@ -2629,7 +2931,7 @@ onBeforeUnmount(() => {
   // fan-out is pure noise on the next page's fetch budget)
   if (tabDataTimer) clearTimeout(tabDataTimer)
   dseq++
-  sgseq++
+  rsgseq++
   dtseq++
   fgseq++
 })
@@ -2752,7 +3054,10 @@ const durationText = computed(() => {
     data-testid="testrun-report"
   >
     <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
-    <aside class="rp-left">
+    <aside
+      v-show="!treeCollapsed"
+      class="rp-left"
+    >
       <header class="rp-head">
         <!-- ITEM 6 (report-v3) + ONE SHELL (fix-one-shell M4): with the
              app shell present the trail lives in the TOP BAR (Projects ›
@@ -3570,14 +3875,22 @@ const durationText = computed(() => {
           </div>
         </div>
 
-        <!-- ══ DEFECTS (fix-defect-tab-ux, the PICKER composition — the
-               owner's report 1: "a dropdown on the left page with the
-               defect where the tests are shown, a click opens then the
-               test on the right"): the run-scoped structured filter,
-               the defect PICKER, the picked defect's tests BELOW it
-               (a click opens the detail on the RIGHT — the
-               master-detail is never covered), and the merge-candidate
-               suggestions -->
+        <!-- ══ DEFECTS (fix-defect-surfaces-2 C, the owner's correction
+               2026-11-19: "I want a list of tests with the defect in
+               the main defect tab for a test run. No drop down menu,
+               just a list with all defects (confirmed and suggestion)
+               with same or similar filters as in the main defect view.
+               When I select a defect show the defect details on the
+               right, including a list with all tests in this test
+               run"): the MAIN VIEW's shape, run-scoped — a flat
+               unified list (this run's defects + its pending
+               suggestions, the blue clock state) behind the main
+               view's chips (Open/Closed/Suggested; no Muted) and the
+               SAME defects-context TorFilter the registry mounts, the
+               hidden non-removable testrun== scope ANDing with
+               whatever the viewer adds; the FULL DefectView on the
+               right with the run-scoped tests list above it. The
+               picker composition is gone (DefectPicker deleted). -->
         <div
           v-if="paneVisited.has('defects')"
           v-show="paneTab === 'defects'"
@@ -3591,30 +3904,24 @@ const durationText = computed(() => {
             class="rp-tabbody-inner"
             data-testid="run-defects-body"
           >
-            <TorFilter
-              class="rp-defect-filter"
-              :filter="defectFilter"
-              :error="defectsFilterError"
-              context="defects"
-              :project="project"
-              placeholder="Filter defects: status, category, test case"
-              label="Filter this run's defects by status, category or test case (scoped to this run)"
-              testid="run-defect-filter"
-              @update:filter="defectFilter = $event"
-            />
-
-            <!-- THE HONEST LOADING (the owner's report 2: "show proper
-               loading/progress"): the feed's first load renders the
-               composition's SHAPE as skeletons — the picker bar, then
-               test rows — never a blank pause (a refresh with rows
-               loaded never blanks them, the B3 law) -->
+            <!-- THE FLAT LIST (fix-defect-surfaces-2 C + the owner's
+                 refinement 2: "No drop down menu, just a list with all
+                 defects (confirmed and suggestion) with same or similar
+                 filters as in the main defect view. In a testrun I
+                 should also be able to merge, delete and mute defects
+                 (with checkboxes, same as with the main defect view)"):
+                 the MAIN VIEW'S OWN LANE mounted on this run's scoped
+                 feeds — the chips, the search, the structured filter
+                 (the hidden non-removable testrun== scope ANDs on the
+                 wire), the TWO-LINE rows and the checkbox bulk bar are
+                 the registry's own components, never a fork. The DETAIL
+                 rides the report's right plane (refinement 1). -->
             <div
-              v-if="defectsLoading && !defectsRows.length"
-              class="rp-tabbody-loading"
+              v-if="defectsLoading && !runDefectRows.length"
+              class="rp-defrows-loading"
               data-testid="run-defects-loading"
               aria-busy="true"
             >
-              <span class="rp-skelbar" />
               <ul class="rp-skelrows">
                 <li
                   v-for="i in 6"
@@ -3627,232 +3934,72 @@ const durationText = computed(() => {
                 </li>
               </ul>
             </div>
-
             <template v-else>
-              <!-- THE DEFECT PICKER: this run's defects in a combobox; the
-                 pick drives the test list below (auto-picked from the
-                 feed's first defect on landing) -->
-              <DefectPicker
-                :defects="defectsRows"
-                :selected-id="selectedDefectId"
+              <RegistryLane
                 :project="project"
-                @select="(d: Defect) => selectDefect(d, true)"
+                :rows="defectListRows"
+                :chips="defectChips"
+                :chip-counts="defectChipCounts"
+                :total-count="defectTotalCount"
+                :page-totals="defectPageTotals"
+                :search="defectSearch"
+                :filter="defectFilter"
+                :filter-error="defectsFilterError"
+                :cat="defectCat"
+                :override="defectMatch === 'override'"
+                :sort-key="defectSortKey"
+                :sort-dir="defectSortDir"
+                :selected-ids="defectSelectedIds"
+                :selected-row-id="defectSelectionId"
+                :cursor-id="defectCursorId"
+                :acting="defectActing"
+                :all-shown-selected="defectAllSelected"
+                :bulk-mute-cases="defectBulk.bulkMuteCases.value"
+                :bulk-mute-loading="defectBulk.bulkMuteLoading.value"
+                view="list"
+                :timelines="defectTimelines"
+                @chip="toggleDefectChip"
+                @chip-clear="defectChips = new Set()"
+                @update:search="defectSearch = $event"
+                @update:filter="defectFilter = $event"
+                @update:cat="defectCat = $event"
+                @toggle-override="defectMatch = defectMatch === 'override' ? '' : 'override'"
+                @sort="toggleDefectSort"
+                @view="() => {}"
+                @toggle-row="toggleDefectRowSel"
+                @toggle-all="toggleDefectAll"
+                @bulk-transition="defectBulk.bulkTransition"
+                @bulk-transition-now="(to: string) => defectBulk.bulkTransition(to, true)"
+                @bulk-category="defectBulk.bulkCategory"
+                @bulk-merge="defectBulk.bulkMerge"
+                @queue-merge="defectBulk.queueMergeMany"
+                @bulk-mute-open="defectBulk.openBulkMute"
+                @bulk-mute-done="defectBulk.onBulkMuteDone"
+                @queue-bulk="defectBulk.queueBulk"
+                @clear="defectSelectedIds = new Set()"
+                @open="onPickDefectRow"
+                @primary="onDefectRowPrimary"
+                @set-cursor="(id: string) => (defectCursorId = id)"
+                @toggle-help="() => {}"
               />
-
-              <!-- THE PICKED DEFECT'S TESTS in this run: one row per
-                 occurrence; a click opens the detail on the RIGHT (the
-                 #rid push law) — the list stays, never covered -->
+              <p
+                v-if="defectsRows.length > DEFECT_FETCH_CAP"
+                class="rp-none rp-deflist-cap"
+              >
+                + defects beyond the first {{ DEFECT_FETCH_CAP }}: open this run in Defects.
+              </p>
+              <!-- the footer (the cross-surface escape hatch) -->
               <div
-                v-if="selectedDefect"
-                class="rp-dtests"
-                data-testid="run-defect-tests"
+                class="rp-defects-footer"
+                data-testid="run-defects-footer"
               >
-                <p class="rp-scope-hint rp-dtests-hint">
-                  Tests with this defect in this run
-                  <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }} in this run</span>
-                  <router-link
-                    class="rp-defects-all"
-                    :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: selectedDefect.id } }"
-                    :title="`Open ${selectedDefect.title} in Defects`"
-                  >Open in Defects</router-link>
-                </p>
-                <ul
-                  v-if="defectTestsLoading && !defectTests.length"
-                  class="rp-skelrows rp-dtests-list"
-                  data-testid="run-defect-tests-loading"
-                  aria-busy="true"
-                >
-                  <li
-                    v-for="i in 5"
-                    :key="i"
-                    class="rp-skelrow"
-                  >
-                    <span class="rp-skblock sq" />
-                    <span class="rp-skblock w60" />
-                    <span class="rp-skblock w15" />
-                  </li>
-                </ul>
-                <ul
-                  v-else-if="defectTests.length"
-                  class="rp-dtests-list"
-                >
-                  <li
-                    v-for="t in defectTests"
-                    :key="t.resultId"
-                  >
-                    <button
-                      type="button"
-                      class="rp-dt-row"
-                      :class="{ sel: selected?.id === t.resultId }"
-                      :aria-current="selected?.id === t.resultId ? 'true' : undefined"
-                      :data-testid="`run-defect-test-${t.resultId}`"
-                      :title="`${t.name} · ${t.status}; click to open the test detail on the right`"
-                      @click="openDefectTest(t.resultId)"
-                    >
-                      <StatusLabel :status="t.status" />
-                      <span class="rp-dt-name">{{ t.name }}</span>
-                      <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
-                    </button>
-                  </li>
-                </ul>
-                <p
-                  v-else
-                  class="rp-none"
-                >
-                  No tests with this defect in this run (its occurrences here were pruned or hidden).
-                </p>
-                <p
-                  v-if="defectTestsCapped"
-                  class="rp-none"
-                >
-                  occurrence walk capped: open the defect in Defects for the full history.
-                </p>
+                <router-link
+                  class="rp-defects-all"
+                  data-testid="run-defects-all"
+                  :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
+                >This run in Defects →</router-link>
               </div>
-
-              <p
-                v-else-if="defectsRows.length"
-                class="rp-none"
-              >
-                Pick a defect above to list its tests in this run.
-              </p>
-              <p
-                v-else
-                class="rp-none"
-                data-testid="run-defects-empty"
-              >
-                {{
-                  hasFailures
-                    ? (runSuggestions.length
-                      ? 'No confirmed defects in this run: its failures pend below, awaiting triage.'
-                      : 'No defects in this run: its failures triaged clean or still unconfirmed.')
-                    : 'No failures in this run: nothing to triage.'
-                }}
-              </p>
             </template>
-
-            <!-- THE RUN'S PENDING SUGGESTIONS (fix-suggestions-surface, the
-               owner: "I have a test run which fails, but no defects, is
-               this possible?") — YES: defects are CONFIRMED entities;
-               the run's unconfirmed failures pend as fingerprint
-               suggestions until triage confirms them. Listed beside the
-               confirmed defects with their per-run counts; each row
-               links to its own surface (the registry's ?s= detail) and
-               keeps the registry's confirm tier law: a T0 row confirms
-               in place, a tiered row routes to the registry's strip -->
-            <template v-if="runSuggestions.length">
-              <p class="rp-scope-hint">
-                Pending suggestions from this run
-              </p>
-              <p class="rp-none rp-law">
-                Defects are confirmed entities: these failures pend as suggestions until triage confirms them.
-              </p>
-              <ul class="rp-defects">
-                <li
-                  v-for="s in runSuggestions"
-                  :key="s.id"
-                  :data-testid="`run-suggest-row-${s.id}`"
-                >
-                  <!-- PARITY (task 4, the owner: "The defect color scheme
-                     does not match the other defects (suggestions are
-                     blue). Also use the same icons"): the registry's
-                     OWN glyph component — the blue Suggested tone + the
-                     clock icon, the one vocabulary every defects surface
-                     reads (never a local amber pill again) -->
-                  <DefectStatusGlyph status="queue" />
-                  <span
-                    class="rp-defect-title"
-                    :title="`${s.message}\n${s.runOccurrences} of this run's failures · ${s.occurrences} total${s.confidence === 'medium' && s.defectId ? ' · merge candidate' : ''}`"
-                  >{{ s.message || s.id }}</span>
-                  <span class="rp-dim tor-nums">{{ s.runOccurrences }} in this run · {{ s.occurrences }} total</span>
-                  <button
-                    v-if="!runSuggestionNeedsStrip(s)"
-                    type="button"
-                    class="rp-suggest-confirm"
-                    :data-testid="`run-suggest-confirm-${s.id}`"
-                    :disabled="confirmingRunSuggestion === s.id"
-                    :title="`Confirm: create the defect, attach its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'}`"
-                    @click="confirmRunSuggestion(s)"
-                  >
-                    {{ confirmingRunSuggestion === s.id ? 'Confirming…' : 'Confirm' }}
-                  </button>
-                  <router-link
-                    class="rp-defect-open"
-                    :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue', s: s.id } }"
-                    :title="`Open this suggestion in Defects${runSuggestionNeedsStrip(s) ? ' (the confirm strip states the consequence first)' : ''}`"
-                    :aria-label="`Open suggestion ${s.message || s.id} in Defects`"
-                    :data-testid="`run-suggest-open-${s.id}`"
-                  ><TorIcon
-                    name="external"
-                    :size="12"
-                  /></router-link>
-                </li>
-              </ul>
-            </template>
-
-            <!-- THE SUGGESTIONS (the owner: "under defects I want to see
-                 suggestions as well") — the registry's merge candidates
-                 into this run's defects -->
-            <template v-if="defectSuggestions.length || defectsRows.length">
-              <p class="rp-scope-hint">
-                Merge suggestions into this run’s defects
-              </p>
-              <template v-if="defectSuggestions.length">
-                <ul class="rp-defects">
-                  <li
-                    v-for="s in defectSuggestions"
-                    :key="s.id"
-                  >
-                    <DefectStatusGlyph status="queue" />
-                    <span
-                      class="rp-defect-title"
-                      :title="`${s.message}\nmerge candidate into ${defectsRows.find((d) => d.id === s.defectId)?.title ?? s.defectId}`"
-                    >{{ s.message || s.caseId }}</span>
-                    <span class="rp-dim tor-nums">{{ s.occurrences }}×</span>
-                  </li>
-                </ul>
-                <p class="rp-none">
-                  <router-link
-                    class="rp-defects-all"
-                    :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
-                  >Confirm or dismiss suggestions in Defects →</router-link>
-                </p>
-              </template>
-              <!-- the honest empty note (the critic round): the section
-                 header promises suggestions — say so when the registry's
-                 queue carries none for this run's defects, never collapse
-                 silently -->
-              <p
-                v-else
-                class="rp-none"
-                data-testid="run-defects-no-suggestions"
-              >
-                No merge suggestions for this run’s defects.
-              </p>
-            </template>
-            <p
-              v-if="defectsRows.length > DEFECT_FETCH_CAP"
-              class="rp-none"
-            >
-              + defects beyond the first {{ DEFECT_FETCH_CAP }}: open this run in Defects.
-            </p>
-            <!-- THE TWO LINKS AS THE FOOTER (task 4, the owner's ask 5:
-               "maybe as footer in the defect view"): the two
-               cross-surface links, one quiet strip pinned at the pane's
-               bottom — never scattered mid-list paragraphs -->
-            <div
-              class="rp-defects-footer"
-              data-testid="run-defects-footer"
-            >
-              <router-link
-                class="rp-defects-all"
-                :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue' } }"
-              >All suggestions in Defects →</router-link>
-              <router-link
-                class="rp-defects-all"
-                data-testid="run-defects-all"
-                :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
-              >This run in Defects →</router-link>
-            </div>
           </div>
         </div>
 
@@ -3980,6 +4127,7 @@ const durationText = computed(() => {
          pointer capture, double-click/Enter reset. The width model
          (pane px + persistence) stays local. -->
     <SplitDivider
+      v-show="!treeCollapsed"
       label="Resize the tree pane"
       :min="SPLIT_MIN"
       :max="splitMax"
@@ -4006,7 +4154,14 @@ const durationText = computed(() => {
       aria-label="Test details"
       @keydown="onPanelKeydown"
     >
-      <div class="rp-rightbar">
+      <!-- the plane's own bar HIDES while the defect detail owns the
+           plane: DefectView carries its own (the pager · Full size ·
+           standalone · Close family, the screenshot's reference) at the
+           same geometry — never two stacked bars -->
+      <div
+        v-if="!defectDetailOwnsPlane"
+        class="rp-rightbar"
+      >
         <span class="rp-right-spacer" />
         <!-- prev/next + position sit TOP-RIGHT (the proposal's exact
              wording); full-size/external follow after a soft separator.
@@ -4096,12 +4251,15 @@ const durationText = computed(() => {
         </button>
       </div>
 
-      <!-- ══ THE RIGHT PLANE (fix-defect-tab-ux): the Defects tab no
-           longer claims a right-plane block of its own — its test
-           list lives LEFT under the picker, so the detail payload
-           (ReportDetailBody: the open test's detail, resolving,
-           missing, or the run overview) owns the right at every tab;
-           only the Attachments tab's preview keeps its pane block -->
+      <!-- ══ THE RIGHT PLANE: the report's ONE detail location. An
+           open TEST always owns it (the #rid law); the Attachments
+           tab's preview and the run's Defects tab's DETAIL (the
+           owner's refinement 2026-11-19: "Defect details needs to be
+           at the same location the test details are") take the same
+           plane while their tab is active and no test is open — the
+           reader stays in the familiar geometry, the buttons and
+           tabs are the defect view's OWN components (the screenshot
+           reference), never a local re-style -->
 
       <!-- ══ THE ATTACHMENT PREVIEW STATE (the Attachments tab's
            master-detail right plane): the shared AttachmentChip in its
@@ -4120,6 +4278,113 @@ const durationText = computed(() => {
           :link="globalChipLink(selectedAttachment)"
           :href-override="globalBodyUrl(selectedAttachment.id)"
           expanded
+        />
+      </div>
+
+      <!-- ══ THE DEFECT DETAIL STATE (fix-defect-surfaces-2 C, the
+           owner's refinement: "Use same style for the buttons as in
+           the defect view. You probably can use the same
+           component(s)"): a selected row in the run's Defects tab
+           takes the report's detail plane — the run-scoped tests list
+           above the FULL DefectView (its own buttons, strips, tabs,
+           lifecycle). An open TEST still wins the plane; Back/Close
+           returns here; leaving the tab keeps the pick but returns
+           the plane to the test/overview payload -->
+      <div
+        v-else-if="defectDetailOwnsPlane"
+        class="rp-detail rp-defdetail"
+        data-testid="run-defect-detail"
+      >
+        <!-- THE RUN-SCOPED TESTS LIST (the owner: "including a list
+             with all tests in this test run"): the selected defect's
+             occurrences in THIS run, one row per result; a click opens
+             the test detail (the #rid push law — the test then owns
+             this plane) -->
+        <section
+          v-if="selectedDefect"
+          class="rp-rtests"
+          aria-label="Tests with this defect in this test run"
+        >
+          <p class="rp-rtests-h">
+            Tests in this test run
+            <span class="rp-dim tor-nums">{{ defectTests.length }} test{{ defectTests.length === 1 ? '' : 's' }}</span>
+          </p>
+          <ul
+            v-if="defectTestsLoading && !defectTests.length"
+            class="rp-skelrows rp-rtests-list"
+            data-testid="run-defect-tests-loading"
+            aria-busy="true"
+          >
+            <li
+              v-for="i in 3"
+              :key="i"
+              class="rp-skelrow"
+            >
+              <span class="rp-skblock sq" />
+              <span class="rp-skblock w60" />
+              <span class="rp-skblock w15" />
+            </li>
+          </ul>
+          <ul
+            v-else-if="defectTests.length"
+            class="rp-rtests-list"
+            data-testid="run-defect-tests"
+          >
+            <li
+              v-for="t in defectTests"
+              :key="t.resultId"
+            >
+              <button
+                type="button"
+                class="rp-dt-row"
+                :class="{ sel: selected?.id === t.resultId }"
+                :aria-current="selected?.id === t.resultId ? 'true' : undefined"
+                :data-testid="`run-defect-test-${t.resultId}`"
+                :title="`${t.name} · ${t.status}; click to open the test detail`"
+                @click="openDefectTest(t.resultId)"
+              >
+                <StatusLabel :status="t.status" />
+                <span class="rp-dt-name">{{ t.name }}</span>
+                <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
+              </button>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="rp-none"
+          >
+            No tests with this defect in this run (its occurrences here were pruned or hidden).
+          </p>
+          <p
+            v-if="defectTestsCapped"
+            class="rp-none"
+          >
+            occurrence walk capped: open the defect in Defects for the full history.
+          </p>
+        </section>
+
+        <DefectView
+          :project="project"
+          :defect-id="selectedDefectId"
+          :suggestion="selectedSuggestion"
+          :rows="defectsRows"
+          :open-suggestions="runSuggestions"
+          :arm="defectArmStrip"
+          :acting="defectActing"
+          :full="defectDetailFull"
+          :pager-text="defectPagerText"
+          :pager-index="defectPagerIndex"
+          :row-count="defectListRows.length"
+          @changed="() => void onTestDefectsChanged()"
+          @review-queue="defectChips = new Set(['queue'])"
+          @confirm="(s: SignatureSuggestion) => void confirmRunSuggestion(s)"
+          @dismiss="(s: SignatureSuggestion) => void dismissRunSuggestion(s)"
+          @demute="() => void onTestDefectsChanged()"
+          @open-defect="onDefectOpenDefect"
+          @prev="goDefectNeighbor(-1)"
+          @next="goDefectNeighbor(1)"
+          @close="onDefectDetailClose()"
+          @toggle-full="defectDetailFull = !defectDetailFull"
         />
       </div>
 
@@ -5021,36 +5286,224 @@ const durationText = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* ── THE DEFECTS TAB'S PICKER COMPOSITION (fix-defect-tab-ux): the
- * picked defect's tests list LEFT, under the picker; a click opens
- * the detail RIGHT (never covering this list) */
-.rp-dtests {
+/* ── THE DEFECTS TAB AS THE MAIN VIEW (fix-defect-surfaces-2 C): a
+ * flat unified list owning the tab body (chips + the structured
+ * filter + rows, the pane's own scroll); the DETAIL rides the
+ * report's right plane (the owner's refinement — the same location
+ * the test details are) */
+.rp-deflist {
   display: flex;
   flex-direction: column;
-}
-.rp-dtests-hint {
-  display: flex;
-  align-items: baseline;
   gap: var(--tor-space-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-3);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.rp-dtests-hint .rp-dim {
+/* the chips: the main view's status grammar, single-select, whole-set
+ * badges (filled count pills — the status capsule grammar) */
+.rp-defchips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.rp-dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
   font-size: var(--tor-text-min);
-  letter-spacing: 0;
-  text-transform: none;
+  cursor: pointer;
 }
-.rp-dtests-hint .rp-defects-all {
-  margin-left: auto;
+.rp-dchip b {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+.rp-dchip:hover:not(:disabled),
+.rp-dchip:focus-visible {
+  border-color: var(--color-border-strong);
+  background: var(--color-control-bg-hover);
+}
+.rp-dchip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-dchip.active {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+}
+.rp-dchip.active b {
+  color: var(--color-text-secondary);
+}
+.rp-dchip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rp-defcount {
+  margin: 0;
+  color: var(--color-text-muted);
   font-size: var(--tor-text-min);
-  text-transform: none;
-  letter-spacing: 0;
 }
-.rp-dtests-list {
+/* the unified rows: glyph + title + counts (+ the queue row's one-click
+ * Confirm); the selected row carries the family's selected family */
+.rp-defrows {
   list-style: none;
-  margin: var(--tor-space-1) 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.rp-defrows-loading {
+  padding-top: var(--tor-space-1);
+}
+.rp-defrow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border-radius: var(--tor-radius-control);
+}
+.rp-defrow-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.rp-defrow-main:hover,
+.rp-defrow-main:focus-visible {
+  border-color: var(--color-border-subtle);
+  background: var(--color-control-bg-hover);
+}
+.rp-defrow-main:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-defrow.sel .rp-defrow-main {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.rp-defrow-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-defrow-confirm {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--color-intent-primary-bg);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-intent-primary-bg);
+  /* the button law (B2-02): a primary fill pairs with its OWN on-bg ink */
+  color: var(--color-intent-primary-on-bg);
+  font: inherit;
+  font-size: var(--tor-text-min);
+  cursor: pointer;
+}
+.rp-defrow-confirm:hover:not(:disabled),
+.rp-defrow-confirm:focus-visible {
+  filter: brightness(1.05);
+}
+.rp-defrow-confirm:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-defrow-confirm:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* the DETAIL PLANE BLOCK (the owner's refinement: the defect detail
+ * rides the report's detail plane geometry): the run-scoped tests
+ * list above the full DefectView, each scrolls itself */
+.rp-defdetail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: var(--tor-space-2);
+}
+.rp-defdetail > [data-testid='defect-view'] {
+  flex: 1;
+  min-height: 0;
+}
+.rp-rtests {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-1);
+  max-height: 34%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: var(--tor-space-2) var(--tor-space-3) 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.rp-rtests-h {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--tor-space-2);
+  font-size: var(--tor-text-min);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.rp-rtests-h .rp-dim {
+  font-size: var(--tor-text-min);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 400;
+}
+.rp-rtests-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--tor-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* the quiet inline link-button (the empty state's Show all) */
+.rp-linklike {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-min);
+  cursor: pointer;
+}
+.rp-linklike:hover,
+.rp-linklike:focus-visible {
+  text-decoration: underline;
+}
+.rp-linklike:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .rp-dt-row {
   display: flex;

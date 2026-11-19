@@ -32,6 +32,9 @@ vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 
 const { routes } = await import('@/router/routes')
 const { default: TestRunReportView } = await import('@/views/TestRunReportView.vue')
+// pre-load the registry route target (the tiered row pushes onto it; a cold
+// lazy chunk would still be loading when the assertion runs)
+await import('@/views/DefectsView.vue')
 const { default: ResultsTreeSidebar } = await import('@/components/report/ResultsTreeSidebar.vue')
 const { default: ResultDefectsTab } = await import('@/components/report/ResultDefectsTab.vue')
 const { default: TorFilter } = await import('@/components/filter/TorFilter.vue')
@@ -294,7 +297,10 @@ describe('task 1: the level rail beside the hierarchy selector (the owner: "Open
     const rail = w.find('[data-testid="tree-rail"]')
     expect(rail.exists()).toBe(true)
     const labels = rail.findAll('.tree-rail-btn').map((b) => b.text())
-    expect(labels).toEqual(['Suites', 'Parent', 'Suite', 'Sub-suite'])
+    // REFINEMENT 3e: coarse-to-fine, the all-open Suites position LAST
+    expect(labels).toEqual(['Parent', 'Suite', 'Sub-suite', 'Suites'])
+    // (the mount auto-expanded to the first failure — the marks may
+    // honestly reflect that; the re-derivation law is asserted below)
     // open to the Suite level (depth 2): both root groups expand
     const store = useTreeStateStore()
     await rail.find('[data-testid="tree-rail-2"]').trigger('click')
@@ -308,6 +314,12 @@ describe('task 1: the level rail beside the hierarchy selector (the owner: "Open
     // the contained level buttons mark active (openDepth >= their level)
     expect(rail.find('[data-testid="tree-rail-1"]').classes()).toContain('on')
     expect(rail.find('[data-testid="tree-rail-2"]').classes()).toContain('on')
+    // REFINEMENT 3e: manually closing everything CLEARS the marks (the
+    // state re-derives from the actual open set, not the rail pick)
+    store.collapse(scope, 'g:Failing suite')
+    store.collapse(scope, 'g:Passing suite')
+    await flushPromises()
+    expect(rail.findAll('.tree-rail-btn.on')).toHaveLength(0)
     w.unmount()
   })
 })
@@ -347,20 +359,14 @@ describe('task 7: the expand dialog in embedded mode (the owner: "In dialog mode
   })
 })
 
-describe('task 3: the per-test defect surface (the heart)', () => {
+describe('task 3: the per-test defect surface — the FLAT LIST (fix-defect-surfaces-2 A + refinement 3a)', () => {
   const result = rows[0]!
   function mockDefectFeeds() {
     mockApi((u) => {
-      if (u.includes('/defects/') && u.includes('/occurrences'))
-        return {
-          data: [
-            { resultId: 'ra', testrunId: TESTRUN, caseId: 'case-a', caseName: 'demo#test_login_ready', runTitle: 'demo-1', status: 'failed', createdAt: 100 },
-          ],
-        }
       if (u.includes('/defects') && new URL(u, 'http://x').searchParams.get('filter')?.startsWith('testcase=='))
         return {
           data: [
-            { id: 'dfc-1', projectId: PROJECT, title: 'login 500s', state: 'known', category: 'product', createdBy: 'x', createdAt: 1, updatedAt: 2, occurrences: 7 },
+            { id: 'dfc_01M7TMLOGINMATRIX00000A', projectId: PROJECT, title: 'login 500s', state: 'known', category: 'product', createdBy: 'x', createdAt: 1, updatedAt: 2, occurrences: 7 },
           ],
           page: { total: 1 },
         }
@@ -370,48 +376,60 @@ describe('task 3: the per-test defect surface (the heart)', () => {
             { id: 'sug-1', projectId: PROJECT, kind: 'fingerprint', caseId: 'case-a', resultId: 'ra', category: 'product', state: 'open', sampleStatus: 'failed', sampleMessage: 'Connection refused', occurrences: 1, firstSeenAt: 1, lastSeenAt: 2 },
           ],
         }
-      if (u.includes('/testcases/') && u.includes('/results'))
-        return {
-          data: [
-            { id: 'ra', status: 'failed', createdAt: 100, startMs: 100, testrun: { id: TESTRUN, title: 'demo-1' } },
-            { id: 'rprior', status: 'passed', createdAt: 50, startMs: 50, testrun: { id: 'lprior', title: 'demo-0' } },
-          ],
-          page: { total: 2 },
-        }
       return undefined
     })
   }
 
-  it('renders the master rows (defect + suggestion) with the registry glyphs, the run-history rail, and the defect tests below', async () => {
-    mockDefectFeeds()
+  async function mountTab(props: Record<string, unknown> = {}) {
     const w = mount(ResultDefectsTab, {
-      props: { project: PROJECT, testrunId: TESTRUN, result, sampleMessage: 'Connection refused', sampleStatus: 'failed' },
+      props: { project: PROJECT, testrunId: TESTRUN, result, ...props },
+      global: { plugins: [createRouter({ history: createMemoryHistory(), routes })] },
     })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    // the master rows: the confirmed defect AND the pending suggestion
-    expect(w.find('[data-testid="result-defects-row-dfc-1"]').exists()).toBe(true)
+    return w
+  }
+
+  it('the FULL FLAT list renders immediately (refinement 3a: no collapsed sections): two-line rows, the drops stay dropped', async () => {
+    mockDefectFeeds()
+    const w = await mountTab()
+    // the defect row and the suggestion row render with NO section
+    // expansion gesture (the owner: "no collapsed lists")
+    const row = w.find('[data-testid="result-defects-row-dfc_01M7TMLOGINMATRIX00000A"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('DFC-X00000A') // the ULID display law
+    expect(row.text()).toContain('login 500s')
+    // line 2 carries the facts (state · occurrences · category)
+    expect(row.find('.rdt-line2').text()).toContain('Open')
+    expect(row.find('.rdt-line2').text()).toContain('7×')
+    expect(row.find('.rdt-line2').text()).toContain('product')
     expect(w.find('[data-testid="result-defects-row-sug-1"]').exists()).toBe(true)
-    // the left rail lists ALL runs of this test (the current + a prior)
-    expect(w.find('[data-testid="result-defects-runs"]').text()).toContain('demo-1')
-    expect(w.find('[data-testid="result-defects-runs"]').text()).toContain('demo-0')
-    // the selected defect's tests below (image 3's annotation)
-    expect(w.find('[data-testid="result-defects-tests"]').text()).toContain('demo#test_login_ready')
+    // THE DROPS: no run-history rail, no occurrence walk, no sample failure
+    expect(w.find('[data-testid="result-defects-runs"]').exists()).toBe(false)
+    expect(w.find('[data-testid="result-defects-tests"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Sample failure')
+    // ≤10 defects: NO filter lane
+    expect(w.find('[data-testid="result-defects-filter"]').exists()).toBe(false)
+    // the count emit still feeds the tab badge
+    expect(w.emitted('count')?.at(-1)).toEqual([2])
     w.unmount()
   })
 
-  it('a T0 suggestion confirms IN PLACE (POST) and notifies the host; the detail doc never remounts', async () => {
+  it('a row expands inline: the actions (Add issue, Open in Defects) and the id chip', async () => {
     mockDefectFeeds()
-    const w = mount(ResultDefectsTab, {
-      props: { project: PROJECT, testrunId: TESTRUN, result, sampleMessage: 'x', sampleStatus: 'failed' },
-    })
+    const w = await mountTab()
+    await w.find('[data-testid="result-defects-row-dfc_01M7TMLOGINMATRIX00000A"]').trigger('click')
     await flushPromises()
-    await new Promise((r) => setTimeout(r, 0))
-    await flushPromises()
-    // pick the suggestion row, then Confirm
-    await w.find('[data-testid="result-defects-row-sug-1"]').trigger('click')
-    await flushPromises()
+    expect(w.find('[data-testid="result-defects-detail"]').exists()).toBe(true)
+    expect(w.find('[data-testid="result-defects-add-issue"]').exists()).toBe(true)
+    expect(w.find('[data-testid="result-defects-open-dfc_01M7TMLOGINMATRIX00000A"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a T0 suggestion confirms IN PLACE from the row (one click) and notifies the host', async () => {
+    mockDefectFeeds()
+    const w = await mountTab()
     const confirm = w.find('[data-testid="result-defects-confirm"]')
     expect(confirm.exists()).toBe(true)
     await confirm.trigger('click')
@@ -419,6 +437,35 @@ describe('task 3: the per-test defect surface (the heart)', () => {
     const post = apiMock.mock.calls.find(([u, o]) => String(u).includes('/triage/queue/sug-1/confirm') && (o as { method?: string })?.method === 'POST')
     expect(post).toBeTruthy()
     expect(w.emitted('defects-changed')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('a TIERED suggestion never confirms inline — the registry owns the strip (the tier law unchanged)', async () => {
+    mockApi((u) => {
+      if (u.includes('/defects') && new URL(u, 'http://x').searchParams.get('filter')?.startsWith('testcase=='))
+        return { data: [], page: { total: 0 } }
+      if (u.includes('/triage/queue'))
+        return {
+          data: [
+            { id: 'sug-tier', projectId: PROJECT, kind: 'fingerprint', caseId: 'case-a', category: 'product', state: 'open', sampleStatus: 'failed', sampleMessage: 'Flaky rail', occurrences: 9, firstSeenAt: 1, lastSeenAt: 2 },
+          ],
+        }
+      return undefined
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/spaces/general/projects/demo/testruns/l1/report')
+    const w = mount(ResultDefectsTab, {
+      props: { project: PROJECT, testrunId: TESTRUN, result },
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    await w.find('[data-testid="result-defects-confirm"]').trigger('click')
+    await flushPromises()
+    expect(apiMock.mock.calls.some(([u, o]) => String(u).includes('/confirm') && (o as { method?: string })?.method === 'POST')).toBe(false)
+    expect(router.currentRoute.value.name).toBe('defects')
+    expect(router.currentRoute.value.query).toMatchObject({ status: 'queue', s: 'sug-tier' })
     w.unmount()
   })
 })

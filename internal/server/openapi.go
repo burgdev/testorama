@@ -265,7 +265,7 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"group_by", "facet key to group over"}, {"format", "json (default) or csv"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "Get a case's result history",
-			Desc: "A case's result history (retry chains, flakiness): each attempt carries its labels and the owning run's public properties — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
+			Desc: "A case's result history (retry chains, flakiness): each attempt carries its labels, the owning run's public properties, and its attached defects {id, state} (the History tab's DFC badge seam, fix-defect-surfaces-2) — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
 			Tags: query, RespRef: "HistoryList",
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/properties", Summary: "List run properties",
@@ -1688,13 +1688,14 @@ func buildSchemas() map[string]any {
 		"ResultList": obj("Paged results", map[string]any{
 			"data": arr(ref("ResultItem")), "page": ref("PageInfo"), "links": ref("Links"),
 		}),
-		"HistoryItem": obj("One attempt of a case's cross-testrun history: the result row plus its owning testRun context, the attempt's labels and the run's public properties (report-v3 history mode — the picker's union vocabulary)", map[string]any{
+		"HistoryItem": obj("One attempt of a case's cross-testrun history: the result row plus its owning testRun context, the attempt's labels, the run's public properties (report-v3 history mode — the picker's union vocabulary) and the attempt's attached defects (fix-defect-surfaces-2: the badge's {id, state} pairs, the defect's CURRENT state)", map[string]any{
 			"testrun": obj("", map[string]any{
 				"id": str(""), "externalRef": str(""), "title": str(""),
 				"lifecycle": str(""), "verdict": str("presented verdict"), "createdAt": num(""),
 				"properties": mapof("public run properties (key→value, last source wins, _-prefixed internal keys stripped)", map[string]any{"type": "string"}),
 			}),
-			"labels": arr(obj("", map[string]any{"name": str("label kind"), "value": str("")})),
+			"labels":  arr(obj("", map[string]any{"name": str("label kind"), "value": str("")})),
+			"defects": arr(obj("the defect attached to this attempt's result (empty array, never null)", map[string]any{"id": str("defect id (dfc_…; display reads DFC- + last 7)"), "state": str("the defect's current state: new | known | fixed | verified | invalid")})),
 		}),
 		"HistoryList": obj("Paged case history (attempts newest first); page.state=\"purged\" marks an empty history whose every attempt was removed by retention (add-storage-analytics-retention: the pinned run-purged state — never a silent zero)", map[string]any{
 			"data": arr(map[string]any{"allOf": []any{ref("ResultItem"), ref("HistoryItem")}}),

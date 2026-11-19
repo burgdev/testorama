@@ -101,3 +101,42 @@ ui-shell: the test's defect surface is compact (collapsed lists), the
 history rows carry the DFC badge with the reusable tooltip, and the
 run's Defects tab mirrors the main defects view with the run-scoped
 tests list.
+
+
+## Mid-flight owner refinements (2026-11-19, verbatim)
+
+1. "Defect details needs to be at the same location the test details
+   are (defect in test runs). Use same style for the buttons as in the
+   defect view. You probably can use the same component(s).."
+   → the run tab's detail rides the report's right detail plane; the
+   full DefectView (its own buttons/tabs) mounts there.
+
+2. "I think it is better to use two lines for defects (in all lists
+   with defects), you can show information better. In a testrun I
+   should also be able to merge, delete and mute defects (with
+   checkboxes, same as with the main defect view)."
+   → two-line rows in every defect list (line 1: glyph + DFC short id
+   + title; line 2: state · occurrences · last-seen · category); the
+   run tab mounts the main view's own RegistryLane (checkboxes + the
+   bulk bar; "delete" = the registry's invalid transition — there is
+   no hard-delete endpoint); the bulk handlers live in ONE composable
+   (useRegistryBulk) shared by both views.
+
+3. a) "no collapsed lists… the FULL FLAT list of the test's defects +
+   suggestions (a test rarely has many). Only when >10 defects: show
+   the filters, same as the other defect lists."
+   b) "the SHORT ULID for anything shown in the UI… the long id only
+   in title attributes" (the tooltip's id line reads DFC-<last 7>).
+   c) "Why can I only edit the signature for confirmed defects and
+   not suggested?" — investigated: the pattern store is defect-scoped
+   (PatternEditor requires a defect id; save/preview/absorb all key
+   on it; a suggestion's regexes are client-generated, nothing stored
+   exists to edit). Reported to the owner; the symmetric fix is a
+   confirm-with-pattern follow-up (edit on the suggestion → confirm
+   applies the pattern to the created defect).
+   d) EAGER LOAD: the defect data loads when the test detail opens
+   (the tab badge immediate); the history badges render with the
+   history.
+   e) THE HIERARCHY RAIL: Suites (the all-open position) LAST,
+   coarse-to-fine; the marks RE-DERIVE from the actual open set
+   (manually closing everything clears them).

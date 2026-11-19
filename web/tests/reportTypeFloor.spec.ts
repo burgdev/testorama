@@ -39,14 +39,17 @@ const LEDGER: Record<string, [number, number]> = {
   // its family into the shared chrome file below; +2 aux
   // (fix-suggestions-surface): the pending-suggestion row's Confirm
   // verb and the confirmed-vs-pending law line — both auxiliary;
-  // +2 content (fix-defect-tab-ux): the picked defect's test count
-  // and the Open in Defects action riding the picker-composition
-  // hint row (a count that matters + an action label — content)
-  'src/views/TestRunReportView.vue': [5, 6],
+  // fix-defect-surfaces-2 C: the picker composition's hint row retired
+  // (−2 content: the test count + the Open in Defects action) and the
+  // flat list + plane detail landed (+6 content: the status chips'
+  // labels, the filtered count line, the queue row's Confirm verb, the
+  // empty state's Show all action, and the run-scoped tests heading
+  // pair — every one a label or action that matters)
+  'src/views/TestRunReportView.vue': [5, 10],
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [5, 9], // +1: the compact stack's BASE/CURRENT row labels (fix-b1b-musts B1B-02, tertiary side markers)
-  'src/components/report/ComposedResultDetail.vue': [2, 2],
+  'src/components/report/ComposedResultDetail.vue': [2, 3], // +1 content (fix-defect-surfaces-2 B): the history row's +N defect overflow chip (a count the reader acts on)
   'src/components/report/compare/AttachmentPairView.vue': [2, 3],
   'src/components/report/RunGlobalsFold.vue': [2, 2],
   'src/components/report/TreeNodeRow.vue': [2, 1],
@@ -55,10 +58,15 @@ const LEDGER: Record<string, [number, number]> = {
   // honest cap note (a line that says what happened); 2xs keeps the
   // skeleton/count auxiliaries
   'src/components/report/ResultsTreeSidebar.vue': [2, 3],
-  // fix-report-defects-ux task 3: the per-test defect surface — all
-  // content (the run-history rail, the master rows, the detail's
-  // actions and sections); no auxiliary uses
-  'src/components/report/ResultDefectsTab.vue': [0, 9],
+  // fix-report-defects-ux task 3 → fix-defect-surfaces-2 A: the test's
+  // defect surface reshaped COMPACT (collapsed lists, the DFC id chip,
+  // the row actions) — all content (the rows, the id, the actions);
+  // the retired picker-composition uses left with the old shape
+  'src/components/report/ResultDefectsTab.vue': [0, 8],
+  // fix-defect-surfaces-2 B: the history badge + tooltip — all content
+  // (the badge's DFC id, the popover's title/facts/id/degraded note and
+  // the deep-link action; no auxiliary uses)
+  'src/components/report/DefectTooltip.vue': [0, 5],
   'src/components/report/compare/TextCompare.vue': [1, 2],
   'src/components/report/StepRows.vue': [0, 2],
   // fix-run-totals-design: [0,1] — the counts dl left with one of its
@@ -124,11 +132,11 @@ describe('report type floor — RECORDED USER RULING 2', () => {
     expect(drift.join('\n')).toBe('')
   })
 
-  it('every use classified content actually reads the floor token (45 of 80: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux + 11 fix-report-defects-ux: the per-test defect surface (9) + the level rail buttons and cap note (2))', () => {
+  it('every use classified content actually reads the floor token (54 of 89: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux + 11 fix-report-defects-ux + 9 fix-defect-surfaces-2: the history badge/tooltip (5) + the run tab\'s flat list & plane detail (4) + the row overflow chip (1) − the compact tab\'s reshape (9→8))', () => {
     const total = Object.values(LEDGER).reduce(
       (acc, [, content]) => acc + content,
       0,
     )
-    expect(total).toBe(45)
+    expect(total).toBe(54)
   })
 })
