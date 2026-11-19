@@ -61,6 +61,21 @@ rule 9 (the ULID display law).
   reuse the main defect view's own components (the reference screenshot:
   _work/defect-ux-2/2-defect-view-buttons.png).
 
+### D) The two-line rows + the run tab's bulk actions (the owner,
+mid-lane, verbatim): "I think it is better to use two lines for
+defects (in all lists with defects), you can show information better.
+In a testrun I should also be able to merge, delete and mute defects
+(with checkboxes, same as with the main defect view)."
+
+- EVERY defect list row goes two-line: line 1 the identity (glyph +
+  short id + title), line 2 the supporting facts (state, occurrences,
+  last-seen, category per surface) — the main registry, the run tab,
+  the compact tab, any picker.
+- The run's Defects tab carries the bulk actions — merge, delete,
+  mute — with checkbox selection EXACTLY as the main defect view does
+  it (its own components and rules reused; the suggestion-vs-defect
+  applicability follows the main view's rules).
+
 ## Capabilities
 
 ui-shell: the test's defect surface is compact (collapsed lists), the
