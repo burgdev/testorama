@@ -2,7 +2,7 @@ package plugin
 
 // docs_drift_test.go — the generated-docs drift gate (openspec:
 // add-plugin-platform, task 6): the committed artifacts
-// (schemas/plugin-protocol.v1.json + docs/reference/plugins.md)
+// (schemas/plugin-protocol.v1.json + docs-site/docs/reference/plugins.md)
 // must match plugin.ProtocolDocument() exactly. A stale artifact fails
 // the lane gate; regenerate with `go generate ./internal/plugin`.
 
@@ -42,7 +42,7 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 		t.Errorf("schemas/plugin-protocol.v1.json is stale: regenerate with `go generate ./internal/plugin`")
 	}
 
-	mdPath := filepath.Join("..", "..", "docs", "reference", "plugins.md")
+	mdPath := filepath.Join("..", "..", "docs-site", "docs", "reference", "plugins.md")
 	mdRaw, err := os.ReadFile(mdPath)
 	if err != nil {
 		t.Fatalf("generated reference missing (%s): %v — run `go generate ./internal/plugin` and commit the artifacts", mdPath, err)
@@ -53,16 +53,16 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 	// must appear in the committed markdown.
 	for _, m := range doc.Methods {
 		if !strings.Contains(md, "`"+m.Name+"`") {
-			t.Errorf("docs/reference/plugins.md is stale: method %q missing — regenerate with `go generate ./internal/plugin`", m.Name)
+			t.Errorf("docs-site/docs/reference/plugins.md is stale: method %q missing — regenerate with `go generate ./internal/plugin`", m.Name)
 		}
 	}
 	for _, c := range doc.Capabilities {
 		if !strings.Contains(md, "`"+c.Grammar()+"`") {
-			t.Errorf("docs/reference/plugins.md is stale: capability %q missing — regenerate", c.Grammar())
+			t.Errorf("docs-site/docs/reference/plugins.md is stale: capability %q missing — regenerate", c.Grammar())
 		}
 	}
 	if !strings.Contains(md, "**"+doc.API+"**") {
-		t.Errorf("docs/reference/plugins.md is stale: current API %s missing — regenerate", doc.API)
+		t.Errorf("docs-site/docs/reference/plugins.md is stale: current API %s missing — regenerate", doc.API)
 	}
 	// Alpha law: the bare 1.0.0 aliases are gone — their names must NOT
 	// appear anywhere in the committed reference (canonical forms only).
@@ -72,7 +72,7 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 	// safely in rendered markdown.
 	for _, bare := range []string{"analytics-provider", "import-format", "issue-template", "request-event"} {
 		if strings.Contains(md, "`"+bare+"`") {
-			t.Errorf("docs/reference/plugins.md still mentions bare 1.0.0 name %q — regenerate", bare)
+			t.Errorf("docs-site/docs/reference/plugins.md still mentions bare 1.0.0 name %q — regenerate", bare)
 		}
 	}
 }

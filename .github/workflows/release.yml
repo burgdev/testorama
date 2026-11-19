@@ -3,7 +3,7 @@
 # guard below (DEVELOPMENT.md):
 #   stable vX.Y.Z (full flow):
 #     ci (just check) → goreleaser (GitHub Release, folded-changelog notes)
-#     → docker (ghcr vX.Y.Z/X.Y/latest) → docs (Zensical → Pages)
+#     → docker (ghcr vX.Y.Z/X.Y/latest) → docs (Docusaurus → Pages)
 #   prerelease vX.Y.Z-rc.N / -beta.N / -alpha.N:
 #     ci (just check) → binaries on the workflow run (no GitHub Release,
 #     no X.Y/latest promotion, no docs deploy) → docker (ghcr <tag> only)
@@ -275,25 +275,35 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
-          # zizmor cache-poisoning: this job publishes to gh-pages, so
-          # no uv cache a PR run could poison. uv only manages the
-          # Zensical docs dependency (pyproject/uv.lock) here.
-          enable-cache: false
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: docs-site/pnpm-lock.yaml
+          # zizmor cache-poisoning note: the pnpm store cache is keyed to
+          # the committed docs-site/pnpm-lock.yaml only (contents-read
+          # sources); build outputs never feed back into it.
+      - name: Install docs-site deps
+        run: cd docs-site && pnpm install --frozen-lockfile
       - name: Install just
         run: >-
           curl -fsSL
           https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
           | sudo tar xz -C /usr/local/bin just
-      # just docs build first materializes docs/changelog/*.md from
-      # changelogs/*.md (placeholder pages for domains with no changelog
-      # yet — the strict build fails on includes pointing at missing files)
-      - name: Build docs (strict Zensical build)
+      # just docs build first materializes the generated trees
+      # (changelog pages, schema copies, the OpenAPI reference from the
+      # spec, the capture registry) — the strict build fails on missing
+      # includes/snippets, broken links, and registry drift
+      # (docs-versions-check).
+      - name: Build docs (strict Docusaurus build)
         run: just docs build
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: docs/_site
+          path: docs-site/build
       - id: deployment
         # v5.0.1
         uses: >-

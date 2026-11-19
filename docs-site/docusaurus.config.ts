@@ -1,0 +1,233 @@
+/**
+ * Testorama docs — Docusaurus 3 site config (the Zensical migration).
+ *
+ * Shape:
+ *  - The classic preset's docs instance carries the handbook at /docs
+ *    with NATIVE versioning: `lastVersion: 'current'` keeps the rolling
+ *    docs on the default paths and every dated registry version on
+ *    /docs/<dated>/ (2026-11-09 is the first snapshot).
+ *  - A dedicated @docusaurus/plugin-content-docs instance (id "api")
+ *    carries the OpenAPI-plugin-generated API reference at /api — the
+ *    DEFAULT API surface — versioned by the plugin's own version set
+ *    (openapi-specs/, one artifact per registry version).
+ *  - The Scalar standalone (static/api-reference/) stays the linked
+ *    full-screen explorer: /api-reference/, linked prominently from the
+ *    API sidebar and the handbook's reference pages.
+ *  - Strictness mirrors the old `zensical build --strict`: broken
+ *    links/markdown links throw, and remark/snippets fails the build on
+ *    missing snippet files or sections.
+ */
+import { readFileSync, readdirSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type * as Preset from '@docusaurus/preset-classic'
+import type { Config } from '@docusaurus/types'
+import type * as Plugin from '@docusaurus/types/src/plugin'
+import snippetsPlugin from './remark/snippets.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.resolve(here, '..')
+// pathname:/// keeps static-file footer links baseUrl-relative at runtime
+// while bypassing the strict link checker (they are not routes)
+const explorerHref = 'pathname:///api-reference/'
+
+/** The handbook's native version config: `current` (the rolling edge)
+ *  plus every released snapshot in versions.json — read dynamically so
+ *  the config stays valid before the first `docusaurus docs:version`
+ *  cut and grows with every dated registry version after it. */
+function handbookVersions(): Record<string, { label: string; banner: 'none' }> {
+  const out: Record<string, { label: string; banner: 'none' }> = {
+    current: { label: 'Latest', banner: 'none' },
+  }
+  try {
+    const released = JSON.parse(readFileSync(path.join(here, 'versions.json'), 'utf8')) as string[]
+    for (const code of released) out[code] = { label: code, banner: 'none' }
+  } catch {
+    // versions.json not written yet — current is the only version
+  }
+  return out
+}
+
+/** One released API version in the plugin's version set (the shape of
+ *  docusaurus-plugin-openapi-docs' APIVersionOptions — the package root
+ *  does not re-export the interface, so it is mirrored here). */
+interface ApiVersionOptions {
+  specPath: string
+  outputDir: string
+  label: string
+  baseUrl: string
+  downloadUrl?: string
+}
+
+/** The API version set from openapi-specs/: every committed dated
+ *  artifact becomes one plugin version (the apiversion registry is the
+ *  truth — scripts/docs-versions-check.mjs gates the artifacts against
+ *  the Go registry's dated codes). current.json is the rolling edge,
+ *  generated from api/openapi-v1.json by `just docs api`. */
+function apiVersions(): Record<string, ApiVersionOptions> {
+  const out: Record<string, ApiVersionOptions> = {}
+  for (const f of readdirSync(path.join(here, 'static', 'openapi-specs')).sort()) {
+    if (!f.endsWith('.json') || f === 'current.json') continue
+    const code = f.replace(/\.json$/, '')
+    out[code] = {
+      specPath: `static/openapi-specs/${f}`,
+      outputDir: `api/${code}`,
+      label: code,
+      baseUrl: `/api/${code}/testorama-api`,
+      downloadUrl: `/openapi-specs/${f}`,
+    }
+  }
+  return out
+}
+
+const config: Config = {
+  title: 'Testorama',
+  tagline: 'Self-hosted, Allure-native test results platform',
+  url: 'https://burgdev.github.io',
+  baseUrl: '/testorama/',
+  favicon: 'img/favicon.svg',
+  organizationName: 'burgdev',
+  projectName: 'testorama',
+
+  // the strict gates (zensical --strict equivalent)
+  onBrokenLinks: 'throw',
+  onBrokenMarkdownLinks: 'throw',
+  onDuplicateRoutes: 'throw',
+
+  presets: [
+    [
+      'classic',
+      {
+        docs: {
+          routeBasePath: '/',
+          path: 'docs',
+          sidebarPath: './sidebars.ts',
+          editUrl: 'https://github.com/burgdev/testorama/tree/main/docs-site/docs',
+          showLastUpdateTime: true,
+          // Native versioning: the rolling docs stay the default (the
+          // apiversion model — "latest" is the canonical edge), each
+          // dated registry version gets /docs/<dated>/.
+          lastVersion: 'current',
+          versions: handbookVersions(),
+          remarkPlugins: [[snippetsPlugin, { baseDirs: [here, repoRoot] }]],
+        },
+        blog: false,
+        theme: { customCss: './src/css/custom.css' },
+      } satisfies Preset.Options,
+    ],
+  ],
+
+  plugins: [
+    // The internal API reference: a dedicated docs instance at /api so
+    // the handbook's native versioning and the API's plugin versioning
+    // stay independent (the OpenAPI docs' recommended shape).
+    [
+      '@docusaurus/plugin-content-docs',
+      {
+        id: 'api',
+        path: 'api',
+        routeBasePath: 'api',
+        sidebarPath: './api/sidebars.ts',
+        docItemComponent: '@theme/ApiItem',
+        showLastUpdateTime: false,
+        remarkPlugins: [[snippetsPlugin, { baseDirs: [here, repoRoot] }]],
+      },
+    ],
+    [
+      'docusaurus-plugin-openapi-docs',
+      {
+        id: 'openapi',
+        docsPluginId: 'api',
+        config: {
+          testorama: {
+            specPath: 'static/openapi-specs/current.json',
+            outputDir: 'api',
+            version: 'latest',
+            label: 'Latest',
+            baseUrl: '/api/testorama-api',
+            downloadUrl: '/assets/explorer/openapi-v1.json',
+            sidebarOptions: {
+              groupPathsBy: 'tag',
+              categoryLinkSource: 'tag',
+            },
+            versions: apiVersions(),
+          },
+        },
+      } satisfies Plugin.PluginOptions,
+    ],
+    // Local offline search (the zensical built-in search replacement)
+    [
+      '@easyops-cn/docusaurus-search-local',
+      {
+        hashed: true,
+        indexDocs: true,
+        indexBlog: false,
+        indexPages: false,
+        docsRouteBasePath: ['/', 'api'],
+      },
+    ],
+  ],
+
+  themes: ['docusaurus-theme-openapi-docs', '@docusaurus/theme-mermaid'],
+
+  markdown: {
+    mermaid: true,
+  },
+
+  themeConfig: {
+    colorMode: {
+      defaultMode: 'light',
+      respectPrefersColorScheme: true,
+    },
+    navbar: {
+      title: 'Testorama',
+      logo: { alt: 'Testorama', src: 'img/logo.svg' },
+      items: [
+        { type: 'doc', docId: 'index', position: 'left', label: 'Get started' },
+        { type: 'doc', docId: 'guides/index', position: 'left', label: 'Guides' },
+        { type: 'doc', docsPluginId: 'api', docId: 'testorama-api', position: 'left', label: 'HTTP API' },
+        { type: 'docsVersionDropdown', position: 'right' },
+        {
+          href: 'https://github.com/burgdev/testorama',
+          position: 'right',
+          className: 'navbar-github-link',
+          'aria-label': 'GitHub repository',
+        },
+      ],
+    },
+    footer: {
+      style: 'dark',
+      links: [
+        {
+          title: 'Docs',
+          items: [
+            { label: 'Get started', to: '/' },
+            { label: 'Guides', to: '/guides' },
+            { label: 'Self-hosting', to: '/self-hosting/install' },
+          ],
+        },
+        {
+          title: 'API',
+          items: [
+            { label: 'HTTP API reference', to: '/api/testorama-api' },
+            { label: 'Full-screen explorer', href: explorerHref },
+            { label: 'OpenAPI spec', href: 'pathname:///assets/explorer/openapi-v1.json' },
+          ],
+        },
+        {
+          title: 'More',
+          items: [
+            { label: 'Changelog', href: 'https://github.com/burgdev/testorama/blob/main/CHANGELOG.md' },
+            { label: 'GitHub', href: 'https://github.com/burgdev/testorama' },
+          ],
+        },
+      ],
+      copyright: `Copyright © ${new Date().getFullYear()} Testorama contributors. Built with Docusaurus.`,
+    },
+    prism: {
+      additionalLanguages: ['bash', 'json', 'toml', 'yaml', 'go', 'python', 'protobuf', 'sql'],
+    },
+  } satisfies Preset.ThemeConfig,
+}
+
+export default config

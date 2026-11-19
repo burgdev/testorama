@@ -1,0 +1,54 @@
+{
+  "name": "testorama-docs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Testorama documentation \u2014 Docusaurus 3 with the OpenAPI plugin (the internal API reference is the default; the Scalar standalone stays the linked full-screen explorer)",
+  "scripts": {
+    "docusaurus": "docusaurus",
+    "start": "docusaurus start",
+    "build": "docusaurus build",
+    "serve": "docusaurus serve",
+    "clear": "docusaurus clear",
+    "typecheck": "tsc",
+    "gen:api": "docusaurus gen-api-docs testorama && docusaurus gen-api-docs:version testorama:all && node scripts/fix-generated-mdx.mjs && node scripts/gen-api-sidebars.mjs",
+    "clean:api": "docusaurus clean-api-docs testorama && docusaurus clean-api-docs:version testorama:all"
+  },
+  "dependencies": {
+    "@docusaurus/core": "^3.10.2",
+    "@docusaurus/plugin-content-docs": "^3.10.2",
+    "@docusaurus/preset-classic": "^3.10.2",
+    "@docusaurus/theme-common": "^3.10.2",
+    "@docusaurus/theme-mermaid": "^3.10.2",
+    "@easyops-cn/docusaurus-search-local": "^0.55.3",
+    "@mdx-js/react": "^3.1.1",
+    "clsx": "^2.1.1",
+    "docusaurus-plugin-openapi-docs": "^5.2.0",
+    "docusaurus-theme-openapi-docs": "^5.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "^3.10.2",
+    "@docusaurus/tsconfig": "^3.10.2",
+    "@docusaurus/types": "^3.10.2",
+    "@types/react": "^19.1.0",
+    "remark-parse": "^11.0.0",
+    "typescript": "~5.9.3",
+    "unified": "^11.0.5"
+  },
+  "browserslist": {
+    "production": [
+      ">0.5%",
+      "last 2 versions",
+      "not dead"
+    ],
+    "development": [
+      "last 3 versions",
+      "not last 2 ios versions",
+      "not safari < 12"
+    ]
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

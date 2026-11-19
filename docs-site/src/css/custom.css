@@ -1,0 +1,208 @@
+/**
+ * Testorama docs theme — the Zensical brand port (assets/brand.css,
+ * fonts.css, shots.css) onto Infima variables.
+ *
+ * Tokens come from DESIGN.md (the brand ramp): light scheme = teal
+ * primary + olive accent, dark scheme = spring primary + lime accent —
+ * the same pairing the old data-md-color-scheme toggle carried.
+ */
+
+/* ── self-hosted typography (air-gap friendly, same pair as the app) ── */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/ibm-plex-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/ibm-plex-sans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/ibm-plex-sans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/ibm-plex-sans-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./fonts/jetbrains-mono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./fonts/jetbrains-mono-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── brand tokens (DESIGN.md ramp) ── */
+:root {
+  --tor-teal-600: #046c73;
+  --tor-teal-700: #03565c;
+  --tor-spring-500: #27ca85;
+  --tor-spring-600: #1fa96c;
+  --tor-lime-400: #bdf62e;
+  --tor-olive-600: #86b709;
+}
+
+/* ── light scheme: teal primary, olive accent (the brand.css port) ── */
+:root {
+  --ifm-color-primary: #046c73;
+  --ifm-color-primary-dark: #046168;
+  --ifm-color-primary-darker: #035358;
+  --ifm-color-primary-darkest: #024247;
+  --ifm-color-primary-light: #1d7e84;
+  --ifm-color-primary-lighter: #3f9196;
+  --ifm-color-primary-lightest: #79b2b6;
+  --ifm-link-color: var(--tor-teal-600);
+  --ifm-link-hover-color: var(--tor-teal-700);
+  --ifm-menu-color-active: var(--tor-teal-600);
+  --ifm-navbar-link-color-active: var(--tor-teal-600);
+  --tor-accent: var(--tor-olive-600);
+}
+
+/* ── dark scheme: spring primary, lime accent ── */
+[data-theme='dark'] {
+  --ifm-color-primary: #27ca85;
+  --ifm-color-primary-dark: #23b678;
+  --ifm-color-primary-darker: #1e9b66;
+  --ifm-color-primary-darkest: #187c52;
+  --ifm-color-primary-light: #3dd596;
+  --ifm-color-primary-lighter: #57dda8;
+  --ifm-color-primary-lightest: #8debc6;
+  --ifm-link-color: var(--tor-spring-500);
+  --ifm-link-hover-color: var(--tor-spring-500);
+  --ifm-menu-color-active: var(--tor-spring-500);
+  --ifm-navbar-link-color-active: var(--tor-spring-500);
+  --tor-accent: var(--tor-lime-400);
+}
+
+/* ── typography ── */
+:root {
+  --ifm-font-family-base: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI',
+    Roboto, sans-serif;
+  --ifm-font-family-monospace: 'JetBrains Mono', ui-monospace, 'SFMono-Regular',
+    Menlo, Consolas, monospace;
+  --ifm-code-font-size: 90%;
+  --ifm-heading-font-weight: 600;
+  --ifm-line-height-base: 1.65;
+}
+
+/* focus ring in brand color (both schemes) */
+a:focus,
+.menu__link:focus,
+.navbar__link:focus,
+.pagination-nav__link:focus {
+  outline-color: var(--ifm-color-primary);
+}
+
+/* ── the navbar GitHub icon ── */
+.navbar-github-link::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  display: flex;
+  background-color: var(--ifm-navbar-link-color);
+  mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.75 2.69 1.25 3.34.95.1-.74.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.05.77 2.12v3.14c0 .3.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z'/%3E%3C/svg%3E");
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  transition: background-color var(--ifm-transition-fast) var(--ifm-transition-timing-default);
+}
+.navbar-github-link:hover::before {
+  background-color: var(--ifm-navbar-link-hover-color);
+}
+
+/* ── screenshot figures (assets/shots.css port + the #only-light /
+       #only-dark pair semantics via data-theme) ── */
+figure.shot {
+  margin: 1.75em 0;
+}
+figure.shot img.shot__img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  box-shadow: 0 1px 2px rgb(9 30 30 / 0.06), 0 6px 20px rgb(9 30 30 / 0.05);
+}
+[data-theme='dark'] figure.shot img.shot__img {
+  border-color: var(--ifm-color-emphasis-500);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+figure.shot figcaption {
+  margin-top: 0.6em;
+  font-size: 0.76rem;
+  color: var(--ifm-color-emphasis-800);
+}
+[data-theme='dark'] figure.shot figcaption {
+  color: var(--ifm-color-emphasis-600);
+}
+/* the theme-paired pair: one image per scheme (the fragments' law) */
+html:not([data-theme='dark']) .shot__img--dark {
+  display: none;
+}
+html[data-theme='dark'] .shot__img--light {
+  display: none;
+}
+/* the capture freshness note (the _freshness.md port) */
+.shot-freshness {
+  display: block;
+  margin: -0.4em 0 1.4em;
+  font-size: 0.72rem;
+  color: var(--ifm-color-emphasis-800);
+}
+[data-theme='dark'] .shot-freshness {
+  color: var(--ifm-color-emphasis-600);
+}
+.shot-freshness--stale {
+  color: var(--ifm-color-primary);
+}
+
+/* ── the index "three doors" grid (the Material grid-cards port) ── */
+.door-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin: 1.75em 0;
+}
+.door-card {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  padding: 1.1rem 1.25rem;
+  background: var(--ifm-card-background-color, var(--ifm-background-color));
+  transition: border-color var(--ifm-transition-fast) var(--ifm-transition-timing-default);
+}
+.door-card:hover {
+  border-color: var(--ifm-color-primary);
+}
+.door-card > p:first-child {
+  margin-top: 0;
+}
+.door-card > p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── the API sidebar version selector + explorer link (the html sidebar
+       items the OpenAPI plugin's versioning docs wire in) ── */
+.version-button {
+  padding: 0.25rem 0.5rem;
+}
+.api-explorer-link {
+  font-weight: 600;
+}

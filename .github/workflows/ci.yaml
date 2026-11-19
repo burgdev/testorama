@@ -46,8 +46,8 @@ jobs:
           name: go-coverage-profile
           path: /home/runner/.tmp-ci/cover-total.out
           if-no-files-found: warn
-      # ── Tier 3 toolchain (journeys need chromium, web gates need
-      # node+pnpm, docs/dogfood need uv+python)
+      # ── Tier 3 toolchain (journeys need chromium, web + docs gates
+      # need node+pnpm)
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         if: github.event_name == 'push'
         with:
@@ -58,11 +58,12 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            docs-site/pnpm-lock.yaml
+      - name: Install docs-site deps (the docs gate's node_modules)
         if: github.event_name == 'push'
-        with:
-          enable-cache: false
+        run: cd docs-site && pnpm install --frozen-lockfile
       - name: Install chromium (the journey lane)
         if: github.event_name == 'push'
         run: cd web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium

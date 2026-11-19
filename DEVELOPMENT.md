@@ -69,6 +69,16 @@ First journey run on a machine: `cd web && pnpm exec playwright install
 chromium` once. `just journey-clean` stops the scratch server and wipes
 state.
 
+### Database dialect floor
+
+SQLite is the default and zero-config backend. The optional Postgres
+backend has a documented floor of **PostgreSQL 16+** (owner ruling,
+2026-11-19: "We can have PG 16+ as requirement, not problem") — older
+releases are not a compatibility target, and SQL shapes may rely on
+PG16 behavior (e.g. alias-less derived tables in `FROM`, which PG ≤15
+reject). The test lanes' Postgres containers pin `postgres:17-alpine`,
+the floor's representative.
+
 ### Security gates
 
 One aggregate command, run by lanes, the orchestrator and CI alike:
@@ -347,7 +357,7 @@ and the jobs split accordingly:
 | `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release whose notes are the folded changelog section of `CHANGELOG.md` | — (the `prerelease` job runs instead) |
 | `prerelease` | — | `goreleaser build` of the same 5 targets + `checksums.txt` uploaded to the run as `testorama-<tag>` (14-day retention) — **no GitHub Release object** |
 | `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) | ghcr.io image tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |
-| `docs` | Zensical site → GitHub Pages (own job, pages-scoped permissions) | — (no docs churn on prereleases) |
+| `docs` | Docusaurus site → GitHub Pages (own job, pages-scoped permissions) | — (no docs churn on prereleases) |
 
 Every push to `main` **whose merged PR carried `BUILD:docker`**
 additionally refreshes the rolling `edge` image
