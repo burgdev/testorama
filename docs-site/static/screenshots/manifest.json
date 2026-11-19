@@ -1,0 +1,295 @@
+{
+  "capturedAt": "2026-11-19T14:49:33.928Z",
+  "commit": "1828cb1f9c8fca9f7bce14e76f155995a09f3cbd",
+  "base": "http://127.0.0.1:8670",
+  "shots": [
+    {
+      "name": "landing",
+      "theme": "light",
+      "file": "landing-light.png",
+      "path": "/",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "space",
+      "theme": "light",
+      "file": "space-light.png",
+      "path": "/spaces/testing",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "testruns-list",
+      "theme": "light",
+      "file": "testruns-list-light.png",
+      "path": "/spaces/testing/projects/demo/testruns",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "report-summary",
+      "theme": "light",
+      "file": "report-summary-light.png",
+      "path": "/spaces/testing/projects/demo/testruns/run_01M7BC5EA5186YE4G85EGZR07G/report",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "report-large",
+      "theme": "light",
+      "file": "report-large-light.png",
+      "path": "/spaces/testing/projects/avantgarde-system-integration-test/testruns/run_01M7ABZAFQTFV7WFJDEA044NFR/report",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "milestones",
+      "theme": "light",
+      "file": "milestones-light.png",
+      "path": "/spaces/testing/projects/demo/milestones",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "compare-diff",
+      "theme": "light",
+      "file": "compare-diff-light.png",
+      "path": "/spaces/testing/projects/demo/testruns/run_01M7BC5EA5186YE4G85EGZR07G/compare?base=run_01M70YN72Q0T1RJ3DYVJ37NDA4",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "compare-dual",
+      "theme": "light",
+      "file": "compare-dual-light.png",
+      "path": "/spaces/testing/projects/demo/testruns/run_01M7BC5EA5186YE4G85EGZR07G/compare?base=run_01M70YN72Q0T1RJ3DYVJ37NDA4&mode=dual",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "cases-list",
+      "theme": "light",
+      "file": "cases-list-light.png",
+      "path": "/spaces/testing/projects/demo/testcases",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "case-detail",
+      "theme": "light",
+      "file": "case-detail-light.png",
+      "path": "/spaces/testing/projects/demo/testcases/c10499baeed3df944335aae6e",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "defects-registry",
+      "theme": "light",
+      "file": "defects-registry-light.png",
+      "path": "/spaces/testing/projects/demo/defects",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "defect-detail",
+      "theme": "light",
+      "file": "defect-detail-light.png",
+      "path": "/spaces/testing/projects/demo/defects/d7b63e79350b0bad3c920822d97fdda4",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "dashboard-board",
+      "theme": "light",
+      "file": "dashboard-board-light.png",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "board-edit",
+      "theme": "light",
+      "file": "board-edit-light.png",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681/edit",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-general",
+      "theme": "light",
+      "file": "settings-general-light.png",
+      "path": "/settings?project=demo",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-spaces",
+      "theme": "light",
+      "file": "settings-spaces-light.png",
+      "path": "/settings?scope=global&section=spaces",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-requirements",
+      "theme": "light",
+      "file": "settings-requirements-light.png",
+      "path": "/settings?project=demo&section=requirements",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-notifications",
+      "theme": "light",
+      "file": "settings-notifications-light.png",
+      "path": "/settings?project=demo&section=notifications",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "landing",
+      "theme": "dark",
+      "file": "landing-dark.png",
+      "path": "/",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "space",
+      "theme": "dark",
+      "file": "space-dark.png",
+      "path": "/spaces/testing",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "testruns-list",
+      "theme": "dark",
+      "file": "testruns-list-dark.png",
+      "path": "/spaces/testing/projects/demo/testruns",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "report-summary",
+      "theme": "dark",
+      "file": "report-summary-dark.png",
+      "path": "/spaces/testing/projects/demo/testruns/run_01M7BC5EA5186YE4G85EGZR07G/report",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "report-large",
+      "theme": "dark",
+      "file": "report-large-dark.png",
+      "path": "/spaces/testing/projects/avantgarde-system-integration-test/testruns/run_01M7ABZAFQTFV7WFJDEA044NFR/report",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "milestones",
+      "theme": "dark",
+      "file": "milestones-dark.png",
+      "path": "/spaces/testing/projects/demo/milestones",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "compare-diff",
+      "theme": "dark",
+      "file": "compare-diff-dark.png",
+      "path": "/spaces/testing/projects/demo/testruns/run_01M7BC5EA5186YE4G85EGZR07G/compare?base=run_01M70YN72Q0T1RJ3DYVJ37NDA4",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "compare-dual",
+      "theme": "dark",
+      "file": "compare-dual-dark.png",
+      "path": "/spaces/testing/projects/demo/testruns/run_01M7BC5EA5186YE4G85EGZR07G/compare?base=run_01M70YN72Q0T1RJ3DYVJ37NDA4&mode=dual",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "cases-list",
+      "theme": "dark",
+      "file": "cases-list-dark.png",
+      "path": "/spaces/testing/projects/demo/testcases",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "case-detail",
+      "theme": "dark",
+      "file": "case-detail-dark.png",
+      "path": "/spaces/testing/projects/demo/testcases/c10499baeed3df944335aae6e",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "defects-registry",
+      "theme": "dark",
+      "file": "defects-registry-dark.png",
+      "path": "/spaces/testing/projects/demo/defects",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "defect-detail",
+      "theme": "dark",
+      "file": "defect-detail-dark.png",
+      "path": "/spaces/testing/projects/demo/defects/d7b63e79350b0bad3c920822d97fdda4",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "dashboard-board",
+      "theme": "dark",
+      "file": "dashboard-board-dark.png",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "board-edit",
+      "theme": "dark",
+      "file": "board-edit-dark.png",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_24f2ce119207c5e2e619910e783f1681/edit",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-general",
+      "theme": "dark",
+      "file": "settings-general-dark.png",
+      "path": "/settings?project=demo",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-spaces",
+      "theme": "dark",
+      "file": "settings-spaces-dark.png",
+      "path": "/settings?scope=global&section=spaces",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-requirements",
+      "theme": "dark",
+      "file": "settings-requirements-dark.png",
+      "path": "/settings?project=demo&section=requirements",
+      "scrollWidth": 1440,
+      "status": "captured"
+    },
+    {
+      "name": "settings-notifications",
+      "theme": "dark",
+      "file": "settings-notifications-dark.png",
+      "path": "/settings?project=demo&section=notifications",
+      "scrollWidth": 1440,
+      "status": "captured"
+    }
+  ]
+}

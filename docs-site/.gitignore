@@ -25,4 +25,5 @@
 # the generated capture registry + freshness meta (docs-screenshots
 # --ensure) and the machine-local captures themselves
 /src/generated/
-/static/screenshots/
+# the screenshot pairs are COMMITTED (4MB; the deployed docs need the real captures, not placeholders)
+# /static/screenshots/
