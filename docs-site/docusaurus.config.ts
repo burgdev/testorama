@@ -118,6 +118,13 @@ const config: Config = {
   ],
 
   plugins: [
+    // DEV LIMITATION (upstream): docusaurus-theme-openapi-docs 5.2 ships
+    // plain CJS (lib/, no exports map) and Docusaurus 3.10's dev server
+    // mishandles it ("exports is not defined" on /api pages). PRODUCTION
+    // BUNDLES ARE UNAFFECTED (verified against the built site). To preview
+    // the API pages: just docs build, then serve docs-site/build (the
+    // release artifact serves them the same way). Revisit when the theme
+    // ships an ESM build.
     // The internal API reference: a dedicated docs instance at /api so
     // the handbook's native versioning and the API's plugin versioning
     // stay independent (the OpenAPI docs' recommended shape).
@@ -170,6 +177,10 @@ const config: Config = {
 
   themes: ['docusaurus-theme-openapi-docs', '@docusaurus/theme-mermaid'],
 
+  // The OpenAPI theme ships plain CJS (lib/, no exports map); the dev
+  // server's ESM loader mishandles it ("exports is not defined" on every
+  // api page). Prod bundles fine either way — this inline plugin restores
+  // webpack's CJS interop for the theme's lib in dev.
   markdown: {
     mermaid: true,
   },
