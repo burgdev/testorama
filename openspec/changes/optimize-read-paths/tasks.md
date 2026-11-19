@@ -2,9 +2,12 @@
 
 - [ ] 0. THE OPUS REVIEW MUST-FIXES (fix-first verdict on the prior
       landing; each red-first, each pinned):
-      a) failures.go:158 — the census subquery needs its alias
-         (') ranked') — Postgres <=15 hard-errors today (verified in
-         containers); also add a PG-dialect census test
+      a) OWNER DECISION (2026-11-19, verbatim): "We can have PG 16+ as
+         requirement, not problem" — Postgres 16+ is the supported
+         floor; PG 15 support explicitly dropped. Still add the
+         subquery alias ') ranked' (one word, harmless, matches every
+         other subquery in the codebase) and document the PG 16+ floor
+         in DEVELOPMENT.md; no PG 15 compatibility work
       b) failures.go:157 — add AND r.message_key <> '' so the partial
          ix_results_message_key is actually used (today the census
          full-scans the project per chunk; EXPLAIN-verified) + an
