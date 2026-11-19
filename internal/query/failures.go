@@ -125,59 +125,17 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 	// member's runs is the first occurrence the view reports; the run
 	// gate above has already refused zero-member scopes). ONE batched
 	// windowed query per key chunk (optimize-db-schema: the per-group
-	// probe loop was an N+1 — one first-occurrence query per message key,
-	// each sorting its key's whole index range for LIMIT 1; ROW_NUMBER
-	// over the chunk's IN-list computes every group's arg-min
-	// (created_at, id) in one pass, ix_results_message_key carrying it),
-	// over non-hidden runs unless the maintainer view asked otherwise.
-	ids := sc.projectIDs()
-	inPh := placeholders(len(ids))
-	inArgs := make([]any, len(ids))
-	for i, id := range ids {
-		inArgs[i] = id
-	}
-	hid := map[bool]string{true: "", false: " AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r.testrun_id AND lh.hidden = 1)"}[showHidden]
-	for start := 0; start < len(order); start += censusKeyChunk {
-		end := start + censusKeyChunk
-		if end > len(order) {
-			end = len(order)
-		}
-		keys := order[start:end]
-		keyPh := placeholders(len(keys))
-		args := make([]any, 0, len(inArgs)+len(keys))
-		args = append(args, inArgs...)
-		for _, k := range keys {
-			args = append(args, k)
-		}
-		sinceRows, serr := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-			SELECT message_key, created_at, testrun_id FROM (
-				SELECT r.message_key, r.created_at, r.testrun_id,
-				       ROW_NUMBER() OVER (PARTITION BY r.message_key ORDER BY r.created_at ASC, r.id ASC) AS rn
-				FROM test_results r
-				WHERE r.project_id IN (`+inPh+`) AND r.message_key IN (`+keyPh+`)`+hid+`
-			) WHERE rn = 1`), args...)
-		if serr != nil {
-			return nil, s.internalQ(serr) // the batch IS the page now: it cannot degrade per-group
-		}
-		for sinceRows.Next() {
-			var key string
-			var since int64
-			var sinceRun string
-			if err := sinceRows.Scan(&key, &since, &sinceRun); err != nil {
-				_ = sinceRows.Close()
-				return nil, s.internalQ(err)
-			}
-			if g, ok := groups[key]; ok && g != nil {
-				g.g.Since = since
-				g.g.SinceRun = sinceRun
-			}
-		}
-		if err := sinceRows.Err(); err != nil {
-			_ = sinceRows.Close()
-			return nil, s.internalQ(err)
-		}
-		_ = sinceRows.Close()
-	}
+	// probe loop was an N+1 — one first-occurrence query per message key;
+	// ROW_NUMBER over the chunk's IN-list computes every group's arg-min
+	// (created_at, id) in one pass), over non-hidden runs unless the
+	// maintainer view asked otherwise. optimize-read-paths TASK 0(b):
+	// the probe runs AFTER the sort and covers ONLY the returned
+	// (top-limit) groups — a project carrying ten thousand live keys
+	// pays fifty anchors at limit 50, not ten thousand — and the chunk
+	// WHERE echoes the partial index's predicate (`message_key <> ''`),
+	// without which the planner may not even consider ix_results_message_key
+	// and every chunk degrades to a project-slice scan over
+	// ix_results_project (EXPLAIN-pinned in failures_census_plan_test.go).
 	for _, key := range order {
 		g := groups[key]
 		// a key missing from every chunk's result degrades to since=0 —
@@ -200,6 +158,62 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 			break
 		}
 		out = append(out, groups[key].g)
+	}
+	ids := sc.projectIDs()
+	inPh := placeholders(len(ids))
+	inArgs := make([]any, len(ids))
+	for i, id := range ids {
+		inArgs[i] = id
+	}
+	hid := map[bool]string{true: "", false: " AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r.testrun_id AND lh.hidden = 1)"}[showHidden]
+	for start := 0; start < len(out); start += censusKeyChunk {
+		end := start + censusKeyChunk
+		if end > len(out) {
+			end = len(out)
+		}
+		chunk := out[start:end]
+		keys := make([]string, 0, len(chunk))
+		for _, g := range chunk {
+			keys = append(keys, g.MessageKey)
+		}
+		keyPh := placeholders(len(keys))
+		args := make([]any, 0, len(inArgs)+len(keys))
+		args = append(args, inArgs...)
+		for _, k := range keys {
+			args = append(args, k)
+		}
+		sinceRows, serr := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT message_key, created_at, testrun_id FROM (
+				SELECT r.message_key, r.created_at, r.testrun_id,
+				       ROW_NUMBER() OVER (PARTITION BY r.message_key ORDER BY r.created_at ASC, r.id ASC) AS rn
+				FROM test_results r
+				WHERE r.project_id IN (`+inPh+`) AND r.message_key IN (`+keyPh+`) AND r.message_key <> ''`+hid+`
+			) ranked WHERE rn = 1`), args...)
+		if serr != nil {
+			return nil, s.internalQ(serr) // the batch IS the page now: it cannot degrade per-group
+		}
+		byKey := make(map[string]*FailureReasonGroup, len(chunk))
+		for i := range chunk {
+			byKey[chunk[i].MessageKey] = &chunk[i]
+		}
+		for sinceRows.Next() {
+			var key string
+			var since int64
+			var sinceRun string
+			if err := sinceRows.Scan(&key, &since, &sinceRun); err != nil {
+				_ = sinceRows.Close()
+				return nil, s.internalQ(err)
+			}
+			if g, ok := byKey[key]; ok && g != nil {
+				g.Since = since
+				g.SinceRun = sinceRun
+			}
+		}
+		if err := sinceRows.Err(); err != nil {
+			_ = sinceRows.Close()
+			return nil, s.internalQ(err)
+		}
+		_ = sinceRows.Close()
 	}
 	return out, nil
 }

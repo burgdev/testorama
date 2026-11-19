@@ -195,7 +195,56 @@ existing partial index serves PG; SQLite's choice remains stat-noisy
 (one more index per test_results insert) buys nothing PG needs.
 **Verdict: no index; the predicate + top-limit probe are the fix.**
 
-### TASK 6 verdicts (the ledgered items)
+### FIX ROUND — ix_defects_project_updated's write cost (measured, decided)
+
+The sonnet review's must-fix: the migration header claimed "+1 per
+defects row (rare)" — WRONG. `attachTx` (internal/triage/defects.go)
+bumps `updated_at` for EVERY newly written defect occurrence, so the
+index sits on the hot ingest path — a failing-result flood attaching
+to known defects rewrites it per attach — and on Postgres an indexed
+`updated_at` forfeits HOT updates for the defects row (each attach
+re-enters every defects index). Instrument:
+`TestDefectsAttachCostSQLite/Postgres` (internal/db/
+defects_attach_cost_test.go) — 2000 attachTx-shaped writes (occurrence
+INSERT + defects bump) onto 100 known defects, plus the defects-list
+READ at a realistic 5000-defect project; both dialects, three runs.
+
+### The write side
+
+| state | SQLite | Postgres |
+| --- | --- | --- |
+| A: as migrated | 3.87s (idx present) | 1.40s (idx ABSENT — the split) |
+| B: minus defects-idx | 3.52s | 1.54s (≡A; noise) |
+| C: v48 (no 00049) | 2.79s | 1.25s |
+| **defects-idx isolated cost** | **177-485µs/attach** (runs 1-3) | **216µs/attach** (run 1, pre-split) |
+| occurrence indexes (+2) | ~365µs/attach | ~110µs/attach (disclosed, kept) |
+
+### The read side (defects list @ 5000 defects, best-of-5)
+
+| dialect | with the index | without | verdict |
+| --- | --- | --- | --- |
+| SQLite | 4.4-7.5ms | **76-109ms** (root_cause slice walk + sort) | **15-16× win, stable ×3** |
+| Postgres | 3.4-4.1ms | 3.4-4.0ms | **no delta** (PG's sort of a narrow slice is ~free) |
+
+### The decision: DIALECT-SPLIT (00049 twin files, the 00043 pattern)
+
+- **SQLite KEEPS ix_defects_project_updated** — the owner's mandate
+  names defects-page latency; 76-109ms → 4-7.5ms per page at the
+  audit's own "thousands of defects" scale is worth ~180-485µs/attach
+  on the async ingest path (the reviewer's drop-unless-shown condition
+  is met: the sort DOES matter at realistic counts, measured).
+- **Postgres DROPS it** (00049_read_paths.postgres.sql creates the
+  other four only) — there the index measured pure write cost plus
+  HOT forfeiture with ZERO read benefit; PG's defects list walks a
+  project-leading defects index (fingerprint/message_key/root_cause
+  all lead project_id) and sorts the state-filtered slice, measured
+  ~4ms at 5000 defects.
+- The migration header now carries the honest per-occurrence cost and
+  the dialect note; the inventory pins assert the divergence
+  (SQLite: five indexes; PG: four, and `ix_defects_project_updated`
+  absent).
+
+## TASK 6 verdicts (the ledgered items)
 
 - **Stop persisting noop rows: BLOCKED** — reason: the public
   `GET /api/v1/uploads/{id}` batch-status wire (openapi'd,

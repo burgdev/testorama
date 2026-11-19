@@ -50,6 +50,16 @@ func seedUploadRegistryRows(tb testing.TB, d *db.DB) {
 	must(`INSERT INTO upload_files (id, org_id, batch_id, testrun_id, project_id, filename, version,
 		content_hash, size, storage_key, status, detail, created_at)
 		VALUES ('f3', ?, 'b1', 'run1', 'p', 'b.json', 2, 'h2', 10, 'raw/p/run1/a.json/v2', 'noop', 'identical re-upload', 3)`, model.DefaultOrgID)
+	// The same-filename idempotent shadow: a re-upload of a.json's CURRENT
+	// version (v2, h2) — the fourth row shape (the gc-delete-noop pin's
+	// WHERE now matches rows, not an empty set). It rides its OWN batch
+	// (the re-upload's), the UNIQUE (batch_id, filename, version) shape
+	// the real writer produces.
+	must(`INSERT INTO upload_batches (id, org_id, project_id, testrun_id, live, transform_skipped, created_at, completed_at)
+		VALUES ('b2', ?, 'p', 'run1', 0, 0, 4, 4)`, model.DefaultOrgID)
+	must(`INSERT INTO upload_files (id, org_id, batch_id, testrun_id, project_id, filename, version,
+		content_hash, size, storage_key, status, detail, created_at)
+		VALUES ('f4', ?, 'b2', 'run1', 'p', 'a.json', 2, 'h2', 10, 'raw/p/run1/a.json/v2', 'noop', 'identical re-upload', 4)`, model.DefaultOrgID)
 	if _, err := d.Write.ExecContext(ctx, `ANALYZE upload_files`); err != nil {
 		tb.Fatalf("analyze: %v", err)
 	}
@@ -273,12 +283,21 @@ func TestUploadRegistryIndexPlannerPostgres(t *testing.T) {
 	}
 
 	// Planner pins: each reshaped query is servable by its partial index.
-	if _, err := d.Read.ExecContext(ctx, `SET enable_seqscan = off`); err != nil {
+	// SET rides ONE dedicated *sql.Conn — enable_seqscan is
+	// connection-scoped, and d.Read is a pool: a pooled SET would land
+	// on one connection while the EXPLAINs run on others (the review's
+	// should-fix; the pin was unforced before).
+	conn, cerr := d.Read.Conn(ctx)
+	if cerr != nil {
+		t.Fatalf("pin a read conn: %v", cerr)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `SET enable_seqscan = off`); err != nil {
 		t.Fatalf("set enable_seqscan: %v", err)
 	}
 	pgPlan := func(name, q string, args ...any) {
 		t.Helper()
-		prows, perr := d.Read.QueryContext(ctx, d.Rebind("EXPLAIN "+q), args...)
+		prows, perr := conn.QueryContext(ctx, d.Rebind("EXPLAIN "+q), args...)
 		if perr != nil {
 			t.Fatalf("explain %s: %v", name, perr)
 		}

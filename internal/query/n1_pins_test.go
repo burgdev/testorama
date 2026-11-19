@@ -96,6 +96,67 @@ func TestRequirementMatrixQueryCount(t *testing.T) {
 	}
 }
 
+// TestRequirementMatrixCellsPresent pins the matrix wire shape the
+// batched rewrite (optimize-db-schema) silently narrowed: EVERY listed
+// requirement carries a Cells entry — an EMPTY map when no linked case
+// has results in the selected run window, but never a MISSING key. The
+// pre-batch wire answered cells for every requirement; a client
+// reading m.Cells[reqID] per row must not see the entry vanish for
+// unexercised requirements (an API break under 'no functionality
+// drops').
+func TestRequirementMatrixCellsPresent(t *testing.T) {
+	s, _ := newCountingService(t)
+	ctx := context.Background()
+	seed := func(q string, args ...any) {
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(q), args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(`INSERT INTO projects (id, name, created_at) VALUES ('proj', 'proj', 1)`)
+	seed(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+		VALUES ('c1', 'proj', 'sk1', 'full-name-hash', 'suite.one', 'one', '', 1)`)
+	seed(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, created_at)
+		VALUES ('run1', 'proj', 'r1', 'finished', 'passed', 100)`)
+	seed(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at, is_latest)
+		VALUES (abs(random()), 'res1', 'run1', 'proj', 'c1', 'f.json', 1, 'passed', 'one', 'suite.one', 100, 1)`)
+	// One exercised requirement (linked case with a result) and one
+	// UNEXERCISED (linked case, but the case has no results in the
+	// selected runs — the wire break's shape), plus one with no links at
+	// all.
+	seedMatrixReq(t, s, "EXERCISED")
+	seed(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+		VALUES ('c2', 'proj', 'sk2', 'full-name-hash', 'suite.two', 'two', '', 1)`)
+	seed(`INSERT INTO requirements (id, project_id, key, title, status, created_at, updated_at)
+		VALUES ('req-unexercised', 'proj', 'unexercised', 'never ran', 'active', 1, 1)`)
+	seed(`INSERT INTO requirement_links (org_id, requirement_id, case_id, project_id, source, created_at, created_by)
+		VALUES (?, 'req-unexercised', 'c2', 'proj', 'manual', 1, 'tester')`, model.DefaultOrgID)
+	seed(`INSERT INTO requirements (id, project_id, key, title, status, created_at, updated_at)
+		VALUES ('req-unlinked', 'proj', 'unlinked', 'no cases', 'active', 1, 1)`)
+
+	m, aerr := s.RequirementMatrix(ctx, model.DefaultOrgID, "proj", ListOpts{})
+	if aerr != nil {
+		t.Fatalf("matrix: %v", aerr.Message)
+	}
+	if len(m.Requirements) != 3 {
+		t.Fatalf("matrix listed %d requirements, want 3", len(m.Requirements))
+	}
+	for _, it := range m.Requirements {
+		cells, ok := m.Cells[it.ID]
+		if !ok || cells == nil {
+			t.Errorf("requirement %s (%s) has NO Cells entry — the wire must carry an (empty) cells map for every listed requirement", it.Key, it.ID)
+			continue
+		}
+	}
+	// The exercised requirement keeps its real cell; the unexercised
+	// one stays empty ({} — present but cellless).
+	if c, ok := m.Cells["req-EXERCISED"]["run1"]; !ok || c.Cases != 1 || c.Passed != 1 {
+		t.Errorf("exercised cell = %+v (want cases=1 passed=1)", c)
+	}
+	if len(m.Cells["req-unexercised"]) != 0 {
+		t.Errorf("unexercised requirement carries cells %v (want an empty map)", m.Cells["req-unexercised"])
+	}
+}
+
 // TestFailureCensusQueryCount pins the census's read count against
 // message-key growth: a run with 3 distinct failure keys and one with
 // 150 (both under one censusKeyChunk) must issue the SAME number of read
@@ -128,11 +189,16 @@ func TestFailureCensusQueryCount(t *testing.T) {
 		t.Fatalf("census(3 keys) groups = %d, want 3", len(groups))
 	}
 	// since must stay the honest per-key first occurrence (run-i is the
-	// earliest result carrying key-i; the queried run's own rows are at
-	// 5000).
+	// earliest result carrying key-i at 1000+i; the queried run's own
+	// rows are at 5000) — pinned EXACTLY per key (the arg-min, not a
+	// lower bound).
 	for _, g := range groups {
-		if g.Since != 1000 && g.Since < 1000 {
-			t.Fatalf("group %s since = %d, want the key's earliest occurrence", g.MessageKey, g.Since)
+		var i int
+		if _, err := fmt.Sscanf(g.MessageKey, "failed:key-%d", &i); err != nil {
+			t.Fatalf("group key %q: %v", g.MessageKey, err)
+		}
+		if want := int64(1000 + i); g.Since != want {
+			t.Fatalf("group %s since = %d, want exactly %d (the key's earliest occurrence)", g.MessageKey, g.Since, want)
 		}
 	}
 
@@ -151,6 +217,17 @@ func TestFailureCensusQueryCount(t *testing.T) {
 	q2, _ := counter.snapshot()
 	if len(groups) != 150 {
 		t.Fatalf("census(150 keys) groups = %d, want 150", len(groups))
+	}
+	// The same exact arg-min holds at 150 keys (one chunk — the probe
+	// covers only the returned groups now, still all 150 at limit 200).
+	for _, g := range groups {
+		var i int
+		if _, err := fmt.Sscanf(g.MessageKey, "failed:key-%d", &i); err != nil {
+			t.Fatalf("group key %q: %v", g.MessageKey, err)
+		}
+		if want := int64(1000 + i); g.Since != want {
+			t.Fatalf("group %s since = %d, want exactly %d", g.MessageKey, g.Since, want)
+		}
 	}
 	if d := q2 - q1; d > 1 {
 		t.Fatalf("census read count grew with message-key count: %d queries at 3 keys vs %d at 150 keys (delta %d; the per-key probe paid one query per key)", q1, q2, d)

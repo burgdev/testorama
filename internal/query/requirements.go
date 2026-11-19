@@ -831,6 +831,16 @@ func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o 
 	if len(m.Runs) == 0 {
 		return m, nil
 	}
+	// TASK 0(c) (optimize-read-paths): every LISTED requirement carries
+	// a Cells entry from the start — an EMPTY map for requirements with
+	// no linked-case results in the selected runs, never a MISSING key.
+	// The batched rewrite silently narrowed the wire (entries were
+	// created lazily, only for requirements that had cell rows); the
+	// pre-batch wire answered cells for every requirement and clients
+	// read m.Cells[reqID] per row — 'no functionality drops'.
+	for _, it := range items {
+		m.Cells[it.ID] = map[string]MatrixCell{}
+	}
 	// Cell pass: DISTINCT case counts per (requirement, run) over the
 	// in-run latest (is_latest = 1) results of linked cases — ONE grouped
 	// query per requirement chunk (optimize-db-schema: the per-requirement

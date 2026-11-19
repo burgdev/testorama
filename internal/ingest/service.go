@@ -1429,12 +1429,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// phantom retries (the owner shape: 2698 rows, 2698 distinct
 	// filenames, one boilerplate message_key ×2626). The run's LANDED
 	// hashes — every non-noop registry row — are loaded once per batch
-	// and every stored version joins the set as it stages, so an
-	// identical twin inside the SAME batch dedupes too. A real retry
-	// re-runs the test: fresh timing/status/message bytes → a different
+	// (mapped to their anchor (version, key): a SAME-BATCH twin's anchor
+	// row is inserted only at commit, after staging, so its anchor must
+	// resolve from the SET, never the DB — optimize-read-paths TASK 0(d),
+	// the review's (1, "") twin finding) and every stored version joins
+	// the set as it stages, so an identical twin inside the SAME batch
+	// dedupes too. A real retry re-runs the test: fresh
+	// timing/status/message bytes → a different
 	// hash → lands normally. Cross-RUN identical content is untouched
 	// (the dir is the boundary — retry-parity law).
-	landed, lerr := s.runLandedHashesTx(ctx, tx, p.testRun.ID)
+	landed, lerr := s.runLandedRefsTx(ctx, tx, p.testRun.ID)
 	if lerr != nil {
 		return out, lerr
 	}
@@ -1451,7 +1455,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		switch {
 		case prevVer > 0 && prevHash == st.hash:
 			st.version = 0 // idempotent no-op: counters unchanged (spec 02)
-		case landed[st.hash]:
+		case landed[st.hash].version > 0:
 			// Content identity: these exact bytes already landed in this
 			// testRun (another filename, or an older version of this one).
 			// REVERTED CONTENT STAYS A NO-OP, by design: re-uploading a
@@ -1462,11 +1466,14 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			// landed record anchors the registry shadow row.
 			st.version = 0
 			st.deduped = true
-			v, key, derr := s.landedVersionTx(ctx, tx, p.testRun.ID, st.hash)
-			if derr != nil {
-				return out, fmt.Errorf("registry dedup read: %w", derr)
-			}
-			st.prevVersion, st.prevKey = v, key
+			// The anchor rides the LANDED SET: a same-batch twin's anchor
+			// row does not exist in the DB yet (registry rows insert at
+			// commit, after staging) — the set carries the staged anchor's
+			// exact (version, storage_key), the law the noop shadow must
+			// mirror (optimize-read-paths TASK 0(d): the DB probe fell back
+			// to (1, ""), breaking the anchor invariant and wedging GC on
+			// store.Delete("")).
+			st.prevVersion, st.prevKey = landed[st.hash].version, landed[st.hash].key
 		case prevVer == 0:
 			st.version = 1
 			st.key = rawKey(p.projectID, p.testRun.ID, f.Name, 1)
@@ -1529,10 +1536,11 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				return out, fmt.Errorf("store raw: %w", perr)
 			}
 			// Every staged version that KEEPS a registry row joins the
-			// landed set (blob-plane stores skip rows — the attachments
-			// anchor owns their re-send semantics, not this map).
+			// landed set with its anchor (version, key) — blob-plane stores
+			// skip rows (the attachments anchor owns their re-send
+			// semantics, not this map).
 			if !st.blobPlane {
-				landed[st.hash] = true
+				landed[st.hash] = landedRef{version: st.version, key: st.key}
 			}
 		} else if IsBlobKey(st.prevKey) {
 			st.blobPlane = true // noop over a legacy blob-keyed row
@@ -2318,48 +2326,47 @@ func (s *Service) latestRegistryTx(ctx context.Context, tx *sql.Tx, testRunID, f
 	return version, hash, key, err
 }
 
-// runLandedHashesTx loads every content hash that LANDED in the testRun
-// (fix-upload-dedup): one DISTINCT scan over the run's registry rows,
-// inside the batch transaction behind the testRun-row lock — the same
-// serialization that makes version allocation race-free makes the
-// content-identity set authoritative. Noop shadow rows are excluded: a
-// shadow never landed bytes, it only witnessed a landing.
-func (s *Service) runLandedHashesTx(ctx context.Context, tx *sql.Tx, testRunID string) (map[string]bool, error) {
-	rows, err := tx.QueryContext(ctx, s.db.Rebind(`
-		SELECT DISTINCT content_hash FROM upload_files
-		WHERE testrun_id = ? AND status != 'noop'`), testRunID)
-	if err != nil {
-		return nil, fmt.Errorf("landed hashes scan: %w", err)
-	}
-	defer rows.Close()
-	landed := map[string]bool{}
-	for rows.Next() {
-		var h string
-		if err := rows.Scan(&h); err != nil {
-			return nil, fmt.Errorf("scan landed hash: %w", err)
-		}
-		landed[h] = true
-	}
-	return landed, rows.Err()
+// landedRef is the registry anchor a landed content hash resolves to:
+// the (version, storage_key) a content-dedupe noop's shadow row must
+// carry (the noop-anchor invariant).
+type landedRef struct {
+	version int
+	key     string
 }
 
-// landedVersionTx resolves the registry row that landed a content hash —
-// the anchor a content-dedup noop points at (its version and storage key
-// ride the shadow row, exactly like the blob-plane noop anchor models a
-// legacy blob-keyed hit). Any landed row serves: the bytes are identical
-// by definition, so every candidate answers read-backs identically.
-func (s *Service) landedVersionTx(ctx context.Context, tx *sql.Tx, testRunID, hash string) (version int, key string, err error) {
-	err = tx.QueryRowContext(ctx, s.db.Rebind(`
-		SELECT version, storage_key FROM upload_files
-		WHERE testrun_id = ? AND content_hash = ? AND status != 'noop'
-		ORDER BY created_at DESC, version DESC LIMIT 1`), testRunID, hash).
-		Scan(&version, &key)
-	if errors.Is(err, sql.ErrNoRows) {
-		// The landed set said this hash landed; the row cannot vanish
-		// (registry rows are append-only). Treat as unreachable-but-honest.
-		return 1, "", nil
+// runLandedRefsTx loads every content hash that LANDED in the testRun
+// (fix-upload-dedup), mapped to its ANCHOR row — the registry row that
+// landed those bytes. Any landed row serves (the bytes are identical by
+// definition, so every candidate answers read-backs identically); the
+// newest-wins rule (created_at DESC, version DESC LIMIT 1) is computed
+// by walking ascending and letting later rows overwrite. ONE scan over
+// the run's registry rows, inside the batch transaction behind the
+// testRun-row lock — the same serialization that makes version
+// allocation race-free makes the content-identity set authoritative.
+// Noop shadow rows are excluded: a shadow never landed bytes, it only
+// witnessed a landing. The map carries (version, key) — not just the
+// hash — so a SAME-BATCH twin resolves its anchor from the set: its
+// anchor's registry row is inserted only at commit, after staging, so a
+// DB probe would miss it (optimize-read-paths TASK 0(d)).
+func (s *Service) runLandedRefsTx(ctx context.Context, tx *sql.Tx, testRunID string) (map[string]landedRef, error) {
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(`
+		SELECT content_hash, version, storage_key FROM upload_files
+		WHERE testrun_id = ? AND status != 'noop'
+		ORDER BY created_at, version`), testRunID)
+	if err != nil {
+		return nil, fmt.Errorf("landed refs scan: %w", err)
 	}
-	return version, key, err
+	defer rows.Close()
+	landed := map[string]landedRef{}
+	for rows.Next() {
+		var h, key string
+		var v int
+		if err := rows.Scan(&h, &v, &key); err != nil {
+			return nil, fmt.Errorf("scan landed ref: %w", err)
+		}
+		landed[h] = landedRef{version: v, key: key}
+	}
+	return landed, rows.Err()
 }
 
 // latestResultForCase returns the current latest result id of a case within

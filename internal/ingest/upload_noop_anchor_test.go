@@ -81,3 +81,72 @@ func TestUploadNoopAnchorInvariant(t *testing.T) {
 		t.Fatalf("fixture seeded no cross-filename noop (the anchor-filename-differs shape the invariant's wording covers)")
 	}
 }
+
+// TestUploadNoopAnchorInvariantSameBatchTwin pins the invariant's
+// hardest shape: a content twin INSIDE one batch (two byte-identical
+// files under different names, staged together). The anchor's registry
+// row is INSERTED only at commit — after staging — so the twin's
+// anchor resolution cannot read it from the DB; the in-batch landed
+// set must carry the staged anchor's (version, storage_key) directly.
+// The review's finding: landedVersionTx found no row (the anchor
+// hadn't landed yet) and fell back to (1, ""), landing a noop shadow
+// with an EMPTY storage key — breaking the invariant and wedging GC's
+// raw sweep on store.Delete("") forever.
+func TestUploadNoopAnchorInvariantSameBatchTwin(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+	files := parityFiles(t)
+	twin := FileInput{Name: "twin/" + files[0].Name, Content: files[0].Content}
+	all := append(append([]FileInput{}, files...), twin)
+
+	res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
+		Project: "p", ExternalRef: "ci#7", Files: all,
+	})
+	if aerr != nil {
+		t.Fatalf("twin batch: %d %s", aerr.Status, aerr.Message)
+	}
+
+	// The twin's outcome is a deduped noop (it carried no version of
+	// its own — the staging saw the anchor's hash in the landed set).
+	var twinOutcome *FileOutcome
+	for i := range res.Files {
+		if res.Files[i].Filename == twin.Name {
+			twinOutcome = &res.Files[i]
+		}
+	}
+	if twinOutcome == nil {
+		t.Fatalf("twin %q missing from the outcome set", twin.Name)
+	}
+	if twinOutcome.Status != OutcomeNoop {
+		t.Fatalf("twin outcome = %q, want noop (same-batch content dedupe)", twinOutcome.Status)
+	}
+
+	// The invariant, stated directly for the twin: its shadow row must
+	// carry the ANCHOR row's exact (version, storage_key) — the anchor
+	// being the same-batch file that staged those bytes first.
+	var anchorVer int
+	var anchorKey string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT version, storage_key FROM upload_files
+		WHERE testrun_id = ? AND filename = ? AND status != 'noop'
+		ORDER BY version DESC LIMIT 1`), res.TestRunID, files[0].Name).Scan(&anchorVer, &anchorKey); err != nil {
+		t.Fatalf("anchor row: %v", err)
+	}
+	if anchorKey == "" {
+		t.Fatalf("fixture: anchor row landed with an empty storage key")
+	}
+	var noopVer int
+	var noopKey string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT version, storage_key FROM upload_files
+		WHERE testrun_id = ? AND filename = ? AND status = 'noop'
+		ORDER BY created_at DESC LIMIT 1`), res.TestRunID, twin.Name).Scan(&noopVer, &noopKey); err != nil {
+		t.Fatalf("twin noop row: %v (the shadow must persist for the anchor law to hold)", err)
+	}
+	if noopVer != anchorVer || noopKey != anchorKey {
+		t.Fatalf("same-batch twin anchor broken: noop row = (v%d, %q), anchor = (v%d, %q) — the shadow must carry its in-batch anchor's version and key", noopVer, noopKey, anchorVer, anchorKey)
+	}
+	if noopKey == "" {
+		t.Fatalf("twin noop row carries an EMPTY storage key — GC's raw sweep would call store.Delete(%q) on it forever", noopKey)
+	}
+}
