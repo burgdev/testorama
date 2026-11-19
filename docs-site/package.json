@@ -2,7 +2,7 @@
   "name": "testorama-docs",
   "version": "0.0.0",
   "private": true,
-  "description": "Testorama documentation \u2014 Docusaurus 3 with the OpenAPI plugin (the internal API reference is the default; the Scalar standalone stays the linked full-screen explorer)",
+  "description": "Testorama documentation — Docusaurus 3 with the OpenAPI plugin (the internal API reference is the default; the Scalar standalone stays the linked full-screen explorer)",
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
@@ -21,6 +21,7 @@
     "@docusaurus/theme-mermaid": "^3.10.2",
     "@easyops-cn/docusaurus-search-local": "^0.55.3",
     "@mdx-js/react": "^3.1.1",
+    "@mermaid-js/layout-elk": "^1.0.2",
     "clsx": "^2.1.1",
     "docusaurus-plugin-openapi-docs": "^5.2.0",
     "docusaurus-theme-openapi-docs": "^5.2.0",
